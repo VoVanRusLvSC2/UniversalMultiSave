@@ -115,6 +115,7 @@ class StagedBindings(dict):
 @dataclass
 class ScriptState:
     rows: list = field(default_factory=list)
+    key_inputs: dict = field(default_factory=dict, init=False)
     circle_events: dict = field(default_factory=dict, init=False)
     local_panels: list = field(default_factory=list, init=False)
     staged_bindings: StagedBindings = field(default_factory=StagedBindings, init=False)

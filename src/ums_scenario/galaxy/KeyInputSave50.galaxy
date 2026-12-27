@@ -1,0 +1,5 @@
+if (umsk50Count@id!=1 || umsk50Owner@id!=@field) {
+    DataTableSetString(true,"UMS.Block","Missing startup key binding "+k);
+    return;
+}
+UMS_SaveString(k+"Key50",IntToString(umsk50Code@id));

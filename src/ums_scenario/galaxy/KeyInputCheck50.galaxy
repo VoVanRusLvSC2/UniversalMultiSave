@@ -1,0 +1,4 @@
+if (umsk50Count@id!=1 || umsk50Owner@id!=@field || UMS_LoadString(k+"Key50")!=IntToString(umsk50Code@id)) {
+    DataTableSetString(true,"UMS.Block","Startup key binding changed "+k);
+    return false;
+}

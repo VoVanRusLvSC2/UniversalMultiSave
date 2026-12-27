@@ -158,6 +158,8 @@ def verify_startup_bindings(stream, ends, rows):
     verify_windows(stream, ends, rows, packed=True)
     from ums_scenario.verification.timer_filters import verify_timer_filters
     verify_timer_filters(stream, ends, rows)
+    from ums_scenario.verification.key_inputs import verify as verify_key_inputs
+    verify_key_inputs(stream, ends, rows)
     required = Counter()
     for row in rows:
         if not row.startswith("Supported\t"):

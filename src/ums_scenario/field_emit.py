@@ -837,6 +837,11 @@ def transfer(lines: list[str], plan: FieldLayout,
                       .replace("@field",v).replace("@callback",events.fixed_triggers[path]))
                 if save:
                     from .compiler.subscriptions import checkpoint
+                    if path in plan.scripts.key_inputs:
+                        from .compiler.key_inputs import template as key_template
+                        number = plan.scripts.key_inputs[path][0]
+                        output.checks.extend([lines[-1],key_template("KeyInputCheck50",number,v)])
+                        stmt += "\n"+key_template("KeyInputSave50",number,v)
                     stmt += checkpoint(path,v,events.fixed_triggers[path],lines[-1],output.checks,events.range_points,events.player_events,events.region_events)
             elif path in events.immediate and action=="Refresh":
                 stmt=galaxy("ImmediateTrigger").strip().replace("@field",v).replace("@callback",events.immediate[path])

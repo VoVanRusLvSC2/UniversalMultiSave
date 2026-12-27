@@ -8,7 +8,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     const immutable=new Map(Object.entries(catalog.constants));
     const constructors=new Map(Object.entries(catalog.constructors||{}));
     const ids=new Map(Object.entries(JSON.parse(manifest||"{}")).map(([k,v])=>[k,new Set(v)]));
-    const creators=new Map(), listeners=new Map();
+    const creators=new Map(), listeners=new Map(), keyInputs=new Set();
     const managed=new Set(JSON.parse(clocks)), bound=new Set();
     const file=umsAnalysisFile("source.galaxy",source);
     const placed = new Map(), subscriptions = new Map();
@@ -357,7 +357,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         if (name==="RegionEntireMap") return type==="region" && !args.length;
         const signature=constructors.get(name);
         if (!signature || signature[0]!==type || args.length+1!==signature.length) return false;
-        if (name==="UnitFromId") return false;
+        if (!args.length || name==="UnitFromId") return false;
         if (name==="UnitGetPosition" || name==="PointWithOffset") {
             const event=arg.parent;
             return type==="point" && tag(event)==="CallExpression" &&
@@ -464,6 +464,19 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 }
                 if (!clock) {
                     const types=events.get(fn);
+                    // An event-context selector cannot be folded into a constant.
+                    // Expose it only to the pass that records its evaluated value.
+                    if (ids.has("keyInputs") && fn==="TriggerAddEventKeyPressed" &&
+                        types.join()==="int,int,bool,int,int,int" && p.arguments.length===7 &&
+                        !shadowedSelectors.has(fn) && !functions.has("EventKeyPressed") &&
+                        !shadowedSelectors.has("EventKeyPressed") &&
+                        constructors.get("EventKeyPressed")?.join()==="int" &&
+                        tag(p.arguments[2])==="CallExpression" && !p.arguments[2].arguments.length &&
+                        spell(p.arguments[2].expression)==="EventKeyPressed" &&
+                        p.arguments.slice(1).every((arg,i)=>i===1 || fixedArgument(arg,types[i],key))) {
+                        keyInputs.add(key);
+                        continue;
+                    }
                     if (types.length+1!==p.arguments.length ||
                             !p.arguments.slice(1).every((arg,i)=>fixedArgument(arg,types[i],key) ||
                                 (i===0 && samplePlayer(p,arg,key)))) unsafe.add(key);
@@ -535,6 +548,10 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             if (subscriptions.has(key)) result[key].push([], [...subscriptions.get(key)].map(s=>JSON.parse(s)));
             if (unitPaths.has(key)) result[key].push([...unitPaths.get(key)].sort());
         }
+        if (ids.has("keyInputs")) return JSON.stringify(Object.fromEntries(
+            [...keyInputs].filter(key=>result[key] && result[key][1].length===1 &&
+                [...writes.values()].filter(cb=>cb===result[key][0]).length===1)
+                .map(key=>[key,result[key][0]])));
         if (ids.has("modeGates")) return JSON.stringify([result,
             Object.fromEntries([...modes].filter(([key])=>result[key]).map(([key,v])=>[key,v.predicate]))]);
         return JSON.stringify(includeTimers ? [result,[...timerOrigins.keys()].sort(),Object.fromEntries([...rangePoints].map(([key,rows])=>[key,rows.sort((a,b)=>a[0]-b[0]).map(r=>r[1])])),

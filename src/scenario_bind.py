@@ -873,6 +873,8 @@ def expand(
     if expanded:
         from ums_scenario.compiler.camera_bounds import observe as observe_camera_bounds
         code,runtime,scripts.camera_sites=observe_camera_bounds(code,runtime,locals_)
+        from ums_scenario.compiler.key_inputs import observe as observe_key_inputs
+        code,runtime=observe_key_inputs(original,code,runtime,locals_,scripts)
     handoffs = Handoffs(code, runtime) if expanded else None
     adapter, review = generate(
         original,

@@ -223,6 +223,7 @@ def generate(
     if expanded:
         startup_timers.update(scripts.external_clocks & timer_fields)
         persistent.update(scripts.external_triggers)
+        persistent.update({k:(v[1],["TriggerAddEventKeyPressed"]) for k,v in scripts.key_inputs.items()})
         persistent.update({k:(v,[]) for k,v in batch_handlers.items()})
         persistent.update({k:(v[1],[]) for k,v in scripts.circle_events.items()})
         for plan in scripts.library_loops.values():
@@ -369,6 +370,12 @@ def generate(
                 report.append(f"Partial\ttrigger\t{path}\tShared region replay. Engine delivery order pending verification")
             else:
                 detail = describe_binding(path, callback, events, scripts, clock_keys, tick_triggers)
+                if path in scripts.key_inputs:
+                    number, owner, args = scripts.key_inputs[path]
+                    if callback!=owner:
+                        raise ValueError(f"Conflicting startup key callback {path}")
+                    detail += " Observed key checked before restore."
+                    report.append(f"KeyInput50\ttrigger\t{path}\t{callback}\t{number}\t{args}")
                 if path in timer_filters:
                     detail += " Timer filter with verified startup operands."
                 report.append(detail)
@@ -833,6 +840,8 @@ def generate(
     moving_children = {key for key, row in staged_images.items() if row[6]}
     if moving_children:
         signature=(signature,"staged-placement47",tuple(sorted(moving_children)))
+    if scripts.key_inputs:
+        signature=(signature,"startup-key50",sorted(scripts.key_inputs.items()))
     if scripts.circle_events:
         signature=(signature,"event-circles47",sorted(scripts.circle_events.items()))
     if region_events:

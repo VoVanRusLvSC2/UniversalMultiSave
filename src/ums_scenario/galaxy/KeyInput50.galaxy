@@ -1,0 +1,10 @@
+// The map evaluates the key once. This observer is never invoked by restore.
+int umsk50Count@id;
+int umsk50Code@id;
+trigger umsk50Owner@id;
+void UMSK50_Listen@id(trigger handler,int seat,int keyCode,bool down,int shift,int control,int alt) {
+    TriggerAddEventKeyPressed(handler,seat,keyCode,down,shift,control,alt);
+    umsk50Owner@id=handler;
+    umsk50Code@id=keyCode;
+    umsk50Count@id+=1;
+}
