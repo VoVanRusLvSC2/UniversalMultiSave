@@ -26,13 +26,15 @@ def dispatched(tree, startup, permanent, excluded):
         proven.update(extra)
 
 
-def bind(tree, shared, recipes, builders, children, rows, report, startup, excluded):
+def bind(tree, shared, recipes, builders, children, rows, report, startup, excluded, source=""):
     groups = tree.get("activeCaptions")
     if not groups or not tree.get("sharedStartup"):
         return recipes
     facts = tree["widgets"]
     if facts.get("unknownRetirement",facts["all"]) or facts.get("opaqueRetirement"):
         return recipes
+    from .dialogs import retains_dialog
+    retained = bool(source and "UMSL47_HideDialog" not in excluded and retains_dialog(source, tree))
     windows = {name:(count,writes,escape) for name,count,writes,_,escape in facts["windowEffects"]}
     sizes = {path:int(dims[0][1]) for path,kind,dims in rows
              if kind=="Control" and len(dims)==1 and str(dims[0][1]).isdigit()}
@@ -40,8 +42,10 @@ def bind(tree, shared, recipes, builders, children, rows, report, startup, exclu
         paths = [name+"[i0]" for name,_ in labels]
         count,writes,escape = windows.get(parent,(0,(),()))
         tail = "\n    ".join(suffix)
+        if retained and escape==["UMSL47_HideDialog"]:
+            escape=[]
         if (fn not in startup or parent not in builders or parent in shared or parent in excluded or
-                count!=1 or escape or set(writes)-{"DialogDestroy","DialogSetVisible","DialogSetImageVisible"} or
+                count!=1 or escape or set(writes)-{"DialogSetVisible","DialogSetImageVisible"} or
                 children.get(anchor,(None,))[0]!=parent or not builders[parent].rstrip().endswith(tail) or
                 f"Partial\tDialog\t{parent}\tUI-only builder and live controls" not in report or
                 len(set(sizes.get(p,0) for p in paths))!=1 or not 2<=sizes.get(paths[0],0)<=30 or

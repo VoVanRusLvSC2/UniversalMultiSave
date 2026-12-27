@@ -250,6 +250,12 @@ def label_resets(lines, staged, panels):
     return owners
 
 
+def retains_dialog(code, tree):
+    """Match the single actual function body, not a quoted template or comment."""
+    bodies = [code[start:end] for start,end,name in tree["functions"] if name=="UMSL47_HideDialog"]
+    return bodies == [galaxy("RetainDialog").strip().removeprefix("void ")]
+
+
 def project_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None, slots=None, local_panels=None, copies=None, seat_candidates=None, split_children=None, closed_windows=None, selector_windows=None, art_windows=None, conditional=None, retained=None):
     """Project only owned UI operations from Recovery statement trees."""
     if "DialogCreate" not in code:
@@ -266,9 +272,7 @@ def project_families(code, flag_controls=None, flag_panels=None, staged_images=N
                                                        "[]", json.dumps(sorted(include_names))))
     if retained is not None and galaxy("RetainDialog").strip() in code:
         from ..frontend.recovery_ast import index
-        wrappers = [code[start:end] for start,end,name in index(code)["functions"]
-                    if name=="UMSL47_HideDialog"]
-        if wrappers == [galaxy("RetainDialog").strip().removeprefix("void ")]:
+        if retains_dialog(code,index(code)):
             retained.update(projection.get("retainedWindows", {}))
     if conditional is not None:
         conditional.update(projection.get("conditionalWindows", {}))

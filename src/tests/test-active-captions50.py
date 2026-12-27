@@ -113,3 +113,8 @@ for old,new in (("if(runIt)","while(runIt)"),
                 ("if(runIt)","TriggerExecute(gt_Start,true,false);if(runIt)")):
     assert "ActiveCaption50" not in generate(indirect.replace(old,new),(),(),expanded=True)[1],new
 print("PASS single startup dispatch, loops, aliases, recursive callbacks and duplicate listeners")
+
+retained=galaxy("RetainDialog")+indirect+"void Close(){UMSL47_HideDialog(gv_box);}"
+assert "ActiveCaption50" in generate(retained,(),(),expanded=True)[1]
+assert "ActiveCaption50" not in generate(retained.replace("handleId>0","handleId>2"),(),(),expanded=True)[1]
+print("PASS exact retained wrapper, altered helper rejected")

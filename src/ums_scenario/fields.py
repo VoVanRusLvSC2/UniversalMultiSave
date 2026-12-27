@@ -844,7 +844,7 @@ def generate(
                         and registrations[cb]==1}
         once = active_captions.dispatched(caption_tree,startup_callbacks,dispatchable,scripts.include_names)
         shared_recipes = active_captions.bind(caption_tree, shared, shared_recipes, builders,
-            children, rows, report, once, scripts.include_names)
+            children, rows, report, once, scripts.include_names,source)
         if shared_recipes and shared_recipes.active_captions:
             signature=(signature,"active-caption50",sorted(shared_recipes.active_captions))
     if shared:
