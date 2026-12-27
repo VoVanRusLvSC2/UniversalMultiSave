@@ -225,3 +225,13 @@ for changed in (checkbox.replace("ItemLabel(gv_Other,80","ItemLabel(gv_Menu,80")
                 checkbox.replace("ItemCheckBox(gv_Menu","ItemCheckBox(gv_Other")):
     assert "RetainedWindow50\t" not in make(changed)[1]
 print("PASS retained checkbox history, explicit owner, foreign window rejection")
+
+# Packing instruments the NativeLib call, but must preserve its arguments.
+instrumented=adapter.replace("libNtve_gf_CreateDialogItemCheckBox(", "UMSX_libNtve_gf_CreateDialogItemCheckBox(")
+check(handoffs.apply()+"\n"+instrumented)
+try:
+    check(handoffs.apply()+"\n"+instrumented.replace("CreateDialogItemCheckBox(gv_Menu,100","CreateDialogItemCheckBox(gv_Menu,200"))
+except ValueError as exc:
+    assert "Changed retained constructor" in str(exc)
+else:
+    raise AssertionError("altered checkbox dimensions")

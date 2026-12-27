@@ -11,7 +11,7 @@ from ..templates import galaxy
 def _fingerprint(words):
     # The packer instruments NativeLib control creation. Only normalize that
     # specific call target, never the texture string or the cleanup handler.
-    names = {"UMSX_libNtve_gf_CreateDialogItem" + kind for kind in ("Label","Button","Image")}
+    names = {"UMSX_libNtve_gf_CreateDialogItem" + kind for kind in ("Label","Button","Image","CheckBox")}
     normalized = [word.removeprefix("UMSX_") if word in names and words[i+1:i+2] == ["("] else word
                   for i, word in enumerate(words)]
     return hashlib.sha256(json.dumps(normalized, separators=(",", ":")).encode()).hexdigest()
