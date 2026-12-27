@@ -8,7 +8,7 @@ const src=trackedSource;
 let last;
 const bank=new Map();
 const a={
-  uxSoundCapacity:Number(src.match(/const int uxSoundCapacity=(\d+);/)[1]),uxHeld:true,uxSkipped:0,c_maxPlayers:3,uxSoundWatch:1,uxNewSound:-1,
+  uxSoundCapacity:Number(src.match(/const int uxSoundCapacity=(\d+);/)[1]),uxHeld:true,uxSceneFrozen:false,uxSceneStamp:0,uxSkipped:0,c_maxPlayers:3,uxSoundWatch:1,uxNewSound:-1,
   GameGetMissionTime:()=>20,IntToString:String,UMS_GetMappedPlayer:p=>3-p,
   PlayerGroupEmpty:()=>[],PlayerGroupCopy:p=>p.slice(),PlayerGroupHasPlayer:(pg,p)=>pg.includes(p),
   PlayerGroupAdd:(pg,p)=>pg.push(p),SoundLastPlayed:()=>last,TriggerExecute(){},
@@ -29,7 +29,7 @@ for(const [type,def] of [["Unit",null],["Point",null],["Real",0],["SoundLink",nu
   a["UMS_Save"+type]=(k,v)=>bank.set(k,v);
   a["UMS_Load"+type]=k=>bank.get(k)??def;
 }
-for(const name of ["SoundPause","SoundSetVolume","SoundSetOffset","SoundSetPosition","SoundAttachUnit","HoldScene","RecordSound","SoundPlayOnUnit","SoundPlayOnUnitForPlayer","SoundPlayAtPoint","SoundPlayAtPointForPlayer","SoundSlot","ReplayedSound","SoundPlayForPlayer","SoundPlay","SceneIO"]){
+for(const name of ["SceneNow","SoundPause","SoundSetVolume","SoundSetOffset","SoundSetPosition","SoundAttachUnit","HoldScene","RecordSound","SoundPlayOnUnit","SoundPlayOnUnitForPlayer","SoundPlayAtPoint","SoundPlayAtPointForPlayer","SoundSlot","ReplayedSound","SoundPlayForPlayer","SoundPlay","SceneIO"]){
   const body=src.match(new RegExp("^\\w+ UMSX_"+name+"\\(([^)]*)\\) \\{[^]*?^\\}","m"));
   assert(body,name);
   const js=body[0].replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,p)=>"function "+n+"("+p.replace(/\w+ (\w+)/g,"$1")+")")
@@ -142,3 +142,41 @@ for(let n=0;n<100;n++){
   }
 }
 console.log("PASS sparse 128-track replay x100, overflow and retired host");
+
+// Saving at t=20 and releasing at t=65 must not consume 45 seconds of playback.
+a.uxSound.fill(null);
+a.uxHeld=false;
+a.UMSX_HoldScene(false);
+a.GameGetMissionTime=()=>20;
+a.uxCaptionEnd.fill(0);
+a.uxCaptionEnd[1]=27;
+a.uxCaption[1]="Ready";
+a.uxTransmission.fill(0);
+const messages=[];
+a.UIDisplayMessage=(group,area,text)=>messages.push([group,area,text]);
+a.PlayerGroupSingle=p=>[p];
+a.c_messageAreaSubtitle=1;
+a.UMS_GetMappedPlayer=p=>p===1 ? 2 : 0;
+a.UMSX_SoundPlay("loop",[1,2],1,2);
+a.UMSX_SoundPlay("paused",[1],1,8);
+a.UMSX_SoundPause(last,true);
+a.uxHeld=true;
+a.UMSX_HoldScene(true);
+a.GameGetMissionTime=()=>54;
+bank.clear();bank.set("Audio25",1);
+a.UMSX_SceneIO(true);
+assert.equal(bank.get("Fx25_0t"),2);
+assert.equal(bank.get("Fx25_1t"),8);
+a.UMSX_SceneIO(false);
+assert.deepEqual(a.UMSX_ReplayedSound(1).pg,[2]);
+a.GameGetMissionTime=()=>65;
+a.uxHeld=false;
+a.UMSX_HoldScene(false);
+assert.deepEqual(messages,[[[2],1,"Ready"]]);
+assert.equal(a.uxCaptionEnd[2],72);
+a.GameGetMissionTime=()=>68;
+bank.clear();
+a.UMSX_SceneIO(true);
+assert.equal(bank.get("Fx25_0t"),5);
+assert.equal(bank.get("Fx25_1t"),8);
+console.log("PASS checkpoint hold excludes elapsed IO, preserves authored pause and drops unmapped listeners");

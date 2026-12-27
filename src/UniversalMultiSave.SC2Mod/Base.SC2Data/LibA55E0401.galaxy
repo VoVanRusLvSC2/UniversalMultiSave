@@ -4026,6 +4026,14 @@ bool UMSX_SoundDone(bool testConds,bool runActions) {
 point[uxSoundCapacity] uxSoundPoint;
 fixed[uxSoundCapacity] uxSoundHeight;
 unit[uxSoundCapacity] uxSoundHost;
+// Mission time can advance while UMS is writing banks or rebuilding a world.
+// Keep author pauses independent of the temporary checkpoint hold.
+bool uxSceneFrozen;
+fixed uxSceneStamp;
+fixed UMSX_SceneNow() {
+    if (uxSceneFrozen) { return uxSceneStamp; }
+    return GameGetMissionTime();
+}
 void UMSX_SoundSetVolume(sound value,fixed volume) {
     int i=UMSX_SoundSlot(value)-1;
     SoundSetVolume(value,volume);
@@ -4057,7 +4065,7 @@ void UMSX_SoundSetOffset(sound value,fixed offset,int origin) {
     uxSoundFromEnd[i]=origin==c_soundOffsetEnd;
     if (uxSoundFromEnd[i]) { uxSoundEndOffset[i]=offset; }
     else if (uxSoundPaused[i]) { uxSoundStart[i]=offset; }
-    else { uxSoundStart[i]=GameGetMissionTime()-offset; }
+    else { uxSoundStart[i]=UMSX_SceneNow()-offset; }
 }
 void UMSX_RecordSound(soundlink link,int owner,playergroup pg,unit host,point where,fixed height,fixed volume,fixed offset) {
     int i=0;
@@ -4074,7 +4082,7 @@ void UMSX_RecordSound(soundlink link,int owner,playergroup pg,unit host,point wh
     uxSpeaker[i]=owner;
     uxListeners[i]=PlayerGroupCopy(pg);
     uxSoundVolume[i]=volume;
-    uxSoundStart[i]=GameGetMissionTime()-offset;
+    uxSoundStart[i]=UMSX_SceneNow()-offset;
     if (uxSoundWatch==null) { uxSoundWatch=TriggerCreate("UMSX_SoundDone"); }
     uxNewSound=i;
     TriggerExecute(uxSoundWatch,true,false);
@@ -4117,7 +4125,7 @@ int UMSX_TransmissionSendForPlayerSelect(playergroup pg,transmissionsource src,i
             if (PlayerGroupHasPlayer(pg,p)) {
                 uxTransmission[p]=id;
                 uxCaption[p]=caption;
-                uxCaptionEnd[p]=GameGetMissionTime()+duration;
+                uxCaptionEnd[p]=UMSX_SceneNow()+duration;
             }
             p+=1;
         }
@@ -4127,14 +4135,27 @@ int UMSX_TransmissionSendForPlayerSelect(playergroup pg,transmissionsource src,i
 // Fade-time display is deferred. Original world captions are discarded on replacement.
 void UMSX_HoldScene(bool pause) {
     int i=0;
+    fixed shift=0.0;
+    if (pause && !uxSceneFrozen) {
+        uxSceneStamp=GameGetMissionTime();
+        uxSceneFrozen=true;
+    }
+    else if (!pause && uxSceneFrozen) {
+        shift=GameGetMissionTime()-uxSceneStamp;
+        uxSceneFrozen=false;
+    }
     while (i<uxSoundCapacity) {
-        if (uxSound[i]!=null) { SoundPause(uxSound[i],pause || uxSoundPaused[i]); }
+        if (uxSound[i]!=null) {
+            if (!uxSoundPaused[i]) { uxSoundStart[i]+=shift; }
+            SoundPause(uxSound[i],pause || uxSoundPaused[i]);
+        }
         i+=1;
     }
     i=1;
     while (i<c_maxPlayers) {
+        if (!pause && uxCaptionPending[i]) { uxCaptionEnd[i]+=shift; }
         if (pause) {
-            uxCaptionPending[i]=uxCaptionEnd[i]>GameGetMissionTime();
+            uxCaptionPending[i]=uxCaptionEnd[i]>UMSX_SceneNow();
             if (uxCaptionPending[i] && uxTransmission[i]>0 && TransmissionIsComplete(uxTransmission[i])) { uxCaptionPending[i]=false; }
         }
         else if (uxCaptionPending[i]) {
@@ -4160,8 +4181,15 @@ void UMSX_SceneIO(bool save) {
         while (i<uxSoundCapacity) { uxReplayedSound[i]=null; i+=1; }
         i=0;
         if (UMS_LoadInt("Audio25")!=1) { return; }
-    }
-    if (!save) {
+        // Clear the destination roster first. A previously occupied seat
+        // may have no source after remapping and must not replay old text.
+        p=1;
+        while (p<c_maxPlayers) {
+            uxCaptionPending[p]=false;
+            uxCaptionEnd[p]=0.0;
+            uxTransmission[p]=0;
+            p+=1;
+        }
         while (i<uxSoundCapacity) {
             if (uxSound[i]!=null) { SoundStop(uxSound[i],false); uxSound[i]=null; }
             i+=1;
@@ -4190,7 +4218,7 @@ void UMSX_SceneIO(bool save) {
                 UMS_SaveReal(k+"t",0.0);
             }
             else if (uxSoundPaused[i]) { UMS_SaveReal(k+"t",uxSoundStart[i]); }
-            else { UMS_SaveReal(k+"t",GameGetMissionTime()-uxSoundStart[i]); }
+            else { UMS_SaveReal(k+"t",UMSX_SceneNow()-uxSoundStart[i]); }
             UMS_SaveInt(k+"p",uxSpeaker[i]);
             UMS_SaveBool(k+"paused",uxSoundPaused[i]);
             p=1;
@@ -4203,7 +4231,10 @@ void UMSX_SceneIO(bool save) {
             pg=PlayerGroupEmpty();
             p=1;
             while (p<c_maxPlayers) {
-                if (UMS_LoadBool(k+"a"+IntToString(p))) { PlayerGroupAdd(pg,UMS_GetMappedPlayer(p)); }
+                if (UMS_LoadBool(k+"a"+IntToString(p))) {
+                    q=UMS_GetMappedPlayer(p);
+                    if (q>0 && q<c_maxPlayers) { PlayerGroupAdd(pg,q); }
+                }
                 p+=1;
             }
             owner=UMS_LoadInt(k+"p");
@@ -4236,14 +4267,14 @@ void UMSX_SceneIO(bool save) {
         k="Caption25_"+IntToString(p);
         if (save && uxCaptionPending[p]) {
             UMS_SaveText(k,uxCaption[p]);
-            UMS_SaveReal(k+"t",uxCaptionEnd[p]-GameGetMissionTime());
+            UMS_SaveReal(k+"t",uxCaptionEnd[p]-UMSX_SceneNow());
         }
         else if (!save) {
             q=UMS_GetMappedPlayer(p);
             if (q>0 && q<c_maxPlayers) {
                 left=UMS_LoadReal(k+"t");
                 uxCaptionPending[q]=left>0.0;
-                uxCaptionEnd[q]=GameGetMissionTime()+left;
+                uxCaptionEnd[q]=UMSX_SceneNow()+left;
                 uxTransmission[q]=0;
                 if (left>0.0) { uxCaption[q]=UMS_LoadText(k); }
             }
@@ -4264,7 +4295,7 @@ void UMSX_SoundPause(sound value,bool pause) {
     int i=0;
     while (i<uxSoundCapacity && uxSound[i]!=value) { i+=1; }
     if (i<uxSoundCapacity && value!=null && pause!=uxSoundPaused[i]) {
-        uxSoundStart[i]=GameGetMissionTime()-uxSoundStart[i];
+        uxSoundStart[i]=UMSX_SceneNow()-uxSoundStart[i];
         uxSoundPaused[i]=pause;
     }
     SoundPause(value,pause || uxHeld);
