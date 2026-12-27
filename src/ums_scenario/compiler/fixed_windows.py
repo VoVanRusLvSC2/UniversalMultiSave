@@ -30,7 +30,7 @@ def _builder_roots(facts, graph, builders, supported):
                 or {path,cursor} & anonymous or any("[" in c for c in members)):
             continue
         if all(graph.built.get(c, (None,))[1:]==(path,"Child") for c in members):
-            yield path, sorted(members)
+            yield path, roster[path]
 
 
 def bind(source, graph, report, triggers, includes, rows=(), lines=None, builders=()):

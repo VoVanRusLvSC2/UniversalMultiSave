@@ -55,3 +55,18 @@ for action in (
     modified = source.replace("    return true;", "    "+action+" return true;")
     assert "FixedBuilder50" not in generate(modified, (), (), expanded=True)[1], action
 print("PASS anonymous children, escapes, untracked setters and destruction stay open")
+
+# Deliberately use reverse alphabetical order to catch a sorted roster.
+child = source[source.index('    libNtve'):source.index('    DialogSetVisible')]
+double = source.replace('int gv_child;', 'int gv_child;\nint gv_alpha;')
+double = double.replace(child, child+child.replace('gv_child','gv_alpha'))
+script, inventory = generate(double, (), (), expanded=True)
+assert claim+",gv_alpha" in inventory
+verify(script, inventory)
+try:
+    verify(script, inventory.replace('gv_child,gv_alpha', 'gv_alpha,gv_child'))
+except ValueError as exc:
+    assert "child order" in str(exc)
+else:
+    raise AssertionError("Reordered overlapping controls accepted")
+print("PASS startup siblings preserve constructor order")

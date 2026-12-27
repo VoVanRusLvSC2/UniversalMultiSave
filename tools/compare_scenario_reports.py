@@ -13,11 +13,12 @@ STATES = {"Supported", "Partial", "Blocked", "Unsupported", "Unstable"}
 # Mechanics are independent of a field's coverage verdict. In particular,
 # a factory may appear or disappear while coverage stays Partial.
 DIALOG_EVIDENCE = {"WindowRoot49", "RegisteredWindow49", "PrivateWindow49",
-                   "WindowSlots50", "ImageOrder50", "ImageWindow50"}
+                   "WindowSlots50", "FixedBuilder50", "ImageOrder50", "ImageWindow50"}
 UI_EVIDENCE_WIDTH = {
     "SlotEffects50": 6,
     "SlotClick50": 4,
     "WindowSlots50": 1,
+    "FixedBuilder50": 1,
     "ImageArray50": 2,
     "ImageCell50": 4,
     "ImageOrder50": 2,
@@ -136,6 +137,10 @@ def read_evidence(path, skipped=None):
                         if len(values)!=3 or len(values[2].split("\t")) != {"ClickRoute48":4, "ClickSelection48":8, "CellRange48":3}[state]:
                             raise ValueError(f"{name}:{line}: incomplete {state} evidence")
                         owner = values[2]
+                    if state=="FixedBuilder50":
+                        children = values[2].split(",") if len(values)==3 else []
+                        if not children or not all(children) or len(set(children))!=len(children):
+                            raise ValueError(f"{name}:{line}: incomplete startup children")
                     if state=="AtomicWindow50":
                         chain = values[2].split("\t") if len(values)==3 else []
                         children = chain[0].split(",") if chain else []

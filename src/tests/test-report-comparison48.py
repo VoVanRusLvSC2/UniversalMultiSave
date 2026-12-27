@@ -31,6 +31,12 @@ with tempfile.TemporaryDirectory() as tmp:
     from compare_scenario_reports import read_evidence
     window="Supported\tDialog\tgv_window\tchecked\n"
     family=window+"AtomicWindow50\tDialog\tgv_window\tgv_title,gv_button\tBuild\tBoot\tgt_Init\tInitMap\n"
+    startup = window+"FixedBuilder50\tDialog\tgv_window\tgv_title,gv_button\n"
+    snapshot(startup)
+    order = read_evidence(manifest)[1]
+    snapshot(startup.replace("gv_title,gv_button", "gv_button,gv_title"))
+    assert order!=read_evidence(manifest)[1]
+    reject(lambda: snapshot(startup.replace("gv_title", "gv_button")))
     snapshot(family)
     before=read_evidence(manifest)[1]
     snapshot(family.replace("gv_title,gv_button","gv_button,gv_title"))

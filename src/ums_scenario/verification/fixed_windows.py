@@ -14,9 +14,20 @@ def verify(words, ends, rows, roots):
             continue
         _, kind, parent, csv = item.split("\t")
         members = sorted(r[2] for r in bindings if r[3]==parent and r[5]=="Child")
-        if (not members or csv.split(",")!=members or not set(members)<=typed or
+        if (not members or sorted(csv.split(","))!=members or not set(members)<=typed or
                 kind!="Dialog" or parent in eager or parent in roots or "[" in parent):
             raise ValueError("Invalid fixed builder family "+parent)
+        factory = "UMSX_UI"+binding_key(parent, "Dialog")
+        starts = [i for i, word in enumerate(words) if word==factory and words[i+1:i+4]==["(",")","{"]]
+        if len(starts)!=1:
+            raise ValueError("Missing or repeated startup constructor "+parent)
+        start = starts[0]+3
+        # Compare actual assignment order. A set comparison would admit
+        # reversed siblings and change which overlapping control gets clicks.
+        created = [words[i-2] for i in range(start+2, ends[start])
+                   if words[i]=="DialogControlLastCreated" and words[i-1]=="="]
+        if created!=csv.split(","):
+            raise ValueError("Changed startup child order "+parent)
         eager[parent] = len(members)
     roots = {**roots, **eager}
     verify_slots(words, ends, rows, roots)
