@@ -9,6 +9,7 @@ from .analysis.field_names import library_credential, named_variables
 from .compiler import live_owners, image_pairs, startup_slots, local_panels, player_images
 from .compiler.dialogs import project_families as dialog_families, dialog_templates, dialog_projection
 from .compiler.window_templates import window_templates
+from .compiler.startup_windows import layout_recipes
 from .films import CINEMA
 from .presentation import binding_key
 from .source import (
@@ -23,35 +24,13 @@ from .source import (
     shape,
     symbol,
 )
-from .templates import Lifecycle, galaxy
+from .templates import galaxy
 
 # Only maps already using campaign AI need the campaign natives.
 AI_STATE = galaxy("AIOptions")
 
 # Wave membership is stored through UMS unit references. Never save a wave handle.
 AI_WAVES = galaxy("AIWaves")
-
-
-def layout_recipes(source, positioned=None):
-    """Only direct AST-proven stock bindings with immutable layout paths."""
-    from .frontend.recovery_ast import index
-    tree = index(source)
-    if tree["errors"]:
-        return {}
-    if positioned is not None:
-        startup=tree.get("widgets",{}).get("startupPositions",())
-        fixed={name for name,_,_,_,_,sized in startup if not sized}
-        moved=set(tree["positionedLayouts"]) | {name for name,_,writes,*_ in startup if writes}
-        for name,rows in tree["stockRecipes"]:
-            if (name in fixed and name in tree["positionedLayouts"] and len(rows)==1
-                    and not rows[0][0] and rows[0][1]=="c_triggerControlTypeButton"):
-                positioned.add(name)
-            if name in moved and all(r[1]=="c_triggerControlTypePanel" for r in rows):
-                positioned.add(name + "".join(f"[i{j}]" for j in range(len(rows[0][0]))))
-    return {
-        name + "".join(f"[i{j}]" for j in range(len(rows[0][0]))): rows
-        for name, rows in tree["stockRecipes"]
-    }
 
 
 def generate(
@@ -1437,7 +1416,7 @@ def generate(
                 histories=bind_history(graph,certified,retained,handoffs,report,lines,checks,builders)
                 if histories:
                     signature=(signature,"family-history50-v2",histories)
-    from . import field_emit as emit
+    from .compiler import transfer_plan as emit
     from .compiler.widget_slots import bind_panels, resolve_slots
     widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar)
     panel_plans = bind_panels(fade_rows,scripts,widget_slots,conflicts,report)
@@ -1455,7 +1434,8 @@ def generate(
             (path, slot.root_dialog, slot.panel, slot.ordinal)
             for path, slot in widget_slots.items() if slot.panel or slot.root_dialog))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
-    emit.transfer(lines,
+    from .compiler.adapter import render
+    return render(lines,
         emit.FieldLayout(
             rows=rows, expanded=expanded, revision=revision, schema=schema,
             index_controls=index_controls, color_runs=color_runs, sparse=sparse,
@@ -1494,98 +1474,5 @@ def generate(
             checks=checks, report=report, position_links=position_links,
             stock_checks=stock_checks,
         ),
+        lifecycle=lifecycle, fade_rows=fade_rows, private_images=private_images,
     )
-    counts = [
-        sum(row.startswith(mode + "\t") for row in report)
-        for mode in ("Supported", "Partial", "Unsupported", "Unstable")
-    ]
-    summary = "Fields   {} supported   {} partial   {} skipped   {} unstable".format(
-        *counts
-    )
-    if expanded:
-        # A check may come from any emitter, including nested array claims.
-        # Derive the local index set once instead of maintaining two partial
-        # lists of emitters which silently miss newly added array families.
-        check_rank=max((len(dims) for _,_,dims in rows), default=0)
-        prepare=galaxy("PrepareUI")
-        if stock_checks:
-            dims=check_rank
-            if shared_recipes and shared_recipes.stock:
-                dims=max(dims,1)
-            declarations=["    string k;"] + [f"    int i{i};" for i in range(dims)]
-            if shared_recipes and shared_recipes.stock:
-                declarations.extend(["    int p;", "    int mask;"])
-            prepare=prepare.replace("    if (!runActions)", "\n".join(declarations)+"\n    if (!runActions)")
-            if labels:
-                stock_checks=[re.sub(r"(?<![.@])\b\w+\b",lambda m:labels.get(m[0],m[0]),x).replace("@global@","") for x in stock_checks]
-                prepare=re.sub(r"(?<![.@])\b\w+\b",lambda m:labels.get(m[0],m[0]),prepare)
-        if prepare.count("    // @stock_checks") != 1:
-            raise ValueError("Expected one UI readback insertion point")
-        prepare=prepare.replace("    // @stock_checks","\n".join(stock_checks))
-        lines.append(prepare)
-        lines = [
-            x.replace("void UMS_AutoPrepare()", "void UMS_AutoPrepareFields()")
-            for x in lines
-        ]
-    if expanded and lifecycle and "UMSR47_LoadVision();" in lifecycle.restore:
-        checks.append('        if (!UMSR47_ValidateVision()) { DataTableSetString(true,"UMS.Block","Invalid vision snapshot"); return false; }')
-        report.append("VisionPreflight50\trevealer\tSparse bindings, geometry, owner and shared table")
-    callbacks = lifecycle if lifecycle is not None else Lifecycle()
-    if expanded:
-        lines.extend(
-            [
-                "// Reject changed fields before the world is touched or a backup is chosen.",
-                "bool UMS_AutoCheckFields(bool testConds,bool runActions) {",
-                *(["    int p;", "    int mask;"] if shared else (["    int mask;"] if scripts.static_refs else [])),
-                *(["    string k;"] + [f"    int i{i};" for i in range(check_rank)] if checks else []),
-                *([f'    if (runActions && UMS_LoadString("MapRevision42")!="" && UMS_LoadString("MapRevision42")!="{revision}") {{',
-                   '        DataTableSetString(true,"UMS.Block","Different map revision"); return false;',
-                   '    }'] if revision else []),
-                f'    if (runActions && UMS_LoadString("Bindings19")!="{schema}") {{',
-                '        DataTableSetString(true,"UMS.Block","Incompatible map field layout");',
-                "        return false;",
-                "    }",
-                *(['    if (runActions && !UMSF47_RegionMotion(1)) { DataTableSetString(true,"UMS.Block","Invalid placed region snapshot"); return false; }'] if motion else []),
-                *(["    if (runActions) {"] + checks + ["    }"] if checks else []),
-                "    return true;",
-                "}",
-            ]
-        )
-        callbacks.bind(24, "UMS_AutoCheckFields")
-    if expanded:
-        from .verification.ui_contracts import describe_registered_widgets
-        describe_registered_widgets(report)
-        if graph.registered_windows:
-            from .verification.registered_controls import describe_windows
-            describe_windows(report, graph.registered_windows)
-        if graph.registered:
-            from .verification.registered_controls import describe
-            describe(report, graph.registered)
-        for key in sorted(private_images):
-            report.append(f"IndexedImageCheck49\tControl\t{key}\t{scripts.private_images[key]}")
-        from .analysis.object_registry import describe_partial
-        describe_partial(source, report, scripts.source_evidence)
-        from .compiler import widget_fades
-        widget_fades.emit(lines, callbacks, report, fade_rows, observed, isolated, scripts.external_widgets,
-                          widget_slots, set(scalar) | set(rebuild), unbound_cells, grids)
-    if cinema:
-        callbacks.bind(21, "UMS_FilmHold")
-        callbacks.bind(22, "UMS_FilmReleaseHold")
-        callbacks.install.append('UMS_OnLoaded(TriggerCreate("UMS_FilmResume"));')
-    template = galaxy("Lifecycle")
-    lines.append(template if lifecycle is not None else callbacks.render(template))
-    # Omit unused local variables from small adapters.
-    for index, line in enumerate(lines):
-        if line.startswith("void UMS_Auto") and line.endswith("() {"):
-            end = lines.index("}", index + 1)
-            for j in range(index + 1, end):
-                local = re.fullmatch(r"    (?:int|string) (\w+);", lines[j])
-                if local and not re.search(
-                    r"\b" + local[1] + r"\b", " ".join(lines[j + 1 : end])
-                ):
-                    lines[j] = ""
-    adapter="\n".join(lines).replace("@FIELDS", summary)
-    from .frontend.recovery_ast import verify_worker
-    if lifecycle is None:
-        verify_worker(adapter)
-    return adapter, "\n".join(report) + "\n"
