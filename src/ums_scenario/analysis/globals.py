@@ -164,6 +164,7 @@ class ScriptState:
     observed_cells: set = field(default_factory=set)
     inherited_labels: dict = field(default_factory=dict)
     startup_regions: tuple = ()
+    shape_families: tuple = ()
     region_arguments: tuple = ()
     region_batches: list = field(default_factory=list)
     mutable_geometry: set = field(default_factory=set)
@@ -273,15 +274,22 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                 for name, recipe in recipes.items():
                     if name not in other and recipe.partition("(")[0] not in other and not ("Point(" in recipe and "Point" in other):
                         result.literal_handles[name] = recipe
+    shape_definitions = None
+    def shape_functions():
+        nonlocal shape_definitions
+        if shape_definitions is None:
+            from .call_graph import functions
+            shape_definitions = tuple(fn for text in sources for fn in functions(text))
+        return shape_definitions
+
     shape_readers=None
     def proven_readers(needs):
         nonlocal shape_readers
         if not needs:
             return True
         if shape_readers is None:
-            from .call_graph import functions
             from .region_readers import map_readers
-            shape_readers=map_readers(fn for text in sources for fn in functions(text))
+            shape_readers=map_readers(shape_functions())
         return shape_readers.issuperset(needs)
 
     if result.region_ids:
@@ -347,6 +355,9 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         # closure, including callers, shadowing and writes in other files.
         closure=index("\n".join(sources))
         anchors=() if closure["errors"] else closure.get("startupRegions",())
+        if not closure["errors"] and closure.get("shapeFamilies"):
+            from .region_readers import closed_families
+            result.shape_families = closed_families(closure["shapeFamilies"], shape_functions(), proven_readers)
         if not closure["errors"] and closure.get("shapeArguments"):
             from .region_readers import forwarded_shapes
             shared = result.include_names - result.private_include_names

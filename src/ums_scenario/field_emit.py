@@ -268,6 +268,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                         valid=f"({v}!=null && UMS_LoadInt(k)==UMSF47_RegionKey({v}) && UMS47_regionValid(k))"
                 if path in world.geometries and world.geometries[path].startswith("MixedRect49:"):
                     valid=f"UMSF49_MixedValid{key}(k)"
+                elif path in world.geometries and world.geometries[path].startswith("Family50:"):
+                    from .compiler.shape_families import arguments as area_args
+                    valid=f"UMSF50_CheckArea(k,{area_args(world.geometries[path])})"
                 elif path in world.geometries:
                     suffix="AttachedShape" if world.geometries[path].endswith("Attached") else "Shape"
                     valid=f"UMSF47_Valid{suffix}(k,{str(world.geometries[path].startswith('RegionCircle')).lower()})"
@@ -688,6 +691,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                 stmt=f"UMSA47_SaveMask(k,{v});" if save else f"{v}=UMSA47_LoadMask(k);"
             elif path in world.geometries and world.geometries[path].startswith("MixedRect49:"):
                 stmt=f"UMSF49_MixedSave{key}(k,{v});" if save else f"{v}=UMSF49_MixedLoad{key}(k,{v});"
+            elif path in world.geometries and world.geometries[path].startswith("Family50:"):
+                from .compiler.shape_families import arguments as area_args
+                args = area_args(world.geometries[path])
+                stmt = f"UMSF50_SaveArea(k,{v},{args});" if save else f"{v}=UMSF50_LoadArea(k,{v},{args});"
             elif path in world.geometries and world.geometries[path].startswith("Union49:"):
                 stmt = (f"UMSF47_SaveShape(k,{v},false);" if save else
                         f"{v}=UMSF49_Union{binding_key(path,'region')}(k,{v});")

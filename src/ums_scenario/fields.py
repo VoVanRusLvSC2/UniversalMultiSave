@@ -172,6 +172,7 @@ def generate(
     isolated={}
     bindings={}
     geometries={}
+    dynamic_regions = {}
     placed_fields=set()
     region_args = {}
     region_sources = {}
@@ -515,6 +516,7 @@ def generate(
                 report.append(f"Supported\tregion\t{path}\tManifest-only reference, null, host and offset. Subscription lifetime checked separately.")
                 rows.append((path,t,loops))
                 continue
+            dynamic_regions[path] = len(report)
             placed="Placed ID, " if scripts.region_ids else ""
             report.append(f"Partial\tregion\t{path}\t{placed}null and same-session dynamic identity with offset. Foreign dynamic regions remain unverified")
             rows.append((path,t,loops))
@@ -742,6 +744,8 @@ def generate(
 
     if derived:
         signature=(signature,"unit-derived47",sorted(derived.items()))
+    from .compiler.shape_families import bind as bind_areas
+    area_slots = bind_areas(scripts.shape_families, rows, report, dynamic_regions, geometries)
     if geometries:
         signature=(signature,"private-shapes47",sorted(geometries.items()))
     if scripts.literal_handles:
@@ -992,6 +996,8 @@ def generate(
     if geometries:
         lines.append(galaxy("WaitShapes").replace("UMSW_","UMSF47_").replace("wait geometry","field geometry"))
         lines.append(galaxy("PrivateRegion"))
+        if area_slots:
+            lines.append(galaxy("ShapeFamily50").replace("@capacity",str(area_slots)))
         for path, form in sorted(geometries.items()):
             if form.startswith("MixedRect49:"):
                 ids=scripts.mixed_regions[path][0]

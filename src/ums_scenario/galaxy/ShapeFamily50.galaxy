@@ -1,0 +1,71 @@
+// The first copy of each live handle owns the geometry. A later copy
+// references that slot, even if several distinct handles share the bounds.
+// Families use disjoint scratch spans. Each walk starts by overwriting its
+// slot and reads only earlier slots of the same walk.
+region[@capacity] umsf50Areas;
+string[@capacity] umsf50Keys;
+
+void UMSF50_ClearAreas(int start,int end) {
+    while (start<end) {
+        umsf50Areas[start]=null;
+        umsf50Keys[start]="";
+        start+=1;
+    }
+}
+
+void UMSF50_SaveArea(string k,region area,int start,int slot,int end,bool circle) {
+    int first=start;
+    UMSF47_SaveShape(k,area,circle);
+    umsf50Areas[slot]=area;
+    if (area==null) { UMS_SaveInt(k+"Alias",1); }
+    else {
+        while (first<slot && umsf50Areas[first]!=area) { first+=1; }
+        UMS_SaveInt(k+"Alias",first+2);
+    }
+    if (slot+1==end) { UMSF50_ClearAreas(start,end); }
+}
+
+bool UMSF50_CheckArea(string k,int start,int slot,int end,bool circle) {
+    int target=UMS_LoadInt(k+"Alias");
+    string owner;
+    bool valid=UMSF47_ValidShape(k,circle);
+    umsf50Keys[slot]=k;
+    if (UMS_LoadInt(k)==1) { valid=valid && target==1; }
+    else if (target<start+2 || target>slot+2) { valid=false; }
+    else if (target!=slot+2) {
+        owner=umsf50Keys[target-2];
+        valid=valid && UMS_LoadInt(owner+"Alias")==target && UMS_LoadInt(owner)==UMS_LoadInt(k)
+            && UMSF47_SameXY(UMS_LoadPoint(owner+"L"),UMS_LoadPoint(k+"L"))
+            && UMSF47_SameXY(UMS_LoadPoint(owner+"H"),UMS_LoadPoint(k+"H"));
+    }
+    if (!valid || slot+1==end) { UMSF50_ClearAreas(start,end); }
+    return valid;
+}
+
+region UMSF50_LoadArea(string k,region current,int start,int slot,int end,bool circle) {
+    int target=UMS_LoadInt(k+"Alias");
+    int i=start;
+    region area;
+    bool valid=false;
+    if (target==1 && UMS_LoadInt(k)==1) { area=null; valid=true; }
+    else if (target==slot+2) {
+        area=UMSF47_RebuildShape(k,circle,current);
+        valid=area!=null;
+        while (i<slot) {
+            if (area==umsf50Areas[i]) { valid=false; }
+            i+=1;
+        }
+    }
+    else if (target>=start+2 && target<slot+2) {
+        area=umsf50Areas[target-2];
+        valid=area!=null && UMSF47_SameXY(RegionGetBoundsMin(area),UMS_LoadPoint(k+"L"))
+            && UMSF47_SameXY(RegionGetBoundsMax(area),UMS_LoadPoint(k+"H"));
+    }
+    if (!valid) {
+        DataTableSetString(true,"UMS.VerifyError","Region identity mismatch "+k);
+        area=current;
+    }
+    umsf50Areas[slot]=area;
+    if (slot+1==end) { UMSF50_ClearAreas(start,end); }
+    return area;
+}

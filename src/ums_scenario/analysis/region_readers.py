@@ -89,3 +89,38 @@ if __name__ == "__main__":
     print(sorted(found))
     if found != STOCK_READERS:
         raise SystemExit("NativeLib region reader signatures changed")
+
+
+def closed_families(rows, definitions, proven):
+    """No alias may be held in an unserialized worker local across a wait."""
+    from ..catalog.capabilities import DATA
+    from .call_graph import (suspending, NATIVE_WAITS, LIBRARY_WAITS, DEPENDENCY_WAITS,
+                             TRANSMISSIONS)
+    definitions = (*DEPENDENCY_FUNCTIONS.get(), *definitions)
+    blocked = suspending(definitions) | NATIVE_WAITS | set(LIBRARY_WAITS) | DEPENDENCY_WAITS.get()
+    known = {name for name, item in json.loads(DATA.read_text("utf-8")).items() if item.get("sdk")}
+    graph = {}
+    for fn in definitions:
+        if fn.name in graph:
+            blocked.add(fn.name)
+        graph[fn.name] = {name for name, _ in fn.calls}
+
+    def safe(names):
+        # Conditional wait calls inside bodies have already been checked
+        # argument by argument. A call site without those arguments is opaque.
+        if set(names) & (set(TRANSMISSIONS) | {"TriggerExecute", "libNtve_gf_TriggerExecuteByName"}):
+            return False
+        pending = set(names)
+        visited = set()
+        while pending:
+            name = pending.pop()
+            if name in blocked or name.startswith("WaitFor"):
+                return False
+            if name not in graph and name not in known:
+                return False
+            visited.add(name)
+            pending.update(graph.get(name, set()) - visited)
+        return True
+
+    return tuple((kind, tuple(fields)) for kind, fields, needs, calls in rows
+                 if proven(needs) and safe(calls))
