@@ -32,6 +32,9 @@ with tempfile.TemporaryDirectory() as tmp:
     window="Supported\tDialog\tgv_window\tchecked\n"
     family=window+"AtomicWindow50\tDialog\tgv_window\tgv_title,gv_button\tBuild\tBoot\tgt_Init\tInitMap\n"
     startup = window+"FixedBuilder50\tDialog\tgv_window\tgv_title,gv_button\n"
+    shared = "Supported\tControl\tgv_choices[i0]\tchecked\nSharedList50\tControl\tgv_choices[i0]\tgv_window[i0]\tc_triggerControlTypePulldown\t31\n"
+    snapshot(window + shared)
+    reject(lambda: snapshot(window + shared.replace("\t31", "")))
     snapshot(startup)
     order = read_evidence(manifest)[1]
     snapshot(startup.replace("gv_title,gv_button", "gv_button,gv_title"))

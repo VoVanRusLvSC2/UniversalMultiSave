@@ -1,5 +1,50 @@
 # Pre-1.0 coverage check
 
+## R1100 focused check
+
+Unitazophobia built in 282.1 seconds. Packed inspection and the single-map
+comparison against R1099 passed with 622 Supported, 55 Partial and one
+external exclusion. All 677 field identities remained present. Two UI
+bindings gained coverage, a shared 31-row pulldown and a checkbox preceded
+by anonymous labels. The other eleven maps have not been rebuilt with
+this change.
+
+The compiler requires a closed startup window, fixed list rows, complete
+seat assignments and known geometry. The runtime validates the list mirror,
+row count and mapped selection. Localized labels are checked by presence.
+The checkbox requires a wildcard checked event comparing the current seat
+alias. The packed verifier distinguishes direct and shared list captures.
+A two-seat simulation exercised 100 rollbacks and rejected missing records,
+wrong selections and missing labels. No SC2 gameplay was run for this check.
+
+## R1099 full batch
+
+All twelve maps built from commit c1b0d7c and passed packed Galaxy inspection.
+Against R1094 no fields or UI bindings were lost. The compiler checked
+26 builder window surfaces on seven maps. Zombie Fallen gained a conditional
+startup dialog with five children. Probes vs Zealot 2 gained two ordered
+groups of region subscriptions. The 176 Python test scripts and both JavaScript
+simulation suites passed. No native compile or in-game run is included.
+
+| Map | Supported | Partial | External skipped |
+| --- | ---: | ---: | ---: |
+| Star Party | 1280 | 102 | 0 |
+| Ultimate Boss Battles | 1336 | 82 | 0 |
+| Roleplaying | 1629 | 16 | 0 |
+| Mercs Episode 3 | 853 | 34 | 0 |
+| Zombie Fallen | 709 | 41 | 0 |
+| Unitazophobia | 620 | 57 | 1 |
+| KSP 3 | 277 | 34 | 0 |
+| Ice Baneling Escape 2 | 549 | 24 | 2 |
+| Zombie World | 303 | 0 | 0 |
+| Mining Station Rescue | 143 | 2 | 0 |
+| StarCraft Fortress | 181 | 1 | 0 |
+| Probes vs Zealot 2 | 914 | 52 | 0 |
+| **Total** | **8,794** | **445** | **3** |
+
+The strict gate remains closed on 445 Partial fields and three external
+exclusions. No fields were classified as Blocked, Unsupported or Unstable.
+
 ## R1096 focused check
 
 KSP 3 built in 84.7 seconds. Packed inspection found the delayed fade in
