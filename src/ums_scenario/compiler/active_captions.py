@@ -26,7 +26,7 @@ def dispatched(tree, startup, permanent, excluded):
         proven.update(extra)
 
 
-def bind(tree, shared, recipes, builders, children, rows, report, startup, excluded, source=""):
+def bind(tree, shared, recipes, builders, children, rows, report, startup, excluded, source="", projections=None):
     groups = tree.get("activeCaptions")
     if not groups or not tree.get("sharedStartup"):
         return recipes
@@ -56,7 +56,15 @@ def bind(tree, shared, recipes, builders, children, rows, report, startup, exclu
             recipes=Families()
         # The projection stops at the loop. Move the entire trailing label
         # into its own factory so a cold load cannot create an orphan copy.
-        builders[parent]=builders[parent].rstrip()[:-len(tail)].rstrip()
+        previous = builders[parent]
+        builders[parent] = previous.rstrip()[:-len(tail)].rstrip()
+        # The source interval still covers the removed label. Only allocations
+        # outside it are eligible for independent replay. Drop any alternative
+        # trim operation based on the old suffix, which would reintroduce it.
+        if projections is not None:
+            site = projections.get(parent)
+            if site and site[0] == previous:
+                projections[parent] = (builders[parent], site[1], site[2])
         owner=binding_key(parent,"Dialog")
         for path,(_,setters) in zip(paths,labels):
             key=binding_key(path,"Control")

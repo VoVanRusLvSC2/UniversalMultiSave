@@ -118,3 +118,15 @@ retained=galaxy("RetainDialog")+indirect+"void Close(){UMSL47_HideDialog(gv_box)
 assert "ActiveCaption50" in generate(retained,(),(),expanded=True)[1]
 assert "ActiveCaption50" not in generate(retained.replace("handleId>0","handleId>2"),(),(),expanded=True)[1]
 print("PASS exact retained wrapper, altered helper rejected")
+
+# A non-UI call can invalidate the implicit parent cursor. The independent
+# sibling following it still needs its own guarded allocation on a cold load.
+mixed = "int gv_late;\n" + source.replace("    gv_end=DialogControlLastCreated();", """
+    gv_end=DialogControlLastCreated();
+    Opaque();
+    libNtve_gf_CreateDialogItemButton(DialogLastCreated(),50,50,c_anchorCenter,0,0,StringToText(""),StringExternal("T"),"");
+    gv_late=DialogControlLastCreated();""")
+mixed_code, mixed_report = generate(mixed,(),(),expanded=True)
+assert "ActiveCaption50" in mixed_report
+assert "CursorGuard49\tControl\tgv_late\tgv_box" in mixed_report
+assert mixed_code.count('"Heading"')==2
