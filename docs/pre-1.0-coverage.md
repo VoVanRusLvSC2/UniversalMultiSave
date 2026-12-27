@@ -1,10 +1,10 @@
 # Pre-1.0 coverage check
 
-The local R1085 batch used compiler revision `883d557`. All 12 maps built, and the packed Galaxy checks passed on all 12. This is a static inventory. No claim of successful gameplay follows from these counts.
+The local R1088 batch used compiler revision `46ea3b7`. All 12 maps built, and the packed Galaxy checks passed on all 12. This is a static inventory. No claim of successful gameplay follows from these counts.
 
 | Map | Supported | Partial | External skipped |
 | --- | ---: | ---: | ---: |
-| Star Party | 1277 | 105 | 0 |
+| Star Party | 1279 | 103 | 0 |
 | Ultimate Boss Battles | 1336 | 82 | 0 |
 | Roleplaying | 1629 | 16 | 0 |
 | Mercs Episode 3 | 853 | 34 | 0 |
@@ -16,17 +16,25 @@ The local R1085 batch used compiler revision `883d557`. All 12 maps built, and t
 | Mining Station Rescue | 143 | 2 | 0 |
 | StarCraft Fortress | 181 | 1 | 0 |
 | Probes vs Zealot 2 | 912 | 54 | 0 |
-| **Total** | **8,785** | **454** | **3** |
+| **Total** | **8,787** | **452** | **3** |
 
-Compared with R1083, two Boss dialogs gained support and six UI records were added. No tracked fields or UI bindings disappeared. No fields were classified as Blocked, Unsupported or Unstable.
+Compared with R1085, two registered Star Party vote lists gained support. Neither fields nor UI bindings were lost across the twelve maps. No fields were classified as Blocked, Unsupported or Unstable.
+
+The compiler checks localized row creation, initial selection and the exact SelectionChanged callback. The packed verifier checks the row sequence, capture guard and reader. Before committing a live or recovery snapshot, the adapter requires a complete label journal for active players. After loading, it checks the row count and selection on each mapped seat. Galaxy exposes no direct readback of the localized captions. Their order is checked against the constructor and the saved journal.
+
+The R1088 regression run passed 169 distinct Python scripts (170 invocations including one repeat). Separate Node simulations ran the Galaxy list and edit-box functions with mock natives for 100 rollback cycles each. Negative tests included missing labels, mismatched selection, corrupt seat records, altered call targets and conditional cursor escapes. Native compilation, offline play and multiplayer remain unverified.
+
+### R1085 startup dialog checks
+
+In R1085 compared with R1083, two Boss dialogs gained support and six UI records were added. No tracked fields or UI bindings disappeared. No fields were classified as Blocked, Unsupported or Unstable.
 
 The startup analysis now follows typed decoration calls before the script stores a handle. It rejects ambiguous calls and duplicate children. For presets, the packed check compares the original sibling order with the actual parent and child calls in the preparation function. The first R1084 check exposed a mismatch in how the verifier handled separate child functions. The corrected verifier passed all three targeted maps and the full R1085 batch. Tests include swapped calls, equal member names on separate records and foreign anchors.
 
-The regression run covered 151 scripts plus 18 additional scripts. The full batch checked generated archives. Native compilation, offline play and Battle.net have not been verified for R1085.
+The R1085 regression run had 169 invocations including a repeated preset test. The full batch checked generated archives. Native compilation, offline play and Battle.net have not been verified for R1085.
 
 ## Remaining work
 
-- 225 controls and 113 dialogs still need evidence for lifetime, properties or references. The largest map inventories are Star Party and Ultimate Boss Battles.
+- 223 controls and 113 dialogs still need evidence for lifetime, properties or references. The largest map inventories are Star Party and Ultimate Boss Battles.
 - 116 other partial fields include 23 triggers, 22 sounds and 14 actors. The three external omissions need separate review.
 - A timed ping now checks duration data and readback. The remaining lifetime of a finite marker still requires an engine test.
 - The later runtime revision `8ea8aa8` was embedded and checked separately on Roleplaying, Unitazophobia and Mercs. All 3,210 field verdicts matched R1062. The SC2 editor reopened and compiled the mod, with 437 function bodies compared and zero differences.
