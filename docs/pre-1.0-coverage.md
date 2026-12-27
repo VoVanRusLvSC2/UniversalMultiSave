@@ -1,5 +1,53 @@
 # Pre-1.0 coverage check
 
+## R1095 focused check
+
+Probes vs Zealot 2 built in 299.5 seconds and passed packed Galaxy
+inspection with the region observer from `9a763e7`. All 966 field identities
+matched R1094. Only two verdicts changed. The 68 entry subscriptions and
+67 exit subscriptions now have ordered startup identity checks. Coverage
+is 914 Supported and 52 Partial on this build. The other eleven maps have
+not yet been rebuilt with the observer.
+
+The generated observer forwards the original region, including null, and
+records the corresponding placed ID or a distinct null token. An unknown
+runtime region invalidates the record. The bank check compares the actual
+sequence and current trigger owner before changing the world. A simulated
+test covered 100 preflights, a fresh session, reordered registrations,
+wrong ownership, duplicate calls and missing state. Event delivery in SC2
+remains unverified.
+
+## R1094 full batch
+
+All twelve maps built from `c100906` and passed packed Galaxy inspection.
+Compared with R1090 there were no missing fields or lost UI bindings.
+Probes vs Zealot 2 gained six UI bindings. No fields were classified as
+Blocked, Unsupported or Unstable. The strict gate failed on 448 Partial
+fields and three external exclusions.
+
+| Map | Supported | Partial | External skipped |
+| --- | ---: | ---: | ---: |
+| Star Party | 1280 | 102 | 0 |
+| Ultimate Boss Battles | 1336 | 82 | 0 |
+| Roleplaying | 1629 | 16 | 0 |
+| Mercs Episode 3 | 853 | 34 | 0 |
+| Zombie Fallen | 708 | 42 | 0 |
+| Unitazophobia | 620 | 57 | 1 |
+| KSP 3 | 277 | 34 | 0 |
+| Ice Baneling Escape 2 | 549 | 24 | 2 |
+| Zombie World | 303 | 0 | 0 |
+| Mining Station Rescue | 143 | 2 | 0 |
+| StarCraft Fortress | 181 | 1 | 0 |
+| Probes vs Zealot 2 | 912 | 54 | 0 |
+| **Total** | **8,791** | **448** | **3** |
+
+Zombie World reached zero Partial after capturing the startup key selector.
+The packed script still evaluates the original getter at registration.
+The batch also includes readback of stock slider and progress ranges after
+layout. All 172 Python regression scripts and both JavaScript suites passed.
+The results cover simulation and archive inspection. Native compilation,
+in-game rollback and multiplayer remain unverified for this batch.
+
 ## R1090 full batch and R1091 focused check
 
 All twelve maps built from the R1090 snapshot corresponding to `5ee158f`.
