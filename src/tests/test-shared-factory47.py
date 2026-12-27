@@ -163,8 +163,7 @@ def execute(text,extra="",setup="",clear=""):
     return vm
 
 
-# Only another allocation in the same straight-line startup body can
-# seal the LastCreated cursor. Retirement runs after every child rebind.
+# Retirement runs after every child rebind.
 closed="trigger gt_make;\n"+source.replace("void Setup()", "bool Make(bool cond,bool run)").replace("}\nvoid Click", "    DialogCreate(1,1,c_anchorCenter,0,0,false);\n    return true;\n}\nvoid Click")+"""
 void Register(){gt_make=TriggerCreate("Make");TriggerAddEventMapInit(gt_make);}
 void InitMap(){Register();}
@@ -172,6 +171,18 @@ void InitMap(){Register();}
 
 closed_code,closed_report=generate(closed,(),(),expanded=True)
 assert "SharedRetire49" in closed_report,closed_report
+terminal=closed.replace("DialogCreate(1,1,c_anchorCenter,0,0,false);","")
+terminal_code,terminal_report=generate(terminal,(),(),expanded=True)
+assert "SharedRetire49" in terminal_report,terminal_report
+stream=list(tokens(terminal_code))
+assert verify_shared_ui(stream,pairs(stream),terminal_report.splitlines())==2
+for consumer in ("int Leak(){return DialogLastCreated();}",
+                 "int Leak(){return DialogControlLastCreated();}",
+                 "int Leak(){if(true){DialogCreate(1,1,c_anchorCenter,0,0,false);}return DialogLastCreated();}"):
+    assert "SharedRetire49" not in generate(terminal+consumer,(),(),expanded=True)[1]
+for extra in ("Wait(1,c_timeGame);","DialogControlCreate(DialogLastCreated(),c_triggerControlTypeButton);"):
+    assert "SharedRetire49" not in generate(terminal.replace("return true;",extra+" return true;"),(),(),expanded=True)[1]
+
 def audit_family(script):
     stream=list(tokens(script))
     return verify_shared_ui(stream,pairs(stream),closed_report.splitlines())

@@ -423,7 +423,7 @@ function umsDialogRetirements(source) {
 // A shared family is a contiguous sequence of literal constructors, setup
 // calls and certified PlayerGroupAll loops. Stop at any other operation.
 // Pass explicit result IDs to every setter, including the child's parent.
-function umsSharedFactories(loops,unsafe,shadowed,tag,spell,singles,captionGlobals) {
+function umsSharedFactories(loops,unsafe,shadowed,tag,spell,singles,captionGlobals,cursorRefs) {
     const groups=new Set(), result=[];
     for(const loop of loops.keys()) groups.add(loop.parent);
     const op=x=>tag(x)==="CallExpression" && tag(x.expression)==="Identifier" &&
@@ -460,6 +460,33 @@ function umsSharedFactories(loops,unsafe,shadowed,tag,spell,singles,captionGloba
         const a=x.arguments.slice(skip);
         return a.length===rule.length && a.every((v,i)=>rule[i](v));
     }
+    // Returning does not reset LastCreated. A terminal family can be
+    // retired only if every consumer first replaces its own cursor.
+    const writes=new Map();
+    function localCursor(ref) {
+        if(!is(ref.parent,spell(ref),0) || ref.parent.expression!==ref) return false;
+        const control=spell(ref)==="DialogControlLastCreated";
+        for(let n=ref.parent;n && n.parent && tag(n.parent)!=="FunctionDeclaration";n=n.parent) {
+            const block=n.parent;
+            if(tag(block)!=="Block") continue;
+            if(!writes.has(block)) {
+                let window=false,child=false;
+                const before=new Map();
+                for(const stmt of block.statements) {
+                    before.set(stmt,[window,child]);
+                    if(tag(stmt)!=="ExpressionStatement") continue;
+                    const x=stmt.expression, name=op(x);
+                    if(!Object.hasOwn(raw,name) || x.arguments.length!==umsUIArities.get(name)) continue;
+                    if(name==="DialogCreate") window=true;
+                    else child=true;
+                }
+                writes.set(block,before);
+            }
+            if(writes.get(block).get(n)?.[control?1:0]) return true;
+        }
+        return false;
+    }
+    let selfContained;
     for(const block of groups) {
         let parent="", pending=null, bound=false, labels=[];
         let anonymous=null;
@@ -490,6 +517,12 @@ function umsSharedFactories(loops,unsafe,shadowed,tag,spell,singles,captionGloba
                 bound=true;
                 i+=2;
                 continue;
+            }
+            if(i===list.length-1 && parent && parent!=="#" && bound && !anonymous &&
+               tag(block.parent)==="FunctionDeclaration" && tag(list[i])==="ReturnStatement" &&
+               tag(list[i].expression)==="TrueKeyword" && (selfContained ??= cursorRefs.every(localCursor))) {
+                const host=result.find(([key])=>key===parent);
+                if(host) host[1].closedCursor=spell(block.parent.name);
             }
             const x=tag(list[i])==="ExpressionStatement" && list[i].expression;
             const name=op(x);

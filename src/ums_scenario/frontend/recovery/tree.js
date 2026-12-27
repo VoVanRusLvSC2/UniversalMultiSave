@@ -280,10 +280,13 @@ function umsIndex(file,text,full,host) {
         unsafeSingle.add(id);
     }
     const groupLoops=text.includes("PlayerGroupNextPlayer") && text.includes("LastCreated");
+    const cursorRefs=[];
     const pending = [[file,-1,-1]];
     while (pending.length) {
         let [n,parent,owner] = pending.pop();
         const kind = sdk_utils.getKindName(n.kind);
+        if(groupLoops && kind==="Identifier" &&
+           ["DialogLastCreated","DialogControlLastCreated"].includes(spell(n))) cursorRefs.push(n);
         if(groupLoops && kind==="Identifier" && spell(n)==="InitGlobals" &&
            kindOf(n.parent)!=="FunctionDeclaration") startupRefs.push(n);
         // Resolve only direct file constants. A local or parameter with the
@@ -577,7 +580,7 @@ function umsIndex(file,text,full,host) {
         sharedFactories:["PlayerGroupAll","PlayerGroupNextPlayer","DialogLastCreated","DialogControlLastCreated"]
             .some(name=>shadowedUI.has(name)) ? [] : umsSharedFactories(sharedLoops,unsafeUI,shadowedUI,kindOf,spell,
                 new Map([...singleUI].filter(([id])=>globalInts.has(id) && !unsafeSingle.has(id))
-                    .map(([id,node])=>[node,id])),captionGlobals),
+                    .map(([id,node])=>[node,id])),captionGlobals,cursorRefs),
         sharedStartup:startupRefs.length===1 && kindOf(startupRefs[0].parent)==="CallExpression" &&
             startupRefs[0].parent.expression===startupRefs[0] &&
             kindOf(startupRefs[0].parent.parent)==="ExpressionStatement" &&
