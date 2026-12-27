@@ -60,6 +60,14 @@ All twelve maps built from `f65e468` and passed packed-script inspection. Agains
 | Zombie World | 1 |
 | StarCraft Fortress | 1 |
 
+## R1069 chained animation workers
+
+Star Party, Ultimate Boss Battles and Unitazophobia passed packed inspection with the compiler changes in `7c77cc2`. Against R1067 the counts were 117, 86 and 59 partial fields respectively. The combined inventory with the nine unchanged R1067 reports is 471. No field or UI evidence was lost in the three comparisons.
+
+The new evidence covers a repeated image with explicit rotation. Both creation sites have an owned reconstruction route. The compiler checks the trigger handles, callbacks and nested arguments leading to each next allocation. It excludes the original animation workers from the reconstruction code. The regression fixture also rejects an earlier cursor read in a worker. Actual animation timing remains unverified in SC2.
+
+Star Party still has 46 registered fields without a reconstruction route, comprising 36 controls and 10 dialogs. Matching their report paths against the Recovery tree found 29 fields with one registration site, 16 with multiple sites and one without a direct registration. Twenty-seven of the 46 are indexed. Site counts alone do not prove stable ownership or safe replay. In particular, the character selection loop interleaves controls belonging to different windows and uses live record fields for artwork and labels.
+
 ## Reproduction
 
 Use a CSV manifest with columns `map,revision,report,sha256` for each run. Each report path is relative to its manifest. Keep map identifiers stable and use one revision for the candidate run.
