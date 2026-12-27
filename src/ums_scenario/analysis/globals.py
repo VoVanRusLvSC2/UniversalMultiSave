@@ -164,6 +164,7 @@ class ScriptState:
     observed_cells: set = field(default_factory=set)
     inherited_labels: dict = field(default_factory=dict)
     startup_regions: tuple = ()
+    region_arguments: tuple = ()
     region_batches: list = field(default_factory=list)
     mutable_geometry: set = field(default_factory=set)
     camera_sites: int = 0
@@ -346,6 +347,13 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
             if key not in result.private_shapes
             and not any(s in key for s in ("UMSW_","uwRegionCursor","uwRecentRegionKey"))))
         result.mutable_geometry={key for key,_,isolated in anchors if not isolated}
+        # Use the same caller universe as the owner proof. Looking only in the
+        # entry file loses imported workers and misses writes in sibling files.
+        if anchors:
+            result.region_arguments = tuple(
+                (slot, factory, tuple(targets))
+                for slot, factory, targets in closure.get("regionArguments", ())
+            )
     if any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):
         guard_widgets(exported, files, result)
     if "c_invalidDialog" in exported or any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):

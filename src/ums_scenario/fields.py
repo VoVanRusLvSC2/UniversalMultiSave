@@ -179,9 +179,8 @@ def generate(
         from .compiler.regions import region_codes
         targets = {k:n for k,recipe,n in region_codes(scripts.region_ids,scripts.startup_regions)
                    if k not in scripts.mutable_geometry and not str(recipe).startswith("Batch49:")}
-        for name,fn,refs in handle_index(source).get("regionArguments", ()):
-            if (refs and set(refs) <= targets.keys() and name not in scripts.include_names
-                    and fn not in scripts.include_names and len(refs)<=64):
+        for name, fn, refs in scripts.region_arguments:
+            if refs and set(refs) <= targets.keys() and len(refs) <= 64:
                 region_sources[name] = (fn, tuple(targets[r] for r in refs))
     startup_fields={k:v for k,v in scripts.startup_regions if not str(v).startswith("Batch49:")}
     batch_handlers={name:callback for _,_,handlers in scripts.region_batches for name,callback in handlers.items()}

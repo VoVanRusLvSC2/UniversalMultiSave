@@ -53,3 +53,22 @@ for before,after in [("gv_alias=null;", "gv_alias=gv_slot.first;"),
         continue
     raise AssertionError(before)
 print("PASS region forwarding, two startup targets, aliases, helper escapes and phase corruption")
+
+# Entry, initialization, writer and worker can be four different editable
+# sources. A fifth source must still be able to invalidate the whole proof.
+entry = "void InitMap(){Setup();Hold(gv_slot.first);Hold(gv_slot.second);}"
+files = {"layout": sample[:sample.index("void Hold")] + sample[sample.index("void Setup"):sample.index("void Read")],
+         "action": "void Hold(region r){gv_alias=r;}",
+         "worker": sample[sample.index("void Read"):sample.index("void InitMap")]}
+for main, includes in ((entry, files), ("void InitMap(){Launch();}", {"lib": sample.replace("InitMap", "Launch")})):
+    generated, rows = build(main, includes.copy())
+    assert "RegionArgument49\tregion\tgv_alias\tHold\t2147483647\t2147483646" in rows, rows
+    verify(generated, rows)
+    for extra in ("void More(){Hold(null);}", "void Another(){gv_alias=null;}",
+                  "void Other(){Unknown(gv_alias);}", 'string dispatch="Hold";',
+                  "void More(){RegionAddRegion(gv_slot.first,gv_slot.second);}",
+                  "void Call(Slot gv_slot){Hold(gv_slot.first);}",
+                  "void Call(){Slot gv_slot;Hold(gv_slot.first);}",
+                  "void Bad(){region r=gv_alias;Mutate(r);}"):
+        assert "RegionArgument49" not in build(main, {**includes, "extra": extra})[1], extra
+print("PASS imported region arguments use the complete entry and worker closure")
