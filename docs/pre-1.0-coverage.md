@@ -68,6 +68,16 @@ The new evidence covers a repeated image with explicit rotation. Both creation s
 
 Star Party still has 46 registered fields without a reconstruction route, comprising 36 controls and 10 dialogs. Matching their report paths against the Recovery tree found 29 fields with one registration site, 16 with multiple sites and one without a direct registration. Twenty-seven of the 46 are indexed. Site counts alone do not prove stable ownership or safe replay. In particular, the character selection loop interleaves controls belonging to different windows and uses live record fields for artwork and labels.
 
+## R1072 full rebuild
+
+All twelve packaged maps passed inspection using the compiler in `2e1db3f`. The inventory has 8,771 Supported, 468 Partial and 3 ExternalSkipped, with zero Blocked or Unsupported. Star Party has 114 partial fields. The other eleven totals match R1067.
+
+The options panel now supports independent button and image reconstruction in slots 1 through 6. The highlight uses the proven final loop index of 7. Both stock layout checks and per-seat validation run for each cell. The packed click and hover checks require the original callbacks and their exact subscript expressions. The bank schema signature includes the repair interval and constructor. Maps using these new recipes require a compatible checkpoint.
+
+The R1067 comparison found zero missing fields and flagged one missing UI evidence row. The highlight moved from DirectClaim48 to ScalarWidgetFactory. A separate inspection of the Galaxy files inside both archives found the same original claim with key `A615de3e2f9e610ab`. The R1067 DirectClaim48 check passed against both archives. The comparison warning remains visible for review.
+
+All 149 selected regression scripts exited successfully. The simulated loop fixture retired one child at a time for 100 cycles, prepared each checkpoint twice, checked the surviving siblings and positions, then retired and recreated the parent. This run did not test SC2 rendering or gameplay. Star Party has 43 registered fields without a reconstruction route.
+
 ## Reproduction
 
 Use a CSV manifest with columns `map,revision,report,sha256` for each run. Each report path is relative to its manifest. Keep map identifiers stable and use one revision for the candidate run.
