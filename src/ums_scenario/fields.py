@@ -813,6 +813,9 @@ def generate(
                        and events==["TriggerAddEventMapInit"]
                        and not scripts.include_names.intersection({cb,trigger,"DialogControlLastCreated",
                            "DialogLastCreated","DialogDestroy","DialogControlDestroy","DialogDestroyAll"})}
+    dispatchable = {t:cb for t,(cb,events,*_) in persistent.items()
+                    if (not events or events==["TriggerAddEventMapInit"]) and fixed_triggers.get(t)==cb
+                    and registrations[cb]==1}
     shared_recipes = shared_ui.factories(source, shared, rows, report,
                        set(scripts.include_names) | set(scalar) | set(isolated) | set(aliases) | set(rebuild)
                        | set(grids) | set(observed) | set(frames) | set(private) | set(staged_images) | set(image_recipes),
@@ -820,9 +823,6 @@ def generate(
     if expanded and builders and "PlayerGroupActive" in source:
         from .compiler import active_captions
         caption_tree = shared_ui.index(source)
-        dispatchable = {t:cb for t,(cb,events,*_) in persistent.items()
-                        if (not events or events==["TriggerAddEventMapInit"]) and fixed_triggers.get(t)==cb
-                        and registrations[cb]==1}
         once = active_captions.dispatched(caption_tree,startup_callbacks,dispatchable,scripts.include_names)
         shared_recipes = active_captions.bind(caption_tree, shared, shared_recipes, builders,
             children, rows, report, once, scripts.include_names, source, split_children)
@@ -848,8 +848,14 @@ def generate(
     stock_checks=[]
     position_links=[]
     slot_plans = {}
+    surface_plans = {}
     parts = []
     if expanded and routes:
+        from .compiler import panel_surfaces
+        surface_plans = panel_surfaces.bind(source, routes, data_folder, report, startup_callbacks,
+                                            dispatchable, scripts.include_names, positioned)
+        if surface_plans:
+            signature=(signature,"panel-surface50",sorted(surface_plans.items()))
         from .compiler.stock_slots import bind as bind_slots
         slot_plans = bind_slots(source, rows, routes, fixed_triggers,
                                scripts.include_names - scripts.private_include_names,
@@ -1417,6 +1423,8 @@ def generate(
             for path, slot in widget_slots.items() if slot.panel or slot.root_dialog))
     if paired:
         image_pairs.surfaces(lines)
+    if surface_plans:
+        panel_surfaces.runtime(lines)
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     from .compiler.adapter import render
     return render(lines,
@@ -1433,7 +1441,7 @@ def generate(
             isolated=isolated, observed=observed, dormant=dormant, empty_controls=empty_controls, click_ids=click_ids,
             widget_slots=widget_slots, unbound_cells=unbound_cells, rebuild=rebuild, scalar=scalar, loop_children=loop_children,
             factory_positions=factory_positions, reset_labels=reset_labels, children=children,
-            staged=(staged if expanded else {}), frames=frames, external_layouts=external_layouts, passive=passive, transparent=transparent, seat_pairs=seat_pairs,
+            staged=(staged if expanded else {}), frames=frames, external_layouts=external_layouts, surface_plans=surface_plans, passive=passive, transparent=transparent, seat_pairs=seat_pairs,
             paired=paired, builders=builders, private=private,
             reset_parents=(reset_parents if expanded else {}), positioned=positioned,
             position_panels=position_panels,

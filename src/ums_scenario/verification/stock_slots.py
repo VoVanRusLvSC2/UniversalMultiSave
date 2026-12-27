@@ -88,11 +88,16 @@ def _verify_parts(parts, bodies, require):
 
 
 def verify_stock_slots(stream, ends, rows):
+    from . import panel_surfaces
+    surfaces = panel_surfaces.plans(rows)
+    checks = 0
     plans = _plans(rows)
     parts = _parts(rows, plans)
     expected_parts = int(bool(parts)) + sum(4 if p.width else 2 for p in parts)
     positions = defaultdict(list)
     for i, t in enumerate(stream):
+        if t.text=="UMSF50_PanelSurface":
+            checks += 1
         if t.text=="UMSF50_StockPart":
             expected_parts -= 1
         if t.text.startswith("UMSF50_LayoutA"):
@@ -101,7 +106,9 @@ def verify_stock_slots(stream, ends, rows):
         raise ValueError("Missing or repeated stock attachment checks")
     if {plan.symbol(f): 4 for f, plan in plans.items()} != {k: len(v) for k, v in positions.items()}:
         raise ValueError("Missing or duplicate stock slot check")
-    if not plans:
+    if checks != int(bool(surfaces)) + 3*len(surfaces):
+        raise ValueError("Missing or duplicate panel surface check")
+    if not plans and not surfaces:
         return
     local = re.compile(r"^umsLocal_(k|i0|p|mask)_*$")
     words = [local.sub(r"\1", t.text) if t.text.startswith("umsLocal_") else t.text for t in stream]
@@ -134,6 +141,8 @@ def verify_stock_slots(stream, ends, rows):
         if matches != 1:
             raise ValueError(f"Missing or altered stock slot validation in {anchor}")
 
+    if surfaces:
+        panel_surfaces.verify(surfaces, words, bodies, require)
     if parts:
         _verify_parts(parts, bodies, require)
     require(galaxy("StartupPosition48"), "UMSF49_StockState", journal=True)

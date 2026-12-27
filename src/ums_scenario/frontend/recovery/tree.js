@@ -594,8 +594,9 @@ function umsIndex(file,text,full,host) {
     }
     const attachedButtons=[];
     const activeCaptions=umsActiveCaptions(activeLoops,unsafeUI,shadowedUI,sharedUses,kindOf,spell);
-    const startupEdges=activeCaptions.length ? umsStartupEdges(file,kindOf,spell,localFunctions) : [];
-    const result = {startupEdges,activeCaptions,attachedButtons,functions, calls, nodes, triggers, helperRefs, errors, includes, lazy, closedLazy, preambles, intConstants, identityLiterals, stockHooks, conditionalLast, regionLookups,
+    const panelSurfaces=stockHooks.length && !errors.length ? umsPanelSurfaces(file,kindOf,spell,localFunctions,stockHooks.map(id=>[id,hooked.get(id)]),entryNames) : [];
+    const startupEdges=activeCaptions.length || panelSurfaces.length ? umsStartupEdges(file,kindOf,spell,localFunctions) : [];
+    const result = {panelSurfaces,startupEdges,activeCaptions,attachedButtons,functions, calls, nodes, triggers, helperRefs, errors, includes, lazy, closedLazy, preambles, intConstants, identityLiterals, stockHooks, conditionalLast, regionLookups,
         positionedLayouts: stockHooks.filter(id=>positioned.has(id)),
         sharedFactories:["PlayerGroupAll","PlayerGroupNextPlayer","DialogLastCreated","DialogControlLastCreated"]
             .some(name=>shadowedUI.has(name)) ? [] : umsSharedFactories(sharedLoops,unsafeUI,shadowedUI,kindOf,spell,

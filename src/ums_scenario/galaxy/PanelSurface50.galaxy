@@ -1,0 +1,67 @@
+// Mode -1 requires a complete scripted initial value. Modes 0 and 1
+// carry the directly declared XML default until the first visibility write.
+// Read the authored journal only. XML frames may reject native flag getters.
+bool UMSF50_PanelSurface(string key,int id,string path,int mode,int phase) {
+    string channel="UMS.Block";
+    string issue="";
+    string xml="UMS.xml."+IntToString(id);
+    string state;
+    string seat;
+    string fade;
+    int mask=1;
+    int expected=1;
+    int flags;
+    int p=1;
+    int q;
+    if (phase==2) { channel="UMS.VerifyError"; }
+    if (phase!=1 && (id<=0 || !DataTableValueExists(true,xml) || DataTableGetString(true,xml)!=path ||
+        DialogControlGetType(id)!=c_triggerControlTypePanel)) { issue="binding"; }
+    if (phase!=0) {
+        mask=UMS_LoadInt(key+"Surface50");
+        if (!UMS_LoadBool(key+"Live") || mask<=0 || (mask&1)==0 ||
+            mask!=UMS_LoadInt(key+"Seats48")) { issue="presence"; }
+    }
+    if (issue=="" && mode==-1 && !UMSF49_StockState(key,id,path,phase,c_triggerControlTypePanel)) {
+        return false;
+    }
+    while (issue=="" && p<c_maxPlayers) {
+        seat=key+"u"+IntToString(p);
+        if (phase==0) {
+            if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+                mask=mask|(1<<p);
+                state="UMS.ui."+IntToString(id)+"."+IntToString(p)+"V";
+                fade="UMS.fade."+IntToString(id)+"."+IntToString(p);
+                if (mode>=0 && !DataTableValueExists(true,state)) {
+                    DataTableSetBool(true,state,mode==1);
+                }
+                if (!DataTableValueExists(true,state) ||
+                    DataTableValueExists(true,fade)!=(mode==-1)) { issue="missing startup write"; }
+            }
+        }
+        else if ((mask&(1<<p))!=0) {
+            expected=expected|(1<<p);
+            flags=UMS_LoadInt(seat+"Flags");
+            if (UMS_LoadInt(seat+"Type")!=c_triggerControlTypePanel+1) { issue="type"; }
+            else if (flags!=2 && flags!=3) { issue="visibility"; }
+            else if (!UMSX_FadePayload(seat,false) || UMS_LoadBool(seat+"F")!=(mode==-1)) { issue="fade"; }
+            else if (phase==2) {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                    state="UMS.ui."+IntToString(id)+"."+IntToString(q)+"V";
+                    fade="UMS.fade."+IntToString(id)+"."+IntToString(q);
+                    if (!DataTableValueExists(true,state) || DataTableGetBool(true,state)!=(flags==3)) { issue="visibility journal"; }
+                    else if (!UMSF49_FadeMatches(seat,fade)) { issue="fade journal"; }
+                }
+            }
+        }
+        else if (UMS_LoadInt(seat+"Type")!=0) { issue="extra seat"; }
+        if (issue=="") { p+=1; }
+    }
+    if (phase!=0 && issue=="" && mask!=expected) { issue="roster"; }
+    if (issue!="") {
+        DataTableSetString(true,channel,"XML panel "+path+" "+key+" P"+IntToString(p)+" "+issue);
+        return false;
+    }
+    if (phase==0) { UMS_SaveInt(key+"Surface50",mask); }
+    return true;
+}

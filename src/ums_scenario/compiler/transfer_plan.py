@@ -57,6 +57,7 @@ class UiBindings:
     children: Mapping
     staged: Mapping
     frames: Mapping
+    surface_plans: Mapping
     passive: Collection
     external_layouts: Collection
     transparent: Collection

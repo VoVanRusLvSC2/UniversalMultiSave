@@ -840,6 +840,10 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     if inventory is not None and shared:
         inventory["sharedUI"] = shared
     stock=verify_stock_panels(stream,ends,startup)
+    from ums_scenario.verification.panel_surfaces import verify_writers
+    panel_surfaces = verify_writers(stream, ends, startup)
+    if inventory is not None and panel_surfaces:
+        inventory["panelSurfaces"] = panel_surfaces
     if inventory is not None and stock:
         moved=sum(row.startswith("StagedPosition\tControl\t") for row in startup)
         owned=sum(row.startswith("OwnedPosition\tControl\t") for row in startup)

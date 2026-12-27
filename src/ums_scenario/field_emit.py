@@ -528,6 +528,12 @@ def transfer(lines: list[str], plan: FieldLayout,
                             f'else {{ UMS_SaveInt(k+"Child",1); }} ') + stmt
                 if save and (path in ui.frames or path in ui.image_recipes):
                     stmt = f'UMS_SaveBool(k+"Live",{v}>0); ' + stmt
+                    if path in ui.surface_plans:
+                        layout, mode = ui.surface_plans[path]
+                        probe = f'UMSF50_PanelSurface("{key}",{v},{layout},{mode},'
+                        stmt = f'if (!{probe}0)) {{ return; }} ' + stmt
+                        output.checks.append(f'        if (!{probe}1)) {{ return false; }}')
+                        output.stock_checks.append(f'    if (!{probe}2)) {{ return false; }}')
                     if path in ui.passive:
                         probe=f'UMSF49_PassiveLayout("{key}",{v},{kind},{layout},'
                         stmt+=f' if (!{probe}0)) {{ return; }}'
