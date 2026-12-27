@@ -80,6 +80,8 @@ class ObjectRegistry:
         return registry
 
     def __init__(self, facts, extra_types=()):
+        from .ui_candidates import unclaimed_sites
+        self.candidates = unclaimed_sites(facts)
         self.list_values = {}
         self.controls = defaultdict(ObjectEvidence)
         self.dialogs = defaultdict(ObjectEvidence)
@@ -220,7 +222,7 @@ class ObjectRegistry:
                 and set(writes)<={"DialogSetVisible","DialogIsVisible"})
 
 
-    def describe(self, kind, path):
+    def describe(self, kind, path, reads=None):
         """Show the available evidence, without changing coverage classifications."""
         name = shape(path)
         if kind=="Control":
@@ -240,26 +242,41 @@ class ObjectRegistry:
                 stage = "escapes"
             else:
                 stage = "child-sites" if fact[2] else "single"
-        return dict(stage=stage, origins=sorted(obj.sites.values()), kinds=sorted(obj.kinds),
+        detail = {}
+        if reads and (kind,name) in reads:
+            detail["unclaimed_reads"] = reads[kind,name]
+        if kind=="Control":
+            pending = [[i,sorted(self.candidates.get(i,()))] for i in obj.sites
+                       if len(obj.native.get(i, ()))!=1]
+            if pending:
+                detail["untyped_sites"] = pending
+            if fact:
+                detail["factories"] = fact[0]
+                detail["baseline"] = fact[4]
+        return dict(**detail, stage=stage, origins=sorted(obj.sites.values()), kinds=sorted(obj.kinds),
                     writes=fact[1] if fact else None, escapes=fact[3] if fact else None,
                     anchors=sorted(obj.anchors), retirements=obj.retirements,
                     events=fact[2] if fact and kind=="Control" else None,
                     registrations=len(obj.registrations))
 
 
-def remember_private(state, path, facts, registry=None):
+def remember_private(state, path, facts, registry=None, source=None):
     """Freeze small summaries before instrumenting a private include.
 
     A constructor later routed through a registry wrapper is no longer
     visible as an SDK call. Keep the original site numbers file-local.
     This diagnostic snapshot must never grant a runtime capability.
     """
+    from .ui_candidates import unresolved_reads
     registry = registry or ObjectRegistry(facts)
+    reads = unresolved_reads(facts, source)
     for role, objects in (("Control", registry.controls), ("Dialog", registry.dialogs)):
-        for name in objects:
+        # Includes can contain only a getter. Keep it even if no creator
+        # qualified, but never seed the trusted object registry with it.
+        for name in sorted(set(objects) | {n for k,n in reads if k==role}):
             root = name.split(".",1)[0].split("[",1)[0]
             if root in state.private_include_names:
-                state.source_evidence[role,name] = dict(registry.describe(role,name), source=str(path))
+                state.source_evidence[role,name] = dict(registry.describe(role,name,reads), source=str(path))
 
 
 def describe_partial(source, report, evidence=None, external=()):
@@ -278,10 +295,12 @@ def describe_partial(source, report, evidence=None, external=()):
             if registry is None:
                 tree = index(source)
                 from .cursor_flow import linked_widgets
+                from .ui_candidates import unresolved_reads
+                reads = unresolved_reads(tree.get("widgets") or {}, source)
                 registry = (ObjectRegistry(linked_widgets(tree["widgets"], external))
                             if not tree["errors"] and tree.get("widgets") else False)
             if not registry:
                 continue
-            data = registry.describe(kind, path)
+            data = registry.describe(kind, path, reads)
         report.append(f"ObjectEvidence50\t{kind}\t{path}\t"+json.dumps(
             data, sort_keys=True, ensure_ascii=False, separators=(",",":")))

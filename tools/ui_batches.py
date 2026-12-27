@@ -58,6 +58,7 @@ def inventory(manifest):
             groups[kind, direct, tuple(sorted(patterns))].append({
                 "map": name, "field": field, "reason": reason,
                 "stage": registry.get((name, kind, field), {}).get("stage") or "unreported",
+                "evidence": registry.get((name, kind, field), {}),
                 "cells": {k: sorted(v) for k, v in sorted(cells.items()) if k != field},
             })
     return groups
@@ -116,8 +117,39 @@ def first_wave(groups, width=3):
             "groups_represented": sum(n > 0 for n in counts), "groups_total": len(groups)}
 
 
+def investigation_keys(groups):
+    """Group fields by the same observed cursor or escape across recovery routes.
+
+    One declaration contributes once, even if a loop performs many reads.
+    Keep mixed predecessor sets together so no individual call gets credit
+    for solving a whole array.
+    """
+    grouped = defaultdict(list)
+    for i, group in enumerate(groups):
+        for item in group["items"]:
+            evidence = item["evidence"]
+            branch = item["stage"]
+            reads = evidence.get("unclaimed_reads", ())
+            if reads and all(r["previous"] for r in reads):
+                key = ("cursor", tuple(sorted({(r["previous"],r["before_wait"]) for r in reads})))
+            elif evidence.get("escapes"):
+                key = ("escape", tuple(sorted(set(evidence["escapes"]))))
+            elif evidence.get("untyped_sites") and all(r for _,r in evidence["untyped_sites"]):
+                key = ("candidate", tuple(sorted({tuple(routes) for _,routes in evidence["untyped_sites"]})))
+            else:
+                key = ("route", i)
+            grouped[group["kind"],branch,key].append((i,item))
+    for (kind, stage, (category, key)), entries in grouped.items():
+        counts = Counter(item["map"] for _,item in entries)
+        yield {"kind":kind, "stage":stage, "basis":category, "key":key,
+               "fields":len(entries), "maps":dict(sorted(counts.items())),
+               "routes":sorted({i for i,_ in entries}),
+               "members":[[item["map"],item["field"]] for _,item in entries]}
+
+
 def plan(manifest):
     rows = list(batches(inventory(manifest)))
+    investigations = sorted(investigation_keys(rows), key=lambda r: -r["fields"])
     gaps = list(evidence_groups(rows))
     by_stage = defaultdict(list)
     for group in gaps:
@@ -128,6 +160,7 @@ def plan(manifest):
     return {"partial_ui": sum(row["fields"] for row in rows),
             "smoke_maps": list(regression_order(rows)), "groups": rows,
             "first_batch": first_wave(gaps),
+            "investigations": investigations, "sample": first_wave(investigations),
             "stages": sorted(stages, key=lambda item: -item["fields"])}
 
 
@@ -140,4 +173,5 @@ if __name__ == "__main__":
     args.output.write_text(json.dumps(data, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     print(data["partial_ui"], "partial UI fields in", len(data["groups"]), "route families")
     print("By route and AST evidence", data["first_batch"])
+    print("By shared evidence", data["sample"])
     print("First pass by route", *data["smoke_maps"])

@@ -211,7 +211,7 @@ def observe_widgets(exported, files, state):
     others = [exported, *(v for k,v in files.items() if k != path)]
     state.registered_effects.update(isolated_effects(
         facts, others, state.registered_clicks,
-        remember=lambda registry: remember_private(state, path, facts, registry)))
+        remember=lambda registry: remember_private(state, path, facts, registry, source)))
     state.registered_windows.update(isolated_windows(facts, others))
     # The generated global has a single local borrower. The label plan
     # follows every read through the callback and proves the style baseline.

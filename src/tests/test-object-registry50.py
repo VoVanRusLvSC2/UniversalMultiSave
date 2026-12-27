@@ -127,3 +127,22 @@ assert registered_profiles(*params,{field:("panel",),"panel":("",)}, {},{field},
 multi["controlEffects"] *= 2
 assert not isolated_effects(multi, [])
 print("PASS registered coverage is per site, excludes duplicate effects and leaves cached facts unchanged")
+
+# A getter after Wait belongs to the source even without a constructor claim.
+# Character offsets refer to the Python string including non-BMP comments.
+pending = source.replace("gv_button=Dialog", "// 🛰\n    Wait(0.0,c_timeGame);\n    gv_button=Dialog")
+facts=index(pending)["widgets"]
+unresolved=ObjectRegistry(facts)
+assert "gv_button" not in unresolved.controls
+state=ScriptState(private_include_names={"gv_button"})
+remember_private(state,"lib.galaxy",facts,unresolved,pending)
+assert "gv_button" not in unresolved.controls
+before=state.source_evidence["Control","gv_button"]
+assert before["stage"]=="no-publication"
+offset=pending.index("DialogControlLastCreated")
+assert before["unclaimed_reads"]==[dict(offset=offset,previous="Wait",
+                                       before_wait="DialogControlCreate",line=1+pending[:offset].count("\n"))]
+trace=["Partial\tControl\tgv_button\tExisting control"]
+describe_partial(pending,trace)
+assert json.loads(trace[1].split("\t",3)[3])["unclaimed_reads"]==before["unclaimed_reads"]
+print("PASS unresolved reads retain original offsets and never grant an owner")

@@ -91,3 +91,18 @@ assert list(regression_order(tied)) == ["Small"]
 assert first_wave(tied)["maps"] == ["Wide"]
 assert first_wave(tied)["fields_on_maps"] == 12
 assert first_wave([])["maps"] == []
+
+from ui_batches import investigation_keys
+
+def sample(field, calls):
+    return {"map":"A", "field":field, "stage":"no-publication",
+            "evidence":{"unclaimed_reads":[{"previous":c,"before_wait":""} for c in calls]}}
+
+investigations = list(investigation_keys([
+    {"kind":"Control", "items":[sample("a",["Build","Build"]),sample("b",["Build","Other"])]},
+    {"kind":"Control", "items":[sample("c",["Build"])]},
+    {"kind":"Dialog", "items":[sample("d",["Build"])]}
+]))
+assert [row["fields"] for row in investigations]==[2,1,1]
+assert investigations[0]["routes"]==[0,1] and investigations[0]["members"]==[["A","a"],["A","c"]]
+print("PASS shared reasons cross routes but do not merge control roles or mixed origins")
