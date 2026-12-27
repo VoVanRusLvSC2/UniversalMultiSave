@@ -5,11 +5,11 @@ from collections import Counter
 from ..presentation import binding_key
 
 
-def _families(report, covered):
+def _families(report, covered, role="Control"):
     """Literal expansion is complete only with an exact proof of all other cells."""
     result = set()
     for line in report:
-        if not line.startswith("VacantSlot48\tControl\t"):
+        if not line.startswith(f"VacantSlot48\t{role}\t"):
             continue
         _, _, path, guard = line.split("\t")
         cells = guard.replace(" ", "").split("&&")
@@ -42,10 +42,11 @@ def describe(report, profiles):
 
 
 def describe_windows(report, profiles):
+    covered = profiles.keys() | _families(report, profiles.keys(), "Dialog")
     for i, line in enumerate(report):
         if line.startswith("Partial\tDialog\t") and "\tAST registered instances." in line:
             path = line.split("\t")[2]
-            if path in profiles:
+            if path in covered:
                 report[i] = (f"Supported\tDialog\t{path}\tRegistered window surface. Owned factory, layout, "
                              "routing, flags and per-seat visibility checked. Children assessed separately.")
     for path, effects in sorted(profiles.items()):
@@ -72,7 +73,8 @@ def verify(stream, ends, rows):
         empty["UMS_AutoPrepareFields", key] = path
         windows["UMSX_Prepare", key] = f"k,{path},false"
         windows["UMS_AutoCheckFields", key] = "k,0,true"
-    if claimed:
+    literals = {r.split("\t")[2] for r in rows if r.startswith("RegisteredWindow49\tDialog\t")}
+    if claimed - _families(rows, literals, "Dialog"):
         raise ValueError("Missing registered dialog evidence")
     entries = [line.split("\t") for line in rows if line.startswith("RegisteredControl49\t")]
     supported = {line.split("\t")[2] for line in rows if line.startswith("Supported\tControl\t")

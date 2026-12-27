@@ -124,3 +124,28 @@ shared = loop_image(5, separate=False)
 program, evidence = generate("", [], [], expanded=True, scripts=prepare(shared))
 check(program, evidence)
 assert "Partial\tControl\tgv_hud.lv_picture\tAST registered instances. No reconstruction route" in evidence
+
+# Two independent publications of the same declaration require two real
+# window checks. A surviving child alone cannot prove its parent's layout.
+body = source.split("void Attach(int p) {")[1].split("}")[0]
+cells = "".join(body.replace("[p]", f"[{i}]").replace(
+    f"gv_hud.lv_box[{i}],30", "DialogLastCreated(),30") for i in (1, 3))
+sparse = (source.split("void Attach")[0] + "void Make(){" + cells
+          + "}void Drop(int p){DialogDestroy(gv_hud.lv_box[p]);}")
+program, evidence = generate("", [], [], expanded=True, scripts=prepare(sparse))
+assert "Supported\tDialog\tgv_hud.lv_box[i0]\tRegistered window surface." in evidence
+assert evidence.count("RegisteredWindow49\tDialog\tgv_hud.lv_box[") == 2
+check(program, evidence)
+from ums_scenario.verification.vacant_slots import verify_vacant_slots
+verify_vacant_slots(list(tokens(program)), evidence.splitlines())
+for prefix in ("RegisteredWindow49\tDialog\tgv_hud.lv_box[3]", "VacantSlot48\tDialog"):
+    incomplete = "\n".join(line for line in evidence.splitlines() if not line.startswith(prefix))
+    try:
+        check(program, incomplete)
+    except ValueError:
+        continue
+    raise AssertionError(prefix)
+for extra in ("void Leak(){Escape(gv_hud.lv_box[3]);}", "void Reset(){gv_hud.lv_box[0]=0;}"):
+    _, incomplete = generate("", [], [], expanded=True, scripts=prepare(sparse + extra))
+    assert "Supported\tDialog\tgv_hud.lv_box[i0]" not in incomplete
+print("PASS sparse dialog array, absent slots, independent factories and per-cell verification")

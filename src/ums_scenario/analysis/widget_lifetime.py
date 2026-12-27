@@ -272,6 +272,11 @@ def observe_widgets(exported, files, state):
             if name not in available:
                 raise ValueError(f"Missing label ownership for {name}")
             families[name] = recipe
+        # Each fixed cell owns its own constructor. Require the number of
+        # distinct recipes to match both publications and AST creation sites.
+        for name, (parent, body, _) in families.items():
+            if not parent and isinstance(body, dict) and body and name.endswith("[]"):
+                equivalent[name] = len(body)
         if equivalent:
             windows = isolated_windows(facts, others, equivalent)
             state.registered_windows.update({k: windows[k] for k in equivalent if k in windows})
