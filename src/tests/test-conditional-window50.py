@@ -227,7 +227,15 @@ for changed in (checkbox.replace("ItemLabel(gv_Other,80","ItemLabel(gv_Menu,80")
 print("PASS retained checkbox history, explicit owner, foreign window rejection")
 
 # Packing instruments the NativeLib call, but must preserve its arguments.
-instrumented=adapter.replace("libNtve_gf_CreateDialogItemCheckBox(", "UMSX_libNtve_gf_CreateDialogItemCheckBox(")
+from ums_scenario.presentation import observed_adapter
+instrumented=observed_adapter(adapter)
+assert "UMSX_libNtve_gf_CreateDialogItemCheckBox(" in instrumented
+try:
+    check(handoffs.apply()+"\n"+instrumented.replace("UMSX_libNtve_gf_CreateDialogItemCheckBox(", "libNtve_gf_CreateDialogItemCheckBox("))
+except ValueError as exc:
+    assert "Changed retained constructor" in str(exc)
+else:
+    raise AssertionError("missing checkbox observer")
 check(handoffs.apply()+"\n"+instrumented)
 try:
     check(handoffs.apply()+"\n"+instrumented.replace("CreateDialogItemCheckBox(gv_Menu,100","CreateDialogItemCheckBox(gv_Menu,200"))
