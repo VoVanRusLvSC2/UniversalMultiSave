@@ -270,6 +270,13 @@ function umsWidgets(file,text,lazy=[]) {
         return sdkUI(node) && /^(?:DialogControlGetOffset[XY]|DialogControlCreate|DialogControlSet[A-Za-z0-9_]+|libNtve_gf_SetDialogItem[A-Za-z0-9_]+|DialogControlFadeTransparency|DialogSetSize|DialogSetVisible|DialogSetImage(?:Visible)?|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(node));
     }
     const preservesWindow = new Map();
+    // Setting a model can yield even though it never creates a window.
+    // Only the literal non-waiting form preserves the engine cursor.
+    function ownerNative(node) {
+        const name=call(node);
+        return umsOwnerNeutral.get(name)===node.arguments.length &&
+            (name!=="PortraitSetModel" || tag(node.arguments[2])==="FalseKeyword");
+    }
     function ownerHelper(name) {
         if(!defs.get(name)?.body || hiddenCalls.has(name)) return false;
         if(preservesWindow.has(name)) return preservesWindow.get(name);
@@ -284,7 +291,7 @@ function umsWidgets(file,text,lazy=[]) {
                 const child=call(node);
                 safe=!!child && !hiddenCalls.has(child) && (defs.has(child)
                     ? ownerHelper(child)
-                    : umsOwnerNeutral.get(child)===node.arguments.length || preservesLast(child) || preservesWindowCall(node));
+                    : ownerNative(node) || preservesLast(child) || preservesWindowCall(node));
             }
             sdk_utils.forEachChild(node,c=>{stack.push(c);});
         }
@@ -292,13 +299,17 @@ function umsWidgets(file,text,lazy=[]) {
         return safe;
     }
     // Include loop back edges and branches even if a particular run skips them.
-    function keepsDialog(root,ownerTrace=false,foreign=null) {
+    const setupCalls=new Set(["PortraitLastCreated","PortraitGetTriggerControl","PortraitSetModel",
+        "PortraitSetBorderVisible","PortraitSetRenderType","FixedToInt","IntToFixed"]);
+    function keepsDialog(root,ownerTrace=false,foreign=null,publication=false) {
         const stack=[root];
         while (stack.length) {
             const a=stack.pop();
             const name=call(a);
+            const setup=publication && setupCalls.has(name);
+            if(setup && (defs.has(name) || hiddenCalls.has(name) || !ownerNative(a))) return false;
             const neutral=name && (umsDialogNeutral.get(name)===a.arguments.length ||
-                (ownerTrace && umsOwnerNeutral.get(name)===a.arguments.length)) &&
+                setup || (ownerTrace && ownerNative(a))) &&
                 !defs.has(name) && !hiddenCalls.has(name);
             if (tag(a)==="CallExpression" && !neutral && !(ownerTrace && ownerHelper(name)) && !preservesLast(name) && !controlParent(a) && !privateDispatch(name) && !preservesWindowCall(a)) {
                 if (!foreign || !name || defs.has(name) || hiddenCalls.has(name) ||
@@ -318,7 +329,7 @@ function umsWidgets(file,text,lazy=[]) {
             for (let j=list.indexOf(stmt)-1;j>=0;j--) {
                 if (call(list[j].expression)==="DialogCreate") return sdkUI(list[j].expression);
                 if (!hiddenCalls.has(call(list[j].expression)) && preset.get(list[j].expression)) return true;
-                if (!keepsDialog(list[j])) return false;
+                if (!keepsDialog(list[j],false,null,true)) return false;
             }
             stmt=stmt.parent.parent;
             if (!["IfStatement","WhileStatement","ForStatement"].includes(tag(stmt)) || !keepsDialog(stmt)) return false;
