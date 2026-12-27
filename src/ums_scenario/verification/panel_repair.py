@@ -7,6 +7,10 @@ from ..parser.lexer import tokens
 
 
 def verify_panel_repairs(stream, ends, rows):
+    shells = [r.split("\t") for r in rows if r.startswith("PanelShell50\t")]
+    if len(shells) != sum(t.text.startswith("UMSP50_New") and stream[i-1].text=="bool"
+                          for i,t in enumerate(stream)):
+        raise ValueError("Panel shell inventory mismatch")
     entries = [r.split("\t") for r in rows if r.startswith("PanelRepair49\t")]
     if not entries:
         if any(t.text=="UMSP49_Transfer" for t in stream):
@@ -76,6 +80,8 @@ def verify_panel_repairs(stream, ends, rows):
                 prepare.index(args)>=min(locations[parent].values())):
             raise ValueError("Missing or late panel parent "+parent)
     verify_panel_audit(entries, roots, phases["UMS_AutoSave"], phases["UMS_AutoPrepareFields"], checks, post)
+    if shells:
+        verify_shells(shells, roots, phases, checks, post, stream, ends)
     return len(entries)
 
 
@@ -117,3 +123,34 @@ def verify_panel_audit(entries, roots, capture, prepare, checks, post):
                            (post,f"UMSP50_Result(k,{path},{owner},{parent},{native},{panel})")):
             if phase.count(prefix+key+"if(!"+call+"){returnfalse;}"+close)!=1:
                 raise ValueError("Misbound panel validation "+path)
+
+
+def verify_shells(shells, roots, phases, checks, post, stream, ends):
+    from ..compiler.panel_shells import digest, guard
+    from ..presentation import index_table_names
+
+    hosts = {parent:host for _,_,parent,host in roots}
+    save = phases["UMS_AutoSave"]
+    prepare = phases["UMS_AutoPrepareFields"]
+    seen = set()
+    for _,role,host,cell,parent,checksum in shells:
+        if role!="Dialog" or hosts.get(parent)!=host or host in seen:
+            raise ValueError("Invalid panel host "+host)
+        seen.add(host)
+        key = binding_key(host, role)
+        fn = "UMSP50_Shell"+key
+        definitions = [i for i,t in enumerate(stream) if t.text==fn and stream[i-1].text=="bool"]
+        if len(definitions)!=1:
+            raise ValueError("Missing panel factory "+host)
+        i = definitions[0]
+        body = " ".join(t.text for t in stream[i-6:ends[ends[i+1]+1]+1])
+        if digest(body)!=checksum or "intaliasId="+cell+";" not in body.replace(" ",""):
+            raise ValueError("Modified panel factory "+host)
+        for phase,block in enumerate((save,checks,prepare,prepare,post)):
+            source = guard(key,phase)
+            variants = {"".join(t.text for t in tokens(text)) for text in (source,index_table_names(source))}
+            if sum(block.count(text) for text in variants)!=1:
+                raise ValueError(f"Missing panel host phase {phase} for {host}")
+        if (prepare.index(fn+"(2)")>prepare.index("UMSP49_Root(") or
+                prepare.index(fn+"(3)")<prepare.rindex("UMSP49_Transfer(")):
+            raise ValueError("Unordered panel host "+host)

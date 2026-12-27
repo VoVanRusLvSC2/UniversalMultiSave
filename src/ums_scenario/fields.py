@@ -115,6 +115,10 @@ def generate(
     from .compiler import control_copies
     flag_controls, flag_panels, staged_images, presets, slot_arrays, copies = {}, {}, {}, {}, {}, {}
     split_children = {}
+    shell_claims = set()
+    if expanded and scripts:
+        for host, (panel, base, *_) in scripts.panel_shells.items():
+            shell_claims.update((panel,host,shape(base),*scripts.panel_roots[panel][1]))
     seat_candidates=[]
     closed_windows = {}
     art_windows = set()
@@ -431,7 +435,7 @@ def generate(
             rows.append((path,t,loops))
             continue
         if (expanded and t in UI and scripts.widgets.get(shape(path)) == t
-                and shape(path) not in scripts.scalar_widgets
+                and shape(path) not in scripts.scalar_widgets and shape(path) not in shell_claims
                 and path not in stock and path not in image_recipes
                 and not (t == "Control" and loops and re.match(r"lib\w+_gv_", path))):
             # A separately tracked child may share an indexed window.
@@ -1400,6 +1404,10 @@ def generate(
         from .compiler.widget_slots import panel_checks
         lines.extend((galaxy("PanelRepair49"), galaxy("PanelAudit50")))
         panel_checks(fade_rows, widget_slots, checks, stock_checks, position_links)
+        from .compiler import panel_shells
+        graph.panel_shells = panel_shells.emit(scripts,widget_slots,isolated,conflicts,lines,report,checks,stock_checks,fade_rows)
+        if graph.panel_shells:
+            signature = (signature, "panel-shell50", sorted(graph.panel_shells.items()))
         signature = (signature, "panel-audit50", sorted(
             (path, slot.root_dialog, slot.panel, slot.ordinal)
             for path, slot in widget_slots.items() if slot.panel or slot.root_dialog))

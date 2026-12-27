@@ -192,6 +192,9 @@ def transfer(lines: list[str], plan: FieldLayout,
         ]
         if action=="Restore" and any(t=="soundlink" for _,t,_ in plan.rows):
             lines.append("    soundlink umsEmptySound;")
+        if ui.graph.panel_shells and action in ("Save","Prepare"):
+            from .compiler.panel_shells import guard
+            lines.extend(guard(key,0 if save else 2) for key in ui.graph.panel_shells)
         if ui.graph.family_history and action=="Prepare":
             lines.append("    if (!UMSF50_FamilyHistory(3)) { return; }")
         if action=="Prepare" and len(ui.graph.art_history)>1:
@@ -1098,6 +1101,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 lines.extend(output.position_links)
             lines.append("    UMSL47_LinkEnd("+str(save).lower()+");")
         if ui.copies: lines.extend(control_copies.emit(ui.copies,action))
+        if action=="Prepare" and ui.graph.panel_shells:
+            lines.extend(guard(key,3) for key in ui.graph.panel_shells)
         if action=="Prepare" and ui.shared_recipes:
             for path,var in ui.shared_recipes.retired.items():
                 key=binding_key(path,"Dialog")

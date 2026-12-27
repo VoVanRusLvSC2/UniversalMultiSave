@@ -93,6 +93,8 @@ def claim_observed_fields(tree, state, other_sources, claims, sites):
             key=_address(host,"Dialog",())
             claims[pos]=ends[pos],f"UMSL47_Claim({key},false,"
         state.panel_roots[panel]=(host,sorted(members))
+    from .panel_shells import collect
+    collect(facts, state, groups, claims, other_sources)
 
 
 def _panel_templates(facts, state, groups, claims):

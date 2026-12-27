@@ -52,6 +52,7 @@ class UIGraph:
     scalar_hosts: dict[str, str] = field(default_factory=dict)
     art_history: set[str] = field(default_factory=set)
     family_history: bool = False
+    panel_shells: dict = field(default_factory=dict)
     conditional_children: dict[str, tuple[str, ...]] = field(default_factory=dict)
     builder_surfaces: set[str] = field(default_factory=set)
     private_windows: dict[str, tuple[str, ...]] = field(default_factory=dict)

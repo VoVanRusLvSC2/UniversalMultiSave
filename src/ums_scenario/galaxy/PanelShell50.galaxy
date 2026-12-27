@@ -1,0 +1,75 @@
+// Both fields point to the same window. No engine IDs cross the bank.
+bool UMSP50_New@key=false;
+
+bool UMSP50_Shell@key(int phase) {
+    string key="@key";
+    string peer="@peer";
+    string surface=key+"surf";
+    int windowId=@host;
+    int aliasId=@alias;
+    int mode50;
+    int imageId;
+    bool present;
+    bool owned=UMSL47_Owns(key,false,windowId) && UMSL47_DialogLive(windowId);
+    bool linked=UMSL47_Owns(peer,false,aliasId) && UMSL47_DialogLive(aliasId);
+    if (phase==0) {
+        if (owned!=linked || (owned && windowId!=aliasId)) { return false; }
+        if (!owned && (windowId>0 || aliasId>0)) { return false; }
+        mode50=1;
+        if (owned) { mode50=2; }
+        UMS_SaveInt(key+"Pair50",mode50);
+        if (!owned) {
+            UMS_SaveInt(key+"Nil50",windowId);
+            UMS_SaveInt(peer+"Nil50",aliasId);
+        }
+        return true;
+    }
+    mode50=UMS_LoadInt(key+"Pair50");
+    present=mode50==2;
+    if (phase==1) {
+        if ((mode50!=1 && !present) ||
+            !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+key+"UILive") ||
+            !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+peer+"UILive") ||
+            UMS_LoadBool(key+"UILive")!=present || UMS_LoadBool(peer+"UILive")!=present) { return false; }
+        if (!present) {
+            return UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key+"Nil50")
+                && UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+peer+"Nil50")
+                && UMS_LoadInt(key+"Nil50")<=0 && UMS_LoadInt(peer+"Nil50")<=0;
+        }
+        return UMS_LoadInt(surface+"mode")==1 && UMS_LoadInt(surface+"w")>0 && UMS_LoadInt(surface+"h")>0
+            && UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+surface+"a")
+            && UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+surface+"x")
+            && UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+surface+"y");
+    }
+    if (owned!=linked || (owned && windowId!=aliasId)) { return false; }
+    if (phase==2) {
+        UMSP50_New@key=false;
+        if (!present) {
+            if (owned) { UMSL47_DialogDestroy(windowId); }
+            @host=UMS_LoadInt(key+"Nil50");
+            @alias=UMS_LoadInt(peer+"Nil50");
+            return true;
+        }
+        if (owned) { return true; }
+        windowId=UMSL47_DialogCreate(UMS_LoadInt(surface+"w"),UMS_LoadInt(surface+"h"),
+            UMS_LoadInt(surface+"a"),UMS_LoadInt(surface+"x"),UMS_LoadInt(surface+"y"),@modal);
+        if (windowId<=0) { return false; }
+        @host=UMSL47_Claim(key,false,windowId);
+        @alias=UMSL47_Claim(peer,false,windowId);
+        UMSP50_New@key=true;
+        // @before
+        return true;
+    }
+    if (owned!=present) { return false; }
+    if (!present) { return windowId==UMS_LoadInt(key+"Nil50") && aliasId==UMS_LoadInt(peer+"Nil50"); }
+    if (phase==3 && UMSP50_New@key) {
+        UMSP50_New@key=false;
+        // @after
+    }
+    if (phase!=4) { return true; }
+    return DialogGetWidth(windowId)==UMS_LoadInt(surface+"w") && DialogGetHeight(windowId)==UMS_LoadInt(surface+"h")
+        && DialogGetAnchor(windowId)==UMS_LoadInt(surface+"a") && DialogGetOffsetX(windowId)==UMS_LoadInt(surface+"x")
+        && DialogGetOffsetY(windowId)==UMS_LoadInt(surface+"y") && DialogIsModal(windowId)==@modal
+        && DialogIsEnabled(windowId)==((UMS_LoadInt(key+"UID47")&2)!=0)
+        && DialogIsImageVisible(windowId)==((UMS_LoadInt(key+"UID47")&4)!=0);
+}
