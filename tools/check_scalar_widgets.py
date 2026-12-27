@@ -429,6 +429,14 @@ def verify_widget_preflight(stream, ends, rows, expected):
     if not links:
         return 0  # older archives
     repairs = {}
+    payloads = {}
+    for entry in rows:
+        if entry.startswith("LoopPayload50\t"):
+            _,kind,path,marker = entry.split("\t")
+            key = binding_key(path,kind)
+            if kind!="Control" or marker not in ("@artwork","@caption") or key in payloads:
+                raise ValueError(f"Invalid loop payload {path}")
+            payloads[key] = marker
     direct = {r.split("\t")[2] for r in rows if r.startswith("DirectClaim48\tControl\t")}
     for row in rows:
         if not row.startswith("LoopRepair50\t"):
@@ -440,7 +448,7 @@ def verify_widget_preflight(stream, ends, rows, expected):
                 or not 0<=int(low)<int(high)<=512):
             raise ValueError(f"Invalid loop repair {path}")
         repairs[key]=(low,high)
-    if set(links)!=set(expected)|repairs.keys():
+    if not payloads.keys() <= repairs.keys() or set(links)!=set(expected)|repairs.keys():
         raise ValueError("Incomplete UI preflight inventory")
     for pos,t in enumerate(stream[:-1]):
         if t.text!="UMS_AutoCheckFields" or stream[pos+1].text!="(":
@@ -463,18 +471,26 @@ def verify_widget_preflight(stream, ends, rows, expected):
                 low,high=repairs[key]
                 check+=f'if((i0<{low}||i0>={high})&&UMS_LoadInt(k+"Slot47")!=1){{'
                 check+='DataTableSetString(true,"UMS.Block","Invalid constructor index "+k);returnfalse;}'
-                _verify_loop_repair(stream,ends,path,owner,parent,key,low,high)
+                marker=payloads.get(key)
+                _verify_loop_repair(stream,ends,path,owner,parent,key,low,high,marker)
+                if marker:
+                    native="Image" if marker=="@artwork" else "Label"
+                    probe="Artwork" if native=="Image" else "Caption"
+                    check+=(f'if(!UMSF49_Registered(k,0,0,c_triggerControlType{native},true)){{returnfalse;}}'
+                            f'if(UMS_LoadInt(k+"Slot47")==2&&(!UMSL48_Has{probe}(k))){{'
+                            'DataTableSetString(true,"UMS.Block","Missing UI constructor data "+k);returnfalse;}')
             if body.count(check)!=1:
                 raise ValueError(f"Missing UI preflight for {path}")
         return len(links)
     raise ValueError("Missing UI preflight pass")
 
 
-def _verify_loop_repair(stream,ends,path,owner,parent,key,low,high):
+def _verify_loop_repair(stream,ends,path,owner,parent,key,low,high,marker=None):
     """Match the scalar owner stamp separately from the indexed child key."""
     bodies={}
+    factory="UMSX_Scalar"+binding_key(parent,"Dialog")
     for i,t in enumerate(stream[:-2]):
-        if t.text in {"UMS_AutoPrepareFields","UMS_AutoSave"} and stream[i+1].text=="(":
+        if t.text in {"UMS_AutoPrepareFields","UMS_AutoSave",factory} and stream[i+1].text=="(":
             begin=ends[i+1]+1
             if stream[begin].text=="{":
                 bodies[t.text]="".join(x.text for x in stream[begin+1:ends[begin]])
@@ -487,9 +503,40 @@ def _verify_loop_repair(stream,ends,path,owner,parent,key,low,high):
     claim=f'{path}=UMSL47_Claim({slot},true,UMSL47_DialogControlLastCreated());'
     window=prepare.partition(f'k={slot};')[2].partition('i0+=1;')[0]
     creator=window.partition(gate)[2].removeprefix("UMSX_")
+    if marker:
+        artwork=marker=="@artwork"
+        capture+=f"UMSL48_CheckArtwork(k,{path});" if artwork else f"UMSL48_CheckContent(k,{path},true);"
+        seed=("UMSL48_Artwork(" if artwork else "UMSL48_Caption(")+slot+")"
+        initial=bodies.get(factory,"")
+        if (creator.partition(claim)[0].count(seed)!=1 or initial.count(seed)!=1 or
+                initial.count(claim)!=1 or initial.index(seed)>initial.index(claim) or
+                f"for(i0={low};i0<{high};i0+=1)" not in initial):
+            raise ValueError(f"Missing journal constructor for {path}")
+    elif "UMSL48_Caption(" in creator.partition(claim)[0] or "UMSL48_Artwork(" in creator.partition(claim)[0]:
+        raise ValueError(f"Unreported loop payload {path}")
     stock=tuple(f"libNtve_gf_CreateDialogItem{kind}({parent}," for kind in ("Label","Button","Image","CheckBox"))
     if (bodies.get("UMS_AutoSave","").count(capture)!=1 or window.count(gate)!=1 or
             not creator.startswith(stock) or ")<=0){" not in creator.partition(claim)[0] or
             window.count(claim)!=1 or window.index(gate)>window.index(claim) or
             f'UMSL47_DialogControlDestroy({path});' not in window):
         raise ValueError(f"Incomplete loop repair for {path}")
+
+
+def migrated_claims(previous, current, fields):
+    """Keep the original writer assertion after an observed slot gains a factory.
+
+    This is supplemental evidence. The inventory diff still reports every
+    removed mechanism, including legitimate changes in ownership strategy.
+    """
+    def entries(lines, tag):
+        return Counter(tuple(line.split("\t")[1:3]) for line in lines if line.startswith(tag+"\t"))
+
+    lost = entries(previous, "DirectClaim48") - entries(current, "DirectClaim48")
+    preflight = entries(current, "WidgetPreflight")
+    result = []
+    for (kind,path), count in sorted(lost.items()):
+        key = binding_key(path,kind)
+        if count != 1 or fields.get(key) != (kind,path) or preflight[kind,path] != 1:
+            raise ValueError(f"Unverified direct claim migration for {path}")
+        result.append(f"DirectClaim48\t{kind}\t{path}\tPrevious generation check")
+    return result

@@ -193,7 +193,7 @@ def _loop_members(tree, plan, candidates, observed, counts):
             yield owner, members
 
 
-def scalar_families(source, tree, observed, others, labels=None, delayed=None, links=None, equivalent=None, *, borrowed=(), loop_children=None):
+def scalar_families(source, tree, observed, others, labels=None, delayed=None, links=None, equivalent=None, *, borrowed=(), loop_children=None, loop_payloads=None):
     borrowed = set(borrowed).intersection(tree["widgets"].get("borrowedOnly", ()))
     if borrowed:
         facts = dict(tree["widgets"])
@@ -249,6 +249,8 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
             result[owner] = ("",body,members)
             for key, fragment in repairs.items():
                 result[key] = (owner,fragment,())
+    if loop_children is not None and loop_payloads is not None and plan.get("genericEvents") and plan.get("journalRows"):
+        _journal_rows(tree, plan, candidates - borrowed, counts, observed, loop_payloads)
     registered = dict(plan.get("registered", {}))
     if plan.get("loopFamilies"):
         registered.update(_loop_members(tree, plan, candidates, observed, counts))
@@ -315,6 +317,46 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
                     and result[owner][2]==(field,)):
                 labels[field]=owner
     return result
+
+
+def _journal_rows(tree, plan, candidates, counts, observed, payloads):
+    """Reuse the normal loop factory, including the original index-major order."""
+    from .registered_effects import isolated_effects
+    from ..verification.graph_controls import covered_operations
+    effects = isolated_effects(tree["widgets"], [])
+    order = {name:i for i,(name,*_) in enumerate(tree["state"]["globals"])}
+    for owner, prefix, low, high, rows in plan["journalRows"]:
+        if (owner not in candidates or counts[owner] != 1 or observed[owner] != "Dialog"
+                or owner in plan["dialogs"] or owner in plan.get("registered", {})):
+            continue
+        members = [name for name, _ in rows]
+        if len(set(members)) != len(rows) or "i0" in members or owner == "i0":
+            continue
+        if any(order.get(field, -1) <= order.get(owner, len(order)) for field in members):
+            continue
+        fragments = []
+        markers = {}
+        for field, call in rows:
+            name = field + "[]"
+            kind = "Image" if "@artwork" in call else "Label"
+            if name not in effects or name not in candidates:
+                break
+            native, writes, baseline = effects[name]
+            allowed = covered_operations(kind, ["libNtve_gf_CreateDialogItem"+kind], baseline)
+            if native != "c_triggerControlType"+kind or not set(writes) <= allowed:
+                break
+            markers[field+"[i0]"] = "@artwork" if kind == "Image" else "@caption"
+            key = binding_key(field+"[i0]", "Control")
+            slot = f'"{key}"+"_"+IntToString(i0)'
+            ctor = call.replace("@artwork", f"UMSL48_Artwork({slot})").replace(
+                "@caption", f"UMSL48_Caption({slot})")
+            fragments.append((name, owner, low, high, ctor + " " + field + "[i0]=DialogControlLastCreated();"))
+        else:
+            body = " ".join(row[-1] for row in fragments)
+            plan["dialogs"][owner] = f"int i0; {prefix} for(i0={low};i0<{high};i0+=1){{ {body} }}"
+            plan["loopFamilies"][owner] = ([[members, low, high]], [])
+            plan["loopChildren"].extend(fragments)
+            payloads.update(markers)
 
 
 def _detached_rows(tree, plan, result, candidates, observed, counts, repairs):

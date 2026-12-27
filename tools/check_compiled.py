@@ -28,7 +28,7 @@ if __package__:
     from .check_window_presets import verify_presets
     from .check_unit_events import game_source
     from .check_panel_owners import verify_panels
-    from .check_scalar_widgets import scalar_widgets, verify_widget_preflight, verify_scalar_widgets, verify_source_claims, verify_inherited_labels, verify_image_pairs
+    from .check_scalar_widgets import migrated_claims, scalar_widgets, verify_widget_preflight, verify_scalar_widgets, verify_source_claims, verify_inherited_labels, verify_image_pairs
 else:
     from check_dialog_routes import (
         dialog_callbacks, verify_dialogs, widget_factories,
@@ -44,7 +44,7 @@ else:
     from check_window_presets import verify_presets
     from check_unit_events import game_source
     from check_panel_owners import verify_panels
-    from check_scalar_widgets import scalar_widgets, verify_widget_preflight, verify_scalar_widgets, verify_source_claims, verify_inherited_labels, verify_image_pairs
+    from check_scalar_widgets import migrated_claims, scalar_widgets, verify_widget_preflight, verify_scalar_widgets, verify_source_claims, verify_inherited_labels, verify_image_pairs
 
 
 def verify_library_dispatches(stream, ends, rows):
@@ -943,7 +943,7 @@ def verify_vision_table(sources, declared):
     return count["UMSR47_DataTableSetRevealer"]-1
 
 
-def inspect(archive, tsv):
+def inspect(archive, tsv, previous=None):
     rows=tsv.read_text(encoding="utf-8-sig").splitlines()
     callbacks=dialog_callbacks(rows)
     factories=widget_factories(rows)
@@ -961,11 +961,14 @@ def inspect(archive, tsv):
         private = [line.split("\t")[1:] for line in rows if line.startswith("WorkerTrigger\t")]
         private.extend([*line.split("\t")[1:],None] for line in rows if line.startswith("ImmediateTrigger\t"))
         inventory = {"scalarFactories":len(scalars)}
-        if counts["DirectClaim48"] or counts["GuardedClaim48"] or counts["BranchClaim48"]:
+        migrated = migrated_claims(previous.read_text(encoding="utf-8-sig").splitlines(), rows, scalars) if previous else []
+        if migrated or counts["DirectClaim48"] or counts["GuardedClaim48"] or counts["BranchClaim48"]:
             from ums_scenario.verification.widget_claims import verify_observed_claims
             sources = (p.read_text(encoding="utf-8-sig", errors="replace")
                        for p in root.rglob("*") if p.is_file() and p.suffix.lower() == ".galaxy")
-            inventory["observedClaims"] = verify_observed_claims(sources, rows)
+            inventory["observedClaims"] = verify_observed_claims(sources, rows + migrated) - len(migrated)
+            if migrated:
+                inventory["verifiedPriorClaims"] = [line.split("\t")[2] for line in migrated]
         if counts["VisionCursor50"]:
             from ums_scenario.verification.vision import verify_cursor
             inventory["visionCursor"] = verify_cursor(
@@ -991,5 +994,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("archive", type=Path)
     cli.add_argument("report", type=Path)
+    cli.add_argument("--previous", type=Path, help="Recheck direct UI claims from the previous report")
     args = cli.parse_args()
-    print(json.dumps(inspect(args.archive,args.report)))
+    print(json.dumps(inspect(args.archive,args.report,args.previous)))

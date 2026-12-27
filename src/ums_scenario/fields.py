@@ -666,11 +666,17 @@ def generate(
         signature = (signature,"registered-ui",sorted(observed))
     from .compiler.widget_factory import indexed_families
     rebuild = indexed_families(rows, observed, scripts, report)
+    from .compiler.dialogs import field_names, loop_repairs
+    conflicts, labels = field_names(scripts, code)
     scalar = {}
     unbound_cells = {}
     if expanded and scripts.scalar_widgets:
         from .compiler.dialogs import observed_families, expand_fixed_controls
-        scalar = observed_families(scripts.scalar_widgets, observed, report, scripts.borrowed_controls)
+        recipes = scripts.scalar_widgets
+        if scripts.loop_payloads:
+            from .compiler.dialogs import complete_row_recipes
+            recipes = complete_row_recipes(rows, scripts, observed, conflicts)
+        scalar = observed_families(recipes, observed, report, scripts.borrowed_controls)
         cells = scripts.observed_cells
         if cells:
             signature=(signature,"observed-cells48",sorted(cells))
@@ -813,8 +819,6 @@ def generate(
     if positioned:
         signature=(signature,"stock-live-layout47",tuple(sorted(positioned)))
         report.extend("StockPosition\tControl\t"+path for path in sorted(positioned))
-    from .compiler.dialogs import field_names, loop_repairs
-    conflicts, labels = field_names(scripts, code)
     loop_children = loop_repairs(rows,scripts,scalar,observed,conflicts) if scalar else {}
     if loop_children:
         signature=(signature,"loop-children50",sorted(loop_children.items()))
@@ -847,9 +851,10 @@ def generate(
     if any({"@offsetX", "@offsetY"}.intersection(args) for _, (_, args, _) in rebuild.values()):
         lines.append(galaxy("WidgetOffsets48"))
     private_images = scripts.private_images.keys() & rebuild.keys() & factory_positions
-    if rebuild and (private_images or needs_artwork(rebuild)):
+    payloads = {marker for path,marker in scripts.loop_payloads.items() if path in loop_children}
+    if "@artwork" in payloads or (rebuild and (private_images or needs_artwork(rebuild))):
         lines.append(galaxy("WidgetArtwork48"))
-    if any({"@caption","@tint"}.intersection(args) for _, (_, args, _) in rebuild.values()):
+    if "@caption" in payloads or any({"@caption","@tint"}.intersection(args) for _, (_, args, _) in rebuild.values()):
         lines.append(galaxy("WidgetContent48"))
     hosts=local_panels.certify(scripts,rows,persistent,fixed_triggers,report,checks,lines,slot_arrays)
     startup_arrays = startup_slots.certify(slot_arrays,rows,persistent,fixed_triggers,scripts.include_names,report,checks,lines)

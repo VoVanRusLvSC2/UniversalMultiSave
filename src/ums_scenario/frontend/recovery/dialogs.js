@@ -40,7 +40,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const reads=new Set(["Color","ColorWithAlpha","StringExternal","StringToText","IntToText",
         "PlayerGroupAll","PlayerGroupActive","PlayerGroupSingle","PlayerGroupCount","DialogGetWidth","DialogGetHeight"]);
     const splitChildren={};
-    const loopFamilies=new Map(), loopChildren=[], detachedRows=[];
+    const loopFamilies=new Map(), loopChildren=[], detachedRows=[], journalRows=[];
     const recipes=new Map(), seen=new Set(), ambiguous=new Set(), registered=new Map();
     const children=new Map(), writes=new Map(), closures=new Map(), bindings=new Set();
     const refs=new Map(), standardChildren=new Map(), implicit=new Set(), references=new Map();
@@ -297,6 +297,9 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             return value && value.end<=arg.pos ? constantInteger(value,{left:128},literalLocals) : null;
         }
         const stable=umsStableArgument({tag,text,locals,scalar,reads,call,available,pure});
+        if(stamped && withChildren && genericEvents && !branch && !profileOnly)
+            journalRows.push(...umsJournalRows(original,{tag,text,expr,call,binary,last,stable,locals,
+                available,collisions,constants:loopConstants}));
         if(stamped && withChildren && genericEvents && !branch)
             detachedRows.push(...umsDetachedRows(original,{tag,text,expr,call,binary,last,stable,locals,available,collisions}));
         // The editor may set a background or style before writing the new ID.
@@ -1037,5 +1040,5 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions,true);
     const artPrivate=initOnce ? umsDecoratedLifetimes(file,artSites,{
         tag,text,binary,call,init:init[0],recipes,shadow,collisions}) : {};
-    return JSON.stringify({detachedRows,selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
+    return JSON.stringify({journalRows,detachedRows,selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
 }

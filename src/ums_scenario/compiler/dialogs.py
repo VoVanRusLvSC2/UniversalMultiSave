@@ -62,6 +62,18 @@ def observed_families(recipes, observed, report, borrowed=()):
     return compiled
 
 
+def complete_row_recipes(rows, scripts, observed, conflicts):
+    """A parent cannot read bank-backed arguments without every child guard."""
+    from ..source import shape
+    recipes = scripts.scalar_widgets
+    available = loop_repairs(rows, scripts, recipes, observed, conflicts)
+    missing = {shape(path) for path in scripts.loop_payloads if path not in available}
+    if not missing:
+        return recipes
+    return {owner: recipe for owner, recipe in recipes.items()
+            if not missing.intersection(recipe[2])}
+
+
 def loop_repairs(rows, scripts, scalar, observed, conflicts):
     """Retain the original dynamic claim key for each bounded array cell."""
     from ..source import shape

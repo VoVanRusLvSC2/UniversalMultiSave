@@ -441,6 +441,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                         parent,lo,hi,args = loop_child
                     else:
                         parent,args = ui.scalar[path] if path in ui.scalar else ui.rebuild[path]
+                    payload = plan.scripts.loop_payloads.get(path) if loop_child else None
                     if save:
                         from .compiler.dialogs import widget_check
                         from .compiler.widget_factory import validate_snapshot
@@ -454,6 +455,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                             output.stock_checks.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
                             output.stock_checks.extend([lines[-1], f"    if (!UMSF49_WindowSurface(k,{v},false)) {{ return false; }}"])
                             output.stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
+                        if payload:
+                            extra += validate_snapshot(("", (payload,), 0))
+                            output.report.append(f"LoopPayload50\tControl\t{path}\t{payload}")
                         if loop_child:
                             extra=galaxy("LoopRange50").replace("@low",str(lo)).replace("@high",str(hi)) + extra
                         widget_check(output.checks, path, parent, loops, lines[-1], extra, static_parent=bool(loop_child))
@@ -515,8 +519,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                         ])
                         output.stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
                         stmt=f"UMSX_StockPosition47({v}); " + stmt
-                    if save and path in ui.rebuild and (private_image or "@artwork" in args[1]):
+                    if save and (payload == "@artwork" or (path in ui.rebuild and (private_image or "@artwork" in args[1]))):
                         stmt = f"UMSL48_CheckArtwork(k,{v}); " + stmt
+                    if save and payload == "@caption":
+                        stmt = f"UMSL48_CheckContent(k,{v},true); " + stmt
                     if save and path in ui.rebuild:
                         for marker, flag in (("@caption","true"),("@tint","false")):
                             if marker in args[1]:
