@@ -232,6 +232,7 @@ def generate(
         startup_timers.update(scripts.external_clocks & timer_fields)
         persistent.update(scripts.external_triggers)
         persistent.update({k:(v[1],["TriggerAddEventUnitRegion"]*v[2]) for k,v in scripts.named_inputs.items()})
+        persistent.update({k:(v[1],["TriggerAddEventUnitRegion"]) for k,v in scripts.unit_inputs.items()})
         persistent.update({k:(v[1],["TriggerAddEventKeyPressed"]) for k,v in scripts.key_inputs.items()})
         persistent.update({k:(v,[]) for k,v in batch_handlers.items()})
         persistent.update({k:(v[1],[]) for k,v in scripts.circle_events.items()})
@@ -387,6 +388,12 @@ def generate(
                     detail += " Ordered region identities checked before restore."
                     ids = ",".join(map(str,scripts.region_ids))
                     report.append(f"NamedInput50\ttrigger\t{path}\t{callback}\t{number}\t{size}\t{digest}\t{ids}")
+                if path in scripts.unit_inputs:
+                    number, owner, args = scripts.unit_inputs[path]
+                    if callback!=owner:
+                        raise ValueError(f"Conflicting startup unit callback {path}")
+                    detail += " Null startup unit selector checked before restore."
+                    report.append(f"UnitInput50\ttrigger\t{path}\t{callback}\t{number}\t{args}")
                 if path in scripts.key_inputs:
                     number, owner, args = scripts.key_inputs[path]
                     if callback!=owner:
@@ -873,6 +880,8 @@ def generate(
         signature=(signature,"staged-placement47",tuple(sorted(moving_children)))
     if scripts.named_inputs:
         signature=(signature,"startup-areas50",scripts.region_ids,sorted(scripts.named_inputs.items()))
+    if scripts.unit_inputs:
+        signature=(signature,"startup-unit50",sorted(scripts.unit_inputs.items()))
     if scripts.key_inputs:
         signature=(signature,"startup-key50",sorted(scripts.key_inputs.items()))
     if scripts.circle_events:

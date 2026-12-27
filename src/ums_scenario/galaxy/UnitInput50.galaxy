@@ -1,0 +1,17 @@
+// Keep the selector in its original argument position. A non-null input
+// would require a stable unit binding and cannot use this startup contract.
+int umse50Count@id;
+int umse50Samples@id;
+bool umse50Empty@id;
+trigger umse50Owner@id;
+unit UMSE50_Unit@id() {
+    unit value=EventUnit();
+    umse50Samples@id+=1;
+    umse50Empty@id=value==null;
+    return value;
+}
+void UMSE50_Listen@id(trigger handler,unitref selector,region area,bool enters) {
+    TriggerAddEventUnitRegion(handler,selector,area,enters);
+    umse50Owner@id=handler;
+    umse50Count@id+=1;
+}

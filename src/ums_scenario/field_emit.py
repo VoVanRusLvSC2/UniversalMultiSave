@@ -862,6 +862,11 @@ def transfer(lines: list[str], plan: FieldLayout,
                         number,_,size,_ = plan.scripts.named_inputs[path]
                         output.checks.extend([lines[-1],named_template("NamedInputCheck50",number,v,size)])
                         stmt += "\n"+named_template("NamedInputSave50",number,v,size)
+                    if path in plan.scripts.unit_inputs:
+                        from .compiler.key_inputs import template as unit_template
+                        number = plan.scripts.unit_inputs[path][0]
+                        output.checks.extend([lines[-1],unit_template("UnitInputCheck50",number,v)])
+                        stmt += "\n"+unit_template("UnitInputSave50",number,v)
                     if path in plan.scripts.key_inputs:
                         from .compiler.key_inputs import template as key_template
                         number = plan.scripts.key_inputs[path][0]

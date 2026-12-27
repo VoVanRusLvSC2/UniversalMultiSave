@@ -1,0 +1,4 @@
+if (umse50Count@id!=1 || umse50Samples@id!=1 || !umse50Empty@id || umse50Owner@id!=@field || UMS_LoadInt(k+"UnitInput50")!=1) {
+    DataTableSetString(true,"UMS.Block","Startup unit selector mismatch "+k);
+    return false;
+}

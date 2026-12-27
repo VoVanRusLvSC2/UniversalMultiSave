@@ -476,6 +476,24 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                     const types=events.get(fn);
                     // An event-context selector cannot be folded into a constant.
                     // Expose it only to the pass that records its evaluated value.
+                    // A unit selector is not a literal wildcard. Allow only the
+                    // guarded startup observer to certify its null context.
+                    if (ids.has("unitInputs") && fn==="TriggerAddEventUnitRegion" &&
+                        types.join()==="unitref,region,bool" && p.arguments.length===4 &&
+                        [fn,"EventUnit","UnitRefFromUnit","RegionFromId"].every(n=>
+                            !functions.has(n) && !shadowedSelectors.has(n)) &&
+                        constructors.get("UnitRefFromUnit")?.join()==="unitref,unit" &&
+                        constructors.get("EventUnit")?.join()==="unit") {
+                        const [,ref,region,direction]=p.arguments, event=ref.arguments?.[0];
+                        if(tag(ref)==="CallExpression" && spell(ref.expression)==="UnitRefFromUnit" &&
+                           ref.arguments.length===1 && tag(event)==="CallExpression" &&
+                           spell(event.expression)==="EventUnit" && event.arguments.length===0 &&
+                           tag(region)==="CallExpression" && spell(region.expression)==="RegionFromId" &&
+                           fixedArgument(region,"region",key) && ["TrueKeyword","FalseKeyword"].includes(tag(direction))) {
+                            keyInputs.add(key);
+                            continue;
+                        }
+                    }
                     if (ids.has("keyInputs") && fn==="TriggerAddEventKeyPressed" &&
                         types.join()==="int,int,bool,int,int,int" && p.arguments.length===7 &&
                         !shadowedSelectors.has(fn) && !functions.has("EventKeyPressed") &&
@@ -558,7 +576,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             if (subscriptions.has(key)) result[key].push([], [...subscriptions.get(key)].map(s=>JSON.parse(s)));
             if (unitPaths.has(key)) result[key].push([...unitPaths.get(key)].sort());
         }
-        if (ids.has("keyInputs")) return JSON.stringify(Object.fromEntries(
+        if (ids.has("keyInputs") || ids.has("unitInputs")) return JSON.stringify(Object.fromEntries(
             [...keyInputs].filter(key=>result[key] && result[key][1].length===1 &&
                 [...writes.values()].filter(cb=>cb===result[key][0]).length===1)
                 .map(key=>[key,result[key][0]])));

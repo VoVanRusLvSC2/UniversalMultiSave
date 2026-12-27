@@ -497,7 +497,7 @@ def _constant_events():
                  if name.startswith("c_") and isinstance(kind, str)
                  and kind in ("int", "fixed", "bool", "string")}
     constructors = {name: row["sdk"] for name,row in catalog.items()
-                    if name in ("EventKeyPressed","GameIsTestMap","TriggerDestroy","RegionGetBoundsMin","RegionGetBoundsMax","PointGetX","PointGetY","PlayerGroupPlayer","PlayerGroupActive","UnitFromId","UnitGetPosition","PointWithOffset","RegionRect","RegionCircle","Point","EventUnitRegion","RegionGetCenter","RegionFromId","RegionFromName","PointFromId","AbilityCommand","UnitRefFromVariable","UnitRefToUnit")
+                    if name in ("EventKeyPressed","EventUnit","UnitRefFromUnit","GameIsTestMap","TriggerDestroy","RegionGetBoundsMin","RegionGetBoundsMax","PointGetX","PointGetY","PlayerGroupPlayer","PlayerGroupActive","UnitFromId","UnitGetPosition","PointWithOffset","RegionRect","RegionCircle","Point","EventUnitRegion","RegionGetCenter","RegionFromId","RegionFromName","PointFromId","AbilityCommand","UnitRefFromVariable","UnitRefToUnit")
                     and row.get("sdk") and row["sdk"] == row.get("editor97563")}
     # Native borrowed handles can occur outside argument zero. Only allow
     # audited operations and only when both signatures agree.
@@ -509,6 +509,16 @@ def _constant_events():
     return json.dumps({"events": events, "constants": constants, "constructors": constructors,
                        "borrowed": borrowed})
 
+
+
+def startup_unit_inputs(source, region_ids):
+    """Require one registration on a known placed region during map startup."""
+    if not region_ids or "TriggerAddEventUnitRegion" not in source or "UnitRefFromUnit" not in source:
+        return {}
+    vm, _ = _worker_parser()
+    return json.loads(vm.get("umsTriggerFactories")(
+        _parser_input(source), "[]", _constant_events(),
+        json.dumps({"unitInputs":[1], "RegionFromId":sorted(region_ids)})))
 
 
 def startup_key_inputs(source):
