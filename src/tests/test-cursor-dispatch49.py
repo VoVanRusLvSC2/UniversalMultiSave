@@ -46,3 +46,63 @@ for altered in (
 ):
     assert not facts(altered)["dispatchControls"], altered
 print("PASS private cursor dispatch, foreign writes, callback and argument escapes")
+
+chain=src.replace("int[4] gv_images;","int gv_images; trigger move;").replace("gv_images[3]","gv_images")
+chain=chain.replace("next=TriggerCreate", 'move=TriggerCreate("Slide");next=TriggerCreate')
+chain=chain.replace("TriggerEnable(next,true);", """
+    libNtve_gf_SetDialogItemRotation(gv_images,180,PlayerGroupAll());
+    DialogSetPosition(gv_panel,c_anchorTop,0,-80);
+    TriggerExecute(move,true,false);
+    Wait(0.5,c_timeGame);
+""").replace("gv_images[1]","gv_images")
+chain+="""
+bool Slide(bool test,bool run){
+    int i;
+    if(!run){return true;}
+    for(i=0;i<5;i+=1){
+        DialogSetPosition(gv_panel,c_anchorTop,0,i);
+        Wait(0.01,c_timeGame);
+    }
+    DialogControlCreate(gv_panel,c_triggerControlTypeLabel);
+    return true;
+}
+"""
+assert "gv_images" in isolated_effects(facts(chain),[])
+for symbol in ("move","Slide","next","Tick"):
+    assert "gv_images" not in isolated_effects(facts(chain),[symbol])
+for before,after in (("180,PlayerGroupAll()","DialogControlLastCreated(),PlayerGroupAll()"),
+                     ("0,i);","0,DialogControlLastCreated());"),
+                     ("0.01,c_timeGame","Unknown(),c_timeGame"),
+                     ("0.5,c_timeGame","DialogControlLastCreated(),c_timeGame"),
+                     ("TriggerExecute(next","Unknown();TriggerExecute(next"),
+                     ("move=TriggerCreate","move=null;move=TriggerCreate")):
+    assert before in chain and not facts(chain.replace(before,after))["dispatchControls"],before
+assert not facts(chain.replace("bool Start","void Start").replace(
+    "TriggerExecute(next,true,false);\n    return true;", "TriggerExecute(next,true,false);"))["dispatchControls"]
+assert not facts(chain+"void Shadow(){trigger move;}")["dispatchControls"]
+print("PASS chained UI workers check every cursor boundary and foreign trigger reference")
+
+# Inspection alone must never promote a field. Both constructor sites,
+# rotation write and the generated readback must survive the include pass.
+import xml.etree.ElementTree as ET
+from ums_scenario.analysis.globals import scan_scripts
+from ums_scenario.fields import generate
+from ums_scenario.parser.lexer import tokens, pairs
+from ums_scenario.verification.registered_controls import verify
+
+def compile_pair(program):
+    twin=program[program.index("bool Start"):program.index("bool Tick")]
+    source=program+twin.replace("bool Start","bool Replay")+"void Drop(){DialogDestroy(gv_panel);}"
+    state=scan_scripts(ET.fromstring("<TriggerData/>"),"",{"menu":source})
+    return generate("",[],[],expanded=True,scripts=state)
+
+pair=chain.replace("    DialogControlFadeTransparency(gv_images,PlayerGroupAll(),0.1,50.0);","")
+script,report=compile_pair(pair)
+assert "RegisteredControl49\tControl\tgv_images" in report,report
+assert "Supported\tControl\tgv_images" in report
+stream=list(tokens(script))
+verify(stream,pairs(stream),report.splitlines())
+assert "TriggerExecute(move," not in script and "Wait(0.5," not in script
+unsafe=pair.replace("0,i);","0,DialogControlLastCreated());")
+assert "RegisteredControl49\tControl\tgv_images" not in compile_pair(unsafe)[1]
+print("PASS repeated image registration preserves rotation without replaying the animation chain")

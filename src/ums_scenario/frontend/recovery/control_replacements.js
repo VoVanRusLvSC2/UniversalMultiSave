@@ -506,15 +506,51 @@ function umsDispatchTail(file,{tag,spell,call,defs,hiddenCalls,stockType,safeArg
     const literal=n=>["TrueKeyword","FalseKeyword"].includes(tag(n));
     const native=(node,name,size)=>call(node)===name && node.arguments.length===size &&
         !defs.has(name) && !hiddenCalls.has(name);
-    function target(id) {
-        if(cache.has(id)) return cache.get(id);
-        cache.set(id,null);
-        let global=false, callback=null;
-        const stack=[file];
+    // A worker can animate windows before allocating its own first control.
+    // Inspect nested arguments and loop bodies too. Never execute this prefix
+    // during reconstruction or assume that a scheduled worker ran first.
+    const motion=new Map([["DialogSetPosition",4],["DialogSetVisible",3],
+        ["DialogSetImageVisible",2],["DialogCreate",6],["DialogLastCreated",0],
+        ["Wait",2],["PlayerGroupAll",0],["SoundLink",2],["SoundPlay",4],
+        ["SoundLastPlayed",0],["DialogControlFadeTransparency",4],
+        ["libNtve_gf_SetDialogItemRotation",3]]);
+    function independentMotion(root) {
+        const stack=[root];
         while(stack.length) {
-            const n=stack.pop(), p=n.parent;
+            const n=stack.pop();
+            if(tag(n)==="CallExpression" && (!motion.has(call(n)) ||
+               !native(n,call(n),motion.get(call(n))))) return false;
             sdk_utils.forEachChild(n,c=>{stack.push(c);});
-            if(tag(n)!=="Identifier" || spell(n)!==id) continue;
+        }
+        return true;
+    }
+    // Build the reference lists once, even when many controls dispatch
+    // to different workers. Retain all uses, including local shadows.
+    let references;
+    function triggerUses(id) {
+        if(!references) {
+            references=new Map();
+            for(const stmt of file.statements) {
+                if(tag(stmt)==="VariableDeclaration" && spell(stmt.type)==="trigger")
+                    references.set(spell(stmt.name),[]);
+            }
+            const stack=[file];
+            while(stack.length) {
+                const n=stack.pop();
+                if(tag(n)==="Identifier") references.get(spell(n))?.push(n);
+                sdk_utils.forEachChild(n,c=>{stack.push(c);});
+            }
+        }
+        return references.get(id) || [];
+    }
+    const motionTargets=new Map();
+    function target(id,animated=false) {
+        const targets=animated ? motionTargets : cache;
+        if(targets.has(id)) return targets.get(id);
+        targets.set(id,null);
+        let global=false, callback=null;
+        for(const n of triggerUses(id)) {
+            const p=n.parent;
             if(tag(p)==="VariableDeclaration" && p.name===n && p.parent===file &&
                spell(p.type)==="trigger" && !p.initializer && !global){global=true;continue;}
             if(tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="=" &&
@@ -530,15 +566,40 @@ function umsDispatchTail(file,{tag,spell,call,defs,hiddenCalls,stockType,safeArg
         for(const stmt of fn.body.statements){
             if(tag(stmt)==="ExpressionStatement" && stockType(stmt.expression)){
                 if(!safeArguments(stmt.expression.arguments)) return null;
-                cache.set(id,callback);
+                targets.set(id,callback);
                 return callback;
             }
+            if(animated && independentMotion(stmt) &&
+               ["VariableDeclaration","ExpressionStatement","IfStatement","ForStatement","WhileStatement"].includes(tag(stmt))) continue;
             if(!safeArguments([stmt])) return null;
             if(!["VariableDeclaration","ExpressionStatement","IfStatement"].includes(tag(stmt))) return null;
         }
         return null;
     }
-    return function proof(list,start){
+    function sequence(list,start) {
+        const dependencies=new Set();
+        for(let i=start;i<list.length;i++) {
+            const stmt=list[i], e=stmt.expression;
+            const terminal=tag(stmt)==="ReturnStatement" && i===list.length-1 && literal(e);
+            if(terminal || (tag(stmt)==="ExpressionStatement" && stockType(e) && safeArguments(e.arguments)))
+                return dependencies.size ? [...dependencies] : null;
+            if(tag(stmt)!=="ExpressionStatement") return null;
+            if(native(e,"TriggerExecute",3)) {
+                const [ref,check,wait]=e.arguments;
+                if(tag(ref)!=="Identifier" || !literal(check) || !literal(wait)) return null;
+                const id=spell(ref), callback=target(id,true);
+                if(!callback) return null;
+                dependencies.add(id);
+                dependencies.add(callback);
+            } else if(!independentMotion(e)) return null;
+        }
+        return null;
+    }
+    return function proof(list,start,scalar){
+        if(scalar) {
+            const symbols=sequence(list,start);
+            if(symbols) return symbols;
+        }
         const tail=list.slice(start);
         const ret=tail.pop(), dispatch=tail.pop();
         if(tag(ret)!=="ReturnStatement" || !literal(ret.expression) ||
