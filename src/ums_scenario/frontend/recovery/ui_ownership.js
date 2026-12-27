@@ -804,7 +804,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     // through unrelated statements until a real control replaces it.
     const dispatchTail=umsDispatchTail(file,{tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
     const dispatchProofs=new Map(), flowCandidates=[];
-    const cursorFlow=umsCursorFlow(file,{tag,spell,call,defs,hiddenCalls,stockType,sdkUI,localNames});
+    const cursorFlow=umsCursorFlow(file,{tag,spell,call,defs,hiddenCalls,stockType,sdkUI,localNames,shadowedConstants});
     function deferFlow(list,end,n,kind,creator) {
         const axes=claimIndices(n.left);
         // The player iterator is read once by the original assignment.

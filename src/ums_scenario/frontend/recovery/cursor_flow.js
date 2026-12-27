@@ -2,7 +2,7 @@
 // The analysis runs only on unresolved sites. An exit bit means the OLD
 // cursor may still be observable there. A checked unconditional allocation
 // removes that path. Nothing from this walk is a reconstruction recipe.
-function umsCursorFlow(file,{tag,spell,call,defs,hiddenCalls,stockType,sdkUI,localNames}) {
+function umsCursorFlow(file,{tag,spell,call,defs,hiddenCalls,stockType,sdkUI,localNames,shadowedConstants}) {
     const NEXT=1, RET=2, BREAK=4, AGAIN=8, BAD=16;
     const calls=new Map([...umsControlArguments,...umsControlTail,...umsDialogNeutral,
         ...umsUnitCursorTail,...umsDispatchCursorTail,...umsDimensionReads,
@@ -105,6 +105,20 @@ function umsCursorFlow(file,{tag,spell,call,defs,hiddenCalls,stockType,sdkUI,loc
         // Only a standalone constructor can dominate a later read.
         // Include controls like progress bars which need a different
         // property codec but still own LastCreated after allocation.
+        // A stock frame hookup and an allocation inside a panel take the
+        // implicit cursor just like a dialog allocation. Dynamic layout paths
+        // are not evidence of a resolved frame. Inspect arguments first.
+        if (sdkUI(e) && (name==="DialogControlHookupStandard" || name==="DialogControlCreateInPanel")) {
+            const hook=name==="DialogControlHookupStandard";
+            const type=e.arguments[hook?0:1], kind=spell(type);
+            const literal=tag(e.arguments[1])==="StringLiteral" && /^"[$a-zA-Z0-9_./-]+"$/.test(spell(e.arguments[1]));
+            if (tag(type)!=="Identifier" || hiddenCalls.has(kind) || shadowedConstants.has(kind)) return BAD;
+            ctx.add(name);
+            ctx.add(kind);
+            if (hook ? literal && ["c_triggerControlTypePanel","c_triggerControlTypeButton"].includes(kind)
+                     : ["c_triggerControlTypeImage","c_triggerControlTypeLabel"].includes(kind)) return 0;
+            return BAD;
+        }
         if(stockType(e) || (name==="DialogControlCreate" && sdkUI(e) &&
            umsUIConstants.has(spell(e.arguments[1])) &&
            /^c_triggerControlType(ProgressBar|EditBox|ListBox|Pulldown|Panel)$/.test(spell(e.arguments[1])) &&

@@ -171,3 +171,31 @@ for wrong in ('BankLoad("a");', 'BankLoad("a",DialogControlLastCreated());',
     assert not accepted(bank.replace('BankLoad("prefs",1);',wrong)),wrong
 assert not accepted('bank BankLoad(string a,int b){Borrow(DialogControlLastCreated());return null;}'+bank)
 print("PASS bank operations do not consume the control cursor and never run during reconstruction")
+
+
+# Reading the implicit cursor after a native hookup no longer observes
+# the preceding control. Arguments and a conditional hookup can still do so.
+def boundary(action):
+    return source.replace("Work(5);",action+
+                          " DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),true);")
+
+panel='DialogControlHookupStandard(c_triggerControlTypePanel, "$Template");'
+child='DialogControlCreateInPanel(gv_root,c_triggerControlTypeImage);'
+for action in (panel,child):
+    test=boundary(action)
+    assert accepted(test)
+    native=action.partition("(")[0]
+    assert not linked_widgets(facts(test),{native})["rawControls"]
+    adapter, rows = generate(test, [], [], expanded=True)
+    assert "Supported\tControl\tgv_item\tBuilder stock control." in rows
+    assert "ChildPresence48\tControl\tgv_item\tgv_root" in rows
+    assert action not in adapter
+    assert not accepted(boundary("if(test){"+action+"}"))
+for bad in (panel.replace('"$Template"','""'),panel.replace('"$Template"','gv_path'),
+            panel.replace('"$Template"','Build()'),panel.replace("TypePanel","TypeUnknown"),
+            child.replace("gv_root","DialogControlLastCreated()"),
+            child.replace("gv_root","Lookup()"),child.replace("TypeImage","TypeMovie")):
+    assert not accepted(boundary(bad)),bad
+assert not accepted("const int c_triggerControlTypePanel=5;"+boundary(panel))
+assert not accepted("int DialogControlHookupStandard(int i,string s){return i;}"+boundary(panel))
+print("PASS implicit cursor ownership after fixed native panel and child boundaries")
