@@ -146,12 +146,13 @@ const bank={xUILive:true,xSeats48:7,xu1Type:3,xu2Type:3,xu1Flags:10,xu2Flags:0,
             xu1HasW:true,xu1W:0,xu1H:5,xu1HasImage:true,xu1Image:""};
 const table={},errors=[],m="UMS.ui.8.3";
 const IntToString=String, UMS_LoadInt=k=>bank[k]??0,UMS_LoadBool=k=>!!bank[k],
-    UMS_LoadString=k=>bank[k],UMSX_BankKeyExists=(a,b,k)=>k.slice(1) in bank,
+    UMS_LoadString=k=>bank[k]??"",UMSX_BankKeyExists=(a,b,k)=>k.slice(1) in bank,
     UMSX_ControlPayload=k=>true,UMSX_FadePayload=k=>true;
 const UMS_GetMappedPlayer=p=>p===1?3:0,PlayerType=q=>1,PlayerStatus=q=>1;
 const DataTableSetString=(g,k,v)=>errors.push([k,v]),DataTableValueExists=(g,k)=>k in table,
     DataTableGetInt=(g,k)=>table[k],DataTableGetBool=DataTableGetInt,DataTableGetString=DataTableGetInt;
 function must(v){if(!v)throw Error(JSON.stringify(errors))}
+const UMSX_LayoutKey=(id,q)=>id+"."+q,StringWord=(s,n)=>s.split(" ")[n-1];
 function check(b){return UMSP50_Seats("x",b?0:8,2,b)}
 for(let i=0;i<100;i++){
     must(check(true));
@@ -168,6 +169,18 @@ for(let i=0;i<100;i++){
         must(!check(true)&&errors.pop()[0]==="UMS.Block");bank[k]=value;
     }
 }
+Object.assign(bank,{xu1pos:"0 0 -7 0 R",xu1rel:"sibling"});
+Object.assign(table,{[m+"V"]:false,"8.3":"0 0 -7 0","8.3P":18,"8.3G":4,
+                    "UMS.anchor.18":4,"UMS.key.sibling":18});
+must(check(false));
+for(let key of ["8.3G","UMS.anchor.18","UMS.key.sibling","8.3","8.3P"]){
+    let value=table[key];table[key]=key==='8.3'?'0 0 99 0':99;
+    must(!check(false)&&errors.pop()[0]==="UMS.VerifyError");
+    table[key]=value;
+}
+bank.xu1pos="0 0 -7 0";must(check(false));
+delete bank.xu1rel;must(!check(false)&&errors.pop()[1].includes("absolute"));
+table["8.3P"]=0;must(check(false));
 must(!errors.length);
 """)
 print("PASS panel seat validation x100, mapped flags, missing payload, zero size and empty artwork")

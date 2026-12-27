@@ -18,6 +18,40 @@ string UMSP50_Overrides(string k,string m,int flags) {
     return "";
 }
 
+// Relative anchors refer to bank keys. A matching integer alone is not
+// sufficient when SC2 has reused that handle for a different control.
+string UMSP50_Placement(string k,int id,int q) {
+    string m=UMSX_LayoutKey(id,q);
+    string reference;
+    string pos;
+    string actual;
+    string stamp;
+    int parent;
+    int stretch=UMS_LoadInt(k+"full");
+    if (stretch>0 && (!DataTableValueExists(true,m+"F") ||
+        DataTableGetBool(true,m+"F")!=(stretch==2))) { return "stretch"; }
+    if (stretch==2) { return ""; }
+    pos=UMS_LoadString(k+"pos");
+    if (pos=="") { return ""; }
+    if (!DataTableValueExists(true,m) || !DataTableValueExists(true,m+"P")) { return "placement"; }
+    actual=DataTableGetString(true,m);
+    parent=DataTableGetInt(true,m+"P");
+    reference=UMS_LoadString(k+"rel");
+    if (reference=="") {
+        if (parent!=0) { return "absolute anchor"; }
+    }
+    else {
+        if (parent<=0 || parent==id || !DataTableValueExists(true,"UMS.key."+reference) ||
+            DataTableGetInt(true,"UMS.key."+reference)!=parent) { return "relative anchor"; }
+        stamp="UMS.anchor."+IntToString(parent);
+        if (!DataTableValueExists(true,stamp) || !DataTableValueExists(true,m+"G") ||
+            DataTableGetInt(true,m+"G")!=DataTableGetInt(true,stamp)) { return "anchor generation"; }
+        if (StringWord(actual,2)=="0" && pos==actual+" R") { return ""; }
+    }
+    if (actual!=pos) { return "coordinates"; }
+    return "";
+}
+
 bool UMSP50_Seats(string key,int id,int kind,bool before) {
     int seats;
     int p=1;
@@ -44,6 +78,7 @@ bool UMSP50_Seats(string key,int id,int kind,bool before) {
                 q=UMS_GetMappedPlayer(p);
                 if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
                     issue=UMSP50_Overrides(k,"UMS.ui."+IntToString(id)+"."+IntToString(q),flags);
+                    if (issue=="") { issue=UMSP50_Placement(k,id,q); }
                 }
             }
         }
