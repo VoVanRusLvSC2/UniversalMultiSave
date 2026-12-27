@@ -42,7 +42,7 @@ from check_compiled import verify_doodad_actions, tokens, pairs
 packed=code+runtime+"void IO(){UMSD47_IO(true);UMSD47_IO(false);}"
 def check(script):
     stream=list(tokens(script))
-    verify_doodad_actions(stream,pairs(stream),[note])
+    verify_doodad_actions(stream,pairs(stream),note.splitlines())
 check(packed)
 for corrupt in ("UMSD47_IO(true);","UMSD47_IO(false);","UMSD47_One(8,save);","UMSD47_Height(gv_row[slot].lv_item,z);"):
     try:
@@ -68,7 +68,42 @@ with TemporaryDirectory() as tmp:
       <ObjectDoodad Id="10" TintColor="0,0,0 0&quot;"/>
     </Objects>""")
     assert placement_tints(folder,[5,8,9,10])=={5:"15,121,179 2.000000"}
-    out,run,note=project(tinted,"",[5,8],Lifecycle(),folder)
+    direct=tinted+"""
+void Move(fixed z) {
+    ActorSend(ActorFromDoodad(DoodadFromId(5)), ("SetZ "+FixedToString(z,6)));
+    ActorSend(ActorFromDoodad(DoodadFromId(5)),libNtve_gf_SetPosition2DH(3.0,4.0));
+    ActorSend(ActorFromDoodad(DoodadFromId(8)),libNtve_gf_SetPosition2DH(z,0.0));
+    ActorSend(ActorFromDoodad(DoodadFromId(8)), ("SetZ -22.000000"));
+    ActorSend(ActorFromDoodad(DoodadFromId(99)), ("SetZ -22.000000"));
+}
+"""
+    xml=folder/"Objects"
+    xml.write_text(xml.read_text().replace('Id="5"', 'Id="5" Position="1,2,-2.015"')
+                   .replace('Id="8"', 'Id="8" Position="0,10,0"'))
+    from ums_scenario.analysis.doodad_actions import placement_heights
+    assert placement_heights(folder,[5,8,9,10])=={5:"-2.015",8:"0"}
+    original=xml.read_text()
+    for malformed in ("1,2", "1,2,NaN", "1,2,524288", "1,2,1.0;"):
+        xml.write_text(original.replace("1,2,-2.015",malformed))
+        assert placement_heights(folder,[5,8])=={8:"0"}
+    xml.write_text(original.replace("</Objects>",'<ObjectDoodad Id="5" Position="1,2,0"/></Objects>'))
+    assert placement_heights(folder,[5,8])=={8:"0"}
+    xml.write_text(original)
+    out,run,note=project(direct,"",[5,8],Lifecycle(),folder)
+    assert 'UMSD47_Height(DoodadFromId(5),z)' in out and 'UMSD47_Height(DoodadFromId(8),-22.0)' in out
+    assert 'ActorSend(ActorFromDoodad(DoodadFromId(99))' in out
+    assert "DoodadHeight50\t5,8" in note
+    combined=out+run+"void IO(){UMSD47_IO(true);UMSD47_IO(false);}"
+    assert "UMSD47_Move(DoodadFromId(5),3.0,4.0)" in out
+    for old,new in (("UMSD47_Position(5,1,2,save)", "UMSD47_Position(5,2,1,save)"),
+                    ("Missing position target", "Other target"),
+                    ('"-2.015"', '"0.0"'),('UMSD47_Height(DoodadFromId(5)','UMSD47_Height(DoodadFromId(8)'),
+                    ('Missing height placement','Wrong placement')):
+        try:
+            check(combined.replace(old,new))
+        except ValueError:
+            continue
+        raise AssertionError(old)
 assert "UMSD47_Tint(site,shade,hdr);" in out and "UMS_SaveColor" in run
 assert not index(out+run)["errors"]
 check(out+run+"void IO(){UMSD47_IO(true);UMSD47_IO(false);}")
@@ -79,7 +114,7 @@ for bad in (tinted.replace("hdr,0.0","hdr,1.0"),tinted.replace("shade,hdr","Pick
 vm=quickjs.Context()
 body=out.split("// Global Structures")[0]+run
 body=re.sub(r"(?m)^(void|string) (\w+)\(",r"function \2(",body)
-body=re.sub(r"(?m)^    (int|string|doodad|fixed) ","    let ",body)
+body=re.sub(r"(?m)^    (int|string|doodad|fixed|bool) ","    let ",body)
 body=re.sub(r"\b(int|fixed|bool|doodad|color) (?=\w+[,\)])","",body)
 vm.eval("""
 let journal={},bank={},a={},h={},sites={5:20,8:30},error="";
@@ -93,13 +128,47 @@ const DataTableGetInt=(_,k)=>journal[k],DataTableGetFixed=DataTableGetInt;
 const DataTableValueExists=(_,k)=>k in journal, DataTableValueRemove=(_,k)=>delete journal[k];
 const DataTableSetString=(_,k,v)=>error=v;
 const UMS_SaveInt=(k,v)=>bank[k]=v,UMS_SaveBool=UMS_SaveInt,UMS_SaveReal=UMS_SaveInt;
+const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
+const UMSX_BankKeyExists=(_,sec,key)=>key.slice(1) in bank;
 const UMS_LoadInt=k=>bank[k]||0,UMS_LoadReal=UMS_LoadInt,UMS_LoadBool=UMS_LoadInt;
 const DataTableSetColor=DataTableSetInt,DataTableGetColor=DataTableGetInt;
 const UMS_LoadColor=UMS_LoadInt,UMS_SaveColor=UMS_SaveInt;
+const libNtve_gf_SetPosition2DH=(x,y)=>x+","+y;
 const libNtve_gf_SetTintColor=(color,hdr,duration)=>[color,hdr,duration].join("/");
 """+body)
 assert vm.eval("""
+UMSD47_IO(true);
+for(let pass=0;pass<100;pass++){
+ UMSD47_Height(20,-22);UMSD47_Height(30,4);UMSD47_IO(false);
+ if(error || h[20]!=="SetZ -2.015" || h[30]!=="SetZ 0")throw Error("bad baseline");
+ h[20]="untouched";UMSD47_IO(false);
+ if(h[20]!=="untouched")throw Error("duplicate height reset");
+}
+for(let pass=0;pass<100;pass++){
+ UMSD47_Move(20,9,10);UMSD47_Move(30,8,2);UMSD47_IO(false);
+ if(error || h[20]!=="1,2" || h[30]!=="0,10")throw Error("bad original position");
+ h[20]="untouched";UMSD47_IO(false);
+ if(h[20]!=="untouched")throw Error("duplicate position reset");
+}
+UMSD47_Move(20,0,9);UMSD47_IO(true);
+sites={5:31,8:30};
+for(let pass=0;pass<100;pass++){
+ UMSD47_Move(31,2,4);UMSD47_IO(false);
+ if(error || h[31]!=="0,9")throw Error("bad saved position");
+}
+delete bank[Object.keys(bank).find(k=>k.endsWith("X"))];h[31]="untouched";UMSD47_IO(false);
+if(!error.includes("Incomplete saved position") || h[31]!=="untouched")throw Error("truncated position");
+bank={};journal={};error="";sites={5:20,8:30};
 UMSD47_Animation(20,1);UMSD47_Height(30,0);UMSD47_IO(true);
+for(const suffix of ["Z","V"]){
+ const key=Object.keys(bank).find(k=>k.endsWith(suffix)), old=bank[key];
+ delete bank[key];h[30]="untouched";UMSD47_IO(false);
+ if(!error.includes("Incomplete doodad height") || h[30]!=="untouched")throw Error("truncated height");
+ error="";bank[key]=old;
+}
+sites={5:101,8:null};UMSD47_IO(false);
+if(!error.includes("Missing height target"))throw Error("null height target");
+error="";
 sites={5:101,8:102};
 for(let i=0;i<100;i++){
  UMSD47_Height(102,10);a[101]="B";UMSD47_IO(false);

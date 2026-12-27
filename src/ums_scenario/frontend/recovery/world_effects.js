@@ -514,6 +514,25 @@ function umsDoodadActions(source) {
         const host=e.arguments[0];
         if (!is(host,"ActorFromDoodad",1)) continue;
         const site=host.arguments[0];
+        // Resolve literal placements only against the archive manifest.
+        // Never duplicate arbitrary calls or turn a dynamic ID into a constant.
+        if (is(site,"DoodadFromId",1) && tag(site.arguments[0])==="NumericLiteral" &&
+            /^[1-9][0-9]{0,9}$/.test(text(site.arguments[0]))) {
+            if (!is(e,"ActorSend",2)) continue;
+            const id=Number(text(site.arguments[0])), msg=unwrap(e.arguments[1]);
+            if (is(msg,"libNtve_gf_SetPosition2DH",2) &&
+                msg.arguments.every(a=>atom(a) || tag(a)==="PropertyAccessExpression" && simple(a))) {
+                sites.push([e.pos,e.end,text(site),"XY",msg.arguments.map(text),id]);
+            } else if (tag(msg)==="StringLiteral") {
+                const exact=/^"SetZ (-?(?:0|[1-9][0-9]{0,5}))(?:\.0{1,6})?"$/.exec(text(msg));
+                if (exact && Math.abs(Number(exact[1]))<524288)
+                    sites.push([e.pos,e.end,text(site),"Z",[exact[1]+".0"],id]);
+            } else if (tag(msg)==="BinaryExpression" && text(msg.operatorToken)==="+" && text(msg.left)==='"SetZ "' &&
+                       is(msg.right,"FixedToString",2) && atom(msg.right.arguments[0]) && text(msg.right.arguments[1])==="6") {
+                sites.push([e.pos,e.end,text(site),"Z",[text(msg.right.arguments[0])],id]);
+            }
+            continue;
+        }
         if (!simple(site)) continue;
         if (is(e,"ActorSend",2)) {
             const msg=unwrap(e.arguments[1]);
@@ -536,6 +555,7 @@ function umsDoodadActions(source) {
         if (declared.has(fn)) return "[]";
     }
     return JSON.stringify(sites.reverse().filter(([, , , kind, values])=>
+        kind==="XY" ? !declared.has("libNtve_gf_SetPosition2DH") :
         kind==="T" ? !declared.has("libNtve_gf_SetTintColor") : kind!=="A" || values.every((arg,i)=>i===1 ||
             !(arg.match(/\b(?:libNtve_)?c_\w+/g)||[]).some(name=>declared.has(name)))));
 }

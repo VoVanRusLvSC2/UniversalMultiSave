@@ -54,6 +54,26 @@ for(const f of source.matchAll(/^(?:void|bool|int|string) (UMSX_(?:StandardContr
  const args=f[2].replace(/\w+ (\w+)/g,'$1');
  vm.runInNewContext('function '+f[1]+'('+args+'){'+f[3].replace(/^(\s*)(int|string|playergroup|bool|fixed) /gm,'$1let ')+'}',api);
 }
+// A native range setter can clamp each boundary to the other boundary.
+api.c_triggerControlPropertyMinValue='low';
+api.c_triggerControlPropertyMaxValue='high';
+const prevExists=api.DataTableValueExists;
+let known=6,ignored=false;
+api.DataTableValueExists=(g,k)=>k.endsWith('Prop')||prevExists(g,k);
+api.DataTableGetInt=()=>known;
+const values={1:{low:0,high:1,Fixed:0.75},4:{low:0,high:1,Fixed:0.75}};
+api.DialogControlGetPropertyAsFixed=(id,k,p)=>{
+ assert(k in values[p]);
+ return values[p][k];
+};
+api.UMSX_DialogControlSetPropertyAsFixed=api.DialogControlSetPropertyAsFixed=(id,k,p,value)=>{
+ if(ignored)return;
+ if(k==='Fixed')results[id+'t'+p]='Fixed';
+ const row=values[p];
+ if(k==='low')row.low=Math.min(value,row.high);
+ else if(k==='high')row.high=Math.max(value,row.low);
+ row.Fixed=Math.min(row.high,Math.max(row.low,k==='Fixed'?value:row.Fixed));
+};
 vm.runInNewContext(body,api);
 for(let id=1;id<=types.length;id++)api.ums_controlIO(id,'choice'+id,true);
 api.ums_dest=[0,4,2,3,1];
@@ -136,26 +156,6 @@ bank.flags_1="15 0 0";
 assert.throws(()=>api.ums_controlIO(checkbox,"flags",false),/Invalid checkbox flags_1 P4/);
 console.log("PASS checkbox readback catches ignored writes on either mapped seat and missing value");
 
-// A native range setter can clamp each boundary to the other boundary.
-api.c_triggerControlPropertyMinValue='low';
-api.c_triggerControlPropertyMaxValue='high';
-const prevExists=api.DataTableValueExists;
-let known=6,ignored=false;
-api.DataTableValueExists=(g,k)=>k.endsWith('Prop')||prevExists(g,k);
-api.DataTableGetInt=()=>known;
-const values={};
-api.DialogControlGetPropertyAsFixed=(id,k,p)=>{
- if(k==='low')assert(known&2);
- if(k==='high')assert(known&4);
- return values[p][k];
-};
-api.UMSX_DialogControlSetPropertyAsFixed=api.DialogControlSetPropertyAsFixed=(id,k,p,value)=>{
- if(ignored)return;
- const row=values[p];
- if(k==='low')row.low=Math.min(value,row.high);
- else if(k==='high')row.high=Math.max(value,row.low);
- row.Fixed=Math.min(row.high,Math.max(row.low,k==='Fixed'?value:row.Fixed));
-};
 for(const id of [5,6]){
  for(let i=0;i<100;i++){
   const first={low:-9,high:0,Fixed:i%2?-1.5:0},fourth={low:100,high:140,Fixed:123.75};
@@ -187,6 +187,7 @@ for(known of [0,2,4]){
  values[1]={low:0,high:100,Fixed:20};
  values[4]={low:0,high:100,Fixed:80};
  api.ums_controlIO(5,'numeric',true);
+ assert.equal(word(bank.numeric_1,5),'14');
  api.ums_controlIO(5,'numeric',false);
  assert.equal(values[1].Fixed,80);
  assert.equal(values[4].Fixed,20);

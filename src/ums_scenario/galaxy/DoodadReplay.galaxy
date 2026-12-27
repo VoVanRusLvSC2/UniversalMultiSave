@@ -14,6 +14,13 @@ void UMSD47_One(int placed,bool save) {
         }
     }
     else {
+        // An absent override and a recorded elevation of zero have different
+        // meanings. Reject either half of a truncated pair before replay.
+        if (UMS_LoadBool(k+"V")!=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"Z") ||
+            UMS_LoadBool(k+"V")!=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+k+"V")) {
+            DataTableSetString(true,"UMS.VerifyError","Incomplete doodad height "+k);
+            return;
+        }
         action=UMS_LoadInt(k+"A");
         if (action<0 || action>@actions) {
             DataTableSetString(true,"UMS.VerifyError","Invalid doodad animation "+k);
@@ -21,6 +28,10 @@ void UMSD47_One(int placed,bool save) {
         }
         if (action>0 || UMS_LoadBool(k+"V")@hasTint) {
             site=DoodadFromId(placed);
+            if (UMS_LoadBool(k+"V") && (site==null || ActorFromDoodad(site)==null)) {
+                DataTableSetString(true,"UMS.VerifyError","Missing height target "+k);
+                return;
+            }
             if (site==null) {
                 DataTableSetString(true,"UMS.FieldReport","Missing placed doodad "+k);
                 return;
@@ -41,11 +52,15 @@ void UMSD47_One(int placed,bool save) {
             DataTableSetFixed(true,k+"Z",amount);
         }
         else if (DataTableValueExists(true,k+"Z")) {
-            DataTableValueRemove(true,k+"Z");
-            DataTableSetString(true,"UMS.FieldReport","Unknown earlier height "+k);
+@resetHeight
+            {
+                DataTableValueRemove(true,k+"Z");
+                DataTableSetString(true,"UMS.FieldReport","Unknown earlier height "+k);
+            }
         }
     }
 }
 void UMSD47_IO(bool save) {
+@positions
 @ids
 }

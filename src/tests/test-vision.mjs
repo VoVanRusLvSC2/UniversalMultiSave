@@ -70,13 +70,19 @@ const api={
     DialogCreate(){draws++},DialogLastCreated:()=>97,DialogControlLastCreated:()=>98,
     DialogSetVisible(){},PlayerGroupAll:()=>1,c_anchorCenter:0,
     libNtve_gf_CreateDialogItemImage(id,w,file){assert.deepEqual([id,w,file],[97,355,"panel.dds"])},
-    UMSX_Control(){},IntToString:String
+    UMSX_Control(){},IntToString:String,StringToInt:Number,
+    StringWord:(s,i)=>s.split(" ")[i-1]??"",StringLength:s=>s.length,
+    StringSub:(s,a,b)=>s.slice(a-1,b),StringFind:(s,v)=>s.indexOf(v)+1,
+    libA55E0401_gv_ums_src:1, libA55E0401_gv_ums_sec:"Test",
+    libA55E0401_gf_GuiGet:key=>key.startsWith("B") ?
+        (bank.has("Bool"+key.slice(1)) ? String(Number(bank.get("Bool"+key.slice(1)))) : "") : bank.get(key)??"",
+    UMSX_BankKeyExists:(_,section,key)=>bank.has(key)
 };
 for(const kind of ["Int","Bool","String"]){
     api["UMS_Save"+kind]=(k,v)=>bank.set(kind+k,v);
     api["UMS_Load"+kind]=k=>bank.get(kind+k);
 }
-const bodies=script.match(/^(?:void|bool) (?:UMSR_\w+|UMS_Auto(?:Save|CheckFields|PrepareFields)|UMSX_UI\w+)\([^]*?^}/gm);
+const bodies=script.match(/^(?:void|bool) (?:UMSF49_WindowRecord|UMSF50_BuilderSurface|UMSR_\w+|UMS_Auto(?:Save|CheckFields|PrepareFields)|UMSX_UI\w+)\([^]*?^}/gm);
 const model=bodies.join("\n")
     .replace(/^(?:void|bool) (\w+)\(([^)]*)\) ?\{/gm,(_,name,args)=>"function "+name+"("+args.replace(/\w+ (\w+)/g,"$1")+") {")
     .replace(/^(\s*)(?:int|string) /gm,"$1let ");
@@ -110,6 +116,15 @@ messages.clear();
 state.lv_dialog=97;state.lv_image=98;
 api.UMS_AutoSave();
 assert.equal(messages.size,0);
+// The adapter saves presence. The mod also captures these four keys.
+const key=script.match(/UMSF50_BuilderSurface\("(A\w+)",0,true\)/)[1];
+bank.set("dialog_"+key,"1 0 640 480 0 0 0 1.0 0 1 1 1 0 1");
+bank.set("NameUIdialog_"+key,"");
+bank.set("imgdialog_"+key,"");
+assert.equal(api.UMS_AutoCheckFields(false,true),false);
+assert.match(messages.get("UMS.Block"),/Invalid builder layout/);
+messages.clear();
+bank.set("layoutdialog_"+key,"0 absolute");
 assert(api.UMS_AutoCheckFields(false,true));
 state.lv_dialog=state.lv_image=0;
 api.UMS_AutoPrepareFields();

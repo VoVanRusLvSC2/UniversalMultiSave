@@ -1,5 +1,16 @@
 # Pre-1.0 coverage check
 
+## R1103 focused check
+
+Mercs and Escape passed packed script checks. Against R1099 neither map
+lost a field or UI binding. Mercs has 44 tracked height calls, including
+literal placement targets. Escape has four tracked position calls.
+The simulations cover 100 restores each before and after the first move,
+missing coordinate rejection and restoring authored height. Actor messages
+are estimates until the engine result is observed. Partial remains 34
+on Mercs and 24 on Escape. All 49 Node test scripts passed. This check
+did not include a native build or a gameplay run.
+
 ## R1101 focused check
 
 Star Party built in 431.7 seconds and passed packed Galaxy inspection.

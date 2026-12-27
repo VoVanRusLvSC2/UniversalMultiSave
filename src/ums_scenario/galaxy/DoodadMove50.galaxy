@@ -1,0 +1,8 @@
+void UMSD47_Move(doodad site,fixed x,fixed y) {
+    string k=UMSD47_Key(site);
+    ActorSend(ActorFromDoodad(site),libNtve_gf_SetPosition2DH(x,y));
+    if (k!="") {
+        DataTableSetFixed(true,k+"X",x);
+        DataTableSetFixed(true,k+"Y",y);
+    }
+}

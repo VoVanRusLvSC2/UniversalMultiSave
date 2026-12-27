@@ -1,0 +1,10 @@
+            if (UMSD47_PlacementHeight(placed)!="") {
+                site=DoodadFromId(placed);
+                if (site==null || ActorFromDoodad(site)==null) {
+                    DataTableSetString(true,"UMS.VerifyError","Missing height placement "+k);
+                    return;
+                }
+                ActorSend(ActorFromDoodad(site),"SetZ "+UMSD47_PlacementHeight(placed));
+                DataTableValueRemove(true,k+"Z");
+            }
+            else

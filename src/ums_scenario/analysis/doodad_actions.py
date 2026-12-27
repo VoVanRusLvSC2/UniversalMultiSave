@@ -8,9 +8,8 @@ from ..presentation import presentation_token
 from ..templates import galaxy
 
 
-def placement_tints(folder, ids):
-    """Only explicit, unambiguous placement overrides have a known baseline."""
-    import re
+def placement_records(folder, ids):
+    """A duplicate ID makes all placement defaults ambiguous."""
     import xml.etree.ElementTree as ET
     if not folder or not (folder/"Objects").is_file():
         return {}
@@ -19,16 +18,41 @@ def placement_tints(folder, ids):
     except (ET.ParseError, OSError):
         return {}
     wanted = set(ids)
-    seen, colors = set(), {}
+    seen, records = set(), {}
     for node in root.iter("ObjectDoodad"):
         raw = node.get("Id", "")
         if not raw.isdecimal() or len(raw)>10 or int(raw) not in wanted:
             continue
         key = int(raw)
         if key in seen:
-            colors.pop(key, None)
+            records.pop(key, None)
             continue
         seen.add(key)
+        records[key] = node
+    return records
+
+
+def placement_coordinates(folder, ids):
+    """Use only the original XML Z coordinate. Never synthesize a default of zero."""
+    import re
+    result = {}
+    for key,node in placement_records(folder, ids).items():
+        xyz = node.get("Position", "").split(",")
+        if len(xyz)!=3 or not all(re.fullmatch(r"-?(?:0|[1-9][0-9]{0,5})(?:[.][0-9]{1,6})?", v) for v in xyz):
+            continue
+        if all(abs(float(v)) < 524288 for v in xyz):
+            result[key] = tuple(xyz)
+    return result
+
+
+def placement_heights(folder, ids):
+    return {i:xyz[2] for i,xyz in placement_coordinates(folder, ids).items()}
+
+
+def placement_tints(folder, ids):
+    import re
+    colors = {}
+    for key,node in placement_records(folder, ids).items():
         value = node.get("TintColor", "")
         match = re.fullmatch(r"([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}) ([0-9]{1,3}(?:[.][0-9]{1,6})?)", value)
         if match and max(map(int,match.groups()[:3]))<=255:
@@ -60,7 +84,19 @@ def project(code, runtime, identities, lifecycle, folder=None):
     offset=lambda pos:pos-bisect_left(extra,pos)
     changes=[]
     actions={}
-    for begin,end,site,kind,values in sites:
+    direct = []
+    moves = []
+    coordinates = placement_coordinates(folder, ids) if any(s[3] in ("XY","Z") for s in sites) else {}
+    for begin,end,site,kind,values,*literal in sites:
+        if literal:
+            if literal[0] not in ids:
+                continue
+            if kind=="XY":
+                if literal[0] not in coordinates:
+                    continue
+                moves.append(literal[0])
+            else:
+                direct.append(literal[0])
         if kind=="A":
             sample=["ActorFromDoodad(DoodadFromId(1))",*values]
             if not presentation_token("libNtve_gf_PlayAnimation",sample):
@@ -68,6 +104,8 @@ def project(code, runtime, identities, lifecycle, folder=None):
             command=", ".join(values)
             number=actions.setdefault(command,len(actions)+1)
             call=f"UMSD47_Animation({site},{number})"
+        elif kind=="XY":
+            call=f"UMSD47_Move({site},{values[0]},{values[1]})"
         elif kind=="T":
             call=f"UMSD47_Tint({site},{values[0]},{values[1]})"
         else:
@@ -89,7 +127,7 @@ def project(code, runtime, identities, lifecycle, folder=None):
     calls="\n".join(f"    UMSD47_One({i},save);" for i in ids)
     hooks=galaxy("DoodadActions").replace("@lookup",lookup)
     io=galaxy("DoodadReplay").replace("@actions",str(len(actions))).replace("@ids",calls)
-    tint=any(kind=="T" for _,_,_,kind,_ in sites)
+    tint=any(site[3]=="T" for site in sites)
     if tint:
         hooks+="\n"+galaxy("DoodadTint")
     io=io.replace("@saveTint",galaxy("DoodadTintSave") if tint else "")
@@ -102,10 +140,33 @@ def project(code, runtime, identities, lifecycle, folder=None):
         io = io.replace("@resetTint",galaxy("ResetPlacementTint49"))
     else:
         io = io.replace("@resetTint","")
+    positions = ""
+    if moves:
+        hooks+="\n"+galaxy("DoodadMove50")
+        # A move is applied only to its own placement. No command text or
+        # placement ID is deserialized from a bank.
+        targets = sorted(set(moves))
+        positions = "\n".join(f"    UMSD47_Position({i},{coordinates[i][0]},{coordinates[i][1]},save);" for i in targets)
+        io = galaxy("DoodadPosition50") + "\n" + io
+    io = io.replace("@positions",positions)
+    heights = {i:xyz[2] for i,xyz in coordinates.items()} if any(site[3]=="Z" for site in sites) else {}
+    if heights:
+        defaults = "\n".join(f'    if (placed=={key}) {{ return "{z}"; }}' for key,z in sorted(heights.items()))
+        io = galaxy("PlacementHeight50").replace("@defaults",defaults)+"\n"+io
+        io = io.replace("@resetHeight",galaxy("ResetPlacementHeight50"))
+    else:
+        io = io.replace("@resetHeight","")
     prefix="UMS.DD47."+hashlib.sha256((play+(json.dumps(colors,sort_keys=True) if colors else "")).encode()).hexdigest()[:12]+"."
     hooks=hooks.replace("UMS.DD47.",prefix).replace("@play",play)
     io=io.replace("UMS.DD47.",prefix).replace("@play",play)
     lifecycle.capture.append("UMSD47_IO(true);")
     lifecycle.restore.append("UMSD47_IO(false);")
     note=f"EstimatedDoodad\t{len(changes)}\t{len(ids)} verified placement IDs\tObserved placement actions only. Phase and prior unobserved values unavailable.\n"
+    if moves:
+        origin=",".join(f"{i}:{coordinates[i][0]}:{coordinates[i][1]}" for i in targets)
+        note+=f"DoodadPosition50\t{','.join(map(str,sorted(moves)))}\t{origin}\n"
+    if direct or heights:
+        sites_csv=",".join(map(str,sorted(direct))) or "-"
+        z_csv=",".join(f"{key}:{z}" for key,z in sorted(heights.items())) or "-"
+        note+=f"DoodadHeight50\t{sites_csv}\t{z_csv}\n"
     return code[:start]+hooks+"\n"+tail, runtime+"\n"+io, note

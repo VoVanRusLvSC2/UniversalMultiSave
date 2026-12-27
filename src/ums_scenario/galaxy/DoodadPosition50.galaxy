@@ -1,0 +1,41 @@
+// Position keys are absent before the first authored move. A future move
+// must then be undone exactly once, without leaving a journal override.
+void UMSD47_Position(int placed,fixed x,fixed y,bool save) {
+    string k="UMS.DD47."+IntToString(placed);
+    bool hasX;
+    bool hasY;
+    doodad site;
+    if (save) {
+        hasX=DataTableValueExists(true,k+"X");
+        hasY=DataTableValueExists(true,k+"Y");
+        if (hasX!=hasY) {
+            DataTableSetString(true,"UMS.Block","Incomplete position journal "+k);
+            return;
+        }
+        if (hasX) {
+            UMS_SaveReal(k+"X",DataTableGetFixed(true,k+"X"));
+            UMS_SaveReal(k+"Y",DataTableGetFixed(true,k+"Y"));
+        }
+        return;
+    }
+    hasX=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"X");
+    hasY=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"Y");
+    if (hasX!=hasY) {
+        DataTableSetString(true,"UMS.VerifyError","Incomplete saved position "+k);
+        return;
+    }
+    if (!hasX && !DataTableValueExists(true,k+"X") && !DataTableValueExists(true,k+"Y")) { return; }
+    site=DoodadFromId(placed);
+    if (site==null || ActorFromDoodad(site)==null) {
+        DataTableSetString(true,"UMS.VerifyError","Missing position target "+k);
+        return;
+    }
+    if (hasX) {
+        UMSD47_Move(site,UMS_LoadReal(k+"X"),UMS_LoadReal(k+"Y"));
+    }
+    else {
+        ActorSend(ActorFromDoodad(site),libNtve_gf_SetPosition2DH(x,y));
+        DataTableValueRemove(true,k+"X");
+        DataTableValueRemove(true,k+"Y");
+    }
+}

@@ -1,0 +1,4 @@
+string UMSD47_PlacementHeight(int placed) {
+@defaults
+    return "";
+}
