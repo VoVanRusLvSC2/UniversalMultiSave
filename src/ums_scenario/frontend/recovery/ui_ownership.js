@@ -1063,7 +1063,7 @@ function umsWidgets(file,text,lazy=[]) {
         } else if (end<list.length) {
             const top=tag(stmt.parent.parent)==="FunctionDeclaration";
             if (!closedControlTail(list,end,top) && !namedFadeRun(list,end,widgetOwners.length) && (anchors.size || !cursorExit(list,end,n.left,top))) {
-                const proof=top && !anchors.size && dispatchTail(list,end,tag(n.left)==="Identifier");
+                const proof=top && !anchors.size && dispatchTail(list,end,tag(n.left)==="Identifier",tag(n.left)==="PropertyAccessExpression" && !path(n.left).includes("["));
                 if(proof) dispatchProofs.set(widgetOwners.length,proof);
                 else if(!(top && scalarHandoff(list,end,n.left)) && !indexedWindowHandoff(list,end,n.left)) return;
             }

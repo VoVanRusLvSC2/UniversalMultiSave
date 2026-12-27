@@ -595,7 +595,12 @@ function umsDispatchTail(file,{tag,spell,call,defs,hiddenCalls,stockType,safeArg
         }
         return null;
     }
-    return function proof(list,start,scalar){
+    const workerExit=umsWorkerExit(file,{tag,spell,call,defs,hiddenCalls,stockType,native,triggerUses,target});
+    return function proof(list,start,scalar,member){
+        if(member || scalar) {
+            const proof=workerExit(list,start);
+            if(proof) return proof;
+        }
         if(scalar) {
             const symbols=sequence(list,start);
             if(symbols) return symbols;

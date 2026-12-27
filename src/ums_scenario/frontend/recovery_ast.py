@@ -70,12 +70,23 @@ def _bundle():
                             "libNtve_gf_GetDialogItem"))
     }
     chunks.append("const umsUIArities = new Map(" + json.dumps(list(ui_calls.items())) + ");")
+    # These calls cannot read the last-created control. Some change the
+    # world and must never be copied into a reconstruction recipe.
+    cursor_independent = (
+        "PointWithOffsetPolar", "UnitGetCustomValue", "UnitGetOwner", "UnitGetPosition",
+        "UnitGroupCount", "UnitGroupUnitFromEnd", "UnitSetPosition", "Wait", "TriggerEnable",
+        "RegionGetCenter", "PlayerGroupNextPlayer", "CameraPan", "PlayerGroupActive",
+        "PlayerGroupAll", "DialogLastCreated", "DialogCreate", "DialogSetImageVisible",
+        "TextTimeFormat", "StringToText", "ColorWithAlpha", "libNtve_gf_SetDialogItemStyle",
+    )
+    arities = [[name, len(core[name])-1] for name in cursor_independent if name in core]
+    chunks.append("const umsCursorIndependent = new Map(" + json.dumps(arities) + ");")
     # Keep query order deterministic for the CLI and the frozen application.
     # All modules share a single Recovery VM and read-only syntax tree.
     queries = (
         "flow", "binding", "analysis_file",
         "references", "trigger_factories", "region_batches", "object_references",
-        "state", "dialog_roots", "exclusive_seats", "window_recipe", "wait_windows", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "control_replacements", "loop_anchors", "click_routes", "cell_ranges", "startup_positions", "startup_windows", "fixed_windows", "caption_exit", "startup_backdrops", "layout_groups", "startup_anchors", "control_effects", "caller_dialog", "ui_ownership", "scenario_effects", "presentation_effects", "region_arguments", "world_effects",
+        "state", "dialog_roots", "exclusive_seats", "window_recipe", "wait_windows", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "cursor_workers", "control_replacements", "loop_anchors", "click_routes", "cell_ranges", "startup_positions", "startup_windows", "fixed_windows", "caption_exit", "startup_backdrops", "layout_groups", "startup_anchors", "control_effects", "caller_dialog", "ui_ownership", "scenario_effects", "presentation_effects", "region_arguments", "world_effects",
         "tree", "worker_analysis", "worker_sites",
         "branch_factories", "passive_layouts", "window_lifetime", "presets", "conditional_windows", "repeated_windows", "staged_controls", "dialogs", "ui_factories", "ui_startup",
     )

@@ -106,3 +106,55 @@ assert "TriggerExecute(move," not in script and "Wait(0.5," not in script
 unsafe=pair.replace("0,i);","0,DialogControlLastCreated());")
 assert "RegisteredControl49\tControl\tgv_images" not in compile_pair(unsafe)[1]
 print("PASS repeated image registration preserves rotation without replaying the animation chain")
+
+# The asynchronous movement worker has no access to the previous control.
+# The later synchronous helper creates its own item before it reads the cursor.
+worker = """
+trigger work = null;
+void Move(){
+    if(work==null){work=TriggerCreate("Motion");}
+    TriggerExecute(work,false,false);
+}
+bool Motion(bool test,bool run){
+    while(true){
+        UnitSetPosition(null, UnitGetPosition(null), true);
+        Wait(0.125,c_timeGame);
+    }
+    return true;
+}
+void Caption(int seconds){
+    DialogCreate(200,100,c_anchorCenter,0,0,true);
+    libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),20,20,c_anchorCenter,0,0,TextTimeFormat(StringToText(""),seconds),ColorWithAlpha(0,0,0,0),false,2.0);
+}
+"""
+tail = """Move();
+    TriggerExecute(next,true,true);
+    while(false){CameraPan(1,UnitGetPosition(null),1.0,0.0,1.0,false);}
+    Caption(20);
+"""
+program = worker+src.replace("int[4] gv_images", "int gv_images").replace("gv_images[3]", "gv_images")
+program = program[:program.index("    DialogControlFadeTransparency")]+tail+program[program.index("    return true;",program.index("bool Start")):]
+proof = facts(program)
+assert "gv_images" in isolated_effects(proof,[])
+for symbol in ("Move", "Motion", "work", "Caption", "next", "Tick"):
+    assert "gv_images" not in isolated_effects(proof,[symbol]), symbol
+script, report = compile_pair(program)
+assert "RegisteredControl49\tControl\tgv_images" in report, report
+stream = list(tokens(script))
+verify(stream,pairs(stream),report.splitlines())
+assert "UnitSetPosition(" not in script and "Caption(20)" not in script
+for before, after in (
+    ("Wait(0.125", "Wait(DialogControlLastCreated()"),
+    ("Wait(0.125", "Wait(Unknown()"),
+    ("while(false)", "if(testConds){return true;} while(false)"),
+    ("Caption(20)", "Caption(DialogControlLastCreated())"),
+    ("Caption(20);", ""),
+    ("Caption(int seconds){", "Caption(int seconds){if(seconds<0){return;}"),
+    ("CameraPan(1,", "CameraPan(DialogControlLastCreated(),"),
+    ("work==null", "work!=null"),
+    ("work = null", "work = other"),
+    ("Move();", "Escape(work); Move();"),
+):
+    assert before in program
+    assert "gv_images" not in isolated_effects(facts(program.replace(before,after)),[]), before
+print("PASS asynchronous worker isolation, nested cursor reads and synchronous creator dominance")
