@@ -1,0 +1,85 @@
+// Only a scalar marker with a proved free-position recipe can use this
+// journal. Saved ordinals and chronological indices are separate domains.
+void UMSM50_Retire@key() {
+    int pos=umsm50Count@key;
+    string index;
+    string cell;
+    while (pos>0) {
+        index=UMSM50_Key@key(pos)+"Index";
+        cell=UMSM50_Key@key(DataTableGetInt(true,index));
+        if (UMSM50_Left@key(cell)>0.0) { PingDestroy(DataTableGetInt(true,cell)); }
+        DataTableValueRemove(true,cell);
+        DataTableValueRemove(true,cell+"At");
+        DataTableValueRemove(true,cell+"Span");
+        DataTableValueRemove(true,index);
+        pos-=1;
+    }
+    umsm50Count@key=0;
+}
+
+bool UMSM50_History@key(bool save) {
+    int pos=1;
+    int count=umsm50Count@key;
+    int active=0;
+    int sequence;
+    int id;
+    fixed left;
+    string cell;
+    string k;
+    if (!save) {
+        // A warm load must recreate older and newer generations in the
+        // same order as a fresh game. Never touch a naturally expired ID.
+        if (UMSP50_Left@id(@field)<0.0) { return false; }
+        if (UMSP50_Left@id(@field)>0.0) { PingDestroy(@field); }
+        @field=0;
+        UMSM50_Retire@key();
+        umsm50Serial@key=UMS_LoadInt("@keySerial");
+        count=UMS_LoadInt("@keyOlder");
+    }
+    while (pos<=count) {
+        if (save) {
+            sequence=DataTableGetInt(true,UMSM50_Key@key(pos)+"Index");
+            cell=UMSM50_Key@key(sequence);
+            if (!DataTableValueExists(true,cell)) { return false; }
+            left=UMSM50_Left@key(cell);
+            if (left<0.0) { return false; }
+            if (left>0.0) {
+                id=DataTableGetInt(true,cell);
+                if (id<=0 || PingGetUnit(id)!=null) { return false; }
+                active+=1;
+                k="@keyOld"+IntToString(active);
+                UMS_SaveInt(k+"Serial",sequence);
+                UMS_SaveReal(k+"Remaining",left);
+                UMS_SaveBool(k+"Live",true);
+                UMS_SaveBool(k+"Attached",false);
+                UMS_PingState(k,id,true);
+            }
+        }
+        else {
+            k="@keyOld"+IntToString(pos);
+            left=UMS_LoadReal(k+"Remaining");
+            sequence=UMS_LoadInt(k+"Serial");
+            id=PingCreate(PlayerGroupAll(),@model,UMS_LoadPoint(k),UMS_LoadColor(k),left);
+            if (id<=0) { return false; }
+            UMSM50_Add@key(sequence,id,left);
+            UMS_PingState(k,id,false);
+            PingSetDuration(id,left);
+            if (PingGetDuration(id)!=left || PingIsVisible(id)!=UMS_LoadBool(k) || PingGetUnit(id)!=null ||
+                PingGetPosition(id)==null || PointGetX(PingGetPosition(id))!=PointGetX(UMS_LoadPoint(k)) ||
+                PointGetY(PingGetPosition(id))!=PointGetY(UMS_LoadPoint(k)) || PingGetDepth(id)!=UMS_LoadReal(k+"D") ||
+                PingGetScale(id)!=UMS_LoadReal(k+"S") || PingGetRotation(id)!=UMS_LoadReal(k+"R") ||
+                ColorGetComponent(PingGetColor(id),0)!=ColorGetComponent(UMS_LoadColor(k),0) ||
+                ColorGetComponent(PingGetColor(id),1)!=ColorGetComponent(UMS_LoadColor(k),1) ||
+                ColorGetComponent(PingGetColor(id),2)!=ColorGetComponent(UMS_LoadColor(k),2) ||
+                ColorGetComponent(PingGetColor(id),3)!=ColorGetComponent(UMS_LoadColor(k),3)) { return false; }
+        }
+        pos+=1;
+    }
+    if (save) {
+        if (@field==c_invalidPingId) { UMS_SaveInt("@keyEmpty",c_invalidPingId); }
+        else { UMS_SaveInt("@keyEmpty",0); }
+        UMS_SaveInt("@keySerial",umsm50Serial@key);
+        UMS_SaveInt("@keyOlder",active);
+    }
+    return true;
+}

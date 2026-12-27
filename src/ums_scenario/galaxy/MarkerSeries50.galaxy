@@ -1,0 +1,47 @@
+// A field can be overwritten while a previous callback is still asleep.
+// The worker carries a generation number, never a native ping handle.
+// The sparse table contains only superseded entries, in creation order.
+int umsm50Serial@key;
+int umsm50Count@key;
+
+string UMSM50_Key@key(int sequence) {
+    return "UMS.hist.@key."+IntToString(sequence);
+}
+
+fixed UMSM50_Left@key(string cell) {
+    fixed elapsed=GameGetMissionTime()-DataTableGetFixed(true,cell+"At");
+    fixed span=DataTableGetFixed(true,cell+"Span");
+    if (elapsed<0.0) { return -1.0; }
+    if (elapsed>=span) { return 0.0; }
+    return span-elapsed;
+}
+
+int UMSM50_Resolve@key(int sequence,int current) {
+    string cell;
+    if (sequence<=0 || sequence>umsm50Serial@key) { return 0; }
+    if (sequence==umsm50Serial@key) {
+        if (UMSP50_Left@id(current)>0.0) { return current; }
+        return 0;
+    }
+    cell=UMSM50_Key@key(sequence);
+    if (!DataTableValueExists(true,cell) || UMSM50_Left@key(cell)<=0.0) { return 0; }
+    return DataTableGetInt(true,cell);
+}
+
+void UMSM50_Add@key(int sequence,int id,fixed remaining) {
+    string cell=UMSM50_Key@key(sequence);
+    umsm50Count@key+=1;
+    DataTableSetInt(true,UMSM50_Key@key(umsm50Count@key)+"Index",sequence);
+    DataTableSetInt(true,cell,id);
+    DataTableSetFixed(true,cell+"At",GameGetMissionTime());
+    DataTableSetFixed(true,cell+"Span",remaining);
+}
+
+int UMSM50_Publish@key(int previous,int id,fixed span) {
+    fixed left=UMSP50_Left@id(previous);
+    if (left>0.0 && previous!=id) {
+        UMSM50_Add@key(umsm50Serial@key,previous,left);
+    }
+    umsm50Serial@key+=1;
+    return UMSP50_Arm@id(id,span);
+}

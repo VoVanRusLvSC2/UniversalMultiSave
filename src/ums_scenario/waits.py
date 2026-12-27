@@ -578,8 +578,9 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     overlays={}
     staging={}
     inferred_slots = {}
+    timed_markers = set()
     def bound_worker(*args,**kwargs):
-        result=wait_worker(*args, readers=helpers.region_readers, markers=markers, staging=staging, overlays=overlays, staged_bindings=staged_bindings, frame_controls=frame_controls, inferred_slots=inferred_slots, **kwargs)
+        result=wait_worker(*args, readers=helpers.region_readers, markers=markers, timed_markers=timed_markers, staging=staging, overlays=overlays, staged_bindings=staged_bindings, frame_controls=frame_controls, inferred_slots=inferred_slots, **kwargs)
         if result[2].get("doodad") and not doodads:
             raise ValueError("unresolved placed doodad")
         return result
@@ -612,6 +613,10 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         if any(f.name in {"PingSetPosition","PingLastCreated","libNtve_gf_CreatePingFacingAngle"}
                for f in functions(source)):
             markers=()
+        if markers and "PingSetPosition" in code and not any(
+                n in source for n in ("UMSP50_", "umsp50", "UMSM50_", "umsm50", "uwMarkerSerial", "uwMarkerRef")):
+            from .rewind import persistent_arrays
+            persistent_arrays(code,scalar=True,strict="readback",finite=timed_markers)
     entries = list(custom_entries(source, helpers))
     writable, mirrors = editable_callbacks(root, code, local_files, entries)
     from .compiler.recursive import RecursiveEntries

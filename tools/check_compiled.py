@@ -268,6 +268,8 @@ def verify_marker_state(stream, ends, rows):
                 or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?",span) or not 0<float(span)<524288):
             raise ValueError(f"Bad marker clock {field}")
         clocks[field]=(int(number),span)
+    from ums_scenario.verification.marker_series import series
+    histories=series(rows,clocks,stream,ends)
     if clocks or any(t.text.startswith("UMSP50_Arm") for t in stream):
         from ums_scenario.compiler.marker_clocks import render
         packed="".join(t.text for t in stream)
@@ -275,8 +277,10 @@ def verify_marker_state(stream, ends, rows):
             raise ValueError("Unreported marker clock")
         for field,spec in clocks.items():
             n,span=spec
+            publication=(f"returnUMSP50_Arm{n}(id,span);" if field in histories else
+                         f"{field}=UMSP50_Arm{n}(PingLastCreated(),{span});")
             for snippet in (render("MarkerClock50",field,spec),render("MarkerClockRestore50",field,spec),
-                            f"{field}=UMSP50_Arm{n}(PingLastCreated(),{span});",f"if(!UMSP50_Record{n}())"):
+                            publication,f"if(!UMSP50_Record{n}())"):
                 if packed.count("".join(t.text for t in tokens(snippet)))!=1:
                     raise ValueError(f"Missing marker clock proof {field}")
     if checked - {shape(f) for f in fields}:

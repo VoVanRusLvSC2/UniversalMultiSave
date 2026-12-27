@@ -6,7 +6,7 @@ from ..frontend.recovery_ast import _parser_input, _worker_parser
 from ..templates import galaxy
 
 
-def marker_resume(actions, markers):
+def marker_resume(actions, markers, timed=()):
     if not markers or "PingSetPosition" not in actions or "PingLastCreated" not in actions:
         return actions, False
     if "uwMarkerResume" in actions:
@@ -30,6 +30,16 @@ def marker_resume(actions, markers):
         tail+=1
     if actions[tail:tail+1]!=";":
         return actions, False
+    if name in timed:
+        from .marker_clocks import key
+        if actions[capture-1:capture]!=";":
+            return actions, False
+        head,body=galaxy("MarkerSeriesResume50").split("// @position",1)
+        update=actions[start:left]+"uwMarkerRef"+actions[right:end]
+        parts=[actions[:capture],head,actions[capture:start],body,actions[tail+1:]]
+        for i in (1,3):
+            parts[i]=parts[i].replace("@key",key(name)).replace("@field",name).replace("@update",update)
+        return "".join(parts), True
     branch=(galaxy("MarkerResume").replace("@field",name)
             .replace("@restored",actions[start:left]+name+actions[right:end])
             .replace("@original",actions[start:end]))

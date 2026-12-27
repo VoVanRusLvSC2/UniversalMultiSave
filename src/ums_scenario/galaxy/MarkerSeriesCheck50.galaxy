@@ -1,0 +1,27 @@
+bool UMSM50_Valid@key() {
+    int serial=UMS_LoadInt("@keySerial");
+    int empty=UMS_LoadInt("@keyEmpty");
+    int count=UMS_LoadInt("@keyOlder");
+    int pos=1;
+    int previous=0;
+    int sequence;
+    string k;
+    fixed left;
+    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I@keySerial") ||
+        !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I@keyOlder") ||
+        !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I@keyEmpty") ||
+        (empty!=0 && empty!=c_invalidPingId) || (empty!=0 && UMS_LoadBool("@keyLive")) ||
+        serial<0 || count<0 || (count>0 && count>=serial) ||
+        (UMS_LoadBool("@keyLive") && (serial==0 || UMS_LoadBool("@keyAttached")))) { return false; }
+    while (pos<=count) {
+        k="@keyOld"+IntToString(pos);
+        sequence=UMS_LoadInt(k+"Serial");
+        left=UMS_LoadReal(k+"Remaining");
+        if (sequence<=previous || sequence>=serial || !UMSR_MarkerRecord(k) ||
+            !UMS_LoadBool(k+"Live") || UMS_LoadBool(k+"Attached") ||
+            left<=0.0 || left>@span || left>UMS_LoadReal(k+"Duration")) { return false; }
+        previous=sequence;
+        pos+=1;
+    }
+    return true;
+}

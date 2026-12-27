@@ -145,7 +145,7 @@ def emit(recipes, transformed, lifecycle):
     return "\n".join([*drop, *save, "}", *load, "}", ""]), managed
 
 
-def presentation_owners(original, transformed, repaint, markers, marker_source="", excluded=()):
+def presentation_owners(original, transformed, repaint, markers, marker_source="", excluded=(), *, clocks=None, workers=""):
     """Credit a handle family only if all actual slots have matching lifetime hooks."""
     source = clean(original)
     final = clean(transformed)
@@ -203,7 +203,21 @@ def presentation_owners(original, transformed, repaint, markers, marker_source="
                         strict=False
                         break
                 if family in slots and f'"Timed marker mismatch {key}"' in marker_source:
-                    result[family] = "Timed marker properties checked. Remaining expiry clock unverified"
+                    spec=(clocks or {}).get(family,())
+                    if len(spec)==3 and family not in excluded:
+                        from ..compiler.marker_clocks import render
+                        if (all(render(t,family,spec) in workers for t in ("MarkerSeries50","MarkerClock50"))
+                                and all(render(t,family,spec) in marker_source for t in
+                                        ("MarkerClockSave50","MarkerClockRestore50","MarkerSeriesIO50","MarkerSeriesCheck50"))
+                                and f"UMSM50_Resolve{key}(uwMarkerSerial,{family})" in workers
+                                and f"UMSM50_Valid{key}()" in marker_source
+                                and f"UMSM50_History{key}(true)" in marker_source
+                                and f"UMSM50_History{key}(false)" in marker_source):
+                            result[family] = ("Checked marker generations. Active and displaced slots, "
+                                              "remaining game time, worker identities and position readback.")
+                            continue
+                    result[family] = ("Timed marker properties checked. Earlier generations unverified" if spec else
+                                      "Timed marker properties checked. Remaining expiry clock unverified")
                     continue
                 result[family] = ("Checked permanent marker with static model and scoped destruction"
                                   if strict else "Persistent objective marker factories and tracked destruction")

@@ -1,0 +1,7 @@
+
+uwMarkerSerial=umsm50Serial@key;
+// @position
+uwMarkerRef=UMSM50_Resolve@key(uwMarkerSerial,@field);
+if (uwMarkerRef>0) {
+    @update;
+}

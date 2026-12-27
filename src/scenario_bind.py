@@ -866,9 +866,6 @@ def expand(
         runtime = helpers + runtime
         from ums_scenario.compiler.circles import instrument as instrument_circles
         runtime = instrument_circles(original, runtime, scripts, clock_keys, locals_.values())
-        owners.update(
-            vision.presentation_owners(original, transformed, repaint, markers, marker_source, scripts.include_names)
-        )
     if expanded:
         from ums_scenario.rewind import rewind_facts
         event_plan = rewind_facts(before_workers + "\n" + runtime, scripts.point_ids)
@@ -883,6 +880,11 @@ def expand(
         if scripts.marker_clocks:
             marker_source,markers=objective_pings(marker_origin,None,scripts.marker_clocks)
             marker_source+=marker_preflight(markers,None,scripts.marker_clocks)
+        # Classify the executable recipe only after adding expiry clocks and
+        # wait-frame identities. Earlier projections cannot see either one.
+        owners.update(vision.presentation_owners(
+            original, transformed, repaint, markers, marker_source, scripts.include_names,
+            clocks=scripts.marker_clocks, workers=runtime))
         from ums_scenario.compiler.camera_bounds import observe as observe_camera_bounds
         code,runtime,scripts.camera_sites=observe_camera_bounds(code,runtime,locals_)
         from ums_scenario.compiler.key_inputs import observe as observe_key_inputs
@@ -920,7 +922,10 @@ def expand(
         adapter = marker_source + adapter
         for path in markers:
             review += f"PersistentMarker\tPing\t{path}\tManaged objective pointer\n"
-        for path,(number,span) in sorted(scripts.marker_clocks.items()):
+        for path,spec in sorted(scripts.marker_clocks.items()):
+            number,span=spec[:2]
+            if len(spec)==3:
+                review += f"MarkerSeries50\tPing\t{path}\t{spec[2]}\n"
             review += f"MarkerClock50\tPing\t{path}\t{number}\t{span}\n"
         review += clock_report
         review += library_report

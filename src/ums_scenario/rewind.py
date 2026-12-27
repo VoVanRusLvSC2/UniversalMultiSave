@@ -157,7 +157,7 @@ def rewrite_conditions(root, code):
     return code, changed
 
 
-def persistent_arrays(source, *, scalar=False, strict=False, finite=None, spans=None):
+def persistent_arrays(source, *, scalar=False, strict=False, finite=None, spans=None, models=None):
     if "libNtve_gf_CreatePingFacingAngle" not in source:
         return {}
     import json
@@ -171,6 +171,8 @@ def persistent_arrays(source, *, scalar=False, strict=False, finite=None, spans=
                 finite.add(name)
             if spans is not None and float(duration)>0:
                 spans[name]=duration
+            if models is not None and float(duration)>0:
+                models[name]=model
             key="Marker"+hashlib.sha256(name.encode()).hexdigest()[:16]
             recipes[name]=(f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
                            f'UMS_LoadColor("{key}"),{duration});')
@@ -191,14 +193,20 @@ def marker_preflight(markers, lifecycle, clocks=None):
         return ""
     from .templates import galaxy
     checks=[]
+    history=[]
     for field in markers:
         key="Marker"+hashlib.sha256(field.encode()).hexdigest()[:16]
         checks.append(f'    if (!UMSR_MarkerRecord("{key}")) {{ DataTableSetString(true,"UMS.Block","Invalid marker {key}"); return false; }}')
         if clocks and field in clocks:
             checks.append(f'    if (!UMSP50_Record{clocks[field][0]}()) {{ DataTableSetString(true,"UMS.Block","Invalid marker clock {key}"); return false; }}')
+            if len(clocks[field])==3:
+                from .compiler.marker_clocks import render
+                history.append(render("MarkerSeriesCheck50",field,clocks[field]))
+                checks.append(f'    if (!UMSM50_Valid{key}()) {{ DataTableSetString(true,"UMS.Block","Invalid marker history {key}"); return false; }}')
     if lifecycle is not None:
         lifecycle.bind(24,"UMSR_CheckMarkers")
-    return galaxy("PingPreflight").replace("@checks","\n".join(checks))
+    return (galaxy("PingPreflight").replace("// @history", "".join(history))
+            .replace("@checks","\n".join(checks)))
 
 
 def objective_pings(source, lifecycle, clocks=None):
@@ -228,6 +236,7 @@ def objective_pings(source, lifecycle, clocks=None):
     load = []
     keys = []
     from .templates import galaxy
+    helpers = []
     template = galaxy("PingRestore")
     # A finite marker can share the free-marker readback, but duration
     # readback alone cannot establish that its expiry clock was restored.
@@ -244,6 +253,10 @@ def objective_pings(source, lifecycle, clocks=None):
             if field not in finite:
                 raise ValueError(f"Unverified finite marker {field}")
             spec=clocks[field]
+            if len(spec)==3:
+                helpers.append(render("MarkerSeriesIO50",field,spec))
+                save.append(f'    if (!UMSM50_History{key}(true)) {{ DataTableSetString(true,"UMS.Block","Marker history loss {key}"); return; }}')
+                load.append(f'    if (!UMSM50_History{key}(false)) {{ DataTableSetString(true,"UMS.VerifyError","Marker history mismatch {key}"); return; }}')
             save.append(render("MarkerClockSave50",field,spec))
             # An expired handle may still be positive. Never use a getter on it.
             restore=(f"    if (UMSP50_Left{spec[0]}({field})==0.0) {{ {field}=0; }}\n"+restore)
@@ -259,6 +272,8 @@ def objective_pings(source, lifecycle, clocks=None):
             restore = restore.replace(
                 "        if (PingGetUnit(@field)!=",check+"\n        if (PingGetUnit(@field)!=")
         load.append(restore.replace("@field", field).replace("@key", key).replace("@create", call).rstrip())
+        if clocks and len(clocks.get(field, ()))==3:
+            load.append(f'    if (!UMS_LoadBool("{key}Live")) {{ {field}=UMS_LoadInt("{key}Empty"); }}')
         keys.append(field)
     if not keys:
         return "", []
@@ -267,6 +282,7 @@ def objective_pings(source, lifecycle, clocks=None):
         lifecycle.restore.append("UMSR_LoadPings();")
     return "\n".join(
         [
+            *helpers,
             "// Store presence independently of the temporary ping ID.",
             "void UMSR_SavePings() {",
             '    UMS_SaveBool("MarkerTiming50",true);',

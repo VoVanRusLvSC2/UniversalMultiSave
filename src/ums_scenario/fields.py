@@ -325,7 +325,7 @@ def generate(
             continue
         if expanded and shape(path) in owners and t in ("Ping", "actor", "revealer"):
             reason=owners[shape(path)]
-            status="Supported" if t=="Ping" and reason.startswith("Checked permanent marker ") else "Partial"
+            status="Supported" if t=="Ping" and reason.startswith(("Checked permanent marker ", "Checked marker generations.")) else "Partial"
             report.append(f"{status}\t{t}\t{path}\t{reason}")
             continue
         managed = (

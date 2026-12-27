@@ -23,7 +23,9 @@ function umsPingArrays(text,scalar=false,strict=false) {
             globals.set(...declared(n));
     }
     if (["PingLastCreated","libNtve_gf_CreatePingFacingAngle","PlayerGroupAll"].some(name=>shadow.has(name))) return null;
-    if(strict && (snippet || shadow.has("PingDestroy"))) return null;
+    if(strict && (snippet || ["PingDestroy","PingSetPosition","PingGetPosition","PingGetUnit",
+        "PingSetDuration","PingGetDuration","GameGetMissionTime"].some(id=>shadow.has(id)))) return null;
+    const initName=strict ? umsStartupSymbols(file,tag,spell).globals : "";
     const roots=new Map(), widths=new Map();
     function destination(node) {
         let n=node;
@@ -104,10 +106,13 @@ function umsPingArrays(text,scalar=false,strict=false) {
             const id=spell(node), p=node.parent;
             if(call(p)==="PingDestroy" && p.arguments.length===1 && p.arguments[0]===node)
                 releases.add(id);
-            else if(!(tag(p)==="VariableDeclaration" && p.name===node) &&
-                    !(tag(p)==="BinaryExpression" && p.left===node && spell(p.operatorToken)==="=" &&
-                      (call(p.right)==="PingLastCreated" || spell(p.right)==="c_invalidPingId")))
-                unsafe.add(id);
+            else if(tag(p)==="BinaryExpression" && p.left===node && spell(p.operatorToken)==="=") {
+                if(spell(p.right)==="c_invalidPingId") {
+                    let fn=p;
+                    while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+                    if(!fn || spell(fn.name)!==initName) unsafe.add(id);
+                } else if(call(p.right)!=="PingLastCreated") unsafe.add(id);
+            } else if(tag(p)!=="VariableDeclaration" || p.name!==node) unsafe.add(id);
         }
         if(strict && call(node)==="PingDestroyAll") return null;
         if(strict && call(node)==="PingLastCreated") {

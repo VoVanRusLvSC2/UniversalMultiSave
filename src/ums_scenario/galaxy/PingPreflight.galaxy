@@ -61,6 +61,7 @@ bool UMSR_MarkerRecord(string k) {
     return UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k);
 }
 
+// @history
 bool UMSR_CheckMarkers(bool testConds,bool runActions) {
     if (!runActions) { return true; }
 @checks

@@ -46,7 +46,7 @@ def timer_context(actions, code):
     ], init
 
 
-def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None, frame_controls=None, inferred_slots=None):
+def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(), timed_markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None, frame_controls=None, inferred_slots=None):
     """Build a trigger worker without reevaluating original GUI conditions."""
     if "// Actions" not in body:
         raise ValueError("blocking call or custom prologue")
@@ -57,7 +57,9 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
     from .timer_wait import lower_timer_waits
 
     from .marker_wait import marker_resume
-    actions, marker_bound = marker_resume(actions[guard.end():],() if "uwMarkerResume" in pre else markers)
+    actions, marker_bound = marker_resume(actions[guard.end():],() if "uwMarkerResume" in pre else markers, timed_markers)
+    series = marker_bound and "uwMarkerSerial" in actions and bool(timed_markers)
+    marker_bound = marker_bound and not series
     from .screen_wait import bind as bind_screen_wait
     actions, screen_bound = bind_screen_wait(actions, code)
     actions, _ = lower_timer_waits(actions, code)
@@ -169,6 +171,9 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
     audiences = []
     locals_, data = wait_locals(declarations, initial + "\n" + actions, reset, models, timers, sounds,
                                 group["owner"] if group else None, {a["name"] for a in borrowed}, scalars, audiences)
+    if series:
+        locals_.extend(["int uwMarkerSerial=0;", "int uwMarkerRef;"])
+        data.append(("int","uwMarkerSerial"))
     if motion:
         motion_locals(motion, locals_, data)
     for j, var in enumerate(sorted(rectangles)):
