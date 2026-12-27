@@ -91,7 +91,7 @@ def _bundle():
         "UnitLastCreated", "UnitSelect", "UnitSetCustomValue",
         "UnitStatusBarClearOverride", "libNtve_gf_CreateUnitsWithDefaultFacing", "libNtve_gf_SetDialogItemText",
         "TextTagSetColor", "libNtve_gf_ConvertPlayerColorToColor", "PlayerGetColorIndex",
-        "TextTagShow",
+        "TextTagShow", "CatalogFieldValueGet",
     )
     chunks.append("const umsGameplayCursor = new Map(" + json.dumps(
         [[name, len(core[name])-1] for name in gameplay if name in core]) + ");")

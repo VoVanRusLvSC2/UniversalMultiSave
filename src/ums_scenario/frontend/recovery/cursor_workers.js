@@ -24,7 +24,9 @@ function umsWorkerExit(file,{tag,spell,call,defs,hiddenCalls,stockType,native,tr
             if(!summaries.has(name)) {
                 summaries.set(name,null);
                 const dependencies=new Set([name]);
-                if(preserves(fn.body,dependencies,depth+1)) summaries.set(name,dependencies);
+                if(preserves(fn.body,dependencies,depth+1) ||
+                   (fn.parameters.length && spell(fn.type)==="void" && lazyWorker(fn,dependencies,depth+1)))
+                    summaries.set(name,dependencies);
             }
             const dependencies=summaries.get(name);
             if(!dependencies) return false;
@@ -32,10 +34,22 @@ function umsWorkerExit(file,{tag,spell,call,defs,hiddenCalls,stockType,native,tr
             return true;
         });
     }
-    function lazyWorker(fn,symbols) {
+    function lazyWorker(fn,symbols,depth=0) {
         const list=fn.body.statements;
-        if(list.length!==2 || fn.parameters.length) return false;
-        const [guard,run]=list, test=guard.expression, execute=run.expression;
+        // GUI action wrappers copy parameters to global mailboxes. Only
+        // accept direct copies. No computed index, implicit cursor read,
+        // nested dispatch or uninspected argument can enter this prefix.
+        if(depth>32 || list.length!==2+fn.parameters.length) return false;
+        const slots=new Set();
+        for(const [i,param] of fn.parameters.entries()) {
+            const stmt=list[i], e=stmt.expression;
+            if(tag(stmt)!=="ExpressionStatement" || tag(e)!=="BinaryExpression" ||
+               spell(e.operatorToken)!=="=" || tag(e.left)!=="Identifier" ||
+               tag(e.right)!=="Identifier" || spell(e.right)!==spell(param.name) ||
+               slots.has(spell(e.left))) return false;
+            slots.add(spell(e.left));
+        }
+        const [guard,run]=list.slice(-2), test=guard.expression, execute=run.expression;
         if(tag(guard)!=="IfStatement" || guard.elseStatement || tag(test)!=="BinaryExpression" ||
            spell(test.operatorToken)!=="==" || tag(test.left)!=="Identifier" || tag(test.right)!=="NullKeyword" ||
            tag(guard.thenStatement)!=="Block" || guard.thenStatement.statements.length!==1 ||
@@ -51,7 +65,8 @@ function umsWorkerExit(file,{tag,spell,call,defs,hiddenCalls,stockType,native,tr
         if(!global || refs.length!==4 || ![test.left,set.left,execute.arguments[0]].every(n=>refs.includes(n))) return false;
         const callback=spell(set.right.arguments[0]).slice(1,-1), worker=defs.get(callback);
         if(!worker?.body || hiddenCalls.has(callback) || worker.parameters.length!==2 ||
-           spell(worker.type)!=="bool" || !independent(worker.body)) return false;
+           spell(worker.type)!=="bool" ||
+           !(fn.parameters.length ? preserves(worker.body,symbols,depth+1) : independent(worker.body))) return false;
         symbols.add(id);
         symbols.add(callback);
         return true;
@@ -80,6 +95,13 @@ function umsWorkerExit(file,{tag,spell,call,defs,hiddenCalls,stockType,native,tr
                 if(!callback) return null;
                 symbols.add(id);
                 symbols.add(callback);
+                // Only a final dispatch followed immediately by a literal
+                // handler return has no continuation in the current body.
+                // Never use asynchronous execution as an allocation barrier.
+                const last=list[i+1];
+                if(i+2===list.length && tag(last)==="ReturnStatement" &&
+                   ["TrueKeyword","FalseKeyword"].includes(tag(last.expression)) &&
+                   tag(stmt.parent?.parent)==="FunctionDeclaration") return [...symbols];
                 continue;
             }
             const name=call(e), fn=defs.get(name);

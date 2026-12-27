@@ -195,3 +195,44 @@ for old,new in (
     assert old in nested
     assert "gv_images" not in isolated_effects(facts(nested.replace(old,new)),[]),old
 print("PASS nested gameplay helpers, shadowed natives, recursion and foreign dependencies")
+
+# Parameter forwarding does not evaluate arbitrary Galaxy expressions.
+def forwarding(name, body):
+    return """
+trigger @namePending=null;
+string @nameSlot;
+void @name(string arg){
+    @nameSlot=arg;
+    if(@namePending==null){@namePending=TriggerCreate("@nameTask");}
+    TriggerExecute(@namePending,false,false);
+}
+bool @nameTask(bool test,bool run){
+    string input=@nameSlot;
+    @body
+    return true;
+}
+""".replace("@name", name).replace("@body", body)
+
+
+pipeline = forwarding("Store", "int i=1;") + forwarding(
+    "Relay", 'Store(CatalogFieldValueGet(c_gameCatalogButton,input,"Name",c_playerAny));')
+pipeline += src.replace("int[4] gv_images", "int gv_images").replace("gv_images[3]", "gv_images").replace(
+    "DialogControlFadeTransparency(gv_images[1],PlayerGroupAll(),0.1,50.0);", 'Relay("x");').replace(
+    "TriggerEnable(next,true);", 'Relay("y");')
+proof=facts(pipeline)
+assert "gv_images" in isolated_effects(proof,[])
+for name in ("Store","StoreTask","StorePending","Relay","RelayTask","RelayPending","Tick","next"):
+    assert "gv_images" not in isolated_effects(proof,[name]), name
+for old,new in (
+    ("int i=1;", "int i=DialogControlLastCreated();"),
+    ("int i=1;", "Relay(input);"),
+    ("int i=1;", "Mystery();"),
+    ("StoreSlot=arg;", "StoreSlot=Other(arg);"),
+    ("StorePending==null", "StorePending!=null"),
+    ("Store(Catalog", "Store(DialogControlLastCreated());Store(Catalog"),
+    ('Relay("x")', "Relay(DialogControlLastCreated())"),
+    ("TriggerExecute(next,true,false);","TriggerExecute(next,true,false);Use(DialogControlLastCreated());"),
+):
+    assert old in pipeline
+    assert "gv_images" not in isolated_effects(facts(pipeline.replace(old,new)),[]), old
+print("PASS nested worker parameter transfer and terminal dispatch")
