@@ -75,7 +75,9 @@ console.log('PASS live edit box x100, script default, no setter, clearing, seat 
 
 // Feed the real capture keys into the shared alias verifier, including a cleared seat.
 const graph=fs.readFileSync(new URL('../ums_scenario/galaxy/GraphControl49.galaxy',import.meta.url),'utf8');
-const shared=graph.slice(graph.indexOf('bool UMSF49_SharedEdit('),graph.indexOf('bool UMSF49_Registered('));
+// Select each function by its own boundary so adding an unrelated helper
+// between these definitions cannot feed a second Galaxy declaration to JS.
+const shared=graph.match(/^bool UMSF49_SharedEdit\([^]*?^}/m)[0];
 Object.assign(context,{
   c_maxPlayers:4, c_playerTypeUser:1,c_playerStatusActive:1,
   PlayerType:()=>1,PlayerStatus:()=>1,UMS_GetMappedPlayer:p=>p%3+1,
@@ -83,7 +85,7 @@ Object.assign(context,{
 });
 vm.runInNewContext(shared.replace(/^bool UMSF49_SharedEdit[^)]*\)/,'function UMSF49_SharedEdit(key,id,before)')
   .replace(/^(\s*)(int|string) /gm,'$1let '),context);
-const registered=graph.slice(graph.indexOf('bool UMSF49_Registered('),graph.indexOf('bool UMSF49_Built('));
+const registered=graph.match(/^bool UMSF49_Registered\([^]*?^}/m)[0];
 context.UMS_LoadBool=k=>bank.get('B'+k)===1;
 vm.runInNewContext(registered.replace(/^bool UMSF49_Registered[^)]*\)/,'function UMSF49_Registered(key,id,parent,kind,before)')
   .replace(/^(\s*)int /gm,'$1let '),context);

@@ -295,7 +295,7 @@ console.log('PASS two viewers, list deletion and fade restored on a new control 
 // Exercise the generated preflight and final readback against the mod's
 // row codec. Geometry here is a fixture for the separate position verifier.
 {
- load('GraphControl49','UMSF49_CheckJournal','UMSF49_FadeMatches','UMSF49_SeatRecord','UMSF49_Registered');
+ load('GraphControl49','UMSF49_CheckJournal','UMSF49_FadeMatches','UMSF50_SeatProperties','UMSF49_SeatRecord','UMSF49_Registered');
  const getParent=api.DialogControlGetDialog;
  const resize=api.UMSX_DialogControlSetSize;
  api.UMSX_DialogControlSetSize=(id,pg,w,h)=>assert.deepEqual([id,w,h],[72,100,60]);
