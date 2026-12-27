@@ -449,7 +449,10 @@ def generate(
                 and not (t == "Control" and loops and re.match(r"lib\w+_gv_", path))):
             # A separately tracked child may share an indexed window.
             # resolve() validates the projection and bounds before using it.
-            if t == "Dialog":
+            # An unrelated Destroy activates the isolation scan. Keep the
+            # same typed ownership proof for local children in either case.
+            root = path.split(".", 1)[0].split("[", 1)[0]
+            if t == "Dialog" or root not in scripts.include_names:
                 live_fields[path] = t
             report.append(f"Partial\t{t}\t{path}\tAST isolated UI lifetime, live properties only")
             rows.append((path,t,loops))
