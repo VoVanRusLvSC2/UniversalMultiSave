@@ -218,3 +218,25 @@ for extra in ("", "void Touch(){gv_ui=0;}"):
     assert ("gv_ui" in state.private_include_names) == (not extra)
     _, review = generate(extra+"\n"+source, [], [], expanded=True, scripts=state)
     assert ("StartupPosition48\tControl\tgv_ui" in review) == (not extra)
+
+# The first child takes over LastCreated. Its own writes cannot certify
+# parent placement and its colour/texture do not escape the parent's ID.
+cursor = source.replace("DialogControlSetPosition(gv_ui,PlayerGroupAll(),c_anchorTop,0,50);", """
+    DialogControlSetSize(DialogControlLastCreated(),PlayerGroupAll(),1100,200);
+    DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupAll(),c_anchorBottom,0,0);
+    DialogControlCreateInPanel(DialogControlLastCreated(),c_triggerControlTypeImage);
+    DialogControlSetSize(DialogControlLastCreated(),PlayerGroupAll(),500,100);
+    DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupAll(),c_anchorBottom,0,0);
+    DialogControlCreateInPanel(gv_ui,c_triggerControlTypeLabel);""")
+layer_code, layer_report = generate(cursor, [], [], expanded=True)
+assert "StartupSize49\tControl\tgv_ui" in layer_report, layer_report[:690]
+assert "position and size (1 writes)" in layer_report
+stream=list(tokens(layer_code))
+assert verify_stock_panels(stream, pairs(stream), layer_report.splitlines()) == 1
+for old, new in (("1100,200", "Hidden(),200"),
+                 ("1100,200);", "1100,200); Wait(0.1,1);"),
+                 ("DialogControlCreateInPanel(DialogControlLastCreated()", "Unknown(DialogControlLastCreated()"),
+                 ("DialogControlSetSize(", "Alias(DialogControlLastCreated());DialogControlSetSize("),
+                 ("gv_ui,c_triggerControlTypeLabel", "gv_ui,UserType()"),
+                 ("DialogControlSetPosition(", "if (foo) DialogControlSetPosition(")):
+    assert "StartupSize49" not in generate(cursor.replace(old, new, 1), [], [], expanded=True)[1], old

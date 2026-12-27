@@ -25,6 +25,21 @@ function umsStartupPositions(file, body, chain, output, ctx) {
         return /^[a-zA-Z0-9_/$:@ -]+$/.test(prefix) ? prefix.toLowerCase() : "";
     }
     const direct=(expr,id)=>call(expr)===id && sdkUI(expr);
+    const attaches=n=>direct(n,"DialogControlCreateInPanel") &&
+        tag(n.parent)==="ExpressionStatement" && tag(n.arguments[1])==="Identifier" &&
+        /^c_triggerControlType(?:Image|Label|Button|CheckBox)$/.test(spell(n.arguments[1])) &&
+        !shadowedConstants.has(spell(n.arguments[1]));
+    // Within a straight-line startup prefix the implicit cursor still
+    // names the panel. Never follow it across a branch or author call.
+    function plain(n) {
+        if(tag(n)==="NumericLiteral") return true;
+        if(tag(n)==="PrefixUnaryExpression" && spell(n.operator)==="-" &&
+            tag(n.operand)==="NumericLiteral") return true;
+        if(tag(n)==="Identifier") return spell(n).startsWith("c_anchor") &&
+            !localNames.has(spell(n)) && !shadowedConstants.has(spell(n));
+        return call(n)==="PlayerGroupAll" && !n.arguments.length &&
+            !hiddenCalls.has("PlayerGroupAll") && !defs.has("PlayerGroupAll");
+    }
     if(shadowedConstants.has("c_triggerControlTypePanel") ||
         shadowedConstants.has("c_invalidDialogControlId")) return;
     for(let i=1;i<body.length;i++) {
@@ -40,9 +55,23 @@ function umsStartupPositions(file, body, chain, output, ctx) {
         if(localNames.has(root) || (field!==root && tag(assign.left.expression)!=="Identifier")) continue;
         // A second read of the last-created slot would escape the named
         // handle before the next constructor takes ownership of that slot.
-        let escaped=false;
+        let escaped=false, sized=false, writes=0;
+        const panel=spell(hook.arguments[0])==="c_triggerControlTypePanel";
+        let fresh=panel;
         for(let j=i+1;j<body.length;j++) {
-            if(direct(body[j].expression,"DialogControlHookupStandard")) break;
+            const action=body[j].expression;
+            if(direct(action,"DialogControlHookupStandard")) break;
+            if(fresh && tag(body[j])==="ExpressionStatement" &&
+               direct(action?.arguments?.[0],"DialogControlLastCreated")) {
+                if(attaches(action)) break;
+                if((direct(action,"DialogControlSetPosition") || direct(action,"DialogControlSetSize")) &&
+                   action.arguments.slice(1).every(plain)) {
+                    if(call(action)==="DialogControlSetPosition") writes++;
+                    else sized=true;
+                    continue;
+                }
+            }
+            fresh=false;
             const pending=[body[j]];
             while(pending.length) {
                 const child=pending.pop();
@@ -60,7 +89,7 @@ function umsStartupPositions(file, body, chain, output, ctx) {
             if(escaped) break;
         }
         if(escaped) continue;
-        plans.set(field,{field,root,assign,sized:false,path:spell(hook.arguments[1]),writes:0,declared:false});
+        plans.set(field,{field,root,assign,sized,panel,path:spell(hook.arguments[1]),writes,declared:false});
     }
     if(!plans.size) return;
     const stack=[file];
@@ -100,6 +129,7 @@ function umsStartupPositions(file, body, chain, output, ctx) {
         // Relative placement mutates argument 0. Argument 3 only supplies
         // the anchor. A repeated target or any escaping use fails separately.
         if(direct(p,"DialogControlSetPositionRelative") && p.arguments[3]===n) continue;
+        if(plan.panel && attaches(p) && p.arguments[0]===n) continue;
         if(direct(p,"DialogControlSetSize") && p.arguments[0]===n) {plan.sized=true;continue;}
         if(direct(p,"DialogControlSetPosition") && p.arguments[0]===n) {plan.writes++;continue;}
         if(tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="=" &&
