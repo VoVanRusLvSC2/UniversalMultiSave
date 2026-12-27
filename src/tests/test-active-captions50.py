@@ -93,3 +93,23 @@ mapping[2]=3;
 if(UMSF50_CaptionMask(22,7,17)!==-1)throw Error('collision');
 """)
 print("PASS active caption factories, packed routes, 100 seat remaps, departure and corruption")
+
+# A startup event may hand off to a non-subscribed callback through a
+# conditional. Reject back edges, second callers and escaping handles.
+indirect = source.replace("trigger gt_Init;", "trigger gt_Init; trigger gt_Start;").replace(
+    "void InitTrigger(){", """
+bool Start(bool testIt,bool runIt) {
+    if(runIt){TriggerExecute(gt_Init,true,false);}
+    return true;
+}
+void InitTrigger(){""").replace("TriggerAddEventMapInit(gt_Init);",
+    'gt_Start=TriggerCreate("Start");TriggerAddEventMapInit(gt_Start);')
+wrapped, inventory=generate(indirect,(),(),expanded=True)
+assert inventory.count("ActiveCaption50\tControl")==2
+for old,new in (("if(runIt)","while(runIt)"),
+                ("if(runIt)","TriggerExecute(gt_Init,true,false);if(runIt)"),
+                ("if(runIt)","Escape(gt_Init);if(runIt)"),
+                ("if(runIt)","Start(false,false);if(runIt)"),
+                ("if(runIt)","TriggerExecute(gt_Start,true,false);if(runIt)")):
+    assert "ActiveCaption50" not in generate(indirect.replace(old,new),(),(),expanded=True)[1],new
+print("PASS single startup dispatch, loops, aliases, recursive callbacks and duplicate listeners")

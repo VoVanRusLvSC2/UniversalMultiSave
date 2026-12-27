@@ -13,6 +13,19 @@ def _factory(key, parent, setters):
     return body + galaxy("SharedUIOwner").replace("@key",key).replace("@count","1").replace("@handle",parent)
 
 
+def dispatched(tree, startup, permanent, excluded):
+    """Propagate only through unique unsubscribed callbacks with an acyclic root."""
+    edges = [(fn, caller) for handle,fn,caller in tree.get("startupEdges", ())
+             if handle not in excluded and fn not in excluded and caller not in excluded
+             and permanent.get(handle) == fn]
+    proven = {fn for fn,caller in edges if not caller and fn in startup}
+    while True:
+        extra = {fn for fn,caller in edges if caller in proven and fn not in startup} - proven
+        if not extra:
+            return proven
+        proven.update(extra)
+
+
 def bind(tree, shared, recipes, builders, children, rows, report, startup, excluded):
     groups = tree.get("activeCaptions")
     if not groups or not tree.get("sharedStartup"):

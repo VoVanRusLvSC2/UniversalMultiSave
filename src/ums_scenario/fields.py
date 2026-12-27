@@ -838,8 +838,13 @@ def generate(
                        startup_callbacks)
     if expanded and builders and "PlayerGroupActive" in source:
         from .compiler import active_captions
-        shared_recipes = active_captions.bind(shared_ui.index(source), shared, shared_recipes, builders,
-            children, rows, report, startup_callbacks, scripts.include_names)
+        caption_tree = shared_ui.index(source)
+        dispatchable = {t:cb for t,(cb,events,*_) in persistent.items()
+                        if (not events or events==["TriggerAddEventMapInit"]) and fixed_triggers.get(t)==cb
+                        and registrations[cb]==1}
+        once = active_captions.dispatched(caption_tree,startup_callbacks,dispatchable,scripts.include_names)
+        shared_recipes = active_captions.bind(caption_tree, shared, shared_recipes, builders,
+            children, rows, report, once, scripts.include_names)
         if shared_recipes and shared_recipes.active_captions:
             signature=(signature,"active-caption50",sorted(shared_recipes.active_captions))
     if shared:
