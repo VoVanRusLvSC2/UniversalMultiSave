@@ -130,13 +130,25 @@ for broken in (
     assert "gv_options[]" not in bind(broken)[0].scalar_widgets
 print("PASS delayed array requires independent recipes for every registered slot")
 
-# A library can own the dialog too. Only a recognized registered global
-# qualifies, regardless of how the syntax pass spells the identifier.
-for prefix, accepted in (("libMyUI_gv_", True), ("local_", False)):
+# Scope decides ownership even if a global happens to start with "local_".
+# Verify declarations, the actual projection and the whole packed recipe.
+for prefix in ("libMyUI_gv_", "local_"):
     candidate = source.replace("gv_", prefix)
     result, output = bind(candidate)
-    assert any(w.startswith("DelayedParent48\t") for w in result.warnings) == accepted
-    assert (f"CreateDialogItemImage({prefix}dialog,20," in output) == accepted
+    assert any(w.startswith("DelayedParent48\t") for w in result.warnings)
+    assert f"CreateDialogItemImage({prefix}dialog,20," in output
+    projected, summary = generate("", [], [], expanded=True, scripts=result)
+    assert summary.count("ScalarWidgetFactory") == 4
+    verify_recipes(projected, summary, output)
+    # The same assignment to a function-local ID cannot cross a wait by
+    # looking up a global with that name. Reject actual locals and shadows.
+    local = candidate.replace(f"int {prefix}dialog;", "").replace(
+        "void Show() {", f"void Show() {{ int {prefix}dialog;")
+    local = local[:local.index("void Drop()")]
+    for invalid in (local, candidate+f"void Conflict(int {prefix}dialog){{}}"):
+        result, output = bind(invalid)
+        assert not any(w.startswith("DelayedParent48\t") for w in result.warnings)
+        assert "CreateDialogItemImage(DialogLastCreated(),20," in output
 
 # Reject an ambiguous path before and after the sibling. An unrelated creator
 # in a nested function also invalidates the previously selected parent.
