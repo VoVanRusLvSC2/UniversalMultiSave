@@ -1,15 +1,15 @@
 # Pre-1.0 coverage check
 
-## R1118 baseline and focused archive checks through R1190
+## R1118 baseline and focused archive checks through R1196
 
 R1118 built all twelve maps with 8,811 Supported and 429 Partial.
 Packed script checks passed. There were three external exclusions and
 no Blocked or Unsupported records. The strict release gate remains open.
 
-The seven focused archives below kept the same field keys as R1118.
+The eight focused archives below kept the same field keys as R1118.
 Every changed verdict was Partial to Supported. Each row represents
 a separate build. Substituting these reports into R1118 gives a provisional
-391 Partial. This figure requires a fresh full batch on a single revision.
+389 Partial. This figure requires a fresh full batch on a single revision.
 
 | Map | Archive | Fields | Baseline Partial | Focused Partial |
 | --- | --- | ---: | ---: | ---: |
@@ -17,7 +17,8 @@ a separate build. Substituting these reports into R1118 gives a provisional
 | Ultimate Boss Battles | R1186 | 1418 | 82 | 76 |
 | Unitazophobia | R1152 | 677 | 54 | 43 |
 | Probes vs Zealot 2 | R1190 | 966 | 51 | 43 |
-| Zombie Fallen | R1187 | 750 | 35 | 29 |
+| Zombie Fallen | R1196 | 750 | 35 | 28 |
+| Mercs | R1196 | 887 | 34 | 33 |
 | KSP 3 | R1151 | 311 | 34 | 31 |
 | Mining Station | R1151 | 145 | 2 | 1 |
 
@@ -26,6 +27,11 @@ validated seat-aware selection aliases and two corresponding button/image
 families. R1190 checked one timer window and two board families, including
 an indexed leaderboard. The packer checks that destruction clears the exact
 cell and the runtime checks saved board slots before restoration.
+
+R1196 verified the hero selection button with its label, click and both
+hover callbacks. It also checked a keyboard selection button followed by
+unit enumeration. This proof never copies the unit removal loop into the
+restore path.
 
 R1151 on Unitazophobia regressed 36 controls while gaining four captions.
 Extracting a caption factory had invalidated the original constructor
@@ -102,6 +108,7 @@ lost. The strict release check remains red.
 | Probes vs Zealot 2 | 52 | 52 |
 | Zombie Fallen | 41 | 35 |
 | Mercs Episode 3 | 34 | 34 |
+| Mercs | R1196 | 887 | 34 | 33 |
 | KSP 3 | 34 | 34 |
 | Ice Baneling Escape 2 | 24 | 24 |
 | Roleplaying | 16 | 16 |
@@ -169,6 +176,7 @@ or Unstable entries. This measures report coverage, not gameplay success.
 | Star Party | 1281 | 101 | 506.6 |
 | Probes vs Zealot 2 | 914 | 52 | 289.4 |
 | Zombie Fallen | 709 | 41 | 91.1 |
+| Mercs | R1196 | 887 | 34 | 33 |
 | KSP 3 | 277 | 34 | 93.5 |
 | Ice Baneling Escape 2 | 549 | 24 | 216.6 |
 | Mercs Episode 3 | 853 | 34 | 273.1 |
@@ -249,6 +257,7 @@ simulation suites passed. No native compile or in-game run is included.
 | Mercs Episode 3 | 853 | 34 | 0 |
 | Zombie Fallen | 709 | 41 | 0 |
 | Unitazophobia | 620 | 57 | 1 |
+| Mercs | R1196 | 887 | 34 | 33 |
 | KSP 3 | 277 | 34 | 0 |
 | Ice Baneling Escape 2 | 549 | 24 | 2 |
 | Zombie World | 303 | 0 | 0 |
@@ -308,6 +317,7 @@ fields and three external exclusions.
 | Mercs Episode 3 | 853 | 34 | 0 |
 | Zombie Fallen | 708 | 42 | 0 |
 | Unitazophobia | 620 | 57 | 1 |
+| Mercs | R1196 | 887 | 34 | 33 |
 | KSP 3 | 277 | 34 | 0 |
 | Ice Baneling Escape 2 | 549 | 24 | 2 |
 | Zombie World | 303 | 0 | 0 |
@@ -339,6 +349,7 @@ No fields were classified as Blocked, Unsupported or Unstable.
 | Mercs Episode 3 | 853 | 34 | 0 |
 | Zombie Fallen | 708 | 42 | 0 |
 | Unitazophobia | 620 | 57 | 1 |
+| Mercs | R1196 | 887 | 34 | 33 |
 | KSP 3 | 277 | 34 | 0 |
 | Ice Baneling Escape 2 | 549 | 24 | 2 |
 | Zombie World | 302 | 1 | 0 |
@@ -388,6 +399,7 @@ The local R1088 batch used compiler revision `46ea3b7`. All 12 maps built, and t
 | Mercs Episode 3 | 853 | 34 | 0 |
 | Zombie Fallen | 708 | 42 | 0 |
 | Unitazophobia | 618 | 59 | 1 |
+| Mercs | R1196 | 887 | 34 | 33 |
 | KSP 3 | 277 | 34 | 0 |
 | Ice Baneling Escape 2 | 549 | 24 | 2 |
 | Zombie World | 302 | 1 | 0 |
@@ -442,6 +454,7 @@ All twelve maps built from `f65e468` and passed packed-script inspection. Agains
 | Unitazophobia | 59 |
 | Probes vs Zealot 2 | 54 |
 | Zombie Fallen | 43 |
+| Mercs | R1196 | 887 | 34 | 33 |
 | KSP 3 | 34 |
 | Mercs | 34 |
 | Ice Baneling Escape 2 | 24 |
@@ -480,6 +493,7 @@ All 12 maps built from the compiler at `ef427ca` and passed packed Galaxy inspec
 | Mercs Episode 3 | 853 | 34 | 0 |
 | Zombie Fallen | 708 | 42 | 0 |
 | Unitazophobia | 618 | 59 | 1 |
+| Mercs | R1196 | 887 | 34 | 33 |
 | KSP 3 | 277 | 34 | 0 |
 | Ice Baneling Escape 2 | 549 | 24 | 2 |
 | Zombie World | 302 | 1 | 0 |
@@ -521,6 +535,7 @@ Compiler revision `1452aa8` built all 12 maps. All 12 packed scripts passed stat
 | Unitazophobia | 59 | 59 |
 | Probes vs Zealot 2 | 54 | 54 |
 | Zombie Fallen | 42 | 42 |
+| Mercs | R1196 | 887 | 34 | 33 |
 | KSP 3 | 34 | 34 |
 | Mercs Episode 3 | 34 | 34 |
 | Ice Baneling Escape 2 | 24 | 24 |

@@ -30,6 +30,7 @@ UI_EVIDENCE_WIDTH = {
     "BuilderEvent49": 1,
     "ChildChecked49": 4,
     "ChildClick49": 4,
+    "ChildPointer50": 6,
     "CursorOwner49": 1,
     "CursorStartup49": 2,
     "CursorDependency49": 3,

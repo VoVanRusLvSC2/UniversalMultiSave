@@ -60,3 +60,19 @@ directory and the third uses it again. The comparison requires identical
 SHA-256 digests of the published MapScript.galaxy, Triggers and report.tsv.
 Archive container bytes may vary. These checks do not imply native Galaxy
 compilation or gameplay equivalence.
+
+## Build a local comparison set
+
+Use a fresh output directory for each run. Keep the same input filenames
+and cache location across runs. Supply only authorized local maps.
+
+~~~powershell
+python tools/batch_recovery.py D:\QA\Input\One.SC2Map D:\QA\Input\Two.SC2Map --out D:\QA\Run01 --cache D:\QA\Cache --jobs 2
+~~~
+
+The runner isolates each author copy and report directory, keeps a stable
+QA bank ID per filename and checks each packed map as soon as it is built.
+Use one to three workers depending on memory. A failed job retains its logs
+and prevents publication of manifest.csv. A complete manifest is input to
+compare_scenario_reports.py. The QA bank names differ from product names.
+A completed build can still contain Partial fields.
