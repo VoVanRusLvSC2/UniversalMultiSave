@@ -712,7 +712,12 @@ def expand(
     audit_sources = {"MapScript.galaxy":code, **{p.as_posix():v for p,v in locals_.items()}} if expanded else {}
     if expanded:
         from ums_scenario.analysis.overwritten_controls import retain_controls
-        code = retain_controls(locals_, code)
+        from ums_scenario.analysis.scroll_labels import publish_scroll_labels
+        # Audit author locations against the input. Frame classification also
+        # needs the generated scrolling label declarations before retention.
+        published = publish_scroll_labels(code, tuple(locals_.values()))
+        frame_sources = (published, *locals_.values())
+        code = retain_controls(locals_, published)
     scripts = None
     if expanded:
         from ums_scenario.frontend.tree_cache import project
@@ -814,7 +819,7 @@ def expand(
         cleanup_factories(locals_, scripts)
         from ums_scenario.compiler.lifetimes import timed_factories
         from ums_scenario.analysis.frame_controls import FrameControls
-        frame_controls = FrameControls.from_sources(audit_sources.values())
+        frame_controls = FrameControls.from_sources(frame_sources)
         with timed_factories(original, scripts.timed_effects):
             code, runtime, wait_report = expand_waits(
                 root, code, cinema, local_files=locals_, regions=placed_regions(source),
