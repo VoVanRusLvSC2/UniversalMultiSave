@@ -94,3 +94,34 @@ assert.deepEqual(modes,[true,true]);
 assert.equal(api.ums_bits[2][191],3);
 assert.equal(api.ums_unknown,1);
 console.log('PASS cinematic sampling excluded, legacy grid cleared, new full exploration retained');
+
+// Explore the map, hide two cells across the 30-bit word boundary, save,
+// explore them again, and roll back into the other player's seat.
+const world={}, strip={};
+Object.assign(api,{
+ ums_width:32,ums_height:1,ums_chunks:2,ums_bits:[[],[0,0],[0,0]],ums_fogFill:[0,0,0],
+ c_fillTypeFogged:0,c_fillTypeHidden:2,RegionEntireMap:()=>world,
+ RegionGetBoundsMin:()=>[116,0],RegionGetBoundsMax:()=>[124,4],
+ FixedToInt:Math.trunc,Point:(x,y)=>[x,y],PointGetX:p=>p[0],PointGetY:p=>p[1],
+ RegionContainsPoint:(r,p)=>r===strip&&p[0]>=116&&p[0]<124
+});
+use('Fog','ums_forgetSight');
+api.libA55E0401_gf_GuiForgetSight=api.ums_forgetSight;
+use('VisualState','UMSX_VisExploreArea');
+for(const k of Object.keys(state)) delete state[k];
+api.UMSX_VisExploreArea(1,world,true,false);
+api.UMSX_VisExploreArea(1,strip,false,false);
+api.ums_fogIO(true);
+for(let pass=0;pass<100;pass++){
+ api.UMSX_VisExploreArea(2,world,true,false);
+ areas.length=0;
+ api.ums_fogIO(false);
+ assert.deepEqual(api.ums_bits[2],[(1<<29)-1,2]);
+ assert.deepEqual(api.ums_bits[1],[0,0]);
+ assert.deepEqual(areas.filter(a=>a[0]===2),[
+  [2,world,false,false],[2,[0,0,116,4],true,false],[2,[124,0,128,4],true,false]
+ ]);
+ api.UMSX_VisExploreArea(2,strip,true,false);
+ assert.deepEqual(api.ums_bits[2],[(1<<30)-1,3]);
+}
+console.log('PASS explicit region exploration x100 across words, seat remap and repeat action');

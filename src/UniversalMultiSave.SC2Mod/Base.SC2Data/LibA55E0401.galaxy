@@ -5152,6 +5152,15 @@ void UMSX_VisFillArea(int p,region area,int state,bool cliffs) {
         libA55E0401_gf_GuiForgetSight(p,area,state);
     }
 }
+// Keep the native action intact. A cleared exploration baseline is
+// replayed by fogIO with VisExploreArea(false), using fill code zero.
+void UMSX_VisExploreArea(int p,region area,bool explored,bool cliffs) {
+    VisExploreArea(p,area,explored,cliffs);
+    if (p>0 && p<c_maxPlayers && area!=null) {
+        if (explored) { libA55E0401_gf_GuiForgetSight(p,area,c_fillTypeFogged); }
+        else { libA55E0401_gf_GuiForgetSight(p,area,-1); }
+    }
+}
 bool UMSX_InMovie(int p) {
     return libNtve_gf_PlayerInCinematicMode(p);
 }
@@ -12625,6 +12634,12 @@ void libA55E0401_gf_GuiForgetSight (int lp_p, region lp_area, int lp_state) {
     int lv_x;
     int lv_y;
     int lv_bit;
+    int lv_cells;
+    int lv_left;
+    int lv_right;
+    int lv_top;
+    point lv_low;
+    point lv_high;
 
     // Automatic Variable Declarations
     // Variable Initialization
@@ -12632,6 +12647,9 @@ void libA55E0401_gf_GuiForgetSight (int lp_p, region lp_area, int lp_state) {
     // Implementation
     lv_i = 0;
     lv_y = 0;
+    lv_left = 0;
+    lv_right = libA55E0401_gv_ums_width;
+    lv_top = libA55E0401_gv_ums_height;
     if ((((((libA55E0401_gv_ums_track == false) || (libA55E0401_gv_ums_chunks == 0)) || (lp_p <= 0)) || (lp_p >= c_maxPlayers)) == true)) {
         return ;
     }
@@ -12646,9 +12664,47 @@ void libA55E0401_gf_GuiForgetSight (int lp_p, region lp_area, int lp_state) {
         return ;
     }
 
-    while ((lv_y < libA55E0401_gv_ums_height)) {
-        lv_x = 0;
-        while ((lv_x < libA55E0401_gv_ums_width)) {
+    if ((((libA55E0401_gv_ums_fogFill[lp_p] == (c_fillTypeFogged + 1)) && (lp_state != c_fillTypeFogged)) == true)) {
+        while ((lv_i < (libA55E0401_gv_ums_chunks * libA55E0401_gv_ums_height))) {
+            lv_cells = (libA55E0401_gv_ums_width - (UMSOpRemainder(lv_i, libA55E0401_gv_ums_chunks) * 30));
+            if ((lv_cells > 30)) {
+                lv_cells = 30;
+            }
+
+            libA55E0401_gv_ums_bits[lp_p][lv_i] = (UMSOpShiftLeft(1, lv_cells) - 1);
+            lv_i = (lv_i + 1);
+        }
+        libA55E0401_gv_ums_fogFill[lp_p] = 0;
+    }
+
+    lv_low = RegionGetBoundsMin(lp_area);
+    lv_high = RegionGetBoundsMax(lp_area);
+    if ((((lv_low != null) && (lv_high != null)) == true)) {
+        lv_left = (FixedToInt(PointGetX(lv_low)) / libA55E0401_gv_ums_cell);
+        lv_y = (FixedToInt(PointGetY(lv_low)) / libA55E0401_gv_ums_cell);
+        lv_right = ((FixedToInt(PointGetX(lv_high)) / libA55E0401_gv_ums_cell) + 1);
+        lv_top = ((FixedToInt(PointGetY(lv_high)) / libA55E0401_gv_ums_cell) + 1);
+        if ((lv_left < 0)) {
+            lv_left = 0;
+        }
+
+        if ((lv_y < 0)) {
+            lv_y = 0;
+        }
+
+        if ((lv_right > libA55E0401_gv_ums_width)) {
+            lv_right = libA55E0401_gv_ums_width;
+        }
+
+        if ((lv_top > libA55E0401_gv_ums_height)) {
+            lv_top = libA55E0401_gv_ums_height;
+        }
+
+    }
+
+    while ((lv_y < lv_top)) {
+        lv_x = lv_left;
+        while ((lv_x < lv_right)) {
             lv_i = ((lv_y * libA55E0401_gv_ums_chunks) + (lv_x / 30));
             lv_bit = UMSOpShiftLeft(1, UMSOpRemainder(lv_x, 30));
             if (((((UMSOpBitAnd(libA55E0401_gv_ums_bits[lp_p][lv_i], lv_bit) != 0) || (lp_state == c_fillTypeFogged)) && RegionContainsPoint(lp_area, Point(IntToFixed(((lv_x * libA55E0401_gv_ums_cell) + (libA55E0401_gv_ums_cell / 2))), IntToFixed(((lv_y * libA55E0401_gv_ums_cell) + (libA55E0401_gv_ums_cell / 2)))))) == true)) {

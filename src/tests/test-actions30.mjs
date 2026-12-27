@@ -31,7 +31,7 @@ function load(file,names) {
  const text=file===null ? trackedSource : fs.readFileSync(file,'utf8');
  for (const f of text.matchAll(/^(?:void|bool|string|fixed|int) (\w+)\(([^)]*)\) \{([\s\S]*?)^\}/gm)){
   if (names&&!names.includes(f[1]))continue;
-  const code='function '+f[1]+'('+f[2].replace(/\w+ (\w+)/g,'$1')+'){'+f[3].replace(/^(\s*)(int|fixed|string|bool|playergroup) /gm,'$1let ').replaceAll('x/30','Math.trunc(x/30)')+'}';
+  const code='function '+f[1]+'('+f[2].replace(/\w+ (\w+)/g,'$1')+'){'+f[3].replace(/^(\s*)(int|fixed|string|bool|playergroup|point) /gm,'$1let ').replaceAll('x/30','Math.trunc(x/30)')+'}';
   vm.runInNewContext(code,a);
  }
 }
@@ -66,9 +66,12 @@ a.UMSX_UnitVisualIO(u,'noRecord',false);
 assert.deepEqual(scales.at(-1),[31,100,100,100]);
 assert.deepEqual(heights.at(-1),[31,0,0]);
 console.log("PASS visual snapshot, remapped skin and fullscreen, 20 rewinds and absent state");
-const entire={},left={};
+const entire={},left={},exploration=[];
 Object.assign(a,{ums_track:true,ums_width:32,ums_height:1,ums_chunks:2,ums_cell:4,
  ums_bits:[[],[15,3],[7,0]],ums_scanned:[],ums_fogFill:[0,0,0],
+ VisExploreArea:(...args)=>exploration.push(args),
+ RegionGetBoundsMin:()=>[0,0],RegionGetBoundsMax:()=>[8,4],
+ FixedToInt:Math.trunc, PointGetX:p=>p[0], PointGetY:p=>p[1],
  RegionEntireMap:()=>entire,RegionContainsPoint:(r,p)=>r===left&&p[0]<8,
  IntToFixed:x=>x,Point:(x,y)=>[x,y],c_fillTypeFogged:0,VisFillArea(){}});
 load('mod/Fog.galaxy',['ums_forgetSight']);
@@ -78,6 +81,21 @@ assert.deepEqual(a.ums_bits[1],[12,3]);
 a.UMSX_VisFillArea(1,entire,2,false);
 assert.deepEqual(a.ums_bits[1],[0,0]);assert.equal(a.ums_fogFill[1],3);
 assert.deepEqual(a.ums_bits[2],[7,0]);
+for(let trial=0;trial<100;trial++){
+ a.UMSX_VisExploreArea(1,entire,true,false);
+ assert.equal(a.ums_fogFill[1],1);
+ a.UMSX_VisExploreArea(1,left,false,false);
+ assert.deepEqual(a.ums_bits[1],[(1<<30)-4,3]);
+ assert.equal(a.ums_fogFill[1],0);
+ a.UMSX_VisExploreArea(1,entire,false,false);
+ assert.deepEqual(a.ums_bits[1],[0,0]);
+ a.UMSX_VisExploreArea(1,left,true,true);
+ assert.deepEqual(a.ums_bits[1],[3,0]);
+ assert.deepEqual(exploration.at(-1),[1,left,true,true]);
+ assert.deepEqual(a.ums_bits[2],[7,0]);
+}
+assert.equal(exploration.length,400);
+console.log("PASS explicit exploration and partial reset of full exploration x100");
 console.log("PASS whole and partial regional visibility invalidate old sampled cells only for the recipient");
 
 const placements=[];
@@ -547,15 +565,25 @@ a.UMSX_BankKeyExists=(b,s,k)=>k.startsWith('S')?slots.has('String'+k.slice(1)):
  k.startsWith('I')?slots.has('Int'+k.slice(1)):basicExists(b,s,k);
 const gridKind=a.DialogControlGetType;
 a.BoolToInt=Number;
-const liveInputs=new Map();
+const liveInputs=new Map(), limits=new Map();
+a.c_triggerControlPropertyMinValue=101;
+a.c_triggerControlPropertyMaxValue=102;
 a.UMSX_Control=(k,id)=>assert([155,156].includes(id)&&k.endsWith('Rows'));
 for(const [kind,method,prop,first,next] of [[4,"String",21,"","future"],[5,"Bool",7,false,true],
  [6,"Fixed",10,0,20],[7,"Fixed",10,0.5,0.25],[8,"Selection",0,2,3],[9,"Selection",0,0,2]]){
  a.DialogControlGetType=()=>kind;
  const check=(id,k,p)=>{assert.equal(k,prop);assert(!table.has('UMS.xml.'+id));return id+':'+p};
- const read=(id,k,p)=>liveInputs.get(check(id,k,p));
+ const rangeKey=(id,k,p)=>method==='Fixed' && (k===101 || k===102) ? id+':'+p+':'+k : '';
+ const read=(id,k,p)=>rangeKey(id,k,p) ? limits.get(rangeKey(id,k,p)) : liveInputs.get(check(id,k,p));
  let writes=0;
- const write=(id,k,[p],value)=>{writes++;liveInputs.set(check(id,k,p),value)};
+ const write=(id,k,[p],value)=>{
+  if(rangeKey(id,k,p)){limits.set(rangeKey(id,k,p),value);return;}
+  writes++;liveInputs.set(check(id,k,p),value);
+ };
+ if(method==='Fixed')for(const p of [1,2]){
+  limits.set(rangeKey(155,101,p),-p);
+  limits.set(rangeKey(155,102,p),100*p);
+ }
  if(prop){
   a['DialogControlGetPropertyAs'+method]=read;
   a['UMSX_DialogControlSetPropertyAs'+method]=write;
@@ -575,6 +603,10 @@ for(const [kind,method,prop,first,next] of [[4,"String",21,"","future"],[5,"Bool
  for(let i=0;i<100;i++){
   liveInputs.set('156:2',next);liveInputs.set('156:1',first);
   a.UMSL_Grid('input'+kind,156,false);
+  if(method==='Fixed')for(const p of [1,2]){
+   assert.equal(read(156,101,p),-(3-p));
+   assert.equal(read(156,102,p),100*(3-p));
+  }
   assert.equal(liveInputs.get('156:2'),first);
   assert.equal(liveInputs.get('156:1'),next);
  }

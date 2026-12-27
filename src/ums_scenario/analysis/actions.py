@@ -149,6 +149,7 @@ ACTION_IDS = {
     "UnitSetScale": "00000228",
     "UnitSetHeight": "5B98BEAA",
     "VisFillArea": "9A321718",
+    "VisExploreArea": "D463A836",
 }
 API = "A55E0401"
 # Some natives have no matching function definition in NativeLib.TriggerLib.

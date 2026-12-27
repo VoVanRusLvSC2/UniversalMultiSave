@@ -46,6 +46,7 @@ PROPERTIES = {
     "UnitSetScale": ("Unit.Scale", None, "observed"),
     "UnitSetHeight": ("Unit.Height", None, "estimated"),
     "VisFillArea": ("Visibility.Area", None, "estimated"),
+    "VisExploreArea": ("Visibility.Area", None, "estimated"),
 }
 READS = {getter for _, getter, _ in PROPERTIES.values() if getter} | {
     "PlayerGetPropertyInt", "PlayerGetPropertyFixed", "EventUnit", "EventPlayer",

@@ -158,6 +158,16 @@ void UMSX_VisFillArea(int p,region area,int state,bool cliffs) {
     }
 }
 
+// Keep the native action intact. A cleared exploration baseline is
+// replayed by fogIO with VisExploreArea(false), using fill code zero.
+void UMSX_VisExploreArea(int p,region area,bool explored,bool cliffs) {
+    VisExploreArea(p,area,explored,cliffs);
+    if (p>0 && p<c_maxPlayers && area!=null) {
+        if (explored) { libA55E0401_gf_GuiForgetSight(p,area,c_fillTypeFogged); }
+        else { libA55E0401_gf_GuiForgetSight(p,area,-1); }
+    }
+}
+
 bool UMSX_InMovie(int p) {
     return libNtve_gf_PlayerInCinematicMode(p);
 }

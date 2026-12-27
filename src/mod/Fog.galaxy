@@ -72,6 +72,12 @@ void ums_forgetSight(int p,region area,int state) {
     int x;
     int y=0;
     int bit;
+    int cells;
+    int left=0;
+    int right=ums_width;
+    int top=ums_height;
+    point low;
+    point high;
     if (!ums_track || ums_chunks==0 || p<=0 || p>=c_maxPlayers) { return; }
     if (area==RegionEntireMap()) {
         ums_fogFill[p]=state+1;
@@ -82,9 +88,34 @@ void ums_forgetSight(int p,region area,int state) {
         ums_scanned[p]=true;
         return;
     }
-    while (y<ums_height) {
-        x=0;
-        while (x<ums_width) {
+    // A partial erase must also remove the implicit full-map baseline.
+    // Materialize it once so the next load cannot re-explore cleared cells.
+    if (ums_fogFill[p]==c_fillTypeFogged+1 && state!=c_fillTypeFogged) {
+        while (i<ums_chunks*ums_height) {
+            cells=ums_width-(i%ums_chunks)*30;
+            if (cells>30) { cells=30; }
+            ums_bits[p][i]=(1 << cells)-1;
+            i+=1;
+        }
+        ums_fogFill[p]=0;
+    }
+    // Many maps reset dozens of small regions in one trigger. Limit the
+    // expensive point-in-region tests to their bounding boxes.
+    low=RegionGetBoundsMin(area);
+    high=RegionGetBoundsMax(area);
+    if (low!=null && high!=null) {
+        left=FixedToInt(PointGetX(low))/ums_cell;
+        y=FixedToInt(PointGetY(low))/ums_cell;
+        right=FixedToInt(PointGetX(high))/ums_cell+1;
+        top=FixedToInt(PointGetY(high))/ums_cell+1;
+        if (left<0) { left=0; }
+        if (y<0) { y=0; }
+        if (right>ums_width) { right=ums_width; }
+        if (top>ums_height) { top=ums_height; }
+    }
+    while (y<top) {
+        x=left;
+        while (x<right) {
             i=y*ums_chunks+x/30;
             bit=1 << (x%30);
             if (((ums_bits[p][i] & bit)!=0 || state==c_fillTypeFogged) && RegionContainsPoint(area,Point(IntToFixed(x*ums_cell+ums_cell/2),IntToFixed(y*ums_cell+ums_cell/2)))) {

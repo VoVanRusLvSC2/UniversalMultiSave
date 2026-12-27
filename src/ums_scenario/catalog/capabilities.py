@@ -11,7 +11,7 @@ READ = {"UnitGetPosition", "RegionGetCenter", "RegionContainsPoint", "TimerGetRe
         "TimerGetElapsed", "TimerLastStarted", "TimerIsPaused", "TimerGetDuration"}
 CREATE = {"TimerCreate", "TimerWindowCreate", "BoardCreate", "DialogCreate", "TriggerCreate"}
 DESTROY = {"BoardDestroy", "TimerWindowDestroy", "DialogDestroy", "UnitRemove"}
-CHANGE = {"TimerStart", "TimerPause", "UnitSetScale", "UnitSetHeight", "VisFillArea",
+CHANGE = {"TimerStart", "TimerPause", "UnitSetScale", "UnitSetHeight", "VisFillArea", "VisExploreArea",
           "PlayerSetSkin", "UISetMode", "DialogControlSetPosition"}
 
 
