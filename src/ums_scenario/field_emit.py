@@ -262,6 +262,11 @@ def transfer(lines: list[str], plan: FieldLayout,
             if ui.graph.image_sequences:
                 from .compiler.image_cells import order_rows
                 ordered = order_rows(ordered, ui.graph.image_sequences)
+            if ui.shared_recipes and ui.shared_recipes.attached:
+                # The scalar builder and independent per-player rows must
+                # finish before the shared suffix is rebound in source order.
+                ranks = {path:i for i,path in enumerate(ui.shared_recipes.attached,1)}
+                ordered = sorted(ordered,key=lambda row:ranks.get(row[0],0))
         pending_runs = dict(ui.graph.branch_runs) if action=="Prepare" else {}
         for path, t, loops in ordered:
             for helper, runs in list(pending_runs.items()):

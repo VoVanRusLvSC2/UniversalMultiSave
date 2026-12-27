@@ -108,6 +108,7 @@ class Families(dict):
         self.buttons = set()
         self.raw_buttons = set()
         self.broadcast_buttons = set()
+        self.attached = {}
         self.native_labels = set()
         self.seat_captions = set()
         self.edits = set()

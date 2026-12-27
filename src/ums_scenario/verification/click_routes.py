@@ -143,6 +143,7 @@ def verify_click_routes(stream, ends, rows):
     controls = {r.split("\t")[2] for r in rows if r.startswith("LiveControl48\tControl\t")}
     registered = {r.split("\t")[2] for r in rows if r.startswith("RegisteredControl49\tControl\t")}
     words = [token.text for token in stream]
+    attached_handles = {r.split("\t")[2] for r in rows if r.startswith("AttachedButton50\tControl\t")}
     child_handles = {r.split("\t")[2] for r in rows if r.startswith("ChildPresence48\tControl\t")}
     callbacks = {r[4] for r in expected} | {caller for caller,_ in predicates.values()}
     wrapped = {"umsScriptBody_"+r[4] for r in expected if r[0] in {"RegisteredClick49","RegisteredChecked49","RegisteredPointer49","RegisteredSelection50"}}
@@ -196,6 +197,8 @@ def verify_click_routes(stream, ends, rows):
         if route=="SelectorClick49":
             resolved = indexed_path(target)
             allowed = selector_paths
+        if route=="LocalClick49" and path in attached_handles:
+            allowed = attached_handles
         if route=="LocalClick49" and path in child_handles:
             allowed = child_handles
         if route=="PredicateClick49":

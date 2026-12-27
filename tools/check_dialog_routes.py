@@ -398,6 +398,24 @@ def verify_shared_ui(stream, ends, rows):
         if key in claims or kind not in ("Dialog", "Control") or (not field.endswith("[i0]") and special.get(field) not in ("child","named")):
             raise ValueError(f"Bad shared UI claim {field}")
         claims[key] = (kind, field)
+    attached = {}
+    leaders = {}
+    split = {r[2]:r[3] for r in (line.split("\t") for line in rows) if r[0]=="SplitChild48"}
+    for line in rows:
+        if not line.startswith("AttachedButton50\t"):
+            continue
+        _,role,field,owner,anchor,alias = line.split("\t")
+        if (role!="Control" or field in attached or field not in buttons or field not in seat_routes
+                or owner in factories or stock_labels[field]!=owner or split.get(anchor)!=owner
+                or not any(r.startswith(f"BuilderControl49\tControl\t{anchor}\t{owner}\tc_triggerControlTypeLabel\tRaw48\t") for r in rows)):
+            raise ValueError(f"Bad attached button {field}")
+        callback,handle = seat_routes[field]
+        if alias!="-":
+            target=field.removesuffix("[i0]")+"[EventPlayer()]"
+            if f"LocalClick49\tControl\t{field}\t{handle}\t{callback}\t{target}\t1\t{alias}" not in rows:
+                raise ValueError(f"Missing attached button event alias {field}")
+        attached[field]=anchor
+        leaders.setdefault(anchor,field)
     broadcasts = {}
     for line in rows:
         if line.startswith("BroadcastButton50\t"):
@@ -424,7 +442,7 @@ def verify_shared_ui(stream, ends, rows):
         raise ValueError("Shared caption without scalar factory")
     for field, owner in owner_checks.items():
         if (field not in factories or factories[field][:2]!=("Control",owner.removesuffix("[i0]"))
-                or owner not in factories or factories[owner][0]!="Dialog"):
+                or (field not in attached and (owner not in factories or factories[owner][0]!="Dialog"))):
             raise ValueError(f"Bad shared control owner {field}")
     from ums_scenario.verification.shared_windows import verify as verify_windows
     verify_windows(stream, ends, rows, factories)
@@ -480,6 +498,7 @@ def verify_shared_ui(stream, ends, rows):
                 raise ValueError(f"Missing shared checkbox comparison {field}")
     definitions = {}
     prepared = set()
+    attached_order = []
     for i, word in enumerate(words):
         if (word.startswith(("UMSF47_Shared","UMSF47_Labels","UMSF47_Probe","UMSF47_Caption","UMSF48_Owner")) and words[i+1:i+2]==["("]
                 and words[i-1] in ("int","bool")):
@@ -610,19 +629,33 @@ def verify_shared_ui(stream, ends, rows):
                                 or key[:-1]+'u"+IntToString(seat)' not in proof or "returnfound;" not in proof):
                             raise ValueError(f"Missing shared caption journal proof {field}")
                     if kind=="Control":
-                        named = special.get(parent)=="named"
+                        named = special.get(parent)=="named" or field in attached
                         parent_field = parent if named else parent+"[i0]"
-                        if (parent_field not in factories or "owner="+parent+(";" if named else "[slot]") not in source
+                        if ((field not in attached and parent_field not in factories) or "owner="+parent+(";" if named else "[slot]") not in source
                                 or source.count("DialogControlGetDialog(id)!=owner")!=2):
                             raise ValueError(f"Missing shared parent proof {field}")
-                        if fn=="UMS_AutoCheckFields":
+                        if field in attached:
+                            owner_key = binding_key(parent_field,"Dialog")
+                            if fn=="UMS_AutoCheckFields":
+                                expected.append('((mask>0)!=UMS_LoadBool("'+owner_key+'Live"))')
+                                leader = leaders[attached[field]]
+                                if field!=leader:
+                                    expected.append('mask+1!=UMS_LoadInt("'+binding_key(leader,"Control")+'Slots47")')
+                            elif fn=="UMS_AutoPrepareFields":
+                                anchor_key = '"'+binding_key(attached[field],"Control")+'"'
+                                earlier = words[brace:j]
+                                if ("UMSX_UI"+owner_key not in earlier or anchor_key not in earlier or
+                                        earlier.index("UMSX_UI"+owner_key)>=earlier.index(anchor_key)):
+                                    raise ValueError(f"Out-of-order attached control {field}")
+                                attached_order.append(field)
+                        elif fn=="UMS_AutoCheckFields":
                             expected.append('UMS_LoadInt("'+binding_key(parent_field,"Dialog")+'Slots47")<=1')
                             if field in broadcasts:
                                 expected.append('mask==0&&UMS_LoadInt("'+binding_key(parent_field,"Dialog")+'Slots47")>1')
                         elif parent_field not in prepared:
                             raise ValueError(f"Shared control before parent {field}")
                     if fn=="UMS_AutoPrepareFields":
-                        if field in broadcasts or field in artwork or field in raw_buttons or field in native_labels or field in seat_captions or field in edits or field in lists:
+                        if field in attached or field in broadcasts or field in artwork or field in raw_buttons or field in native_labels or field in seat_captions or field in edits or field in lists:
                             expected.append("if(mask==0&&p>0){UMS_RegisterControl(k,0);UMSL47_ForgetControl(p);DialogControlDestroy(p);p=0;}")
                         expected.append("p="+factory+"(p);")
                         if kind=="Dialog":
@@ -648,6 +681,8 @@ def verify_shared_ui(stream, ends, rows):
                 if pattern not in block:
                     raise ValueError(f"Missing shared UI operation {field} in {fn}: {pattern}")
             seen[key,fn] += 1
+    if attached_order!=list(attached):
+        raise ValueError("Incomplete or reordered attached buttons")
     for key, (_, field) in claims.items():
         if field in stock_labels and seen[key,"UMSX_Prepare"] != 1:
             raise ValueError(f"Missing shared label readback {field}")

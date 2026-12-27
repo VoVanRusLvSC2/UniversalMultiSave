@@ -35,3 +35,37 @@ function umsBroadcast(file,loop,seat,chain,out,{tag,spell,call,sdkUI,stockType,l
     out.push({name,chain,kind:stockType(make),decl:decl[0].end,capture:list[at-3].end,
         start:set.right.expression.pos,stop:set.right.end});
 }
+
+// A per-player label loop and the following shared buttons use the same
+// implicit window. Keep this evidence separate from complete shared-window
+// recipes. The label's own reconstruction proof supplies the actual owner.
+function umsAttachedButtons(list,out,{loops,unsafe,tag,spell,is,raw,args}) {
+    const make="libNtve_gf_CreateDialogItemButton";
+    const expr=s=>tag(s)==="ExpressionStatement" ? s.expression : null;
+    for(let i=0;i<list.length;i++) {
+        const loop=list[i];
+        if(tag(loop)!=="WhileStatement" || tag(loop.statement)!=="Block" ||
+           tag(loop.expression)!=="TrueKeyword") continue;
+        const body=loop.statement.statements;
+        if(body.length!==4) continue;
+        const label=expr(body[2]), bind=expr(body[3]);
+        if(!is(label,"libNtve_gf_CreateDialogItemLabel",10) || !is(label.arguments[0],"DialogLastCreated",0) ||
+           tag(bind)!=="BinaryExpression" || spell(bind.operatorToken)!=="=" ||
+           !is(bind.right,"DialogControlLastCreated",0) || tag(bind.left)!=="ElementAccessExpression" ||
+           tag(bind.left.expression)!=="Identifier") continue;
+        const children=[];
+        let j=i+1;
+        for(;j+3<list.length;j+=4) {
+            const item=expr(list[j]), publish=list[j+3];
+            const [name,kind,visible,style]=loops.get(publish)||[];
+            if(!is(item,make,9) || !is(item.arguments[0],"DialogLastCreated",0) ||
+               !args(item,raw[make],1) || !name || kind!=="Control" || unsafe.has(name) ||
+               visible!==null || style || publish.statement.statements.length!==3) break;
+            children.push([name,item.arguments.slice(1).map(spell)]);
+        }
+        // The next window ends this roster. Do not silently leave a gap
+        // when a setter, suspension or an unknown sibling follows it.
+        if(children.length && is(expr(list[j]),"DialogCreate",6))
+            out.push([spell(bind.left.expression),children]);
+    }
+}

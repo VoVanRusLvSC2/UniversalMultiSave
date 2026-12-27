@@ -208,7 +208,7 @@ function umsIndex(file,text,full,host) {
         sharedLoops.set(loop,[spell(ref.expression),kind,visible,caption]);
         return [kind,assign.line+1];
     }
-    const sharedUses=new Map(), sharedChecks=[], startupRefs=[];
+    const sharedUses=new Map(), sharedChecks=[], sharedComparisons=[], startupRefs=[];
     function inspectShared(n,id) {
         if(!sharedUses.has(id)) sharedUses.set(id,new Set());
         const effects=sharedUses.get(id);
@@ -230,7 +230,10 @@ function umsIndex(file,text,full,host) {
                         !localFunctions.has("TriggerCreate") && !localFunctions.has("TriggerAddEventDialogControl")) {
                     sharedChecks.push([id,spell(fn.name)]);
                     effects.add("checkedRoute");
-                } else effects.add("comparison");
+                } else {
+                    effects.add("comparison");
+                    sharedComparisons.push([id,fn?spell(fn.name):"",spell(other),op,spell(ref.argumentExpression)]);
+                }
                 return;
             }
             if(op==="=" && use.left===ref) {
@@ -579,18 +582,19 @@ function umsIndex(file,text,full,host) {
                 if (bodies.has(cb) && !escaped.has(cb)) closedLazy.push([cb,h]);
         }
     }
-    const result = {functions, calls, nodes, triggers, helperRefs, errors, includes, lazy, closedLazy, preambles, intConstants, identityLiterals, stockHooks, conditionalLast, regionLookups,
+    const attachedButtons=[];
+    const result = {attachedButtons,functions, calls, nodes, triggers, helperRefs, errors, includes, lazy, closedLazy, preambles, intConstants, identityLiterals, stockHooks, conditionalLast, regionLookups,
         positionedLayouts: stockHooks.filter(id=>positioned.has(id)),
         sharedFactories:["PlayerGroupAll","PlayerGroupNextPlayer","DialogLastCreated","DialogControlLastCreated"]
             .some(name=>shadowedUI.has(name)) ? [] : umsSharedFactories(sharedLoops,unsafeUI,shadowedUI,kindOf,spell,
                 new Map([...singleUI].filter(([id])=>globalInts.has(id) && !unsafeSingle.has(id))
-                    .map(([id,node])=>[node,id])),captionGlobals,cursorRefs),
+                    .map(([id,node])=>[node,id])),captionGlobals,cursorRefs,attachedButtons),
         sharedStartup:startupRefs.length===1 && kindOf(startupRefs[0].parent)==="CallExpression" &&
             startupRefs[0].parent.expression===startupRefs[0] &&
             kindOf(startupRefs[0].parent.parent)==="ExpressionStatement" &&
             kindOf(startupRefs[0].parent.parent.parent.parent)==="FunctionDeclaration" &&
             spell(startupRefs[0].parent.parent.parent.parent.name)==="InitMap",
-        sharedChecks, sharedUses:[...sharedUI.keys()].filter(id=>!unsafeUI.has(id)).map(id=>[id,[...sharedUses.get(id)].sort()]),
+        sharedChecks, sharedComparisons, sharedUses:[...sharedUI.keys()].filter(id=>!unsafeUI.has(id)).map(id=>[id,[...sharedUses.get(id)].sort()]),
         sharedUI:[...sharedUI].filter(([id])=>!unsafeUI.has(id)),
         stockRecipes: stockHooks.map(id=>[id,hooked.get(id)])};
     if (!errors.length) {

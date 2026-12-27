@@ -423,7 +423,7 @@ function umsDialogRetirements(source) {
 // A shared family is a contiguous sequence of literal constructors, setup
 // calls and certified PlayerGroupAll loops. Stop at any other operation.
 // Pass explicit result IDs to every setter, including the child's parent.
-function umsSharedFactories(loops,unsafe,shadowed,tag,spell,singles,captionGlobals,cursorRefs) {
+function umsSharedFactories(loops,unsafe,shadowed,tag,spell,singles,captionGlobals,cursorRefs,attachedButtons=[]) {
     const groups=new Set(), result=[];
     for(const loop of loops.keys()) groups.add(loop.parent);
     const op=x=>tag(x)==="CallExpression" && tag(x.expression)==="Identifier" &&
@@ -488,6 +488,7 @@ function umsSharedFactories(loops,unsafe,shadowed,tag,spell,singles,captionGloba
     }
     let selfContained;
     for(const block of groups) {
+        umsAttachedButtons(block.statements,attachedButtons,{loops,unsafe,tag,spell,is,raw,args});
         let parent="", pending=null, bound=false, labels=[];
         let anonymous=null;
         function commitAnonymous() {

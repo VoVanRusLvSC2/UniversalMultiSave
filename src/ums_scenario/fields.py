@@ -823,9 +823,8 @@ def generate(
                        | set(grids) | set(observed) | set(frames) | set(private) | set(staged_images) | set(image_recipes),
                        startup_callbacks)
     if shared:
+        # Keep the existing bank signature for maps without mixed families.
         signature = (signature, "shared-ui47", sorted(shared.items()), list(shared_recipes.items()))
-        checks.extend(shared_ui.transfer(path, t, loops, "Check", False, shared_recipes)
-                      for path, t, loops in rows if path in shared)
     paired = image_pairs.bind(paired, rows, set(observed) | set(shared) | set(private) | set(children) |
                               set(image_recipes) | set(frames) | set(isolated) | set(grids) | set(aliases),
                               scripts.include_names, report, checks)
@@ -1256,6 +1255,17 @@ def generate(
             bind_order(branch_index(source)["widgets"], graph, report, rows, set(displaced))
             if graph.branch_runs:
                 signature=(signature,"branch-order49",graph.branch_runs)
+    if shared and graph.built:
+        from .compiler import attached_buttons
+        from .frontend.recovery_ast import index as attached_index
+        attached_buttons.bind(attached_index(source), shared, shared_recipes, graph, builders,
+                              startup_callbacks, scripts.include_names, report, lines, rows)
+        if shared_recipes.attached:
+            signature=(signature,"attached-buttons50",[(path, owner, shared_recipes[path])
+                       for path,owner in shared_recipes.attached.items()])
+    if shared:
+        checks.extend(shared_ui.transfer(path, t, loops, "Check", False, shared_recipes)
+                      for path, t, loops in rows if path in shared)
     if shared_recipes and (shared_recipes.raw_buttons or shared_recipes.native_labels):
         signature=(signature,"shared-native49",sorted(shared_recipes.raw_buttons),sorted(shared_recipes.native_labels))
     if shared_recipes and shared_recipes.edits:
