@@ -133,3 +133,11 @@ with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder
         assert invoke.call_count==1
     assert threading.stack_size()==original
 print("PASS cross-chunk shadowing, syntax rejection and isolated native stack retry")
+
+# Keep a finite cap and restore the small-query limit after a large input.
+assert cache._query_seconds(False, "umsTree", ("x", False)) == 35
+assert cache._query_seconds(False, "umsTree", ("x" * (3 << 20), False)) == 105
+assert cache._query_seconds(False, "umsTree", ("x" * (8 << 20), False)) == 180
+assert cache._query_seconds(False, "umsBindingOrder", ("x" * (2 << 20),)) == 35
+assert cache._query_seconds(True, "umsProject", ("{}",)) == 90
+print("PASS bounded whole-tree deadlines")

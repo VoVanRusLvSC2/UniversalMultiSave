@@ -69,6 +69,19 @@ def _remember(key, value):
 _stack_guard = threading.Lock()
 
 
+def _query_seconds(full, name, args):
+    """Bound large, whole-tree passes separately from small lookups.
+
+    On Windows the QuickJS deadline includes time spent descheduled
+    behind parallel builds. Scale with the source, never with retries.
+    """
+    base = 90 if full else 35
+    if name not in ("umsTree", "umsProject") or not args or not isinstance(args[0], str):
+        return base
+    mib = (len(args[0]) + (1 << 20) - 1) >> 20
+    return max(base, min(180, 35 * mib))
+
+
 def _deep_query(bundle, memory, full, name, args):
     """Retry a pure export on a larger native stack, never a modified context."""
     from concurrent.futures import Future
@@ -137,7 +150,9 @@ class RecoveryQueries:
         return self._context().eval(code)
 
     def _invoke(self, name, args):
-        return self._context().get(name)(*args)
+        context = self._context()
+        context.set_time_limit(_query_seconds(self.full, name, args))
+        return context.get(name)(*args)
 
     def _pure(self, name, args):
         import quickjs

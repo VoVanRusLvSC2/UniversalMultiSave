@@ -1339,6 +1339,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         }
         return false;
     }
+    const columns=umsLoopPublications(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType,shadows});
     const clicks=umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFunction});
     let all=false, opaqueRetirement=false, unknownRetirement=false, genericEvents=true;
     const pending=[file];
@@ -1355,6 +1356,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
             const symbol=spell(node);
             referenced.add(symbol);
             cursorFlow.reference(node,symbol);
+            columns.reference(node,symbol);
         }
         if (tag(node)==="StringLiteral") {
             const id=spell(node).slice(1,-1);
@@ -1616,7 +1618,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     const selectionEffects=effects49.selected(linkedControls,widgetOwners);
     const retainedLabels=dynamicCallback?[]:umsRetainedLabels(file,retainedLabelSites,
         {tag,spell,call,defs,hiddenCalls,strings,referenced,scalarGlobals,localNames,hides:retirement.hides,sdkUI});
-    const loopPublications=umsLoopPublications(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType,shadows});
+    const loopPublications=columns.finish();
     return {loopPublications,flowControls,stockSlots,retainedLabels,selectionEffects,closedNamed:effects49.closedNamed(preset),broadcasts,callerOwners:dynamicCallback?[]:callerOwners,registeredEdits,registeredLists,selectionChanged:clicks.selectionChanged,gridAnchors,panelRoots,panelShells,panelSites,parameterOwners,fixedWindows,eagerChildren,atomicWindows,borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,priorPositions:effects49.priorPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners,fixedWindows),fixedBorrows:effects49.fixedBorrows,clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,subscriptionCounts:[...clicks.subscriptions],excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,slotEffects:effects49.slotEffects,slotWrites:effects49.slotWrites(),stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,layoutGroups,layoutRuns,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,exclusiveSeats:exclusiveSeats.pairs,dispatchControls,waitBorrows,linkedControls,relativeControls,namedAnchors,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,dialogPublications,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         fixedLinks,seatMeters,constructors,directWidgets,placements,helperControls,unprovenGetters,pendingControlSlots,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
