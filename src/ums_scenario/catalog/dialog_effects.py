@@ -136,6 +136,14 @@ def handoff_read_arities(core):
     to repeat a lookup against the post-load world.
     """
     reads = {
+        # Inspect scalar payloads without opening, writing or restoring a bank.
+        # BankValueRestoreUnit is deliberately outside this set.
+        **{name: _OWNER_ONLY[name] for name in (
+            "BankKeyExists", "BankSectionExists", "BankValueGetAsFixed",
+            "BankValueGetAsInt", "BankValueGetAsFlag", "BankValueGetAsString",
+            "BankValueGetAsText",
+        )},
+        "IntToString": _WINDOW_PRESERVING["IntToString"],
         "PlayerGroupActive": "playergroup",
         "FixedToInt": "int fixed",
         "CatalogFieldValueGet": "string int string string int",

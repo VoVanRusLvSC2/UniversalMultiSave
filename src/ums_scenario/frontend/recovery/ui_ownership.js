@@ -244,7 +244,13 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         const stack=[fn.body];
         while (stack.length) {
             const node=stack.pop();
-            if (tag(node)==="CallExpression" && !preservesLast(call(node))) return false;
+            if (tag(node)==="CallExpression") {
+                const child=call(node);
+                if (umsHandoffReads.has(child)) {
+                    if (defs.has(child) || hiddenCalls.has(child) ||
+                        node.arguments.length!==umsHandoffReads.get(child)) return false;
+                } else if (!preservesLast(child)) return false;
+            }
             sdk_utils.forEachChild(node,c=>{stack.push(c);});
         }
         stable.set(name,true);
@@ -843,7 +849,8 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         }
         return result;
     }
-    const effects49=umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,shadowedConstants,containingFunction,visibilityOnly,borrowedReads});
+    const branchWrites=new WeakMap();
+    const effects49=umsControlEffects({decorations:branchWrites,tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,shadowedConstants,containingFunction,visibilityOnly,borrowedReads});
     // A window allocation does not establish a new control cursor. Scan
     // through unrelated statements until a real control replaces it.
     const dispatchTail=umsDispatchTail(file,{tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
@@ -1270,8 +1277,15 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         if (c && conditionalControls(list[list.indexOf(n.parent)-1],id)) return true;
         // LastCreated remains valid across setters with pure literal/field
         // arguments. Stop at calls that might have created a different widget.
-        let listWrites=false;
+        let listWrites=false, decorated=false;
         for (let i=list.indexOf(n.parent)-1;i>=0;i--) {
+            if(c && tag(list[i])==="IfStatement") {
+                const writes=umsDecoratesControl(list[i],{tag,spell,call,defs,hiddenCalls,keepsControlAxis});
+                if(!writes) return false;
+                branchWrites.set(list[i],writes);
+                decorated=true;
+                continue;
+            }
             const expr=list[i].expression, factory=call(expr);
             // Reading LastCreated into a second variable does not invalidate
             // the first. A computed destination could itself create UI.
@@ -1285,6 +1299,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                   : factory==="DialogCreate") {
                 // List operations are transparent only for the exact typed
                 // constructor and a complete sequence of localized rows.
+                if (decorated && listWrites) return false;
                 if (listWrites && (factory!=="DialogControlCreate" || !sdkUI(expr) ||
                     !["c_triggerControlTypePulldown","c_triggerControlTypeListBox"].includes(spell(expr.arguments[1])) ||
                     !listExit(n,expr,list,i))) return false;
@@ -1334,7 +1349,12 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                     const between=list.slice(i+1,list.indexOf(n.parent));
                     const scratch=between.some(s=>!call(s.expression))
                         ? umsPlacementScratch(n,{tag,spell,call,sdkUI}) : null;
-                    if (between.every(s=>call(s.expression) || (scratch && s.expression===scratch)))
+                    const typed=s=>branchWrites.has(s)
+                        ? branchWrites.get(s).every(name=>["DialogControlSetEnabled","DialogControlSetVisible",
+                              "libNtve_gf_SetDialogItemText","libNtve_gf_SetDialogItemTooltip",
+                              "libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemImage2"].includes(name))
+                        : call(s.expression) || (scratch && s.expression===scratch);
+                    if (between.every(typed))
                         recordNative(n,nativeType,expr,scratch);
                 }
                 if(c && parent==="?" && !parentArg && nativeType &&

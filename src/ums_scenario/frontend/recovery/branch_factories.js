@@ -223,3 +223,53 @@ function umsPublicationDispatch(file,runs,{tag,spell,call,defs}) {
     if(start<0 || !calls.every(([s],i)=>list[start+i]===s)) return null;
     return calls.map(([,run])=>run);
 }
+
+// A property-only branch between creation and publication is transparent
+// to the control cursor. Its decisions and edits are never replay recipes.
+function umsDecoratesControl(branch,{tag,spell,call,defs,hiddenCalls,keepsControlAxis}) {
+    const statements=[branch], conditions=[], writes=[];
+    while(statements.length) {
+        const node=statements.pop();
+        switch(tag(node)) {
+        case "Block":
+            for(const stmt of node.statements) statements.push(stmt);
+            break;
+        case "IfStatement":
+            conditions.push(node.expression);
+            statements.push(node.thenStatement);
+            if(node.elseStatement) statements.push(node.elseStatement);
+            break;
+        case "ExpressionStatement":
+            if(!keepsControlAxis(node)) return false;
+            writes.push(call(node.expression));
+            break;
+        default: return false;
+        }
+    }
+    while(conditions.length) {
+        const node=conditions.pop();
+        switch(tag(node)) {
+        case "ParenthesizedExpression": case "PropertyAccessExpression":
+            conditions.push(node.expression);
+            break;
+        case "ElementAccessExpression":
+            conditions.push(node.expression,node.argumentExpression);
+            break;
+        case "BinaryExpression":
+            if(!["==","!=",">","<",">=","<=","&&","||","+","-","*"].includes(spell(node.operatorToken))) return false;
+            conditions.push(node.left,node.right);
+            break;
+        case "CallExpression": {
+            const name=call(node);
+            if(defs.has(name) || hiddenCalls.has(name) || umsControlArguments.get(name)!==node.arguments.length)
+                return false;
+            conditions.push(...node.arguments);
+            break;
+        }
+        case "NumericLiteral": case "StringLiteral": case "Identifier": case "TrueKeyword": case "FalseKeyword":
+            break;
+        default: return false;
+        }
+    }
+    return writes;
+}

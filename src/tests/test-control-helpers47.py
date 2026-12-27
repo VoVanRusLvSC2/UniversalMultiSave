@@ -204,3 +204,39 @@ for bad in [
 ]:
     assert not resolved(bad)
 print("PASS SDK loop operations preserve the outer dialog only with matching signatures and safe arguments")
+
+# Every fallthrough arm preserves the creator, including an empty branch.
+# A decoration decision must not become part of a replay constructor.
+branch = """
+    if (PlayerGroupCount(PlayerGroupActive())==1) {
+        libNtve_gf_SetDialogItemText(DialogControlLastCreated(),StringExternal("Solo"),PlayerGroupAll());
+    } else if (gv_flags[lv_row] && gv_other) {
+        DialogControlSetEnabled(DialogControlLastCreated(),PlayerGroupAll(),false);
+    } else {}
+"""
+decorated=source.replace("    gv_tool=", branch+"    gv_tool=")
+facts=evidence(decorated)
+assert facts["rawControls"][0][1] == "c_triggerControlTypeImage"
+_,_,writes,_,_,defaults = next(row for row in facts["controlEffects"] if row[0]=="gv_tool")
+assert {"libNtve_gf_SetDialogItemText","DialogControlSetEnabled"} <= set(writes)
+assert defaults == ["libNtve_gf_SetDialogItemImage"], defaults
+relative = decorated.replace("DialogControlSetEnabled(DialogControlLastCreated(),PlayerGroupAll(),false)",
+    "DialogControlSetPositionRelative(DialogControlLastCreated(),PlayerGroupAll(),c_anchorTop,gv_anchor,c_anchorCenter,0,1)")
+assert not evidence(relative)["rawControls"]
+assert ["gv_tool","Control","gv_parent"] in facts["widgetOwners"],facts["widgetOwners"]
+assert any(s[0]=="gv_tool" for s in facts["registrations"])
+assert not any(s[0]=="gv_tool" for s in facts["recipes"])
+for changed in (
+    decorated.replace("PlayerGroupActive()", "UnknownGroup()"),
+    decorated.replace("PlayerGroupActive()", "PlayerGroupActive(1)"),
+    decorated.replace("lv_row", "Choose()"),
+    decorated.replace('StringExternal("Solo")','ReadLabel()'),
+    decorated.replace("else {}", "else { Wait(0.5,c_timeGame); }"),
+    decorated.replace("else {}", "else { DialogControlCreate(gv_parent,c_triggerControlTypeButton); }"),
+    decorated.replace("else {}", "else { gv_alias=DialogControlLastCreated(); }"),
+    decorated.replace("else {}", "else { DialogControlDestroy(DialogControlLastCreated()); }"),
+    decorated.replace("else {}", "else { return; }"),
+    decorated+"int PlayerGroupCount(playergroup g){return 1;}",
+):
+    assert not any(s[0]=="gv_tool" for s in evidence(changed)["registrations"]),changed
+print("PASS conditional decorations preserve the control cursor only across proven branches")

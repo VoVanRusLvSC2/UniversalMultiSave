@@ -69,3 +69,20 @@ for bad in (
     indexed.replace("gv_image[slot]=", "slot=DialogControlLastCreated();gv_image[slot]="),
 ):
     assert not axis(bad), bad
+
+# Scalar bank reads can be nested in authored formatters. Both direct
+# operands and the formatter body must preserve the allocation cursor.
+bank_source = 'bank gv_b; int ReadPrice(int i){return BankValueGetAsInt(gv_b,"p",IntToString(i));}\n'+source
+price = bank_source.replace("FixedToInt(2.0)", "ReadPrice(3)")
+assert controls(price)==controls(source)
+assert controls(price.replace("ReadPrice(3)",'BankValueGetAsInt(gv_b,"p",IntToString(1))'))==controls(source)
+assert not handoff_read_arities({"BankValueGetAsInt":["int","int","string","string"]})
+for bad in (
+    price.replace("IntToString(i)", "IntToString(Unknown())"),
+    price.replace("IntToString(i)", "IntToString(i,i)"),
+    price.replace("BankValueGetAsInt", "BankValueRestoreUnit"),
+    price.replace("gv_b,\"p\",", "gv_b,"),
+    price.replace("ReadPrice(3)", "ReadPrice(Unknown())"),
+    "int BankValueGetAsInt(bank b,string s,string k){return 1;}\n"+price,
+):
+    assert not controls(bad), bad

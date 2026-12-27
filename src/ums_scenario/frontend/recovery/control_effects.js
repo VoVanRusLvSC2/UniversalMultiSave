@@ -1,6 +1,6 @@
 // Gather writes to a resolved control, including implicit writes made before
 // the handle was copied to the field. Unknown uses remain visible as escapes.
-function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,shadowedConstants,containingFunction,visibilityOnly,borrowedReads}) {
+function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,shadowedConstants,containingFunction,visibilityOnly,borrowedReads,decorations}) {
     const uses=new Map(), factories=new Map(), helpers=new Map();
     const placements=new Map(), placementRefs=new Map();
     // A placement in the constructor tail already has identical axes and
@@ -420,6 +420,15 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
             for(let i=at-1;i>=0 && origin.parent!==assign && list[i].expression!==origin;i--) {
                 const e=list[i].expression;
                 if(scratch && e===scratch) continue;
+                // The union of branch writes is required for restoration.
+                // No single arm establishes an unconditional initial value.
+                if(decorations.has(list[i])) {
+                    for(const op of decorations.get(list[i])) {
+                        group.writes.add(op);
+                        initialWrites.add(op);
+                    }
+                    continue;
+                }
                 // The ordinary use walk records the write on the named
                 // previous handle. It is not a new-image baseline.
                 if(staging && i===at-1 && call(e)==="DialogControlSetPosition" &&
