@@ -396,7 +396,10 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
                    !hiddenCalls.has(spell(node.arguments[0]))) return false;
                 if(fade && animation && path(node.arguments[0])===animation.target)
                     animation.observed=true;
-                if(!fade && neutral.get(name)!==node.arguments.length && !(sdkUI(node) &&
+                // A gameplay loop may follow the last control. Inspect all
+                // nested operands without admitting its calls in constructors.
+                const gameplay=animation && umsUnitCursorTail.get(name)===node.arguments.length;
+                if(!fade && !gameplay && neutral.get(name)!==node.arguments.length && !(sdkUI(node) &&
                    (knownWindow.has(name) || stockType(node) ||
                     /^(DialogControlSet|libNtve_gf_SetDialogItem)/.test(name)))) return false;
             }

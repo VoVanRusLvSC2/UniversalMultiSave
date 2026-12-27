@@ -87,6 +87,8 @@ def _assemble(worker):
     )
     arities = [[name, len(core[name])-1] for name in cursor_independent if name in core]
     if not worker:
+        from ..catalog.dialog_effects import unit_tail_arities
+        chunks.append("const umsUnitCursorTail = new Map(" + json.dumps(unit_tail_arities(core)) + ");")
         # Gameplay and text-tag calls may change the world but cannot consume
         # the implicit dialog-control cursor. Used only for dispatch analysis.
         gameplay = (

@@ -145,3 +145,21 @@ def dimension_arities(core):
         "FixedToInt": ["int", "fixed"],
     }
     return [[name,len(sig)-1] for name,sig in signatures.items() if core.get(name)==sig]
+
+
+def unit_tail_arities(core):
+    """Unit iteration after a control assignment, never a replay recipe."""
+    signatures = {
+        "UnitGroup": "unitgroup string int region unitfilter int",
+        "UnitFilter": "unitfilter int int int int",
+        "RegionFromId": "region int",
+        "UnitGroupCount": "int unitgroup int",
+        "UnitGroupUnitFromEnd": "unit unitgroup int",
+        "UnitGetType": "string unit",
+        "UnitGetOwner": "int unit",
+        "UnitGetFacing": "fixed unit",
+        "UnitGetPosition": "point unit",
+        "UnitRemove": "void unit",
+    }
+    return [[name, len(core[name])-1] for name, signature in signatures.items()
+            if core.get(name)==signature.split()]
