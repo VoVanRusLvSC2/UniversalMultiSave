@@ -63,6 +63,7 @@ class UIGraph:
     inherited_labels: set[str] = field(default_factory=set)
     branch_runs: dict = field(default_factory=dict)
     built: dict = field(default_factory=dict)
+    scroll_labels: dict = field(default_factory=dict)
     builder_lists: dict = field(default_factory=dict)
     builder_anchors: dict = field(default_factory=dict)
     grid_anchors: dict = field(default_factory=dict)

@@ -573,11 +573,13 @@ def extra_entries(workers, entries, report):
     return install, callbacks
 
 
-def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None, library_loops=None, control_locals=None, frame_controls=None, wait_control_sites=None, shape_inputs=None):
+def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None, library_loops=None, control_locals=None, frame_controls=None, wait_control_sites=None, shape_inputs=None, scroll_labels=None):
     """Replace supported trigger actions only in the generated components copy."""
     overlays={}
     staging={}
-    inferred_slots = {}
+    from .analysis.frame_controls import FrameBindings
+    inferred_slots = FrameBindings()
+    scroll_checks = []
     timed_markers = set()
     def bound_worker(*args,**kwargs):
         result=wait_worker(*args, readers=helpers.region_readers, shape_inputs=shape_inputs, markers=markers, timed_markers=timed_markers, staging=staging, overlays=overlays, staged_bindings=staged_bindings, frame_controls=frame_controls, inferred_slots=inferred_slots, **kwargs)
@@ -886,7 +888,14 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         # succeeded before a later check discarded its callback.
         for variable, cell, source_field in inferred_slots.get(owner, ()):
             if wait_control_sites is not None and name in names:
-                wait_control_sites.setdefault(source_field, []).append(name + "_Func")
+                proof = (scroll_labels or {}).get(source_field)
+                if proof:
+                    steps = inferred_slots.steps.get(owner, {}).get(source_field)
+                    if steps and proof[1:3] == (name+"_Func", variable):
+                        scroll_checks.append((owner, cell, source_field, steps))
+                        wait_control_sites.setdefault(source_field, []).append(name + "_Func")
+                else:
+                    wait_control_sites.setdefault(source_field, []).append(name + "_Func")
             report.append(f"WaitControl48\t{owner}\t{name}\t{variable}\t{cell}")
         if widths.get("motion"):
             report.append(f"MotionPanel48\t{owner}\t{name}\tInvocation-local timed panel and constructor inputs")
@@ -901,7 +910,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     from .compiler.overlay import active_overlays
     overlays = active_overlays(workers, overlays, report)
     runtime = frame_io(workers, skipped, unsafe, install_lazy(install,mirrors,custom,private),
-                       refresh, observed, regions, independent_clock,doodads,startup_regions,staging,live_controls,overlays,window_report=report)
+                       refresh, observed, regions, independent_clock,doodads,startup_regions,staging,live_controls,overlays,window_report=report,scroll_checks=scroll_checks)
     if declarations:
         runtime = "\n".join(declarations) + "\n" + runtime
     if guarded:

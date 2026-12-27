@@ -715,7 +715,8 @@ def expand(
         from ums_scenario.analysis.scroll_labels import publish_scroll_labels
         # Audit author locations against the input. Frame classification also
         # needs the generated scrolling label declarations before retention.
-        published = publish_scroll_labels(code, tuple(locals_.values()))
+        scroll_labels = {}
+        published = publish_scroll_labels(code, tuple(locals_.values()), scroll_labels)
         frame_sources = (published, *locals_.values())
         code = retain_controls(locals_, published)
     scripts = None
@@ -724,6 +725,7 @@ def expand(
         settings = dict(keep=keep, expanded=expanded, strict=strict, players=players, banks_only=banks_only)
         with project({"<export>": code, **locals_}, settings, dependencies):
             scripts = scan_scripts(root, code, locals_, source, dependencies)
+            scripts.scroll_labels.update(scroll_labels)
     if keep:
         code = retain(root, code)
     # Only instrument native calls present in editable map-level custom code.
@@ -827,6 +829,7 @@ def expand(
                 startup_regions=scripts.startup_regions, markers=markers, staged_bindings=scripts.staged_bindings,
                 library_loops=scripts.library_loops, control_locals=scripts.control_locals,
                 frame_controls=frame_controls, wait_control_sites=scripts.wait_control_sites,
+                scroll_labels=scripts.scroll_labels,
                 shape_inputs=scripts.shape_inputs
             )
         code, script_guards = gate_callbacks(root, code, locals_, scripts.handles)

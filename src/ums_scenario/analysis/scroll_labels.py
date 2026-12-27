@@ -36,7 +36,7 @@ def _global_slots(source, roots):
     return result
 
 
-def publish_scroll_labels(source, libraries):
+def publish_scroll_labels(source, libraries, bindings=None):
     if not all(name in source for name in ("DialogControlSetPosition", "DialogControlLastCreated",
                                            "libNtve_gf_CreateDialogItemLabel", "Wait")):
         return source
@@ -90,6 +90,10 @@ def publish_scroll_labels(source, libraries):
             replacements.extend((pos+t.start,pos+t.end,alias if i==0 else "")
                                 for i,t in enumerate(parts))
         else:
+            # The generated variables are private by construction. Carry
+            # their actual writer and every reader through worker lowering.
+            if bindings is not None and fn.endswith("_Func"):
+                bindings[field] = (owner, fn, alias, len(refs))
             edits.extend(replacements)
             edits.extend([(slot,slot,f" int {field};"),
                           (local,local,f"int {alias};\n    "),
@@ -98,3 +102,21 @@ def publish_scroll_labels(source, libraries):
     for start,end,value in sorted(edits,reverse=True):
         source=source[:start]+value+source[end:]
     return source
+
+
+def committed_labels(scripts, children, builders):
+    """Require one committed frame and both independent creation paths."""
+    result = {}
+    for field, proof in scripts.scroll_labels.items():
+        owner, fn, alias, count = proof
+        if scripts.wait_control_sites.get(field) != [fn] or count < 1:
+            continue
+        if field not in children or children[field][0] != owner or owner not in builders:
+            continue
+        if any(name in scripts.include_names for name in (owner.split(".")[0], field, fn, alias)):
+            continue
+        if all(body.count(field)==1 and body.count("libNtve_gf_CreateDialogItemLabel(")==1
+               and body.count("libNtve_gf_SetDialogItemStyle(")==1
+               for body in (children[field][1], builders[owner])):
+            result[field] = proof
+    return result

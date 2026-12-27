@@ -48,7 +48,7 @@ def prior_workers(workers):
     return prior
 
 
-def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=(),startup_regions=(),staging=None,live_controls=None,overlays=None,window_report=None):
+def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=(),startup_regions=(),staging=None,live_controls=None,overlays=None,window_report=None,scroll_checks=()):
     """Emit storage sized by the largest set of live variables, not the whole map."""
     widths = {}
     by_kind = {}
@@ -103,6 +103,16 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             transmission = transmission.replace("GameGetMissionTime()", "UMSW_GameNow()")
         lines.append(transmission)
     checks = []
+    if scroll_checks:
+        from ..presentation import binding_key
+        lines.append(galaxy("ScrollSlot50"))
+        for owner, cell, field, steps in scroll_checks:
+            key = binding_key(field, "Control")
+            live = any_of(f"step=={pc}" for pc in steps)
+            suffix = cell.removeprefix("uwData")
+            checks.append(f'        if (owner=={owner} && !UMSF50_ScrollSlot(k+"{suffix}","{key}",({live}))) {{ return false; }}')
+            if window_report is not None:
+                window_report.append(f"ScrollSlot50\t{owner}\t{cell}\t{field}\t"+",".join(map(str,steps)))
     for owner, (_, worker, _, _) in workers.items():
         name = f"UMSW50_Parent{owner}"
         if f"int {name}() {{" in worker and f"uwHost50={name}();" in worker:

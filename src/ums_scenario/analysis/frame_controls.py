@@ -74,3 +74,27 @@ def control_stores(fields, handles, actions, count, lines):
                 for name, slot in fields
             ]
     return stores
+
+
+class FrameBindings(dict):
+    """Keep liveness alongside each tentative worker until it is committed."""
+
+    def __init__(self):
+        super().__init__()
+        self.steps = {}
+
+    def record_steps(self, owner, stores, count):
+        self.steps[owner] = {}
+        if not isinstance(stores, dict) or set(stores) != set(range(1, count+1)):
+            return
+        for local, cell, field in self[owner]:
+            live = []
+            for pc in range(1, count+1):
+                values = [value for value, slot in stores[pc] if slot == cell]
+                if values == [local]:
+                    live.append(pc)
+                elif values != ["0"]:
+                    break
+            else:
+                if live:
+                    self.steps[owner][field] = tuple(live)

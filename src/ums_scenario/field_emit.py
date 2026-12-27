@@ -509,6 +509,11 @@ def transfer(lines: list[str], plan: FieldLayout,
                     parent = ui.children[path][0]
                     parent_key = binding_key(parent, "Dialog")
                     output.checks.append(f'        if (!UMSF48_CheckChildRecord("{key}","{parent_key}")) {{ return false; }}')
+                    if path in ui.graph.scroll_labels:
+                        # Synthetic scroll fields have never used the legacy
+                        # zero-state codec. A missing marker is corruption.
+                        output.checks.append(
+                            f'        if (UMS_LoadInt("{key}Child")==0) {{ DataTableSetString(true,"UMS.Block","Missing scroll state {key}"); return false; }}')
                     if path in ui.graph.built:
                         native = ui.graph.built[path][0]
                         output.checks.append(f'        if (!UMSF49_Built("{key}",0,0,{native},true,false)) {{ return false; }}')

@@ -1,6 +1,6 @@
 """Anonymous labels must use the control registry across game sessions."""
 from ums_scenario.analysis.scroll_labels import publish_scroll_labels
-from ums_scenario.analysis.frame_controls import FrameControls
+from ums_scenario.analysis.frame_controls import FrameControls, FrameBindings
 from ums_scenario.compiler.worker import wait_worker
 
 source = """int gv_panel;
@@ -37,9 +37,10 @@ def check(text):
     field,=controls.controls
     assert changed.index("int "+field+";") < changed.index("bool gt_Move_Func")
     assert field.startswith("gv_umsScroll50_")
-    slots={}
+    slots=FrameBindings()
     code=wait_worker("gt_Move_Func", changed.split("{",1)[1].rsplit("}",1)[0],1,
                      code=changed, frame_controls=controls, inferred_slots=slots)[0]
+    assert slots.steps=={1:{field:(2,)}}
     (alias,slot,parent),=slots[1]
     assert slot=="uwDatacontrol1" and parent==field
     assert alias+"="+slot+"[uwSlot];" in code
@@ -79,3 +80,84 @@ assert parent=="gv_ui.lv_frame" and "SetDialogItemStyle" in child
 assert "Wait(" not in child and "DialogControlSetPosition(" not in child
 assert not project_families(published.replace("lv_y < 60", "Next()"))[1]
 print("Verified scroll frame uses a control key and reconstruction excludes timed actions")
+
+from widget_vm48 import install
+from ums_scenario.templates import galaxy
+import quickjs
+
+vm=quickjs.Context()
+install(vm,galaxy("ScrollSlot50"))
+vm.eval("""
+let store={},failure="";
+function UMS_LoadString(k){return store[k]??""}
+function UMS_LoadInt(k){return store[k]??0}
+function DataTableSetString(g,k,v){failure=k}
+function test(key,state,active,expected){
+    failure="";
+    store={slot:key,captionChild:state};
+    if (UMSF50_ScrollSlot("slot","caption",active)!==expected ||
+        failure!==(expected?"":"UMS.Block")) throw Error("wrong scrolling binding");
+}
+test("-",2,false,true);
+test("caption",2,true,true);
+test("other",2,true,false);
+test("caption",2,false,false);
+test("-",2,true,false);
+test("",2,true,false);
+test("caption",1,true,false);
+test("caption",0,true,false);
+""")
+
+# Exercise the compiled helpers with a former label ID now owned by a
+# different widget. Geometry comes from a mock native UI on a remapped seat.
+install(vm,galaxy("ChildPresence48"))
+install(vm,galaxy("StockPosition"))
+index_code=galaxy("ControlIndex")
+install(vm,index_code[index_code.index("void UMSW_ResetButtons"):])
+vm.eval("""
+let uwButtonIds=[],uwButtonKeys=[],uwButtonCount=0;
+const c_maxPlayers=3,c_playerTypeUser=1,c_playerStatusActive=1;
+const c_triggerControlTypeCheckBox=4,c_triggerControlTypePanel=6;
+let current=0,offset=0;
+const UMS_LoadBool=k=>!!store[k],IntToString=String,StringToInt=Number;
+const StringWord=(value,pos)=>value.split(" ")[pos-1];
+const UMS_GetMappedPlayer=p=>3-p,PlayerType=p=>1,PlayerStatus=p=>1;
+function ensure(id,p){if(id!==current || p!==2)throw Error("wrong widget or seat")}
+function DialogControlGetDialog(id){return id===current?9:99}
+function DialogControlGetType(id){return 5}
+function UMSX_StandardControl(id){return true}
+function UMSX_UIFlags(id,p){ensure(id,p);return 15}
+function DialogControlIsFullDialog(id,p){return false}
+function DialogControlGetWidth(id,p){return 300}
+function DialogControlGetHeight(id,p){return 200}
+function DialogControlGetRelativeControl(id,p){return 0}
+function DialogControlGetAnchor(id,p){return 1}
+function DialogControlGetOffsetX(id,p){return 0}
+function DialogControlGetOffsetY(id,p){ensure(id,p);return offset}
+for(let n=1;n<=100;n++){
+    UMSW_ResetButtons();
+    UMSW_Track("caption",n);
+    offset=800-n;
+    store={slot:UMSW_Key(n),captionChild:2,windowLive:true,captionSeats48:3,
+           captionu1Type:6,captionu1Flags:15,captionu1full:1,captionu1HasW:true,
+           captionu1W:300,captionu1H:200,captionu1pos:"1 0 0 "+offset};
+    failure="";
+    if(!UMSF50_ScrollSlot("slot","caption",true) ||
+       !UMSF48_CheckChildRecord("caption","window")) throw Error("preflight");
+    UMSW_ResetButtons();
+    current=n+200;
+    UMSW_Track("foreign",n);
+    UMSW_Track("caption",current);
+    const id=UMSW_Button(store.slot);
+    if(id!==current || !UMSF48_CheckChildBinding("caption",id,9)) throw Error("binding");
+    UMSX_CheckStock47("caption",id);
+    if(failure) throw Error("placement");
+    offset--;
+    UMSX_CheckStock47("caption",id);
+    if(failure!=="UMS.VerifyError") throw Error("missed offset mismatch");
+    if(UMSF48_CheckChildBinding("caption",id,99)) throw Error("foreign parent");
+    store.windowLive=false;
+    if(UMSF48_CheckChildRecord("caption","window")) throw Error("missing parent");
+}
+""")
+print("Checked 100 scroll bindings, remapped seats, stale handles and incorrect offsets")

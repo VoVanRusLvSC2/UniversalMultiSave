@@ -1,0 +1,9 @@
+// A valid key from another control is still wrong for this instruction.
+// Before creation the local is dead even if an older window still exists.
+bool UMSF50_ScrollSlot(string cell,string key,bool active) {
+    string saved=UMS_LoadString(cell);
+    if (!active && saved=="-") { return true; }
+    if (active && saved==key && UMS_LoadInt(key+"Child")==2) { return true; }
+    DataTableSetString(true,"UMS.Block","Invalid scrolling label "+cell+" / "+key);
+    return false;
+}

@@ -221,11 +221,60 @@ def verify_overlays(stream, ends, rows):
     return len(entries)
 
 
+def _verify_scroll_frames(stream, ends, rows, entries, bodies, scroll):
+    """Match the exact frame, constructor pair, placement writer and preflight."""
+    factories = set()
+    for field, parent, *_ in scroll:
+        factories.add("UMSX_UI"+binding_key(parent, "Dialog"))
+        factories.add("UMSX_Child"+binding_key(field, "Control"))
+    plans = _wait_bodies(stream, ends, factories)
+    packed = "".join(t.text for t in stream)
+    for field, parent, fn, local, count in scroll:
+        key = binding_key(field,"Control")
+        slots = [(owner, cell) for owner, name, var, cell in entries
+                 if name+"_Func"==fn and var==local]
+        if len(slots)!=1 or int(count)<1:
+            raise ValueError("Missing scrolling frame "+fn)
+        owner, cell = slots[0]
+        body = bodies["UMSW_Run"+owner]
+        import re
+        from ..compiler.loop_cursor import any_of
+        prefix = f"ScrollSlot50\t{owner}\t{cell}\t{field}\t"
+        records = [r[len(prefix):] for r in rows if r.startswith(prefix)]
+        if len(records)!=1:
+            raise ValueError("Missing scrolling slot "+field)
+        steps = records[0].split(",")
+        stored = [pc for pc,block in re.findall(
+            r"UMSW_Park\("+owner+r",(\d+),(.*?)(?=UMSW_Park\(|$)",body)
+                  if f"{cell}[uwSlot]={local};" in block]
+        live = any_of("step=="+pc for pc in steps).replace(" ","")
+        suffix = cell.removeprefix("uwData")
+        check = f'owner=={owner}&&!UMSF50_ScrollSlot(k+"{suffix}","{key}",({live}))'
+        if steps!=stored or packed.count(check)!=1:
+            raise ValueError("Unverified scrolling frame steps "+field)
+        capture = f"{local}={field};"
+        store = f"{cell}[uwSlot]={local};"
+        route = f"BuilderControl49\tControl\t{field}\t{parent}\tc_triggerControlTypeLabel\tChild\tDialogControlSetPosition"
+        if (body.count(capture)!=1 or store not in body or rows.count(route)!=1
+                or body.count("DialogControlSetPosition("+local+",")!=int(count)
+                or f'UMS_LoadInt("{key}Child")==0' not in packed
+                or f'UMSF49_Built("{key}",0,0,c_triggerControlTypeLabel,true,false)' not in packed):
+            raise ValueError("Incomplete scrolling label binding "+field)
+        for factory in ("UMSX_UI"+binding_key(parent,"Dialog"), "UMSX_Child"+key):
+            code = plans.get(factory,"")
+            if (code.count("libNtve_gf_CreateDialogItemLabel(")!=1
+                    or code.count("libNtve_gf_SetDialogItemStyle(")!=1
+                    or code.count(field+"=DialogControlLastCreated();")!=1
+                    or "Wait(" in code or "DialogControlSetPosition(" in code):
+                raise ValueError("Invalid scroll constructor "+factory)
+
+
 def verify_frame_controls(stream, ends, rows):
     """Match restored locals to their typed cells and stable key codec."""
     entries = [row.split("\t")[1:] for row in rows if row.startswith("WaitControl48\t")]
     labels = [row.split("\t")[1:] for row in rows if row.startswith("DelayedLabel50\t")]
-    if not entries and not labels:
+    scroll = [r.split("\t")[1:] for r in rows if r.startswith("ScrollFrame50\t")]
+    if not entries and not labels and not scroll:
         return 0
     expected = {"UMSW_Run"+row[0] for row in entries} | {"UMSW_Fields"}
     bodies = _wait_bodies(stream, ends, expected)
@@ -241,6 +290,8 @@ def verify_frame_controls(stream, ends, rows):
         if (f"UMS_SaveString(k,UMSW_Key({cell}[i]));" not in codec
                 or f"{cell}[i]=UMSW_Button(UMS_LoadString(k));" not in codec):
             raise ValueError("Missing wait control binding "+cell)
+    if scroll:
+        _verify_scroll_frames(stream, ends, rows, entries, bodies, scroll)
     if labels:
         factories = {tuple(row.split("\t")[1:3]) for row in rows
                      if row.startswith("ScalarWidgetFactory\t")}

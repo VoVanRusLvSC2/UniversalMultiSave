@@ -497,4 +497,6 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     if inferred_slots is not None:
         inferred_slots[owner] = [(variable, cell, frame_handles[variable])
                                  for variable, cell in fields if variable in frame_handles]
+        if hasattr(inferred_slots, "record_steps"):
+            inferred_slots.record_steps(owner, active_slots, count)
     return worker, count, counts

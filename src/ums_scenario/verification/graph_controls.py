@@ -177,7 +177,7 @@ def _project(widgets, report, graph, raw, displaced, includes, panels):
                      "Localized text verified by payload presence only." + fade)
 
 
-def built_controls(source, report, graph, raw, children, includes, staged=None, triggers=None, rows=(), ui_excluded=(), retained=None):
+def built_controls(source, report, graph, raw, children, includes, staged=None, triggers=None, rows=(), ui_excluded=(), retained=None, scroll=None):
     """Reuse the stock journal for children allocated inside a parent builder.
 
     A scalar child uses a Child tag. Projected cells use the Raw48 codec and
@@ -200,6 +200,14 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
     kinds = {name: obj.kinds for name, obj in registry.controls.items() if obj.native}
     supported = {r.split("\t")[2] for r in report if r.startswith("Supported\tControl\t")}
     kinds.update(registry.anchor_types(facts, projected, raw, supported))
+    # Only private, compiler-published variables have a complete alias
+    # inventory. Ordinary fields still require the generic effects pass.
+    scroll = {name: proof for name,proof in (scroll or {}).items()
+              if name not in uses and name not in kinds and name not in guarded
+              and name not in projected and name not in ui_excluded}
+    for name in scroll:
+        kinds[name] = {"c_triggerControlTypeLabel"}
+        uses[name] = (["libNtve_gf_CreateDialogItemLabel"], ["DialogControlSetPosition"], [], [], [])
     from ..analysis.list_plan import builder_lists
     lists = builder_lists(facts, uses, children, includes)
     for field, (native, *_) in lists.items():
@@ -348,6 +356,9 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
             _, offset, selected, labels = lists[path]
             report.append(f"BuilderRows50\tControl\t{path}\t{selected}\t{labels}\t{offset}")
         graph.built[path] = native, parent, codec
+        if path in scroll:
+            graph.scroll_labels[path] = scroll[path]
+            report.append("\t".join(("ScrollFrame50",path,*map(str,scroll[path]))))
         for fn in sorted(events):
             report.append(f"BuilderEvent49\tControl\t{path}\t{fn}")
         report.append("\t".join(("BuilderControl49","Control",path,parent,native,codec,",".join(writes) or "constructor")))
