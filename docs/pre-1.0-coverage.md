@@ -1,5 +1,37 @@
 # Pre-1.0 coverage check
 
+## R1104 full batch
+
+All twelve maps built from deb25e7 and passed packed Galaxy inspection.
+Compared with R1099, no fields or UI bindings disappeared. Three more
+bindings passed, two on Unitazophobia and one on Star Party.
+The strict coverage gate still fails with 442 Partial and three external
+exclusions. There are 8,797 Supported fields and no Blocked, Unsupported
+or Unstable entries. This measures report coverage, not gameplay success.
+
+| Map | Supported | Partial | Build seconds |
+| --- | ---: | ---: | ---: |
+| Unitazophobia | 622 | 55 | 269.0 |
+| Ultimate Boss Battles | 1336 | 82 | 489.6 |
+| Star Party | 1281 | 101 | 506.6 |
+| Probes vs Zealot 2 | 914 | 52 | 289.4 |
+| Zombie Fallen | 709 | 41 | 91.1 |
+| KSP 3 | 277 | 34 | 93.5 |
+| Ice Baneling Escape 2 | 549 | 24 | 216.6 |
+| Mercs Episode 3 | 853 | 34 | 273.1 |
+| Mining Station | 143 | 2 | 25.0 |
+| Zombie World | 303 | 0 | 44.3 |
+| Roleplaying | 1629 | 16 | 339.9 |
+| StarCraft Fortress | 181 | 1 | 82.3 |
+
+179 Python scripts passed against the build snapshot. These checks did
+not exercise SC2 or Battle.net. Mining Station now verifies free timed
+marker properties, but expiry remains unverified. A follow-up AST audit
+(b2d35fd) located two implicit label reads on Star Party in the water
+countdown. The source creates a label at line 32574 and uses the native
+last-created register at lines 32577 and 32581. Restoring a destroyed
+parent and binding the resumed handler to its label remain open.
+
 ## R1103 focused check
 
 Mercs and Escape passed packed script checks. Against R1099 neither map
