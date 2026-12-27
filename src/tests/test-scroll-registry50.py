@@ -50,6 +50,20 @@ def check(text):
     return field
 
 
+# Worker discovery precedes the final choice of codec. Mixed families must
+# never require a Child record for an otherwise valid live-only reference.
+from ums_scenario.compiler.frames import SCROLL_CHECKS, bind_scroll_checks
+from ums_scenario.presentation import binding_key
+slots = ("ScrollSlot50\t1\tuwDatacontrol1\tfirst\t2,4\n"
+         "ScrollSlot50\t2\tuwDatacontrol1\tsecond\t3\n")
+runtime = SCROLL_CHECKS + "\nUMSW48_ValidControlKey(k);"
+bound = bind_scroll_checks(runtime, slots, "ChildPresence48\tControl\tfirst\tpanel\n")
+assert binding_key("first", "Control") in bound and binding_key("second", "Control") not in bound
+assert "step==2" in bound and "step==4" in bound and "step==3" not in bound
+assert "UMSW48_ValidControlKey" in bound and SCROLL_CHECKS not in bound
+assert bind_scroll_checks(runtime, slots, "").strip() == "UMSW48_ValidControlKey(k);"
+
+
 field=check(source)
 for bad in (source.replace('StringExternal("Story")', 'StoryFactory()'),
             source.replace("Style\",PlayerGroupAll()", "Style\",Unsafe()"),

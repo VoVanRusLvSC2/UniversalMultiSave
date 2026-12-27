@@ -923,7 +923,8 @@ def expand(
     )
     if handoffs is not None:
         code = handoffs.apply()
-        runtime = handoffs.workers()
+        from ums_scenario.compiler.frames import bind_scroll_checks
+        runtime = bind_scroll_checks(handoffs.workers(), wait_report, review)
     if films:
         adapter = adapter.replace(CINEMA, film_source(True))
         review += f"TrackedPlayback\tCampaign\t{films} calls\n"

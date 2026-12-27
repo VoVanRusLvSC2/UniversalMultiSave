@@ -48,6 +48,31 @@ def prior_workers(workers):
     return prior
 
 
+SCROLL_CHECKS = "        /* UMSF50: pending scroll checks */"
+
+
+def bind_scroll_checks(runtime, wait_report, review):
+    """Only typed children write a Child marker. Other slots use normal control validation."""
+    if SCROLL_CHECKS not in runtime:
+        return runtime
+    from ..presentation import binding_key
+    children = {row.split("\t")[2] for row in review.splitlines()
+                if row.startswith("ChildPresence48\tControl\t")}
+    checks = []
+    for row in wait_report.splitlines():
+        if not row.startswith("ScrollSlot50\t"):
+            continue
+        _, owner, cell, field, steps = row.split("\t")
+        if field in children:
+            key = binding_key(field, "Control")
+            live = any_of(f"step=={pc}" for pc in steps.split(","))
+            suffix = cell.removeprefix("uwData")
+            checks.append(f'        if (owner=={owner} && !UMSF50_ScrollSlot(k+"{suffix}","{key}",({live}))) {{ return false; }}')
+    if runtime.count(SCROLL_CHECKS) != 1:
+        raise ValueError("Ambiguous scrolling frame validation site")
+    return runtime.replace(SCROLL_CHECKS, "\n".join(checks))
+
+
 def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=(),startup_regions=(),staging=None,live_controls=None,overlays=None,window_report=None,scroll_checks=()):
     """Emit storage sized by the largest set of live variables, not the whole map."""
     widths = {}
@@ -104,13 +129,9 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         lines.append(transmission)
     checks = []
     if scroll_checks:
-        from ..presentation import binding_key
         lines.append(galaxy("ScrollSlot50"))
+        checks.append(SCROLL_CHECKS)
         for owner, cell, field, steps in scroll_checks:
-            key = binding_key(field, "Control")
-            live = any_of(f"step=={pc}" for pc in steps)
-            suffix = cell.removeprefix("uwData")
-            checks.append(f'        if (owner=={owner} && !UMSF50_ScrollSlot(k+"{suffix}","{key}",({live}))) {{ return false; }}')
             if window_report is not None:
                 window_report.append(f"ScrollSlot50\t{owner}\t{cell}\t{field}\t"+",".join(map(str,steps)))
     for owner, (_, worker, _, _) in workers.items():
