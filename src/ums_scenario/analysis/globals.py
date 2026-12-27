@@ -129,6 +129,7 @@ class ScriptState:
     roots: set = field(default_factory=set)
     include_names: set = field(default_factory=set)
     private_include_names: set = field(default_factory=set)
+    startup_imports: frozenset = field(default_factory=frozenset)
     handles: set = field(default_factory=set)
     warnings: list = field(default_factory=list)
     scripts: set = field(default_factory=set)
@@ -231,14 +232,9 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     # Geometry is checked against the combined AST. A private layout
     # declared in one included source has no foreign writes unless another
     # translation unit also references its identifier.
-    seen = {t.text for t in tokens(exported) if t.text.isidentifier()} if files else set()
-    shared = set()
-    for other in files.values():
-        names = {t.text for t in tokens(other) if t.text.isidentifier()}
-        shared.update(seen & names)
-        seen.update(names)
-        result.include_names.update(names)
-    result.private_include_names = result.include_names - shared
+    if files:
+        from .startup_scope import scope
+        scope(result, exported, files.values())
     # A proof from an included record is valid only when its root is
     # private to that translation unit, including references in the export.
     for body in files.values():

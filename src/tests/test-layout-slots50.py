@@ -29,6 +29,14 @@ void InitMap(){InitGlobals();Register();}
 void Move(int cell){DialogControlSetPosition(gv_frames[cell],PlayerGroupAll(),c_anchorTop,0,20);}
 """
 
+def import_roster(entry, provider):
+    from xml.etree import ElementTree
+    from ums_scenario.analysis.globals import scan_scripts
+    state = scan_scripts(ElementTree.Element("TriggerData"), entry, {"Roster.galaxy": provider})
+    assert "StartRoster" not in state.private_include_names
+    return generate(entry+"\n"+provider, [], [], expanded=True, scripts=state)
+
+
 def check(code, rows):
     stream = list(tokens(code))
     return verify_stock_panels(stream, pairs(stream), rows.splitlines())
@@ -158,3 +166,20 @@ for(let n=0;n<100;n++){
 }
 """)
 print("PASS direct/looped XML slots, exchanged indices, empty slots, new handles and corrupted rosters")
+
+
+# The installer retains the editable map in an include. Only the entry
+# call may be shared. Array, handle and helper access are still private.
+entry = 'include "Roster"\nvoid InitMap(){libNtve_InitLib();StartRoster();}'
+provider = source.replace("InitMap", "StartRoster")
+adapter, review = import_roster(entry, provider)
+assert "LayoutSlots50" in review and check(adapter, review) == 1
+for bad_entry in (
+    entry.replace("StartRoster();", "StartRoster();StartRoster();"),
+    entry.replace("StartRoster();", "if(false){StartRoster();}"),
+    entry + "void Reenter(){StartRoster();}",
+    entry + 'void Later(){TriggerCreate("StartRoster");}',
+    entry + "void Other(){DialogControlSetPosition(gv_frames[1],PlayerGroupAll(),c_anchorTop,0,20);}",
+):
+    assert "LayoutSlots50" not in import_roster(bad_entry, provider)[1]
+print("PASS single imported startup chain, reentry and cross-file conflicts")

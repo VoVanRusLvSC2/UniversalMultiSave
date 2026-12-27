@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import re
 
+from ..analysis.startup_scope import conflicts
 from ..presentation import binding_key
 from ..templates import galaxy
 
@@ -32,7 +33,7 @@ class StockSlots:
                 '{ return false; } i0+=1; }')
 
 
-def bind(source, rows, routes, triggers, includes, report, positioned, excluded):
+def bind(source, rows, routes, triggers, includes, report, positioned, excluded, imports=()):
     from ..frontend.recovery_ast import index
 
     if not routes or "DialogControlHookupStandard" not in source:
@@ -46,9 +47,9 @@ def bind(source, rows, routes, triggers, includes, report, positioned, excluded)
     bindings = dict(routes)
     for name,width,sized,count,callback,handle,*chain in tree.get("widgets",{}).get("stockSlots",()):
         path = name+"[i0]"
-        if (path in excluded or width!=limits.get(path) or not chain or chain[-1]!="InitMap"
+        if (path in excluded or width!=limits.get(path) or conflicts(chain,includes,imports)
                 or triggers.get(handle)!=callback or includes.intersection(
-                    (name.split(".")[0],handle,callback,*chain,"DialogControlHookupStandard",
+                    (name.split(".")[0],handle,callback,"DialogControlHookupStandard",
                      "DialogControlLastCreated","DialogControlDestroyAll","DialogDestroyAll"))):
             continue
         required=f"Supported\ttrigger\t{handle}\tSingle startup binding {callback}, TriggerAddEventMapInit."

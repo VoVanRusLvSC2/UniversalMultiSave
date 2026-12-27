@@ -887,7 +887,7 @@ def generate(
         from .compiler.stock_slots import bind as bind_slots
         slot_plans = bind_slots(source, rows, routes, fixed_triggers,
                                scripts.include_names - scripts.private_include_names,
-                               report, positioned, external_layouts | passive)
+                               report, positioned, external_layouts | passive, scripts.startup_imports)
         if slot_plans:
             signature=(signature,"stock-slots50",tuple(sorted(
                 (field,plan.width,plan.kind,plan.sized,plan.cells) for field,plan in slot_plans.items())))
