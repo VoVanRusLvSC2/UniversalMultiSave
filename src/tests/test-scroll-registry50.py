@@ -60,4 +60,22 @@ for bad in (source.replace('StringExternal("Story")', 'StoryFactory()'),
     assert publish_scroll_labels(bad,())==bad
 assert publish_scroll_labels(source,["int "+field+";"])==source
 assert publish_scroll_labels(source,["void Wait(){}"])==source
-print("Verified scroll frame uses a control key rather than a numeric engine ID")
+# Constructor replay must stop before any loop or local frame transfer.
+from ums_scenario.compiler.dialogs import project_families
+counted=source.replace("while (lv_y < 60)", "for (; lv_y < 60; lv_y += 1)").replace("        lv_y += 1;", "")
+bound=publish_scroll_labels(counted,())
+recipe=project_families(bound)[0]["gv_panel"]
+assert "DialogCreate(" in recipe and field+" = DialogControlLastCreated();" in recipe
+assert "Wait(" not in recipe and "lv_umsScroll50_" + field.split("_")[-1]+" =" not in recipe
+assert "DialogControlSetPosition(" not in recipe and "DialogDestroy(" not in recipe
+assert "gv_panel" not in project_families(bound.replace("lv_y < 60","Advance()"))[0]
+record=counted.replace("int gv_panel;", "struct Panel { int lv_frame; };\nPanel gv_ui;").replace("gv_panel","gv_ui.lv_frame")
+record=record.replace("DialogSetVisible(gv_ui.lv_frame,PlayerGroupAll()", "DialogSetVisible(DialogLastCreated(),gv_audience")
+published=publish_scroll_labels(record,())
+builders, children, _=project_families(published)
+assert "gv_ui.lv_frame" in builders and len(children)==1
+parent, child=next(iter(children.values()))
+assert parent=="gv_ui.lv_frame" and "SetDialogItemStyle" in child
+assert "Wait(" not in child and "DialogControlSetPosition(" not in child
+assert not project_families(published.replace("lv_y < 60", "Next()"))[1]
+print("Verified scroll frame uses a control key and reconstruction excludes timed actions")

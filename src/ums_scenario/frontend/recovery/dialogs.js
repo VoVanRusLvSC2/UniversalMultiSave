@@ -457,6 +457,29 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             edits.push(args[6]);
             return true;
         }
+        // The loop worker saves this local handle through the control
+        // registry. Stop the constructor before the local copy. Replaying a
+        // timed scroll would both suspend loading and reset the saved offset.
+        function scrollBoundary(at, expected=null) {
+            const alias=expr(block[at]), loop=block[at+1];
+            if (binary(alias)!=="=" || tag(alias.left)!=="Identifier" ||
+                !declarations.has(text(alias.left)) || !handles.has(path(alias.right)) ||
+                (expected!==null && path(alias.right)!==expected) ||
+                !["ForStatement","WhileStatement"].includes(tag(loop)) ||
+                tag(loop.statement)!=="Block" || loop.statement.statements.length!==2) return false;
+            const [move,wait]=loop.statement.statements.map(expr);
+            if (call(move)!=="DialogControlSetPosition" || !available(call(move)) ||
+                move.arguments.length!==5 || text(move.arguments[0])!==text(alias.left) ||
+                call(wait)!=="Wait" || !available("Wait") || wait.arguments.length!==2) return false;
+            const pending=[loop];
+            while (pending.length) {
+                const node=pending.pop();
+                if (tag(node)==="CallExpression" && node!==move && node!==wait &&
+                    !last(node,"PlayerGroupAll")) return false;
+                sdk_utils.forEachChild(node,child=>{pending.push(child);});
+            }
+            return true;
+        }
         function operation(n) {
             if (tag(n)==="ForStatement") return loop(n);
             const e=expr(n), target=binary(e)==="=" ? path(e.left) : "";
@@ -662,6 +685,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     });
                     break;
                 }
+                if (fresh && scrollBoundary(stop)) break;
                 if (fresh && priorPlacement(stop-1)) {
                     priorWrites.add(next);
                     edits.push(next);
@@ -723,8 +747,21 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                         const sameTurn=last(ctor.arguments[0],"DialogLastCreated") &&
                             !original.some(stmt=>stmt.pos>=block[i].end && stmt.end<=block[j].pos &&
                                 call(expr(stmt))==="Wait");
-                        if (!stamped && (membersAllowed.has(key) || membersAllowed.has(id)) &&
-                            (!directParent && !sameTurn || aliases.size || !membersAllowed.has(id))) continue;
+                        if (!stamped && (membersAllowed.has(key) || membersAllowed.has(id))) {
+                            if ((!directParent && !sameTurn) || aliases.size) continue;
+                            // An independent scalar label may belong to a record window
+                            // when its sole publication feeds the local scroll frame.
+                            // The ordinary record route still requires two member paths.
+                            if (!membersAllowed.has(id) && !(scalar.has(id) &&
+                                call(ctor)==="libNtve_gf_CreateDialogItemLabel" &&
+                                ctor.arguments.length===10 && tag(ctor.arguments[8])==="FalseKeyword" &&
+                                position.get(block[childAt])-position.get(block[i])===childAt-i &&
+                                (scrollBoundary(stop,id) || (stop===childAt+1 &&
+                                    call(expr(block[stop]))==="DialogSetVisible" &&
+                                    binary(expr(block[stop+1]))==="=" &&
+                                    tag(expr(block[stop+1]).right)==="NumericLiteral" &&
+                                    scrollBoundary(stop+2,id))))) continue;
+                        }
                         if ((directParent || sameTurn) && !members.includes(id)) {
                             bindings.add(bind);
                             bindings.add(ctor);

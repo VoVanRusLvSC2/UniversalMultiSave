@@ -39,7 +39,8 @@ function umsScrollTargets(text, publish=false) {
              direct(n,"ColorWithAlpha",4) || direct(n,"Color",3)) && n.arguments.every(literal);
         if (!make.arguments.every(literal) || !literal(background.arguments[1]) ||
             !label.arguments.slice(1).every(literal)) return;
-        const semicolon=list[i-4].syntaxTokens.find(n=>tag(n)==="SemicolonToken");
+        // Publish after styling so the independent child factory inherits it.
+        const semicolon=list[i-3].syntaxTokens.find(n=>tag(n)==="SemicolonToken");
         if (!semicolon) return;
         result.push([fn.name.name, field(assign.left), fn.pos, fn.body.statements[0].pos,
                      semicolon.pos+1, loop.pos, ...refs]);
