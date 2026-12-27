@@ -132,6 +132,8 @@ def linked_constructors(tree, owners, dimensions, raw, aliases, builders):
     # endpoints still require independent owner checks and equal cell axes.
     named = {(index, host) for index, host in facts.get("namedAnchors", ())}
     pending = {}
+    from ..analysis.fixed_meters import fixed_links
+    fixed = fixed_links(facts, owners, dimensions)
     for site, kind, axes, (children, copies) in facts.get("linkedControls", ()):
         name, role, _ = sites[site]
         path = paths.get(name)
@@ -152,18 +154,21 @@ def linked_constructors(tree, owners, dimensions, raw, aliases, builders):
             other = paths.get(sites[index][0])
             if not other:
                 return False
-            if dimensions[other] == dimensions[path]:
+            if dimensions[other] == dimensions[path] or (index,name) in fixed:
                 return True
             return ((index,name) in named and len(dimensions[other]) == len(dimensions[path]) == 1
                     and all(axis == "i0" and str(size).isdecimal() and int(size)>0
                             for field in (other,path) for axis,size in dimensions[field]))
         if (not all(compatible(index) for index in children)
-                or any(other is None or dimensions[other] != dimensions[path] for other in anchors[site])):
+                or any(other is None or (dimensions[other] != dimensions[path] and (site,shape(other)) not in fixed) for other in anchors[site])):
             continue
         if any(owners[other] != owners[path] for other in anchors[site]):
             continue
         if any(owners[paths[sites[index][0]]] != owners[path] and (index, name) not in named
                for index in children):
+            continue
+        if (kind == "c_triggerControlTypeProgressBar" and dimensions[path]
+                and not dimensions.get(owners[path]) and not any(p == path for p, _ in fixed.values())):
             continue
         pending[path] = kind, dependents
     while pending:
@@ -172,6 +177,17 @@ def linked_constructors(tree, owners, dimensions, raw, aliases, builders):
             break
         for path in ready:
             raw[path] = pending.pop(path)[0]
+
+    # Admission is bottom-up. A rejected host must also retract the
+    # scalar caption that provisionally qualified through its meter.
+    if fixed:
+        edges = [(paths[sites[site][0]], paths[target]) for site, target in fixed]
+        while True:
+            dangling = {child for child, host in edges if child in raw and host not in raw}
+            if not dangling:
+                break
+            for child in dangling:
+                del raw[child]
 
 
 def dialog_pages(source, rows, windows, excluded, report):

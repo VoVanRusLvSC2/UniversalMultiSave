@@ -130,7 +130,9 @@ def _project(widgets, report, graph, raw, displaced, includes, panels):
         kind = raw[path].removeprefix("c_triggerControlType")
         escapes = unresolved_uses(graph, path, escapes)
         checkbox = kind == "CheckBox" and makers == ["libNtve_gf_CreateDialogItemCheckBox"]
-        progress = kind=="ProgressBar" and seat_meter(makers,writes,events,escapes)
+        from ..analysis.fixed_meters import meter_effects, ART
+        fixed = kind=="ProgressBar" and path in graph.fixed_meters and meter_effects(*fact)
+        progress = fixed or (kind=="ProgressBar" and seat_meter(makers,writes,events,escapes))
         if (not checkbox and not progress and kind not in {"Image", "Label", "Button"}) or len(makers) != 1 or escapes:
             report.append(f"GraphGap49\tControl\t{path}\t{kind} origins={makers} escapes={escapes}")
             continue
@@ -150,6 +152,8 @@ def _project(widgets, report, graph, raw, displaced, includes, panels):
                 if r[4] in events:
                     report.append("\t".join(["ProjectedChecked49", *r[1:]]))
         allowed = covered_operations(kind, makers, baseline)
+        if fixed:
+            allowed.update(ART)
         panel = None
         hosts = panel_hosts.get(path, set())
         if len(hosts)==1 and "[" not in path and path not in displaced:
@@ -185,6 +189,8 @@ def _project(widgets, report, graph, raw, displaced, includes, panels):
             limit = graph.capacities[named_host]
             graph.named_anchors[path] = named_host, limit
             report.append(f"NamedAnchor49\tControl\t{path}\t{named_host}\t{limit}")
+        if fixed:
+            report.append(f"FixedMeter50\tControl\t{path}\t{graph.fixed_meters[path]}\t{','.join(sorted(ART & set(baseline)))}")
         graph.profiles.add(path)
         for anchor in sorted(graph.anchors.get(path, ())):
             report.append(f"GraphAnchor49\tControl\t{path}\t{anchor}")

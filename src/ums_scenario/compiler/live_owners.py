@@ -219,6 +219,8 @@ def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=N
     initial = Counter()
     seat_pairs = {frozenset(pair) for pair in facts.get("exclusiveSeats", ())}
     site_ids = defaultdict(set)
+    from ..analysis.fixed_meters import fixed_links
+    fixed = fixed_links(facts, owners, dimensions)
     raw = list(facts.get("rawControls", ()))
     for row, callers in facts.get("waitBorrows", ()):
         field = sites[row[0]][0]
@@ -232,7 +234,7 @@ def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=N
             if anchors[index] and owners[child] in builders:
                 continue
             if any(anchor not in paths or owners[paths[anchor]] != owners[child]
-                   or dimensions.get(paths[anchor]) != dimensions.get(child)
+                   or (dimensions.get(paths[anchor]) != dimensions.get(child) and (index,anchor) not in fixed)
                    for anchor in anchors[index] if anchor not in stock_anchors):
                 continue
             if index not in replacements:
@@ -458,7 +460,7 @@ def guard(stmt, field, parent, save, kind, displaced=False, cursor=False):
     return prefix + stmt
 
 
-def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displaced=False, edge=None, profile=False, built=False, sample=0, panel=None, cursor=False, sibling=None, named=None):
+def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displaced=False, edge=None, profile=False, built=False, sample=0, panel=None, cursor=False, sibling=None, named=None, fixed_meter=None):
     """Check current indexed slots before rollback, then recheck on use.
 
     Global symbols here start with gv_ or a library prefix, so the generated
@@ -497,6 +499,8 @@ def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displ
         if sibling:
             from ..analysis.ui_graph import grid_key
             checks.append(f"            if (!UMSF49_GridAnchor(k,{grid_key(sibling)},0,true)) {{ return false; }}")
+        if profile and fixed_meter is not None:
+            checks.append(f"            if (!UMSF50_FixedMeter(k,{path},i0,{fixed_meter},true)) {{ return false; }}")
         if profile:
             guard = "UMSF50_Meter" if kind=="c_triggerControlTypeProgressBar" else "UMSF49_GraphControl"
             checks.append(f"            if (!{guard}(k,0,0,{kind},true)) {{ return false; }}")

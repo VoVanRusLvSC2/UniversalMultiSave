@@ -25,7 +25,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
     // A later layout pass can position controls created by another helper.
     // Bind only complete families with a single writer per endpoint. Require
     // equal literal selectors or an immediate same-index named host handoff.
-    function literalAnchors(owners,raw,relative,anchors,{path,claimIndices,namedHostReads,namedAnchors,siblingReads}) {
+    function literalAnchors(owners,raw,relative,anchors,{path,claimIndices,namedHostReads,namedAnchors,siblingReads,fixedLinks}) {
         // The group argument is evaluated between the two selectors. A
         // helper there could advance the loop even if both getters match.
         function sameCursor(a,b,group) {
@@ -39,11 +39,29 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
                 !defs.has(name) && !hiddenCalls.has(name);
         }
         const unique=new Map(), types=new Set(raw.map(row=>row[0]));
+        const meters=new Map();
+        for(const [site,kind,axes] of raw) {
+            if(kind==="c_triggerControlTypeProgressBar" && axes?.length===1 &&
+               /^(0|[1-9]\d{0,5})$/.test(axes[0])) {
+                // A reference to another cell can change the journal or
+                // introduce a second handle outside this layout.
+                const refs=uses.get(owners[site][0]);
+                if(refs && [...refs].every(ref=>{
+                    const p=ref.parent;
+                    // Generated initializers clear every slot to the invalid ID.
+                    if(p.left===ref && tag(p.operatorToken)==="EqualsToken" &&
+                       spell(p.right)==="c_invalidDialogControlId" &&
+                       !shadowedConstants.has("c_invalidDialogControlId")) return true;
+                    const indices=claimIndices(ref);
+                    return indices?.length===1 && indices[0]===axes[0];
+                })) meters.set(site,axes[0]);
+            }
+        }
         owners.forEach(([key,role],site)=>{
             if(role==="Control") unique.set(key,unique.has(key)?null:site);
         });
         for(const [key,site] of unique) {
-            if(!types.has(site) || (!key.includes("[]") && !siblingReads.size)) continue;
+            if(!types.has(site) || (!key.includes("[]") && !siblingReads.size && !meters.size)) continue;
             const links=[];
             let closed=true;
             for(const ref of uses.get(key)||[]) {
@@ -51,16 +69,24 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
                 if(call(expr)!=="DialogControlSetPositionRelative" || expr.arguments[0]!==ref) continue;
                 const host=expr.arguments[3], to=host && path(host);
                 const left=claimIndices(ref), right=host && claimIndices(host);
+                // Scalar -> one fixed meter cell, or that meter -> scalar.
+                // Match the exact literal on every write, including later moves.
+                const axis=meters.get(site)??meters.get(unique.get(to));
+                const fixed=axis!==undefined && ((left?.length===1 && left[0]===axis &&
+                    meters.has(site) && !to?.includes("[")) ||
+                    (!key.includes("[") && right?.length===1 && right[0]===axis && meters.has(unique.get(to))));
+                if(!key.includes("[") && !siblingReads.size && !fixed) { closed=false; break; }
                 if(!sdkUI(expr) || !types.has(unique.get(to)) || key===to ||
-                   (!siblingReads.has(expr) && !sameCursor(ref,host,expr.arguments[1]) &&
+                   (!fixed && !siblingReads.has(expr) && !sameCursor(ref,host,expr.arguments[1]) &&
                     (!left || !right || left.join()!==right.join() ||
                      (!namedHostReads.has(expr) && !left.every(n=>/^(0|[1-9][0-9]{0,8})$/.test(n)))))) {
                     closed=false;
                     break;
                 }
-                links.push([ref,host,to]);
+                links.push([ref,host,to,fixed?axis:null]);
             }
             if(!closed || !links.length || new Set(links.map(row=>row[2])).size!==1) continue;
+            if(links.every(link=>link[3]!==null)) fixedLinks.push([site,links[0][2],links[0][3]]);
             for(const [ref,host,to] of links) {
                 placementRefs.set(ref,to);
                 anchors.set(host,site);

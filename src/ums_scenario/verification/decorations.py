@@ -65,6 +65,15 @@ def verify(words, ends, rows, raw, split):
     cursor={r.split("\t")[2] for r in rows if r.startswith("CursorGuard49\t")}
     supported.update(r.split("\t")[2] for r in rows if r.startswith("Partial\tControl\t")
                      and ("\tStock decoration with separate window" in r or "\tStock checkbox with ordered" in r) and r.split("\t")[2] in cursor)
+    fixed = {}
+    fixed_checks = {}
+    for entry in rows:
+        if not entry.startswith("FixedMeter50\t"):
+            continue
+        _,role,child,slot,baseline = entry.split("\t")
+        if role!="Control" or child in fixed or child.count("[")!=1 or "[i0]" not in child or not slot.isdecimal():
+            raise ValueError(f"Invalid fixed meter {child}")
+        fixed[child]=slot,baseline.split(",")
     animated = {r.split("\t")[2] for r in rows if r.startswith("Partial\tControl\t")
                 and "\tStock decoration with separate window" in r and "Character position unavailable" in r}
     supported.update(animated)
@@ -105,6 +114,14 @@ def verify(words, ends, rows, raw, split):
             checkbox = kind == "CheckBox" and maker == "libNtve_gf_CreateDialogItemCheckBox"
             from .graph_controls import seat_meter
             meter = (kind=="ProgressBar" and events=="-" and seat_meter([maker],writes.split(","),[]))
+            if child in fixed:
+                from ..analysis.fixed_meters import meter_effects
+                slot,baseline=fixed.pop(child)
+                if kind!="ProgressBar" or events!="-" or not meter_effects([maker],writes.split(","),[],[],baseline):
+                    raise ValueError(f"Incomplete meter effects {child}")
+                meter=True
+                for phase,flag in (("UMS_AutoCheckFields","true"),("UMSX_Prepare","false")):
+                    fixed_checks[phase,key]=f"k,{child},i0,{slot},{flag}"
             if (role != "Control" or (not checkbox and not meter and kind not in {"Image", "Label", "Button"}) or child not in supported
                     or edges.get(child) != parent or key in guards or not maker or not writes
                     or raw.get(key) != (child, parent, "c_triggerControlType" + kind)
@@ -143,7 +160,7 @@ def verify(words, ends, rows, raw, split):
         template = "".join(t.text for t in tokens(galaxy("GraphControl49")))
         if "".join(words).count(template) != 1:
             raise ValueError("Changed projected control runtime")
-    if supported:
+    if supported or fixed:
         raise ValueError("Missing decoration evidence")
     if not guards:
         return
@@ -176,6 +193,9 @@ def verify(words, ends, rows, raw, split):
         for j in range(start+1, ends[start]):
             if words[j-1] == "=" and words[j].startswith('"A'):
                 key = words[j]
+            if words[j] == "UMSF50_FixedMeter":
+                if words[j-1] != "!" or fixed_checks.pop((phase,key),None) != "".join(words[j+2:ends[j+1]]):
+                    raise ValueError("Invalid literal progress guard")
             if words[j] == "UMSF49_NamedAnchor":
                 if (words[j-1] != "!" or named.pop((phase,key),None) != "".join(words[j+2:ends[j+1]])
                         or (phase=="UMSX_Prepare" and "UMSX_EndLayout" not in words[start:j])):
@@ -207,6 +227,8 @@ def verify(words, ends, rows, raw, split):
             if "".join(words[j+2:ends[j+1]]) != args or words[j-1] != "!":
                 raise ValueError(f"Wrong decoration guard for {child}")
             pending.remove((phase, key))
+    if fixed_checks:
+        raise ValueError('Missing fixed meter checks')
     if named:
         raise ValueError("Missing named anchor guard")
     if panels:

@@ -300,3 +300,29 @@ bool UMSF49_NamedAnchor(string key,string target,int id,bool before,bool within)
 bool UMSF50_Meter(string key,int id,int parent,int kind,bool before) {
     return kind==c_triggerControlTypeProgressBar && UMSF49_Built(key,id,parent,kind,before,true);
 }
+
+// A scalar neighbor may point into exactly one literal array cell.
+// Reject a misplaced record before creating its parent or applying layout.
+bool UMSF50_FixedMeter(string key,int id,int axis,int slot,bool before) {
+    int p=1;
+    string k;
+    bool valid=true;
+    if (axis!=slot) {
+        valid=id<=0 && UMS_LoadInt(key+"Raw48")==1;
+    }
+    else if (UMS_LoadInt(key+"Raw48")!=1) {
+        while (p<c_maxPlayers) {
+            if ((UMS_LoadInt(key+"Seats48")&(1<<p))!=0) {
+                k=key+"u"+IntToString(p);
+                if (!UMS_LoadBool(k+"HasImage") || !UMS_LoadBool(k+"HasC") ||
+                    (UMS_LoadInt(k+"Prop")&16777216)==0) { valid=false; }
+            }
+            p+=1;
+        }
+    }
+    if (!valid) {
+        if (before) { DataTableSetString(true,"UMS.Block","Invalid fixed progress cell "+key); }
+        else { DataTableSetString(true,"UMS.VerifyError","Invalid fixed progress cell "+key); }
+    }
+    return valid;
+}

@@ -712,6 +712,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                         owner = ui.live_links[path]
                         if owner in plan.conflicts:
                             owner = "@global@" + owner
+                        if path in ui.graph.fixed_meters:
+                            output.stock_checks.append(
+                                f"    if (!UMSF50_FixedMeter(k,{v},i0,{ui.graph.fixed_meters[path]},false)) {{ return false; }}")
                         guard = "UMSF50_Meter" if ui.raw_controls[path]=="c_triggerControlTypeProgressBar" else "UMSF49_GraphControl"
                         output.stock_checks.append(
                             f"    if (!{guard}(k,{v},{owner},{ui.raw_controls[path]},false)) {{ return false; }}")
@@ -1015,7 +1018,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                     live_owners.preflight(output.checks, lines[-1], path, parent, loops, native_kind,
                                           parent in ui.builders, path in ui.displaced, ui.graph.edges.get(path), path in ui.graph.profiles, path in ui.graph.built,
                                           ui.graph.samples.get(path,0), ui.graph.panel_routes.get(path), path in ui.graph.cursor_owners,
-                                          ui.graph.grid_anchors.get(path), ui.graph.named_anchors.get(path))
+                                          ui.graph.grid_anchors.get(path), ui.graph.named_anchors.get(path), ui.graph.fixed_meters.get(path))
                     if path in ui.graph.samples:
                         stmt = f"if (!UMSF49_SampleLive(k,{v},{native_kind},{ui.graph.samples[path]})) {{ return; }} " + stmt
                     if path in ui.decorations:

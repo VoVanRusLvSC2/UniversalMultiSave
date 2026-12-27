@@ -1119,9 +1119,21 @@ def generate(
                               {r.split("\t")[2] for r in report if r.startswith(("ProjectedChild48\t","SplitChild48\t"))})
         decorations.describe(report, profiles)
         from .verification import graph_controls
+        from .analysis.fixed_meters import fixed_links, METER
+        from .frontend.recovery_ast import index as widget_index
+        facts = widget_index(source)["widgets"]
+        if facts.get("fixedLinks"):
+            dims = {p:d for p,_,d in rows}
+            for field, literal in fixed_links(facts, live_links, dims).values():
+                if field in graph.edges and field not in displaced and raw.get(field)==METER:
+                    graph.fixed_meters[field] = literal
         graph_controls.describe(source, report, graph, raw, displaced, scripts.include_names,
                                 {name: rules[0][2] for name, rules in routes if name in positioned
                                  and len(rules)==1 and not rules[0][0] and rules[0][1]=="c_triggerControlTypePanel"})
+        if graph.fixed_meters:
+            # The same declaration can select another cell in a later map
+            # revision. Reject the old layout before touching live controls.
+            signature = (signature, "fixed-meters50", sorted(graph.fixed_meters.items()))
         if graph.layout_groups:
             signature = (signature, "layout-groups50", tuple(graph.layout_groups.items()))
     if expanded and observed:

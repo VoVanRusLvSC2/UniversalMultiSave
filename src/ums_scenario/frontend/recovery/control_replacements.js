@@ -162,8 +162,11 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
             return axes(node);
         };
         const indices=selector(lhs), targets=selector(reference);
-        if (!indices || !targets || path(reference)===path(lhs) ||
-                indices.length!==targets.length || indices.some((v,i)=>v!==targets[i])) return false;
+        if (!indices || !targets || path(reference)===path(lhs)) return false;
+        // A literal host never advances. The ownership pass must still
+        // match its exact creation cell before admitting this link.
+        const fixed=indices.length===0 && targets.length===1 && /^(0|[1-9]\d{0,5})$/.test(targets[0]);
+        if (!fixed && (indices.length!==targets.length || indices.some((v,i)=>v!==targets[i]))) return false;
         anchors.add(reference);
         return true;
     }
