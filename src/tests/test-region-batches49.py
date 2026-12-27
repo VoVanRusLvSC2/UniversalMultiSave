@@ -291,3 +291,18 @@ except ValueError as exc:
     assert "region transfer" in str(exc)
 else:
     raise AssertionError("Truncated array loop")
+
+# The shadow check must match the full index even for malformed fragments.
+from ums_scenario.frontend.recovery_ast import _query, _parser_input, index
+import json
+
+for sample in (source, source+"void RegionRect() {}", "void Prototype();",
+               "/* void Hidden(){} */ void Real(){string x=\"RegionCircle\";}",
+               "void broken( {"):
+    found=_query("umsDefinedFunctions",_parser_input(sample))
+    tree=index(sample)
+    if tree["errors"]:
+        assert found is None
+    else:
+        assert set(json.loads(found))=={row[2] for row in tree["functions"]}
+print("PASS shared registration shadow check agrees with the full Recovery index")

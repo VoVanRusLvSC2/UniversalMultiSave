@@ -19,3 +19,18 @@ function umsAnalysisFile(label,text) {
     }
     return file;
 }
+
+// Rewritten registration batches only need the functions shadowing SDK
+// names. Reuse this same read-only tree for the subsequent listener proof.
+function umsDefinedFunctions(text) {
+    const file=umsAnalysisFile("source.galaxy",text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length)
+        return null;
+    const names=new Set();
+    umsEveryNode(file,n=>{
+        if (n.kind===sdk_types.SyntaxKind.FunctionDeclaration && n.body && n.name)
+            names.add(text.slice(n.name.pos,n.name.end).trim());
+        return true;
+    });
+    return JSON.stringify([...names]);
+}

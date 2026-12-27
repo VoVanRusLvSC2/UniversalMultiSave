@@ -1,5 +1,5 @@
 """Bind a once-only block to the same dispatch and region keys as wait frames."""
-from ..frontend.recovery_ast import _query, _parser_input, permanent_triggers, index
+from ..frontend.recovery_ast import _query, _parser_input, permanent_triggers
 from ..presentation import binding_key
 from ..templates import galaxy
 from .regions import region_address
@@ -42,11 +42,11 @@ def discover_batches(state, sources, candidates):
             # Prove event ownership on a copy with just the batch removed.
             # Any second listener, writer or escaping trigger invalidates replay.
             closure="\n".join([rest,*others])
-            tree=index(closure)
+            definitions=_query("umsDefinedFunctions", _parser_input(closure))
             reserved={"RegionRect","RegionCircle","RegionAddRegion","Point","TriggerAddEventUnitRegion",
                       "EventUnitRegion","RegionContainsPoint","TriggerCreate","TriggerDestroy"}
             reserved.update({"RegionGetCenter","libNtve_gf_UnitInRegion"})
-            if tree["errors"] or any(name in reserved for _,_,name in tree["functions"]):
+            if definitions is None or reserved.intersection(json.loads(definitions)):
                 continue
             fixed=permanent_triggers(closure,replacement_owners=True)
             if any(not fixed.get(t) or fixed[t][1:]!=[[]] for t in targets):
