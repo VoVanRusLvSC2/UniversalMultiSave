@@ -3,6 +3,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import os
+import json
+import threading
+import quickjs
 
 from ums_scenario.frontend import query_cache as cache
 from ums_scenario.frontend.recovery_ast import _vm, analyze_project
@@ -93,3 +96,40 @@ with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder
         reused.get(name)(large,*args)
     assert reused.context is None and cache.statistics()["disk_hits"] == len(queries)
 print("PASS standalone query dependency boundary, full VM equality and disk reuse")
+
+from ums_scenario.frontend.recovery_ast import _large_call_sites, _call_bundle, call_sites
+with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder):
+    declaration = "void Local(){}\nvoid Test(){ Local(); Wait(0,0); }"
+    query = '["Local","Wait"]'
+    for text in (large, declaration, declaration+"void Bad("):
+        for hide in (True,False):
+            assert _large_call_sites(text,["Local","Wait"],hide)==json.loads(_worker_vm().get("umsCallSites")(text,query,hide))
+    assert "function umsDialogBuilders(" not in _call_bundle()
+    text = "// 🚀"+"."*2_621_440+"\n"+declaration
+    sites = call_sites(text,{"Local","Wait"},exclude_local=True)
+    assert sites==[[text.index("Wait"),text.index("Wait")+4,"Wait"]]
+    cache.reset()
+    assert call_sites(text,{"Wait","Local"},exclude_local=True)==sites
+    assert cache.statistics()["disk_hits"]==1
+print("PASS independent oversized call-site analysis, UTF-16, local definitions and disk cache")
+
+# A late declaration shadows a call in the first chunk. Keep exact source
+# offsets and traversal order, including Unicode in earlier pieces.
+piece = "// 🚀"+"."*400_001+"\n"
+long_code = piece+"void A(){ Local(); Wait(1,0); }"+piece+"void Local(){Wait(2,0);}"
+for hide in (True,False):
+    expected = json.loads(_worker_vm().get("umsCallSites")(long_code,query,hide))
+    assert _large_call_sites(long_code,["Wait","Local"],hide)==expected
+assert _large_call_sites(long_code+"void Bad(){",["Wait"],True) is None
+
+with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder):
+    cache.reset()
+    original = threading.stack_size()
+    vm = cache.RecoveryQueries("function umsProbe(x){return x.length;}",False)
+    with patch.object(vm, "_invoke",side_effect=quickjs.StackOverflow("deep")) as invoke:
+        assert vm.get("umsProbe")("x"*20_000)==20_000
+        cache.reset()
+        assert vm.get("umsProbe")("x"*20_000)==20_000
+        assert invoke.call_count==1
+    assert threading.stack_size()==original
+print("PASS cross-chunk shadowing, syntax rejection and isolated native stack retry")

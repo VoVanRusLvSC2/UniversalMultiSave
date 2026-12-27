@@ -66,6 +66,38 @@ def _remember(key, value):
         _size += size
 
 
+_stack_guard = threading.Lock()
+
+
+def _deep_query(bundle, memory, full, name, args):
+    """Retry a pure export on a larger native stack, never a modified context."""
+    from concurrent.futures import Future
+    result = Future()
+
+    def run():
+        try:
+            vm = RecoveryQueries(bundle, full)
+            vm.memory = memory
+            vm.stack = 4 * 1024 * 1024
+            result.set_result(vm._invoke(name, args))
+        except BaseException as exc:
+            result.set_exception(exc)
+
+    # Changing the JS ceiling on the original Windows thread can exhaust
+    # its native stack. Reserve a separate stack and restore the default
+    # immediately after launch, before waiting for the result.
+    with _stack_guard:
+        prior = threading.stack_size()
+        try:
+            threading.stack_size(max(prior, 8 * 1024 * 1024))
+            thread = threading.Thread(target=run, name="ums-deep-ast")
+            thread.start()
+        finally:
+            threading.stack_size(prior)
+    thread.join()
+    return result.result()
+
+
 class RecoveryQueries:
     """All inputs to the pure Recovery exports are the bundle and positional values.
 
@@ -77,6 +109,7 @@ class RecoveryQueries:
         self.bundle = bundle
         self.full = full
         self.memory = 384 * 1024 * 1024
+        self.stack = 1024 * 1024
         self.context = None
         self.modified = False
         self.digest = sha256(bundle.encode()).digest()
@@ -91,7 +124,7 @@ class RecoveryQueries:
             import quickjs
             vm = quickjs.Context()
             vm.set_memory_limit(self.memory)
-            vm.set_max_stack_size(1024 * 1024)
+            vm.set_max_stack_size(self.stack)
             vm.set_time_limit(90 if self.full else 35)
             vm.eval(self.bundle)
             self.context = vm
@@ -106,13 +139,23 @@ class RecoveryQueries:
     def _invoke(self, name, args):
         return self._context().get(name)(*args)
 
+    def _pure(self, name, args):
+        import quickjs
+        try:
+            return self._invoke(name, args)
+        except quickjs.StackOverflow:
+            self.context = None
+            return _deep_query(self.bundle, self.memory, self.full, name, args)
+
     def get(self, name):
         return lambda *args: self.query(name, args)
 
     def query(self, name, args):
         directory = os.getenv("UMS_AST_CACHE")
-        if self.modified or directory == "off" or not name.startswith("ums"):
+        if self.modified or not name.startswith("ums"):
             return self._invoke(name, args)
+        if directory == "off":
+            return self._pure(name, args)
         key = _key(self.digest, name, args)
         if key is None:
             return self._invoke(name, args)
@@ -128,7 +171,7 @@ class RecoveryQueries:
             nonlocal computed
             computed = True
             start = time.perf_counter()
-            result = self._invoke(name, args)
+            result = self._pure(name, args)
             with _lock:
                 _stats["calls"] += 1
                 _stats["seconds."+name] += time.perf_counter()-start

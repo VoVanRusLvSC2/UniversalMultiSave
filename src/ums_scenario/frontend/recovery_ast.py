@@ -111,7 +111,7 @@ def _assemble(worker):
         "flow", "binding", "analysis_file",
         "references", "trigger_factories", "region_batches", "object_references", "board_families",
         "state", "dialog_roots", "exclusive_seats", "broadcasts", "seat_windows", "window_recipe", "wait_windows", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "cursor_workers", "sentinel_reads", "list_controls", "control_replacements", "loop_anchors", "click_routes", "cell_ranges", "startup_positions", "startup_windows", "fixed_windows", "caption_exit", "startup_backdrops", "layout_groups", "startup_anchors", "control_effects", "caller_dialog", "panel_shells", "ui_ownership", "scenario_effects", "marker_arrays", "presentation_effects", "screen_wait", "delayed_labels", "event_borrows", "region_arguments", "world_effects",
-        "tree", "worker_analysis", "worker_sites",
+        "tree", "worker_analysis", "call_sites", "worker_sites",
         "branch_factories", "passive_layouts", "window_lifetime", "presets", "conditional_windows", "journal_rows", "startup_edges", "seat_captions", "repeated_windows", "staged_controls", "refresh_loop", "dialogs", "ui_factories", "ui_startup",
     )
     if worker:
@@ -119,7 +119,7 @@ def _assemble(worker):
         # passes out of that VM so changing a widget proof cannot invalidate
         # the registration, shape and worker-site caches for every include.
         modules = set("""
-            alias_transfers analysis_file board_families broadcasts conditional_windows delayed_labels
+            alias_transfers analysis_file board_families broadcasts call_sites conditional_windows delayed_labels
             dialog_aliases dialog_roots dialogs event_borrows journal_rows marker_arrays
             motion object_references overlay passive_layouts presentation_effects presets
             references refresh_loop region_batches repeated_windows scenario_effects
@@ -347,10 +347,44 @@ def _query(name, text, *args):
     return fresh.get(name)(text, *args)
 
 
+@lru_cache(maxsize=1)
+def _call_bundle():
+    # Keep large generated source checks independent of constructor rules.
+    rules = [(SDK / file).read_text(encoding="utf-8")
+             for file in ("analysis_file.js", "call_sites.js")]
+    return "\n".join((*_sdk_chunks(), *rules))
+
+
+def _large_call_sites(text, names, exclude_local):
+    """Reuse complete declaration chunks across target sets and small rewrites."""
+    from .query_cache import RecoveryQueries
+    vm = RecoveryQueries(_call_bundle(), True)
+    vm.set_memory_limit(768 * 1024 * 1024)
+    query = vm.get("umsCallSites")
+    wanted = set(names)
+    parts = []
+    offset = 0
+    for _, chunk in _binding_chunks(text):
+        result = json.loads(query(chunk, None))
+        if result is None:
+            return None
+        local, sites = result
+        # A definition in the last piece shadows calls even in the first.
+        if exclude_local:
+            wanted.difference_update(local)
+        parts.append([(a+offset, b+offset, name) for a,b,name in sites if name in wanted])
+        offset += len(chunk.encode("utf-16-le")) // 2
+    # The Recovery traversal visits top-level declarations in reverse order.
+    return [[a,b,name] for part in reversed(parts) for a,b,name in part if name in wanted]
+
+
 def call_sites(source, names, *, exclude_local=False):
     """Direct identifier calls only. None means syntax diagnostics."""
     text = _parser_input(source)
-    sites = json.loads(_query("umsCallSites", text, json.dumps(sorted(names)), exclude_local))
+    if len(text) > 2_621_440:
+        sites = _large_call_sites(text, names, exclude_local)
+    else:
+        sites = json.loads(_query("umsCallSites", text, json.dumps(sorted(names)), exclude_local))
     if not sites:
         return sites
     return _ranges(text, dict(functions=[], calls=sites, nodes=[], preambles=[]))["calls"]

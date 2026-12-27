@@ -94,3 +94,16 @@ declaration pass. The sum of observed query times was 95.30 seconds on the
 existing path, 26.15 seconds for the first dedicated requests and 0.11 seconds
 for in-process repeats. The existing path had some warm entries. These are
 stage timings, not end-to-end map preparation or in-game load times.
+
+## Large call-site queries
+
+Above the shared parser retention limit, the compiler splits source at
+complete top-level statements. Each chunk records its local definitions
+and direct calls. Name filtering happens after joining definitions across
+the entire file. A syntax error invalidates the query. The cache for this
+pass depends only on the parser, its index rules, the engine and chunk text.
+
+A deep expression can exhaust QuickJS's default stack even inside one
+declaration. Pure queries retry once on a separate thread with an 8 MiB
+native stack and a 4 MiB JS limit. Modified contexts never retry or share
+cache entries. A second failure propagates to the caller.

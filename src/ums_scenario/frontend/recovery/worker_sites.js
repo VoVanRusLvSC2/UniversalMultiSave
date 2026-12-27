@@ -1,28 +1,3 @@
-// Instrumentation of generated workers needs syntax positions only. Do not
-// recompute dispatch targets, liveness and state inventories for this pass.
-function umsCallSites(text, names, excludeLocal=false) {
-    const file = umsAnalysisFile("calls.galaxy", text);
-    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "null";
-    const wanted = new Set(JSON.parse(names)), sites = [], stack = [file];
-    if (excludeLocal) {
-        for (const n of file.statements) {
-            if (n.name && sdk_utils.getKindName(n.kind)==="FunctionDeclaration" && n.body)
-                wanted.delete(text.slice(n.name.pos,n.name.end).trim());
-        }
-    }
-    while (stack.length) {
-        const node = stack.pop();
-        if (sdk_utils.getKindName(node.kind) === "CallExpression" &&
-            sdk_utils.getKindName(node.expression.kind) === "Identifier") {
-            const id = node.expression, name = text.slice(id.pos,id.end).trim();
-            if (wanted.has(name)) sites.push([id.pos,id.end,name]);
-        }
-        sdk_utils.forEachChild(node, child => {stack.push(child);});
-    }
-    return JSON.stringify(sites);
-}
-
-
 // Directly moved editor regions have no field to discover via declarations.
 // One dynamic target widens the snapshot to every valid ID in this map.
 function umsMovedRegions(text) {
