@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 import quickjs
-from widget_vm48 import install
+from widget_vm48 import install, install_meter_range
 from ums_scenario.templates import galaxy
 from ums_scenario.parser.lexer import tokens, pairs
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
@@ -132,3 +132,79 @@ standard=true;kind=5;bank.u1Type=6;check("");
 if(reads!==count || count===0)throw Error("getter coverage");
 """)
 print("PASS 100 deferred range checks, seat remapping, late writes, XML and wrong-kind guards")
+
+from ums_scenario.compiler.displaced import Handoffs
+
+def script(sample):
+    return galaxy("RetainDialog")+"\n"+sample+"""
+trigger gt_Start;
+void InitGlobals(){
+    gv_panel=c_invalidDialogId;
+    gv_meter=c_invalidDialogControlId;
+    gv_label=c_invalidDialogControlId;
+}
+void InitMap(){InitGlobals();gt_Start=TriggerCreate("Build");TriggerAddEventTimePeriodic(gt_Start,2.0,c_timeGame);}
+void Reset(){UMSL47_HideDialog(gv_panel);}
+"""
+from ums_scenario.verification import builder_surfaces,registered_controls
+s=script(source).replace('    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeProgressBar);','''    i=1;
+    for(;i<=14;i+=1){
+        DialogSetVisible(DialogLastCreated(),PlayerGroupSingle(i),true);
+    }
+    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeProgressBar);''')
+def build(s, history=True):
+    h=Handoffs(s) if history else None
+    code,report=generate(s,("gv_panel",),("gv_meter","gv_label"),expanded=True,handoffs=h)
+    return (h.apply() if h else s)+"\n"+code,report
+
+def verify(src,log):
+    ts=list(tokens(src))
+    for module in (builder_surfaces,registered_controls):
+        module.verify(ts,pairs(ts),log.splitlines())
+
+packed,log=build(s)
+assert not index(packed)["errors"]
+
+assert "Supported\tControl\tgv_meter\tRetained progress range." in log
+assert "Supported\tDialog\tgv_panel\tRetained family history." in log
+assert "Refresh(i)" not in packed[packed.index("void UMSX_UI"):]
+verify(packed,log)
+from ums_scenario.presentation import index_table_names
+verify(index_table_names(packed),log)
+partial=build(s,False)
+assert "Partial\tControl\tgv_meter\tMeter properties checked." in partial[1]
+verify(*partial)
+for a,b in (("100.0,PlayerGroupAll()", "100.0,PlayerGroupSingle(i)"),
+            ("    gv_meter=DialogControlLastCreated();","    gv_meter=DialogControlLastCreated(); Store(gv_meter);"),
+            ("    gv_meter=DialogControlLastCreated();","    Wait(0.1,c_timeGame);gv_meter=DialogControlLastCreated();"),
+            ("20*100/255","Other()"),
+            ("Refresh(i);","Refresh(i);Other();"),
+            ("gv_label=DialogControlLastCreated();","gv_label=DialogControlLastCreated();Escape(DialogControlLastCreated());"),
+            ("PlayerGroupSingle(i),true","PlayerGroupSingle(i),Unknown()")):
+    assert a in s
+    assert "Supported\tControl\tgv_meter\t" not in build(s.replace(a,b))[1],a
+for target in ("phase==1,true","UMSF50_MeterRange(address","gv_meter,gv_label"):
+    assert target in packed+log
+    try:
+        verify(packed.replace(target,"broken"),log.replace(target,"broken"))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(target)
+print("PASS retained bars and labels, journal-only updates, mandatory owner history and packed checks")
+
+install_meter_range(vm)
+vm.eval("""
+for(let i=0;i<100;i++){
+    bank.u1Prop=14|524288;
+    bank.u1Prop8=i%11;
+    if(!UMSF50_MeterRange("",8,true,true))throw Error("good record");
+    bank.u1Prop8=11;
+    if(UMSF50_MeterRange("",8,false,true))throw Error("future progress");
+    bank.u1Prop8=0;
+    bank.u1Prop=14;
+    if(UMSF50_MeterRange("",8,true,true))throw Error("lost tint");
+    if(!UMSF50_MeterRange("",8,true,false))throw Error("other bar requires tint");
+}
+""")
+print("PASS generation range and required color mask x100")

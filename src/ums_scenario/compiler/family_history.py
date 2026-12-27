@@ -5,7 +5,7 @@ from ..templates import galaxy
 
 
 HISTORY_KINDS = frozenset({"c_triggerControlTypeButton", "c_triggerControlTypeLabel",
-                           "c_triggerControlTypeCheckBox"})
+                           "c_triggerControlTypeCheckBox", "c_triggerControlTypeProgressBar"})
 
 
 def render(plans):
@@ -21,7 +21,7 @@ def render(plans):
         key = binding_key(path, "Dialog")
         def section(name):
             return "\n".join(sections[name]).replace("@key",key).replace("@owner",path)
-        pop, reads = [], []
+        pop, reads, seeds = [], [], []
         for i,(child,kind) in enumerate(members):
             def expand(name):
                 return (section(name).replace("@field", child).replace("@kind", kind)
@@ -29,7 +29,10 @@ def render(plans):
             keep.append(expand("@keep"))
             pop.append(expand("@pop"))
             reads.append(expand("@check"))
-        records.append(section("@family").replace("        // @members","\n".join(reads)))
+            if kind=="c_triggerControlTypeProgressBar":
+                seeds.append(expand("@seed"))
+        records.append(section("@family").replace("        // @members","\n".join(reads))
+                       .replace("    // @seeds","\n".join(seeds)))
         # Growth goes through the shared sequence, never a per-window loop.
         trim = galaxy("ArtPrepare49").split("    while (count<target)",1)[0]
         trim = trim.replace("        @owner=previous;", "        @owner=previous;\n"+"\n".join(pop))
@@ -60,6 +63,11 @@ def bind(graph, certified, retained, handoffs, report, lines, checks, builders):
     from ..verification.window_art import describe
     recipes = {}
     for path, members in sorted(plans.items()):
+        for name, kind in members:
+            if kind=="c_triggerControlTypeProgressBar":
+                old=f"Partial\tControl\t{name}\tMeter properties checked. Generation history pending."
+                report[report.index(old)] = (f"Supported\tControl\t{name}\tRetained progress range. "
+                                             "Generation, mapped range, value, tint and tooltip presence checked.")
         recipes[path]=describe(path, builders[path])
         report.append(f"FamilyHistory50\tDialog\t{path}\t"+",".join(name for name,_ in members)
                       +"\t"+recipes[path])

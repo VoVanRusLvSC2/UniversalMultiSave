@@ -109,6 +109,8 @@ def verify(stream, ends, rows):
     mixed = verify_mixed(rows, built)
     built_supported = {line.split("\t")[2] for line in rows if line.startswith("Supported\tControl\t")
                        and "\tBuilder stock control." in line}
+    refresh_meters = verify_refresh_meters(rows,built)
+    built_supported.update(refresh_meters)
     cursor={r.split("\t")[2] for r in rows if r.startswith("CursorGuard49\t")}
     branches = {}
     for entry in rows:
@@ -195,7 +197,7 @@ def verify(stream, ends, rows):
                                   or branches[child]!=(parent,native,effects)):
             raise ValueError(f"Branch factory mismatch for {child}")
         routes = {"ChildPresence48"} if codec=="Child" else {"ProjectedChild48","SplitChild48"}
-        if native=="c_triggerControlTypeProgressBar":
+        if native=="c_triggerControlTypeProgressBar" and child not in refresh_meters:
             from .graph_controls import covered_operations
             writes=set(effects.split(","))
             allowed=covered_operations("ProgressBar",["DialogControlCreate"],{"libNtve_gf_SetDialogItemFillColor"})
@@ -328,3 +330,30 @@ def verify(stream, ends, rows):
         raise ValueError("Missing registered list capture")
     if empty or windows or pending or builders or literal or grids or anchors or siblings:
         raise ValueError("Missing registered control check")
+
+
+def verify_refresh_meters(rows, built):
+    """Refresh may be replayed only through the seat journal and family history."""
+    from ..analysis.control_plan import ControlPlan, retained_meter
+    meters = {}
+    for entry in rows:
+        if not entry.startswith("RefreshMeter50\t"):
+            continue
+        _, role, name, parent = entry.split("\t")
+        evidence = [row for row in built if row[2:4] == [name, parent]]
+        if role!="Control" or name in meters or len(evidence)!=1:
+            raise ValueError(f"Unverified retained meter {name}")
+        _, _, _, _, native, codec, actions = evidence[0]
+        writes = actions.split(",")
+        plan = ControlPlan.from_effects(name, native, (["DialogControlCreate"],writes,[],[],writes))
+        if codec!="Child" or not retained_meter(plan):
+            raise ValueError(f"Incomplete meter initialization {name}")
+        history = [r for r in rows if r.startswith(f"FamilyHistory50\tDialog\t{parent}\t")]
+        if history and (len(history)!=1 or name not in history[0].split("\t")[3].split(",")):
+            raise ValueError(f"Orphaned retained meter {name}")
+        verdict = (f"Supported\tControl\t{name}\tRetained progress range." if history else
+                   f"Partial\tControl\t{name}\tMeter properties checked. Generation history pending.")
+        if sum(r.startswith(verdict) for r in rows)!=1:
+            raise ValueError(f"Incorrect meter coverage {name}")
+        meters[name] = parent
+    return meters

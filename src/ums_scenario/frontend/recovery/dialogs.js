@@ -757,9 +757,13 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     // Preserve the actual publication order for reverse cleanup.
                     if(!stamped && !aliases.size && !suspends && members.length &&
                        position.get(block[stop-1])-position.get(block[i])===stop-1-i &&
-                       block.slice(i,stop).every(s=>tag(s)==="ExpressionStatement") &&
-                       members.every(id=>children.get(id)?.[0]===key))
-                        retainedSites.set(key,[fn,members,block.slice(i,stop),stable]);
+                       members.every(id=>children.get(id)?.[0]===key)) {
+                        const family=block.slice(i,stop);
+                        const bars=refresh && block[stop]===refresh.loop &&
+                            umsMeterFamily(family,members,refresh,stable,locals,{tag,text,call,expr,binary,last,available});
+                        if(bars || family.every(s=>tag(s)==="ExpressionStatement"))
+                            retainedSites.set(key,[fn,members,family,stable,bars]);
+                    }
                     if (closed && members.length) {
                         // Reject a second LastCreated binding, including one hidden
                         // behind a call that ended the UI-only projection.

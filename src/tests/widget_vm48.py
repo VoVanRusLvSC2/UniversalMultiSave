@@ -121,3 +121,11 @@ const StringLength=s=>s.length, StringSub=(s,a,b)=>s.slice(a-1,b), StringFind=(s
 function StringWord(s,i){return s.split(" ")[i-1]||""}
 function StringToInt(s){return Number(s)}
 """)
+
+
+def install_meter_range(vm):
+    """Use the exact preflight function shared by archived and current controls."""
+    from ums_scenario.templates import galaxy
+    module = galaxy("GraphControl49")
+    start = module.index("bool UMSF50_MeterRange(")
+    install(vm, module[start:module.index("\n}",start)+2])

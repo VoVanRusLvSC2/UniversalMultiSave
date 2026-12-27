@@ -108,7 +108,10 @@ def verify_family(record,rows,words,ends,phases,packed):
     before=phases["UMS_AutoCheckFields"]
     for child in children:
         ck=binding_key(child,"Control")
-        if (not any(r.startswith(f"Supported\tControl\t{child}\t") for r in rows) or
+        recorded = any(r.startswith(f"Supported\tControl\t{child}\t") for r in rows)
+        pending = (recurring and f"RefreshMeter50\tControl\t{child}\t{parent}" in rows and
+                   f"Partial\tControl\t{child}\tMeter properties checked. Generation history pending." in rows)
+        if (not (recorded or pending) or
                 before.count(f'if(!UMSF50_ConditionalChild("{key}","{ck}")){{returnfalse;}}')!=1):
             raise ValueError("Missing conditional child proof "+child)
     retire=f'elseif(!UMS_LoadBool(k+"Live")&&UMS_LoadInt(k+"Life")==1&&{parent}>0){{UMSX_Retire{key}();}}'

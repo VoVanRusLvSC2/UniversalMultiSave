@@ -19,6 +19,7 @@ bool UMSF50_OldChild(string address,int phase,int parent,int kind) {
         DataTableSetString(true,error,"Wrong prior control type "+address);
         return false;
     }
+    if ((phase==1 || phase==2) && !UMSF50_MeterRange(address,kind,phase==1,true)) { return false; }
     if (phase==1) {
         return UMSF49_SeatRecord(address,0,0,kind,true,kind+2);
     }

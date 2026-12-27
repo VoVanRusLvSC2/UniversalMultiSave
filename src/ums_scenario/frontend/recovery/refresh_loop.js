@@ -51,3 +51,91 @@ function umsRefreshLoop(functions,external,{tag,text,call,expr,binary}) {
         return {loop,fields};
     };
 }
+
+// Initializers may fill an entire progress range before the script
+// publishes the handle. Treat that sequence as one typed declaration.
+// A cursor read inside a value or a group argument cannot qualify.
+function umsMeterSetup(list,start,stop,{tag,spell,call,available,value}) {
+    const required=new Set(["DialogControlSetPosition","DialogControlSetSize",
+        "libNtve_gf_SetDialogItemMinimumValue","libNtve_gf_SetDialogItemMaximumValue",
+        "libNtve_gf_SetDialogItemCurrentValue"]);
+    const seen=new Set();
+    function native(e,id,size) {
+        return call(e)===id && available(id) && e.arguments.length===size;
+    }
+    const make=list[start]?.expression;
+    if(!native(make,"DialogControlCreate",2) || !native(make.arguments[0],"DialogLastCreated",0) ||
+       spell(make.arguments[1])!=="c_triggerControlTypeProgressBar" ||
+       !available("c_triggerControlTypeProgressBar")) return false;
+    for(let i=start+1;i<stop;i++) {
+        const e=list[i].expression, name=call(e);
+        if(tag(list[i])!=="ExpressionStatement" || seen.has(name) ||
+           !(required.has(name) || name==="libNtve_gf_SetDialogItemTintColor") ||
+           !native(e,name,umsUIArities.get(name)) ||
+           !native(e.arguments[0],"DialogControlLastCreated",0)) return false;
+        const pg=name.startsWith("libNtve_") ? e.arguments.length-1 : 1;
+        if(!native(e.arguments[pg],"PlayerGroupAll",0) ||
+           !e.arguments.every((arg,j)=>j===0 || j===pg || value(arg))) return false;
+        required.delete(name);
+        seen.add(name);
+    }
+    return !required.size;
+}
+
+// The regular builder has already proved a bounded loop with constant
+// limits. Accept only visibility writes on that cursor, and only before
+// the first child. A second loop may refresh captions after publication,
+// but only the original handler can execute that update.
+function umsMeterFamily(body,members,refresh,stable,locals,ctx) {
+    const {tag,text,call,expr,binary,last,available}=ctx;
+    const cursor=n=>last(n,"DialogControlLastCreated");
+    const parent=n=>last(n,"DialogLastCreated");
+    const settings=new Set(), meters=new Set();
+    let active=false, at=0;
+    for(let i=0;i<body.length;i++) {
+        const stmt=body[i], e=expr(stmt);
+        if(tag(stmt)==="ForStatement") {
+            if(active || tag(stmt.statement)!=="Block" || stmt.statement.statements.length!==1) return;
+            const show=expr(stmt.statement.statements[0]);
+            if(call(show)!=="DialogSetVisible" || show.arguments.length!==3 ||
+               !parent(show.arguments[0]) || !available("DialogSetVisible") || !stable(show.arguments[2])) return;
+            const pg=show.arguments[1];
+            if(call(pg)!=="PlayerGroupSingle" || !available("PlayerGroupSingle") || pg.arguments.length!==1 ||
+               tag(pg.arguments[0])!=="Identifier" || !locals.has(text(pg.arguments[0]))) return;
+            settings.add(stmt);
+            continue;
+        }
+        if(!e) return;
+        if(binary(e)==="=" && tag(e.left)==="Identifier" && locals.has(text(e.left)) &&
+           tag(e.right)==="NumericLiteral") {
+            settings.add(stmt);
+            continue;
+        }
+        if(!["DialogControlCreate","libNtve_gf_CreateDialogItemLabel"].includes(call(e))) continue;
+        active=true;
+        const name=members[at++];
+        const start=i;
+        let found=false;
+        for(i++;i<body.length;i++) {
+            const setter=expr(body[i]);
+            if(binary(setter)==="=") {
+                if(text(setter.left)!==name || !cursor(setter.right)) return;
+                found=true;
+                break;
+            }
+            if(call(e)!=="DialogControlCreate" &&
+               (!["libNtve_gf_SetDialogItemStyle","libNtve_gf_SetDialogItemRenderPriority"].includes(call(setter)) ||
+                !available(call(setter)) || setter.arguments.length!==3 || !cursor(setter.arguments[0]) ||
+                !setter.arguments.slice(1).every(stable))) return;
+            settings.add(body[i]);
+        }
+        if(!found) return;
+        if(call(e)==="DialogControlCreate") {
+            if(!umsMeterSetup(body,start,i,{tag,spell:text,call,available,value:stable})) return;
+            settings.add(stmt);
+            meters.add(name);
+        }
+    }
+    if(!meters.size || at!==members.length || [...refresh.fields].some(id=>!members.includes(id))) return;
+    return {meters,settings};
+}

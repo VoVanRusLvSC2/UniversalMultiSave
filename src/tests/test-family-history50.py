@@ -3,13 +3,13 @@ import quickjs
 
 from ums_scenario.compiler.family_history import render
 from ums_scenario.presentation import binding_key
-from widget_vm48 import install
+from widget_vm48 import install, install_meter_range
 
 
 vm=quickjs.Context()
 vm.eval("""
 let table={},bank={},live=new Map(),buttons=new Map(),seq=0,error='';
-const IntToString=String,c_invalidDialogId=-1,c_triggerControlTypeButton=6;
+const IntToString=String,c_invalidDialogId=-1,c_triggerControlTypeButton=6,c_triggerControlTypeProgressBar=8;
 function DataTableValueExists(_,k){return k in table}
 function DataTableValueRemove(_,k){delete table[k]}
 function DataTableGetInt(_,k){return table[k]||0}
@@ -40,6 +40,7 @@ function UMSF49_SeatRecord(k,id,parent,kind,before){
     return k in bank && (before||buttons.get(id).parent===parent&&buttons.get(id).kind===kind)
 }
 """)
+install_meter_range(vm)
 plans={}
 for symbol in ("A","B"):
     path="gv_Window"+symbol

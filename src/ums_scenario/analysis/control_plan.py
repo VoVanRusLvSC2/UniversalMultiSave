@@ -121,3 +121,14 @@ def covered_operations(kind, makers, baseline):
         # back after applying it. Raw and template controls lack that seed.
         allowed.update({"libNtve_gf_SetDialogItemImageType", "libNtve_gf_SetDialogItemBlendMode"})
     return allowed
+
+
+def retained_meter(plan):
+    """Refresh loops can overwrite tooltip and value, never the source of the tint."""
+    prefix = "libNtve_gf_SetDialogItem"
+    range_ops = {prefix + op for op in ("CurrentValue", "MinimumValue", "MaximumValue")}
+    seeded = range_ops | {prefix + "TintColor"}
+    geometry = {"DialogControlSetPosition", "DialogControlSetSize"}
+    return (plan.kind == "ProgressBar" and plan.makers == ("DialogControlCreate",)
+            and not plan.events and not plan.escapes and seeded <= plan.baseline
+            and seeded | geometry <= plan.writes <= seeded | geometry | {prefix + "Tooltip"})

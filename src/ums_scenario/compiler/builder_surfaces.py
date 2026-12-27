@@ -30,6 +30,9 @@ def bind_conditional(candidates, graph, private, children, includes, report, tri
 
     certified = {}
     supported = {r.split("\t")[2] for r in report if r.startswith("Supported\tControl\t")}
+    # A range has a complete current-generation codec. Its final verdict
+    # additionally depends on preserving all previous generations.
+    supported.update(r.split("\t")[2] for r in report if r.startswith("RefreshMeter50\tControl\t"))
     for path,(callback,trigger,members) in sorted({**(retained or {}), **candidates}.items()):
         recurring = path not in candidates
         row=f"Partial\tDialog\t{path}\tUI-only builder and live controls"

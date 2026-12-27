@@ -6,7 +6,7 @@ from ums_scenario.compiler.cell_ranges import selector
 from ums_scenario.frontend.recovery_ast import index
 from ums_scenario.templates import galaxy
 from ums_scenario.verification.mixed_controls import bind, contracts, verify
-from widget_vm48 import install
+from widget_vm48 import install, install_meter_range
 
 
 source = """
@@ -59,6 +59,7 @@ for slot in ("*", "0", "5"):
     assert not contracts({**facts,"slotWrites":facts["slotWrites"]+extra},path,effects)
 
 vm = quickjs.Context()
+install_meter_range(vm)
 code = galaxy("GraphControl49")
 start = code.index("bool UMSF49_Built(")
 install(vm,code[start:code.index("\n}",start)+2])

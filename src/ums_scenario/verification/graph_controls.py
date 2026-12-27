@@ -3,7 +3,7 @@ from ..frontend.recovery_ast import index
 from ..source import shape
 
 from ..analysis.cursor_flow import linked_widgets
-from ..analysis.control_plan import ControlPlan, covered_operations, seat_meter
+from ..analysis.control_plan import ControlPlan, covered_operations, retained_meter, seat_meter
 
 
 # Keep the emitter and packed verifier on the same event vocabulary.
@@ -177,7 +177,7 @@ def _project(widgets, report, graph, raw, displaced, includes, panels):
                      "Localized text verified by payload presence only." + fade)
 
 
-def built_controls(source, report, graph, raw, children, includes, staged=None, triggers=None, rows=(), ui_excluded=()):
+def built_controls(source, report, graph, raw, children, includes, staged=None, triggers=None, rows=(), ui_excluded=(), retained=None):
     """Reuse the stock journal for children allocated inside a parent builder.
 
     A scalar child uses a Child tag. Projected cells use the Raw48 codec and
@@ -276,15 +276,19 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
         makers, writes, events, escapes, baseline = uses[name]
         escapes = unresolved_uses(graph, path, escapes)
         checkbox = kind == "CheckBox" and makers == ["libNtve_gf_CreateDialogItemCheckBox"]
-        progress = (kind=="ProgressBar" and codec=="Child" and makers==["DialogControlCreate"]
+        plan = ControlPlan.from_effects(path, native, (makers, writes, events, escapes, baseline))
+        archived = (parent in (retained or {}) and path in retained[parent][2] and
+                    path not in guarded and path not in staged_routes and codec=="Child" and retained_meter(plan))
+        progress = archived or (kind=="ProgressBar" and codec=="Child" and makers==["DialogControlCreate"]
                     and not events and path not in staged_routes and parent in single
                     and {"DialogControlSetPosition","DialogControlSetSize"} <= set(writes))
         if (not checkbox and not progress and kind not in {"Label", "Button", "Image"}) or escapes or len(makers)!=1:
             continue
-        plan = ControlPlan.from_effects(path, native, (makers, writes, events, escapes, baseline))
         if not plan.routable(routes):
             continue
         allowed = plan.operations()
+        if archived:
+            allowed.update(plan.writes)
         # A delay between allocation and style can leave an inherited value.
         # Only a single unaliased child can be replaced without affecting z-order.
         reset = (codec=="Child" and parent in single and not events and path in staged_routes
@@ -346,5 +350,8 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
             caveat=" Relative drawing order of factory siblings is unverified."
         report[i] = (f"{status}\tControl\t{path}\tBuilder stock control. Parent, presence, type, placement "
                      "and seat journal checked. Localized text presence only. Fade interpolation approximate."+caveat)
+        if archived:
+            report.append(f"RefreshMeter50\tControl\t{path}\t{parent}")
+            report[i] = f"Partial\tControl\t{path}\tMeter properties checked. Generation history pending."
         if path in staged_routes:
             report[i] += " Staged worker verified."

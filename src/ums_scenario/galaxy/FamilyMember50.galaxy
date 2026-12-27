@@ -9,6 +9,7 @@
         UMS_RegisterControl("@child",@field);
 @family
     if (phase!=3 && !UMSF49_ArtHistory("@key",phase,@owner)) { return false; }
+    // @seeds
     count=UMSF49_ArtCount("@key");
     if (phase==1) { count=UMS_LoadInt("@keyArtCount")-1; }
     i=1;
@@ -21,3 +22,5 @@
     }
 @check
         if (!UMSF50_OldChild(slot+"@suffix",phase,parent,@kind)) { return false; }
+@seed
+    if (phase==1 && UMS_LoadInt("@childChild")==2 && !UMSF50_MeterRange("@child",@kind,true,true)) { return false; }

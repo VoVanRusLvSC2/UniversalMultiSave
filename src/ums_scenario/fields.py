@@ -1233,7 +1233,7 @@ def generate(
             from .verification.click_routes import describe_children
             describe_children(source, fixed_triggers, children, report)
         built_controls(source, report, graph, raw, children, scripts.include_names,
-                       scripts.staged_bindings, fixed_triggers, rows, ui_excluded=displaced)
+                       scripts.staged_bindings, fixed_triggers, rows, ui_excluded=displaced, retained=retained)
         certified_decorations = {r.split("\t")[2] for r in report if r.startswith("CursorStartup49\t")} & profiles.keys()
         for entry in tuple(report):
             if entry.startswith("CursorGuard49\t"):

@@ -1015,6 +1015,14 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         const next=list[end]?.expression;
         return !required.size && !!next && !!stockType(next) && safeArguments(next.arguments);
     }
+    function scalarMeter(n,creator,list,at) {
+        const start=list.indexOf(creator.parent);
+        if(start<0 || start>=at || tag(n.left)!=="Identifier" || localNames.has(spell(n.left)) ||
+           !stockType(list[at+1]?.expression) || !safeArguments(list[at+1].expression.arguments)) return false;
+        const available=name=>!defs.has(name) && !hiddenCalls.has(name) && !shadowedConstants.has(name);
+        const value=e=>umsControlValue(e,{tag,spell,call,defs,hiddenCalls});
+        return umsMeterSetup(list,start,at,{tag,spell,call,available,value});
+    }
     const retainedLabelSites=[];
     function recordNative(n,kind,creator,scratch=null) {
         effects49.factory(widgetOwners.length,creator,n);
@@ -1257,7 +1265,8 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                 // A second LastCreated handoff would also need rebinding.
                 const bar=call(expr)==="DialogControlCreate" && sdkUI(expr) &&
                     spell(expr.arguments[1])==="c_triggerControlTypeProgressBar" &&
-                    (list[i+1]===n.parent || (indirect && seatMeter(n,expr,list,list.indexOf(n.parent))));
+                    (list[i+1]===n.parent || (indirect && seatMeter(n,expr,list,list.indexOf(n.parent))) ||
+                     scalarMeter(n,expr,list,list.indexOf(n.parent)));
                 if(c && call(expr)==="DialogControlCreate" && sdkUI(expr) &&
                    spell(expr.arguments[1])==="c_triggerControlTypeEditBox") recordEditor(n,expr,list,i);
                 if(c && call(expr)==="DialogControlCreate" && sdkUI(expr) && !id.includes("[") &&

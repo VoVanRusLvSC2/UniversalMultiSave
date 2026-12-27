@@ -356,7 +356,7 @@ function umsRetainedWindows(sites,ctx) {
     if(!sites.size) return windows;
     const borrowed=umsRetainedBorrows(eventReads,ctx);
     if(!borrowed) return windows;
-    for(const [key,[fn,members,body,stable]] of sites) {
+    for(const [key,[fn,members,body,stable,bars]] of sites) {
         if(!recipes.has(key) || activations.get(text(fn.name))!==1 ||
            members.some(id=>children.get(id)?.[0]!==key)) continue;
         const end=body.at(-1), outer=fn.body.statements;
@@ -370,6 +370,7 @@ function umsRetainedWindows(sites,ctx) {
         const claim=body.find(s=>binary(expr(s))==="=" && text(expr(s).left)===key);
         const parent=e=>call(e)==="DialogLastCreated" || (claim && e.pos>=claim.end && text(e)===key);
         if(body.some(s=>{
+            if(bars && bars.settings.has(s)) return false;
             const e=expr(s);
             if(bindings.has(e)) {
                 if(binary(e)==="=") return ![key,...members].includes(text(e.left)) ||
@@ -404,6 +405,9 @@ function umsRetainedWindows(sites,ctx) {
                 }
                 if(id!==key) {
                     if(borrowed.has(p)) continue;
+                    if(bars && bars.meters.has(id) && p.arguments?.[0]===n &&
+                       ["libNtve_gf_SetDialogItemCurrentValue","libNtve_gf_SetDialogItemTooltip"].includes(call(p)) &&
+                       p.arguments.length===3 && !shadow.has(call(p)) && !collisions.has(call(p))) continue;
                     // Non-handle arguments are validated by the per-child
                     // property journal before a family can be selected.
                     if(["DialogControlSetEnabled","libNtve_gf_SetDialogItemText"].includes(call(p)) &&

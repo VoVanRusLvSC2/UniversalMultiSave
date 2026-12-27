@@ -155,10 +155,30 @@ bool UMSF49_Registered(string key,int id,int parent,int kind,bool before) {
     return UMSF49_SeatRecord(key,id,parent,kind,before,kind+2);
 }
 
-bool UMSF49_Built(string key,int id,int parent,int kind,bool before,bool projected) {
-    int state;
+// The same interval contract applies to live and archived controls.
+bool UMSF50_MeterRange(string key,int kind,bool before,bool tinted) {
     int p=1;
     string k;
+    if (kind==c_triggerControlTypeProgressBar) {
+        while (p<c_maxPlayers) {
+            k=key+"u"+IntToString(p);
+            if ((UMS_LoadInt(key+"Seats48")&(1<<p))!=0 && ((UMS_LoadInt(k+"Prop")&14)!=14 ||
+                (tinted && (UMS_LoadInt(k+"Prop")&524288)==0) ||
+                UMS_LoadReal(k+"Prop2")>UMS_LoadReal(k+"Prop4") ||
+                UMS_LoadReal(k+"Prop8")<UMS_LoadReal(k+"Prop2") ||
+                UMS_LoadReal(k+"Prop8")>UMS_LoadReal(k+"Prop4"))) {
+                if (before) { DataTableSetString(true,"UMS.Block","Invalid progress range "+k); }
+                else { DataTableSetString(true,"UMS.VerifyError","Invalid progress range "+k); }
+                return false;
+            }
+            p+=1;
+        }
+    }
+    return true;
+}
+
+bool UMSF49_Built(string key,int id,int parent,int kind,bool before,bool projected) {
+    int state;
     if (projected) {
         if (!UMSF49_GraphControl(key,id,parent,kind,before)) { return false; }
         if (UMS_LoadInt(key+"Raw48")==1) { return true; }
@@ -170,20 +190,7 @@ bool UMSF49_Built(string key,int id,int parent,int kind,bool before,bool project
         if (state==1) { return before || id<=0; }
         if (state!=2) { return false; }
     }
-    if (kind==c_triggerControlTypeProgressBar) {
-        while (p<c_maxPlayers) {
-            k=key+"u"+IntToString(p);
-            if ((UMS_LoadInt(key+"Seats48")&(1<<p))!=0 && ((UMS_LoadInt(k+"Prop")&14)!=14 ||
-                UMS_LoadReal(k+"Prop2")>UMS_LoadReal(k+"Prop4") ||
-                UMS_LoadReal(k+"Prop8")<UMS_LoadReal(k+"Prop2") ||
-                UMS_LoadReal(k+"Prop8")>UMS_LoadReal(k+"Prop4"))) {
-                if (before) { DataTableSetString(true,"UMS.Block","Invalid progress range "+k); }
-                else { DataTableSetString(true,"UMS.VerifyError","Invalid progress range "+k); }
-                return false;
-            }
-            p+=1;
-        }
-    }
+    if (!UMSF50_MeterRange(key,kind,before,false)) { return false; }
     if (projected) { return true; }
     return UMSF49_SeatRecord(key,id,parent,kind,before,kind+2);
 }
