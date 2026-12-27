@@ -120,10 +120,12 @@ def prepare(source, map_id="", players=None, expanded=True, dependencies=(), loc
         progress("Connecting the library")
         from ums_scenario.installation import game_revision
         revision=game_revision(original)
-        add_start(original,map_id,title)
+        startup_tree = add_start(original,map_id,title,in_memory=True)
         result=Path(work)/"Result.SC2Map"
         progress("Compiling scenario and recording coverage")
-        bind.expand(original,result,expanded=expanded,keep=expanded,banks_only=not expanded,players=players,dependencies=dependencies,revision=revision)
+        bind.expand(original,result,expanded=expanded,keep=expanded,banks_only=not expanded,players=players,dependencies=dependencies,revision=revision,
+                    _startup_tree=startup_tree)
+        del startup_tree
         progress("Embedding runtime")
         embed(result)
         linked = link_local_mods(result, local_mods)

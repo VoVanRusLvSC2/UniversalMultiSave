@@ -130,7 +130,7 @@ def link_mod(folder):
     )
 
 
-def add_start(folder, map_id, title):
+def add_start(folder, map_id, title, *, in_memory=False):
     """Add one GUI map-init action plus matching Galaxy for the adapter to analyze."""
     xml, script = folder / "Triggers", folder / "MapScript.galaxy"
     if not all(
@@ -143,13 +143,19 @@ def add_start(folder, map_id, title):
         )
     ):
         raise ValueError("Save the map with editable triggers in the SC2 Editor first.")
-    document = ET.parse(xml).getroot() if xml.exists() else None
-    if document is None or (document.tag=="TriggerData" and not len(document)
-                            and not document.attrib and not (document.text or "").strip()):
+    def load_tree():
+        parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True))
+        return ET.parse(xml, parser=parser).getroot()
+
+    root = load_tree() if xml.exists() else None
+    # Match the comment-free parser's empty document test. Text following
+    # a comment is stored on the comment node itself by this parser.
+    if root is None or (
+        root.tag == "TriggerData" and not root.attrib and not (root.text or "").strip()
+        and all(child.tag is ET.Comment and not (child.tail or "").strip() for child in root)
+    ):
         expose_script(folder)
-    root = ET.parse(
-        xml, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True))
-    ).getroot()
+        root = load_tree()
     code = bind.read(script)
     if (
         LIB in code
@@ -189,7 +195,8 @@ def add_start(folder, map_id, title):
         E(arg, "ParameterDef", Type="ParamDef", Library=LIB, Id=pid)
         E(arg, "Value").text = value
         E(arg, "ValueType", Type=t)
-    ET.ElementTree(root).write(xml, encoding="utf-8", xml_declaration=True)
+    if not in_memory:
+        ET.ElementTree(root).write(xml, encoding="utf-8", xml_declaration=True)
     # Append the trigger in the same order as the GUI tree. Register once.
     initializers = [fn for fn in functions(code) if fn.name == "InitMap"]
     if len(initializers) != 1:
@@ -224,6 +231,8 @@ bool gt_UMSStart_Func (bool testConds, bool runActions) {
         + code[end:]
     )
     script.write_text(code, "utf-8")
+    if in_memory:
+        return root
 
 
 def game_revision(folder):

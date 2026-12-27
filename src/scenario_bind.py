@@ -592,6 +592,8 @@ def expand(
     strict=False,
     dependencies=(),
     revision=None,
+    *,
+    _startup_tree=None,
 ):
     """Install both editable GUI definitions and matching runtime code atomically."""
     source = source.resolve()
@@ -627,10 +629,14 @@ def expand(
     if any(p.is_symlink() for p in source.rglob("*")):
         raise ValueError("Use a folder without symbolic links.")
     code = read(source / "MapScript.galaxy")
-    root = ET.parse(
-        source / "Triggers",
-        parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)),
-    ).getroot()
+    # The wizard owns an isolated temporary source. Consume its fresh tree
+    # once, then serialize only the final GUI after the binding pass.
+    root = _startup_tree
+    if root is None:
+        root = ET.parse(
+            source / "Triggers",
+            parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)),
+        ).getroot()
     ids = [
         e.get("Id")
         for e in root.findall("Element")
