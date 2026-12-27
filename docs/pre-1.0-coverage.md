@@ -1,28 +1,32 @@
 # Pre-1.0 coverage check
 
-The local R1062 batch used compiler revision `a138d1a`. All 12 maps built, and the packed Galaxy checks passed on all 12. This is a static inventory. No claim of successful gameplay follows from these counts.
+The local R1085 batch used compiler revision `883d557`. All 12 maps built, and the packed Galaxy checks passed on all 12. This is a static inventory. No claim of successful gameplay follows from these counts.
 
 | Map | Supported | Partial | External skipped |
 | --- | ---: | ---: | ---: |
-| Star Party | 1264 | 118 | 0 |
-| Ultimate Boss Battles | 1329 | 89 | 0 |
+| Star Party | 1277 | 105 | 0 |
+| Ultimate Boss Battles | 1336 | 82 | 0 |
 | Roleplaying | 1629 | 16 | 0 |
 | Mercs Episode 3 | 853 | 34 | 0 |
-| Zombie Fallen | 707 | 43 | 0 |
-| Unitazophobia | 617 | 60 | 1 |
+| Zombie Fallen | 708 | 42 | 0 |
+| Unitazophobia | 618 | 59 | 1 |
 | KSP 3 | 277 | 34 | 0 |
 | Ice Baneling Escape 2 | 549 | 24 | 2 |
 | Zombie World | 302 | 1 | 0 |
 | Mining Station Rescue | 143 | 2 | 0 |
 | StarCraft Fortress | 181 | 1 | 0 |
 | Probes vs Zealot 2 | 912 | 54 | 0 |
-| **Total** | **8,763** | **476** | **3** |
+| **Total** | **8,785** | **454** | **3** |
 
-Against the previous per-map reports (R1055–R1057), seven fields gained support. Two Roleplaying windows now use staged image slots. Four Unitazophobia controls retain their player-specific owner across progress updates. One Zombie Fallen window now restores its five labels in creation order and retires the family together on an early rollback. No fields or tracked UI bindings disappeared. No fields were classified as Blocked, Unsupported or Unstable.
+Compared with R1083, two Boss dialogs gained support and six UI records were added. No tracked fields or UI bindings disappeared. No fields were classified as Blocked, Unsupported or Unstable.
+
+The startup analysis now follows typed decoration calls before the script stores a handle. It rejects ambiguous calls and duplicate children. For presets, the packed check compares the original sibling order with the actual parent and child calls in the preparation function. The first R1084 check exposed a mismatch in how the verifier handled separate child functions. The corrected verifier passed all three targeted maps and the full R1085 batch. Tests include swapped calls, equal member names on separate records and foreign anchors.
+
+The regression run covered 151 scripts plus 18 additional scripts. The full batch checked generated archives. Native compilation, offline play and Battle.net have not been verified for R1085.
 
 ## Remaining work
 
-- 242 controls and 118 dialogs still need evidence for lifetime, properties or references. The largest map inventories are Star Party and Ultimate Boss Battles.
+- 225 controls and 113 dialogs still need evidence for lifetime, properties or references. The largest map inventories are Star Party and Ultimate Boss Battles.
 - 116 other partial fields include 23 triggers, 22 sounds and 14 actors. The three external omissions need separate review.
 - A timed ping now checks duration data and readback. The remaining lifetime of a finite marker still requires an engine test.
 - The later runtime revision `8ea8aa8` was embedded and checked separately on Roleplaying, Unitazophobia and Mercs. All 3,210 field verdicts matched R1062. The SC2 editor reopened and compiled the mod, with 437 function bodies compared and zero differences.
