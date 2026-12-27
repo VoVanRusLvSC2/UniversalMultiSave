@@ -33,7 +33,7 @@ def verify(words, ends, entries):
         if "UMSX_UI"+key in expected:
             raise ValueError(f"Duplicate artwork constructor for {parent}")
         release = galaxy("RetireDialog").replace("@key",key).replace("@owner",parent)
-        release = release.replace("@checks","").replace("@release","")
+        release = release.replace("@parameters","").replace("@suffix","").replace("@checks","").replace("@release","")
         expected["UMSX_Retire"+key] = (parent, [t.text for t in tokens(release)])
         expected["UMSX_UI"+key] = (parent, digest)
     names = set(expected)

@@ -1,6 +1,6 @@
 // An anchor created by a private map initializer may outlive its local
 // variable. Project only direct scalar handoffs and their layout consumers.
-function umsStartupAnchors(file,{layoutRuns,layoutGroups,tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions,fixedWindows,eagerChildren,atomicWindows,preset}) {
+function umsStartupAnchors(file,{layoutRuns,layoutGroups,tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions,fixedWindows,eagerChildren,atomicWindows,preset,seatCursor}) {
     const result=[];
     if (["TriggerCreate","TriggerAddEventMapInit"].some(n=>defs.has(n)||hiddenCalls.has(n))) return result;
     const eq=n=>tag(n)==="BinaryExpression" && tag(n.operatorToken)==="EqualsToken";
@@ -12,7 +12,7 @@ function umsStartupAnchors(file,{layoutRuns,layoutGroups,tag,spell,call,defs,hid
         const literal=strings.get(name);
         if (!fn || !literal || referenced.has(name) || spell(fn.type)!=="bool" ||
             fn.parameters.length!==2 || !fn.parameters.every(p=>spell(p.type)==="bool") ||
-            !fn.body.statements.some(s=>defs.has(call(s.expression)) || call(s.expression?.right)==="DialogLastCreated" || tag(s)==="ForStatement" || ["DialogControlSetPositionRelative","DialogControlHookupStandard"].includes(call(s.expression)))) continue;
+            !fn.body.statements.some(s=>defs.has(call(s.expression)) || call(s.expression?.right)==="DialogLastCreated" || tag(s)==="ForStatement" || tag(s)==="WhileStatement" || ["DialogControlSetPositionRelative","DialogControlHookupStandard"].includes(call(s.expression)))) continue;
         const create=literal.parent, assign=create.parent, block=assign?.parent?.parent;
         if (call(create)!=="TriggerCreate" || create.arguments.length!==1 || !eq(assign) ||
             assign.right!==create || tag(assign.left)!=="Identifier" ||
@@ -82,6 +82,12 @@ function umsStartupAnchors(file,{layoutRuns,layoutGroups,tag,spell,call,defs,hid
                 umsStartupCaptions(callee.body.statements,next,decl.parent.end,startupCaptions,
                     {tag,spell,call,sdkUI,stockType,safeArguments},true,()=>closes(tail));
             }
+        }
+        for(const loop of body) {
+            if(tag(loop)!=="WhileStatement") continue;
+            const seat=seatCursor(loop);
+            if(seat) umsSeatWindow(loop,seat,chain,atomicWindows,{tag,spell,call,sdkUI,defs,
+                hiddenCalls,stockType,localNames,preset});
         }
         umsFixedWindows(body,chain,fixedWindows,eagerChildren,preset,fn.parameters[1].name,{tag,spell,call,localNames,safeArguments});
         umsStartupPositions(file,body,chain,startupPositions,

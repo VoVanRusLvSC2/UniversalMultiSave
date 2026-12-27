@@ -23,7 +23,12 @@ def dialog_callbacks(rows):
     return callbacks
 
 
-def verify_dialogs(stream, ends, callbacks):
+def verify_dialogs(stream, ends, callbacks, rows=()):
+    indexed = {"UMSX_Retire"+binding_key(r[2],"Dialog")
+               for line in rows if line.startswith("AtomicWindow50\tDialog\t")
+               for r in [line.split("\t")] if r[2].endswith("[i0]")}
+    if not indexed.issubset(callbacks):
+        raise ValueError("Missing indexed family retirement")
     # A different callback, comment, prototype, string or duplicate body must
     # never satisfy a report row. Require a call from the generated prepare pass.
     bodies=Counter()
@@ -34,13 +39,19 @@ def verify_dialogs(stream, ends, callbacks):
             brace=ends[i+1]+1
             if stream[brace].text=="{":
                 prepare_end=ends[brace]
-        if t.text not in callbacks or stream[i+1].text!="(" or stream[i+2].text!=")":
+        if t.text not in callbacks or stream[i+1].text!="(":
             continue
-        if i and stream[i-1].text=="void" and stream[i+3].text=="{":
-            if ends[i+3]==i+4:
+        after=ends[i+1]+1
+        definition=i>0 and stream[i-1].text=="void"
+        args=[x.text for x in stream[i+2:after-1]]
+        expected=(["int","i0"] if definition else ["i0"]) if t.text in indexed else []
+        if args!=expected:
+            raise ValueError(f"Incorrect dialog callback arguments {t.text}")
+        if definition and stream[after].text=="{":
+            if ends[after]==after+1:
                 raise ValueError(f"Empty dialog callback {t.text}")
             bodies[t.text]+=1
-        elif i<prepare_end and stream[i+3].text==";" and stream[i-1].text!="void":
+        elif i<prepare_end and stream[after].text==";" and not definition:
             calls[t.text]+=1
     for name in sorted(callbacks):
         if bodies[name]!=1 or calls[name]!=1:

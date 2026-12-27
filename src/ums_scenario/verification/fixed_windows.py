@@ -87,7 +87,7 @@ def verify(words, ends, rows, roots):
     templates = [[t.text for t in tokens(text)] for text in (source, packed)]
     bodies = {}
     for i,word in enumerate(words[:-2]):
-        if word not in {"UMS_AutoCheckFields","UMS_AutoRestore","UMS_AutoPrepareFields",helper,indexed} or words[i+1]!="(":
+        if word not in {"UMS_AutoCheckFields","UMS_AutoSave","UMS_AutoRestore","UMS_AutoPrepareFields",helper,indexed} or words[i+1]!="(":
             continue
         brace=ends[i+1]+1
         if words[brace]!="{":

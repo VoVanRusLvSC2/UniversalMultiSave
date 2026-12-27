@@ -1,7 +1,7 @@
-void UMSX_Retire@key() {
+void UMSX_Retire@key(@parameters) {
     @checks
     @release
-    UMS_RegisterDialog("@key",0);
+    UMS_RegisterDialog("@key"@suffix,0);
     UMSX_DialogDestroy(@owner);
     @owner=c_invalidDialogId;
 }

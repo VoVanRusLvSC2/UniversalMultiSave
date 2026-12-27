@@ -1,5 +1,5 @@
 if (@child>0) {
-        UMS_RegisterControl("@id",0);
+        UMS_RegisterControl("@id"@suffix,0);
         UMSL47_ForgetControl(@child);
         @child=c_invalidDialogControlId;
     }

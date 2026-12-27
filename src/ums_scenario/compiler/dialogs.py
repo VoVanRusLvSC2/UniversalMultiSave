@@ -4,12 +4,13 @@ from ..presentation import binding_key
 from ..templates import galaxy
 
 
-def retirement(lines, report, private, children, include_names, *, cell_keys=None):
+def retirement(lines, report, private, children, include_names, *, cell_keys=None, indexed=False):
     # Includes can take an implicit alias without mentioning the global.
     if include_names.intersection({"DialogDestroy", "DialogDestroyAll", "DialogControlDestroy",
                                    "DialogControlDestroyAll", "DialogLastCreated", "DialogControlLastCreated",
                                    "EventDialogControl", "DialogControlGetDialog"}):
         return set()
+    suffix = '+"_"+IntToString(i0)' if indexed else ''
     eligible = set()
     for parent, members in private.items():
         if parent.split(".")[0] in include_names or parent in include_names or any(child not in children or child in include_names for child in members):
@@ -20,8 +21,9 @@ def retirement(lines, report, private, children, include_names, *, cell_keys=Non
             identity = (cell_keys or {}).get(child) or binding_key(child, "Control")
             for part, output in (("Check", verify), ("Release", release)):
                 output.append(galaxy("DialogChild" + part).strip().replace("@child", child)
-                              .replace("@owner", parent).replace("@id", identity))
+                              .replace("@owner", parent).replace("@id", identity).replace("@suffix", suffix))
         lines.append(galaxy("RetireDialog").replace("@key", key).replace("@owner", parent)
+                     .replace("@parameters", "int i0" if indexed else "").replace("@suffix", suffix)
                      .replace("@checks", "\n    ".join(verify)).replace("@release", "\n    ".join(release)))
         eligible.add(parent)
         report.append(f"DialogLifetime\tDialog\t{parent}\tPrivate constructor, {len(members)} children, explicit absence")

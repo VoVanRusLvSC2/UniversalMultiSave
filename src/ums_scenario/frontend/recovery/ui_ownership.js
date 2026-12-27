@@ -1525,7 +1525,7 @@ function umsWidgets(file,text,lazy=[]) {
     }
     const layoutRuns=[], layoutGroups=[], startupCaptions=[], startupWindows=[], startupPositions=[], fixedWindows=[], eagerChildren=[], atomicWindows=[];
     const startupAnchors=dynamicCallback || (!text.includes("DialogControlSetPositionRelative") && !text.includes("DialogControlHookupStandard") && !text.includes("DialogLastCreated")) ? [] :
-        umsStartupAnchors(file,{layoutRuns,layoutGroups,tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions,fixedWindows,eagerChildren,atomicWindows,preset});
+        umsStartupAnchors(file,{layoutRuns,layoutGroups,tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions,fixedWindows,eagerChildren,atomicWindows,preset,seatCursor:exclusiveSeats.cursor});
     const linkedSites=new Set(linkedControls.map(row=>row[0]));
     const linkedOrigins=rawControls.filter(row=>linkedSites.has(row[0])).map(row=>[row[0],row[3]]);
     const decorations=genericEvents ? umsDecorations(file,widgetOwners.map(row=>row[0]),{tag,spell,call,sdkUI,localNames,defs,hiddenCalls}) : [];

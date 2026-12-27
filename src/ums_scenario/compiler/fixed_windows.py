@@ -100,7 +100,7 @@ def bind(source, graph, report, triggers, includes, rows=(), lines=None, builder
         report.append("\t".join(("FixedWindow49","Dialog",path,helper,*chain)))
     if lines is not None:
         from .atomic_windows import bind_atomic
-        bind_atomic(facts, graph, report, triggers, includes, lines)
+        bind_atomic(facts, graph, report, triggers, includes, lines, rows)
     return result
 
 

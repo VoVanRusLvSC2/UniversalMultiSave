@@ -1,0 +1,4 @@
+if ((@parent>0)!=(@child>0) || (@child>0 && DialogControlGetDialog(@child)!=@parent)) {
+    DataTableSetString(true,"UMS.Block","Broken dialog family "+k);
+    return;
+}

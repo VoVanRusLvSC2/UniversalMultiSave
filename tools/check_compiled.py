@@ -864,7 +864,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
         inventory["clickBindings"] = click_count
         inventory["uiJournal"] = journal_sites(stream,ends)
     if callbacks:
-        verify_dialogs(stream, ends, callbacks)
+        verify_dialogs(stream, ends, callbacks, startup)
     if factories:
         verify_factories(stream,ends,factories)
     workers = set()

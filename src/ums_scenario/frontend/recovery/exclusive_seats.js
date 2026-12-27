@@ -97,5 +97,5 @@ function umsExclusiveSeats({tag,spell,call,defs,hiddenCalls}) {
         if(writers.length===2 && writers.some(x=>x[1]===branch.thenStatement) &&
            writers.some(x=>x[1]===branch.elseStatement)) pairs.push(writers.map(x=>x[0]));
     }
-    return {record,pairs};
+    return {record,pairs,cursor};
 }
