@@ -292,3 +292,56 @@ function umsLoopChildren(loop,footprint,owner,ctx) {
     }
     return rows;
 }
+
+// A detached row is populated later than its parent. Prove the loop bound,
+// slot and affine Y coordinate from adjacent assignments. Only the constructor
+// is replayed, never the loop or the surrounding event handler.
+function umsDetachedRows(stmts,{tag,text,expr,call,binary,last,stable,locals,available,collisions}) {
+    const rows=[], ints=new Map();
+    const id=n=>tag(n)==="Identifier" ? text(n) : "";
+    const literal=n=>/^-?[0-9]{1,6}$/.test(text(n)) ? Number(text(n)) : NaN;
+    const unwrap=n=>tag(n)==="ParenthesizedExpression" ? n.expression : n;
+    for(const stmt of stmts) {
+        if(tag(stmt)==="VariableDeclaration" && text(stmt.type)==="int") {
+            const name=text(stmt.name);
+            ints.set(name,ints.has(name)?null:stmt);
+        }
+    }
+    for(let i=3;i<stmts.length;i++) {
+        const loop=stmts[i];
+        if(tag(loop)!=="ForStatement" || loop.statement?.statements?.length!==4) continue;
+        const init=loop.initializer, test=loop.condition, step=loop.incrementor;
+        if(binary(init)!=="=" || binary(test)!=="<=" || binary(step)!=="+=") continue;
+        const iterator=id(init.left), bound=ints.get(id(test.right));
+        if(!bound?.modifiers?.some(t=>tag(t)==="ConstKeyword") || bound.end>loop.pos ||
+           id(test.left)!==iterator || id(step.left)!==iterator || literal(step.right)!==1) continue;
+        const [x,y,index]=stmts.slice(i-3,i).map(expr);
+        if(![x,y,index].every(n=>binary(n)==="=")) continue;
+        const names=[id(x.left),id(y.left),id(index.left),iterator];
+        if(new Set(names).size!==4 || !names.every(k=>ints.get(k)?.end<=stmts[i-3].pos)) continue;
+        const [cx,cy,slot]=names;
+        const low=literal(index.right), high=literal(bound.initializer)+1;
+        if(!(0<=low && low<high && high<=512) || literal(init.right)!==low) continue;
+        const [make,bind,move,next]=loop.statement.statements.map(expr);
+        const maker=call(make);
+        if(!["libNtve_gf_CreateDialogItemImage","libNtve_gf_CreateDialogItemLabel"].includes(maker) ||
+           !available(maker) || collisions.has(maker) || umsUIArities.get(maker)!==make.arguments.length ||
+           binary(bind)!=="=" || tag(bind.left)!=="ElementAccessExpression" ||
+           id(bind.left.argumentExpression)!==slot || !last(bind.right,"DialogControlLastCreated")) continue;
+        const args=make.arguments, host=id(args[0]), field=id(bind.left.expression);
+        if(!host || !field || locals.has(host) || locals.has(field) || id(args[4])!==cx || id(args[5])!==cy ||
+           !args.every((a,k)=>k===0 || k===4 || k===5 || stable(a))) continue;
+        function delta(n,key) {
+            if(binary(n)!=="=" || id(n.left)!==key) return NaN;
+            const rhs=unwrap(n.right);
+            return binary(rhs)==="+" && id(rhs.left)===key ? literal(rhs.right) : NaN;
+        }
+        const startX=literal(x.right), startY=literal(y.right), stride=delta(move,cy);
+        if(![startX,startY,stride].every(Number.isInteger) || delta(next,slot)!==1) continue;
+        const values=args.map(text);
+        values[5]="("+startY+" + (i0 - "+low+") * ("+stride+"))";
+        values[4]=String(startX);
+        rows.push([field+"[]",host,low,high,maker+"("+values.join(", ")+"); "+field+"[i0]=DialogControlLastCreated();"]);
+    }
+    return rows;
+}

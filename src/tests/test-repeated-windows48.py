@@ -175,32 +175,51 @@ for target in ("gv_panel","gv_bar","gv_badge"):
 print("PASS missing and duplicated original claims cannot hide behind replay factories")
 stream=list(tokens(code))
 verify_scalar_widgets(stream,pairs(stream),fields,rows)
-vm=widget_vm(code)
-vm.eval("""
-let gv_badge=0,gv_panel=0,gv_bar=0,waits=0;
-const c_anchorTop=1;
-function DialogSetImageVisible(){}
-function Award(){grants++}
-function Wait(){waits++}
-""")
-install(vm,hud[:hud.index("int gv_badge;")]+hud[hud.index("void Show"):])
-install(vm,Path("ums_scenario/galaxy/ObservedWidget.galaxy").read_text(encoding="utf-8-sig"))
-install(vm,code[code.index("void UMSX_Scalar"):code.index("void UMSL47_ForgetControl")])
-install(vm,code[code.index("void UMS_AutoSave"):code.index("void UMS_AutoRestore")])
-install(vm,code[code.index("void UMS_AutoPrepareFields"):code.index("void UMS_BindScenario")])
-vm.eval("""
-Show();
-UMS_AutoSave();
-Early();
-UMS_AutoPrepareFields();
-if(pictures.size!==1||pictures.has(gv_badge))throw Error("future badge");
-Late();
-UMS_AutoSave();
-for(let i=0;i<100;i++){
- Drop();
- UMS_AutoPrepareFields();UMS_AutoPrepareFields();
- if(engine.size!==1||pictures.size!==2||grants!==1||waits!==1||
-    pictures.get(gv_badge)!==gv_panel||errors.length)throw Error(JSON.stringify(errors));
-}
-""")
-print("PASS repeated detached child absent before creation and restored x100 without another wait")
+def exercise_badge(code,hud,repeat):
+    vm=widget_vm(code)
+    vm.eval("""
+    let gv_badge=0,gv_panel=0,gv_bar=0,waits=0;
+    const c_anchorTop=1;
+    function DialogSetImageVisible(){}
+    function Award(){grants++}
+    function Wait(){waits++}
+    """)
+    install(vm,hud[:hud.index("int gv_badge;")]+hud[hud.index("void Show"):])
+    install(vm,Path("ums_scenario/galaxy/ObservedWidget.galaxy").read_text(encoding="utf-8-sig"))
+    install(vm,code[code.index("void UMSX_Scalar"):code.index("void UMSL47_ForgetControl")])
+    install(vm,code[code.index("void UMS_AutoSave"):code.index("void UMS_AutoRestore")])
+    install(vm,code[code.index("void UMS_AutoPrepareFields"):code.index("void UMS_BindScenario")])
+    scenario = """
+    Show();
+    UMS_AutoSave();
+    Early();
+    UMS_AutoPrepareFields();
+    if(pictures.size!==1||pictures.has(gv_badge))throw Error("future badge");
+    Late();
+    UMS_AutoSave();
+    for(let i=0;i<100;i++){
+     Drop();
+     UMS_AutoPrepareFields();UMS_AutoPrepareFields();
+     if(engine.size!==1||pictures.size!==2||grants!==1||waits!==1||
+        pictures.get(gv_badge)!==gv_panel||errors.length)throw Error(JSON.stringify(errors));
+    }
+    """
+    if not repeat:
+        scenario = scenario.replace("Late();","Early();").replace("waits!==1","waits!==0")
+    vm.eval(scenario)
+    print("PASS repeated detached child absent before creation and restored x100 without another wait")
+
+exercise_badge(code,hud,True)
+single = with_badge("")
+state,hud = prepare(single)
+code,report = generate("",[],[],expanded=True,scripts=state)
+rows = report.splitlines()
+fields = scalar_widgets(rows)
+assert len(fields) == 3 and "DelayedFactory48\tControl\tgv_badge\tgv_panel" in report, report
+assert "RepeatedClaims48\tControl\tgv_badge" not in report
+verify_source_claims([hud,code],fields,rows)
+stream = list(tokens(code))
+verify_scalar_widgets(stream,pairs(stream),fields,rows)
+exercise_badge(code,hud,False)
+for extra in ("Unknown(gv_badge);","gv_badge=other;"):
+    assert "gv_badge" not in prepare(single+"void Escape(){"+extra+"}")[0].scalar_widgets

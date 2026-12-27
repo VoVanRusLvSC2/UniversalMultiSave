@@ -300,14 +300,42 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
         from .relative_windows import retain_complete_links
         retain_complete_links(result, anchors, plan.get("deferredWindows", ()), links)
     if plan.get("genericEvents"):
-        _repeated_children(tree["widgets"], result, repeated, eligible, observed, delayed)
+        # The window may have multiple equivalent constructors while a
+        # detached child has just one writer. Its own exact site set is
+        # checked separately and never added to the window constructor.
+        single = {name for name, kind, dims, _ in tree["state"]["globals"]
+                  if kind == "int" and not dims and name in candidates and counts[name] == 1}
+        _repeated_children(tree["widgets"], result, repeated, eligible | single, observed, delayed)
         _delayed_children(tree, result, candidates, observed, slots, counts, delayed)
+        if loop_children is not None:
+            _detached_rows(tree, plan, result, candidates - borrowed, observed, counts, loop_children)
     if labels is not None:
         for field, owner in plan.get("inheritedLabels", {}).items():
             if (owner in result and field in result and result[field][0]==owner
                     and result[owner][2]==(field,)):
                 labels[field]=owner
     return result
+
+
+def _detached_rows(tree, plan, result, candidates, observed, counts, repairs):
+    """Attach independent indexed repairs without creating future cells on parent replay."""
+    from .globals import extent
+    dimensions = dict(_integer_leaves(tree, candidates))
+    constants = {key: int(value) for key, value in tree["intConstants"]
+                 if value.isascii() and value.isdecimal() and len(value) < 10}
+    for name, owner, low, high, code in plan.get("detachedRows", ()):
+        dims = dimensions.get(name, ())
+        if (len(dims) != 1 or observed.get(name) != "Control" or counts[name] != 1
+                or owner not in result or name in repairs or name in result
+                or not 0 <= low < high <= (extent([t.text for t in tokens(dims[0])], constants) or 0)):
+            continue
+        parent, initial, members = result[owner]
+        if parent or isinstance(initial, dict) or name in members:
+            continue
+        fragment = _project(code, [name], bounded_loop=True)
+        if fragment:
+            result[owner] = (parent, initial, (*members, name))
+            repairs[name] = (owner, low, high, fragment)
 
 
 def _repeated_children(facts, result, repeated, eligible, observed, delayed):
