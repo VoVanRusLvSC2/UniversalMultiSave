@@ -17,6 +17,7 @@ def _builder_roots(facts, graph, builders, supported):
     anonymous = {r[0] for r in facts.get("unboundChildren", ())}
     roster = dict(facts.get("eagerChildren", ()))
     extra = {path for path, _, _, calls, _ in facts["windowEffects"] if calls}
+    extra.difference_update(facts.get("closedNamed", ()))
     for path in builders:
         if path not in roster or path in extra:
             continue

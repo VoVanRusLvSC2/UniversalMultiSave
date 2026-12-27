@@ -182,7 +182,8 @@ function umsAtomicExit(tail,{tag,spell,call,stockType,defs,hiddenCalls}) {
 // This is an ownership proof only. The typed control verifier checks each
 // setter and the packed verifier checks the actual factory assignment order.
 function umsEagerRoster(body,start,preset,{tag,spell,call,localNames,safeArguments}) {
-    const members=[];
+    const members=[], named=[];
+    const owner=field(body[start].expression.left);
     const setup=new Set(["DialogControlSetVisible","DialogControlSetEnabled",
         "libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemImage2",
         "libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemRenderPriority"]);
@@ -209,14 +210,22 @@ function umsEagerRoster(body,start,preset,{tag,spell,call,localNames,safeArgumen
             continue;
         }
         if(preset.setter(e)) continue;
+        if(owner && ["DialogSetVisible","DialogSetEnabled"].includes(name) &&
+           preset.api(e,name) && field(e.arguments[0])===owner && preset.all(e.arguments[1]) &&
+           ["TrueKeyword","FalseKeyword"].includes(tag(e.arguments[2]))) continue;
         if(preset.api(e,"DialogControlSetPositionRelative") && members.length &&
            members.slice(0,-1).includes(field(e.arguments[0])) && preset.all(e.arguments[1]) &&
            preset.api(e.arguments[3],"DialogControlLastCreated") &&
            [2,4,5,6].every(j=>preset.literal(e.arguments[j]))) continue;
         if(!(name==="DialogControlCreate" || name.startsWith("libNtve_gf_CreateDialogItem")) ||
-           !preset.api(e,name) || !preset.api(e.arguments[0],"DialogLastCreated") ||
+           !preset.api(e,name) ||
            !safeArguments(e.arguments.slice(1))) return [];
+        if(!preset.api(e.arguments[0],"DialogLastCreated")) {
+            if(!owner || field(e.arguments[0])!==owner) return [];
+            named.push(e);
+        }
         pending=true;
     }
+    if(!pending && named.length) preset.namedRosters.set(owner,new Set(named));
     return pending?[]:members;
 }

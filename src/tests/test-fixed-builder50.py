@@ -144,3 +144,18 @@ except ValueError as exc:
 else:
     raise AssertionError("Reordered preset calls accepted")
 print("PASS split factories require actual parent and child preparation order")
+
+# Explicit parent arguments and the implicit cursor refer to the same
+# single startup allocation. A second identically named factory is distinct.
+named = source.replace("ItemCheckBox(DialogLastCreated()", "ItemCheckBox(gv_window").replace(
+    "DialogSetVisible(DialogLastCreated()", "DialogSetVisible(gv_window")
+script, inventory = generate(named, (), (), expanded=True)
+assert claim in inventory, inventory
+verify(script, inventory)
+extra = next(line for line in named.splitlines() if "CreateDialogItem" in line)
+for bad in (named + "void Later(){" + extra + "}",
+            named.replace("gv_window,200", "gv_other,200"),
+            named.replace("DialogSetVisible(gv_window", "DialogSetVisible(gv_other"),
+            named.replace("gv_window,200", "Other(gv_window),200")):
+    assert "FixedBuilder50" not in generate(bad, (), (), expanded=True)[1]
+print("PASS named startup parent ties every direct constructor to its exact AST site")

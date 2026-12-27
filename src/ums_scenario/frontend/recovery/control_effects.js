@@ -516,6 +516,22 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         return false;
     }
     const fixedBorrows=[];
+    // Match actual call nodes, not just factory names. A second call to
+    // the same SDK helper in another trigger would add an unowned child.
+    function closedNamed(preset) {
+        const closed=[];
+        for(const [owner,calls] of preset.namedRosters) {
+            const found=new Set();
+            for(const ref of uses.get(owner)||[]) {
+                const p=ref.parent, name=call(p);
+                if(p.arguments?.[0]===ref && sdkUI(p) &&
+                   (name==="DialogControlCreate" || name.startsWith("libNtve_gf_CreateDialogItem")))
+                    found.add(p);
+            }
+            if(found.size===calls.size && [...calls].every(node=>found.has(node))) closed.push(owner);
+        }
+        return closed;
+    }
     function windows(owners,fixed) {
         const candidates=new Set(fixed.map(site=>site[0]));
         const ids=new Set(owners.filter(row=>row[1]==="Dialog").map(row=>row[0]));
@@ -635,5 +651,5 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         }
         return output;
     }
-    return {broadcastClicks,slotEffects,slotWrites,gridAnchors,fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
+    return {closedNamed,broadcastClicks,slotEffects,slotWrites,gridAnchors,fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
 }

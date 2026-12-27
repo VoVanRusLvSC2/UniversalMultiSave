@@ -40,7 +40,7 @@ function umsWindowConstructors(file, text, tag, call) {
         ready.set(name,result);
         return result;
     }
-    return {get:x=>call(x) && !x.arguments.length && body(call(x)), api, setter, literal, all, available};
+    return {namedRosters:new Map(),get:x=>call(x) && !x.arguments.length && body(call(x)), api, setter, literal, all, available};
 }
 
 // A complete, straight-line family is required. The window recipe creates
