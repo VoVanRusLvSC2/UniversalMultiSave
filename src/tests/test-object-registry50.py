@@ -82,3 +82,30 @@ assert not anchor_types(borrowed=False)
 assert not anchor_types(aliases=["selected"])
 assert not anchor_types(supported=())
 print("PASS projected hosts require every sibling codec and exact anchor provenance")
+
+
+# A summary may have the expected *number* of type claims and still
+# omit a site if two cursor routes describe the same publication.
+from copy import deepcopy
+from ums_scenario.analysis.registered_effects import isolated_effects
+
+button = "c_triggerControlTypeButton"
+one = "libNtve_gf_CreateDialogItemButton"
+multi = {
+    "widgetOwners": [["buttons[]","Control","panel"],["buttons[]","Control","panel"]],
+    "rawControls": [[0,button,[],5]],
+    "dispatchControls": [[[0,button,[],5],["Setup"]]],
+    "controlEffects": [["buttons[]",[one],[],[],[],[]]],
+}
+prior = deepcopy(multi)
+assert not isolated_effects(multi, [])
+assert multi==prior
+multi["dispatchControls"][0][0][0] = 1
+assert "buttons[]" in isolated_effects(multi, [])
+assert not isolated_effects(multi, ["Setup"])
+assert ObjectRegistry(multi).controls["buttons[]"].allocation_gap()=="untyped-site"
+assert ObjectRegistry.registered(multi, "").describe("Control","buttons[i0]")["stage"]=="typed"
+assert ObjectRegistry.registered(multi, "Setup").describe("Control","buttons[i0]")["stage"]=="untyped-site"
+multi["controlEffects"] *= 2
+assert not isolated_effects(multi, [])
+print("PASS registered coverage is per site, excludes duplicate effects and leaves cached facts unchanged")

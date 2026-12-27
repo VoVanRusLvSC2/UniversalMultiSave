@@ -192,7 +192,6 @@ def observe_widgets(exported, files, state):
             state.control_locals.setdefault(callback,set()).add(local)
             state.warnings.append(f"DelayedLabel50\t{owner}\t{child}\t{callback}\t{local}\t{",".join(effects)}")
     from .object_registry import remember_private
-    remember_private(state, path, facts)
     constructors = dict(facts["constructors"])
     sites = {}
     by_path = {}
@@ -210,7 +209,9 @@ def observe_widgets(exported, files, state):
     # alone cannot see private constructors, aliases or callback reads.
     from .registered_effects import isolated_effects, isolated_windows
     others = [exported, *(v for k,v in files.items() if k != path)]
-    state.registered_effects.update(isolated_effects(facts, others, state.registered_clicks))
+    state.registered_effects.update(isolated_effects(
+        facts, others, state.registered_clicks,
+        remember=lambda registry: remember_private(state, path, facts, registry)))
     state.registered_windows.update(isolated_windows(facts, others))
     # The generated global has a single local borrower. The label plan
     # follows every read through the callback and proves the style baseline.

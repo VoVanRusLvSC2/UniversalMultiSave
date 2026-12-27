@@ -1,11 +1,12 @@
 """Intersect registered include constructors with their complete AST use sets."""
-from collections import Counter, defaultdict
+from collections import Counter
 from dataclasses import dataclass
 import re
 import json
 
 from ..source import shape
 from .control_plan import registered_operations
+from .pointer_events import wildcard_subscriptions
 
 
 @dataclass
@@ -16,10 +17,14 @@ class PointerFamily:
 
     @classmethod
     def collect(cls, facts, name, callbacks):
-        listeners = defaultdict(list)
-        for owner, event in facts.get("pointerListeners", ()):
-            listeners[owner].append(event)
+        listeners = wildcard_subscriptions(facts)
         tests = Counter()
+        # Forward scalar predicates are stored separately from indexed
+        # and reverse predicates in the Recovery AST.
+        if "[" not in name:
+            for fn, target, slot in facts.get("clicks", ((), ()))[1]:
+                if fn in callbacks and target == name and not slot:
+                    tests[fn, target, "Forward"] += 1
         for key, direction in (("indexedClicks","Forward"),("reverseClicks","Reverse")):
             for fn, target in facts.get(key, ()):
                 if fn in callbacks and shape(target)==name:
@@ -28,27 +33,43 @@ class PointerFamily:
                     tests[fn,target,direction] += 1
         if not listeners or {fn for fn,_,_ in tests} != set(callbacks):
             return None
-        return cls(tests,dict(listeners))
+        return cls(tests, listeners)
 
-    def resolve(self, path, triggers, *, loop=False):
-        rows = []
-        for (fn,target,direction),count in sorted(self.tests.items()):
+    def resolve(self, path, triggers, *, loop=False, control=None):
+        """Emit only after every relevant comparison has an exact owner."""
+        routes = []
+        simple = control == "Button" and "[" not in path
+        for (fn, target, direction), count in sorted(self.tests.items()):
             # A dynamic comparison witnesses the entire bounded family.
             # It cannot certify any one independently expanded literal cell.
             if loop:
-                if shape(path)!=shape(target):
+                if shape(path) != shape(target):
                     return []
-            elif not re.fullmatch(r"[\w.]+(?:\[\d+\])?",target):
+            elif not re.fullmatch(r"[\w.]+(?:\[\d+\])?", target):
                 return []
-            elif path!=target:
+            elif path != target:
                 continue
-            owners=[t for t,callback in triggers.items() if callback==fn]
-            if len(owners)!=1 or len(self.listeners.get(owners[0],()))!=1:
+            owners = [t for t, callback in triggers.items() if callback == fn]
+            if len(owners) != 1 or owners[0] not in self.listeners:
                 return []
-            owner=owners[0]
-            event=self.listeners[owner][0]
-            rows.append(f"RegisteredPointer49\tControl\t{path}\t{owner}\t{fn}\t{target}\t{count}\t{event}\t{direction}")
-        return rows
+            owner = owners[0]
+            event = self.listeners[owner]
+            simple = simple and event == "Click" and direction == "Forward"
+            routes.append((f"Control\t{path}\t{owner}\t{fn}\t{target}\t{count}", event, direction))
+        if not routes:
+            return []
+        # Preserve the report format for existing click-only scalar buttons.
+        if simple:
+            return ["RegisteredClick49\t" + row for row, _, _ in routes]
+        return [f"RegisteredPointer49\t{row}\t{event}\t{direction}"
+                for row, event, direction in routes]
+
+    def profile(self, path, triggers, control, report, *, loop=False):
+        routes = self.resolve(path, triggers, loop=loop, control=control)
+        if not routes:
+            return None
+        report.extend(routes)
+        return f"pointer:{len(routes)}:" if routes[0].startswith("RegisteredPointer49\t") else ""
 
 
 @dataclass
@@ -59,37 +80,23 @@ class ListFamily:
     selected: int
 
 
-def isolated_effects(facts, others, clicks=None):
-    from .cursor_flow import linked_widgets
-
+def isolated_effects(facts, others, clicks=None, *, remember=None):
+    from .object_registry import ObjectRegistry
     outside = "\n".join(others)
-    facts = linked_widgets(facts, outside)
-    sites = facts["widgetOwners"]
-    origins = defaultdict(list)
-    for i, kind, *_ in facts.get("rawControls", ()):
-        origins[sites[i][0]].append(kind)
-    for i, kind in facts.get("registeredEdits", ()):
-        origins[sites[i][0]].append(kind)
-    lists = {}
-    for i, kind, symbols, labels, selected in facts.get("registeredLists", ()):
-        if not any(symbol in outside for symbol in symbols):
-            origins[sites[i][0]].append(kind)
-            lists[sites[i][0]] = (labels,selected)
-    listeners, comparisons = facts.get("clicks", ((), ()))
+    registry = ObjectRegistry.registered(facts, outside)
+    if remember is not None:
+        remember(registry)
+    lists = registry.list_values
+    _, comparisons = facts.get("clicks", ((), ()))
     tests = Counter(tuple(row) for row in comparisons)
-    totals = Counter(name for name, kind, _ in sites if kind == "Control")
-    # Keep dispatch proofs local to registered factories. Generic cursor
-    # consumers have no visibility into writes from sibling libraries.
-    for (i, kind, *_), symbols in facts.get("dispatchControls", ()):
-        if not any(symbol in outside for symbol in symbols):
-            origins[sites[i][0]].append(kind)
     result = {}
-    for name, makers, writes, events, escapes, baseline in facts.get("controlEffects", ()):
+    for name, (makers, writes, events, escapes, baseline) in registry.effects.items():
         root = name.split("[")[0].split(".")[0]
-        if (not root or root in outside or escapes or len(makers) != 1
-                or len(origins[name]) != totals[name] or len(set(origins[name])) != 1):
+        obj = registry.controls.get(name)
+        if (not root or root in outside or escapes or len(makers) != 1 or not obj
+                or obj.allocation_gap()):
             continue
-        native = origins[name][0]
+        native, = obj.kinds
         kind = native.removeprefix("c_triggerControlType")
         if kind in {"Pulldown","ListBox"} and makers==["DialogControlCreate"] and "[" not in name:
             if not events or clicks is None or name in clicks:
@@ -98,7 +105,7 @@ def isolated_effects(facts, others, clicks=None):
             listeners_for_list = Counter(facts.get("selectionChanged", ()))
             if not all(routes.values()) or not listeners_for_list:
                 continue
-            if totals[name]!=1 or name not in lists or name in facts.get("invalidWrites", ()):
+            if len(obj.sites)!=1 or name not in lists or name in facts.get("invalidWrites", ()):
                 continue
             clicks[name]=ListFamily(routes,listeners_for_list,*lists[name])
             result[name]=(native,writes,baseline)
@@ -113,7 +120,7 @@ def isolated_effects(facts, others, clicks=None):
                 clicks[name]=family
             result[name]=(native,writes,baseline)
             continue
-        if kind=="Button" and events and name.endswith("[]") and makers==["libNtve_gf_CreateDialogItemButton"]:
+        if kind=="Button" and events and makers==["libNtve_gf_CreateDialogItemButton"]:
             family=PointerFamily.collect(facts,name,events)
             if clicks is not None and family and name not in clicks:
                 clicks[name]=family
@@ -132,12 +139,7 @@ def isolated_effects(facts, others, clicks=None):
             continue
         if kind in {"Label", "Button", "Image"} and makers == ["libNtve_gf_CreateDialogItem"+kind]:
             if events:
-                if clicks is None or "[" in name or kind!="Button" or name in clicks:
-                    continue
-                routes = {fn:tests[fn,name,""] for fn in events}
-                if not all(routes.values()) or not listeners:
-                    continue
-                clicks[name] = (routes, Counter(listeners))
+                continue
             result[name] = (native, writes, baseline)
     return result
 
@@ -169,11 +171,9 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
             if evidence:
                 if not isinstance(evidence,PointerFamily) or report is None or not triggers:
                     continue
-                routes=evidence.resolve(path,triggers,loop=True)
-                if not routes:
+                prefix = evidence.profile(path, triggers, control, report, loop=True)
+                if prefix is None:
                     continue
-                report.extend(routes)
-                prefix=f"pointer:{len(routes)}:"
             profiles[path]=(native,parent,prefix+(",".join(writes) or "constructor"))
             continue
         factory = scalar if path in scalar else rebuild
@@ -188,10 +188,9 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
                 continue
             if isinstance(evidence,PointerFamily):
                 indexed = path in rebuild and path.endswith("[i0]") and parent.endswith("[i0]")
-                routes=evidence.resolve(path,triggers,loop=indexed)
-                if routes:
-                    report.extend(routes)
-                    profiles[path]=(native,parent,f"pointer:{len(routes)}:"+(",".join(writes) or "constructor"))
+                prefix = evidence.profile(path, triggers, control, report, loop=indexed)
+                if prefix is not None:
+                    profiles[path] = (native, parent, prefix + (",".join(writes) or "constructor"))
                 continue
             if isinstance(evidence,ListFamily):
                 routes, listeners = evidence.routes, evidence.listeners

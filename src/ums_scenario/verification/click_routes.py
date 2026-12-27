@@ -2,6 +2,7 @@
 from collections import Counter
 import re
 
+from ..analysis.pointer_events import signature as pointer_signature, wildcard_subscriptions
 from ..frontend.recovery_ast import index
 from ..parser.lexer import tokens
 
@@ -115,9 +116,10 @@ def verify_click_routes(stream, ends, rows):
         if line.startswith(("RegisteredPointer49\t","ProjectedPointer49\t","ChildPointer50\t")):
             *entry,event,direction=line.split("\t")
             projected = entry[0] in {"ProjectedPointer49","ChildPointer50"}
-            if len(entry)!=7 or (projected and event=="Click") or (not projected and "+" in event):
+            if (len(entry)!=7 or pointer_signature(event.split("+")) != event
+                    or (projected and "Click" in event)):
                 raise ValueError("Invalid pointer subscription")
-            if (event not in {"Click","MouseEnter","MouseExit","MouseEnter+MouseExit"} or direction not in {"Forward","Reverse"}
+            if (direction not in {"Forward","Reverse"}
                     or entry[2]!=(indexed_path(entry[5]) if projected or entry[2] in loop_paths else entry[5]) or tuple(entry) in pointer):
                 raise ValueError("Invalid registered pointer route")
             pointer[tuple(entry)]=(event,direction)
@@ -168,6 +170,8 @@ def verify_click_routes(stream, ends, rows):
             creators[words[i-2], tuple(words[i+2:ends[i+1]])] += 1
     for route, kind, path, owner, fn, target, count in expected:
         args = (owner,",","c_playerAny",",","c_invalidDialogControlId",",","c_triggerControlEventTypeClick")
+        if route=="RegisteredClick49" and sum(v for k,v in subscriptions.items() if k and k[0]==owner)!=1:
+            raise ValueError(f"Unexpected click subscriptions for {target}")
         if route=="RegisteredSelection50":
             args = (*args[:-1], "c_triggerControlEventTypeSelectionChanged")
         if route in {"CheckedRoute49","ChildChecked49","ProjectedChecked49","RegisteredChecked49"}:
@@ -176,14 +180,13 @@ def verify_click_routes(stream, ends, rows):
         allowed = child_handles if route in {"ChildClick49","ChildChecked49","ChildPointer50"} else controls
         if route in {"RegisteredPointer49","ProjectedPointer49","ChildPointer50"}:
             event,direction=pointer[route,kind,path,owner,fn,target,count]
-            if route in {"ChildPointer50","ProjectedPointer49"}:
-                if route=="ChildPointer50" and ("[" in target or direction!="Forward"):
-                    raise ValueError(f"Invalid scalar child hover for {target}")
-                expected_pair = Counter((*args[:-1],"c_triggerControlEventType"+e) for e in event.split("+"))
-                actual_pair = Counter({k:v for k,v in subscriptions.items() if k and k[0]==owner})
-                if expected_pair!=actual_pair:
-                    raise ValueError(f"Incomplete or duplicated hover pair for {target}")
-                event=event.split("+")[0]
+            if route=="ChildPointer50" and ("[" in target or direction!="Forward"):
+                raise ValueError(f"Invalid scalar child hover for {target}")
+            expected_set = Counter((*args[:-1],"c_triggerControlEventType"+e) for e in event.split("+"))
+            actual_set = Counter({k:v for k,v in subscriptions.items() if k and k[0]==owner})
+            if expected_set!=actual_set:
+                raise ValueError(f"Incomplete or duplicated pointer subscriptions for {target}")
+            event=event.split("+")[0]
             args=(*args[:-1],"c_triggerControlEventType"+event)
             resolved=indexed_path(target) if route=="ProjectedPointer49" or path in loop_paths else target
         if route=="RegisteredChecked49" and indexed_path(target)==indexed_path(path):
@@ -461,19 +464,10 @@ def _resumed_local_hits(words, owner, alias, target):
 def _hover_routes(facts, triggers):
     # Hover subscriptions survive reconstruction only if they resolve the
     # current slot at dispatch, instead of subscribing to a historical ID.
-    events = facts.get("pointerListeners", ())
     callbacks = Counter(triggers.values())
-    totals = dict(facts.get("subscriptionCounts", ()))
-    by_owner = {}
-    for owner,event in events:
-        by_owner.setdefault(owner, []).append(event)
     hover = {}
-    for owner, kinds in by_owner.items():
+    for owner, events in wildcard_subscriptions(facts).items():
         fn = triggers.get(owner)
-        if not fn or callbacks[fn]!=1 or totals.get(owner)!=len(kinds):
-            continue
-        # Both hover directions may deliberately share one comparison
-        # body. Count its predicates once and verify both subscriptions.
-        if len(set(kinds))==len(kinds) and set(kinds) <= {"MouseEnter","MouseExit"}:
-            hover[fn] = owner, "+".join(sorted(kinds))
+        if fn and callbacks[fn]==1 and "Click" not in events:
+            hover[fn] = owner, events
     return hover

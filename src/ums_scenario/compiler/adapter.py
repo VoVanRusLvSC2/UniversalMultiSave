@@ -79,7 +79,7 @@ def render(lines: list[str], plan: FieldLayout, ui: UiBindings, world: WorldBind
         for key in sorted(private_images):
             report.append(f"IndexedImageCheck49\tControl\t{key}\t{scripts.private_images[key]}")
         from ..analysis.object_registry import describe_partial
-        describe_partial(plan.source, report, scripts.source_evidence)
+        describe_partial(plan.source, report, scripts.source_evidence, scripts.include_names)
         from . import widget_fades
         widget_fades.emit(lines, callbacks, report, fade_rows, ui.observed, ui.isolated, scripts.external_widgets,
                           ui.widget_slots, set(ui.scalar) | set(ui.rebuild), ui.unbound_cells, ui.grids)

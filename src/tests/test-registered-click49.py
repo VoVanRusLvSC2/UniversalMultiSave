@@ -63,3 +63,63 @@ for bad in ("umsScriptBody_Pick(a,c)", "Other(c,a)", "false"):
     except ValueError:
         continue
     raise AssertionError(bad)
+
+# One comparison can serve multiple events. Each listener must be wildcard
+# and survive the round trip, including callbacks wrapped by the installer.
+pair = source.replace("trigger gt_pick;", "trigger gt_pick;\ntrigger gt_hover;").replace(
+    "void Build()", """bool Hover(bool c,bool a){
+    if(EventDialogControl()==gv_button){return true;}
+    return false;
+}
+void Build()""").replace("void InitMap(){", """void InitMap(){
+    gt_hover=TriggerCreate("Hover");
+    TriggerAddEventDialogControl(gt_hover,c_playerAny,c_invalidDialogControlId,c_triggerControlEventTypeMouseExit);
+    TriggerAddEventDialogControl(gt_hover,c_playerAny,c_invalidDialogControlId,c_triggerControlEventTypeMouseEnter);""")
+from ums_scenario.verification.registered_controls import describe
+
+
+def mixed(script, triggers):
+    events = {}
+    mapping = isolated_effects(index(script)["widgets"], [], events)
+    state = SimpleNamespace(registered_effects=mapping, registered_clicks=events)
+    rows = []
+    profiles = registered_profiles([("gv_button","Control",())], state,
+        {"gv_host":("",),"gv_button":("gv_host",)}, {}, {"gv_button"},
+        covered_operations, triggers, rows)
+    describe(rows, profiles)
+    return rows
+
+
+owners = {"gt_pick":"Pick", "gt_hover":"Hover"}
+report = mixed(pair, owners)
+assert sum(row.startswith("RegisteredPointer49\t") for row in report) == 2, report
+assert sum("\tMouseEnter+MouseExit\tForward" in row for row in report) == 1
+assert any("pointer:2:" in row for row in report)
+verify(pair)
+verify(pair.replace("TriggerAddEventDialogControl(", "UMSX_TriggerAddEventDialogControl("))
+verify(pair.replace("bool Hover(bool c,bool a){", """bool Hover(bool c,bool a){
+    if(UMSX_Held()){return false;}
+    return umsScriptBody_Hover(c,a);
+}
+bool umsScriptBody_Hover(bool c,bool a){"""))
+assert not mixed(pair, {"gt_pick":"Pick"})
+assert not mixed(pair, dict(owners, gt_other="Hover"))
+exit_line = next(line for line in pair.splitlines() if "TypeMouseExit" in line)
+for bad in (pair.replace("TypeMouseExit","TypeMouseEnter"),
+            pair.replace(exit_line,exit_line+"\n"+exit_line.replace("TypeMouseExit","TypeChecked")),
+            pair.replace("gt_hover,c_playerAny","gt_hover,2"),
+            pair.replace("gt_hover,c_playerAny,c_invalidDialogControlId","gt_hover,c_playerAny,gv_button")):
+    assert not mixed(bad, owners)
+    try:
+        verify(bad)
+    except ValueError:
+        continue
+    raise AssertionError("Invalid pointer subscription accepted")
+for bad in (pair.replace(exit_line,""), pair.replace("==gv_button","==gv_host"),
+            pair.replace("TypeClick","TypeMouseEnter")):
+    try:
+        verify(bad)
+    except ValueError:
+        continue
+    raise AssertionError("Altered packed callback accepted")
+print("PASS scalar multi-event wildcard subscriptions, installer wrappers and exact ownership")

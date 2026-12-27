@@ -13,6 +13,7 @@ from ..source import shape
 class ObjectEvidence:
     sites: dict[int, str] = field(default_factory=dict)
     native: dict[int, set[str]] = field(default_factory=dict)
+    repeated_site: bool = False
     registrations: list[int] = field(default_factory=list)
     anchors: set[str] = field(default_factory=set)
     retirements: list = field(default_factory=list)
@@ -31,7 +32,7 @@ class ObjectEvidence:
             return "no-publication"
         if "?" in self.sites.values():
             return "unresolved-owner"
-        if any(len(self.native.get(i, ())) != 1 for i in self.sites):
+        if self.repeated_site or any(len(self.native.get(i, ())) != 1 for i in self.sites):
             return "untyped-site"
         if len(self.kinds) != 1:
             return "mixed-types"
@@ -48,7 +49,32 @@ def unique_effects(records):
 
 
 class ObjectRegistry:
-    def __init__(self, facts):
+    @classmethod
+    def registered(cls, facts, outside):
+        """Resolve only the routes visible to a registered factory.
+
+        The extra site types are local to this registry. Publishing them
+        into rawControls would bypass other codecs' ownership requirements.
+        """
+        from .cursor_flow import linked_widgets
+
+        linked = linked_widgets(facts, outside)
+        sites = linked.get("widgetOwners", ())
+        extra = list(linked.get("registeredEdits", ()))
+        lists = {}
+        for i, kind, symbols, labels, selected in linked.get("registeredLists", ()):
+            if not any(symbol in outside for symbol in symbols):
+                extra.append((i, kind))
+                lists[sites[i][0]] = (labels, selected)
+        for (i, kind, *_), symbols in linked.get("dispatchControls", ()):
+            if not any(symbol in outside for symbol in symbols):
+                extra.append((i, kind))
+        registry = cls(linked, extra)
+        registry.list_values = lists
+        return registry
+
+    def __init__(self, facts, extra_types=()):
+        self.list_values = {}
         self.controls = defaultdict(ObjectEvidence)
         self.dialogs = defaultdict(ObjectEvidence)
         self.effects = unique_effects(facts.get("controlEffects", ()))
@@ -65,10 +91,14 @@ class ObjectRegistry:
                 roles[role][name].sites[i] = owner
             if role=="Control":
                 self.children[owner].add(name)
-        for i, kind, *_ in facts.get("rawControls", ()):
+        from itertools import chain
+        for i, kind, *_ in chain(facts.get("rawControls", ()), extra_types):
             name, role, _ = sites[i]
             if role=="Control":
-                self.controls[name].native.setdefault(i, set()).add(kind)
+                obj = self.controls[name]
+                if i in obj.native:
+                    obj.repeated_site = True
+                obj.native.setdefault(i, set()).add(kind)
         for i, anchor in facts.get("relativeControls", ()):
             self.controls[sites[i][0]].anchors.add(anchor)
         for name, role, pos in facts.get("registrations", ()):
@@ -211,14 +241,14 @@ class ObjectRegistry:
                     registrations=len(obj.registrations))
 
 
-def remember_private(state, path, facts):
+def remember_private(state, path, facts, registry=None):
     """Freeze small summaries before instrumenting a private include.
 
     A constructor later routed through a registry wrapper is no longer
     visible as an SDK call. Keep the original site numbers file-local.
     This diagnostic snapshot must never grant a runtime capability.
     """
-    registry = ObjectRegistry(facts)
+    registry = registry or ObjectRegistry(facts)
     for role, objects in (("Control", registry.controls), ("Dialog", registry.dialogs)):
         for name in objects:
             root = name.split(".",1)[0].split("[",1)[0]
@@ -226,7 +256,7 @@ def remember_private(state, path, facts):
                 state.source_evidence[role,name] = dict(registry.describe(role,name), source=str(path))
 
 
-def describe_partial(source, report, evidence=None):
+def describe_partial(source, report, evidence=None, external=()):
     """Report AST evidence separately from bank and packed verification."""
     import json
     from ..frontend.recovery_ast import index
@@ -241,7 +271,9 @@ def describe_partial(source, report, evidence=None):
         if data is None:
             if registry is None:
                 tree = index(source)
-                registry = ObjectRegistry(tree["widgets"]) if not tree["errors"] and tree.get("widgets") else False
+                from .cursor_flow import linked_widgets
+                registry = (ObjectRegistry(linked_widgets(tree["widgets"], external))
+                            if not tree["errors"] and tree.get("widgets") else False)
             if not registry:
                 continue
             data = registry.describe(kind, path)
