@@ -173,3 +173,55 @@ def dispatch_tail_arities(core):
         "GameAttributeGameValue": ["string", "string"],
     }
     return [[name, len(sig)-1] for name, sig in signatures.items() if core.get(name)==sig]
+
+
+def flow_arities(core):
+    """Effects independent of the UI cursor. Never eligible for replay."""
+    signatures = {
+        "TriggerCreate": "trigger string",
+        "TriggerExecute": "void trigger bool bool",
+        "PlayerGroupLoopBegin": "void playergroup",
+        "PlayerGroupHasPlayer": "bool playergroup int",
+        "PlayerGroupClear": "void playergroup",
+        "PlayerGroupAdd": "void playergroup int",
+        "PlayerRace": "string int",
+        "PlayerHandle": "string int",
+        "PlayerOptionOverride": "void int string string",
+        "PlayerModifyPropertyInt": "void int int int int",
+        "UnitIsAlive": "bool unit",
+        "TextExpressionSetToken": "void string string text",
+        "TextExpressionAssemble": "text string",
+        "UnitGroupEmpty": "unitgroup",
+        "UnitGroupAdd": "void unitgroup unit",
+        "UnitGroupRemove": "void unitgroup unit",
+        "PlayerGroupEmpty": "playergroup",
+        "CameraSetBounds": "void playergroup region bool",
+        "UISetWorldVisible": "void playergroup bool",
+        "RegionPlayableMapSet": "void region",
+        "RegionPlayableMap": "region",
+        "DistanceBetweenPoints": "fixed point point",
+        "BankValueGetAsInt": "int bank string string",
+        "BankLoad": "void string int",
+        "SoundStop": "void sound bool",
+        "DialogControlDestroy": "void int",
+        "PlayerGroupLoopEnd": "void",
+        "PlayerGroupLoopStep": "void",
+        "PlayerGroupLoopDone": "bool",
+        "PlayerGroupRemove": "void playergroup int",
+        "PlayerGroupCopy": "playergroup playergroup",
+        "PlayerGetPropertyInt": "int int int",
+        "GameSetLighting": "void string fixed",
+        "SoundPlayAtPoint": "void soundlink playergroup point fixed fixed fixed",
+        "SoundPlay": "void soundlink playergroup fixed fixed",
+        "SoundLink": "soundlink string int",
+        "SoundLastPlayed": "sound",
+        "TimerStart": "void timer fixed bool int",
+        "TimerLastStarted": "timer",
+        "TimerGetRemaining": "fixed timer",
+        "IntToString": "string int",
+        "IntToFixed": "fixed int",
+        "RandomFixed": "fixed fixed fixed",
+        "libNtve_gf_MakeUnitUncommandable": "void unit bool",
+    }
+    return [[name, len(core[name])-1] for name, signature in signatures.items()
+            if core.get(name)==signature.split()]

@@ -436,7 +436,10 @@ def emit(source, fields, exclude, report, lines, rows, raw, builders, alternativ
     if not fields or "DialogControl" not in source:
         return {}
     dimensions = {p: loops for p, _, loops in rows}
+    from ..analysis.cursor_flow import linked_widgets
     tree = index(source)
+    if tree.get("widgets") and not tree["errors"]:
+        tree = dict(tree, widgets=linked_widgets(tree["widgets"], include_names))
     owners = resolve(tree, {p:t for p,t in fields.items() if p not in exclude}, dimensions, include_names)
     raw.update(raw_kinds(tree, owners, dimensions, handoffs, builders, wait_sites, stock_anchors))
     from .cell_ranges import candidates as cell_candidates, selector, bind_ranges

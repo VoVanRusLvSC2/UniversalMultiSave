@@ -1,0 +1,123 @@
+"""Flow analysis never treats a possible cursor replacement as a must-write."""
+from copy import deepcopy
+
+from ums_scenario.analysis.cursor_flow import linked_widgets
+from ums_scenario.analysis.registered_effects import isolated_effects
+from ums_scenario.fields import generate
+from ums_scenario.frontend.recovery_ast import index
+source="""
+int gv_root;
+int gv_item;
+trigger gt_init;
+void Work(int n){
+  while(n>0) {
+    if(n==3){break;}
+    if(n==2){return;}
+    n-=1;
+    DialogControlCreate(gv_root,c_triggerControlTypeLabel);
+    DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),false);
+  }
+  Wait(0.25,c_timeGame);
+}
+bool Boot(bool test,bool run){
+  if(!run){return true;}
+  DialogCreate(10,20,c_anchorCenter,0,0,false);
+  gv_root=DialogLastCreated();
+  libNtve_gf_CreateDialogItemLabel(gv_root,250,20,c_anchorTop,0,0,StringToText("Start"),Color(100,100,100),false,2.0);
+  gv_item=DialogControlLastCreated();
+  Work(5);
+  return true;
+}
+void InitMap(){gt_init=TriggerCreate("Boot");TriggerAddEventMapInit(gt_init);}
+"""
+
+
+def facts(s):
+    tree = index(s)
+    assert not tree["errors"], (tree["errors"],s[-320:])
+    return tree["widgets"]
+
+
+def accepted(s):
+    w = facts(s)
+    return any(w["widgetOwners"][row[0]][0]=="gv_item" for row, _ in w["flowControls"])
+
+
+w = facts(source)
+assert accepted(source)
+assert w["flowControls"][0][1] == ["Boot", "Work"]
+assert "gv_item" in isolated_effects(w, [])
+assert "gv_item" not in isolated_effects(w, ["Other(Work);"])
+snapshot = deepcopy(w)
+assert linked_widgets(w, set())["rawControls"] == [w["flowControls"][0][0]]
+for symbol in ["Work", "Boot", "gv_item"]:
+    assert not linked_widgets(w, {symbol})["rawControls"]
+assert w == snapshot
+for damaged in ("duplicate", "omitted", "unknown"):
+    branch = deepcopy(w)
+    if damaged=="duplicate":
+        branch["flowControls"] *= 2
+    if damaged=="omitted":
+        branch["widgetOwners"].append(w["widgetOwners"][0])
+    if damaged=="unknown":
+        branch["widgetOwners"][0][-1]="?"
+    assert not linked_widgets(branch,set())["rawControls"]
+
+code, report = generate(source, [], [], expanded=True)
+assert "Supported\tControl\tgv_item\tBuilder stock control." in report
+assert "ChildPresence48\tControl\tgv_item\tgv_root" in report
+assert "Work(5)" not in code
+for old, bad in [
+    ("n>0", "DialogControlLastCreated()>0"),
+    ("n-=1;", "n=DialogControlLastCreated();"),
+    ("n-=1;", "n=Unknown(n);"),
+    ("n-=1;", "Work(n);"),
+    ("n-=1;", "if(n==1){n=DialogControlLastCreated();}"),
+    ("DialogControlCreate(gv_root,", "DialogControlCreate(DialogControlLastCreated(),"),
+    ("Wait(0.25,c_timeGame);", "Wait(0.25,c_timeGame); n=DialogControlLastCreated();"),
+    ("Work(5);", "Work(5); run=DialogControlLastCreated()>0;"),
+    ("Work(5);", "Work(DialogControlLastCreated());"),
+    ("Work(5);", "Work(5); return DialogControlLastCreated()>0;"),
+    ("Work(5);", "Work(5); if(run){Unknown();}"),
+    ("Work(5);", "Work(5); for(;run;Unknown()){continue;}"),
+]:
+    assert old in source
+    assert not accepted(source.replace(old,bad)), bad
+print("PASS cursor analysis checks zero trips, early exit, nested operands, recursion, and helper dependencies")
+
+# The callback's own creation cannot kill the caller's cursor.
+lazy = """trigger gt_work=null;
+bool DoWork(bool test,bool run){Work(3);return true;}
+void Dispatch(){
+    if(gt_work==null){gt_work=TriggerCreate("DoWork");}
+    TriggerExecute(gt_work,false,false);
+}
+"""
+nested = source.replace("bool Boot",lazy+"bool Boot").replace("Work(5);","Dispatch();")
+assert accepted(nested)
+names=facts(nested)["flowControls"][0][1]
+assert set(names)=={"Boot","Dispatch","DoWork","gt_work","Work"}, names
+for old,bad in [
+    ("Dispatch();", "Dispatch(); Other(DialogControlLastCreated());"),
+    ("Work(3);", "Work(3);return DialogControlLastCreated()>0;"),
+    ("trigger gt_work=null;", "trigger gt_work=TriggerCreate(\"Other\");"),
+    ("TriggerExecute(gt_work", "gt_work=TriggerCreate(\"Other\");TriggerExecute(gt_work"),
+    ("TriggerExecute(gt_work", "Borrow(gt_work);TriggerExecute(gt_work"),
+    ("TriggerExecute(gt_work", "TriggerExecute(gt_init,true,true);TriggerExecute(gt_work"),
+]:
+    assert old in nested
+    assert not accepted(nested.replace(old,bad)), bad
+assert not accepted(nested+"void Shadow(){trigger gt_work;}")
+print("PASS lazy trigger identity, reachable callback reads and non-dominating dispatch")
+
+# Return to every direct caller. Any unknown reference to the helper fails.
+marker="  libNtve_gf_CreateDialogItemLabel"
+begin=source.index(marker)
+end=source.index("  return true;",begin)
+wrapped=source.replace(source[begin:end],"  Publish();\n")
+wrapped=wrapped.replace("bool Boot","void Publish(){"+source[begin:end]+"}\nbool Boot")
+assert accepted(wrapped)
+assert not accepted(wrapped+"void Reuse(){Publish();Unknown(DialogControlLastCreated());}")
+assert not accepted(wrapped+'void Install(){TriggerCreate("Publish");}')
+assert not accepted(wrapped.replace("Publish();","Publish();if(run){Unknown();}"))
+print("PASS callers cannot borrow a returned cursor or export a helper")

@@ -2,6 +2,7 @@
 from ..frontend.recovery_ast import index
 from ..source import shape
 
+from ..analysis.cursor_flow import linked_widgets
 from ..analysis.control_plan import ControlPlan, covered_operations, seat_meter
 
 
@@ -27,7 +28,7 @@ def unresolved_uses(graph, path, escapes):
 def describe(source, report, graph, raw, displaced, includes, panels=None):
     if not graph.edges:
         return
-    widgets = index(source)["widgets"]
+    widgets = linked_widgets(index(source)["widgets"], includes)
     graph.bind_layout(widgets)
     from ..compiler.layout_groups import candidates, bind
     groups = candidates(widgets, graph, displaced, includes)
@@ -192,7 +193,7 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
                  if r[0] in {"ProjectedChild48", "SplitChild48"}}
     if not children and not projected:
         return
-    facts = index(source)["widgets"]
+    facts = linked_widgets(index(source)["widgets"], includes)
     from ..analysis.object_registry import ObjectRegistry
     registry = ObjectRegistry(facts)
     uses = registry.effects.copy()

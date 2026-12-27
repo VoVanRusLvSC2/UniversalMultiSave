@@ -1,0 +1,228 @@
+// Track one implicit DialogControlLastCreated value after publication.
+// The analysis runs only on unresolved sites. An exit bit means the OLD
+// cursor may still be observable there. A checked unconditional allocation
+// removes that path. Nothing from this walk is a reconstruction recipe.
+function umsCursorFlow(file,{tag,spell,call,defs,hiddenCalls,stockType,sdkUI,localNames}) {
+    const NEXT=1, RET=2, BREAK=4, AGAIN=8, BAD=16;
+    const calls=new Map([...umsControlArguments,...umsControlTail,...umsDialogNeutral,
+        ...umsUnitCursorTail,...umsDispatchCursorTail,...umsDimensionReads,
+        ...umsCursorIndependent,...umsGameplayCursor,...umsFlowCalls]);
+    const globals=new Map(), refs=new Map(), callbacks=new Map();
+    const cache=new Map();
+    const idOf=n=>tag(n)==="Identifier"?spell(n):null;
+    for(const d of file.statements) {
+        if(tag(d)==="VariableDeclaration" && spell(d.type)==="trigger" &&
+           (!d.initializer || spell(d.initializer)==="null")) {
+            const name=spell(d.name);
+            globals.set(name, globals.has(name) ? null : d);
+        }
+    }
+    // Called by the existing ownership scan. This index needs no
+    // extra whole-map traversal and is discarded with the syntax tree.
+    function reference(n,name) {
+        if(!defs.has(name) && !globals.has(name)) return;
+        if(!refs.has(name)) refs.set(name,[]);
+        refs.get(name).push(n);
+    }
+    function literal(n,name) {
+        if(defs.has(name)) callbacks.set(name,!callbacks.has(name) &&
+            call(n.parent)==="TriggerCreate" && n.parent.arguments.length===1 &&
+            !defs.has("TriggerCreate") && !hiddenCalls.has("TriggerCreate"));
+    }
+    function target(id) {
+        const d=globals.get(id);
+        if(!d || localNames.has(id)) return null;
+        let result=null, guard=null, assignment=null;
+        const uses=[];
+        for(const node of refs.get(id)||[]) {
+            if(node===d.name) continue;
+            const p=node.parent;
+            if(tag(p)==="BinaryExpression" && spell(p.operatorToken)==="=" && p.left===node &&
+               call(p.right)==="TriggerCreate" && p.right.arguments.length===1 && !result &&
+               tag(p.right.arguments[0])==="StringLiteral") {
+                if(tag(p.parent)!=="ExpressionStatement" || p.parent.expression!==p) return null;
+                assignment=p.parent;
+                result=spell(p.right.arguments[0]).slice(1,-1);
+                continue;
+            }
+            if(tag(p)==="BinaryExpression" && spell(p.operatorToken)==="==" && !guard &&
+               p.left===node && spell(p.right)==="null") {
+                guard=p;
+                while(tag(guard.parent)==="ParenthesizedExpression") guard=guard.parent;
+                if(tag(guard.parent)!=="IfStatement" || guard.parent.expression!==guard) return null;
+                guard=guard.parent;
+                continue;
+            }
+            if(!["TriggerExecute","TriggerEnable"].includes(call(p)) || p.arguments[0]!==node ||
+               defs.has(call(p)) || hiddenCalls.has(call(p)) || calls.get(call(p))!==p.arguments.length)
+                return null;
+            if(call(p)==="TriggerExecute") uses.push(p);
+        }
+        if(!assignment || !uses.length) return null;
+        if(guard) {
+            const stmts=guard.parent.statements;
+            if(guard.elseStatement || guard.thenStatement.statements?.length!==1 ||
+               guard.thenStatement.statements[0]!==assignment || !stmts ||
+               uses.length!==1 || stmts[stmts.indexOf(guard)+1]?.expression!==uses[0]) return null;
+        } else if(tag(assignment.parent.parent)!=="FunctionDeclaration") return null;
+        return callbacks.get(result) ? result : null;
+    }
+    // A summary is context-independent. Check the actual arguments on
+    // every invocation, and reject recursion while a proof is in progress.
+    function summarize(name,nargs,ctx,depth) {
+        const fn=defs.get(name);
+        if(!fn?.body || hiddenCalls.has(name) || fn.parameters.length!==nargs || depth>32 ||
+           calls.has(name) || umsUIArities.has(name) || umsControlArities.has(name)) return BAD;
+        let row=cache.get(name);
+        if(!row) {
+            cache.set(name,{exit:BAD,dependencies:[]});
+            const symbols=new Set([name]);
+            const exits=block(fn.body.statements,0,symbols,depth+1);
+            row={exit:exits&(BAD|BREAK|AGAIN)?BAD:exits?NEXT:0,dependencies:[...symbols]};
+            cache.set(name,row);
+        }
+        for(const symbol of row.dependencies) ctx.add(symbol);
+        return row.exit;
+    }
+    function safe(root,ctx,depth) {
+        if(!root) return true;
+        return umsEveryNode(root,n=>{
+            if(tag(n)!=="CallExpression") return true;
+            const name=call(n);
+            if(!name || hiddenCalls.has(name) || name==="DialogControlLastCreated" ||
+               name==="TriggerExecute" || name==="Wait") return false;
+            if(defs.has(name)) return summarize(name,n.arguments.length,ctx,depth)!==BAD;
+            if(name==="TriggerCreate" && tag(n.arguments[0])!=="StringLiteral") return false;
+            return calls.get(name)===n.arguments.length || (sdkUI(n) &&
+                /^(Dialog(Control)?(Set|Get|Is|Fade)|libNtve_gf_(Get|Set)DialogItem)/.test(name));
+        });
+    }
+    function action(e,ctx,depth) {
+        const name=call(e);
+        if(!name) return safe(e,ctx,depth) ? NEXT : BAD;
+        if(hiddenCalls.has(name) || !e.arguments.every(a=>safe(a,ctx,depth))) return BAD;
+        if(defs.has(name)) return summarize(name,e.arguments.length,ctx,depth);
+        // Only a standalone constructor can dominate a later read.
+        // Include controls like progress bars which need a different
+        // property codec but still own LastCreated after allocation.
+        if(stockType(e) || (name==="DialogControlCreate" && sdkUI(e) &&
+           umsUIConstants.has(spell(e.arguments[1])) &&
+           /^c_triggerControlType(ProgressBar|EditBox|ListBox|Pulldown|Panel)$/.test(spell(e.arguments[1])) &&
+           !hiddenCalls.has(spell(e.arguments[1])))) return 0;
+        if(name==="Wait" && calls.get(name)===e.arguments.length) {
+            if(spell(e.arguments[1])!=="c_timeGame" || hiddenCalls.has("c_timeGame")) return BAD;
+            ctx.add(name);
+            return NEXT;
+        }
+        if(name==="TriggerExecute" && calls.get(name)===e.arguments.length) {
+            const id=idOf(e.arguments[0]), callback=target(id);
+            if(!callback || summarize(callback,2,ctx,depth)===BAD) return BAD;
+            ctx.add(id);
+            // The callback may not run. Its allocation can never be used
+            // to justify a caller-side read, even for a blocking dispatch.
+            return NEXT;
+        }
+        return safe(e,ctx,depth) ? NEXT : BAD;
+    }
+    function step(s,ctx,depth) {
+        if(depth>48) return BAD;
+        switch(tag(s)) {
+            case "Block": return block(s.statements,0,ctx,depth+1);
+            case "ExpressionStatement": return action(s.expression,ctx,depth);
+            case "VariableDeclaration": return safe(s.initializer,ctx,depth)?NEXT:BAD;
+            case "ReturnStatement": return safe(s.expression,ctx,depth)?RET:BAD;
+            case "ContinueStatement": return AGAIN;
+            case "BreakStatement": return BREAK;
+            case "IfStatement":
+                if(!safe(s.expression,ctx,depth)) return BAD;
+                return step(s.thenStatement,ctx,depth+1) |
+                       (s.elseStatement ? step(s.elseStatement,ctx,depth+1) : NEXT);
+            case "ForStatement": case "WhileStatement": {
+                if(tag(s)==="WhileStatement" && !(s.expression || s.condition)) return BAD;
+                if(!safe(s.initializer,ctx,depth) || !safe(s.condition||s.expression,ctx,depth)) return BAD;
+                const body=step(s.statement,ctx,depth+1);
+                if((body&(NEXT|AGAIN)) && !safe(s.incrementor,ctx,depth)) return BAD;
+                // Any number of trips through a cursor-preserving back
+                // edge gives the same input. Also retain zero iterations.
+                return NEXT | (body&(BAD|RET));
+            }
+            default: return BAD;
+        }
+    }
+    function block(list,start,ctx,depth) {
+        let exits=NEXT;
+        for(let i=start;i<list.length && (exits&NEXT) && !(exits&BAD);i++)
+            exits=(exits&~NEXT) | step(list[i],ctx,depth);
+        return exits;
+    }
+    // A helper returning with the old cursor must be safe at every call
+    // site. A name exported as a function reference is deliberately opaque.
+    function onward(scope,start,ctx,active,depth) {
+        if(depth>32 || tag(scope)!=="Block" || start<0) return false;
+        let exits=block(scope.statements,start,ctx,0);
+        while(exits && !(exits&BAD)) {
+            let outer=scope.parent;
+            if(tag(outer)==="FunctionDeclaration") {
+                const name=spell(outer.name);
+                if(exits&(BREAK|AGAIN) || active.has(name) || defs.get(name)!==outer || hiddenCalls.has(name)) return false;
+                const sites=refs.get(name)||[];
+                ctx.add(name);
+                if(callbacks.has(name)) return callbacks.get(name) && !sites.length;
+                if(!sites.length) return false;
+                active.add(name);
+                for(const site of sites) {
+                    const e=site.parent, stmt=e.parent, parent=stmt.parent;
+                    if(call(e)!==name || e.expression!==site || e.arguments.length!==outer.parameters.length ||
+                       tag(stmt)!=="ExpressionStatement" || tag(parent)!=="Block" ||
+                       !onward(parent,parent.statements.indexOf(stmt)+1,ctx,active,depth+1)) return false;
+                }
+                active.delete(name);
+                return true;
+            }
+            if(tag(outer)==="IfStatement") {
+                while(tag(outer.parent)==="IfStatement" && outer.parent.elseStatement===outer) outer=outer.parent;
+            } else if(["ForStatement","WhileStatement"].includes(tag(outer)) && outer.statement===scope) {
+                if(exits&(AGAIN|NEXT)) {
+                    if(!safe(outer.incrementor,ctx,0)) return false;
+                    exits |= step(outer,ctx,0);
+                }
+                exits=(exits&(BAD|RET)) | ((exits&(NEXT|AGAIN|BREAK))?NEXT:0);
+            } else return false;
+            scope=outer.parent;
+            if(tag(scope)!=="Block") return false;
+            const pos=scope.statements.indexOf(outer);
+            if(pos<0) return false;
+            if(exits&NEXT) exits=(exits&~NEXT) | block(scope.statements,pos+1,ctx,0);
+        }
+        return !exits;
+    }
+    function triggerEntry(node,ctx,active) {
+        while(node && tag(node)!=="FunctionDeclaration") node=node.parent;
+        if(!node || active.size>=32) return false;
+        const name=spell(node.name);
+        if(active.has(name) || hiddenCalls.has(name) || defs.get(name)!==node) return false;
+        ctx.add(name);
+        const sites=refs.get(name)||[];
+        if(callbacks.has(name)) return callbacks.get(name) && !sites.length;
+        if(!sites.length) return false;
+        active.add(name);
+        for(const ref of sites) {
+            const e=ref.parent;
+            if(call(e)!==name || e.expression!==ref || e.arguments.length!==node.parameters.length ||
+               tag(e.parent)!=="ExpressionStatement" || !triggerEntry(e.parent,ctx,active)) return false;
+        }
+        active.delete(name);
+        return true;
+    }
+    function proof(list,start) {
+        if(start>=list.length || defs.has("DialogControlLastCreated") || hiddenCalls.has("DialogControlLastCreated")) return null;
+        const ctx=new Set();
+        const scope=list[start].parent;
+        if(!onward(scope,start,ctx,new Set(),0)) return null;
+        // A suspension must originate in an identifiable trigger. A
+        // standalone builder cannot prove the identity of its resumed frame.
+        if(ctx.delete("Wait") && !triggerEntry(scope,ctx,new Set())) return null;
+        return [...ctx].sort();
+    }
+    return {reference,literal,proof};
+}

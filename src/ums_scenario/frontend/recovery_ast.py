@@ -87,7 +87,8 @@ def _assemble(worker):
     )
     arities = [[name, len(core[name])-1] for name in cursor_independent if name in core]
     if not worker:
-        from ..catalog.dialog_effects import dispatch_tail_arities, unit_tail_arities
+        from ..catalog.dialog_effects import dispatch_tail_arities, unit_tail_arities, flow_arities
+        chunks.append("const umsFlowCalls = new Map(" + json.dumps(flow_arities(core)) + ");")
         chunks.append("const umsDispatchCursorTail = new Map(" + json.dumps(dispatch_tail_arities(core)) + ");")
         chunks.append("const umsUnitCursorTail = new Map(" + json.dumps(unit_tail_arities(core)) + ");")
         # Gameplay and text-tag calls may change the world but cannot consume
@@ -111,7 +112,7 @@ def _assemble(worker):
     queries = (
         "flow", "binding", "analysis_file",
         "references", "trigger_factories", "region_batches", "object_references", "board_families",
-        "state", "dialog_roots", "exclusive_seats", "broadcasts", "seat_windows", "window_recipe", "wait_windows", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "cursor_workers", "sentinel_reads", "list_controls", "control_replacements", "retained_labels", "loop_anchors", "click_routes", "cell_ranges", "startup_positions", "stock_slots", "startup_windows", "fixed_windows", "caption_exit", "startup_backdrops", "layout_groups", "startup_anchors", "control_effects", "caller_dialog", "panel_shells", "ui_ownership", "scenario_effects", "marker_arrays", "presentation_effects", "screen_wait", "delayed_labels", "event_borrows", "region_arguments", "world_effects",
+        "state", "dialog_roots", "exclusive_seats", "broadcasts", "seat_windows", "window_recipe", "wait_windows", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "cursor_workers", "sentinel_reads", "list_controls", "control_replacements", "cursor_flow", "retained_labels", "loop_anchors", "click_routes", "cell_ranges", "startup_positions", "stock_slots", "startup_windows", "fixed_windows", "caption_exit", "startup_backdrops", "layout_groups", "startup_anchors", "control_effects", "caller_dialog", "panel_shells", "ui_ownership", "scenario_effects", "marker_arrays", "presentation_effects", "screen_wait", "delayed_labels", "event_borrows", "region_arguments", "world_effects",
         "tree", "worker_analysis", "call_sites", "worker_sites",
         "branch_factories", "passive_layouts", "window_lifetime", "presets", "conditional_windows", "journal_rows", "startup_edges", "seat_captions", "repeated_windows", "staged_controls", "refresh_loop", "dialogs", "ui_factories", "ui_startup",
     )

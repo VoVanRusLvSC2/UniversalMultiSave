@@ -60,13 +60,16 @@ class ListFamily:
 
 
 def isolated_effects(facts, others, clicks=None):
+    from .cursor_flow import linked_widgets
+
+    outside = "\n".join(others)
+    facts = linked_widgets(facts, outside)
     sites = facts["widgetOwners"]
     origins = defaultdict(list)
     for i, kind, *_ in facts.get("rawControls", ()):
         origins[sites[i][0]].append(kind)
     for i, kind in facts.get("registeredEdits", ()):
         origins[sites[i][0]].append(kind)
-    outside = "\n".join(others)
     lists = {}
     for i, kind, symbols, labels, selected in facts.get("registeredLists", ()):
         if not any(symbol in outside for symbol in symbols):
