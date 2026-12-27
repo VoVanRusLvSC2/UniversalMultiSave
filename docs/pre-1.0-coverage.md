@@ -1,6 +1,6 @@
 # Pre-1.0 coverage check
 
-## R1118 baseline and focused archive checks through R1178
+## R1118 baseline and focused archive checks through R1190
 
 R1118 built all twelve maps with 8,811 Supported and 429 Partial.
 Packed script checks passed. There were three external exclusions and
@@ -9,17 +9,23 @@ no Blocked or Unsupported records. The strict release gate remains open.
 The seven focused archives below kept the same field keys as R1118.
 Every changed verdict was Partial to Supported. Each row represents
 a separate build. Substituting these reports into R1118 gives a provisional
-399 Partial. This figure requires a fresh full batch on a single revision.
+391 Partial. This figure requires a fresh full batch on a single revision.
 
 | Map | Archive | Fields | Baseline Partial | Focused Partial |
 | --- | --- | ---: | ---: | ---: |
-| Star Party | R1177 | 1383 | 100 | 97 |
-| Ultimate Boss Battles | R1136 | 1418 | 82 | 77 |
+| Star Party | R1186 | 1383 | 100 | 97 |
+| Ultimate Boss Battles | R1186 | 1418 | 82 | 76 |
 | Unitazophobia | R1152 | 677 | 54 | 43 |
-| Probes vs Zealot 2 | R1167 | 966 | 51 | 46 |
-| Zombie Fallen | R1178 | 750 | 35 | 33 |
+| Probes vs Zealot 2 | R1190 | 966 | 51 | 43 |
+| Zombie Fallen | R1187 | 750 | 35 | 29 |
 | KSP 3 | R1151 | 311 | 34 | 31 |
 | Mining Station | R1151 | 145 | 2 | 1 |
+
+R1186 checked a named startup dialog with a closed child roster. R1187
+validated seat-aware selection aliases and two corresponding button/image
+families. R1190 checked one timer window and two board families, including
+an indexed leaderboard. The packer checks that destruction clears the exact
+cell and the runtime checks saved board slots before restoration.
 
 R1151 on Unitazophobia regressed 36 controls while gaining four captions.
 Extracting a caption factory had invalidated the original constructor
