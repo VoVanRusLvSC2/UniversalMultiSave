@@ -32,7 +32,7 @@ def fingerprint(files, settings, rules):
 def project(files, settings, dependencies):
     directory = os.getenv("UMS_AST_CACHE")
     scope = None
-    if directory:
+    if directory and directory != "off":
         root = Path(__file__).resolve().parents[1]
         rules = [p for p in root.rglob("*") if p.suffix in {".js", ".json", ".py"}]
         for path in map(Path, dependencies):
@@ -62,6 +62,11 @@ def cached(scope, source, parse):
     if scope is None:
         return parse(source)
     key = sha256(source.encode()).hexdigest()
+    return cached_result(scope, key, lambda: parse(source))
+
+
+def cached_result(scope, key, compute):
+    """Use a digest-bound JSON envelope, never executable cache entries."""
     target = scope / (key + ".json")
     try:
         raw = target.read_bytes()
@@ -70,7 +75,7 @@ def cached(scope, source, parse):
             return json.loads(payload)
     except (OSError, ValueError, RecursionError):
         pass
-    tree = parse(source)
+    tree = compute()
     temp = None
     try:
         payload = json.dumps(tree, separators=(",", ":")).encode()

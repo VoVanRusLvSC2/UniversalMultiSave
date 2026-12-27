@@ -111,13 +111,8 @@ def _bundle():
 
 
 def _vm(full=False):
-    import quickjs
-    vm = quickjs.Context()
-    vm.set_memory_limit(384 * 1024 * 1024)
-    vm.set_max_stack_size(1024 * 1024)
-    vm.set_time_limit(90 if full else 35)
-    vm.eval(_bundle())
-    return vm
+    from .query_cache import RecoveryQueries
+    return RecoveryQueries(_bundle(), full)
 
 
 @lru_cache(maxsize=1)
