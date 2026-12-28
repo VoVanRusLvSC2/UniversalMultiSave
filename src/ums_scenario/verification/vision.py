@@ -1,13 +1,14 @@
 """Check the packed vision transaction and its entry points before shipping."""
 from ..parser.lexer import tokens
 from ..templates import galaxy
+from ..analysis.vision_release import release_worker, hook_release
 
 
 def _compact(source):
     return " ".join(t.text for t in tokens(source))
 
 
-def _verify_grids(stages, rows):
+def _verify_grids(stages, rows, stream):
     """Match the ordered registry to actual field transfers in the packed script."""
     import re
     from ..analysis.vision_grids import readback
@@ -15,7 +16,13 @@ def _verify_grids(stages, rows):
 
     entries = []
     strict = set()
+    recipes = {}
     for line in rows:
+        if line.startswith("VisionRetired50\t"):
+            _, name, value = line.split("\t")
+            if name in recipes or not value.isdecimal() or int(value)<4:
+                raise ValueError("Invalid fixed vision recipe")
+            recipes[name] = int(value)
         if not line.startswith("VisionGrid50\t"):
             continue
         _, path, ordinal, layout, sites = line.split("\t")
@@ -29,9 +36,18 @@ def _verify_grids(stages, rows):
         if int(sites):
             strict.add(path)
     supported = {row.split("\t")[2] for row in rows
-                 if row.startswith("Supported\trevealer\t") and "\tNamed region source." in row}
-    if strict != supported:
+                 if row.startswith("Supported\trevealer\t") and ("\tNamed region source." in row or "\tFixed region source." in row)}
+    fixed = {row.split("\t")[2] for row in rows
+             if row.startswith("Supported\trevealer\t") and "\tFixed region source." in row}
+    if fixed!=recipes.keys() or strict != supported:
         raise ValueError("Missing or duplicate placed vision proof")
+    if recipes:
+        packed = " ".join(t.text for t in stream)
+        helper = galaxy("VisionOwners")
+        cleanup = hook_release(helper[helper.index("void UMSR47_VisRevealerDestroy("):])
+        if (packed.count(_compact(release_worker(entries, recipes)))!=1 or
+                packed.count(_compact(cleanup))!=1 or packed.count(" UMSR50_RememberRelease (")!=3):
+            raise ValueError("Invalid vision retirement witness")
     save = stages["UMSR47_SaveVision"]
     if not entries:
         if '"SightRef0_"' in save:
@@ -39,9 +55,9 @@ def _verify_grids(stages, rows):
         return
     fields = [(name,"revealer",axes) for name,axes,_ in entries]
     if (len(set(item[0] for item in entries))!=len(entries)
-            or not save.endswith(_compact(_fields(fields,True,strict)))
-            or stages["UMSR47_ValidateVision"].count(_compact(_preflight(fields,strict)))!=1
-            or stages["UMSR47_LoadVision"].count(_compact(_fields(fields,False)+"\n"+readback(entries)))!=1):
+            or not save.endswith(_compact(_fields(fields,True,strict,recipes)))
+            or stages["UMSR47_ValidateVision"].count(_compact(_preflight(fields,strict,recipes)))!=1
+            or stages["UMSR47_LoadVision"].count(_compact(_fields(fields,False,recipes=recipes)+"\n"+readback(entries,recipes)))!=1):
         raise ValueError("Altered sparse vision bindings or readback")
 
 
@@ -76,7 +92,7 @@ def verify(stream, ends, rows):
             not exactly_once("UMSR47_SaveVision",'UMS_SaveInt("SightCursor50",UMSR47_Find(UMSR47_VisRevealerLastCreated())+1);') or
             not exactly_once("UMSR47_ValidateVision",'int cursor=UMS_LoadInt("SightCursor50")-1;')):
         raise ValueError("Incomplete vision cursor capture")
-    _verify_grids(stages, rows)
+    _verify_grids(stages, rows, stream)
     source = galaxy("VisionState")
     capture = source.split('    if (umsr47Lost)',1)[1].split('@saveFields',1)[0]
     if stages["UMSR47_SaveVision"].count(_compact('if (umsr47Lost)' + capture)) != 1:
@@ -116,7 +132,7 @@ def verify_cursor(sources, durations=None):
     # Library adoption is inserted just before Enable. Search the complete
     # cursor and allocator block independently of any such insertion.
     expected = _compact(template[start:end])
-    cleanup = _compact(template[template.index("void UMSR47_VisRevealerDestroy("):])
+    cleanup = template[template.index("void UMSR47_VisRevealerDestroy("):]
     owners = releases = native_reads = deadlines = 0
     for source in sources:
         if "VisRevealerLastCreated" not in source and "UMSR47_VisRevealerDestroy" not in source:
@@ -125,7 +141,7 @@ def verify_cursor(sources, durations=None):
         if "UMSR50_SaveDurations" in source:
             deadlines += text.count(_compact(galaxy("VisionDuration50")))
         owners += text.count(expected)
-        releases += text.count(cleanup)
+        releases += text.count(_compact(hook_release(cleanup) if "UMSR50_RememberRelease" in source else cleanup))
         native_reads += (" "+text).count(" VisRevealerLastCreated (")
     if (owners, releases, native_reads)!=(1, 1, 2):
         raise ValueError("Untracked vision cursor or altered registry helper")

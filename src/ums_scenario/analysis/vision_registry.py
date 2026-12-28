@@ -2,6 +2,7 @@
 import re
 
 from ..frontend.recovery_ast import call_sites, anonymous_vision, area_reveals
+from .vision_release import placed_ids, witness, release_worker, hook_release
 from ..source import shape, fields
 from ..templates import galaxy
 
@@ -39,7 +40,7 @@ def _observe(source, playable=(), durations=()):
     return "".join(out)
 
 
-def _fields(rows, save, strict=()):
+def _fields(rows, save, strict=(), recipes=None):
     # The bank contains only nonempty bindings, even for large sparse grids.
     lines = []
     for ordinal, (path, _, loops) in enumerate(rows):
@@ -50,7 +51,10 @@ def _fields(rows, save, strict=()):
                 lines.append(f"    {var}=0; while ({var}<{count}) {{")
             lines.append(f"    if ({path}!=null) {{")
             lines.append(f"        slot=UMSR47_Find({path});")
-            if path in strict:
+            if recipes and path in recipes:
+                lines.append(galaxy("VisionRetired50").replace("@field", path)
+                             .replace("@recipe", str(recipes[path])).replace("@witness", witness(ordinal, loops)))
+            elif path in strict:
                 lines.append(galaxy("VisionRequired50").replace("@field", path))
             lines.append("        if (slot>0) {")
             lines.append(f"            key={prefix}+IntToString(n);")
@@ -67,6 +71,8 @@ def _fields(rows, save, strict=()):
                 size*=int(count)
                 lines.append(f"    {var}=0; while ({var}<{count}) {{")
             lines.append(f"    {path}=null;")
+            if recipes and path in recipes:
+                lines.append(f"    {witness(ordinal, loops)}=null;")
             for var,_ in reversed(loops):
                 lines.append(f"    {var}+=1; }}")
             lines += [
@@ -86,7 +92,7 @@ def _fields(rows, save, strict=()):
     return "\n".join(lines)
 
 
-def _preflight(rows, strict=()):
+def _preflight(rows, strict=(), recipes=None):
     """The writer traverses each grid in strict lexicographic order."""
     lines=[]
     for ordinal, (path, _, loops) in enumerate(rows):
@@ -106,7 +112,10 @@ def _preflight(rows, strict=()):
             "        position=0;",
         ])
         if path in strict:
-            lines.append(galaxy("VisionPlacedCheck50"))
+            check = galaxy("VisionPlacedCheck50")
+            if recipes and path in recipes:
+                check = check.replace("<4", f"!={recipes[path]}")
+            lines.append(check)
         for var, extent in loops:
             lines.extend([
                 f'        {var}=UMS_LoadInt(key+"{var}");',
@@ -122,7 +131,7 @@ def _preflight(rows, strict=()):
     return "\n".join(lines)
 
 
-def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=None, proofs=None):
+def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=None, proofs=None, placed=None):
     """Use one registration point for a local script and its lifted callbacks."""
     rows=[row for row in scripts.rows if row[1]=="revealer"]
     if declarations is not None:
@@ -202,6 +211,13 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
         hooks=hooks.replace("void UMSR47_VisRevealerEnable(",adopt+"\nvoid UMSR47_VisRevealerEnable(")
         hooks=hooks.replace("    VisRevealerEnable(h,enabled);",
             "    if (h!=null && slot==0) { UMSR47_ExternalVision(); slot=UMSR47_Find(h); }\n    VisRevealerEnable(h,enabled);")
+    from .vision_grids import inventory, readback
+    entries = inventory(rows, proofs or {}, placed)
+    recipes = {name: placed[name][1] for name,_,_ in entries if placed and name in placed}
+    if recipes:
+        if any(n.startswith(("UMSR50_RememberRelease","umsr50Retired")) for n in used):
+            return runtime,{}
+        hooks = "void UMSR50_RememberRelease(revealer h);\n"+hook_release(hooks)
     if any(playable):
         hooks+="\n"+galaxy("VisionPlayable")
     if timed:
@@ -227,13 +243,13 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
         {"n","slot","count"} | {v for _,_,loops in rows for v,_ in loops}
     ))
     state=galaxy("VisionState").replace("    string key;",declarations+"    string key;")
-    from .vision_grids import inventory, readback
-    entries = inventory(rows, proofs or {})
+    scripts.vision_recipes = recipes
+    state = release_worker(entries, recipes)+state
     scripts.vision_grids = entries
     strict = {field for field,_,sites in entries if sites}
-    state=state.replace("@saveFields",_fields(rows,True,strict))
-    state=state.replace("@loadFields",_fields(rows,False)+"\n"+readback(entries))
-    state=state.replace("@preflight",_preflight(rows,strict))
+    state=state.replace("@saveFields",_fields(rows,True,strict,recipes))
+    state=state.replace("@loadFields",_fields(rows,False,recipes=recipes)+"\n"+readback(entries,recipes))
+    state=state.replace("@preflight",_preflight(rows,strict,recipes))
     if timed:
         state=state.replace("@checkTable", '@checkTable\n    if (!UMSR50_CheckDurations(total)) { DataTableSetString(true,"UMS.Block","Invalid vision deadlines"); return false; }')
         state=state.replace("@tableReady","    UMSR50_LoadDurations();\n@tableReady")
@@ -258,7 +274,7 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
     return header+state+workers,owners
 
 
-def observe_map(files,runtime,code,scripts,ids,lifecycle):
+def observe_map(files,runtime,code,scripts,ids,lifecycle, *, original=None):
     if (any("VisRevealer" in source for source in files.values()) or
             ("VisRevealerCreate" not in runtime+code and any("VisRevealArea" in s for s in files.values()))):
         runtime,owners=observe_vision(files,runtime,code,scripts,ids,lifecycle)
@@ -282,7 +298,25 @@ def observe_map(files,runtime,code,scripts,ids,lifecycle):
     scripts_view={"main":code[split:]}
     from .vision_grids import named_grids
     proofs = named_grids(code, scripts) if not files else {}
-    runtime,owners=observe_vision(scripts_view,runtime,"",scripts,ids,lifecycle,declarations=prefix,proofs=proofs)
+    # Continuation lowering moves trigger actions into workers and replaces
+    # EventUnit() with a captured argument. Prove the complete author program
+    # before lowering, then require all three native routes in the output.
+    program = original if original is not None else "\n".join((code, *files.values()))
+    placed = {}
+    if "VisRevealerLastCreated" in program and "RegionFromId" in program:
+        placed = placed_ids(program, fields(prefix), ids)
+        if placed:
+            routes = {"VisRevealerCreate", "VisRevealerLastCreated", "VisRevealerDestroy"}
+            before = call_sites(program, routes)
+            after = [call_sites(part, routes) for part in (scripts_view["main"], runtime)]
+            if before is None or None in after:
+                placed = {}
+            else:
+                from collections import Counter
+                counts = Counter(name for part in after for _,_,name in part)
+                if counts != Counter(name for _,_,name in before):
+                    placed = {}
+    runtime,owners=observe_vision(scripts_view,runtime,"",scripts,ids,lifecycle,declarations=prefix,proofs=proofs,placed=placed)
     if not owners and "UMSR47_SaveVision();" not in lifecycle.capture:
         return code,runtime,{}
     headers=galaxy("VisionHeader") if split<boundary.start() else ""

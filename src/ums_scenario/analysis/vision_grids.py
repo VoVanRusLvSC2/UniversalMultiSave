@@ -14,14 +14,16 @@ def named_grids(source, scripts):
     return dict(json.loads(query(_parser_input(source), json.dumps(labels))))
 
 
-def inventory(rows, proofs):
+def inventory(rows, proofs, placed=None):
     return tuple((path, tuple((axis, int(size)) for axis, size in axes),
-                  len(proofs.get(path.split("[", 1)[0], ())) if "." not in path else 0)
+                  (placed or {}).get(path, (0,))[0] or (len(proofs.get(path.split("[", 1)[0], ())) if "." not in path else 0))
                  for path, _, axes in rows)
 
 
-def describe(entries, report):
+def describe(entries, report, recipes=None):
     for ordinal, (path, axes, sites) in enumerate(entries):
+        if recipes and path in recipes:
+            report.append(f"VisionRetired50\t{path}\t{recipes[path]}")
         sizes = ",".join(str(n) for _,n in axes) or "-"
         report.append(f"VisionGrid50\t{path}\t{ordinal}\t{sizes}\t{sites}")
     if entries:
@@ -29,7 +31,7 @@ def describe(entries, report):
                       "Emitter identity is checked separately from terrain exploration.")
 
 
-def readback(entries):
+def readback(entries, recipes=None):
     # Scan in declaration order. Comparing only the saved cells would miss
     # a previously empty slot that retained a future handle.
     chunks = []
@@ -40,6 +42,8 @@ def readback(entries):
         item = item.replace("@end"," ".join(f"{axis}+=1; }}" for axis,_ in reversed(axes)))
         item = item.replace("@indices", checks)
         item = item.replace("@placed", galaxy("VisionPlaced50").strip() if sites else "")
+        if recipes and path in recipes:
+            item = item.replace("recipe<4", f"recipe!={recipes[path]}")
         chunks.append(item)
     return "\n".join(chunks)
 
@@ -48,6 +52,7 @@ def owner_status(kind, path, reason, scripts):
     if kind=="Ping" and reason.startswith(("Checked permanent marker ", "Checked marker generations.")):
         return "Supported", reason
     if kind=="revealer" and any(name==path and sites for name,_,sites in scripts.vision_grids):
-        return "Supported", ("Named region source. Sparse aliases, placed identity, "
+        label = "Fixed" if path in scripts.vision_recipes else "Named"
+        return "Supported", (f"{label} region source. Sparse aliases, placed identity, "
                              "mapped owner and enabled journal checked.")
     return "Partial", reason

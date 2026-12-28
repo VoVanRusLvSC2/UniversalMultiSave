@@ -1,0 +1,5 @@
+        if ((slot<=0 && @field!=@witness) ||
+            (slot>0 && (umsr47Recipe[slot]!=@recipe || umsr47Area[slot]!=UMSR47_Placed(@recipe)))) {
+            DataTableSetString(true,"UMS.Block","Missing placed vision @field");
+            return;
+        }

@@ -771,7 +771,7 @@ def generate(
         signature=(signature,"placed-motion47",motion)
     if expanded and lifecycle and "UMSR47_LoadVision();" in lifecycle.restore:
         from .analysis.vision_grids import describe as describe_vision
-        describe_vision(scripts.vision_grids, report)
+        describe_vision(scripts.vision_grids, report, scripts.vision_recipes)
         signature=(signature,"vision-cursor50")
         if "UMSR50_SaveDurations();" in lifecycle.capture:
             signature=(signature,"vision-durations50")

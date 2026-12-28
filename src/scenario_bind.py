@@ -850,7 +850,7 @@ def expand(
         from ums_scenario.analysis.vision_registry import observe_map
         if not recipes:
             code, runtime, owners = observe_map(
-                locals_, runtime, code, scripts, placed_regions(source), lifecycle
+                locals_, runtime, code, scripts, placed_regions(source), lifecycle, original=original
             )
         from ums_scenario.analysis.doodad_actions import project as project_doodads
         code,runtime,doodad_report=project_doodads(code,runtime,scripts.identities.get("doodad",()),lifecycle,source)
