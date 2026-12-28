@@ -6,7 +6,8 @@ constant cells. The declaration owns the bank prefix and the loop bounds.
 """
 from collections import defaultdict
 from dataclasses import dataclass, field
-from graphlib import TopologicalSorter
+from .ui_order import reorder
+from ..native import core
 import re
 
 from ..presentation import binding_key
@@ -114,21 +115,18 @@ class UIGraph:
         """Keep unrelated passes in place. Move only graph members."""
         if not self.edges:
             return rows
-        rank = {key: i for i, key in enumerate(TopologicalSorter(self.dependencies()).static_order())}
-        result = list(rows)
-        positions = [i for i, row in enumerate(rows) if row[0] in rank]
-        if len(positions) != len(rank):
-            raise ValueError("Incomplete UI dependency graph")
-        current = {rows[i][0]: i for i in positions}
-        if all(current[p] < current[c] for c, bases in self.dependencies().items() for p in bases):
-            return rows
-        ordered = sorted((rows[i] for i in positions), key=lambda row: rank[row[0]])
-        for i, row in zip(positions, ordered):
-            result[i] = row
-        return result
+        return reorder(rows, self.dependencies().items(), preserve_valid=True)
 
 
 def resolve_edge(expr, declaration, dimensions, child_dims):
+    if core is None:
+        return _reference_edge(expr, declaration, dimensions, child_dims)
+    axes = core.resolve_owner(expr, declaration, [(i, str(n)) for i,n in dimensions],
+                         [(i, str(n)) for i,n in child_dims])
+    return None if axes is None else OwnerEdge(declaration, expr, tuple(axes))
+
+
+def _reference_edge(expr, declaration, dimensions, child_dims):
     if shape(expr) != shape(declaration):
         return None
     axes = tuple(re.findall(r"\[([^\]]+)\]", expr))

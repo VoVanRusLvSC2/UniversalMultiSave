@@ -197,6 +197,11 @@ def _parser_input(source):
     # Recovery handles // trivia. Mask only complete block comments outside strings.
     if "/*" not in source:
         return source
+    from ..native import core
+    if core is not None:
+        masked = core.mask_source(source, True)
+        if masked is not None:
+            return masked
     from ..parser.lexer import TOKEN
     return TOKEN.sub(lambda m: re.sub(r"[^\r\n]", " ", m[0])
                      if m.lastgroup == "comment" and m[0].startswith("/*") else m[0],source)
@@ -574,6 +579,13 @@ def parent_recipe(source, parent, *, with_claim=False):
 
 def _binding_chunks(source, limit=400_000):
     """Split at complete top-level statements. Keep struct closing semicolons."""
+    from ..native import core
+    if core is not None and len(source) > limit > 0:
+        ranges = core.binding_chunks(source, limit)
+        if ranges is not None:
+            for line, start, end in ranges:
+                yield line, source[start:end]
+            return
     from ..parser.lexer import TOKEN
     start = depth = line = 0
     prev = ""

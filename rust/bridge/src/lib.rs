@@ -74,9 +74,59 @@ fn pairs<'py>(
     Ok(result)
 }
 
+#[pyfunction]
+fn schedule(
+    fields: Vec<String>,
+    dependencies: Vec<(String, Vec<String>)>,
+    preserve_valid: bool,
+) -> PyResult<Vec<(usize, usize)>> {
+    use ums_galaxy::schedule::{schedule, ScheduleError};
+    schedule(&fields, &dependencies, preserve_valid).map_err(|error| match error {
+        ScheduleError::Cycle => PyValueError::new_err("Cycle in UI dependency graph"),
+        ScheduleError::Incomplete => PyValueError::new_err(if preserve_valid {
+            "Incomplete UI dependency graph"
+        } else {
+            "Incomplete staged image sequence"
+        }),
+    })
+}
+
+#[pyfunction]
+fn resolve_owner(
+    expr: &str,
+    declaration: &str,
+    parent: Vec<(String, String)>,
+    child: Vec<(String, String)>,
+) -> Option<Vec<String>> {
+    ums_galaxy::ownership::resolve(expr, declaration, &parent, &child)
+        .map(|axes| axes.into_iter().map(str::to_owned).collect())
+}
+
+#[pyfunction]
+fn mask_source(source: &str, recovery: bool) -> Option<String> {
+    use ums_galaxy::source::{mask, View};
+    mask(
+        source,
+        if recovery {
+            View::Recovery
+        } else {
+            View::Declarations
+        },
+    )
+}
+
+#[pyfunction]
+fn binding_chunks(source: &str, limit: usize) -> Option<Vec<(usize, usize, usize)>> {
+    ums_galaxy::source::chunk_ranges(source, limit).ok()
+}
+
 #[pymodule]
 fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Token>()?;
+    module.add_function(wrap_pyfunction!(mask_source, module)?)?;
+    module.add_function(wrap_pyfunction!(binding_chunks, module)?)?;
+    module.add_function(wrap_pyfunction!(resolve_owner, module)?)?;
+    module.add_function(wrap_pyfunction!(schedule, module)?)?;
     module.add_function(wrap_pyfunction!(pairs, module)?)?;
     module.add_function(wrap_pyfunction!(scan, module)?)?;
     Ok(())

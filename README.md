@@ -27,13 +27,14 @@ flowchart TD
     Map["Editable SC2Map"] --> Host["Windows wizard / CLI"]
     Host --> IO["Component reader and archive adapter"]
     IO --> Src["MapScript, Triggers and local libraries"]
-    Src --> Lexer["Rust lexer and delimiter matcher"]
+    Src --> Lexer["Rust source views, lexer and delimiter matcher"]
     Src --> AST["Recovery AST and symbol resolution"]
     Lexer --> Analysis["Call sites, effects and object lifetime"]
     AST --> Analysis
     Analysis --> Registry["ObjectRegistry and UIGraph"]
-    Registry --> Plan["Field layout, UI, world and event bindings"]
-    Plan --> Order["Phase scheduling and dependency order"]
+    Registry --> Axes["Rust parent index resolution"]
+    Axes --> Plan["Field layout, UI, world and event bindings"]
+    Plan --> Order["Transfer phases and Rust dependency ordering"]
     Order --> Emit["Field and widget transfer"]
     Analysis --> Workers["Wait workers and execution frames"]
     Emit --> Build["Generated Galaxy and map packaging"]
@@ -70,6 +71,7 @@ Push-Location src
 try {
     $env:PYTHONPATH = (Get-Location).Path
     python -B tests/test-native-lexer.py
+    python -B tests/test-ui-order.py
     python -B tests/test-build-cache50.py
 } finally {
     Pop-Location

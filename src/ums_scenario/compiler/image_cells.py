@@ -177,20 +177,11 @@ def bind_sequences(graph, staged, report, checks):
 
 def order_rows(rows, sequences):
     """Move only participating controls, sharing one loop between window families."""
-    from graphlib import TopologicalSorter
+    from ..analysis.ui_order import reorder
 
-    dependencies = TopologicalSorter()
-    for members in sequences.values():
-        for earlier, later in zip(members, members[1:]):
-            dependencies.add(later, earlier)
-    rank = {name:i for i,name in enumerate(dependencies.static_order())}
-    positions = [i for i,row in enumerate(rows) if row[0] in rank]
-    if {rows[i][0] for i in positions}!=rank.keys() or len(positions)!=len(rank):
-        raise ValueError("Incomplete staged image sequence")
-    result = list(rows)
-    for position, row in zip(positions, sorted((rows[i] for i in positions),key=lambda r:rank[r[0]])):
-        result[position] = row
-    return result
+    dependencies = ((later, (earlier,)) for members in sequences.values()
+                    for earlier, later in zip(members, members[1:]))
+    return reorder(rows, dependencies, preserve_valid=False)
 
 
 def bind_windows(source, graph, scripts, triggers, private, children, report, lines):

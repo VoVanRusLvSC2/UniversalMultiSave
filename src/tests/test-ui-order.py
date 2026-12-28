@@ -1,0 +1,39 @@
+"""The Rust scheduler must preserve the exact dependency and tie order."""
+import random
+from ums_scenario.analysis.ui_order import schedule, _reference
+
+rng = random.Random(1824)
+for size in range(1, 60):
+    fields = [f"field{i}" for i in range(size)]
+    for _ in range(12):
+        dependencies = []
+        for i in range(1, size):
+            if rng.randrange(3):
+                dependencies.append((fields[i], tuple(rng.choices(fields[:i], k=rng.randrange(1,4)))))
+        rng.shuffle(fields)
+        for stable in (True, False):
+            assert schedule(fields, dependencies, stable) == _reference(fields, dependencies, stable)
+        fields.sort(key=lambda s: int(s[5:]))
+
+for fields, deps in [
+    (["a","b"], [("a",["b"]),("b",["a"])]),
+    (["a","a"], [("a",["b"])]),
+    (["a"], [("b",["a"])]),
+]:
+    for stable in (True, False):
+        try:
+            schedule(fields, deps, stable)
+        except ValueError:
+            continue
+        raise AssertionError((fields, deps))
+print("PASS stable parent, sibling and staged ordering, cycles and incomplete rosters")
+
+from ums_scenario.analysis.ui_graph import resolve_edge, _reference_edge
+
+for parent in (1, 2, 5):
+    for child in (1, 3, 5):
+        for axis in ("0", "1", "5", "i0", "i1", "f()", "-1"):
+            args = (f"panels[{axis}].dialog", "panels[i0].dialog",
+                    [("i0", parent)], [("i0", str(child))])
+            assert resolve_edge(*args) == _reference_edge(*args), args
+print("PASS owner resolution across static cells and bounded loop axes")

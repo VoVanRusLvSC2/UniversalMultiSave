@@ -1,6 +1,9 @@
 //! Streaming Galaxy lexer. Offsets exposed to the compiler count Unicode
 //! scalars, while slices into the source use byte positions.
 pub mod delimiters;
+pub mod ownership;
+pub mod schedule;
+pub mod source;
 use std::fmt;
 use unicode_general_category::{get_general_category, GeneralCategory::*};
 
@@ -106,23 +109,7 @@ impl Cursor {
             }
 
             let (kind, size) = if first == '"' {
-                let mut chars = tail.char_indices().skip(1);
-                let mut end = None;
-                while let Some((pos, ch)) = chars.next() {
-                    match ch {
-                        '"' => {
-                            end = Some(pos + 1);
-                            break;
-                        }
-                        '\\' => {
-                            if matches!(chars.next(), None | Some((_, '\n'))) {
-                                break;
-                            }
-                        }
-                        _ => (),
-                    }
-                }
-                let Some(size) = end else {
+                let Some(size) = source::string_len(tail, false) else {
                     self.failed = true;
                     return Err(Unterminated(line));
                 };

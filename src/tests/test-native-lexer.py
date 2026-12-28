@@ -48,6 +48,19 @@ def test_native():
              '&&', '>=', '😀', '42.', ')', '(', '[', '}', 'AЖ', '中文', 'a³', ' ', '\n')
     for _ in range(1000):
         compare(''.join(rng.choices(parts, k=40)))
+    from unittest.mock import patch
+    from ums_scenario.frontend.recovery_ast import _binding_chunks, _parser_input
+    from ums_scenario.source import clean
+
+    def views(script):
+        return clean(script), _parser_input(script), list(_binding_chunks(script, limit=9))
+
+    for script in ('struct S { int member; };\nvoid f(){a("😀");}\n',
+                   '/*界\r\n*/ string s="/*"; // Ctrl\nint y;',
+                   '/* unterminated', 'string broken="abc;'):
+        current = views(script)
+        with patch("ums_scenario.native.core", None), patch("ums_scenario.source.core", None):
+            assert current == views(script)
     print("PASS native token spans, lines, errors, lazy suffixes and delimiter order")
 
 

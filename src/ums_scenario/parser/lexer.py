@@ -6,6 +6,8 @@ import re
 from threading import Lock
 from dataclasses import dataclass
 
+from ..native import core
+
 TOKEN = re.compile(
     r'(?P<space>\s+)|(?P<comment>//[^\n]*|/\*[\s\S]*?\*/)|(?P<string>"(?:\\.|[^"\\])*")|(?P<name>[a-zA-Z_]\w*)|(?P<number>\d+(?:\.\d*)?)|(?P<operator>==|!=|>=|<=|&&|\|\||\S)'
 )
@@ -97,11 +99,7 @@ def _python_pairs(items):
         raise ValueError(f"Unclosed block on line {items[stack[-1]].line}")
     return match
 
-# Keep source-only builds usable while migrating the host. A broken or
-# incompatible installed binary must fail loudly rather than change backend.
-try:
-    from ._ums_native import Token, scan as _scan, pairs
-except ModuleNotFoundError as error:
-    if error.name != __package__ + "._ums_native" or os.getenv("UMS_REQUIRE_RUST") == "1":
-        raise
+if core is None:
     Token, _scan, pairs = _PythonToken, _python_scan, _python_pairs
+else:
+    Token, _scan, pairs = core.Token, core.scan, core.pairs
