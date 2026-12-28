@@ -1,5 +1,30 @@
 # Pre-1.0 coverage check
 
+## R1586 window families and R1587 offline tests
+
+Build `b5d58da` has 8,960 Supported and 290 Partial fields on the same
+9,250 keys as R1575. Two windows moved to Supported. No fields or UI
+bindings were lost. All 349 offline suites passed. All twelve packages
+passed independent archive inspection and round-trip source comparison.
+The build took 838 seconds with three workers. The full coverage check
+still fails on 115 controls, 86 dialogs, 89 other partial fields and
+three separately excluded external fields.
+
+* Star Party moved from 73 to 72. Two child windows reference a shared
+  cooldown panel. Preflight checks both saved parent keys before changing
+  the world. The simulation rejected a missing owner and a substituted
+  key, then restored relative anchors and offsets across 100 rewinds.
+* Unitazophobia moved from 34 to 33. A single named dialog owns seven
+  child fields, including a button published to multiple player slots.
+  Its retirement runs after child rebinding. A generated-code simulation
+  exercised 100 rollbacks, swapped viewers, stale handles, zero and
+  invalid sentinels, and repeated rollback before construction.
+* The expanded actor helper checks passed a synthetic control test. No
+  additional map fields are credited to that change.
+
+These results cover generated code and archives. They do not establish
+native SC2 compilation, in-game behavior or multiplayer synchronization.
+
 ## R1575 NativeLib screen buttons and R1576 offline tests
 
 Commit `75035e6` closes one KSP 3 trigger (22 to 21 Partial).
