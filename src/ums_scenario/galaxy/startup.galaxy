@@ -1,0 +1,7 @@
+trigger gt_UMSStart;
+bool gt_UMSStart_Func (bool testConds, bool runActions) {
+    // Actions
+    if (!runActions) { return true; }
+    libA55E0401_gf_LoadUMS("$map_id", "$title", 1);
+    return true;
+}

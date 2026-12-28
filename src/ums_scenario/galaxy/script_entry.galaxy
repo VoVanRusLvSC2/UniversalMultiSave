@@ -1,0 +1,6 @@
+include "TriggerLibs/NativeLib"
+include "UMSMapSource"
+void InitMap () {
+    libNtve_InitLib();
+    umsSourceInit();
+}

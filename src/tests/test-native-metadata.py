@@ -5,7 +5,8 @@ import json
 
 from ums_scenario.frontend.storage import _reference_storage, storage
 from ums_scenario.native import core
-from map_io.metadata import bank_names, player_slots, _reference_slots
+from map_io.metadata import bank_names, player_slots
+from metadata_reference import _reference_slots
 
 code = "struct Record { int value; }; typedef Record Alias; Alias[3] gv_x;"
 assert storage(code) == (("gv_x[i0].value", "int", (("i0", "3"),)),)

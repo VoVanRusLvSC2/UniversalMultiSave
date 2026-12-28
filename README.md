@@ -19,16 +19,19 @@ Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts
 ## Project architecture
 
 The diagram follows the development branch. Downloadable 0.49 builds predate
-the Rust migration. The current build host still uses Python and QuickJS.
+the Rust migration. The expanded compiler still uses Python and QuickJS. The standalone Rust CLI handles basic builds, repacking and recovery.
 Rust runs during map preparation. The game runs Galaxy.
 
 ```mermaid
 flowchart TD
     Map["Editable SC2Map"] --> Host["Windows wizard / CLI"]
-    Host --> IO["Component reader and archive adapter"]
+    Host --> Request["Rust project settings and private workspace"]
+    Map --> Native["Rust CLI for basic builds and recovery"]
+    Native --> Request
+    Request --> IO["Component reader and archive adapter"]
     IO --> Sectors["Rust inventory and StormLib extraction"]
     Sectors --> Metadata["Rust MapInfo reader and UMS12 bank names"]
-    Metadata --> Preload["GUI startup and preload validation"]
+    Metadata --> Preload["Rust startup actions and bank declarations"]
     Sectors --> Src["MapScript, Triggers and local libraries"]
     Src --> Lexer["Rust source views, lexer and delimiter matcher"]
     Lexer --> Preload
@@ -48,14 +51,15 @@ flowchart TD
     Keys --> Emit
     Order --> Emit["Field and widget transfer"]
     Analysis --> Workers["Wait workers and execution frames"]
-    Emit --> Build["Generated Galaxy and map packaging"]
+    Emit --> Build["Rust library insertion and localized assets"]
     Workers --> Build
-    Build --> Check["Independent packed-script checks"]
+    Build --> Verify["Rust recovery ZIP, packing and byte verification"]
+    Verify --> Check["Independent packed-script checks"]
     Lexer --> Check
     Check --> Play["Gameplay copy with UMS"]
     Play --> Runtime["Galaxy runtime"]
     Runtime <--> Banks["UMS12 A/B checkpoint parts"]
-    IO --> Undo["Private recovery data"]
+    Verify --> Undo["Private recovery data"]
     Undo --> Clean["Remove UMS and compare original components"]
 ```
 
@@ -63,6 +67,9 @@ flowchart TD
 | --- | --- |
 | Source and archive handling | [CLI](src/scenario_bind.py), [wizard](src/wizard), [map I/O](src/map_io) |
 | Component metadata | [archive sectors](rust/map/src/sectors.rs), [MapInfo and bank names](rust/map/src/lib.rs), [startup validation](src/map_io/preloads.py), [publication](src/map_io/publication.py) |
+| Native map builds | [request](rust/map/src/project.rs), [transaction](rust/map/src/build.rs), [basic mode](rust/map/src/basic.rs), [runtime and locales](rust/map/src/embed.rs) |
+| Entry points | [GUI actions](rust/map/src/startup.rs), [script-only conversion](rust/map/src/script.rs), [local mods](rust/map/src/mods.rs) |
+| Recovery | [source evidence](rust/map/src/evidence.rs), [undo archive](rust/map/src/recovery.rs), [standalone export](rust/map/src/export.rs) |
 | Native compiler code | [Rust core](rust/galaxy/src/lib.rs), [temporary host adapter](rust/bridge/src/lib.rs) |
 | Call graph and waits | [call syntax](rust/galaxy/src/calls.rs), [callbacks](rust/galaxy/src/triggers.rs), [wait propagation](rust/galaxy/src/effects.rs) |
 | Storage and layout | [declaration expansion](rust/galaxy/src/storage.rs), [bank keys](rust/galaxy/src/keys.rs), [anchors](rust/galaxy/src/layout.rs), [ordering](rust/galaxy/src/schedule.rs) |
@@ -116,21 +123,30 @@ Rebuild after changing Rust code or Python interpreters. An incompatible
 extension fails at import so a batch cannot mix old and new compiler APIs.
 The installer build invokes the native build before freezing the wizard.
 
-### Remove UMS without a Python installation
+### Standalone Rust CLI
 
-Build the standalone Windows tool with Cargo. It shares the wizard's recovery
-code. Keep the matching recovery ZIP private. The tool can also find it in
-the wizard's local cache when `--backup` is omitted.
+The Windows CLI creates basic world checkpoints. Use the expanded wizard
+for mission variables, event bindings and wait continuations. The CLI
+requires an explicit `--basic` flag to prevent accidental loss of coverage.
+
+Run the following from the repository root in PowerShell with a Windows MSVC
+Rust toolchain. Choose a new output directory. The script runs a round-trip
+test on both a GUI project and a script-only map before copying the files.
 
 ```powershell
-cargo build --locked --release -p ums-map
-./target/release/ums-map.exe --remove ./Example_UMS.SC2Map --backup ./recovery.zip --adapter ./src/packer/sc2-mcp-archive.exe
+./tools/build_map_cli.ps1 -Output ./dist/ums-map
+./dist/ums-map/ums-map.exe --prepare ./Example.SC2Map --basic
+./dist/ums-map/ums-map.exe --remove ./Example_UMS.SC2Map
 ```
 
-For distribution, copy the complete `src/packer` folder next to `ums-map.exe`
-and omit `--adapter`. The output is a separate `Example_UMS_Clean.SC2Map`.
-A packed output is extracted and compared against the restored component
-tree before publication. This command handles reverse conversion only.
+Keep `ums-map.exe`, `packer` and `UniversalMultiSave.SC2Mod` together.
+The CLI publishes a separate map next to the original and stores its private
+recovery ZIP and report in the wizard cache. For a different computer pass
+`--backup ./recovery.zip` to `--remove`. A packed output is extracted and
+checked against the staged files before publication. Use `--repack` on
+a previously prepared gameplay component directory.
+
+### Comparing expanded builds
 
 To compare the packaged wizard with a reference build, pass the same editable
 inputs and the original QA manifest. Use fresh output directories for the two build runs.

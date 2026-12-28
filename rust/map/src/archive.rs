@@ -100,22 +100,26 @@ fn is_map(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("SC2Map"))
 }
 
+pub fn copy_tree(source: &Path, folder: &Path) -> io::Result<()> {
+    let files = index(source)?;
+    fs::create_dir(folder)?;
+    for original in files.values() {
+        let dest = folder.join(relative(source, original)?);
+        fs::create_dir_all(
+            dest.parent()
+                .ok_or_else(|| invalid("Invalid component name"))?,
+        )?;
+        // Staging must remain writable even for read-only component exports.
+        let mut input = fs::File::open(original)?;
+        let mut output = fs::File::create_new(dest)?;
+        io::copy(&mut input, &mut output)?;
+    }
+    Ok(())
+}
+
 pub fn stage(source: &Path, folder: &Path, adapter: &Path) -> io::Result<()> {
     if source.is_dir() {
-        let files = index(source)?;
-        fs::create_dir(folder)?;
-        for original in files.values() {
-            let dest = folder.join(relative(source, original)?);
-            fs::create_dir_all(
-                dest.parent()
-                    .ok_or_else(|| invalid("Invalid component name"))?,
-            )?;
-            // Staging must remain writable even for read-only component exports.
-            let mut input = fs::File::open(original)?;
-            let mut output = fs::File::create_new(dest)?;
-            io::copy(&mut input, &mut output)?;
-        }
-        return Ok(());
+        return copy_tree(source, folder);
     }
     if !is_map(source) {
         return Err(invalid(

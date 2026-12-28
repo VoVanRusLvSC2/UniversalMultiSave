@@ -1,0 +1,15 @@
+AnimLengthQueryWait
+AnimWait
+BankWait
+WaitForCutsceneToEnd
+GameWaitForResourcesToComplete
+WaitForProfilerLoggingToEnd
+PortraitWaitForLoad
+SoundWait
+SoundLengthQueryWait
+SoundtrackWait
+Wait
+TransmissionWait
+TriggerWaitForTrigger
+UnitWaitUntilIdle
+UnitGroupWaitUntilIdle

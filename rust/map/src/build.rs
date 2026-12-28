@@ -76,7 +76,7 @@ pub fn run(project: &Project, env: Environment<'_>, host: &impl Compiler) -> io:
 
     // Snapshot the clean edit tree before the compiler adds load_UMS.
     let edit = dir.join("Edit.SC2Map");
-    archive::stage(&input, &edit, env.adapter)?;
+    archive::copy_tree(&input, &edit)?;
     mods::link(&edit, &project.mods)?;
     host.progress("Connecting the library")?;
     let revision = sources::revision(&input)?;

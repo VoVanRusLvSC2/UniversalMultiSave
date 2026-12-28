@@ -150,7 +150,56 @@ fn script_record(py: Python<'_>, folder: PathBuf, role: &str) -> PyResult<String
         .map_err(error)
 }
 
+#[pyfunction]
+#[pyo3(signature=(code,id,title,span=None))]
+fn startup_actions(
+    py: Python<'_>,
+    code: &str,
+    id: &str,
+    title: &str,
+    span: Option<(usize, usize)>,
+) -> PyResult<(String, String)> {
+    py.allow_threads(|| {
+        use ums_map::startup;
+        let actual = startup::entry(code)?;
+        if span.is_some_and(|expected| expected != actual) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Recovery and the Galaxy lexer disagree on InitMap bounds.",
+            ));
+        }
+        let text = startup::insert(code, id, title, actual)?;
+        Ok((text, startup::start_actions(id, title, "")))
+    })
+    .map_err(error)
+}
+
+#[pyfunction]
+fn preload_actions(
+    py: Python<'_>,
+    id: &str,
+    slots: Vec<u8>,
+    used: Vec<String>,
+) -> PyResult<(String, String)> {
+    py.allow_threads(|| {
+        let plan = ums_map::startup::preloads(id, &slots, &used.into_iter().collect())?;
+        Ok((plan.action, plan.elements))
+    })
+    .map_err(error)
+}
+
+#[pyfunction]
+fn expose_script(py: Python<'_>, folder: PathBuf) -> PyResult<()> {
+    py.allow_threads(|| ums_map::script::expose(&folder))
+        .map_err(error)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(startup_actions, module)?)?;
+    module.add_function(wrap_pyfunction!(preload_actions, module)?)?;
+    module.add("LIBRARY_WAITS", ums_galaxy::effects::LIBRARY_WAITS)?;
+    module.add("NATIVE_WAITS", ums_galaxy::effects::NATIVE_WAITS)?;
+    module.add_function(wrap_pyfunction!(expose_script, module)?)?;
     module.add_function(wrap_pyfunction!(prepare_map, module)?)?;
     module.add_function(wrap_pyfunction!(author_folder, module)?)?;
     module.add_function(wrap_pyfunction!(prepared_folder, module)?)?;

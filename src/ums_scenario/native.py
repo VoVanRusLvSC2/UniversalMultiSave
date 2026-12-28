@@ -16,6 +16,8 @@ except ModuleNotFoundError as error:
 
 if core is not None:
     required = (
+        "LIBRARY_WAITS", "NATIVE_WAITS", "expose_script",
+        "startup_actions", "preload_actions",
         "prepare_map", "edit_manifest", "author_folder", "prepared_folder",
         "script_snapshot", "script_record",
         "runtime_library", "embed_runtime", "link_local_mods",

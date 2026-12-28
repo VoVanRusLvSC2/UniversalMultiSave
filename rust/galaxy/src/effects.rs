@@ -24,7 +24,19 @@ pub struct Effects {
     waits: HashSet<String>,
 }
 
+pub const NATIVE_WAITS: &str = include_str!("native_waits.txt");
+pub const LIBRARY_WAITS: &str = include_str!("library_waits.txt");
+
 impl Effects {
+    pub fn catalog() -> Self {
+        Self::new(
+            NATIVE_WAITS
+                .split_whitespace()
+                .chain(LIBRARY_WAITS.split_whitespace())
+                .map(String::from)
+                .collect(),
+        )
+    }
     pub fn new(names: Vec<String>) -> Self {
         Self {
             waits: names.into_iter().collect(),

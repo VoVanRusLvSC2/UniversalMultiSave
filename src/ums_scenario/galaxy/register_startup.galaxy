@@ -1,0 +1,3 @@
+    libA55E0401_InitLib();
+    gt_UMSStart=TriggerCreate("gt_UMSStart_Func");
+    TriggerAddEventMapInit(gt_UMSStart);

@@ -4,6 +4,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from ums_scenario.source import read
+from ums_scenario.native import map_core
 from ums_scenario.frontend.calls import statements
 from .metadata import PLAYER_SLOTS, bank_names, player_slots
 
@@ -54,46 +55,11 @@ def literal_preloads(root, trigger, load, map_id, slots=PLAYER_SLOTS):
         raise ValueError(
             "Remove partial or duplicate map bank preloads before generating the copy."
         )
-    helper = "AB220000"
-    used = {e.get("Id") for e in root.findall("Element")}
-    serial = 0
-
-    def add(kind):
-        nonlocal serial
-        uid = f"{0xAB220000 + serial:08X}"
-        serial += 1
-        if uid in used:
-            raise ValueError("Preload ID collision. Start from the original map.")
-        return ET.SubElement(root, "Element", Type=kind, Id=uid)
-
-    fn = add("FunctionDef")
-    ET.SubElement(fn, "Identifier").text = "UMSMapBanks"
-    ET.SubElement(fn, "FlagAction")
-    root.find("Root").insert(0, ET.Element("Item", Type="FunctionDef", Id=helper))
-    for name in names:
-        for slot in slots:
-            call = add("FunctionCall")
-            ET.SubElement(fn, "FunctionCall", Type="FunctionCall", Id=call.get("Id"))
-            ET.SubElement(
-                call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="7D278C76"
-            )
-            for key, kind, value in [
-                ("437A2BAF", "string", name),
-                ("6B3940B7", "int", str(slot)),
-            ]:
-                arg = add("Param")
-                ET.SubElement(call, "Parameter", Type="Param", Id=arg.get("Id"))
-                ET.SubElement(
-                    arg, "ParameterDef", Type="ParamDef", Library="Ntve", Id=key
-                )
-                ET.SubElement(arg, "Value").text = value
-                ET.SubElement(arg, "ValueType", Type=kind)
-    call = add("FunctionCall")
-    ET.SubElement(call, "FunctionDef", Type="FunctionDef", Id=helper)
-    trigger.insert(
-        list(trigger).index(load),
-        ET.Element("Action", Type="FunctionCall", Id=call.get("Id")),
-    )
+    used = [node.get("Id", "").upper() for node in root.findall("Element")]
+    before, elements = map_core().preload_actions(map_id, list(slots), used)
+    root.find("Root").insert(0, ET.Element("Item", Type="FunctionDef", Id="AB220000"))
+    root.extend(ET.fromstring(f"<Elements>{elements}</Elements>"))
+    trigger.insert(list(trigger).index(load), ET.fromstring(before))
 
 
 @dataclass(frozen=True)

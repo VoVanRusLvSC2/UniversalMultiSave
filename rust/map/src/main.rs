@@ -1,28 +1,60 @@
-//! Standalone removal for Windows. No Python or GUI process is started.
+//! Standalone Windows map operations. No Python or GUI process is started.
 use std::env;
 use std::io;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use ums_map::build::{self, Environment};
+use ums_map::project::{Options, Project};
 
-const USAGE: &str =
-    "ums-map --remove <game.SC2Map> [--backup <recovery.zip>] [--adapter <sc2-mcp-archive.exe>]";
+const USAGE:&str="ums-map --prepare <editable.SC2Map> --basic [--runtime <UniversalMultiSave.SC2Mod>] [--id <id>]\n\
+ums-map --repack <UMS component directory>\n\
+ums-map --remove <game.SC2Map> [--backup <recovery.zip>]\n\
+All operations accept --adapter <sc2-mcp-archive.exe>.\n\
+Basic builds add world checkpoints only. Use the wizard for expanded scenario support.";
+
+#[derive(PartialEq, Eq)]
+enum Operation {
+    Prepare,
+    Repack,
+    Remove,
+}
 
 fn run() -> io::Result<()> {
     let invalid = || io::Error::new(io::ErrorKind::InvalidInput, USAGE);
     let mut args = env::args_os().skip(1);
-    let mut source = None;
+    let mut action = None;
     let mut backup = None;
     let mut adapter = None;
+    let mut runtime = None;
+    let mut id = None;
+    let mut basic = false;
     while let Some(flag) = args.next() {
         match flag.to_str() {
-            Some("--remove") if source.is_none() => {
-                source = Some(PathBuf::from(args.next().ok_or_else(invalid)?))
+            Some(op @ ("--remove" | "--prepare" | "--repack")) if action.is_none() => {
+                let mode = match op {
+                    "--remove" => Operation::Remove,
+                    "--repack" => Operation::Repack,
+                    _ => Operation::Prepare,
+                };
+                action = Some((mode, std::path::absolute(args.next().ok_or_else(invalid)?)?));
             }
             Some("--backup") if backup.is_none() => {
                 backup = Some(PathBuf::from(args.next().ok_or_else(invalid)?))
             }
             Some("--adapter") if adapter.is_none() => {
-                adapter = Some(PathBuf::from(args.next().ok_or_else(invalid)?))
+                adapter = Some(std::path::absolute(args.next().ok_or_else(invalid)?)?)
+            }
+            Some("--runtime") if runtime.is_none() => {
+                runtime = Some(std::path::absolute(args.next().ok_or_else(invalid)?)?)
+            }
+            Some("--basic") if !basic => basic = true,
+            Some("--id") if id.is_none() => {
+                id = Some(
+                    args.next()
+                        .and_then(|v| v.into_string().ok())
+                        .filter(|s| !s.is_empty())
+                        .ok_or_else(invalid)?,
+                )
             }
             Some("--help") => {
                 println!("{USAGE}");
@@ -31,20 +63,44 @@ fn run() -> io::Result<()> {
             _ => return Err(invalid()),
         }
     }
-    let source = std::path::absolute(source.ok_or_else(invalid)?)?;
-    let adapter = match adapter {
-        Some(path) => std::path::absolute(path)?,
-        None => env::current_exe()?
-            .with_file_name("packer")
-            .join("sc2-mcp-archive.exe"),
-    };
-    let storage = env::var_os("LOCALAPPDATA")
+    let (mode, source) = action.ok_or_else(invalid)?;
+    if basic != (mode == Operation::Prepare)
+        || (!basic && (id.is_some() || runtime.is_some()))
+        || (backup.is_some() && mode != Operation::Remove)
+    {
+        return Err(invalid());
+    }
+    let exe = env::current_exe()?;
+    let adapter =
+        adapter.unwrap_or_else(|| exe.with_file_name("packer").join("sc2-mcp-archive.exe"));
+    let runtime = runtime.unwrap_or_else(|| exe.with_file_name("UniversalMultiSave.SC2Mod"));
+    let storage: PathBuf = env::var_os("LOCALAPPDATA")
         .or_else(|| env::var_os("HOME"))
-        .map(PathBuf::from)
-        .unwrap_or_default()
-        .join("UniversalMultiSave");
-    let clean = ums_map::export::clean_copy(&source, backup.as_deref(), &storage, &adapter)?;
-    println!("{}", clean.display());
+        .ok_or_else(|| io::Error::other("No application data directory"))?
+        .into();
+    let storage = storage.join("UniversalMultiSave");
+    let result = if mode == Operation::Remove {
+        ums_map::export::clean_copy(&source, backup.as_deref(), &storage, &adapter)?
+    } else {
+        let options = Options {
+            basic,
+            id: id.unwrap_or_default(),
+            ..Default::default()
+        };
+        let plan = Project::plan(&source, options)?;
+        if mode == Operation::Repack && !plan.repack {
+            return Err(io::Error::other(
+                "Choose a prepared UMS gameplay component folder.",
+            ));
+        }
+        let env = Environment {
+            adapter: &adapter,
+            storage: &storage,
+            runtime: &runtime,
+        };
+        build::run(&plan, env, &ums_map::basic::Basic)?
+    };
+    println!("{}", result.display());
     Ok(())
 }
 

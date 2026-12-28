@@ -7,23 +7,13 @@ from functools import lru_cache
 from ..native import core
 
 from ..parser.lexer import pairs, tokens
-from .library_effects import LIBRARY_WAITS
+from .library_effects import LIBRARY_WAITS, NATIVE_WAITS
 
 DEPENDENCY_WAITS = ContextVar("ums_dependency_waits", default=frozenset())
 
 
 # Native suspension points in TriggerLibs/natives.galaxy. TriggerExecute
 # only blocks when its third argument is true. Treat computed flags as possible waits.
-NATIVE_WAITS = frozenset(
-    """
-    AnimLengthQueryWait AnimWait BankWait WaitForCutsceneToEnd
-    GameWaitForResourcesToComplete WaitForProfilerLoggingToEnd PortraitWaitForLoad
-    SoundWait SoundLengthQueryWait SoundtrackWait Wait TransmissionWait
-    TriggerWaitForTrigger UnitWaitUntilIdle UnitGroupWaitUntilIdle
-""".split()
-)
-
-
 TRANSMISSIONS = {"TransmissionSendForPlayerSelect": 13, "TransmissionSendForPlayer": 12}
 
 

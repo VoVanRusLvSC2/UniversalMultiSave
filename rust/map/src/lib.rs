@@ -1,5 +1,6 @@
 //! Map metadata, validated component trees and recovery archives.
 pub mod archive;
+pub mod basic;
 pub mod build;
 pub mod components;
 pub mod embed;
@@ -11,8 +12,10 @@ pub mod pack;
 pub mod project;
 pub mod publish;
 pub mod recovery;
+pub mod script;
 pub mod sectors;
 pub mod sources;
+pub mod startup;
 mod xml;
 
 /// Preload the same literal filenames as the Galaxy runtime. Escape zero
