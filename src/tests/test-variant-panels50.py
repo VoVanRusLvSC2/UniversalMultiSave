@@ -47,6 +47,22 @@ first,second=children=state.variant_panels[owner]
 assert state.scalar_widgets[owner][2]==children
 assert all(f"DelayedFactory48\tControl\t{c}\t{owner}" in state.warnings for c in children)
 assert state.scalar_widgets[first][0]==state.scalar_widgets[second][0]==owner
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_scalar_widgets import verify_source_claims
+
+rows=state.warnings+[f"WidgetPreflight\tControl\t{c}\t{owner}" for c in children]
+fields={binding_key(owner,"Dialog"):("Dialog",owner),
+        **{binding_key(c,"Control"):("Control",c) for c in children}}
+factories="\n".join(f"void UMSX_Scalar{key}() {{\n{state.scalar_widgets[path][1]}\n}}"
+                    for key,(_,path) in fields.items())
+verify_source_claims([runtime+factories],fields,rows)
+try:
+    verify_source_claims([runtime.replace("Image(gv_panel,", "Image(DialogLastCreated(),")+factories],fields,rows)
+except ValueError as exc:
+    assert "Delayed constructor differs" in str(exc)
+else:
+    raise AssertionError("Mismatched parent passed verification")
 assert "CustomWait\t3" in report and "uwPanel47Phase" not in runtime
 worker=runtime.split("bool UMSW_Run1() {",1)[1].split("\n}",1)[0]
 worker=re.sub(r"^    (int|fixed|bool) (\w+);",r"    let \2=0;",worker,flags=re.M)
@@ -124,6 +140,7 @@ for word in ("UMSL48_OwnsChild", "Slot47", "lv_umsVariant50_"+first.split("_")[2
 
 for bad in (source.replace('"one.dds"', 'DynamicImage()'),
             source.replace("gv_choice==1","Next()"),
+            source.replace("PlayerGroupAll(),true","PlayerGroupAll(),Next()"),
             source.replace("Wait(1.0", "Other(); Wait(1.0"),
             source.replace("Wait(7.0", "Use(DialogControlLastCreated()); Wait(7.0"),
             source+"void Leak(){Pass(gv_panel);}"):

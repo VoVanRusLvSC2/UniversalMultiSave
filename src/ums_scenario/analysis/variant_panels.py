@@ -6,6 +6,7 @@ import re
 
 from ..frontend.recovery_ast import SDK, _parser_input, _sdk_chunks
 from ..frontend.query_cache import RecoveryQueries
+from ..parser.lexer import tokens
 from ..presentation import binding_key
 from .registered_effects import isolated_windows
 from .scalar_widgets import _project
@@ -45,13 +46,18 @@ def retain_variants(source, facts, others):
         panel = _project(" ".join(plan["init"]), [owner])
         if not panel:
             continue
-        for ordinal, (end, args) in enumerate(plan["images"]):
+        for ordinal, (end, args, start, stop) in enumerate(plan["images"]):
             child = f"gv_umsVariant50_{digest}_{ordinal}"
             bind = f" {child}=DialogControlLastCreated();"
             fragment = _project(f'{IMAGE}({owner},{",".join(args)});'+bind, [child])
             if not fragment or source[pos(end)-1]!=";":
                 break
             children[child] = (owner, fragment, ())
+            # Setup and branch tests cannot allocate or wait after publication.
+            # Bind both constructors to that exact parent, including on replay.
+            if [t.text for t in tokens(source[pos(start):pos(stop)])] != ["DialogLastCreated", "(", ")"]:
+                raise ValueError("Invalid variant parent span")
+            changes.append((pos(start),pos(stop),owner))
             changes.append((pos(end),pos(end),bind))
         if len(children)!=len(plan["images"]):
             continue
@@ -85,7 +91,6 @@ def retain_variants(source, facts, others):
 
 def resume_flags(declarations, actions):
     """Use normalized worker declarations, excluding comments and strings."""
-    from ..parser.lexer import tokens
     names = {node.text for node in tokens(actions)}
     for decl in declarations:
         match = re.fullmatch(r"bool (lv_umsVariant50_([0-9a-f]{16}));", decl.strip())

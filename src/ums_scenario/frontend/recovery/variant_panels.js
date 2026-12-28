@@ -47,7 +47,7 @@ function umsVariantPanels(source, names) {
         const setup=[];
         while(["DialogSetVisible","DialogSetImageVisible"].includes(call(at(i)))) {
             const op=at(i++);
-            if(!last(op.arguments[0],"DialogLastCreated") || !op.arguments.slice(1).every(constant)) break;
+            if(!last(op.arguments[0],"DialogLastCreated") || !op.arguments.slice(1).every(constant)) return "[]";
             setup.push(text(op)+";");
         }
         let branch=list[i++];
@@ -61,10 +61,13 @@ function umsVariantPanels(source, names) {
             const pending=[branch.expression];
             while(pending.length){
                 const n=pending.pop();
-                if(tag(n)==="CallExpression" || tag(n)==="BinaryExpression" && text(n.operatorToken)==="=") return "[]";
+                if(["CallExpression","PostfixUnaryExpression"].includes(tag(n)) ||
+                   tag(n)==="PrefixUnaryExpression" && /^(?:\+\+|--)/.test(text(n)) ||
+                   tag(n)==="BinaryExpression" && !["==","!=","<",">","<=",">=","&&","||"].includes(text(n.operatorToken))) return "[]";
                 sdk_utils.forEachChild(n,c=>{pending.push(c);});
             }
-            images.push([body[0].end,make.arguments.slice(1).map(text)]);
+            const parent = make.arguments[0];
+            images.push([body[0].end,make.arguments.slice(1).map(text),parent.pos,parent.end]);
             branch=branch.elseStatement;
         }
         if(branch || images.length<2 || images.length>32 || call(at(i++))!=="Wait") continue;
