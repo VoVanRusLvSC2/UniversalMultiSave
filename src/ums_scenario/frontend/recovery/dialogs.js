@@ -714,6 +714,10 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     return value.trim();
                 });
                 const body=parts.join("\n    ");
+                const dimension=stamped && !branch && !direct && !suspends && !changes.length &&
+                    position.get(block[stop-1])-position.get(block[i])===stop-1-i ?
+                    umsOwnerDimensions(ctor,block.slice(i+1,stop),
+                        {tag,text,call,binary,last,available,locals,constants:loopConstants}):()=>null;
                 // A child can disappear independently of the parent. Only
                 // clone scalar, single-writer constructors whose arguments
                 // are independent of the original handler's stack.
@@ -739,7 +743,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                         const exit=stamped && position.get(prior)+1===position.get(block[j]) && footprints.get(prior);
                         const argsAfterParent=ctor.arguments.slice(1).map(arg=>
                             captions.has(arg) ? 'StringToText("")' : stable(arg) ? text(arg) :
-                            literalArgument(arg) ?? umsLoopCoordinate(arg,prior,exit,original,locals,loopConstants,{tag,text,binary}));
+                            dimension(arg) ?? literalArgument(arg) ?? umsLoopCoordinate(arg,prior,exit,original,locals,loopConstants,{tag,text,binary}));
                         if (argsAfterParent.some(value=>value===null)) continue;
                         // A direct LastCreated parent is the same dialog only
                         // while the original constructor sequence cannot yield.
@@ -858,7 +862,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                             loopFamilies.set(key,[groups,scalarOutputs]);
                             for(const loop of loops)
                                 loopChildren.push(...umsLoopChildren(loop,footprints.get(loop),key,
-                                    {tag,text,binary,expr,call,last,stable,create,original,locals,constants:loopConstants}));
+                                    {tag,text,binary,expr,call,last,stable,create,original,locals,constants:loopConstants,dimension}));
                         }
                     }
                     if (stamped && !changes.length && (!retiring || umsRetiredWindowBoundary(key,fn,block,stop,

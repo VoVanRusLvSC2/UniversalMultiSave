@@ -221,6 +221,50 @@ function umsDecoratedLifetimes(file,sites,ctx) {
     return result;
 }
 
+// A repair may run long after DialogLastCreated has changed. Fold a
+// constructor dimension only inside a single uninterrupted, size-stable
+// registered family. Never read an ambient cursor from a repair helper.
+function umsOwnerDimensions(ctor,segment,{tag,text,call,binary,last,available,locals,constants}) {
+    const reject=()=>null;
+    if(!ctor || ctor.arguments.length!==6 || !segment.every(stmt=>umsEveryNode(stmt,n=>{
+        if(tag(n)!=="CallExpression") return true;
+        const method=call(n);
+        return !["DialogSetSize","DialogSetFullscreen","DialogDestroy","DialogDestroyAll","Wait"].includes(method);
+    }))) return reject;
+    function evaluate(node,dim,depth=0) {
+        if(depth>24) return null;
+        const sub=n=>evaluate(n,dim,depth+1);
+        switch(tag(node)) {
+        case "NumericLiteral":
+            return /^[0-9]{1,9}$/.test(text(node)) ? Number(text(node)):null;
+        case "Identifier":
+            return locals.has(text(node)) ? null : constants.get(text(node)) ?? null;
+        case "ParenthesizedExpression":
+            return sub(node.expression);
+        case "CallExpression": {
+            const method=call(node);
+            if(!dim || !["DialogGetWidth","DialogGetHeight"].includes(method) ||
+               !available(method) || node.arguments.length!==1 ||
+               !last(node.arguments[0],"DialogLastCreated")) return null;
+            dim.seen=true;
+            const size=evaluate(ctor.arguments[method==="DialogGetWidth"?0:1],null,depth+1);
+            return Number.isInteger(size) && size>0 && size<=32767 ? size:null;
+        }
+        case "BinaryExpression": {
+            const a=sub(node.left), b=sub(node.right), op=binary(node);
+            if(!Number.isInteger(a) || !Number.isInteger(b)) return null;
+            const value=op==="+"?a+b:op==="-"?a-b:op==="*"?a*b:null;
+            return Number.isInteger(value) && Math.abs(value)<=2147483647 ? value:null;
+        }
+        default: return null;
+        }
+    }
+    return arg=>{
+        const dim={seen:false}, value=evaluate(arg,dim);
+        return dim.seen && Number.isInteger(value) ? String(value):null;
+    };
+}
+
 // A child immediately after a bounded constructor loop can still use its
 // iterator in a coordinate. Preserve Galaxy arithmetic and substitute only
 // the proven exit value and unshadowed integer constants.
@@ -275,7 +319,7 @@ function umsLoopChildren(loop,footprint,owner,ctx) {
                 type=>call(ctor)==="libNtve_gf_CreateDialogItem"+type)) continue;
             const target=text(e.left.expression);
             const args=ctor.arguments.slice(1).map(a=>stable(a)?text(a):
-                umsLoopCoordinate(a,loop,footprint,original,locals,constants,ctx,"i0"));
+                ctx.dimension(a) ?? umsLoopCoordinate(a,loop,footprint,original,locals,constants,ctx,"i0"));
             if(args.every(a=>a!==null) && footprint[0].includes(target)) {
                 const code=call(ctor)+"("+[owner,...args].join(", ")+"); "+
                     setters.join(" ")+target+"[i0]=DialogControlLastCreated();";
