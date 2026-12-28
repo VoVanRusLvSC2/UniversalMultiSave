@@ -8,3 +8,5 @@ __pycache__/
 # Local recovery data contains author scripts.
 *.ums-undo.zip
 *.ums-edit.json
+/target/
+/src/ums_scenario/parser/_ums_native.pyd

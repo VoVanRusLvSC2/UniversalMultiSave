@@ -12,7 +12,7 @@ TOKEN = re.compile(
 
 
 @dataclass(frozen=True, slots=True)
-class Token:
+class _PythonToken:
     kind: str
     text: str
     start: int
@@ -62,7 +62,7 @@ def tokens(source):
                 _count += cost
 
 
-def _scan(source):
+def _python_scan(source):
     line = 1
     for match in TOKEN.finditer(source):
         kind = match.lastgroup
@@ -73,13 +73,13 @@ def _scan(source):
         start = match.start()
         if text == '"' or (text == "/" and source.startswith("/*", start)):
             raise ValueError(f"Unterminated literal or comment on line {line}")
-        yield Token(kind, text, start, match.end(), line)
+        yield _PythonToken(kind, text, start, match.end(), line)
         # Names, numbers and operators cannot contain newlines.
         if kind == "string":
             line += text.count("\n")
 
 
-def pairs(items):
+def _python_pairs(items):
     stack = []
     match = {}
     close = {")": "(", "]": "[", "}": "{"}
@@ -96,3 +96,12 @@ def pairs(items):
     if stack:
         raise ValueError(f"Unclosed block on line {items[stack[-1]].line}")
     return match
+
+# Keep source-only builds usable while migrating the host. A broken or
+# incompatible installed binary must fail loudly rather than change backend.
+try:
+    from ._ums_native import Token, scan as _scan, pairs
+except ModuleNotFoundError as error:
+    if error.name != __package__ + "._ums_native" or os.getenv("UMS_REQUIRE_RUST") == "1":
+        raise
+    Token, _scan, pairs = _PythonToken, _python_scan, _python_pairs

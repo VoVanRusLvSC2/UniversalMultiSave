@@ -16,6 +16,76 @@ Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts
 
 [Download the mod](./UniversalMultiSave.SC2Mod) · [Test map](./UniversalMultiSave_Test.SC2Map) · [GUI library](./UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
 
+## Project architecture
+
+The diagram follows the development branch. Downloadable 0.49 builds predate
+the Rust migration. The current build host still uses Python and QuickJS.
+Rust runs during map preparation. The game runs Galaxy.
+
+```mermaid
+flowchart TD
+    Map["Editable SC2Map"] --> Host["Windows wizard / CLI"]
+    Host --> IO["Component reader and archive adapter"]
+    IO --> Src["MapScript, Triggers and local libraries"]
+    Src --> Lexer["Rust lexer and delimiter matcher"]
+    Src --> AST["Recovery AST and symbol resolution"]
+    Lexer --> Analysis["Call sites, effects and object lifetime"]
+    AST --> Analysis
+    Analysis --> Registry["ObjectRegistry and UIGraph"]
+    Registry --> Plan["Field layout, UI, world and event bindings"]
+    Plan --> Order["Phase scheduling and dependency order"]
+    Order --> Emit["Field and widget transfer"]
+    Analysis --> Workers["Wait workers and execution frames"]
+    Emit --> Build["Generated Galaxy and map packaging"]
+    Workers --> Build
+    Build --> Check["Independent packed-script checks"]
+    Lexer --> Check
+    Check --> Play["Gameplay copy with UMS"]
+    Play --> Runtime["Galaxy runtime"]
+    Runtime <--> Banks["UMS12 A/B checkpoint parts"]
+    IO --> Undo["Private recovery data"]
+    Undo --> Clean["Remove UMS and compare original components"]
+```
+
+| Responsibility | Entry points |
+| --- | --- |
+| Source and archive handling | [CLI](src/scenario_bind.py), [wizard](src/wizard), [map I/O](src/map_io) |
+| Native compiler code | [Rust core](rust/galaxy/src/lib.rs), [temporary host adapter](rust/bridge/src/lib.rs) |
+| Syntax and semantics | [Recovery queries](src/ums_scenario/frontend/recovery), [symbol analysis](src/ums_scenario/semantics) |
+| Ownership and planning | [object evidence](src/ums_scenario/analysis/object_registry.py), [transfer plan](src/ums_scenario/compiler/transfer_plan.py) |
+| Code generation | [phase scheduling](src/ums_scenario/compiler/transfer_phases.py), [widget reconstruction](src/ums_scenario/compiler/transfer_widgets.py), [field transfer](src/ums_scenario/field_emit.py) |
+| Execution and storage | [wait workers](src/ums_scenario/compiler/worker.py), [Galaxy templates](src/ums_scenario/galaxy), [runtime](src/mod) |
+| Validation | [packed checks](src/ums_scenario/verification), [archive recheck](tools/recheck_archives.py), [reverse conversion](tools/check_roundtrip.py) |
+
+### Building the native compiler components
+
+Use a Windows MSVC Rust toolchain, Cargo and the Python interpreter used
+by the wizard. Run these commands from the repository root in PowerShell.
+
+```powershell
+cargo test --locked --workspace
+./tools/build_native.ps1
+$env:UMS_REQUIRE_RUST = '1'
+Push-Location src
+try {
+    $env:PYTHONPATH = (Get-Location).Path
+    python -B tests/test-native-lexer.py
+    python -B tests/test-build-cache50.py
+} finally {
+    Pop-Location
+}
+```
+
+The Python adapter imports the local native module when available.
+Source checkouts can still use the reference scanner. Set
+`UMS_REQUIRE_RUST=1` in migration checks to fail if the extension is missing.
+Rebuild the extension after changing Rust code or Python interpreters.
+The installer build invokes the native build before freezing the wizard.
+
+See [development coverage](docs/pre-1.0-coverage.md) for the scope of the
+archive checks. Mixed-revision results and offline simulations cannot certify
+an in-game restore or a release candidate.
+
 ## Engineering guide
 
 The [compiler walkthrough](src/ums_scenario/README.md) follows a dialog across a
