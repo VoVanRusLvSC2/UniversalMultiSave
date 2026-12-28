@@ -308,7 +308,7 @@ pub fn flags(kind: &str, arguments: &str) -> Result<(String, String), String> {
 
 /// Expand only markers in the original template. User strings may contain
 /// words like "$run" and must never be treated as another template.
-fn fill(template: &str, values: &[(&str, &str)]) -> String {
+pub(crate) fn fill(template: &str, values: &[(&str, &str)]) -> String {
     let mut parts = template.split('$');
     let mut out = String::from(parts.next().unwrap());
     for tail in parts {

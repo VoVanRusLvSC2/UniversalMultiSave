@@ -1,0 +1,30 @@
+// Editor-only copies may use either a delayed map startup or a resume-only action.
+// @delay
+// Actions
+    if (!runActions) { return true; }
+    $wait
+    if (TriggerIsEnabled($name)) {
+        TriggerExecute($name,false,true);
+    }
+    return true;
+// @invoke
+// Actions
+    if (!runActions) { return true; }
+    $name($args);
+    return true;
+// @guard
+if (!UMSW_Guard($duration, $clock)) { return true; }
+// @install
+    if (uwMap[$owner]==null) { uwMap[$owner]=TriggerCreate("UMSW_Entry$owner"); }
+// @startup
+    TriggerExecute(uwMap[$owner],false,false);
+// @callback
+// Resume $name through its saved worker.
+bool UMSW_Entry$owner(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    return UMSW_Run$owner($args);
+}
+// @forward
+bool UMSW_Run$owner($signature);
+// @call
+UMSW_Run$owner($args);

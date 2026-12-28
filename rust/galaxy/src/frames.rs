@@ -19,6 +19,8 @@ pub mod bind;
 pub mod continuation;
 pub mod cursor;
 pub mod entry;
+pub mod gui;
+pub mod handlers;
 pub mod models;
 pub mod players;
 pub mod recursive;

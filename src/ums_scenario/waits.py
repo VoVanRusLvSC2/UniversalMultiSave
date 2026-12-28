@@ -4,7 +4,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from .parser.lexer import tokens
-from .analysis.call_graph import custom_entries, functions, wait_calls
+from .analysis.call_graph import current_effects, custom_entries, functions, wait_calls
 from .analysis.dependencies import library_helpers
 from .compiler.worker import MAX_WORKER_BYTES, timer_context, wait_worker
 from .native import core
@@ -23,7 +23,7 @@ from .compiler.entry import entry_bridge
 from .compiler.custom import install_lazy
 from .compiler.frames import MAX_OWNERS, frame_io
 from .compiler.visual_waits import lower_blocking_fades
-from .source import block, clean, gui_order, trigger_nodes
+from .source import block, clean, gui_actions, gui_order, trigger_nodes
 from .templates import galaxy
 
 
@@ -83,119 +83,67 @@ def guard_waits(root, node, body):
                 walk(action, depth + 1)
 
     walk(node)
-    matches = list(
-        re.finditer(
-            r"(?m)^[ \t]*Wait\(([^;\n]+),\s*(c_timeGame|c_timeReal)\);[ \t]*$",
-            clean(body),
-        )
-    )
-    if (
-        not steps
-        or len(matches) != len(steps)
-        or len({id(e) for e in steps}) != len(steps)
-    ):
+    if not steps or len({id(e) for e in steps}) != len(steps):
         return body, 0
-    if any(re.search(r'\bauto\w+|["{}]', body[m.start() : m.end()]) for m in matches):
+    edits = core.guarded_waits(body, len(steps))
+    if not edits:
         return body, 0
-    for action, m in reversed(list(zip(steps, matches))):
-        statement = f"if (!UMSW_Guard({m[1]}, {m[2]})) {{ return true; }}"
+    for action, (start, end, statement) in reversed(list(zip(steps, edits, strict=True))):
         branch = action.find("SubFunctionType")
-        for child in list(action):
-            action.remove(child)
-        ET.SubElement(
-            action, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123"
-        )
+        action[:] = []
+        ET.SubElement(action, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123")
         if branch is not None:
             action.append(branch)
         ET.SubElement(action, "ScriptCode").text = block(statement)
-        body = body[: m.start()] + "    " + statement + body[m.end() :]
+        body = body[:start] + statement + body[end:]
     return body, len(steps)
 
 
 GUARD_RUNTIME = galaxy("WaitGuard")
 
 
+def _native(call, key):
+    return call is not None and call.find(
+        f"FunctionDef[@Library='Ntve'][@Id='{key}']"
+    ) is not None
+
+
 def delayed_library_entries(root, code, next_owner, readers=(), shape_inputs=None):
-    """Move a single initial game delay to a map worker. Keep the original GUI tail."""
-    mask = clean(code)
-    changes = []
-    extra = []
-    for lib in root.findall("Library"):
-        prefix = "lib" + lib.get("Id", "") + "_gt_"
-        if lib.find("Root") is None or lib.get("Id") == "A55E0401":
-            continue
-        names = re.findall(
-            r"^trigger\s+(" + re.escape(prefix) + r"\w+)\s*;", mask, re.MULTILINE
-        )
+    """Remove the startup registration only when the GUI and script agree."""
+    libraries = [
+        lib for lib in root.findall("Library")
+        if lib.find("Root") is not None and lib.get("Id") != "A55E0401"
+    ]
+    if not libraries:
+        return code, []
+    plans = core.library_delays(code, ["lib" + lib.get("Id", "") + "_gt_" for lib in libraries])
+    changes, extra = [], []
+    for lib, rows in zip(libraries, plans, strict=True):
         nodes = gui_order(lib)
-        if len(names) != len(nodes):
+        if len(rows) != len(nodes):
             continue
         calls = {e.get("Id"): e for e in lib.findall("Element[@Type='FunctionCall']")}
         moved = False
-        for name, node in zip(names, nodes):
-            event = node.find("Event")
-            action = node.find("Action")
-            if (
-                event is None
-                or action is None
-                or len(node.findall("Event")) != 1
-                or node.find("Condition") is not None
-            ):
+        for node, plan in zip(nodes, rows):
+            if plan is None or node.find("InitiallyOff") is not None or node.find("Condition") is not None:
                 continue
-            if len(node.findall("Action")) < 2 or node.find("InitiallyOff") is not None:
+            events, actions = node.findall("Event"), node.findall("Action")
+            if len(events) != 1 or len(actions) < 2:
                 continue
-            if any(
-                ref.get("Id") not in calls
-                or calls[ref.get("Id")].find(
-                    f"FunctionDef[@Library='Ntve'][@Id='{fid}']"
-                )
-                is None
-                for ref, fid in [(event, "00000120"), (action, "00000242")]
-            ):
+            if not _native(calls.get(events[0].get("Id")), "00000120"):
                 continue
-            # Declaration, creation and MapInit must be the only references to this handler.
-            if len(re.findall(r"\b" + name + r"\b", mask)) != 3:
-                continue
-            body = re.search(
-                r"^bool "
-                + name
-                + r"_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}",
-                mask,
-                re.MULTILINE | re.DOTALL,
-            )
-            start = re.search(
-                r"(?m)^[ \t]*TriggerAddEventMapInit\(" + name + r"\);", mask
-            )
-            if not body or not start or len(re.findall(r"\bWait\s*\(", body[1])) != 1:
-                continue
-            gate = re.search(
-                r"if\s*\(!runActions\)\s*\{\s*return true;\s*\}\s*(Wait\((\d+(?:\.\d+)?),\s*c_timeGame\);)",
-                body[1],
-            )
-            if not gate or re.search(r"\bEvent\w+\(", body[1]):
+            if not _native(calls.get(actions[0].get("Id")), "00000242"):
                 continue
             owner = next_owner + len(extra)
             if owner > MAX_OWNERS:
                 break
-            # The saved timer is map-owned. The library never calls a later map definition.
-            text = (
-                "// Actions\n    if (!runActions) { return true; }\n    "
-                + gate[1]
-                + "\n    if (TriggerIsEnabled("
-                + name
-                + ")) {\n        TriggerExecute("
-                + name
-                + ",false,true);\n    }\n    return true;"
+            name, start, delay, text = plan
+            worker, num, counts = wait_worker(
+                f"uwMap[{owner}]", text, owner, readers=readers, shape_inputs=shape_inputs
             )
-            worker, num, counts = wait_worker(f"uwMap[{owner}]", text, owner, readers=readers, shape_inputs=shape_inputs)
-            changes.extend(
-                [
-                    (start.start(), start.end()),
-                    (body.start(1) + gate.start(1), body.start(1) + gate.end(1)),
-                ]
-            )
-            node.remove(event)
-            node.remove(action)
+            changes.extend((start, delay))
+            node.remove(events[0])
+            node.remove(actions[0])
             moved = True
             extra.append((owner, name, worker, num, counts))
         if moved:
@@ -206,144 +154,61 @@ def delayed_library_entries(root, code, next_owner, readers=(), shape_inputs=Non
 
 
 def helper_entries(root, code, helpers, next_owner, shape_inputs=None):
-    """Give an otherwise uncalled GUI action a real continuation for later direct use."""
-    functions = []
-
-    def visit(parent):
-        for ref in parent.findall("Item"):
-            kind = ref.get("Type")
-            if kind not in ("Category", "FunctionDef"):
-                continue
-            node = root.find(f"Element[@Type='{kind}'][@Id='{ref.get('Id')}']")
-            if node is None or node.find("Disabled") is not None:
-                continue
-            if kind == "Category":
-                visit(node)
-            elif node.findtext("Identifier") != "UMSMapBanks":
-                functions.append(node)
-
-    visit(root.find("Root"))
-    mask = clean(code)
-    definitions = list(
-        re.finditer(
-            r"^(\w+) (gf_\w+)\s*\(([^;\n]*)\)\s*\{(.*?)^\}",
-            mask,
-            re.MULTILINE | re.DOTALL,
-        )
-    )
-    if len(definitions) != len(functions):
+    """Replace standalone actions only after compiling their resume handlers."""
+    nodes = gui_actions(root)
+    if not nodes:
         return code, []
-    extra = []
-    edits = []
-    defaults = {
-        "int": "0",
-        "bool": "false",
-        "string": '""',
-        "fixed": "0.0",
-        "point": "null",
-        "unit": "null",
-        "unitgroup": "null",
-        "playergroup": "null",
-        "byte": "0",
-    }
-    for node, m in zip(functions, definitions):
-        kind, name, signature, body = m.groups()
-        if name not in helpers or kind != "void" or node.find("FlagAction") is None:
-            continue
-        # Reachable helpers are handled by inline expansion at each supported caller.
-        if len(re.findall(r"\b" + name + r"\s*\(", mask)) != 2 or not re.search(
-            r"void\s+" + name + r"\s*\([^;{}]*\);", mask[: m.start()]
-        ):
-            continue
-        if re.search(
-            r"\b(?:Event\w+|TriggerExecute|TriggerGetCurrent|gf_\w+)\s*\(", body
-        ):
-            continue
-        params = re.findall(r"\b(\w+)\s+(lp_\w+)\b", signature)
-        if len(params) != len(node.findall("Parameter")) or any(
-            t not in defaults for t, _ in params
-        ):
-            continue
-        original = node.findall("FunctionCall")
-        waits = sum(
-            root.find(
-                f"Element[@Type='FunctionCall'][@Id='{ref.get('Id')}']/FunctionDef[@Library='Ntve'][@Id='00000242']"
-            )
-            is not None
-            for ref in original
-        )
-        if waits == 0 or waits != len(re.findall(r"\bWait\s*\(", body)):
-            continue
+    calls = {e.get("Id"): e for e in root.findall("Element[@Type='FunctionCall']")}
+    shapes = [
+        (len(node.findall("Parameter")), sum(
+            _native(calls.get(ref.get("Id")), "00000242") for ref in node.findall("FunctionCall")
+        ) if node.find("FlagAction") is not None else 0)
+        for node in nodes
+    ]
+    if not any(waits for _, waits in shapes):
+        return code, []
+    extra, edits = [], []
+    plans = core.standalone_actions(code, shapes, helpers.index)
+    for i, name, start, flat, signature, args, defaults, bounds in plans:
         owner = next_owner + len(extra)
         if owner > MAX_OWNERS:
             break
-        argnames = [f"uwArg{i}" for i in range(len(params))]
-        declaration = ",".join(t + " " + v for (t, _), v in zip(params, argnames))
-        invoke = f"UMSW_Run{owner}(" + ",".join(v for _, v in params) + ");"
-        entry = (
-            "// Actions\n    if (!runActions) { return true; }\n    "
-            + name
-            + "("
-            + ",".join(argnames)
-            + ");\n    return true;"
-        )
         try:
-            flat, _ = flatten_calls(entry, helpers)
-            worker, num, counts = wait_worker("TriggerGetCurrent()", flat, owner, readers=helpers.region_readers, shape_inputs=shape_inputs)
+            worker, num, counts = wait_worker(
+                "TriggerGetCurrent()", flat, owner,
+                readers=helpers.region_readers, shape_inputs=shape_inputs,
+            )
         except (ValueError, RecursionError):
             continue
-        if num != waits or len(worker.encode("utf8")) > MAX_WORKER_BYTES:
+        if num != shapes[i][1] or len(worker.encode("utf8")) > MAX_WORKER_BYTES:
             continue
-        worker = worker.replace(
-            f"bool UMSW_Run{owner}()", f"bool UMSW_Run{owner}({declaration})"
-        )
-        # Never schedule the helper on a fresh game. Its entry is for an existing saved frame.
+        worker, declaration, invoke = core.bind_action(owner, worker, signature, args)
         uid = f"{0xAB225000 + owner:08X}"
         if root.find(f"Element[@Id='{uid}']") is not None:
             raise ValueError("Helper ID collision")
-        for ref in original:
+        node = nodes[i]
+        for ref in node.findall("FunctionCall"):
             node.remove(ref)
         ET.SubElement(node, "FunctionCall", Type="FunctionCall", Id=uid)
         call = ET.SubElement(root, "Element", Type="FunctionCall", Id=uid)
-        ET.SubElement(
-            call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123"
-        )
+        ET.SubElement(call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123")
         ET.SubElement(call, "ScriptCode").text = block(invoke)
-        edits.extend(
-            [
-                (m.start(), m.start(), f"bool UMSW_Run{owner}({declaration});\n"),
-                (m.start(4), m.end(4), "\n    " + invoke + "\n"),
-            ]
-        )
-        extra.append(
-            (owner, name, worker, num, counts, ",".join(defaults[t] for t, _ in params))
-        )
+        edits.extend([(start, start, declaration + "\n"), (*bounds, "\n    " + invoke + "\n")])
+        extra.append((owner, name, worker, num, counts, defaults))
     for a, b, text in sorted(edits, reverse=True):
         code = code[:a] + text + code[b:]
     return code, extra
 
 
 def extra_entries(workers, entries, report):
-    """Bind synthetic resume handles. Map-init continuations also start once on install."""
-    install = []
-    callbacks = []
+    """Only delayed startup handlers also execute during installation."""
+    install, callbacks = [], []
     for owner, name, worker, n, counts, *args in entries:
-        fn = f"UMSW_Entry{owner}"
+        setup, callback, notes = core.extra_entry(owner, name, args[0] if args else None, n, worker)
         workers[owner] = (f"uwMap[{owner}]", worker, n, counts)
-        install.append(f'    if (uwMap[{owner}]==null) {{ uwMap[{owner}]=TriggerCreate("{fn}"); }}')
-        callbacks.append(
-            f"// Resume {name} through its saved worker.\nbool {fn}(bool testConds,bool runActions) {{\n    if (!runActions) {{ return true; }}\n    return UMSW_Run{owner}({args[0] if args else ''});\n}}"
-        )
-        if not args:
-            install.append(f"    TriggerExecute(uwMap[{owner}],false,false);")
-        joins = worker.count("UMSW_Call(uwSlot,")
-        if joins:
-            report.append(
-                f"ChildContinuation\t{joins}\t{name} (requires one managed child)"
-            )
-        report.append(
-            ("HelperWait" if args else "LibraryInitWait") + f"\t{n - joins}\t{name}"
-        )
+        install.extend(setup)
+        callbacks.append(callback)
+        report.extend(notes)
     return install, callbacks
 
 
@@ -365,7 +230,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         local_code = "\n".join(local_files.values())
     pin_fields(root, code)
     order = gui_order(root)
-    names = re.findall(r"^trigger\s+(gt_\w+)\s*;", clean(code), re.MULTILINE)
+    names = core.trigger_names(code)
     if len(names) != len(order) or len(names) != len(set(names)):
         raise ValueError(
             "GUI order differs from generated trigger declarations. Re-export a clean map."
@@ -454,23 +319,11 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     code, observed = instrument_dynamic(root, code, local_files, unstable, report)
     if observed:
         helpers = helper_graph(code, "\n".join((local_files or {}).values()))
-    pattern = (
-        r"^bool (gt_\w+)_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}"
-    )
-    matches = list(re.finditer(pattern, code, re.MULTILINE | re.DOTALL))
-    if [m[1] for m in matches] != names:
-        # Only accept a permutation when all three sets match exactly.
-        declared = {"gt_" + (node.findtext("Identifier") or "") for node in order}
-        by_name = {m[1]: m for m in matches}
-        if len(matches)==len(names) and declared==by_name.keys()==set(names):
-            matches = [by_name[name] for name in names]
-    if [m[1] for m in matches] != names:
-        raise ValueError(
-            "Expected editor-generated trigger functions in declaration order."
-        )
+    identifiers = {"gt_" + (node.findtext("Identifier") or "") for node in order}
+    matches, library_waits = current_effects().handlers(code, names, identifiers, helpers.index)
     patches = []
     boundaries = {}
-    if any("// Actions" not in m[2] for m in matches):
+    if any("// Actions" not in code[a:b] for _, (a, b), *_ in matches):
         from .frontend.recovery_ast import index
         parsed = index(code)
         if not parsed["errors"]:
@@ -478,44 +331,30 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
                           for start, cond, guard, end, owner in parsed["preambles"]
                           if not clean(code[start+1:cond]).strip()}
     present = {e.get("Id") for e in root.findall("Element")}
-    for owner, m in enumerate(matches, 1):
-        name, body = m.groups()
+    for owner, handler in enumerate(matches, 1):
+        name, (begin, end), count, movies, nested, suspends, initializes = handler
+        body = code[begin:end]
         if "// Actions" not in body and name + "_Func" in boundaries:
-            offset = boundaries[name + "_Func"] - m.start(2)
+            offset = boundaries[name + "_Func"] - begin
             if 0 <= offset < len(body):
                 body = body[:offset] + "// Actions\n" + body[offset:]
-        count = len(re.findall(r"\bWait\s*\(", clean(body)))
-        nested = set(re.findall(r"\b(\w+)\s*\(", clean(body))) & helpers.keys()
-        cinema_count = (
-            len(
-                re.findall(
-                    r"\b(?:UMS_FilmCampaign\(|WaitForCutsceneToEnd\((?:CutsceneLastCreated\(\)|gv_\w+[^;\n]*)\))",
-                    clean(body),
-                )
-            )
-            if cinema
-            else 0
-        )
-        if not count and not nested and not cinema_count and not any(wait_calls(body)) and lower_blocking_fades(body)==body:
+        cinema_count = movies if cinema else 0
+        if not (count or nested or cinema_count or suspends) and lower_blocking_fades(body) == body:
             continue
         node = nodes[name]
         previous_entries = recursion.entries.copy()
         try:
-            if "libA55E0401_gf_LoadUMS(" in body:
+            if initializes:
                 raise ValueError("initialization trigger")
             prologue = body.partition("// Actions")[0]
-            if any(wait_calls(prologue)) or (
-                set(re.findall(r"\b(\w+)\s*\(", clean(prologue))) & helpers.keys()
-            ):
+            if any(wait_calls(prologue)) or core.nested_call(prologue, helpers.index):
                 raise ValueError("suspension before trigger actions")
             expanded, chain = recursion.expand(body, helpers) if nested else (body, [])
             expanded = lower_blocking_fades(expanded)
+            waits = list(wait_calls(expanded))
             if cinema:
-                cinema_count = sum(
-                    n in ("UMS_FilmCampaign", "WaitForCutsceneToEnd")
-                    for n, _ in wait_calls(expanded)
-                )
-            count = len(re.findall(r"\bWait\s*\(", clean(expanded)))
+                cinema_count = sum(n in ("UMS_FilmCampaign", "WaitForCutsceneToEnd") for n, _ in waits)
+            count = sum(n == "Wait" for n, _ in waits)
             from .compiler.timer_wait import lower_timer_waits
 
             expanded, converted = lower_timer_waits(expanded, code)
@@ -574,7 +413,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
                 guard_waits(root, node, body) if "LoadUMS(" not in body else (body, 0)
             )
             if n:
-                patches.append((m.start(2), m.end(2), guarded_body))
+                patches.append((begin, end, guarded_body))
                 guarded += n
                 report.append(f"GuardedWait\t{n}\t{name} (cancel only)")
             if count + cinema_count > n or nested:
@@ -592,11 +431,11 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
             call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123"
         )
         ET.SubElement(call, "ScriptCode").text = block(invoke)
-        pos = m.start(2) + body.index("// Actions")
+        pos = begin + body.index("// Actions")
         patches.append(
             (
                 pos,
-                m.end(2),
+                end,
                 f"// Actions\n    if (!runActions) {{ return true; }}\n    {invoke}\n    return true;\n",
             )
         )
@@ -624,26 +463,10 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
             skipped += n
     for start, end, patch in reversed(patches):
         code = code[:start] + patch + code[end:]
-    for lib in re.finditer(
-        r"^bool (lib\w+_gt_\w+)_Func\s*\([^;\n]*\)\s*\{(.*?)^\}",
-        code,
-        re.MULTILINE | re.DOTALL,
-    ):
-        if lib[1].startswith("libA55E0401_"):
-            continue
-        direct = list(wait_calls(lib[2]))
-        nested = {
-            name
-            for name in re.findall(r"\b(\w+)\s*\(", clean(lib[2]))
-            if name in helpers
-        }
-        n = len(direct) + len(nested)
-        if n:
-            if not re.search(r"\btrigger\s+" + lib[1] + r"\s*;", clean(code)):
-                raise ValueError(f"No observable library trigger handle for {lib[1]}")
-            unsafe.append(lib[1])
-            skipped += n
-            report.append(f"LibraryWait\t{n}\t{lib[1]} (outside map triggers)")
+    for handle, n in library_waits:
+        unsafe.append(handle)
+        skipped += n
+        report.append(f"LibraryWait\t{n}\t{handle} (outside map triggers)")
     for target, entry in recursion.entries.items():
         report.append(f"RecursiveEntry\t{entry[0]}\t{target}")
     install, callbacks = extra_entries(

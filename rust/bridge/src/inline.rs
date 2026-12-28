@@ -32,7 +32,7 @@ fn helper_effects(graph: Vec<Summary>) -> (Names, Names, Names) {
 }
 
 #[pyclass(frozen)]
-struct HelperIndex(recursive::HelpersIndex);
+pub(crate) struct HelperIndex(pub(crate) recursive::HelpersIndex);
 
 #[pymethods]
 impl HelperIndex {

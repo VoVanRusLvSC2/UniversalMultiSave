@@ -8,6 +8,7 @@ pub type Definition = (Item, bool, String, Vec<Item>);
 #[derive(Default, Debug)]
 pub struct Order {
     pub triggers: Vec<usize>,
+    pub actions: Vec<usize>,
     pub after_scripts: usize,
 }
 
@@ -50,6 +51,9 @@ pub fn walk(
             let (_, available, _, children) = &definitions[definition];
             let live = runnable && *available;
             match item.0.as_str() {
+                "FunctionDef" if live && definitions[definition].2 != "UMSMapBanks" => {
+                    order.actions.push(definition)
+                }
                 "Trigger" if live => order.triggers.push(definition),
                 "Category" if live || !scripts.is_empty() => {
                     if !active.insert(definition) {

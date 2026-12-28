@@ -30,6 +30,16 @@ impl Effects {
         Self(effects::Effects::new(waits))
     }
 
+    fn handlers(
+        &self,
+        source: &str,
+        names: Vec<String>,
+        identifiers: std::collections::HashSet<String>,
+        helpers: &crate::inline::HelperIndex,
+    ) -> PyResult<ums_galaxy::frames::handlers::Inventory> {
+        ums_galaxy::frames::handlers::handlers(&self.0, source, &names, identifiers, &helpers.0)
+            .map_err(PyValueError::new_err)
+    }
     fn entry_only_timer(&self, source: &str) -> PyResult<bool> {
         ums_galaxy::frames::entry::direct_timer(source, &self.0).map_err(PyValueError::new_err)
     }

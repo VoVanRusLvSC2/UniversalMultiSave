@@ -61,20 +61,25 @@ def _editor_tree(root, scripts=(), names=(), prefix=""):
 
     tree = root.find("Root")
     if tree is None:
-        return [], 0, {}
+        return [], 0, {}, []
     nodes = [node for node in root.findall("Element")
-             if node.get("Type") in ("Category", "Trigger")]
+             if node.get("Type") in ("Category", "Trigger", "FunctionDef")]
     definitions = [
         (identity(node), node.find("Disabled") is None, node.findtext("Identifier") or "",
          [identity(child) for child in node.findall("Item")])
         for node in nodes
     ]
     items = [identity(item) if item.tag == "Item" else ("", "") for item in tree]
-    order, position, bindings = core.gui_tree(
+    order, position, bindings, actions = core.gui_tree(
         items, tree.find("Disabled") is None, definitions,
         {key for key in scripts if key is not None}, list(names), prefix,
     )
-    return [nodes[i] for i in order], position, {key: nodes[i] for key, i in bindings}
+    return ([nodes[i] for i in order], position,
+            {key: nodes[i] for key, i in bindings}, [nodes[i] for i in actions])
+
+
+def gui_actions(root):
+    return _editor_tree(root)[3]
 
 
 def gui_order(root):

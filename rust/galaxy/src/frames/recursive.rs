@@ -52,7 +52,7 @@ impl HelpersIndex {
             combined: OnceLock::new(),
         }
     }
-    fn definitions(&self, partition: bool) -> &Helpers {
+    pub(crate) fn definitions(&self, partition: bool) -> &Helpers {
         if !partition || self.player.is_empty() {
             return &self.ordinary;
         }

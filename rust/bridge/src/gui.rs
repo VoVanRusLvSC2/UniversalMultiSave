@@ -3,7 +3,7 @@ use pyo3::prelude::*;
 use std::collections::HashSet;
 use ums_map::gui;
 
-type GuiProjection = (Vec<usize>, usize, Vec<(String, usize)>);
+type GuiProjection = (Vec<usize>, usize, Vec<(String, usize)>, Vec<usize>);
 
 #[pyfunction]
 fn gui_tree(
@@ -21,7 +21,7 @@ fn gui_tree(
     } else {
         gui::bindings(&order.triggers, &definitions, &names, prefix)
     };
-    Ok((order.triggers, order.after_scripts, bindings))
+    Ok((order.triggers, order.after_scripts, bindings, order.actions))
 }
 
 #[pyfunction]
@@ -73,7 +73,57 @@ fn external_libraries(py: Python<'_>, code: &str) -> PyResult<(Vec<String>, Hash
         .map_err(PyValueError::new_err)
 }
 
+use crate::inline::HelperIndex;
+use ums_galaxy::frames::gui as workers;
+
+#[pyfunction]
+fn trigger_names(code: &str) -> PyResult<Vec<String>> {
+    ums_galaxy::frames::handlers::names(code).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn nested_call(code: &str, helpers: &HelperIndex) -> PyResult<bool> {
+    ums_galaxy::frames::handlers::nested_call(code, &helpers.0).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn guarded_waits(body: &str, expected: usize) -> PyResult<Vec<workers::Edit>> {
+    workers::guarded(body, expected).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn library_delays(source: &str, prefixes: Vec<String>) -> PyResult<Vec<workers::Library>> {
+    workers::libraries(source, &prefixes).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn standalone_actions(
+    source: &str,
+    nodes: Vec<(usize, usize)>,
+    helpers: &HelperIndex,
+) -> PyResult<Vec<workers::Action>> {
+    workers::actions(source, &nodes, &helpers.0).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn bind_action(owner: u32, worker: &str, signature: &str, args: &str) -> (String, String, String) {
+    workers::bind_action(owner, worker, signature, args)
+}
+#[pyfunction]
+#[pyo3(signature=(owner,name,args,sites,worker))]
+fn extra_entry(
+    owner: u32,
+    name: &str,
+    args: Option<&str>,
+    sites: usize,
+    worker: &str,
+) -> (Vec<String>, String, Vec<String>) {
+    workers::extra(owner, name, args, sites, worker)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(trigger_names, module)?)?;
+    module.add_function(wrap_pyfunction!(nested_call, module)?)?;
+    module.add_function(wrap_pyfunction!(guarded_waits, module)?)?;
+    module.add_function(wrap_pyfunction!(library_delays, module)?)?;
+    module.add_function(wrap_pyfunction!(standalone_actions, module)?)?;
+    module.add_function(wrap_pyfunction!(bind_action, module)?)?;
+    module.add_function(wrap_pyfunction!(extra_entry, module)?)?;
     module.add_function(wrap_pyfunction!(project_references, module)?)?;
     module.add_function(wrap_pyfunction!(reference_definition, module)?)?;
     module.add_function(wrap_pyfunction!(external_libraries, module)?)?;
