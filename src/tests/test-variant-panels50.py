@@ -146,4 +146,12 @@ for bad in (source.replace('"one.dds"', 'DynamicImage()'),
             source+"void Leak(){Pass(gv_panel);}"):
     assert retain_variants(bad,index(bad)["widgets"],[])==(bad,{},[])
 assert retain_variants(source,index(source)["widgets"],["Use(gv_panel);"])==(source,{},[])
+# A second callback with dynamic setup must not erase the proven family,
+# whether it is visited before or after it.
+other=source.replace("gv_panel","gv_dynamic").replace("gt_Show","gt_Dynamic")
+other=other.replace("int gv_choice;","").replace("Start()", "StartDynamic()").replace("Close()", "CloseDynamic()")
+other=other.replace("PlayerGroupAll(),true","PlayerGroupAll(),Next()")
+for mixed in (source+other,other+source):
+    _, families, _=retain_variants(mixed,index(mixed)["widgets"],[])
+    assert set(families)=={owner,*children}
 print("PASS altered frame, conflicting ownership and dynamic image rejection")

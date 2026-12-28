@@ -31,7 +31,9 @@ function umsVariantPanels(source, names) {
         return count!==undefined && n.arguments.length===count && n.arguments.every(constant);
     }
     const result=[];
-    for(const fn of file.statements) {
+    // A dynamic panel disqualifies only its own candidate. Other callbacks
+    // have independent ownership and must still be inspected.
+    candidate: for(const fn of file.statements) {
         if(tag(fn)!=="FunctionDeclaration" || !fn.body || text(fn.type)!=="bool" ||
            fn.parameters.length!==2 || !text(fn.body).includes("// Actions")) continue;
         const list=fn.body.statements, at=i=>direct(list[i]);
@@ -47,7 +49,7 @@ function umsVariantPanels(source, names) {
         const setup=[];
         while(["DialogSetVisible","DialogSetImageVisible"].includes(call(at(i)))) {
             const op=at(i++);
-            if(!last(op.arguments[0],"DialogLastCreated") || !op.arguments.slice(1).every(constant)) return "[]";
+            if(!last(op.arguments[0],"DialogLastCreated") || !op.arguments.slice(1).every(constant)) continue candidate;
             setup.push(text(op)+";");
         }
         let branch=list[i++];
@@ -63,7 +65,7 @@ function umsVariantPanels(source, names) {
                 const n=pending.pop();
                 if(["CallExpression","PostfixUnaryExpression"].includes(tag(n)) ||
                    tag(n)==="PrefixUnaryExpression" && /^(?:\+\+|--)/.test(text(n)) ||
-                   tag(n)==="BinaryExpression" && !["==","!=","<",">","<=",">=","&&","||"].includes(text(n.operatorToken))) return "[]";
+                   tag(n)==="BinaryExpression" && !["==","!=","<",">","<=",">=","&&","||"].includes(text(n.operatorToken))) continue candidate;
                 sdk_utils.forEachChild(n,c=>{pending.push(c);});
             }
             const parent = make.arguments[0];
