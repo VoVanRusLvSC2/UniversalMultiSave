@@ -448,6 +448,16 @@ def verify_widget_preflight(stream, ends, rows, expected):
                 or key in repairs or key in expected or links.get(key)!=(path,parent)
                 or not 0<=int(low)<int(high)<=512):
             raise ValueError(f"Invalid loop repair {path}")
+        if path in borrowed:
+            required = (
+                f"BorrowedReplay49\tControl\t{path}\t{parent}",
+                f"BorrowedControl48\t{path}\t{key}",
+                f"OwnedPosition\tControl\t{path}",
+            )
+            typed = f"RegisteredControl49\tControl\t{path}\t{parent}\t"
+            if (path in direct or any(rows.count(r)!=1 for r in required)
+                    or sum(r.startswith(typed) for r in rows)!=1):
+                raise ValueError(f"Missing borrowed replay transfer evidence for {path}")
         repairs[key]=(low,high)
     from ums_scenario.verification.layer_rows import verify_layers
     layers = verify_layers(stream, ends, rows, links, direct, set(expected) | repairs.keys())

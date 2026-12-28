@@ -368,6 +368,27 @@ for bad in ("WasZero49", "Missing borrowed child ", "UMSL47_DialogControlDestroy
     else:
         raise AssertionError(bad)
 
+from check_scalar_widgets import scalar_widgets
+scalars = scalar_widgets(rows)
+assert scalars
+verify(runtime+code,inventory={},startup=rows,scalars=scalars)
+for receipt in ("BorrowedReplay49", "BorrowedControl48", "OwnedPosition", "RegisteredControl49"):
+    missing = [line for line in rows if not line.startswith(receipt+"\t")]
+    try:
+        verify(runtime+code,inventory={},startup=missing,scalars=scalars)
+    except ValueError:
+        continue
+    raise AssertionError("accepted missing worker evidence "+receipt)
+
+wrong_order = code.replace("while (i0<3) {\n        if (UMS_LoadInt(", "while (i0<2) {\n        if (UMS_LoadInt(")
+assert wrong_order != code
+try:
+    verify(runtime+wrong_order,inventory={},startup=rows,scalars=scalars)
+except ValueError as exc:
+    assert "borrowed replay transfer" in str(exc), exc
+else:
+    raise AssertionError("accepted incomplete parent scan")
+
 # Exercise the generated preparation loop, including stale ID reuse.
 prepare = code.split("void UMS_AutoPrepareFields() {",1)[1].split("UMSL47_LinkEnd(false);",1)[0]
 parent_key = binding_key("gv_parent", "Dialog")
