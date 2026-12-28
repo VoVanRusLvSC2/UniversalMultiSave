@@ -1,5 +1,28 @@
 # Pre-1.0 coverage check
 
+## R1480 focused check at `2f04331`
+
+R1476 remains the last complete twelve-map comparison. Star Party was
+the only archive in that batch with a phased dialog projection. The new
+worker reads the per-seat UI payload while the selected or rescue bank is
+still available. After reconstruction it checks the parent, generation,
+phase and kind before applying flags, size, tint, desaturation, rotation,
+artwork, caption, tooltip and remaining fade. A separate empty marker
+authorizes retirement only for a family saved with invalid handles.
+Older banks without the marker cannot authorize deletion.
+
+- The Star Party build took 143.23 seconds. Independent inspection found
+  eight projected slots in two families, 304 workers and no blocked or
+  unsupported entries. All 132 original components matched after removal.
+  The source contained a Galaxy script and no GUI Triggers component.
+- 332 offline suites passed. Tests include 100 cycles after releasing the
+  bank and 100 empty-family rollbacks, reused IDs, remapped seats, zero
+  rotation, empty strings, malformed state and modified packed routes.
+- Star Party remains at 77 partial fields. Repeated concurrent invocations
+  can share a global. Ambiguous owners do not receive each other's samples.
+  Ordering across independently resumed workers and the first unknown fade
+  sample remain unverified. No new in-game or multiplayer results.
+
 ## R1476 full batch at `aeabd28`
 
 A button can be assigned to an array before a conditional setter reads
