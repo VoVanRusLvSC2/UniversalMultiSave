@@ -1,5 +1,25 @@
 # Pre-1.0 coverage check
 
+## R1663 | Bounded startup families
+
+Compiler `91be848` adds a constructor inventory for mixed control arrays.
+The startup proof requires a single map-init creation, bounded writes,
+matching parents and an exact replay recipe up to the first suspension.
+The packed verifier checks observer calls, the creation order and each
+preflight guard. A retained window also requires an exact hide helper.
+
+KSP retained 311 fields. One difficulty window changed from Partial to
+Supported, leaving 20 Partial. The archive contained six inventory checks
+including the vacant fifth label. Reverse conversion matched 152 original
+components, including the script and triggers. The focused simulation ran
+100 corruption and repair cycles on generated preflight code. These were
+not in-game reloads. The preceding 46-suite run covered the roster logic
+before the extra preflight checks.
+
+The last complete batch remains R1652. Substituting the separate Boss
+and KSP results gives 275 Partial across mixed revisions. A single-revision
+batch and gameplay tests remain necessary before release.
+
 ## R1652 | Startup panel identity
 
 Compiler `25ae5ec` rebuilt all twelve maps in 700 seconds. All 359 offline
