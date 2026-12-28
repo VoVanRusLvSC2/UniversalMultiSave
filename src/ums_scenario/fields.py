@@ -426,10 +426,13 @@ def generate(
             # resolve() validates the projection and bounds before using it.
             # An unrelated Destroy activates the isolation scan. Keep the
             # same typed ownership proof for local children in either case.
-            root = path.split(".", 1)[0].split("[", 1)[0]
-            if t == "Dialog" or root not in scripts.include_names:
-                live_fields[path] = t
-            report.append(f"Partial\t{t}\t{path}\tAST isolated UI lifetime, live properties only")
+            if t=="Dialog" and path in art_windows and path in builders and path in private:
+                report.append(f"Partial\tDialog\t{path}\tUI-only builder and live controls")
+            else:
+                root = path.split(".", 1)[0].split("[", 1)[0]
+                if t == "Dialog" or root not in scripts.include_names:
+                    live_fields[path] = t
+                report.append(f"Partial\t{t}\t{path}\tAST isolated UI lifetime, live properties only")
             rows.append((path,t,loops))
             continue
         if (expanded and t=="Control" and not loops and path not in stock

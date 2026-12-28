@@ -175,7 +175,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         seenGlobals.add(id);
     }
     const listPrefixes=new Map(Object.entries(JSON.parse(listClaims)));
-    const artSites=new Map(), parkedCaptions=new Set();
+    const artSites=new Map(), publishedArt=new Map(), parkedCaptions=new Set();
     const refreshLoop=umsRefreshLoop(functions,new Set(JSON.parse(externalNames)),{tag,text,call,expr,binary});
     function visit(fn,branch=null) {
         const input=branch || fn.body.statements, locals=new Set(fn.parameters.map(p=>text(p.name)));
@@ -633,8 +633,15 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             }
             if (!available("DialogCreate") || !ctor.arguments.every(pure)) continue;
             if (!direct && !branch && withChildren && !stamped && genericEvents) {
-                const art=umsDecoratedPrefix(original,position.get(n),{
-                    tag,text,expr,call,binary,available,stable,collisions,bindable,writes,lastEscapes});
+                const context={tag,text,expr,call,binary,available,stable,collisions,bindable,writes,lastEscapes,locals};
+                const art=umsDecoratedPrefix(original,position.get(n),context);
+                if(!art) {
+                    const candidate=umsPublishedArtwork(original,position.get(n),context);
+                    if(candidate && !retiredHere.has(candidate[0])) {
+                        publishedArt.set(candidate[0],candidate);
+                        artSites.set(candidate[0],candidate[2]);
+                    }
+                }
                 if (art && !retiredHere.has(art[0])) {
                     recipes.set(art[0],art[1]);
                     artSites.set(art[0],art[2]);
@@ -1178,7 +1185,14 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
     const playerHistory=destructive || stamped || !source.includes("PlayerGroupNextPlayer") ? [] :
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions,true);
+    // Keep the ordinary builder intact if a later escape or a missing
+    // startup sentinel prevents proving the full artwork lifetime.
+    const artRecipes=new Map(recipes);
+    for(const [key,recipe] of publishedArt) if(!ambiguous.has(key)) artRecipes.set(key,recipe[1]);
     const artPrivate=initOnce ? umsDecoratedLifetimes(file,artSites,{
-        tag,text,binary,call,init:init[0],recipes,shadow,collisions}) : {};
+        tag,text,binary,call,init:init[0],recipes:artRecipes,shadow,collisions}) : {};
+    for(const key of Object.keys(artPrivate)) {
+        if(publishedArt.has(key)) dialogs[key]=artRecipes.get(key);
+    }
     return JSON.stringify({scrollWindows,retainedWindows,conditionalWindows,layerRows,journalRows,detachedRows,selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
 }

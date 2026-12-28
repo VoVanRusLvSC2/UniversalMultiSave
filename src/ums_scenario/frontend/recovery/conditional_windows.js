@@ -177,6 +177,55 @@ function umsDecoratedPrefix(list,start,ctx) {
     }
 }
 
+// A window can be published before its anonymous artwork. The repair
+// publishes only after all allocations succeed. The intervening calls
+// must read neither the published field nor any mutable argument.
+function umsPublishedArtwork(list,start,ctx) {
+    const {tag,text,expr,call,binary,available,stable,collisions,bindable,writes,locals}=ctx;
+    const native=(node,name)=>call(node)===name && available(name) &&
+        !collisions.has(name) && umsUIArities.get(name)===node.arguments.length;
+    const make=expr(list[start]), bind=expr(list[start+1]);
+    if(!native(make,"DialogCreate") || !make.arguments.every(stable) ||
+       binary(bind)!=="=" || !native(bind.right,"DialogLastCreated")) return;
+    const field=text(bind.left), root=field.split(".")[0];
+    if(!bindable(field) || writes.get(field)!==1 || field.includes("[") ||
+       locals.has(root) || collisions.has(root)) return;
+    const image="libNtve_gf_CreateDialogItemImage";
+    const calls=[text(make)+";"];
+    let i=start+2, images=0;
+    for(;i<list.length;i++) {
+        const op=expr(list[i]), name=call(op);
+        if(![image,"DialogSetImageVisible","DialogSetTransparency"].includes(name)) break;
+        if(!native(op,name) || !native(op.arguments[0],"DialogLastCreated") ||
+           !op.arguments.slice(1).every(stable)) return;
+        if(name===image) images++;
+        calls.push(text(op)+";");
+    }
+    if(!images) return;
+    // A following loop can execute zero times. Its body must replace
+    // both cursors before any observation and nothing may borrow them
+    // on the loop's fall-through path.
+    const setup=expr(list[i]);
+    if(binary(setup)==="=" && tag(setup.left)==="Identifier" && locals.has(text(setup.left)) &&
+       tag(setup.right)==="NumericLiteral" && tag(list[i+1])==="ForStatement") {
+        const loop=list[i+1], body=loop.statement?.statements;
+        if(!body || ![loop.initializer,loop.condition,loop.expression,loop.incrementor].every(n=>
+            !n || umsEveryNode(n,x=>tag(x)!=="CallExpression"))) return;
+        const next=expr(body[0]), assign=expr(body[1]), art=expr(body[2]);
+        if(!native(next,"DialogCreate") || !next.arguments.every(stable) ||
+           binary(assign)!=="=" || !native(assign.right,"DialogLastCreated") ||
+           !umsEveryNode(assign.left,n=>tag(n)!=="CallExpression") ||
+           !native(art,image) || !native(art.arguments[0],"DialogLastCreated") ||
+           !art.arguments.slice(1).every(x=>umsEveryNode(x,n=>tag(n)!=="CallExpression" ||
+               (["Color","StringToText"].includes(call(n)) && stable(n))))) return;
+        i+=2;
+    }
+    if(i<list.length && !(i+1===list.length && tag(list[i])==="ReturnStatement" &&
+       (!list[i].expression || ["TrueKeyword","FalseKeyword"].includes(tag(list[i].expression))))) return;
+    calls.push(text(bind)+";");
+    return [field,"\n    "+calls.join("\n    "),bind];
+}
+
 // A published decoration can be retired only when no other handle needs
 // rebinding. Inspect uses of the entire record as well as the leaf itself.
 function umsDecoratedLifetimes(file,sites,ctx) {
