@@ -1,0 +1,4 @@
+    if (@field!=null) {
+        DataTableSetString(true,"UMS.Block","Unexpected vision source @field");
+        return;
+    }

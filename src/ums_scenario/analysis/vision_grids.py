@@ -22,7 +22,9 @@ def inventory(rows, proofs, placed=None):
 
 def describe(entries, report, recipes=None):
     for ordinal, (path, axes, sites) in enumerate(entries):
-        if recipes and path in recipes:
+        if recipes and recipes.get(path)==0:
+            report.append(f"VisionEmpty50\t{path}")
+        elif recipes and path in recipes:
             report.append(f"VisionRetired50\t{path}\t{recipes[path]}")
         sizes = ",".join(str(n) for _,n in axes) or "-"
         report.append(f"VisionGrid50\t{path}\t{ordinal}\t{sizes}\t{sites}")
@@ -51,6 +53,8 @@ def readback(entries, recipes=None):
 def owner_status(kind, path, reason, scripts):
     if kind=="Ping" and reason.startswith(("Checked permanent marker ", "Checked marker generations.")):
         return "Supported", reason
+    if kind=="revealer" and scripts.vision_recipes.get(path)==0:
+        return "Supported", "Verified empty vision field. No source or record escape. Null required on capture and load."
     if kind=="revealer" and any(name==path and sites for name,_,sites in scripts.vision_grids):
         label = "Fixed" if path in scripts.vision_recipes else "Named"
         return "Supported", (f"{label} region source. Sparse aliases, placed identity, "

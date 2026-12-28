@@ -46,6 +46,18 @@ def _fields(rows, save, strict=(), recipes=None):
     for ordinal, (path, _, loops) in enumerate(rows):
         lines.append("    n=0;")
         prefix = '"SightRef'+str(ordinal)+'_"'
+        if recipes and recipes.get(path)==0:
+            for var, count in loops:
+                lines.append(f"    {var}=0; while ({var}<{count}) {{")
+            if save:
+                lines.append(galaxy("VisionEmpty50").replace("@field", path))
+            else:
+                lines.append(f"    {path}=null;")
+            for var,_ in reversed(loops):
+                lines.append(f"    {var}+=1; }}")
+            if save:
+                lines.append(f"    UMS_SaveInt({prefix},0);")
+            continue
         if save:
             for var, count in loops:
                 lines.append(f"    {var}=0; while ({var}<{count}) {{")
@@ -71,7 +83,7 @@ def _fields(rows, save, strict=(), recipes=None):
                 size*=int(count)
                 lines.append(f"    {var}=0; while ({var}<{count}) {{")
             lines.append(f"    {path}=null;")
-            if recipes and path in recipes:
+            if recipes and recipes.get(path):
                 lines.append(f"    {witness(ordinal, loops)}=null;")
             for var,_ in reversed(loops):
                 lines.append(f"    {var}+=1; }}")
@@ -100,6 +112,9 @@ def _preflight(rows, strict=(), recipes=None):
         for _, extent in loops:
             size*=int(extent)
         prefix=f'"SightRef{ordinal}_"'
+        if recipes and recipes.get(path)==0:
+            lines.append(galaxy("VisionEmptyCheck50").replace("@key", prefix))
+            continue
         lines.extend([
             f"    count=UMS_LoadInt({prefix});",
             f'    if (count<0 || count>{size} || libA55E0401_gf_GuiGet("I"+{prefix})!=IntToString(count)) {{ DataTableSetString(true,"UMS.Block","Invalid vision references"); return false; }}',
@@ -214,7 +229,7 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
     from .vision_grids import inventory, readback
     entries = inventory(rows, proofs or {}, placed)
     recipes = {name: placed[name][1] for name,_,_ in entries if placed and name in placed}
-    if recipes:
+    if any(recipes.values()):
         if any(n.startswith(("UMSR50_RememberRelease","umsr50Retired")) for n in used):
             return runtime,{}
         hooks = "void UMSR50_RememberRelease(revealer h);\n"+hook_release(hooks)

@@ -1,0 +1,4 @@
+    if (UMS_LoadInt(@key)!=0 || libA55E0401_gf_GuiGet("I"+@key)!="0") {
+        DataTableSetString(true,"UMS.Block","Unexpected vision binding "+@key);
+        return false;
+    }

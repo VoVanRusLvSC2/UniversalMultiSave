@@ -25,8 +25,8 @@ def placed_ids(source, rows, ids):
     query = RecoveryQueries(bundle, False).get("umsVisionIds")
     sites = json.loads(query(_parser_input(source), json.dumps(list(candidates))))
     recipes = {int(key): i for i, key in enumerate(ids, 4)}
-    return {candidates[key]: (len(values), recipes[values[0]])
-            for key, values in sites if values[0] in recipes}
+    return {candidates[key]: (len(values), recipes[values[0]]) if values else (0,0)
+            for key, values in sites if not values or values[0] in recipes}
 
 
 def witness(ordinal, axes):
@@ -37,11 +37,11 @@ def witness(ordinal, axes):
 
 
 def release_worker(entries, recipes):
-    if not recipes:
+    if not any(recipes.values()):
         return ""
     arrays, cells, variables = [], [], set()
     for i, (path, axes, _) in enumerate(entries):
-        if path not in recipes:
+        if not recipes.get(path):
             continue
         size = math.prod(n for _, n in axes)
         arrays.append(f"revealer[{size}] umsr50Retired{i};")

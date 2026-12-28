@@ -63,4 +63,26 @@ for source in (base.replace("VisRevealerDestroy(gv_actor.beam[i]);",""),
     state=ScriptState()
     observe_map({},"",source,state,(7,8),Lifecycle(),original=base)
     assert not state.vision_recipes
+empty = base.replace("int score;", "int score; revealer[2] unused;")
+empty_rows = list(fields(empty))
+assert placed_ids(empty,empty_rows,(7,))["gv_actor.unused[i0]"]==(0,0)
+for extra in ("Use(gv_actor);", "Use(gv_actor.unused[1]);", "gv_actor.unused[0]=Other();"):
+    assert "gv_actor.unused[i0]" not in placed_ids(empty.replace("return true;",extra+"return true;"),empty_rows,(7,))
+life=Lifecycle()
+state=ScriptState()
+code,empty_runtime,owners=observe_map({},"",empty,state,(7,8),life)
+adapter,report=generate(empty,(),(),expanded=True,scripts=state,lifecycle=life,owners=owners,transformed=empty_runtime)
+assert "VisionEmpty50\tgv_actor.unused[i0]" in report
+empty_bundle=code+empty_runtime+life.render(adapter)
+check(empty_bundle)
+report="\n".join("Unused\trevealer\tgv_actor.unused[i0]\tAST declaration only, no parent copies or escapes"
+                 if line.startswith("Supported\trevealer\tgv_actor.unused[i0]\t") else line
+                 for line in report.splitlines())
+check(empty_bundle)
+try:
+    check(empty_bundle.replace('UMS_SaveInt("SightRef1_",0);',''))
+except ValueError:
+    pass
+else:
+    raise AssertionError("An unused field still requires the declared empty transfer")
 print("PASS fixed region proof, retirement and transfer integrity")

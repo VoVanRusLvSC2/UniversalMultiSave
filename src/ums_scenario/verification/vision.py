@@ -18,6 +18,11 @@ def _verify_grids(stages, rows, stream):
     strict = set()
     recipes = {}
     for line in rows:
+        if line.startswith("VisionEmpty50\t"):
+            _, name = line.split("\t")
+            if name in recipes:
+                raise ValueError("Duplicate empty vision proof")
+            recipes[name] = 0
         if line.startswith("VisionRetired50\t"):
             _, name, value = line.split("\t")
             if name in recipes or not value.isdecimal() or int(value)<4:
@@ -39,9 +44,18 @@ def _verify_grids(stages, rows, stream):
                  if row.startswith("Supported\trevealer\t") and ("\tNamed region source." in row or "\tFixed region source." in row)}
     fixed = {row.split("\t")[2] for row in rows
              if row.startswith("Supported\trevealer\t") and "\tFixed region source." in row}
-    if fixed!=recipes.keys() or strict != supported:
+    empty = {row.split("\t")[2] for row in rows
+             if row.startswith("Supported\trevealer\t") and "\tVerified empty vision field." in row}
+    # The earlier whole-program pass may already mark a declaration unused.
+    # Keep that classification, while still checking the emitted zero codec.
+    empty.update(row.split("\t")[2] for row in rows
+                 if row.startswith("Unused\trevealer\t") and "\tAST declaration only," in row
+                 and recipes.get(row.split("\t")[2])==0)
+    if (empty!={name for name,value in recipes.items() if not value}
+            or not empty.issubset({name for name,_,sites in entries if not sites})
+            or fixed!={name for name,value in recipes.items() if value} or strict != supported):
         raise ValueError("Missing or duplicate placed vision proof")
-    if recipes:
+    if fixed:
         packed = " ".join(t.text for t in stream)
         helper = galaxy("VisionOwners")
         cleanup = hook_release(helper[helper.index("void UMSR47_VisRevealerDestroy("):])

@@ -9,9 +9,15 @@ function umsVisionIds(source, spec) {
     const names=new Set(["RegionFromId","VisRevealerCreate","VisRevealerLastCreated",
                          "VisRevealerDestroy","UnitGetOwner","EventUnit"]);
     const stack=[file], refs=new Map(), globals=new Set(), shadows=new Set();
+    const members=new Map(), initializers=new Set();
     while(stack.length) {
         const n=stack.pop();
         sdk_utils.forEachChild(n,c=>{stack.push(c);});
+        if(tag(n)==="PropertyDeclaration") {
+            const member=text(n.name);
+            if(n.initializer) initializers.add(member);
+            if(/^revealer(?:\s*\[|$)/.test(text(n.type))) members.set(member,(members.get(member)||0)+1);
+        }
         if(n.name && ["VariableDeclaration","Parameter","ParameterDeclaration","FunctionDeclaration"].includes(tag(n))){
             const key=text(n.name);
             if(names.has(key)) return "[]";
@@ -37,6 +43,7 @@ function umsVisionIds(source, spec) {
         const root=path.split(/[.\[]/)[0];
         if(!globals.has(root)||shadows.has(root)) continue;
         const sites=[];
+        let observed=false;
         for(const ref of refs.get(root)||[]) {
             let item=ref, key=root, safe=true;
             while(item.parent.expression===item) {
@@ -53,6 +60,7 @@ function umsVisionIds(source, spec) {
                    key.startsWith(path+".")||key.startsWith(path+"[")) continue fields;
                 continue;
             }
+            observed=true;
             const e=item.parent, stmt=e.parent, list=stmt.parent?.statements;
             if(!safe||!list||tag(stmt)!=="ExpressionStatement"||stmt.expression!==e) continue fields;
             if(call(e)==="VisRevealerDestroy"&&e.arguments.length===1&&e.arguments[0]===item) continue;
@@ -67,6 +75,11 @@ function umsVisionIds(source, spec) {
                !/^[1-9][0-9]*$/.test(text(region.arguments[0]))) continue fields;
             sites.push(Number(text(region.arguments[0])));
         }
+        // For a direct struct member the root is uninitialized and every
+        // access was to a sibling. A whole-record escape rejected it above.
+        const parts=path.replaceAll("[]","").split(".");
+        if(!observed && parts.length===2 && members.get(parts[1])===1 && !initializers.has(parts[1]))
+            result.push([path,[]]);
         if(new Set(sites).size===1) result.push([path,sites]);
     }
     return JSON.stringify(result);
