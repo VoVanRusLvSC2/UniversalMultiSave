@@ -199,12 +199,7 @@ def _parser_input(source):
     # Recovery handles // trivia. Mask only complete block comments outside strings.
     if "/*" not in source:
         return source
-    masked = core.mask_source(source, True)
-    if masked is not None:
-        return masked
-    from ..parser.lexer import TOKEN
-    return TOKEN.sub(lambda m: re.sub(r"[^\r\n]", " ", m[0])
-                     if m.lastgroup == "comment" and m[0].startswith("/*") else m[0],source)
+    return core.mask_source(source, True)
 
 
 @lru_cache(maxsize=1)
@@ -331,21 +326,7 @@ def _large_call_sites(text, names, exclude_local):
     vm = RecoveryQueries(_call_bundle(), True)
     vm.set_memory_limit(768 * 1024 * 1024)
     query = vm.get("umsCallSites")
-    wanted = set(names)
-    parts = []
-    offset = 0
-    for _, chunk in _binding_chunks(text):
-        result = json.loads(query(chunk, None))
-        if result is None:
-            return None
-        local, sites = result
-        # A definition in the last piece shadows calls even in the first.
-        if exclude_local:
-            wanted.difference_update(local)
-        parts.append([(a+offset, b+offset, name) for a,b,name in sites if name in wanted])
-        offset += len(chunk.encode("utf-16-le")) // 2
-    # The Recovery traversal visits top-level declarations in reverse order.
-    return [[a,b,name] for part in reversed(parts) for a,b,name in part if name in wanted]
+    return core.recovery_calls(text, list(names), exclude_local, lambda part: query(part, None))
 
 
 def call_sites(source, names, *, exclude_local=False):
@@ -466,75 +447,14 @@ def parent_recipe(source, parent, *, with_claim=False):
     return (body,key if claimed else None) if with_claim else body
 
 
-def _binding_chunks(source, limit=400_000):
-    """Split at complete top-level statements. Keep struct closing semicolons."""
-    from ..native import core
-    if core is not None and len(source) > limit > 0:
-        ranges = core.binding_chunks(source, limit)
-        if ranges is not None:
-            for line, start, end in ranges:
-                yield line, source[start:end]
-            return
-    from ..parser.lexer import TOKEN
-    start = depth = line = 0
-    prev = ""
-    if len(source)>limit:
-        for m in TOKEN.finditer(source):
-            if m.lastgroup in ("comment", "space"):
-                continue
-            token = m[0]
-            if token=="{":
-                if depth==0:
-                    function = prev==")"
-                depth+=1
-            elif token=="}":
-                depth-=1
-            if depth==0 and (token==";" or (token=="}" and function)) and m.end()-start>=limit:
-                piece=source[start:m.end()]
-                yield line,piece
-                line+=piece.count("\n")
-                start=m.end()
-            prev=token
-    if start<len(source):
-        yield line,source[start:]
-
-
 def check_binding_order(files):
-    """Merge AST summaries across chunks so cross-function forward uses cannot disappear."""
-    report=[]
-    bodies={}
-    for path,source in files.items():
-        if not re.search(r"\bums\w*",source,re.I):
-            continue
-        decl,first,calls={},{},{}
-        for part,(line,chunk) in enumerate(_binding_chunks(source)):
-            if not re.search(r"\bums\w*",chunk,re.I):
-                continue
-            vm=_validation_vm(full=True)
-            encoded=vm.get("umsBindingOrder")(_parser_input(chunk))
-            if not encoded:
-                report.append(f"RecoveryPartial\t{path}\tCannot validate generated binding order from line {line+1}")
-                break
-            declarations,refs,invocations,definitions=json.loads(encoded)
-            for name,row in definitions:
-                location=f"{path}:{line+row}"
-                if name in bodies:
-                    raise ValueError(f"{location}: duplicate function {name}, first defined at {bodies[name]}")
-                bodies[name]=location
-            for name,pos,row,fn in declarations:
-                decl.setdefault(name,((part,pos),line+row,fn))
-            for dest,items in ((first,refs),(calls,invocations)):
-                for name,pos,row in items:
-                    dest.setdefault(name,((part,pos),line+row))
-        else:
-            report.append(f"DeclarationOrder\t{path}\tGenerated bindings checked")
-        for symbol,(where,row,fn) in decl.items():
-            use=(calls if fn else first).get(symbol)
-            if use and use[0]<where:
-                raise ValueError(f"{path}:{use[1]}: {symbol} used before declaration on line {row}")
-    return "".join(line+"\n" for line in report)
+    """Keep the per-chunk VM budget independent from the project-wide index."""
+    def query(chunk):
+        return _validation_vm(full=True).get("umsBindingOrder")(chunk)
 
-@lru_cache(maxsize=3)
+    return core.binding_order(files, query)
+
+
 def trigger_sites(source):
     """Return Recovery callee offsets in Python code points, including GUI snippets."""
     if "TriggerCreate" not in source and "TriggerDestroy" not in source:

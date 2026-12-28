@@ -45,19 +45,23 @@ def test_native():
              '&&', '>=', '😀', '42.', ')', '(', '[', '}', 'AЖ', '中文', 'a³', ' ', '\n')
     for _ in range(1000):
         compare(''.join(rng.choices(parts, k=40)))
-    from unittest.mock import patch
-    from ums_scenario.frontend.recovery_ast import _binding_chunks, _parser_input
+    from ums_scenario.frontend.recovery_ast import _parser_input
     from ums_scenario.source import clean
 
     def views(script):
-        return clean(script), _parser_input(script), list(_binding_chunks(script, limit=9))
+        return clean(script), _parser_input(script)
 
     for script in ('struct S { int member; };\nvoid f(){a("😀");}\n',
                    '/*界\r\n*/ string s="/*"; // Ctrl\nint y;',
                    '/* unterminated', 'string broken="abc;'):
-        current = views(script)
-        with patch("ums_scenario.native.core", None), patch("ums_scenario.source.core", None):
-            assert current == views(script)
+        assert views(script) == reference.source_views(script)
+    for _ in range(1000):
+        script = ''.join(rng.choices(parts, k=40))
+        assert views(script) == reference.source_views(script), script
+    sample = 'struct S {int a;};void f() {a();}'
+    chunks = lexer.core.binding_chunks(sample, 9)
+    assert [sample[a:b] for _, a, b in chunks] == ["struct S {int a;};", "void f() {a();}"]
+    assert lexer.core.binding_chunks("int ok; /*open", 2) is None
     print("PASS native token spans, lines, errors, lazy suffixes and delimiter order")
 
 

@@ -103,7 +103,7 @@ fn resolve_owner(
 }
 
 #[pyfunction]
-fn mask_source(source: &str, recovery: bool) -> Option<String> {
+fn mask_source(source: &str, recovery: bool) -> String {
     use ums_galaxy::source::{mask, View};
     mask(
         source,
@@ -203,6 +203,7 @@ mod declarations;
 mod effects;
 mod maps;
 mod positions;
+mod recovery;
 
 #[pyfunction]
 #[pyo3(signature=(data,size,shift,has_crc))]
@@ -224,6 +225,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     build::register(module)?;
     cache::register(module)?;
     declarations::register(module)?;
+    recovery::register(module)?;
     module.add_class::<Token>()?;
     module.add_class::<positions::SourcePositions>()?;
     module.add_function(wrap_pyfunction!(decode_entry, module)?)?;

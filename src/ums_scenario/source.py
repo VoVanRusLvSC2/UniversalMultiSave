@@ -5,7 +5,6 @@ from .native import core
 import argparse
 import re
 
-TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', re.DOTALL)
 PATH = r"gv_\w+(?:\.\w+|\[[^\n;\]]*\])*"
 TYPES = {
     "int": "Int",
@@ -51,11 +50,7 @@ UI = {"Dialog", "Control"}
 
 def clean(code):
     """Mask comments and literals without moving source offsets."""
-    if core is not None:
-        masked = core.mask_source(code, False)
-        if masked is not None:
-            return masked
-    return TOKEN.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), code)
+    return core.mask_source(code, False)
 
 
 def symbol(value):

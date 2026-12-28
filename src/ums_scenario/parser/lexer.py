@@ -2,15 +2,9 @@
 
 from collections import OrderedDict
 import os
-import re
 from threading import Lock
 
 from ..native import map_core
-
-TOKEN = re.compile(
-    r'(?P<space>\s+)|(?P<comment>//[^\n]*|/\*[\s\S]*?\*/)|(?P<string>"(?:\\.|[^"\\])*")|(?P<name>[a-zA-Z_]\w*)|(?P<number>\d+(?:\.\d*)?)|(?P<operator>==|!=|>=|<=|&&|\|\||\S)'
-)
-
 
 core = map_core()
 Token, _scan, pairs = core.Token, core.scan, core.pairs

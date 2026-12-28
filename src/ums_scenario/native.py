@@ -25,7 +25,7 @@ required = (
     "digest", "component_key", "component_index", "component_hashes", "write_undo",
     "restore_components", "store_file", "publish_map", "pack_components",
     "Token", "scan", "pairs", "call_sites", "statements", "mask_source",
-    "binding_chunks", "expand_fields", "resolve_owner", "resolve_owners",
+    "binding_order", "recovery_calls", "binding_chunks", "expand_fields", "resolve_owner", "resolve_owners",
     "layout_anchors", "schedule", "binding_key", "fingerprint", "bank_names",
     "decode_entry", "human_slots", "Effects", "suspending", "custom_entries",
 )

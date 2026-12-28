@@ -26,9 +26,10 @@ pub(crate) fn string_len(s: &str, allow_continuation: bool) -> Option<usize> {
     None
 }
 
-/// Return None for an incomplete fragment. Callers must never publish a
-/// partially masked buffer as a complete view of a source file.
-pub fn mask(source: &str, view: View) -> Option<String> {
+/// Recovery also accepts isolated editor fragments. Mask only complete
+/// comments and literals. Leave unmatched delimiters visible to diagnostics.
+/// Full-file compilation still uses the strict token cursor.
+pub fn mask(source: &str, view: View) -> String {
     let mut output = String::with_capacity(source.len());
     let mut rest = source;
     while let Some(start) = rest.find(['/', '"']) {
@@ -36,13 +37,16 @@ pub fn mask(source: &str, view: View) -> Option<String> {
         rest = &rest[start..];
         let block = rest.starts_with("/*");
         let size = if block {
-            rest[2..].find("*/")? + 4
+            rest[2..].find("*/").map(|end| end + 4)
         } else if rest.starts_with("//") {
-            rest.find('\n').unwrap_or(rest.len())
+            Some(rest.find('\n').unwrap_or(rest.len()))
         } else if rest.starts_with('"') {
-            string_len(rest, view == View::Declarations)?
+            string_len(rest, view == View::Declarations)
         } else {
-            output.push('/');
+            None
+        };
+        let Some(size) = size else {
+            output.push(rest.as_bytes()[0] as char);
             rest = &rest[1..];
             continue;
         };
@@ -61,7 +65,7 @@ pub fn mask(source: &str, view: View) -> Option<String> {
         rest = tail;
     }
     output.push_str(rest);
-    Some(output)
+    output
 }
 
 /// Keep the closing semicolon with the struct. Functions may end a chunk
@@ -101,20 +105,41 @@ pub fn chunk_ranges(
     Ok(ranges)
 }
 
+/// A malformed tail must reach Recovery as a whole. Never accept a prefix
+/// while silently dropping the suffix that failed lexical validation.
+pub fn chunks(source: &str) -> Vec<(usize, &str)> {
+    let limit = 400_000;
+    if source.len() <= limit {
+        return vec![(0, source)];
+    }
+    let Ok(ranges) = chunk_ranges(source, limit) else {
+        return vec![(0, source)];
+    };
+    let mut tail = source;
+    let mut result = Vec::with_capacity(ranges.len());
+    for (line, start, end) in ranges {
+        let byte = tail
+            .char_indices()
+            .nth(end - start)
+            .map_or(tail.len(), |(i, _)| i);
+        let (part, rest) = tail.split_at(byte);
+        result.push((line, part));
+        tail = rest;
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn comment_views_keep_offsets() {
         let text = "/*😀\r\n*/\"//x\" //c\n/";
-        assert_eq!(
-            mask(text, View::Recovery).unwrap(),
-            "   \r\n  \"//x\" //c\n/"
-        );
-        let clean = mask(text, View::Declarations).unwrap();
+        assert_eq!(mask(text, View::Recovery), "   \r\n  \"//x\" //c\n/");
+        let clean = mask(text, View::Declarations);
         assert_eq!(clean.chars().count(), text.chars().count());
         assert_eq!(clean.trim(), "/");
-        assert!(mask("/*oops", View::Recovery).is_none());
+        assert_eq!(mask("/*oops", View::Recovery), "/*oops");
     }
     #[test]
     fn never_split_struct_or_function() {

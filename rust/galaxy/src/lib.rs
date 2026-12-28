@@ -8,6 +8,7 @@ pub mod keys;
 pub mod layout;
 pub mod ownership;
 pub mod positions;
+pub mod recovery;
 pub mod schedule;
 pub mod source;
 pub mod storage;

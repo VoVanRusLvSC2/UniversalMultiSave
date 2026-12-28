@@ -1,5 +1,17 @@
 from dataclasses import dataclass
-from ums_scenario.parser.lexer import TOKEN
+import re
+
+TOKEN = re.compile(
+    r'(?P<space>\s+)|(?P<comment>//[^\n]*|/\*[\s\S]*?\*/)|(?P<string>"(?:\\.|[^"\\])*")|(?P<name>[a-zA-Z_]\w*)|(?P<number>\d+(?:\.\d*)?)|(?P<operator>==|!=|>=|<=|&&|\|\||\S)'
+)
+
+TRIVIA = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', re.DOTALL)
+
+def source_views(text):
+    clean = TRIVIA.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), text)
+    masked = TOKEN.sub(lambda m: re.sub(r"[^\r\n]", " ", m[0])
+                       if m.lastgroup == "comment" and m[0].startswith("/*") else m[0], text)
+    return clean, masked
 
 
 @dataclass(frozen=True, slots=True)
