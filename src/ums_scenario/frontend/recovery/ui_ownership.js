@@ -1271,8 +1271,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     // A window builder can return two different cursors. The caller must
     // publish both in one straight-line sequence, before another action can
     // replace either cursor. Only link ownership; never replay the builder.
-    function pairedChild(n,id,list) {
-        const at=list.indexOf(n.parent);
+    function pairedChild(n,id,list,at) {
         if(at<1 || list[at].expression!==n || !sdkUI(n.right) || !claimIndices(n.left)) return false;
         const window=list[at+1]?.expression, invocation=list[at-1]?.expression;
         if(tag(list[at+1])!=="ExpressionStatement" || tag(window)!=="BinaryExpression" ||
@@ -1304,6 +1303,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     function observe(n,id,c) {
         const block=n.parent?.parent, list=block?.statements;
         if (tag(block)!=="Block" || !list) return false;
+        const at=list.indexOf(n.parent);
         function literalSlot() {
             if (tag(n.left)!=="ElementAccessExpression") return;
             const index=n.left.argumentExpression;
@@ -1316,16 +1316,16 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         }
         if (!c && enclosingDialog(n)) {
             literalSlot();
-            widgetOwners.push([id,"Dialog",ownerOf(list,list.indexOf(n.parent))]);
+            widgetOwners.push([id,"Dialog",ownerOf(list,at)]);
             registrations.push([id,"Dialog",n.right.expression.pos]);
             return true;
         }
-        if (c && pairedChild(n,id,list)) return true;
-        if (c && conditionalControls(list[list.indexOf(n.parent)-1],id)) return true;
+        if (c && pairedChild(n,id,list,at)) return true;
+        if (c && conditionalControls(list[at-1],id)) return true;
         // LastCreated remains valid across setters with pure literal/field
         // arguments. Stop at calls that might have created a different widget.
         let listWrites=false, decorated=false;
-        for (let i=list.indexOf(n.parent)-1;i>=0;i--) {
+        for (let i=at-1;i>=0;i--) {
             if(c && tag(list[i])==="IfStatement") {
                 const writes=umsDecoratesControl(list[i],{tag,spell,call,defs,hiddenCalls,keepsControlAxis});
                 if(!writes) return false;
@@ -1362,7 +1362,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                     if (!parent || parent.includes("?")) return false;
                 }
                 const indirect=c && !parentArg && call(arg)==="DialogLastCreated" && sdkUI(arg) &&
-                    list.slice(i+1,list.indexOf(n.parent)).every(s=>keepsWindowAxis(s.expression)) &&
+                    list.slice(i+1,at).every(s=>keepsWindowAxis(s.expression)) &&
                     windowAxis(list,i,parent,n.left);
                 if (indirect) parent=indirect.parent;
                 if(c && !parentArg && stockType(expr)) {
@@ -1372,15 +1372,15 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                 if (c && parent.includes("[]"))
                     ownerIndices.push([id,parent,indirect ? indirect.axes :
                         projection(n.left,arg,!parentArg &&
-                            list.slice(i+1,list.indexOf(n.parent)).every(keepsControlAxis),
+                            list.slice(i+1,at).every(keepsControlAxis),
                             !parentArg && sdkUI(expr))]);
                 const alias=c && !factory.startsWith("DialogControlCreateInPanel") && aliasOf(arg);
                 if (alias) dialogAliases.push([widgetOwners.length,alias]);
                 // A second LastCreated handoff would also need rebinding.
                 const bar=call(expr)==="DialogControlCreate" && sdkUI(expr) &&
                     spell(expr.arguments[1])==="c_triggerControlTypeProgressBar" &&
-                    (list[i+1]===n.parent || (indirect && seatMeter(n,expr,list,list.indexOf(n.parent))) ||
-                     scalarMeter(n,expr,list,list.indexOf(n.parent)));
+                    (list[i+1]===n.parent || (indirect && seatMeter(n,expr,list,at)) ||
+                     scalarMeter(n,expr,list,at));
                 if(c && call(expr)==="DialogControlCreate" && sdkUI(expr) &&
                    spell(expr.arguments[1])==="c_triggerControlTypeEditBox") recordEditor(n,expr,list,i);
                 if(c && call(expr)==="DialogControlCreate" && sdkUI(expr) && !id.includes("[") &&
@@ -1393,7 +1393,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                 }
                 const nativeType=bar ? "c_triggerControlTypeProgressBar" : origin?.kind || stockType(expr);
                 if (nativeType) {
-                    const between=list.slice(i+1,list.indexOf(n.parent));
+                    const between=list.slice(i+1,at);
                     const scratch=between.some(s=>!call(s.expression))
                         ? umsPlacementScratch(n,{tag,spell,call,sdkUI}) : null;
                     const typed=s=>branchWrites.has(s)
@@ -1680,9 +1680,19 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     const unusedActions=umsUnusedActions({tag,spell,defs,hiddenCalls,referenced,strings,dynamicCallback});
     const sentinelReads=shadowedConstants.has("c_invalidDialogControlId") ? [] : umsSentinelReads(file,{tag,spell,call,defs,hiddenCalls,sdkUI,sentinels,written,escaped,shadows,
         writers,unusedActions,containingFunction});
+    // Match whole path components. A write to a parent invalidates its
+    // descendants, while similarly named siblings stay independent.
+    function changedAncestor(key) {
+        for(let i=0;i<key.length;i++) {
+            if(key[i]!=="." && key[i]!=="[") continue;
+            const parent=key.slice(0,i);
+            if(written.has(parent) || escaped.has(parent)) return true;
+        }
+        return false;
+    }
     const vacant=sentinels.filter(([key])=>!written.has(key) && !escaped.has(key) &&
         !shadows.has(key.split(/[.\[]/)[0]) &&
-        ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
+        !changedAncestor(key));
     // A generated asynchronous action can exist in an embedded library
     // without any caller. Only a sole, literal registration inside a private
     // unused wrapper qualifies. Any function value or opaque dispatch defeats it.
@@ -1698,16 +1708,22 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     }
     const recipes=candidates.filter(([key,owner,args])=>!args.some(arg=>shadowedConstants.has(arg)) && writers.get(key) && !escaped.has(key)
         && !shadows.has(key.split(/[.\[]/)[0])
-        && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
+        && !changedAncestor(key));
     const safePlans=anonymousPlans.filter(plan=>plan[4].every(([,args])=>!args.some(arg=>shadowedConstants.has(arg))));
     const accepted=new Set();
     const workerWrites=new Map();
     const borrowedControls=umsBorrowedControls(file,claimSlots,{tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex},path,accepted,workerWrites);
     // A transfer can explain only the exact references the private callback
     // consumed. A second alias invalidates the entire field.
-    const borrowedOnly=[...new Set(scalarEscapes.filter(([,n])=>accepted.has(n)).map(([id])=>id))]
-        .filter(id=>!scalarEscapes.some(([other,n])=>id===other && !accepted.has(n)) &&
-            !directWidgets.some(([field])=>id===field) && !invalidWrites.has(id));
+    const directFields=new Set(directWidgets.map(([id])=>id));
+    const borrowed=new Set(), rejected=new Set(), escapesByField=new Map();
+    for(const [id,n] of scalarEscapes) {
+        (accepted.has(n) ? borrowed : rejected).add(id);
+        if(!escapesByField.has(id)) escapesByField.set(id,[]);
+        escapesByField.get(id).push(n);
+    }
+    const borrowedOnly=[...borrowed].filter(id=>
+        !rejected.has(id) && !directFields.has(id) && !invalidWrites.has(id));
     const delayedChildren=[], explicitChildren=[];
     const delayedParents=umsDelayedParents(file,{children:delayedChildren,explicitChildren,localNames,tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs});
     // A selected ID or a relative anchor can survive recreation only if
@@ -1761,8 +1777,8 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
             if(!rows || (selectionUses.get(name)||[]).some(ref=>
                 !["DialogControlAddItem","DialogControlRemoveAllItems"].includes(call(ref.parent)))) continue;
             if(!/^[a-zA-Z_]\w*$/.test(name) || shadows.has(name) || relativeReads.has(name) ||
-               invalidWrites.has(name) || directWidgets.some(([id])=>id===name) ||
-               scalarEscapes.some(([id,n])=>id===name &&
+               invalidWrites.has(name) || directFields.has(name) ||
+               (escapesByField.get(name)||[]).some(n=>
                    !["DialogControlAddItem","DialogControlRemoveAllItems"].includes(call(n.parent)))) continue;
             entry.push(rows);
         } else if(selectionUses.has(name)) continue;
