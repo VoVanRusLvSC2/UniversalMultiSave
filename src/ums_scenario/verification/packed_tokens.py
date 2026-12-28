@@ -51,3 +51,18 @@ def matching_positions(stream, prefix):
         for i, token in enumerate(stream):
             if token.text in names:
                 yield i
+
+
+def phase_bodies(stream, ends, extra=()):
+    """Index the actual definitions, ignoring prototypes and calls."""
+    names = {"UMS_AutoSave", "UMS_AutoRestore", "UMS_AutoCheckFields", *extra}
+    phases = {}
+    for i, token in enumerate(stream):
+        if token.text not in names or i+1 >= len(stream) or stream[i+1].text != "(":
+            continue
+        start = ends[i+1]+1
+        if start < len(stream) and stream[start].text == "{":
+            if token.text in phases:
+                raise ValueError("Duplicate field phase "+token.text)
+            phases[token.text] = compact_script(stream[start+1:ends[start]])
+    return phases

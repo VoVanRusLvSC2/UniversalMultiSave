@@ -205,7 +205,8 @@ def marker_preflight(markers, lifecycle, clocks=None):
                 checks.append(f'    if (!UMSM50_Valid{key}()) {{ DataTableSetString(true,"UMS.Block","Invalid marker history {key}"); return false; }}')
     if lifecycle is not None:
         lifecycle.bind(24,"UMSR_CheckMarkers")
-    return (galaxy("PingPreflight").replace("// @history", "".join(history))
+    from .templates import bank_numbers
+    return (bank_numbers("UMSR_Marker") + "\n" + galaxy("PingPreflight").replace("// @history", "".join(history))
             .replace("@checks","\n".join(checks)))
 
 

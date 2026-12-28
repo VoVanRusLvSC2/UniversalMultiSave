@@ -91,3 +91,29 @@ for(let n=0;n<100;n++){
 }
 """)
 print("PASS builder snapshots, overlay release, both seats, 100 cycles, changed layout and damaged bank")
+
+from ums_scenario.fields import ScriptState
+scripts=ScriptState()
+scripts.widgets["gv_Menu"]="Dialog"
+isolated, isolated_rows = generate(source,("gv_Menu",),("gv_Help",),expanded=True,scripts=scripts)
+assert "IsolatedBuilder50\tDialog\tgv_Menu\t" in isolated_rows
+assert "Partial\tDialog\tgv_Menu\t" in isolated_rows
+
+
+def validate_isolated(code, rows):
+    stream = list(tokens(code))
+    verify(stream, pairs(stream), rows.splitlines())
+
+
+validate_isolated(isolated, isolated_rows)
+for code, rows in (
+    (isolated.replace("gv_Menu=DialogLastCreated();", "other_gv_Menu=DialogLastCreated();"), isolated_rows),
+    (isolated, isolated_rows.replace("IsolatedBuilder50\t", "Missing\t")),
+    (isolated, isolated_rows.replace("BuilderSurface50\t", "Missing\t")),
+    (isolated.replace("UMSF50_BuilderSurface(k,gv_Menu,false)", "true"), isolated_rows),
+):
+    try:
+        validate_isolated(code, rows)
+    except ValueError:
+        continue
+    raise AssertionError("unverified isolated dialog")

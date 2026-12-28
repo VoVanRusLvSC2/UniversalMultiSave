@@ -12,6 +12,15 @@ def galaxy(name):
     return (Path(__file__).parent / "galaxy" / (name + ".galaxy")).read_text("utf-8")
 
 
+def bank_numbers(prefix):
+    """Emit the same numeric codec into independently bundled adapters."""
+    return galaxy("BankNumbers50").replace("@prefix", prefix)
+
+
+def sound_records():
+    return bank_numbers("UMSF50_Sound") + "\n" + galaxy("SoundRecord50")
+
+
 @dataclass
 class Lifecycle:
     """Collect per-map callbacks without patching generated Galaxy statements."""

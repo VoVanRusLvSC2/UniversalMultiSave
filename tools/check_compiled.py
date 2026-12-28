@@ -943,6 +943,8 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
         inventory["controlCopies"]=copies
     from ums_scenario.verification.clock_ages import verify_clock_ages
     verify_clock_ages(stream, ends, startup)
+    from ums_scenario.verification.sound_records import verify_sound_records
+    verify_sound_records(stream, ends, startup)
     verify_marker_state(stream,ends,startup,packed_script=True)
     if scalars:
         verify_scalar_widgets(stream, ends, scalars, startup)

@@ -787,3 +787,59 @@ function umsStartupScroll(proofs,ctx) {
     }
     return plans;
 }
+
+// A helper's stack has gone away at restore time. Bind integer parameters
+// only if every reference is a direct call with the same literal arguments.
+// This proof supplies inputs to the normal constructor projection. It never
+// runs the caller or any surrounding gameplay actions.
+function umsWindowInputs(fn,ctx) {
+    const {tag,text,expr,call,binary,references,external,collisions,shadow,activations}=ctx;
+    const name=text(fn.name), params=fn.parameters;
+    if(!params.length || text(fn.type)!=="void" || external.has(name) ||
+       collisions.has(name) || activations.has(name)) return;
+    const statements=fn.body.statements;
+    if(call(expr(statements[0]))!=="DialogCreate" || statements.length<2 ||
+       statements.slice(1).some(s=>!expr(s) || call(expr(s))==="DialogCreate")) return;
+    const names=params.map(p=>text(p.name));
+    if(new Set(names).size!==names.length || params.some(p=>text(p.type)!=="int")) return;
+    // A write or reference escape invalidates even a constant call site.
+    const uses=new Set(names);
+    let used=false;
+    for(const stmt of statements) {
+        const op=expr(stmt);
+        if(binary(op)==="=" && tag(op.left)==="Identifier" && uses.has(text(op.left))) return;
+        const stack=[stmt];
+        while(stack.length) {
+            const n=stack.pop();
+            if(tag(n)==="Identifier" && uses.has(text(n))) {
+                used=true;
+                let p=n.parent;
+                while(tag(p)==="ParenthesizedExpression" ||
+                      (tag(p)==="BinaryExpression" && ["+","-","*"].includes(binary(p)))) p=p.parent;
+                if(!["DialogCreate","DialogControlSetSize","DialogControlSetPosition"].includes(call(p)) ||
+                   shadow.has(call(p)) || external.has(call(p))) return;
+            }
+            sdk_utils.forEachChild(n,c=>{stack.push(c);});
+        }
+    }
+    if(!used) return;
+    let values, definitions=0;
+    for(const ref of references.get(name)||[]) {
+        const p=ref.parent;
+        if(tag(p)==="FunctionDeclaration" && p.name===ref) {
+            if(p.body) definitions++;
+            if(text(p.type)!=="void" || p.parameters.length!==params.length ||
+               p.parameters.some(a=>text(a.type)!=="int")) return;
+            continue;
+        }
+        if(call(p)!==name || p.expression!==ref || p.arguments.length!==params.length ||
+           expr(p.parent)!==p) return;
+        const args=p.arguments.map(text);
+        if(args.some(v=>!(/^-?(?:0|[1-9][0-9]{0,5})$/.test(v) ||
+            (/^c_anchor[A-Za-z]+$/.test(v) && !shadow.has(v) && !external.has(v) &&
+             !collisions.has(v) && !ctx.globals.has(v))))) return;
+        if(values && args.some((v,i)=>v!==values[i])) return;
+        values=args;
+    }
+    if(values && definitions===1) return names.map((id,i)=>[id,values[i]]);
+}

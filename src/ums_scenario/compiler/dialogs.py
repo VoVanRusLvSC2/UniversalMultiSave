@@ -265,7 +265,7 @@ def retains_dialog(code, tree):
     return bodies == [galaxy("RetainDialog").strip().removeprefix("void ")]
 
 
-def project_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None, slots=None, local_panels=None, copies=None, seat_candidates=None, split_children=None, closed_windows=None, selector_windows=None, art_windows=None, conditional=None, retained=None, scroll=None):
+def project_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None, slots=None, local_panels=None, copies=None, seat_candidates=None, split_children=None, closed_windows=None, selector_windows=None, art_windows=None, conditional=None, retained=None, scroll=None, *, inputs=None):
     """Project only owned UI operations from Recovery statement trees."""
     if "DialogCreate" not in code:
         return {}, {}, {}
@@ -333,6 +333,9 @@ def project_families(code, flag_controls=None, flag_panels=None, staged_images=N
         flag_panels.update(projection.get("flagPanels", {}))
     if flag_controls is not None:
         flag_controls.update(projection.get("flagControls", {}))
+    if inputs is not None:
+        inputs.update((key, site) for key, site in projection.get("windowInputs", {}).items()
+                      if key in projection.get("dialogs", {}))
     return projection.get("dialogs", {}), projection.get("children", {}), projection.get("privateDialogs", {})
 
 

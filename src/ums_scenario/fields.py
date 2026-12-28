@@ -92,7 +92,13 @@ def generate(
     art_windows = set()
     selector_windows = {}
     conditional, retained = {}, {}
-    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies, seat_candidates, split_children, closed_windows, selector_windows, art_windows, conditional, retained, scripts.scroll_labels) if expanded else ({}, {}, {})
+    window_inputs = {}
+    builders, children, private = dialog_families(
+        source, flag_controls, flag_panels, staged_images, scripts.include_names,
+        presets, slot_arrays, scripts.local_panels, copies, seat_candidates,
+        split_children, closed_windows, selector_windows, art_windows, conditional,
+        retained, scripts.scroll_labels, inputs=window_inputs,
+    ) if expanded else ({}, {}, {})
     paired = image_pairs.extend_builders(source, builders) if expanded else {}
     hints = discover(code)
     boards = {
@@ -956,6 +962,10 @@ def generate(
     if shared_recipes and shared_recipes.active_captions:
         lines.append(galaxy("ActiveCaption50"))
     lines.extend(body for body, _, _ in shared_recipes.values())
+    if expanded and any(t=="sound" and path not in absent and path not in scripts.static_refs
+                        and path not in scripts.literal_handles for path,t,_ in rows):
+        from .templates import sound_records
+        lines.append(sound_records())
     if checked_boards:
         lines.extend((galaxy("PrivateBoard"), galaxy("BoardRecord50")))
     if expanded and any(t == "TimerWindow" for _, t, *_ in rows):
@@ -1132,6 +1142,12 @@ def generate(
         forms, checked_profiles = stock_forms.bind(source, report, eligible, specialized, live_links, raw,
                                                     builders, fixed_triggers, scripts.include_names)
         emit_constructors(lines,report,children,builders,eligible,set(paired) | release_images)
+        inputs = sorted((key, *window_inputs[key]) for key in window_inputs.keys() & eligible & builders.keys())
+        if inputs:
+            signature = (signature, "window-inputs50", inputs)
+            for key, helper, values in inputs:
+                args = ",".join(name+"="+value for name,value in values)
+                report.append(f"WindowInputs50\tDialog\t{key}\t{helper}\t{args}")
         # Reset workers call the individual child factories declared above.
         reset_parents = label_resets(lines, staged, flag_panels)
     if raw:
@@ -1360,6 +1376,8 @@ def generate(
                 histories=bind_history(graph,certified,retained,handoffs,report,lines,checks,builders)
                 if histories:
                     signature=(signature,"family-history50-v2",histories)
+        from .compiler.builder_surfaces import bind_isolated
+        bind_isolated(graph, rows, builders, report, lines, checks, set(paired) | set(seat_pairs))
     from .compiler import transfer_plan as emit
     from .compiler.widget_slots import bind_panels, resolve_slots
     widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar)

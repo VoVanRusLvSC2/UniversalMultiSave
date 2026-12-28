@@ -1,0 +1,33 @@
+// Match ums_fix without parsing and reprinting a fixed value. The latter
+// can lose a fractional tick on engines which truncate decimal input.
+bool @prefixNumber(string value) {
+    int index=1;
+    int first=1;
+    int decimal=0;
+    int size=StringLength(value);
+    string digit;
+    if (size<1 || size>13) { return false; }
+    if (StringSub(value,1,1)=="-") { first=2; index=2; }
+    if (first>size) { return false; }
+    while (index<=size) {
+        digit=StringSub(value,index,index);
+        if (digit==".") {
+            if (decimal>0 || index==first || index==size || size-index>5) { return false; }
+            decimal=index;
+        } else if (StringFind("0123456789",digit,true)<1) { return false; }
+        index+=1;
+    }
+    if (value=="-524288") { return true; }
+    if (decimal==0) { decimal=index; }
+    return decimal-first<=6 && StringToInt(StringSub(value,first,decimal-1))<=524287;
+}
+
+// Both UMS_SavePoint and UMS_SaveColor write four space-separated fixed values.
+bool @prefixTuple(string value) {
+    string a=StringWord(value,1);
+    string b=StringWord(value,2);
+    string c=StringWord(value,3);
+    string d=StringWord(value,4);
+    return value==a+" "+b+" "+c+" "+d && @prefixNumber(a) && @prefixNumber(b)
+        && @prefixNumber(c) && @prefixNumber(d);
+}

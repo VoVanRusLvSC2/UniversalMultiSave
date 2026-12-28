@@ -709,6 +709,12 @@ def transfer(lines: list[str], plan: FieldLayout,
             elif plan.expanded and t=="actor" and shape(path) in world.visual_paths:
                 stmt=f"UMSV47_Save(k,{v});" if save else f"{v}=UMSV47_Load(k);"
             elif plan.expanded and t=="sound":
+                if save:
+                    output.checks.extend(f"        {i}=0; while ({i}<{size}) {{" for i,size in loops)
+                    output.checks.extend([lines[-1], '        if (!UMSF50_SoundRecord(k)) { DataTableSetString(true,"UMS.Block","Invalid sound record "+k); return false; }'])
+                    output.checks.extend(f"        {i}+=1; }}" for i,_ in reversed(loops))
+                    sizes = ",".join(str(size) for _,size in loops) or "-"
+                    output.report.append(f"SoundRecord50\tsound\t{path}\t{sizes}")
                 stmt=f"UMS_SaveInt(k,UMSX_SoundSlot({v}));" if save else f"{v}=UMSX_ReplayedSound(UMS_LoadInt(k));"
             elif t=="bitmask":
                 stmt=f"UMSA47_SaveMask(k,{v});" if save else f"{v}=UMSA47_LoadMask(k);"

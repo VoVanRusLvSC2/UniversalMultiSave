@@ -1,0 +1,33 @@
+// A missing integer decodes as zero. Check the original spelling so a lost
+// reference cannot silently turn into a deliberately empty sound handle.
+bool UMSF50_SoundRecord(string key) {
+    int slot=UMS_LoadInt(key);
+    string fx;
+    string located;
+    string paused;
+    string fromEnd;
+    int asset;
+    int owner;
+    if (slot < -1 || slot>uxSoundCapacity ||
+        libA55E0401_gf_GuiGet("I"+key)!=IntToString(slot)) { return false; }
+    // Zero is null. Minus one is an explicitly untracked or expired handle.
+    if (slot<=0) { return true; }
+    fx="Fx25_"+IntToString(slot-1);
+    if (libA55E0401_gf_GuiGet("IAudio25")!="1" ||
+        libA55E0401_gf_GuiGet("B"+fx)!="1" ||
+        libA55E0401_gf_GuiGet("S"+fx+"s")=="") { return false; }
+    asset=UMS_LoadInt(fx+"s");
+    owner=UMS_LoadInt(fx+"p");
+    if (libA55E0401_gf_GuiGet("I"+fx+"s")!=IntToString(asset) ||
+        libA55E0401_gf_GuiGet("I"+fx+"p")!=IntToString(owner) ||
+        !UMSF50_SoundNumber(libA55E0401_gf_GuiGet("F"+fx+"v")) ||
+        !UMSF50_SoundNumber(libA55E0401_gf_GuiGet("F"+fx+"t"))) { return false; }
+    located=libA55E0401_gf_GuiGet("B"+fx+"at");
+    paused=libA55E0401_gf_GuiGet("B"+fx+"paused");
+    fromEnd=libA55E0401_gf_GuiGet("B"+fx+"fromEnd");
+    if ((located!="0" && located!="1") || (paused!="0" && paused!="1")) { return false; }
+    if (located=="1" && (!UMSF50_SoundTuple(libA55E0401_gf_GuiGet("P"+fx+"loc")) ||
+        !UMSF50_SoundNumber(libA55E0401_gf_GuiGet("F"+fx+"h")))) { return false; }
+    if (fromEnd=="1") { return UMSF50_SoundNumber(libA55E0401_gf_GuiGet("F"+fx+"offset")); }
+    return fromEnd=="" && libA55E0401_gf_GuiGet("F"+fx+"offset")=="";
+}

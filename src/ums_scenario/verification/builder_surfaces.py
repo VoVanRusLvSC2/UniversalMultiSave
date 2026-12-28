@@ -4,7 +4,53 @@ from ..presentation import binding_key, index_table_names
 from ..templates import galaxy
 
 
+def isolated_owners(rows, entries, words, ends, occupied):
+    """An isolated slot must have an emitted factory publishing its own ID."""
+    records = [r.split("\t") for r in rows if r.startswith("IsolatedBuilder50\t")]
+    if not records:
+        return set()
+    surfaces = {tuple(r[1:]) for r in entries}
+    factories = {}
+    for i, word in enumerate(words):
+        if word.startswith("UMSX_UI") and words[i+1:i+4] == ["(", ")", "{"]:
+            factories.setdefault(word, []).append(words[i+4:ends[i+3]])
+    seen = set()
+    for _, kind, path, key in records:
+        row = f"Partial\tDialog\t{path}\tAST isolated UI lifetime, live properties only"
+        bodies = factories.get("UMSX_UI"+key, [])
+        assignment = [t.text for t in tokens(path+"=DialogLastCreated();")]
+        if (kind != "Dialog" or path in seen or path in occupied or rows.count(row) != 1
+                or (kind, path, key) not in surfaces or len(bodies) != 1
+                or sum(bodies[0][i:i+len(assignment)] == assignment
+                       for i,w in enumerate(bodies[0]) if w == assignment[0] and
+                       (i == 0 or bodies[0][i-1] in (";", "{", "}"))) != 1):
+            raise ValueError("Invalid isolated builder "+path)
+        seen.add(path)
+    return seen
+
+
+def verify_inputs(stream, rows):
+    """Match literal parameters to the start of the right factory body."""
+    from .packed_tokens import compact_script
+    entries = [row.split("\t") for row in rows if row.startswith("WindowInputs50\t")]
+    if not entries:
+        return
+    packed = compact_script(stream)
+    seen = set()
+    for _, kind, path, helper, values in entries:
+        fields = [item.split("=", 1) for item in values.split(",")]
+        if (kind != "Dialog" or path in seen or not helper.isidentifier()
+                or len({item[0] for item in fields}) != len(fields)):
+            raise ValueError("Invalid dialog input inventory "+path)
+        seen.add(path)
+        locals_ = "".join(f"int{name}={value};" for name,value in fields)
+        key = binding_key(path, kind)
+        if packed.count(f"voidUMSX_UI{key}(){{"+locals_+"if(DialogCreate(") != 1:
+            raise ValueError("Changed dialog parameters "+path)
+
+
 def verify(stream, ends, rows, *, packed_script=False):
+    verify_inputs(stream, rows)
     entries = [r.split("\t") for r in rows if r.startswith("BuilderSurface50\t")]
     conditional = [r.split("\t") for r in rows if r.startswith("ConditionalWindow50\t")]
     promoted = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
@@ -43,7 +89,7 @@ def verify(stream, ends, rows, *, packed_script=False):
     from . import parked_windows
     parked, parked_owners = parked_windows.inventory(rows, entries, promoted | pending)
     if not entries and not image_pairs:
-        if any(t.text=="UMSF50_BuilderSurface" for t in stream):
+        if any(t.text=="UMSF50_BuilderSurface" for t in stream) or any(r.startswith("IsolatedBuilder50\t") for r in rows):
             raise ValueError("Unreported UI builder surface")
         return
     words = [t.text for t in stream]
@@ -57,15 +103,10 @@ def verify(stream, ends, rows, *, packed_script=False):
         bodies = {"".join(t.text for t in tokens(v)) for v in variants}
         if sum(packed.count(body) for body in bodies)!=1:
             raise ValueError("Changed builder validation "+helper)
-    phases = {}
-    for i,word in enumerate(words[:-2]):
-        if word in ("UMS_AutoSave","UMS_AutoCheckFields","UMS_AutoRestore","UMS_AutoPrepareFields","UMSX_Prepare") and words[i+1]=="(":
-            begin = ends[i+1]+1
-            if words[begin]=="{":
-                if word in phases:
-                    raise ValueError("Duplicate UI phase "+word)
-                phases[word]="".join(words[begin+1:ends[begin]])
+    from .packed_tokens import phase_bodies
+    phases = phase_bodies(stream, ends, ("UMS_AutoPrepareFields", "UMSX_Prepare"))
     parked_windows.verify(parked, rows, words, ends, packed, phases, packed_script)
+    isolated = isolated_owners(rows, entries, words, ends, promoted | pending | parked_owners)
     seen=set()
     if image_pairs:
         from .image_pairs import verify_surfaces
@@ -74,7 +115,7 @@ def verify(stream, ends, rows, *, packed_script=False):
         raise ValueError("Incomplete UI builder surface inventory")
     for _,kind,field,key in entries:
         if (kind!="Dialog" or key in seen or binding_key(field,kind)!=key or
-                field not in promoted | pending | parked_owners and f"Partial\tDialog\t{field}\tUI-only builder and live controls" not in rows):
+                field not in promoted | pending | parked_owners | isolated and f"Partial\tDialog\t{field}\tUI-only builder and live controls" not in rows):
             raise ValueError("Invalid UI builder surface "+field)
         seen.add(key)
         prefix = f'k="{key}";'

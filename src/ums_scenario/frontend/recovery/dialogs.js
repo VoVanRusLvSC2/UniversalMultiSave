@@ -165,9 +165,10 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         }
     }
     const loopConstants=new Map(), seenGlobals=new Set();
-    if (stamped) for (const n of file.statements) {
+    for (const n of file.statements) {
         if (tag(n)!=="VariableDeclaration") continue;
         const id=text(n.name);
+        if (!stamped) { seenGlobals.add(id); continue; }
         if (seenGlobals.has(id)) loopConstants.delete(id);
         else if (text(n.type)==="int" && n.modifiers?.some(t=>tag(t)==="ConstKeyword") &&
                  tag(n.initializer)==="NumericLiteral" && /^\d{1,3}$/.test(text(n.initializer)))
@@ -175,6 +176,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         seenGlobals.add(id);
     }
     const listPrefixes=new Map(Object.entries(JSON.parse(listClaims)));
+    const windowInputs=new Map();
     const artSites=new Map(), publishedArt=new Map(), parkedCaptions=new Set();
     const external=new Set(JSON.parse(externalNames));
     const refreshLoop=umsRefreshLoop(functions,external,{tag,text,call,expr,binary});
@@ -215,6 +217,13 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             if (panel) { transient=JSON.parse(panel)[0]; retiredHere.add(transient); }
         }
         const prefix=[], handles=new Set(), edits=[], aliases=new Set();
+        const inputs=withChildren && !branch && !stamped && !suspends &&
+            umsWindowInputs(fn,{tag,text,expr,call,binary,references,external,collisions,
+                                shadow,activations,globals:seenGlobals});
+        if(inputs) for(const [id,value] of inputs) {
+            initialized.add(id);
+            prefix.push("int "+id+"="+value+";");
+        }
         let owner="", fresh=false, counter="";
         function integer(n) {
             switch(tag(n)) {
@@ -710,7 +719,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             }
             // Conditional families must be complete, including the last
             // registered child. Never emit a truncated branch prefix.
-            if (valid && (!branch || stop===block.length)) {
+            if (valid && ((!branch && !inputs) || stop===block.length)) {
                 const changes=[...new Set(edits)].sort((a,b)=>b.pos-a.pos);
                 const parts=block.slice(i,stop).map(stmt=>{
                     let value=source.slice(stmt.pos,stmt.end);
@@ -894,6 +903,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     }
                 }
                 recipes.set(key,"\n    "+prefix.concat(body.trim()).join("\n    "));
+                if(inputs) windowInputs.set(key,[text(fn.name),inputs]);
                 // Projection may stop at an indexed handoff whose subscript
                 // belongs to the original stack. Keep an alternative prefix
                 // without the dangling constructor. Only use it when the
@@ -1195,5 +1205,5 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     for(const key of Object.keys(artPrivate)) {
         if(publishedArt.has(key)) dialogs[key]=artRecipes.get(key);
     }
-    return JSON.stringify({scrollWindows,retainedWindows,conditionalWindows,layerRows,journalRows,detachedRows,selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
+    return JSON.stringify({windowInputs:Object.fromEntries(windowInputs),scrollWindows,retainedWindows,conditionalWindows,layerRows,journalRows,detachedRows,selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
 }

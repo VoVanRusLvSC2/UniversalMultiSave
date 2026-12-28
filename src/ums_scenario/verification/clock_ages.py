@@ -2,7 +2,7 @@
 from ..parser.lexer import tokens
 from ..presentation import binding_key, observed_calls
 from ..templates import galaxy
-from .packed_tokens import compact_script, matching_names
+from .packed_tokens import compact_script, matching_names, phase_bodies
 
 
 def verify_clock_ages(stream, ends, rows):
@@ -15,21 +15,11 @@ def verify_clock_ages(stream, ends, rows):
     expected = observed_calls(galaxy("ClockAge50"))
     if not entries or compact_script(stream).count(compact_script(tokens(expected))) != 1:
         raise ValueError("Missing or altered clock age helpers")
-    phases = {}
+    phases = phase_bodies(stream, ends)
     counts = dict.fromkeys(names, 0)
-    for i, token in enumerate(stream):
-        name = token.text
-        if name in counts:
-            counts[name] += 1
-        if name not in ("UMS_AutoSave", "UMS_AutoRestore", "UMS_AutoCheckFields"):
-            continue
-        if i+1 >= len(stream) or stream[i+1].text != "(":
-            continue
-        start = ends[i+1]+1
-        if start < len(stream) and stream[start].text == "{":
-            if name in phases:
-                raise ValueError("Duplicate clock phase "+name)
-            phases[name] = compact_script(stream[start:ends[start]+1])
+    for token in stream:
+        if token.text in counts:
+            counts[token.text] += 1
     if any(n != len(entries)+1 for n in counts.values()):
         raise ValueError("Clock age inventory mismatch")
     seen = set()

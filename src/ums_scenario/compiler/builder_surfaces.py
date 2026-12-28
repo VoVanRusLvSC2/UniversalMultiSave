@@ -24,6 +24,24 @@ def bind(graph, rows, builders, report, lines, checks):
         _bind_one(graph, path, report, lines, checks)
 
 
+def bind_isolated(graph, rows, builders, report, lines, checks, reserved):
+    """Late join: isolation analysis precedes projection of scalar builders.
+
+    Conditional and private families own their own replay rules. Remaining
+    isolated builders still need their saved layout and visibility checked.
+    """
+    pending = {line.split("\t")[2] for line in report
+               if line.startswith("Partial\tDialog\t") and
+               line.endswith("\tAST isolated UI lifetime, live properties only")}
+    claimed = (graph.windows.keys() | graph.fixed_windows.keys() | graph.private_windows.keys()
+               | graph.builder_surfaces | reserved)
+    for path, kind, dims in rows:
+        if kind != "Dialog" or dims or path not in pending or path not in builders or path in claimed:
+            continue
+        _bind_one(graph, path, report, lines, checks)
+        report.append(f"IsolatedBuilder50\tDialog\t{path}\t{binding_key(path, 'Dialog')}")
+
+
 def bind_conditional(candidates, graph, private, children, includes, report, triggers, lines, checks, *, retained=None, builders=()):
     """Certify a closed optional family only after the child graph is final."""
     from .dialogs import retirement
