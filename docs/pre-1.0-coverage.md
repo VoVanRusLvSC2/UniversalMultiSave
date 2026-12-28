@@ -1,5 +1,26 @@
 # Pre-1.0 coverage check
 
+## R1476 full batch at `aeabd28`
+
+A button can be assigned to an array before a conditional setter reads
+the implicit last-created handle. Recovery now checks the predicates,
+including nested read-only helpers, and the continuation through the loop.
+The setter enters the site's possible writes without becoming a default
+for every slot. Recursion, unknown calls, unverified sibling references
+and intervening allocations prevent this proof.
+
+Probes vs Zealot 2 moved from 27 to 26 partial fields. Only the vote
+button array changed status. Tests cover a conditional write in a loop,
+an observable cursor on the back edge and conflicting external symbols.
+
+- All 330 offline suites passed. All 12 archives built in 553.60 seconds.
+  Independent inspection took 53.85 seconds and source round trips took
+  83.29 seconds. Both checks passed on all 12 archives.
+- 8,926 supported and 320 partial fields. No lost fields or regressions
+  against R1470. Three external exclusions remain tracked separately.
+- 109 of 429 original partial fields now pass static checks. Full coverage
+  still fails. No new in-game or multiplayer results.
+
 ## R1470 full batch at `bbac948`
 
 Repeated image factories can overwrite the last named dialog and image
