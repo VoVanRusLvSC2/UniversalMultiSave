@@ -1,8 +1,22 @@
-function umsTree(text, full, linked="[]") {
+function umsParseInput(text) {
     const file = new sdk_parser.Parser().parseFile('input.galaxy', text);
     const host = umsHost();
     if (!file.parseDiagnostics.length && text.includes("const") && text.includes("TriggerCreate")) host.add(file);
+    return {file,host};
+}
+
+function umsTree(text, full, linked="[]") {
+    const {file,host}=umsParseInput(text);
     return JSON.stringify(umsIndex(file,text,full,host,new Map(JSON.parse(linked))));
+}
+
+// Linked libraries only change cursor proofs. The earlier startup-anchor
+// pass publishes stock slots and parts independently of linked calls.
+function umsRelinkWidgets(text,lazy,contracts) {
+    const {file}=umsParseInput(text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    return JSON.stringify(umsWidgets(file,text,JSON.parse(lazy),new Map(),new Map(),
+                                     new Map(JSON.parse(contracts))));
 }
 
 function umsIndex(file,text,full,host,linked=new Map()) {

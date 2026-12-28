@@ -1,5 +1,22 @@
 # Pre-1.0 coverage check
 
+## R1762 | Unitazophobia
+
+The archive check found 649 Supported and 28 Partial fields out of 677.
+Three controls changed from Partial since R1710. Two were confirmed in
+R1754 and the third in R1762. Removal matched 118 original components,
+including the script and triggers.
+
+The compiler checks whether callbacks or imported functions can observe
+the last created control. Inventory calls require startup-only evidence.
+A trigger can retire under a zero-active check with immediate disable and
+destruction. Unknown dependencies and conflicting uses still prevent proof.
+
+Combining this result with the four builds below and seven R1710 archives
+gives 8,987 Supported and 266 Partial fields. All report and archive hashes
+matched their manifests. This inventory predates the widget-only relink
+optimization. It does not establish in-game behavior or release readiness.
+
 ## R1736–R1752 | Targeted archive checks
 
 The comparison uses R1710 as a common baseline. These are individual builds.

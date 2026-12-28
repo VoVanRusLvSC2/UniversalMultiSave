@@ -57,7 +57,7 @@ def describe(source, facts, graph, report):
 
 def linked_tree(source, graph, outside, report):
     """Project external cursor facts onto this map only, never the cached tree."""
-    from ..frontend.recovery_ast import index, _vm, _ranges, _parser_input, _query, _signatures, SDK
+    from ..frontend.recovery_ast import index, relink_widgets, _parser_input, _query, _signatures, SDK
     from ..catalog.cursor_natives import startup_actions
     providers = getattr(graph, "providers", {})
     if not providers and "UnitInventory" not in source and "UnitGroupIssueOrder" not in source:
@@ -89,7 +89,9 @@ def linked_tree(source, graph, outside, report):
         return None
     # Provider-dependent analysis has its own cache key. Reuse no positional
     # information if the second pass changed even one publication or owner.
-    tree = _ranges(text, json.loads(_vm().get("umsTree")(text, False, json.dumps(contracts))))
+    tree = relink_widgets(text, original, contracts)
+    if not tree:
+        return None
     fields = tree.get("widgets", {})
     if tree.get("errors") or any(fields.get(k)!=facts.get(k) for k in ("widgetOwners","registrations")):
         return None

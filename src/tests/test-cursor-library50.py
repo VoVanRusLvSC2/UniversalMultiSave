@@ -118,3 +118,21 @@ order=inventory.replace('UnitInventoryCreate(null,"Item")','UnitGroupIssueOrder(
 assert linked_tree(order, LibraryGraph(), set(), [])
 assert not linked_tree(order, LibraryGraph(), {operation}, [])
 print("PASS imported helper dependencies, group orders and mismatched native signatures")
+
+# Relinking must match fresh whole-map analysis, including UTF-16 ranges
+# after non-BMP text. Independent links must never mutate the cached tree.
+from ums_scenario.frontend.recovery_ast import _parser_input, _ranges, _vm, relink_widgets
+
+for prefix in ("", '// \U0001f680\n/* comment */\n'):
+    script = prefix + source
+    text = _parser_input(script)
+    base = index(script)
+    assert not base["stockRecipes"]
+    pristine = json.dumps(base)
+    for contracts in ([["Imported", [1, ["UnitRemove"]]]], []):
+        expected = _ranges(text, json.loads(_vm().get("umsTree")(text, False, json.dumps(contracts))))
+        result = relink_widgets(text, base, contracts)
+        assert result == expected and result["functions"] is base["functions"]
+        assert json.dumps(base) == pristine
+    assert relink_widgets(text, dict(base, errors=["bad input"]), []) is None
+print("PASS linked widget projection matches full index and preserves offsets")

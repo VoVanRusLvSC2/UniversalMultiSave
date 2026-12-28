@@ -265,86 +265,94 @@ def parse_tree(source, full=False):
     return _ranges(source, json.loads(_vm().get("umsTree")(source, False)))
 
 
-def _ranges(source, tree):
+def _surrogate_offsets(source):
     # JS ranges count UTF-16 code units, Python slices count Unicode code points.
     # Keep the common BMP-only path in the regex engine. Python slices still
     # require one correction per UTF-16 surrogate pair, including adjacent ones.
-    extra = [match.start()+i+1 for i,match in
+    return [match.start()+i+1 for i,match in
              enumerate(re.finditer(r"[\U00010000-\U0010ffff]",source))]
+
+
+def _widget_ranges(widgets, extra):
+    for group, column in (("delayedChildren", 2), ("claimSlots", 2), ("assignmentAxes", 2), ("dialogPublications", 1), ("buttonTransfers", 2), ("recipes", 4), ("unboundChildren", 2), ("anonymousPlans", 2)):
+        for site in widgets.get(group, ()):
+            site[column] -= bisect_left(extra, site[column])
+    for site in widgets.get("delayedParents", ()):
+        for column in (1, 2, 3):
+            site[column] -= bisect_left(extra, site[column])
+    for plan in widgets.get("anonymousPlans", ()):
+        for site in plan[4]:
+            for column in (2, 3, 4):
+                site[column] -= bisect_left(extra, site[column])
+    for group,column in (("widgetOwners",2),("helperControls",3),("dialogAliases",1),("localRetirements",1),("cursorCandidates",1)):
+        for site in widgets.get(group, ()):
+            owner=site[column]
+            if owner and owner.startswith("#") and owner[1:].isdigit():
+                offset=int(owner[1:])
+                site[column]="#"+str(offset-bisect_left(extra,offset))
+    for site in widgets.get("placements", ()):
+        site[1] -= bisect_left(extra,site[1])
+    for site in widgets.get("helperControls", ()):
+        for column in (4,5):
+            site[column] -= bisect_left(extra,site[column])
+    for site in widgets.get("widgetRetirements", ()):
+        site[2] -= bisect_left(extra,site[2])
+    for site in widgets.get("literalSlots", ()):
+        site[2] -= bisect_left(extra,site[2])
+    for site in widgets.get("pendingControlSlots", ()):
+        site[2] -= bisect_left(extra,site[2])
+    for site in widgets.get("unprovenGetters", ()):
+        site[2] -= bisect_left(extra,site[2])
+    for site in widgets["constructors"]:
+        site[0] -= bisect_left(extra,site[0])
+    for site in widgets["directWidgets"]:
+        site[2] -= bisect_left(extra,site[2])
+    for site in widgets.get("startupCaptions", ()):
+        for column in ("decl", "stop"):
+            site[column] -= bisect_left(extra, site[column])
+    for group in widgets.get("layoutGroups", ()):
+        for column in ("decl", "stop"):
+            group[column] -= bisect_left(extra, group[column])
+        for part in group["parts"]:
+            for i in (2, 3, 4):
+                part[i] -= bisect_left(extra, part[i])
+    for family in widgets.get("atomicWindows", ()):
+        if len(family)==4:
+            family[3] = [p-bisect_left(extra,p) for p in family[3]]
+    for site in widgets.get("broadcasts", ()):
+        for column in ("decl","capture","start","stop"):
+            site[column] -= bisect_left(extra,site[column])
+    for site in widgets.get("startupAnchors", ()):
+        site[2] -= bisect_left(extra, site[2])
+        site[3] = [pos - bisect_left(extra, pos) for pos in site[3]]
+        if len(site) == 5:
+            site[4][0] -= bisect_left(extra, site[4][0])
+    for site in widgets.get("loopPublications", ()):
+        site[2] -= bisect_left(extra, site[2])
+        site[3] = [pos - bisect_left(extra, pos) for pos in site[3]]
+        for reset in site[4]:
+            reset[0] -= bisect_left(extra, reset[0])
+    for site in widgets.get("literalCells", ()):
+        site[2] -= bisect_left(extra, site[2])
+        site[3] = [[pos - bisect_left(extra, pos) for pos in pair] for pair in site[3]]
+        for reset in site[4]:
+            reset[0] -= bisect_left(extra, reset[0])
+    for site in widgets.get("overwrittenClaims", ()):
+        for column in (1, 2):
+            site[column] -= bisect_left(extra, site[column])
+    for site in widgets["registrations"]:
+        site[2] -= bisect_left(extra,site[2])
+    for site in widgets.get("factorySites", []):
+        site[1] -= bisect_left(extra,site[1])
+    offsets = widgets["late"]
+    offsets[:] = [pos - bisect_left(extra, pos) for pos in offsets]
+
+
+def _ranges(source, tree):
+    extra = _surrogate_offsets(source)
     if extra:
         if tree.get("widgets"):
-            for group, column in (("delayedChildren", 2), ("claimSlots", 2), ("assignmentAxes", 2), ("dialogPublications", 1), ("buttonTransfers", 2), ("recipes", 4), ("unboundChildren", 2), ("anonymousPlans", 2)):
-                for site in tree["widgets"].get(group, ()):
-                    site[column] -= bisect_left(extra, site[column])
-            for site in tree["widgets"].get("delayedParents", ()):
-                for column in (1, 2, 3):
-                    site[column] -= bisect_left(extra, site[column])
-            for plan in tree["widgets"].get("anonymousPlans", ()):
-                for site in plan[4]:
-                    for column in (2, 3, 4):
-                        site[column] -= bisect_left(extra, site[column])
-            for group,column in (("widgetOwners",2),("helperControls",3),("dialogAliases",1),("localRetirements",1),("cursorCandidates",1)):
-                for site in tree["widgets"].get(group, ()):
-                    owner=site[column]
-                    if owner and owner.startswith("#") and owner[1:].isdigit():
-                        offset=int(owner[1:])
-                        site[column]="#"+str(offset-bisect_left(extra,offset))
-            for site in tree["widgets"].get("placements", ()):
-                site[1] -= bisect_left(extra,site[1])
-            for site in tree["widgets"].get("helperControls", ()):
-                for column in (4,5):
-                    site[column] -= bisect_left(extra,site[column])
-            for site in tree["widgets"].get("widgetRetirements", ()):
-                site[2] -= bisect_left(extra,site[2])
-            for site in tree["widgets"].get("literalSlots", ()):
-                site[2] -= bisect_left(extra,site[2])
-            for site in tree["widgets"].get("pendingControlSlots", ()):
-                site[2] -= bisect_left(extra,site[2])
-            for site in tree["widgets"].get("unprovenGetters", ()):
-                site[2] -= bisect_left(extra,site[2])
-            for site in tree["widgets"]["constructors"]:
-                site[0] -= bisect_left(extra,site[0])
-            for site in tree["widgets"]["directWidgets"]:
-                site[2] -= bisect_left(extra,site[2])
-            for site in tree["widgets"].get("startupCaptions", ()):
-                for column in ("decl", "stop"):
-                    site[column] -= bisect_left(extra, site[column])
-            for group in tree["widgets"].get("layoutGroups", ()):
-                for column in ("decl", "stop"):
-                    group[column] -= bisect_left(extra, group[column])
-                for part in group["parts"]:
-                    for i in (2, 3, 4):
-                        part[i] -= bisect_left(extra, part[i])
-            for family in tree["widgets"].get("atomicWindows", ()):
-                if len(family)==4:
-                    family[3] = [p-bisect_left(extra,p) for p in family[3]]
-            for site in tree["widgets"].get("broadcasts", ()):
-                for column in ("decl","capture","start","stop"):
-                    site[column] -= bisect_left(extra,site[column])
-            for site in tree["widgets"].get("startupAnchors", ()):
-                site[2] -= bisect_left(extra, site[2])
-                site[3] = [pos - bisect_left(extra, pos) for pos in site[3]]
-                if len(site) == 5:
-                    site[4][0] -= bisect_left(extra, site[4][0])
-            for site in tree["widgets"].get("loopPublications", ()):
-                site[2] -= bisect_left(extra, site[2])
-                site[3] = [pos - bisect_left(extra, pos) for pos in site[3]]
-                for reset in site[4]:
-                    reset[0] -= bisect_left(extra, reset[0])
-            for site in tree["widgets"].get("literalCells", ()):
-                site[2] -= bisect_left(extra, site[2])
-                site[3] = [[pos - bisect_left(extra, pos) for pos in pair] for pair in site[3]]
-                for reset in site[4]:
-                    reset[0] -= bisect_left(extra, reset[0])
-            for site in tree["widgets"].get("overwrittenClaims", ()):
-                for column in (1, 2):
-                    site[column] -= bisect_left(extra, site[column])
-            for site in tree["widgets"]["registrations"]:
-                site[2] -= bisect_left(extra,site[2])
-            for site in tree["widgets"].get("factorySites", []):
-                site[1] -= bisect_left(extra,site[1])
-            offsets = tree["widgets"]["late"]
-            offsets[:] = [pos - bisect_left(extra, pos) for pos in offsets]
+            _widget_ranges(tree["widgets"], extra)
         for record in tree["preambles"]:
             for i in range(4):
                 record[i] -= bisect_left(extra, record[i])
@@ -353,6 +361,27 @@ def _ranges(source, tree):
                 for i in (0, 1):
                     node[i] -= bisect_left(extra, node[i])
     return tree
+
+
+def relink_widgets(text, original, contracts):
+    """Reuse map-wide facts and replace only the library-dependent projection."""
+    if original["errors"]:
+        return None
+    vm = _vm()
+    linked = json.dumps(contracts)
+    raw = vm.get("umsRelinkWidgets")(text, json.dumps(original["lazy"]), linked)
+    if not raw:
+        return None
+    # The base tree already uses Python offsets. Convert only fresh JS facts.
+    widgets = json.loads(raw)
+    extra = _surrogate_offsets(text)
+    if extra:
+        _widget_ranges(widgets, extra)
+    # Stock writers are AST nodes from the first pass. Their two outputs
+    # depend only on the map, and already carry corrected Python offsets.
+    for key in ("stockSlots", "stockParts"):
+        widgets[key] = original["widgets"][key]
+    return dict(original, widgets=widgets)
 
 
 def index(source):
