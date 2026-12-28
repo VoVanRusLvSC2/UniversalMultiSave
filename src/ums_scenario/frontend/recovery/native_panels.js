@@ -81,7 +81,81 @@ function umsNativePanels(source, requested) {
         helpers.add(call(e));
         return safe;
     }
-    for(const [field,maker,slot,callback,trigger] of JSON.parse(requested)) {
+    // Prove takeover on the first iteration. Evaluate only comparisons of
+    // literal local initializers. A zero-trip loop leaves the panel exposed.
+    function loopConsumer(list,at,local,helpers) {
+        const locals=new Set(list.filter(s=>tag(s)==="VariableDeclaration" &&
+            text(s.type)==="int").map(s=>text(s.name)));
+        const known=new Map();
+        while(at<list.length && tag(list[at])==="ExpressionStatement" && set(list[at].expression)) {
+            const e=list[at++].expression, key=text(e.left);
+            if(!locals.has(key) || key===local || tag(e.right)!=="NumericLiteral") return false;
+            const value=Number(text(e.right));
+            if(!Number.isInteger(value) || value<0 || value>2147483647) return false;
+            known.set(key,value);
+        }
+        const loop=list[at];
+        if(tag(loop)!=="ForStatement" || loop.initializer || tag(loop.statement)!=="Block") return false;
+        function evaluate(n) {
+            if(tag(n)==="ParenthesizedExpression") return evaluate(n.expression);
+            if(tag(n)==="NumericLiteral" && text(n)==="0") return 0;
+            if(tag(n)==="Identifier") return known.get(text(n));
+            if(tag(n)!=="BinaryExpression") return;
+            const a=evaluate(n.left), b=evaluate(n.right), op=text(n.operatorToken);
+            if(typeof a==="boolean" && typeof b==="boolean") {
+                if(op==="&&") return a && b;
+                if(op==="||") return a || b;
+            }
+            if(typeof a==="number" && typeof b==="number") {
+                if(op==="<=") return a<=b;
+                if(op===">=") return a>=b;
+                if(op==="<") return a<b;
+                if(op===">") return a>b;
+            }
+        }
+        if(evaluate(loop.condition)!==true) return false;
+        for(const stmt of loop.statement.statements) {
+            if(tag(stmt)!=="ExpressionStatement") return false;
+            const e=stmt.expression;
+            if(call(e)) {
+                const alias=e.arguments.find(arg=>text(arg)===local);
+                return !!alias && e.arguments.every(literal) && borrow(alias,helpers);
+            }
+            if(!set(e) || !locals.has(text(e.left))) return false;
+            const pure=n=>tag(n)==="NumericLiteral" ||
+                (tag(n)==="Identifier" && locals.has(text(n))) ||
+                (tag(n)==="ParenthesizedExpression" && pure(n.expression)) ||
+                (tag(n)==="BinaryExpression" && ["+","-","*"].includes(text(n.operatorToken)) &&
+                    pure(n.left) && pure(n.right));
+            if(!pure(e.right)) return false;
+        }
+        return false;
+    }
+    // The parent certificate already proves the exact MapInit constructor.
+    // Accept its direct publication before the panel, without replaying it.
+    function ownerPrefix(list,at,owner,preset,slot,helpers) {
+        const invoke=list[at-1].expression;
+        if(!preset || body.get(preset)?.parameters.length!==0 || text(invoke.arguments[slot])!==owner) return;
+        const deps=["DialogLastCreated","DialogSetVisible","PlayerGroupAll"];
+        if(deps.some(name=>shadow.has(name))) return;
+        const first=list.findIndex(s=>tag(s)==="ExpressionStatement" && direct(s.expression,preset,0));
+        if(first<0 || first>=at-1) return;
+        let published=false;
+        for(const stmt of list.slice(first+1,at-1)) {
+            const e=stmt.expression;
+            if(tag(stmt)!=="ExpressionStatement") return;
+            if(direct(e,"DialogSetVisible",3) && direct(e.arguments[0],"DialogLastCreated",0) &&
+               direct(e.arguments[1],"PlayerGroupAll",0) && ["TrueKeyword","FalseKeyword"].includes(tag(e.arguments[2]))) continue;
+            if(!set(e) || !direct(e.right,"DialogLastCreated",0)) return;
+            if(text(e.left)===owner && !published) published=true;
+            else if(tag(e.left)!=="Identifier" || !list.some(n=>tag(n)==="VariableDeclaration" &&
+                text(n.type)==="int" && text(n.name)===text(e.left))) return;
+        }
+        if(!published || !invoke.arguments.every((n,i)=>i===slot || literal(n))) return;
+        for(const dep of [...deps,preset]) helpers.add(dep);
+        return first;
+    }
+    for(const [field,maker,slot,callback,trigger,owner,preset] of JSON.parse(requested)) {
         const [root]=field.split("."), fn=body.get(callback);
         if(!fn || shadow.has(root) || !factory(body.get(maker),slot)) continue;
         const helpers=new Set([...native,maker,callback,trigger]);
@@ -113,11 +187,12 @@ function umsNativePanels(source, requested) {
         const list=fn.body.statements, at=list.indexOf(publication);
         if(at<1 || !direct(list[at-1].expression,maker,body.get(maker).parameters.length)) continue;
         // Do not cross a suspension or an opaque initializer before creation.
-        for(const stmt of list.slice(0,at-1)) walk(stmt,n=>{
+        const prefix=ownerPrefix(list,at,owner,preset,slot,helpers);
+        for(const stmt of list.slice(0,prefix??at-1)) walk(stmt,n=>{
             if(tag(n)==="CallExpression" || tag(n)==="ReturnStatement" &&
                tag(stmt)!=="IfStatement") valid=false;
         });
-        if(!valid || !list[at-1].expression.arguments.every(literal)) continue;
+        if(!valid || (prefix===undefined && !list[at-1].expression.arguments.every(literal))) continue;
         if(list.slice(0,at).some(s=>!["ExpressionStatement","VariableDeclaration"].includes(tag(s)) &&
             !(tag(s)==="IfStatement" && text(s.expression)==="!"+text(fn.parameters[1]?.name) &&
               !s.elseStatement && s.thenStatement.statements?.length===1 &&
@@ -134,8 +209,10 @@ function umsNativePanels(source, requested) {
             if(!borrow(n,helpers)) valid=false;
         });
         const next=list[at+2]?.expression;
-        if(!valid || !call(next) || !next.arguments.some(arg=>text(arg)===local) ||
-           !next.arguments.every(literal)) continue;
+        if(!valid) continue;
+        if(call(next)) {
+            if(!next.arguments.some(arg=>text(arg)===local) || !next.arguments.every(literal)) continue;
+        } else if(!loopConsumer(list,at+2,local,helpers)) continue;
         result.push([field,writes,[...helpers].sort()]);
     }
     return JSON.stringify(result);

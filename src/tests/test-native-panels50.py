@@ -32,16 +32,53 @@ void Setup(){gt_Start=TriggerCreate("Build");TriggerAddEventMapInit(gt_Start);}
 void Move(){DialogControlSetPosition(gv_panel,PlayerGroupSingle(2),c_anchorCenter,0,5000);}
 """
 
-def eligible(script, includes=(), owner="gv_win"):
+def eligible(script, includes=(), owner="gv_win", preset=""):
     rows = ["Partial\tControl\tgv_panel\tNo independent control constructor proven.",
             "Supported\ttrigger\tgt_Start\tSingle startup binding Build, TriggerAddEventMapInit."]
     panels = {}
-    bind(script, SimpleNamespace(fixed_windows={"gv_win":1}), {"gv_panel":owner},
+    certificate = (["Build", "gt_Start"], preset)
+    bind(script, SimpleNamespace(fixed_windows={"gv_win": certificate}), {"gv_panel":owner},
          {"gt_Start":"Build"}, includes, rows, [], panels, set(), ())
     assert bool(panels) == rows[0].startswith("Supported")
     return bool(panels)
 
 assert eligible(source)
+
+loop = source.replace("int proxy;", "int proxy; int row; int last; int step;")
+loop = loop.replace("local=gv_win;", """
+    Preset();
+    DialogSetVisible(DialogLastCreated(),PlayerGroupAll(),false);
+    gv_win=DialogLastCreated();
+    local=DialogLastCreated();
+""").replace("    proxy=c_invalidDialogControlId;", "")
+loop = loop.replace("Make(local,100);", "Make(gv_win,100);")
+loop = loop.replace("Decorate(local,proxy);", """
+    last=3;
+    step=1;
+    row=1;
+    for (; ((step>=0 && row<=last) || (step<=0 && row>=last)); row+=step) {
+        local=((row*90)+240);
+        Decorate(gv_win,proxy);
+    }
+""")
+loop += "void Preset(){DialogCreate(500,400,c_anchorCenter,0,0,true);}"
+assert eligible(loop, preset="Preset")
+assert not eligible(loop)
+assert not eligible(loop, {"Preset"}, preset="Preset")
+for old, new in (
+    ("last=3;", "last=0;"),
+    ("row=1;", "row=Other();"),
+    ("row=1;", "row=1; Wait(1,1);"),
+    ("step=1;", "step=1; DialogControlDestroy(proxy);"),
+    ("row*90", "Other()*90"),
+    ("local=((row", "if(true){break;} local=((row"),
+    ("gv_win=DialogLastCreated();", "local=DialogLastCreated();"),
+    ("Preset();", "Preset(); Other();"),
+    ("Make(gv_win,100);", "Make(local,100);"),
+    ("Decorate(gv_win,proxy);", "Other(proxy);"),
+):
+    assert old in loop and not eligible(loop.replace(old,new), preset="Preset"), new
+print("PASS certified parent, nonempty loop takeover and unsafe prefix rejection")
 assert not eligible(source, {"Make"})
 assert not eligible(source, owner="other")
 for old,new in (

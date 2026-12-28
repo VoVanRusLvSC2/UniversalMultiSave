@@ -34,7 +34,15 @@ def bind(source, graph, links, triggers, includes, report, lines, panels, positi
         return signature
     bundle = "\n".join((*_sdk_chunks(),(SDK/"native_panels.js").read_text(encoding="utf-8")))
     query = RecoveryQueries(bundle, False).get("umsNativePanels")
-    requests = [[f,*plans[f]] for f in sorted(plans)]
+    requests = []
+    for field in sorted(plans):
+        parent = links[field]
+        certificate = parents[parent]
+        _, _, callback, trigger = plans[field]
+        preset = ""
+        if isinstance(certificate, tuple) and tuple(certificate[0][:2]) == (callback, trigger):
+            preset = certificate[1]
+        requests.append([field, *plans[field], parent, preset])
     bound = []
     for field,writes,names in json.loads(query(_parser_input(source),json.dumps(requests))):
         if set(names).intersection(includes):
