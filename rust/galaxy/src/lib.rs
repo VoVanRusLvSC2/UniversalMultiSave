@@ -7,6 +7,7 @@ pub mod declarations;
 pub mod delimiters;
 pub mod effects;
 pub mod fragment;
+pub mod frames;
 pub mod handles;
 pub mod integer;
 pub mod inventory;

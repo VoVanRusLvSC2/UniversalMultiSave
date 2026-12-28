@@ -1,62 +1,27 @@
-"""Carry the native integer loop cursor across a fresh trigger invocation."""
+"""Convert suspension-aware loop operands before constructing worker frames."""
+import json
 import re
+
+from ..native import core
 
 
 def any_of(terms):
-    """Bound AST depth for wide disjunctions without changing evaluation order."""
-    values = list(terms)
-    while len(values) > 12:
-        values = ["(" + " || ".join(values[i:i+12]) + ")"
-                  for i in range(0, len(values), 12)]
-    return " || ".join(values)
+    return core.frame_any(list(terms))
 
 
-def pin_bounds(actions,body,parked):
+def pin_bounds(actions, body, parked):
     if "IntLoopBegin" not in actions:
         return actions
-    import json
     from ..frontend.recovery_ast import _parser_input, _worker_parser
-    vm,_=_worker_parser()
-    result=vm.get("umsLoopBounds")(_parser_input("bool Test(){\n"+actions+"\n}"))
-    lines=actions.splitlines()
-    for line,start,end in json.loads(result or "[]"):
-        if not lines[line-1].strip().startswith("IntLoopBegin(") or "uwBound47" in body:
-            raise ValueError("ambiguous loop bound")
-        lo,hi=f"uwBound47Start{line}",f"uwBound47End{line}"
-        lines[line-1]=f"{lo}={start};\n{hi}={end};\nIntLoopBegin({lo},{hi});"
-        parked.extend([("int",lo),("int",hi)])
-    return "\n".join(lines)
+    vm, _ = _worker_parser()
+    result = vm.get("umsLoopBounds")(_parser_input("bool Test(){\n"+actions+"\n}"))
+    lowered, slots = core.pin_bounds(actions, body, list(map(tuple, json.loads(result or "[]"))))
+    parked.extend(slots)
+    return lowered
 
 
 def loop_end(previous, nested):
-    if not nested and isinstance(previous,str):
-        bound=re.fullmatch(r"IntLoopBegin\(uwBound47Start(\d+),uwBound47End\1\);",previous)
-        if bound:
-            return "uwBound47End"+bound[1]
-    match = isinstance(previous, str) and re.fullmatch(
-        r"IntLoopBegin\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\);", previous
-    )
-    if nested or not match or int(match[1]) > int(match[2]):
-        raise ValueError("unresolved or nested integer loop across suspension")
-    return match[2]
-
-
-def cursor_fields(workers):
-    conditions = []
-    for owner, (_, code, _, _) in workers.items():
-        steps = re.findall(r"uwLoop\[uwSlot\]=IntLoopCurrent\(\); // cursor (\d+)", code)
-        if steps:
-            test = any_of(f"uwStep[i]=={step}" for step in steps)
-            conditions.append(f"(uwOwner[i]=={owner} && ({test}))")
-    if not conditions:
-        return []
-    return [
-        "    if (" + any_of(conditions) + ") {",
-        '        if (save) { UMS_SaveInt(key+"loop",uwLoop[i]); UMS_SaveBool(key+"hasLoop",true); }',
-        '        else if (UMS_LoadBool(key+"hasLoop")) { uwLoop[i]=UMS_LoadInt(key+"loop"); }',
-        '        else { uwOwner[i]=0; }',
-        '    }',
-    ]
+    return core.loop_end(previous if isinstance(previous, str) else "", bool(nested))
 
 
 def player_loops(actions, declarations, source):

@@ -1,0 +1,79 @@
+// Runtime fragments placed into the named slots of WaitRuntime, WaitIO and WaitSafety.
+// @unsafe
+    if ($name!=null && TriggerActiveCount($name)>0) { DataTableSetString(true,"UMS.Block","Unsafe handler $name"); return false; }
+// @waiter
+    if (uwParked[$owner]>0 && ($handle==null || TriggerActiveCount($handle)>0)) { DataTableSetString(true,"UMS.Block","Event already running or missing: $handle"); return false; }
+// @observed
+    if (!UMSW_ObservedIdle()) { return false; }
+// @parent
+        if (owner==$owner && UMSW50_Parent$owner()<=0) { DataTableSetString(true,"UMS.Block","Missing shared dialog "+k); return false; }
+// @checkFilm
+if (uwFilm[i]<0 || (uwFilm[i]>0 && UMS_FilmHandle(uwFilm[i])==c_cutsceneNone)) { DataTableSetString(true,"UMS.Block","Missing active movie "+k); return false; }
+// @restoreFilm
+if (uwFilm[i]>0 && UMS_FilmHandle(uwFilm[i])==c_cutsceneNone) { DataTableSetString(true,"UMS.Block","Missing restored movie "+k); return false; }
+// @report
+DataTableSetString(true,"UMS.WaitReport","Frames "+IntToString(uwStarted)+" / "+IntToString(uwRestored)+"   Pool $capacity   Unsafe sites $skipped   Issues "+IntToString(uwOverflow));
+// @clockGlobals
+timer uwClock;
+bool[$slots] uwReal;
+void UMSW_StartClock() { if (uwClock==null) { uwClock=TimerCreate(); TimerStart(uwClock,500000.0,false,c_timeReal); } }
+// @clockThaw
+bool UMSW_Thaw(bool testConds,bool runActions) { if (runActions) { TimerPause(uwClock,false); } return true; }
+// @gameThaw
+bool UMSW_Thaw(bool t,bool runActions) { if (runActions) { if (uwGameClock!=null) { TimerPause(uwGameClock,false); } } return true; }
+// @gameResume
+if (uwGameClock!=null) { TimerPause(uwGameClock,false); }
+// @gamePause
+ if (uwGameClock!=null) { TimerPause(uwGameClock,true); }
+// @clockStart
+UMSX_Bind(22,TriggerCreate("UMSW_Thaw"));
+// @realSleep
+if (uwReal[i]) { Wait(remaining,c_timeReal); } else { Wait(remaining,c_timeGame); }
+// @aiSleep
+if (uwAI[i]) { Wait(remaining,c_timeAI); } else { $sleep }
+// @realRemaining
+if (uwReal[i]) { remaining=uwDeadline[i]-TimerGetElapsed(uwClock); } else $remaining
+// @aiRemaining
+if (uwAI[i]) { remaining=uwDeadline[i]-AIGetTime(); } else $remaining
+// @joinGlobals
+trigger[@slots] uwChild;
+int[@slots] uwParentId;
+int[@slots] uwReturnBool;
+// @joinNumber
+UMSW_NumberFrames();
+// @joinClear
+uwCalling=0;
+// @joinPrepare
+while (i<=n) { uwJoinedBy[i]=0; i+=1; } i=1;
+// @joinReset
+ uwReturnBool[i]=0; uwChild[i]=null; uwParentId[i]=0;
+// @joinSave
+
+            if (uwChild[i]!=null) { UMS_SaveInt(k+"child",UMSW_ChildOwner(uwChild[i])); UMS_SaveInt(k+"ret",uwReturnBool[i]); UMS_SaveInt(k+"link",uwPosition[UMSW_LinkedSlot(i)]); }
+// @joinLoad
+
+                uwReturnBool[i]=UMS_LoadInt(k+"ret"); uwChild[i]=uwMap[UMS_LoadInt(k+"child")];
+                uwParentId[i]=0;
+                if (uwJoinedBy[i]>0) { uwParentId[i]=uwInvocation[uwJoinedBy[i]]; }
+// @joinCheck
+
+            if (uwChild[i]!=null && uwReturnBool[i]==0 && (UMSW_ChildOwner(uwChild[i])==0 || UMSW_LinkedSlot(i)==0 || uwTrigger[UMSW_LinkedSlot(i)]!=uwChild[i])) {
+                DataTableSetString(true,"UMS.Block","Child is not a unique managed invocation #"+IntToString(owner));
+                return false;
+            }
+// @joinValidate
+        if (!UMSW_ValidJoin(i,n,owner,step,UMS_LoadInt(k+"child"))) { return false; }
+// @overflow
+    if (udOverflow) { DataTableSetString(true,"UMS.Block","Countdown capacity exceeded"); return false; }
+// @overlayStart
+ UMSX_Bind(21,TriggerCreate("UMSW48_PauseOverlays")); UMSX_Bind(22,TriggerCreate("UMSW48_ResumeOverlays"));
+// @overlaySave
+ if (!UMSW48_SaveOverlays()) { return false; }
+// @overlayLoad
+ if (!UMSW48_LoadOverlays()) { return false; }
+// @overlayCheck
+ if (!UMSW48_CheckOverlays()) { return false; }
+// @overlayRef
+        if (owner==$owner && !UMSW48_ValidOverlayRef(k+"$slot",owner)) { return false; }
+// @scrollSlot
+        if (owner==$id && !UMSF50_ScrollSlot(k+"$suffix","$key",($live))) { return false; }

@@ -37,20 +37,3 @@ def plan_windows(workers, report, factories=None):
         if report is not None:
             report.append(f"WaitWindow49\t{owner}\t{local}\t{cell}\t{first[0]}\t{second[0]}")
     return result, plans
-
-
-def window_io(entries, value, save, load, checks, factories):
-    field = value.partition("[")[0].removeprefix("uwData")
-    for owner, first, second in entries:
-        keys = f'"{first}","{second}"'
-        checks.append(f'        if (owner=={owner} && !UMSW49_CheckWindow(k+"{field}",{keys})) {{ return false; }}')
-        test = f"if (uwOwner[i]=={owner})"
-        capture = ""
-        if owner in factories:
-            capture = f' UMS_SaveInt(k+"children",UMSW49_Members{owner}({value}));'
-            checks.append(f'        if (owner=={owner} && !UMSW49_CheckMembers{owner}(k+"{field}")) {{ DataTableSetString(true,"UMS.Block","Invalid local window members "+k); return false; }}')
-        save = f"{test} {{ UMSW49_SaveWindow(k,{value},{owner},{keys});{capture} }} else {{ {save} }}"
-        load = (f"{test} {{ {value}=UMSW49_Window({owner},{keys}); "
-                f'if ({value}<=0) {{ uwOwner[i]=0; DataTableSetString(true,"UMS.VerifyError","Unresolved local window "+k); }}'
-                f" }} else {{ {load} }}")
-    return save, load
