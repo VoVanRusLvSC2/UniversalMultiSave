@@ -292,6 +292,37 @@ for(let pass=0;pass<20;pass++){
 }
 console.log('PASS two viewers, list deletion and fade restored on a new control after seat swap x20');
 
+// A choice list can be empty for just one seat. The cached labels from
+// before a clear must not become visible when restoring into another ID.
+{
+ const key='DelayedRows';
+ const enter=id=>{
+  api.UMSX_AddItem(id,[1,2],'shared');
+  api.UMSX_AddItem(id,[2],'localized');
+  api.UMSX_RemoveAllItems(id,[1]);
+  api.DialogControlClearSelectedItem(id,[1]);
+  api.DialogControlSelectItem(id,[2],2);
+ };
+ enter(803);
+ api.UMSX_Control(key,803,true);
+ assert.equal(store[key+'u1ObservedRows48'],1);
+ assert.equal(store[key+'u2ObservedRows48'],3);
+ for(let pass=0;pass<100;pass++){
+  const id=900+pass;
+  api.UMSX_AddItem(id,[1,2],'future');
+  api.UMSX_Control(key,id,false);
+  assert.deepEqual(list(id,1),['shared','localized']);
+  assert.deepEqual(list(id,2),[]);
+  assert.equal(api.DialogControlGetSelectedItem(id,1),2);
+  assert.equal(api.DialogControlGetSelectedItem(id,2),0);
+  api.UMSX_RemoveAllItems(id,[1,2]);
+  enter(id);
+  assert.deepEqual(list(id,2),['shared','localized']);
+  assert.deepEqual(list(id,1),[]);
+ }
+ assert.equal(registry['UMS.VerifyError'],'');
+ console.log('PASS delayed per-seat clear, empty selection, new ID and continued insertion x100');
+}
 // Exercise the generated preflight and final readback against the mod's
 // row codec. Geometry here is a fixture for the separate position verifier.
 {
