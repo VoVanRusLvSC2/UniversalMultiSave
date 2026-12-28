@@ -483,7 +483,11 @@ function umsPanelSequence(text, frameGroups="[]") {
             else if(fn==="" && tag(expr.right)==="CallExpression" &&
                     spell(expr.right.expression)==="UMSL47_Claim" &&
                     umsClaimedLastCreated(expr,true,tag,spell)) {
-                claimedItems.push([phase,ref,spell(expr.right.arguments[0])]);
+                const address=spell(expr.right.arguments[0]);
+                // A second publication needs a distinct lifetime, not a second
+                // reader of the first child's frame record.
+                if(claimedItems.some(item=>item[1]===ref || item[2]===address)) return null;
+                claimedItems.push([phase,ref,address,i,spell(node),ops.length]);
             }
         } else if(["DialogSetVisible","DialogSetImageVisible"].includes(fn) && owns) {
             if(spell(expr.arguments[0])!==key || !expr.arguments.slice(1).every((arg,index)=>

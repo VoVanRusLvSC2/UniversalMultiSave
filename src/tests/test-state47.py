@@ -913,7 +913,7 @@ stamped = panel_actions.replace("UMSL47_DialogLastCreated()",
 rebuilt,_,_=compile_actions(stamped,"int lv_glow;")
 assert rebuilt.count("uwSequenceOwner48=gv_hud;")==2
 assert rebuilt.count("UMSL47_Claim(")==4
-assert rebuilt.count('UMSW_ResumeFade50("Aabcdef0123456789"+"_"+IntToString(2),gv_icons[2],gv_hud,1);')==1
+assert rebuilt.count('UMSW_ResumeFade50("Aabcdef0123456789"+"_"+IntToString(2),gv_icons[2],gv_hud,1,uwSlot);')==1
 assert 'UMSL47_Owns("A0123456789abcdef",false,gv_hud) &&' in rebuilt
 for broken in (stamped.replace("IntToString(2)", "IntToString(1)"),
                stamped.replace("IntToString(2)", "IntToString(Next())"),

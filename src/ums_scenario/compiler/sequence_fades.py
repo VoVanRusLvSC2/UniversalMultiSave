@@ -23,25 +23,33 @@ def fixed_key(address):
 
 def stage_fades(workers, io):
     branches = []
+    captures = []
     for owner, (_, worker, _, _) in sorted(workers.items()):
         if "UMSW_ResumeFade50" not in worker:
             continue
         # These are generated calls. The AST has already restricted addresses
         # to a binding key followed by zero or more literal array indices.
         reads = []
+        writes = []
         for call in calls(worker):
             if call.name!="UMSW_ResumeFade50":
                 continue
-            address, _, _, step = call.args
-            if not fixed_key(address):
+            address, _, _, step, slot = call.args
+            if slot!="uwSlot" or not fixed_key(address):
                 raise ValueError("Invalid UI sequence slot")
             if not step.isdecimal() or int(step)<1:
                 raise ValueError("Invalid UI sequence phase")
-            reads.append(f"                    if (step>={step} && !UMSW_StageFade50({address},{step})) {{ return false; }}")
+            writes.append(f"                if (uwStep[i]>={step}) {{ UMSW_SaveChild50(i,k,{address}); }}")
+            reads.append(f"                    if (step>={step} && !UMSW_StageFade50({address},{step},i,k)) {{ return false; }}")
         if reads:
+            captures.extend([f"            if (uwOwner[i]=={owner}) {{", *writes, "            }"])
             branches.extend([f"                if (owner=={owner}) {{", *reads, "                }"])
     if not branches:
         return io
+    save = "            UMSW_Fields(i,k,true);"
+    if io.count(save)!=1:
+        raise ValueError("Missing or repeated frame save for UI sequence")
+    io = io.replace(save, "\n".join([*captures,save]))
     anchor = "                UMSW_Fields(i,k,false);"
     if io.count(anchor)!=1:
         raise ValueError("Missing or repeated frame load for UI sequence")

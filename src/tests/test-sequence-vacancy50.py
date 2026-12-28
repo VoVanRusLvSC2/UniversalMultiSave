@@ -16,8 +16,10 @@ slot='"'+binding_key("gv_pic[i0]","Control")+'"+"_"+IntToString(1)'
 claim=f'gv_panel=UMSL47_Claim("{parent}",false,UMSL47_DialogLastCreated());'
 owner='void Build(){'+claim+'DataTableSetInt(true,"UMS47.Sequence."+IntToString(gv_panel),uwEpoch);'+claim+'}'
 image=f'gv_pic[1]=UMSL47_Claim({slot},true,UMSL47_DialogControlLastCreated());'
+image+="uwPinnedChild50_0=gv_pic[1];uwPinnedChild50_0Stamp=UMSW_ChildStamp50(uwPinnedChild50_0);"
+pin=f"UMSW_PinChild50(uwSlot,{slot},uwPinnedChild50_0,uwPinnedChild50_0Stamp);"
 child='void Paint(){DataTableGetInt(true,"UMS47.Sequence."+IntToString(gv_panel));'+image+(
-    'if(uwPc>=2){UMSW_ResumeFade50('+slot+',gv_pic[1],gv_panel,2);}'+image+'}')
+    'if(uwPc>=2){UMSW_ResumeFade50('+slot+',gv_pic[1],gv_panel,2,uwSlot);'+pin+'}'+image+pin+'}')
 workers={2:owner,3:child}
 save,drop=project(workers)
 assert save and drop

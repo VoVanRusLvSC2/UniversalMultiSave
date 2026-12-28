@@ -465,7 +465,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     stores = FrameStores(owner,counts,count)
     lines = stores.helpers + lines
     lines += (
-        ["    }"] + render_waits(tree, owner, name, active_slots or fields, live_units=live_units, stores=stores, handoffs=handoffs) + ["    return true;", "}"]
+        ["    }"] + render_waits(tree, owner, name, active_slots or fields, live_units=live_units, stores=stores, handoffs=handoffs, claims=(panel or {}).get("claimedItems", ())) + ["    return true;", "}"]
     )
     from ..frontend.recovery_ast import verify_worker
     worker = (shared_parent if shared_parent else "") + "\n".join(lines)

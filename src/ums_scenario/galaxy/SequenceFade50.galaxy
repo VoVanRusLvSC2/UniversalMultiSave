@@ -1,3 +1,32 @@
+// Only live execution locals retain engine handles. A reused ID must also
+// match both generations and the dialog's bulk child destruction stamp.
+string UMSW_ChildStamp50(int id) {
+    string child=IntToString(id);
+    string owner;
+    if (id<=0 || !UMSL47_ImageLive(id)) { return ""; }
+    owner=IntToString(UMSL47_Epoch("UMS47.C."+child));
+    return owner+"."+IntToString(UMSL47_Epoch("UMS47.DG."+owner))+"."+IntToString(UMSL47_Epoch("UMS48.Children."+owner))+"."+IntToString(UMSL47_Epoch("UMS47.G."+child));
+}
+
+void UMSW_PinChild50(int slot,string key,int id,string stamp) {
+    string root="UMS.sequence.pin."+IntToString(slot)+"."+key;
+    DataTableSetInt(true,root,id);
+    DataTableSetString(true,root+".stamp",stamp);
+}
+
+void UMSW_SaveChild50(int slot,string frame,string key) {
+    string root="UMS.sequence.pin."+IntToString(slot)+"."+key;
+    string saved=frame+"S"+key;
+    int id=UMSL47_Epoch(root);
+    string stamp=UMSW_ChildStamp50(id);
+    if (stamp=="" || stamp!=DataTableGetString(true,root+".stamp")) {
+        UMS_SaveInt(saved+"State",1);
+        return;
+    }
+    UMSX_Control(saved,id,true);
+    UMS_SaveInt(saved+"State",2);
+}
+
 // The per-seat presence masks are overwritten on every load. Values left
 // in the scratch table by an older checkpoint must never become overrides.
 bool UMSW_StageAppearance50(string saved,string seat) {
@@ -55,8 +84,8 @@ void UMSW_ApplyAppearance50(string key,string seat,int id,int q,playergroup pg) 
 
 // The rollback bank may already be released when the UI workers resume.
 // Cache per-seat samples while loading the frame, never engine handles.
-bool UMSW_StageFade50(string key,int phase) {
-    string root="UMS.sequence.fade."+key;
+bool UMSW_StageFade50(string key,int phase,int slot,string frame) {
+    string root="UMS.sequence.fade."+IntToString(slot)+"."+key;
     string seat;
     string saved;
     int mask=0;
@@ -66,14 +95,20 @@ bool UMSW_StageFade50(string key,int phase) {
     int kind=0;
     fixed left;
     if (DataTableValueExists(true,root) && DataTableGetInt(true,root)==uwEpoch) {
-        // Concurrent owners of the same global cannot share its last sample.
+        // Reject ambiguous publications within one frame.
         DataTableSetInt(true,root+".mask",0);
-        return true;
+        DataTableSetString(true,"UMS.Block","Duplicate sequence slot "+key);
+        return false;
     }
     DataTableSetInt(true,root,uwEpoch);
     DataTableSetInt(true,root+".phase",phase);
     DataTableSetInt(true,root+".mask",0);
-    if (!UMS_LoadBool(key+"UILive")) { return true; }
+    key=frame+"S"+key;
+    if (UMS_LoadInt(key+"State")==1) { return true; }
+    if (UMS_LoadInt(key+"State")!=2) {
+        DataTableSetString(true,"UMS.Block","Missing sequence sample "+key);
+        return false;
+    }
     seats=UMS_LoadInt(key+"Seats48");
     if (seats<1 || (seats&1)==0 || (seats>>c_maxPlayers)!=0) {
         DataTableSetString(true,"UMS.Block","Invalid sequence roster "+key);
@@ -107,8 +142,8 @@ bool UMSW_StageFade50(string key,int phase) {
     return true;
 }
 
-void UMSW_ResumeFade50(string key,int id,int parent,int phase) {
-    string root="UMS.sequence.fade."+key;
+void UMSW_ResumeFade50(string key,int id,int parent,int phase,int slot) {
+    string root="UMS.sequence.fade."+IntToString(slot)+"."+key;
     string seat;
     int mask;
     int q=1;

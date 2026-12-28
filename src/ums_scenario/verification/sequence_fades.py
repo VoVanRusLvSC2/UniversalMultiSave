@@ -34,25 +34,34 @@ def verify(stream, workers):
     packed = "".join(t.text for t in stream)
     count = 0
     expected = []
+    captures = []
     for owner in sorted(workers,key=int):
         source = workers[owner]
         body = compact(source)
         reads = []
+        writes = []
         for call in calls(source):
             if call.name!="UMSW_ResumeFade50":
                 continue
-            key, child, parent, phase = map(compact,call.args)
-            if not fixed_key(key) or slot_address(child)!=key or not phase.isdecimal() or int(phase)<1:
+            key, child, parent, phase, slot = map(compact,call.args)
+            if slot!="uwSlot" or not fixed_key(key) or slot_address(child)!=key or not phase.isdecimal() or int(phase)<1:
                 raise ValueError("Invalid sequence capture address")
             assignment = f"{child}=UMSL47_Claim({key},true,UMSL47_DialogControlLastCreated());"
-            replay = f"if(uwPc>={phase}){{UMSW_ResumeFade50({key},{child},{parent},{phase});}}"
+            local = f"uwPinnedChild50_{len(reads)}"
+            assignment += f"{local}={child};{local}Stamp=UMSW_ChildStamp50({local});"
+            pin = f"UMSW_PinChild50(uwSlot,{key},{local},{local}Stamp);"
+            replay = f"if(uwPc>={phase}){{UMSW_ResumeFade50({key},{child},{parent},{phase},uwSlot);{pin}}}"
+            if body.count(pin)<2:
+                raise ValueError("Missing live sequence pin "+child)
+            writes.append(f"if(uwStep[i]>={phase}){{UMSW_SaveChild50(i,k,{key});}}")
             stamp = f'"UMS47.Sequence."+IntToString({parent})'
             if (stamp not in body or body.count(assignment)!=2 or body.count(replay)!=1 or
                     not body.index(assignment)<body.index(replay)<body.rindex(assignment)):
                 raise ValueError("Missing or mismatched sequence child "+child)
-            reads.append(f"if(step>={phase}&&!UMSW_StageFade50({key},{phase})){{returnfalse;}}")
+            reads.append(f"if(step>={phase}&&!UMSW_StageFade50({key},{phase},i,k)){{returnfalse;}}")
             count+=1
         if reads:
+            captures.append(f"if(uwOwner[i]=={owner}){{{''.join(writes)}}}")
             expected.append(f"if(owner=={owner}){{{''.join(reads)}}}")
     if not count:
         if "UMSW_StageFade50(" in packed or "UMSW_ResumeFade50(" in packed:
@@ -64,6 +73,9 @@ def verify(stream, workers):
             packed.count("UMSW_StageFade50(")!=count+1 or
             packed.count("UMSW_ResumeFade50(")!=count+1):
         raise ValueError("Invalid sequence fade runtime")
+    save = "".join(captures)+"UMSW_Fields(i,k,true);"
+    if packed.count(save)!=1:
+        raise ValueError("Missing sequence snapshot at frame save")
     load = "".join(expected)+"UMSW_Fields(i,k,false);"
     if packed.count(load)!=1:
         raise ValueError("Missing sequence fade snapshot at frame load")

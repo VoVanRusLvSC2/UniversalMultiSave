@@ -176,7 +176,7 @@ def guard_header(head, children):
     )
 
 
-def render_waits(nodes, owner, trigger, fields, indent="    ", live_units=None, loop=False, stores=None, handoffs=None):
+def render_waits(nodes, owner, trigger, fields, indent="    ", live_units=None, loop=False, stores=None, handoffs=None, claims=()):
     """Skip completed statements until the saved wait, then continue normally."""
     result = []
     pending = []
@@ -248,6 +248,10 @@ def render_waits(nodes, owner, trigger, fields, indent="    ", live_units=None, 
                 emit(f"    uwMovieId={expr};")
             emit(f"    uwSlot=UMSW_Park({owner},{head},uwDelay,{trigger});")
             emit("    if (uwSlot>0) {")
+            if claims:
+                from .visual_waits import park_children
+                for pin in park_children(claims, head):
+                    emit("        "+pin)
             if handoff:
                 emit("        uwHandoff[uwSlot]=uwHandoffNew;")
                 emit("        uwHandoffChild[uwSlot]="+str(handoff[0]).lower()+";")
@@ -322,7 +326,7 @@ def render_waits(nodes, owner, trigger, fields, indent="    ", live_units=None, 
                 inside = True
             emit("    " + guard_header(label, children) + " {")
             result.extend(
-                render_waits(children, owner, trigger, fields, indent + "        ", live_units, inside, stores, handoffs)
+                render_waits(children, owner, trigger, fields, indent + "        ", live_units, inside, stores, handoffs, claims)
             )
             emit("    }")
         emit("}")

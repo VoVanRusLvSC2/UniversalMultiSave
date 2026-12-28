@@ -13,10 +13,10 @@ verify_worker(template)
 key='"'+binding_key("gv_icons[i0]","Control")+'"+"_"+IntToString(2)'
 assert fixed_key(key) and not fixed_key(key.replace("2)","Next())"))
 assert not fixed_key(key+'+"_"+IntToString(-1)')
-resume=f'UMSW_ResumeFade50({key},gv_icons[2],gv_panel,3);'
+resume=f'UMSW_ResumeFade50({key},gv_icons[2],gv_panel,3,uwSlot);'
 io=galaxy("WaitIO")
 result=stage_fades({7:("gt_start",resume,3,{})},io)
-gate=f"if (step>=3 && !UMSW_StageFade50({key},3))"
+gate=f"if (step>=3 && !UMSW_StageFade50({key},3,i,k))"
 assert result.count(gate)==1
 assert result.index("if (owner==7)")<result.index(gate)<result.index("UMSW_Fields(i,k,false);")
 assert stage_fades({7:("gt_start","",3,{})},io)==io
@@ -59,6 +59,14 @@ const UMSX_libNtve_gf_SetDialogItemRotation=(id,v,p)=>writes.push([p,"angle",v])
 const UMSX_libNtve_gf_SetDialogItemDesaturationColor=(id,v,p)=>writes.push([p,"grayColor",v]);
 const UMSX_libNtve_gf_SetDialogItemDesaturated=(id,v,p)=>writes.push([p,"gray",v]);
 function must(ok){if(!ok)throw Error(JSON.stringify([applied,errors]));}
+function stage(){
+  for(const [k,v] of Object.entries(bank)){
+    if(k[1]==="A")bank[k[0]+"WS"+k.slice(1)]=v;
+    if(k.startsWith("NameTA"))bank["NameTWS"+k.slice(5)]=v;
+  }
+  bank.IWSAState=2;
+  return UMSW_StageFade50("A",3,1,"W");
+}
 function load(){
   uwEpoch++; live++; applied=[];writes=[];
   bank={IAu1Flags:15,IAu2Flags:15,IAu3Flags:15,IAu1Type:8,IAu2Type:8,IAu3Type:8,BAUILive:true,IASeats48:15,BAu1F:true,FAu1F:80,FAu1left:1.75,FAu1now:15,
@@ -66,45 +74,73 @@ function load(){
 }
 for(let i=0;i<100;i++){
   load();
-  must(UMSW_StageFade50("A",3));bank=null;
-  UMSW_ResumeFade50("A",live,8,3);
-  UMSW_ResumeFade50("A",live-1,7,3);
-  UMSW_ResumeFade50("A",live,7,2);
+  must(stage());bank=null;
+  UMSW_ResumeFade50("A",live,8,3,1);
+  UMSW_ResumeFade50("A",live-1,7,3,1);
+  UMSW_ResumeFade50("A",live,7,2,1);
   must(!applied.length);
-  UMSW_ResumeFade50("A",live,7,3);
-  UMSW_ResumeFade50("A",live,7,3);
+  UMSW_ResumeFade50("A",live,7,3,1);
+  UMSW_ResumeFade50("A",live,7,3,1);
   must(JSON.stringify(applied)===JSON.stringify([[live,1,0,0],[live,3,0,15],[live,3,1.75,80]]));
 }
-load();must(UMSW_StageFade50("A",3));uwEpoch++;
-UMSW_ResumeFade50("A",live,7,3);must(!applied.length);
-load();must(UMSW_StageFade50("A",3));must(UMSW_StageFade50("A",3));
-UMSW_ResumeFade50("A",live,7,3);must(!applied.length);
+load();must(stage());uwEpoch++;
+UMSW_ResumeFade50("A",live,7,3,1);must(!applied.length);
+load();must(stage());must(!stage());must(errors.pop()[0]==="UMS.Block");
+UMSW_ResumeFade50("A",live,7,3,1);must(!applied.length);
 load();delete bank.BAu1F;delete bank.FAu1F;
 Object.assign(bank,{IAu1Prop:32800,IAu1Prop32:0,CAu1Prop32768:17,IAu1Gray:1,
   BAu1HasC:true,CAu1C:0,BAu1HasW:true,IAu1W:48,IAu1H:64,BAu1HasImage:true,SAu1Image:"",
   BAu1HasT:true,NameTAu1T:"",IAu1Flags:10,IAu2Prop:32,IAu2Prop32:270});
-must(UMSW_StageFade50("A",3));bank=null;
-UMSW_ResumeFade50("A",live,7,3);
+must(stage());bank=null;
+UMSW_ResumeFade50("A",live,7,3,1);
 must(JSON.stringify(writes)===JSON.stringify([[1,"angle",270],[1,"flags",15],[3,"angle",0],
     [3,"grayColor",17],[3,"gray",false],[3,2,0],[3,"size",48,64],[3,4,""],[3,5,""],[3,"flags",10]]));
 must(JSON.stringify(applied)===JSON.stringify([[live,1,0,0]]));
-load();must(UMSW_StageFade50("A",3));bank=null;
-UMSW_ResumeFade50("A",live,7,3);
+load();must(stage());bank=null;
+UMSW_ResumeFade50("A",live,7,3,1);
 must(JSON.stringify(writes)===JSON.stringify([[1,"flags",15],[3,"flags",15]]));
 load();bank.IAu1Type=9;bank.IAu2Type=9;bank.IAu3Type=9;
 bank.IAu1Prop=16;bank.NameTAu1Prop16="";
-must(UMSW_StageFade50("A",3));bank=null;actualType=8;
-UMSW_ResumeFade50("A",live,7,3);must(writes[1][1]===3 && writes[1][2]==="");
-load();must(UMSW_StageFade50("A",3));bank=null;
-UMSW_ResumeFade50("A",live,7,3);must(!writes.length && errors.pop()[0]==="UMS.VerifyError");
+must(stage());bank=null;actualType=8;
+UMSW_ResumeFade50("A",live,7,3,1);must(writes[1][1]===3 && writes[1][2]==="");
+load();must(stage());bank=null;
+UMSW_ResumeFade50("A",live,7,3,1);must(!writes.length && errors.pop()[0]==="UMS.VerifyError");
 actualType=7;
 for (const damage of [{IAu1Flags:1},{IASeats48:16},{IAu1Prop:32},{IAu1Type:4}]) {
     load();Object.assign(bank,damage);
-    must(!UMSW_StageFade50("A",3));must(errors.pop()[0]==="UMS.Block");
-    UMSW_ResumeFade50("A",live,7,3);must(!writes.length && !applied.length);
+    must(!stage());must(errors.pop()[0]==="UMS.Block");
+    UMSW_ResumeFade50("A",live,7,3,1);must(!writes.length && !applied.length);
 }
-load();delete bank.FAu3F;must(!UMSW_StageFade50("A",3));
-UMSW_ResumeFade50("A",live,7,3);must(!applied.length && errors.length===1 && errors[0][0]==="UMS.Block");
+const UMSL47_Epoch=k=>table.get(k)||0, UMSL47_ImageLive=id=>id>0;
+const UMS_SaveInt=(k,v)=>bank["I"+k]=v;
+const UMSX_Control=(k,id,save)=>{
+  must(save);UMS_SaveInt(k+"Seats48",3);
+  UMS_SaveInt(k+"u1Flags",15);UMS_SaveInt(k+"u1Type",8);
+  bank["B"+k+"u1F"]=true;bank["F"+k+"u1F"]=id;
+};
+for(let i=0;i<100;i++){
+  load();
+  // Save in sparse park order, load dense frames, resume in reverse.
+  for(let id of [11,22]){
+    table.set("UMS47.C."+id,7);
+    UMSW_PinChild50(id,"A",id,UMSW_ChildStamp50(id));
+  }
+  UMSW_SaveChild50(22,"W1","A");UMSW_SaveChild50(11,"W2","A");
+  must(UMSW_StageFade50("A",3,1,"W1") && UMSW_StageFade50("A",3,2,"W2"));
+  bank=null;
+  UMSW_ResumeFade50("A",live,7,3,2);live++;
+  UMSW_ResumeFade50("A",live,7,3,1);
+  must(JSON.stringify(applied)===JSON.stringify([[live-1,3,0,11],[live,3,0,22]]));
+  bank={};
+  for(let key of ["UMS47.G.11","UMS47.DG.7","UMS48.Children.7"]){
+    UMSW_PinChild50(11,"A",11,UMSW_ChildStamp50(11));
+    table.set(key,UMSL47_Epoch(key)+1);
+    UMSW_SaveChild50(11,"W","A");must(bank.IWSAState===1 && !bank.IWSASeats48);
+  }
+}
+load();must(!UMSW_StageFade50("A",3,1,"missing"));must(errors.pop()[0]==="UMS.Block");
+load();delete bank.FAu3F;must(!stage());
+UMSW_ResumeFade50("A",live,7,3,1);must(!applied.length && errors.length===1 && errors[0][0]==="UMS.Block");
 """)
 print("PASS sequence fades x100 after bank disposal, seat migration, owner reuse and damaged records")
 
@@ -112,7 +148,9 @@ from ums_scenario.verification.sequence_fades import verify
 from ums_scenario.parser.lexer import tokens
 
 claim=f'gv_icons[2]=UMSL47_Claim({key},true,UMSL47_DialogControlLastCreated());'
-worker="void Work(){"+claim+"if(uwPc>=3){"+resume+'}DataTableSetInt(true,"UMS47.Sequence."+IntToString(gv_panel),uwEpoch);'+claim+"}"
+claim+="uwPinnedChild50_0=gv_icons[2];uwPinnedChild50_0Stamp=UMSW_ChildStamp50(uwPinnedChild50_0);"
+pin=f"UMSW_PinChild50(uwSlot,{key},uwPinnedChild50_0,uwPinnedChild50_0Stamp);"
+worker="void Work(){"+claim+"if(uwPc>=3){"+resume+pin+'}DataTableSetInt(true,"UMS47.Sequence."+IntToString(gv_panel),uwEpoch);'+claim+pin+"}"
 def check(body, runtime):
     return verify(list(tokens(runtime+body)),{"7":body})
 
@@ -126,6 +164,9 @@ for body, runtime in (
     (worker,result.replace("owner==7","owner==8")),
     (worker,result.replace("mask==0","mask!=0")),
     (worker.replace(resume,""),result),
+    (worker.replace(pin,"",1),result),
+    (worker,result.replace("UMSW_SaveChild50(i,k,", "UMSW_SaveChild50(n,k,")),
+    (worker,result.replace(",3,i,k)", ",3,n,k)")),
 ):
     try:
         check(body,runtime)

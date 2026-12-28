@@ -133,7 +133,8 @@ def bind_sequence_parent(info, tree, locals_, source):
     """
     pins = info.get("pins", ())
     reads = info.get("cursorReads", ())
-    if not pins and not reads:
+    claims = info.get("claimedItems", ())
+    if not pins and not reads and not claims:
         return
     at, assignment = info["binding"]
     edits = list(pins)
@@ -145,6 +146,13 @@ def bind_sequence_parent(info, tree, locals_, source):
     if any(i >= len(tree) or tree[i] != original for i, original in expected):
         raise ValueError("panel statements changed after ownership analysis")
     additions = {}
+    if claims and "uwPinnedChild50" in source:
+        raise ValueError("reserved sequence child local already in use")
+    for n, (_, child, _, i, stmt, _) in enumerate(claims):
+        if i >= len(tree) or tree[i] != stmt or i in additions:
+            raise ValueError("sequence child changed after ownership analysis")
+        locals_.extend([f"int uwPinnedChild50_{n}=0;", f'string uwPinnedChild50_{n}Stamp="";'])
+        additions[i] = _pin_child(n, child)
     if pins:
         if "uwSequenceOwner48" in source:
             raise ValueError("reserved panel local already in use")
@@ -160,6 +168,18 @@ def bind_sequence_parent(info, tree, locals_, source):
         tree[i] = replacement
     for i in sorted(additions, reverse=True):
         tree.insert(i+1, additions[i])
+
+
+def _pin_child(n, child):
+    local = f"uwPinnedChild50_{n}"
+    return f"{local}={child}; {local}Stamp=UMSW_ChildStamp50({local});"
+
+
+def park_children(claims, phase):
+    for n, (step, _, address, *_) in enumerate(claims):
+        if phase >= step:
+            local = f"uwPinnedChild50_{n}"
+            yield f"UMSW_PinChild50(uwSlot,{address},{local},{local}Stamp);"
 
 
 def _capture_item():
@@ -183,6 +203,8 @@ def panel_sequence(info, fields):
     reads = info.get("cursorReads", ())
     captures = {creator[2] for creator, *_ in reads}
     replacements = {op: replacement for _, _, op, _, replacement in reads}
+    claims = info.get("claimedItems", ())
+    pins = {op: _pin_child(n, child) for n, (_, child, _, _, _, op) in enumerate(claims)}
     for op, (step, stmt) in enumerate(info["ops"]):
         if step != phase:
             if phase:
@@ -190,13 +212,15 @@ def panel_sequence(info, fields):
             lines.append(f"if (uwPc>={step}) {{")
             phase = step
         lines.append("    "+replacements.get(op, stmt))
+        if op in pins:
+            lines.append("    "+pins[op])
         if op in captures:
             lines.append("    "+_capture_item())
     lines.append("}")
     # Apply the saved fade after the final projected setter. A constructor
     # later than the parked instruction has no live child to restore.
-    for step, child, address in info.get("claimedItems", ()):
-        lines.append(f"if (uwPc>={step}) {{ UMSW_ResumeFade50({address},{child},{key},{step}); }}")
+    for n, (step, child, address, *_) in enumerate(claims):
+        lines.append(f"if (uwPc>={step}) {{ UMSW_ResumeFade50({address},{child},{key},{step},uwSlot); UMSW_PinChild50(uwSlot,{address},uwPinnedChild50_{n},uwPinnedChild50_{n}Stamp); }}")
     for local in sorted(set(info["locals"])):
         if local in fields:
             lines.append(f"{fields[local]}[uwSlot]={local};")
