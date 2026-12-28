@@ -1,5 +1,33 @@
 # Pre-1.0 coverage check
 
+## R1548 fixed-region vision sources and R1549 offline tests
+
+Commit `226f3f4` reduces Partial from 300 to 296. KSP moved from 24
+to 22, Mercs from 30 to 29 and Unitazophobia from 37 to 36. The other
+nine counts were unchanged. All four fields have a single editor region
+identity and a restricted set of observations. Recovery checks the author
+AST before continuation lowering and compares native call counts after it.
+
+The runtime records the handle before a registered destroy. Capture
+accepts a stale reference only when the matching cell witnessed its
+retirement. A live slot takes precedence. Validation rejects a substituted
+region before world mutation, and load clears the retirement witnesses.
+The simulation exercised 100 repeated rollbacks, slot reuse, owner mapping,
+an unregistered source and a substituted region. Terrain exploration still
+requires game testing.
+
+All 12 packed archives passed independent verification and source
+roundtrip. All 345 offline suites passed. Against R1118, 133 of 429
+Partial fields moved to Supported, with no lost fields or UI bindings.
+The inventory contains 8,950 Supported and 296 Partial fields. Three
+external exclusions remain. The full coverage gate is still open.
+
+Follow-up `f1c7d0f` adds guards for empty fields. The separate R1550
+KSP archive passed verification after reconciling three existing Unused
+declarations with the zero-count codec. They remain Unused and receive
+no coverage credit. Both vision simulations passed on the follow-up.
+The twelve-map figures above refer to R1548.
+
 ## R1542 sparse vision references and R1543 offline tests
 
 Commit `1dda527` checks the ordered sparse reference set against the
