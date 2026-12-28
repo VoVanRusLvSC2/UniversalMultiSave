@@ -1,5 +1,34 @@
 # Pre-1.0 coverage check
 
+## R1540 full rebuild and R1539 offline tests
+
+Commit `075778b` adds post-layout identity checks for selected dialog
+pages. The analyzer follows assignments into integer arrays and audits
+each use. A verified reference must resolve to the complete set of saved
+slots. A new duplicate, missing peer, wrong live slot or changed empty
+sentinel fails readback. The reference certificate covers identity at the
+recorded script indices. Each owning window has its own coverage status.
+The isolated tests exercised changed IDs and duplicate links across
+100 cycles, including rollback after another selection.
+
+The 12-map rebuild took 956 seconds with three workers. All 341 offline
+suites passed. Independent inspection of 12 archives and source round trips
+passed. Compared with R1531, three background image families and two page
+references in Zombie Fallen moved from Partial to Supported. There were
+no lost fields or UI bindings. No new gameplay evidence was collected.
+
+| Metric | R1540 |
+| --- | ---: |
+| Supported | 8,945 |
+| Partial | 301 |
+| Controls and dialogs still Partial | 117 + 89 |
+| Blocked or Unsupported | 0 |
+| Original Partial fields resolved since R1118 | 128 of 429 |
+| External exclusions tracked separately | 3 |
+
+The full release gate still fails. Script coverage alone cannot establish
+gameplay correctness or multiplayer seat migration.
+
 ## R1536 paired factory cursors and R1537 offline tests
 
 Zombie Fallen went from 24 to 21 Partial in a focused build. Three
