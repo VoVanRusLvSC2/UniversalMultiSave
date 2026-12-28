@@ -1,5 +1,33 @@
 # Pre-1.0 coverage check
 
+## R1620 and R1624 | Inherited control colors and trigger grids
+
+At `3b265a2`, 355 offline suites passed. R1620 combines the Star Party
+build from R1608 with eleven maps from R1618. The combined manifest
+was independently checked against R1598. All 12 archives passed and
+all original scripts and trigger files survived reverse conversion.
+
+Of 9,250 fields, 8,966 were Supported and 284 were Partial. No fields
+were lost, blocked or unsupported. The full coverage gate still fails
+on Partial and three separately tracked external exclusions.
+Star Party went from 72 to 71 Partial. The other eleven counts held.
+
+Registered scalar stock controls can sample inherited colors before the
+first scripted override. Capture requires a live owned slot. Preflight
+checks the seat payload and the restored control is checked after layout.
+The sampled mask participates in the schema signature. This covered
+`gv_g15.lv_timeDialogText`. Audio action dependencies were audited against
+SwarmLib and NativeLib to establish cursor use only. This does not certify
+audio playback after restore.
+
+A separate Star Party rebuild at `7b50db5` (R1624) passed archive and
+round-trip checks with 70 Partial across the same 1,387 fields. The
+additional label was `gv_timer.lv_timerDialogLabel`. Direct trigger
+stores require a fully indexed grid with only null tests and enablement
+as consumers. Dispatch through a stored handle remains outside that proof.
+29 targeted suites passed at this revision. The other eleven maps were
+not rebuilt at this revision. No game or multiplayer run is implied.
+
 ## R1598 delayed images, shared overlays and placed regions
 
 Build `5a32b2e` passed 352 offline suites. The three-worker build took
