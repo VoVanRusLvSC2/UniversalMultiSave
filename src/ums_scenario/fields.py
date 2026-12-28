@@ -1154,6 +1154,8 @@ def generate(
     verified_windows=shared_recipes.windows if shared_recipes else set()
     if graph.edges or verified_windows:
         lines.append(galaxy("WindowGraph49"))
+    if shared_recipes and shared_recipes.derived_art:
+        lines.append(galaxy("OverlayImage50"))
     if verified_windows:
         signature=(signature,"shared-window49",sorted(verified_windows),sorted(shared_recipes.retired))
         for path,_,dims in rows:

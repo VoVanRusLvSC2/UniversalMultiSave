@@ -103,6 +103,7 @@ class Families(dict):
         self.retired = {}
         self.owner_checks = set()
         self.artwork = {}
+        self.derived_art = {}
         self.labels = set()
         self.checkboxes = set()
         self.buttons = set()
@@ -398,6 +399,8 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
             if spec:
                 recipes.lists[field] = spec
                 report.append(f"SharedList50\tControl\t{field}\t{path}\t{spec[0]}\t{spec[1]}")
+    from .derived_art import bind_derived
+    bind_derived(tree, recipes, registry, startup, source, excluded, report)
     close_scalar_windows(tree, recipes, startup, source, excluded, report)
     return recipes
 
@@ -481,6 +484,8 @@ def transfer(path, kind, loops, action, track, factories=None):
                 template = template.replace('mask+1!=UMS_LoadInt(k+"Slots47")','mask!='+mapped)
             elif action == "Check":
                 template = template.replace('mask>=@limit', 'mask>=@limit || '+mapped+'<0')
+        if path in factories.derived_art:
+            template = template.replace("UMSF49_ArtworkImage(", "UMSF50_OverlayImage(")
         if path in factories.native_labels:
             template = template.replace("UMSF49_SharedLabel(", "UMSF49_ArtworkLabel(")
         if path in factories.edits:
@@ -516,7 +521,7 @@ def transfer(path, kind, loops, action, track, factories=None):
 
 def window_validator(path, width):
     template = galaxy("SharedWindow49")
-    if width == 1:
+    if width == 1 and not path.endswith("[i0]"):
         template = template.replace("@root[slot]", "@root")
     return (template.replace("@key", binding_key(path, "Dialog"))
             .replace("@width", str(width)).replace("@limit", str(1 << width))

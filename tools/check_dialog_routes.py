@@ -313,6 +313,7 @@ def verify_shared_ui(stream, ends, rows):
     labels = {}
     stock_labels = {}
     artwork = {}
+    overlays = {}
     seat_routes = {}
     buttons = set()
     raw_buttons = {}
@@ -336,6 +337,14 @@ def verify_shared_ui(stream, ends, rows):
                 if (callback, handle)==("-", "-"):
                     continue
             seat_routes[field] = callback, handle
+        if line.startswith("DerivedArt50\t"):
+            _, role, field, owner, kind = line.split("\t")
+            if (role!="Control" or field in stock_labels or kind not in {"Label","Image"}
+                    or field.endswith("[i0]") != (kind=="Image")):
+                raise ValueError(f"Bad overlay child {field}")
+            overlays[field] = owner
+            artwork[field] = kind
+            stock_labels[field] = owner
         if line.startswith("SharedArtwork49\t"):
             _, role, field, owner, kind = line.split("\t")
             if role!="Control" or field in stock_labels or "[" in field or kind not in {"Label","Image"}:
@@ -457,7 +466,11 @@ def verify_shared_ui(stream, ends, rows):
             expected="UMSX_libNtve_gf_CreateDialogItemLabel"
         if field in artwork:
             expected="UMSX_libNtve_gf_CreateDialogItem"+artwork[field]
-            if special.get(field)!="child" or special.get(owner) not in {"named","host"} or (artwork[field]=="Label")!=(field in captions):
+            if field in overlays:
+                if (special.get(owner)!="host" or field in captions
+                        or (artwork[field]=="Label" and special.get(field)!="child")):
+                    raise ValueError(f"Incomplete overlay child {field}")
+            elif special.get(field)!="child" or special.get(owner) not in {"named","host"} or (artwork[field]=="Label")!=(field in captions):
                 raise ValueError(f"Incomplete shared artwork {field}")
         if owner_checks.get(field) != owner or factories.get(field, ())[-1:] != (expected,):
             raise ValueError(f"Missing stock label factory or owner {field}")
@@ -569,6 +582,7 @@ def verify_shared_ui(stream, ends, rows):
                      "UMSF49_SharedEdit" if field in edits else
                      "UMSF50_SeatCaption" if field in seat_captions else
                      "UMSF49_ArtworkLabel" if field in native_labels else
+                     "UMSF50_OverlayImage" if field in overlays and artwork[field]=="Image" else
                      "UMSF49_Artwork"+artwork[field] if field in artwork else
                      "UMSF49_SharedButton" if field in buttons else
                      "UMSF49_SharedCheck" if field in seat_routes else "UMSF49_SharedLabel")
@@ -627,8 +641,8 @@ def verify_shared_ui(stream, ends, rows):
                 helper = "UMSF48_Owner"+key.strip('"')
                 proof = definitions.get(helper,"")
                 target = owner_checks[field].replace("[i0]","[slot]")
-                if field in broadcasts and special.get(broadcasts[field])=="host":
-                    target = "UMSF47_Probe"+binding_key(broadcasts[field],"Dialog")+"()"
+                if field in overlays or (field in broadcasts and special.get(broadcasts[field])=="host"):
+                    target = "UMSF47_Probe"+binding_key(owner_checks[field],"Dialog")+"()"
                 if ("owner="+target+";" not in proof or "returnowner>0&&DialogControlGetDialog(id)==owner;" not in proof):
                     raise ValueError(f"Missing shared owner read {field}")
                 expected.append("if(p>0&&!"+helper+"(p))")
@@ -691,7 +705,7 @@ def verify_shared_ui(stream, ends, rows):
                                 attached_order.append(field)
                         elif fn=="UMS_AutoCheckFields":
                             expected.append('UMS_LoadInt("'+binding_key(parent_field,"Dialog")+'Slots47")<=1')
-                            if field in broadcasts:
+                            if field in broadcasts or field in overlays:
                                 expected.append('mask==0&&UMS_LoadInt("'+binding_key(parent_field,"Dialog")+'Slots47")>1')
                         elif parent_field not in prepared:
                             raise ValueError(f"Shared control before parent {field}")

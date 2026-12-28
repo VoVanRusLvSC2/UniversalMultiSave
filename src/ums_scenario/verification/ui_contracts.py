@@ -29,6 +29,11 @@ def describe_widgets(report, *, children, builders, eligible, shared_recipes,
         _, kind, path, reason = parts
         if path in getattr(shared_recipes, "artwork", {}):
             subtype = shared_recipes.artwork[path]
+            if path in getattr(shared_recipes, "derived_art", {}):
+                report[i] = (f"Supported\tControl\t{path}\tShared overlay {subtype}. "
+                             "Sibling consensus, membership, placement, retirement and mapped properties checked. "
+                             "Localized text verified by payload presence.")
+                continue
             report[i] = (f"Supported\tControl\t{path}\tShared scalar {subtype}. Named window, single writer, "
                          "future retirement, membership, placement and seat journal checked. "
                          "Localized text verified by payload presence.")
