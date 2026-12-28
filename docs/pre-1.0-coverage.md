@@ -1,5 +1,30 @@
 # Pre-1.0 coverage check
 
+## R1518 full batch at `08ab235` and R1520 focused follow-up at `4e7d47e`
+
+All 12 maps built in 955 seconds with three workers. Independent
+inspection verified all 12 archives. Removing UMS recovered the original
+scripts and triggers on every map. All 339 offline suites passed.
+The comparison with R1511 showed no lost fields or status changes.
+Of 9,246 fields, 8,937 are Supported and 309 Partial, including 214 UI
+fields. Three external exclusions remain separate. Full coverage still
+fails. No in-game, multiplayer or native editor results are inferred.
+
+Seven publication sites in KSP 3 write six grid fields. Two fields
+reuse the row index across pages. Keeping just the current array value
+loses earlier live controls. The new history stores each publication
+under a slot and ordinal, checks its panel or window grouping and uses
+the existing grid codec for previous entries. Synthetic tests exercised
+100 reloads with reassigned seats and control IDs, stale aliases, missing
+parents, split and merged windows and corrupted history counts.
+
+R1520 rebuilt KSP 3 only. Both independent inspection and the 152-component
+round trip passed. The focused AST test passed. Compared with R1518, the
+analysis found four more field/property pairs through the implicit cursor:
+position, image and image type on a list frame, and color on page buttons.
+The cursor scan stops at branches and opaque calls. This evidence does
+not prove complete property or event replay. KSP 3 remains at 24 Partial.
+
 ## R1514 startup grid integrity at `404c4dd`
 
 The R1511 reports identified six library array fields using the compact
