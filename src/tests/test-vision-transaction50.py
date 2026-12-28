@@ -128,3 +128,15 @@ except ValueError:
 else:
     raise AssertionError("altered visibility scheduler")
 print("PASS direct area lifetimes, cliff and dynamic exclusions, hook and deadline integrity")
+
+from ums_scenario.verification.vision import duration_routes
+assert duration_routes([code,runtime],1)=={"managed":2,"native":3,"cliffs":1}
+for wrong,declared in ((code.replace("Duration(),false","Duration(),true"),1),
+                       (code.replace("Duration(),false","Duration()"),1),
+                       (code,0),("",1)):
+    try:
+        duration_routes([wrong,runtime],declared)
+    except ValueError:
+        continue
+    raise AssertionError("Invalid reveal route")
+print("PASS packed area route counts exclude helpers and unwrapped cliff reveals")

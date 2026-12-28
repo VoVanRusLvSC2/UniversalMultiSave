@@ -93,3 +93,49 @@ def verify_cursor(sources, durations=None):
     if durations is not None and deadlines!=durations:
         raise ValueError("Altered timed vision scheduler")
     return owners
+
+
+def duration_routes(sources, declared):
+    """Count actual area actions after assembly, excluding private fallbacks.
+
+    A source script can keep native actions next to managed ones. Never
+    count a cliff-sensitive action or the scheduler's own fallback as covered.
+    """
+    from ..parser.lexer import pairs
+
+    managed = native = cliffs = 0
+    wrappers = {"UMSR50_Reveal", "UMSR50_RevealPlayable"}
+    for source in sources:
+        if "VisRevealArea" not in source and "UMSR50_Reveal" not in source:
+            continue
+        stream = list(tokens(source))
+        links = pairs(stream)
+        end = -1
+        for i, t in enumerate(stream[:-1]):
+            if i < end or stream[i+1].text != "(":
+                continue
+            if t.text not in wrappers and t.text != "VisRevealArea":
+                continue
+            close = links[i+1]
+            if i and stream[i-1].text == "void":
+                # verify_cursor checks both helper bodies against the template.
+                if t.text in wrappers and stream[close+1].text == "{":
+                    end = links[close+1]
+                continue
+            if t.text == "VisRevealArea":
+                native += 1
+                if stream[close-1].text == "true":
+                    cliffs += 1
+                continue
+            commas = []
+            j = i+2
+            while j < close:
+                if stream[j].text == ",":
+                    commas.append(j)
+                j = links[j]+1 if stream[j].text in ("(", "[", "{") else j+1
+            if len(commas)!=3 or commas[-1]!=close-2 or stream[close-1].text!="false":
+                raise ValueError(f"Unverified area reveal at line {t.line}")
+            managed += 1
+    if bool(managed)!=bool(declared):
+        raise ValueError("Area reveal calls disagree with the duration registry")
+    return {"managed":managed, "native":native, "cliffs":cliffs}

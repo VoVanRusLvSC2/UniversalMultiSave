@@ -1036,6 +1036,11 @@ def inspect(archive, tsv, previous=None):
             inventory["visionCursor"] = verify_cursor(
                 (p.read_text("utf-8-sig", errors="replace") for p in root.rglob("*")
                  if p.is_file() and p.suffix.lower()==".galaxy"), counts["VisionDuration50"])
+        if counts["VisionDuration50"]:
+            from ums_scenario.verification.vision import duration_routes
+            inventory["areaReveals"] = duration_routes(
+                (p.read_text("utf-8-sig", errors="replace") for p in root.rglob("*")
+                 if p.is_file() and p.suffix.lower()==".galaxy"), counts["VisionDuration50"])
         if counts["VisionTable"] or any("DataTableSetRevealer" in r for r in rows):
             inventory["visionTableWrites"]=verify_vision_table(
                 (p.read_text("utf-8-sig",errors="replace") for p in root.rglob("*")
