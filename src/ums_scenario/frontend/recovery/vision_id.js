@@ -1,13 +1,17 @@
-// Certify a field only when its sole observations are cursor writes and
-// destruction. A stale handle is then observationally equivalent to null.
-function umsVisionIds(source, spec) {
+// Placed handles may be retired only when no subsequent use needs their identity.
+// Whole-map handles can be toggled but must remain live.
+function umsVisionIds(source, spec, motionCovered=false) {
     const file=new sdk_parser.Parser().parseFile("vision.galaxy",source);
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const text=n=>source.slice(n.pos,n.end).trim();
     const call=n=>tag(n)==="CallExpression" && tag(n.expression)==="Identifier" ? text(n.expression) : "";
-    const names=new Set(["RegionFromId","VisRevealerCreate","VisRevealerLastCreated",
+    const names=new Set(["RegionEntireMap","VisRevealerEnable","RegionFromId","VisRevealerCreate","VisRevealerLastCreated",
                          "VisRevealerDestroy","UnitGetOwner","EventUnit"]);
+    const mapReaders=new Set(["CameraSetBounds","VisRevealerCreate","TerrainShowRegion","UnitGroup",
+        "TriggerAddEventUnitRegion","RegionGetBoundsMin","RegionGetBoundsMax","RegionGetCenter",
+        "libNtve_gf_WidthOfRegion","libNtve_gf_HeightOfRegion"]);
+    let mutable=false, entireSafe=true;
     const stack=[file], refs=new Map(), globals=new Set(), shadows=new Set();
     const members=new Map(), initializers=new Set();
     while(stack.length) {
@@ -21,6 +25,7 @@ function umsVisionIds(source, spec) {
         if(n.name && ["VariableDeclaration","Parameter","ParameterDeclaration","FunctionDeclaration"].includes(tag(n))){
             const key=text(n.name);
             if(names.has(key)) return "[]";
+            if(mapReaders.has(key)) entireSafe=false;
             if(n.parent===file && tag(n)==="VariableDeclaration" && !n.initializer && !globals.has(key))
                 globals.add(key);
             else shadows.add(key);
@@ -28,10 +33,53 @@ function umsVisionIds(source, spec) {
         if(tag(n)!=="Identifier") continue;
         const key=text(n);
         if(names.has(key) && n.parent.expression!==n) return "[]";
-        if(/^Region(?:Set|Add|Remove|Attach|Detach|Offset|Move|FromName|Replace|Clear|Destroy)/.test(key)) return "[]";
+        if(/^Region(?:Set|Add|Remove|Attach|Detach|Offset|Move|FromName|Replace|Clear|Destroy)/.test(key)) {
+            // Moving a placed region does not invalidate its stable ID when
+            // every placed offset is independently restored by the map codec.
+            if(!motionCovered || !["RegionSetCenter","RegionSetOffset","RegionFromName"].includes(key) ||
+               call(n.parent)!==key) mutable=true;
+        }
+        // A placed region can move without changing RegionEntireMap. Reject
+        // writes or aliases of the whole map itself, including helper escapes.
+        if(key==="RegionEntireMap" && (!mapReaders.has(call(n.parent.parent)) ||
+           n.parent.arguments?.length)) entireSafe=false;
+        // A second cursor read can leak a handle through another field.
+        // Require immediate publication after an independent constructor.
+        if(key==="VisRevealerLastCreated") {
+            const assign=n.parent.parent, stmt=assign?.parent, list=stmt?.parent?.statements;
+            if(!list || tag(assign)!=="BinaryExpression" || text(assign.operatorToken)!=="=" ||
+               assign.right!==n.parent || stmt.expression!==assign ||
+               call(list[list.indexOf(stmt)-1]?.expression)!=="VisRevealerCreate") entireSafe=false;
+        }
         if(n.parent.name===n) continue;
         if(!refs.has(key)) refs.set(key,[]);
         refs.get(key).push(n);
+    }
+    function indexValue(n) {
+        while(tag(n)==="ParenthesizedExpression") n=n.expression;
+        if(tag(n)==="BinaryExpression" && text(n.operatorToken)==="*" &&
+           tag(n.left)==="Identifier" && tag(n.right)==="NumericLiteral" &&
+           /^[1-9][0-9]{0,3}$/.test(text(n.right))) return true;
+        return pure(n);
+    }
+    function destroyGuard(item) {
+        // The guard can observe a dead handle, but its sole consequence
+        // must be another release of that exact cell and an optional reset.
+        const check=item.parent;
+        if(tag(check)!=="BinaryExpression" || text(check.operatorToken)!=="!=" ||
+           check.left!==item || tag(check.right)!=="NullKeyword") return false;
+        let test=check;
+        while(tag(test.parent)==="ParenthesizedExpression") test=test.parent;
+        const branch=test.parent;
+        if(tag(branch)!=="IfStatement" || branch.expression!==test || branch.elseStatement ||
+           tag(branch.thenStatement)!=="Block") return false;
+        const list=branch.thenStatement.statements, drop=list[0]?.expression;
+        if(list.length<1 || list.length>2 || call(drop)!=="VisRevealerDestroy" ||
+           drop.arguments.length!==1 || text(drop.arguments[0])!==text(item)) return false;
+        if(list.length===1) return true;
+        const clear=list[1].expression;
+        return tag(clear)==="BinaryExpression" && text(clear.operatorToken)==="=" &&
+               text(clear.left)===text(item) && tag(clear.right)==="NullKeyword";
     }
     function pure(n) {
         return ["NumericLiteral","Identifier"].includes(tag(n)) ||
@@ -43,14 +91,14 @@ function umsVisionIds(source, spec) {
         const root=path.split(/[.\[]/)[0];
         if(!globals.has(root)||shadows.has(root)) continue;
         const sites=[];
-        let observed=false;
+        let observed=false, destroyed=false, enabled=false;
         for(const ref of refs.get(root)||[]) {
             let item=ref, key=root, safe=true;
             while(item.parent.expression===item) {
                 const p=item.parent;
                 if(tag(p)==="ElementAccessExpression") {
                     key+="[]";
-                    safe=safe&&pure(p.argumentExpression);
+                    safe=safe&&indexValue(p.argumentExpression);
                 } else if(tag(p)==="PropertyAccessExpression") key+="."+text(p.name);
                 else break;
                 item=p;
@@ -62,8 +110,17 @@ function umsVisionIds(source, spec) {
             }
             observed=true;
             const e=item.parent, stmt=e.parent, list=stmt.parent?.statements;
+            if(safe && destroyGuard(item)) continue;
             if(!safe||!list||tag(stmt)!=="ExpressionStatement"||stmt.expression!==e) continue fields;
-            if(call(e)==="VisRevealerDestroy"&&e.arguments.length===1&&e.arguments[0]===item) continue;
+            if(call(e)==="VisRevealerDestroy"&&e.arguments.length===1&&e.arguments[0]===item) {
+                destroyed=true;
+                continue;
+            }
+            if(call(e)==="VisRevealerEnable" && e.arguments.length===2 && e.arguments[0]===item &&
+               ["TrueKeyword","FalseKeyword"].includes(tag(e.arguments[1]))) {
+                enabled=true;
+                continue;
+            }
             if(tag(e)!=="BinaryExpression"||text(e.operatorToken)!=="="||e.left!==item) continue fields;
             if(text(e.right)==="null") continue;
             const prev=list[list.indexOf(stmt)-1], make=prev?.expression;
@@ -71,7 +128,11 @@ function umsVisionIds(source, spec) {
                make.arguments.length!==2||!pure(make.arguments[0])||
                call(e.right)!=="VisRevealerLastCreated"||e.right.arguments.length) continue fields;
             const region=make.arguments[1];
-            if(call(region)!=="RegionFromId"||region.arguments.length!==1||
+            if(call(region)==="RegionEntireMap" && !region.arguments.length && entireSafe) {
+                sites.push("entire");
+                continue;
+            }
+            if(mutable || call(region)!=="RegionFromId"||region.arguments.length!==1||
                !/^[1-9][0-9]*$/.test(text(region.arguments[0]))) continue fields;
             sites.push(Number(text(region.arguments[0])));
         }
@@ -80,7 +141,9 @@ function umsVisionIds(source, spec) {
         const parts=path.replaceAll("[]","").split(".");
         if(!observed && parts.length===2 && members.get(parts[1])===1 && !initializers.has(parts[1]))
             result.push([path,[]]);
-        if(new Set(sites).size===1) result.push([path,sites]);
+        if(sites.includes("entire")) {
+            if(!destroyed && sites.every(id=>id==="entire")) result.push([path,sites]);
+        } else if(sites.length && !enabled) result.push([path,sites]);
     }
     return JSON.stringify(result);
 }

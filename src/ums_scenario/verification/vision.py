@@ -1,7 +1,7 @@
 """Check the packed vision transaction and its entry points before shipping."""
 from ..parser.lexer import tokens
 from ..templates import galaxy
-from ..analysis.vision_release import release_worker, hook_release
+from ..analysis.vision_release import needs_witness, release_worker, hook_release
 from .archive_scripts import component_tokens
 
 
@@ -19,6 +19,11 @@ def _verify_grids(stages, rows, stream):
     strict = set()
     recipes = {}
     for line in rows:
+        if line.startswith("VisionEntire50\t"):
+            _, name = line.split("\t")
+            if name in recipes:
+                raise ValueError("Duplicate whole-map vision proof")
+            recipes[name] = 1
         if line.startswith("VisionEmpty50\t"):
             _, name = line.split("\t")
             if name in recipes:
@@ -26,9 +31,13 @@ def _verify_grids(stages, rows, stream):
             recipes[name] = 0
         if line.startswith("VisionRetired50\t"):
             _, name, value = line.split("\t")
-            if name in recipes or not value.isdecimal() or int(value)<4:
+            ids = value.split(",")
+            if name in recipes or len(ids)>32 or any(not v.isdecimal() or int(v)<4 for v in ids):
                 raise ValueError("Invalid fixed vision recipe")
-            recipes[name] = int(value)
+            options = tuple(map(int, ids))
+            if tuple(sorted(set(options))) != options or ",".join(map(str,options))!=value:
+                raise ValueError("Noncanonical fixed vision recipe set")
+            recipes[name] = options[0] if len(options)==1 else options
         if not line.startswith("VisionGrid50\t"):
             continue
         _, path, ordinal, layout, sites = line.split("\t")
@@ -47,6 +56,11 @@ def _verify_grids(stages, rows, stream):
              if row.startswith("Supported\trevealer\t") and "\tFixed region source." in row}
     empty = {row.split("\t")[2] for row in rows
              if row.startswith("Supported\trevealer\t") and "\tVerified empty vision field." in row}
+    entire = {row.split("\t")[2] for row in rows
+              if row.startswith("Supported\trevealer\t") and "\tWhole-map region source." in row}
+    if entire != {name for name,value in recipes.items() if value==1}:
+        raise ValueError("Missing whole-map vision proof")
+    supported.update(entire)
     # The earlier whole-program pass may already mark a declaration unused.
     # Keep that classification, while still checking the emitted zero codec.
     empty.update(row.split("\t")[2] for row in rows
@@ -54,7 +68,7 @@ def _verify_grids(stages, rows, stream):
                  and recipes.get(row.split("\t")[2])==0)
     if (empty!={name for name,value in recipes.items() if not value}
             or not empty.issubset({name for name,_,sites in entries if not sites})
-            or fixed!={name for name,value in recipes.items() if value} or strict != supported):
+            or fixed!={name for name,value in recipes.items() if needs_witness(value)} or strict != supported):
         raise ValueError("Missing or duplicate placed vision proof")
     if fixed:
         packed = " ".join(t.text for t in stream)

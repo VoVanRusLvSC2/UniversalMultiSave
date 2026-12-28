@@ -25,7 +25,7 @@ assert placed_ids(base,rows,(7,))=={"gv_actor.beam[i0]":(1,4)}
 assert not placed_ids(base,rows,(8,))
 for extra in ("Use(gv_actor);", "Use(gv_actor.beam[0]);", "Use(gv_actor.beam);",
               "gv_actor.beam[2]=Other();", "RegionSetCenter(RegionFromId(7),p);",
-              "VisRevealerCreate(1,RegionFromId(8));gv_actor.beam[1]=VisRevealerLastCreated();"):
+              "VisRevealerCreate(1,RegionFromId(9));gv_actor.beam[1]=VisRevealerLastCreated();"):
     assert not placed_ids(base.replace("return true;",extra+"return true;"),rows,(7,8)),extra
 assert not placed_ids(base.replace("gv_actor.beam[Unit","Wait(1,0);gv_actor.beam[Unit"),rows,(7,))
 assert not placed_ids(base.replace("UnitGetOwner(EventUnit())","Next()"),rows,(7,))
@@ -86,3 +86,75 @@ except ValueError:
 else:
     raise AssertionError("An unused field still requires the declared empty transfer")
 print("PASS fixed region proof, retirement and transfer integrity")
+
+# Whole-map sources are independent of unrelated mutable placed regions.
+entire = base.replace("RegionFromId(7)", "RegionEntireMap()").replace(
+    "VisRevealerDestroy(gv_actor.beam[i]);",
+    "VisRevealerEnable(gv_actor.beam[i],false);RegionSetCenter(RegionFromId(7),p);")
+path = "gv_actor.beam[i0]"
+assert placed_ids(entire,rows,(7,)) == {path:(1,1)}
+for extra in ("Use(RegionEntireMap());", "Use(gv_actor);", "Use(VisRevealerLastCreated());",
+              "VisRevealerDestroy(gv_actor.beam[i]);", "VisRevealerEnable(gv_actor.beam[i],Other());",
+              "VisRevealerCreate(1,RegionFromId(7));gv_actor.beam[i]=VisRevealerLastCreated();"):
+    assert not placed_ids(entire.replace("return true;", extra+"return true;"),rows,(7,)), extra
+entire_state=ScriptState()
+entire_life=Lifecycle()
+entire_code,entire_runtime,entire_owners=observe_map({}, "", entire, entire_state,(7,),entire_life)
+entire_adapter,entire_report=generate(entire,(),(),expanded=True,scripts=entire_state,
+    lifecycle=entire_life,owners=entire_owners,transformed=entire_runtime)
+entire_bundle=entire_code+entire_runtime+entire_life.render(entire_adapter)
+assert "Supported\trevealer\t"+path+"\tWhole-map" in entire_report, entire_report
+def check_entire(text, evidence):
+    stream=list(tokens(text))
+    assert verify(stream,pairs(stream),evidence.splitlines())==1
+check_entire(entire_bundle,entire_report)
+for token in ("Missing whole-map vision", "recipe!=1 || umsr47Recipe[slot]", "IntToString(slot))!=1"):
+    assert token in entire_bundle,token
+    try:
+        check_entire(entire_bundle.replace(token,"invalid"),entire_report)
+    except ValueError:
+        continue
+    raise AssertionError(token)
+for script in (entire,entire.replace("VisRevealerEnable(gv_actor.beam[i],false);","")):
+    state=ScriptState()
+    state.rows=list(fields(entire))
+    library='include "TriggerLibs/NativeLib"\n'+script
+    observe_map({"lib":library},"","",state,(7,),Lifecycle(),original=entire)
+    assert bool(state.vision_recipes)==(script==entire)
+print("PASS whole-map emitter, lifecycle completeness and unrelated placed region writes")
+
+second = "VisRevealerCreate(1,RegionFromId(8));gv_actor.beam[(i*2)]=VisRevealerLastCreated();"
+guard = "if ((gv_actor.beam[i]!=null)) {VisRevealerDestroy(gv_actor.beam[i]);gv_actor.beam[i]=null;}"
+multi = base.replace("VisRevealerDestroy(gv_actor.beam[i]);", guard+second)
+assert placed_ids(multi,rows,(7,8,9))=={path:(2,(4,5))}
+assert not placed_ids(multi,rows,(7,))
+assert not placed_ids(multi.replace("(i*2)","(i*Next())"),rows,(7,8))
+for invalid in (guard.replace("[i]);","[1]);"),guard.replace("=null;}","=null;Reward();}"),
+                guard+"else {Reward();}",guard.replace("!=","==")):
+    assert not placed_ids(multi.replace(guard,invalid),rows,(7,8))
+moved = multi+"void Move(){RegionSetCenter(RegionFromId(7),p);}"
+assert not placed_ids(moved,rows,(7,8),(8,))
+assert placed_ids(moved,rows,(7,8),(7,8))=={path:(2,(4,5))}
+assert not placed_ids(moved.replace("RegionSetCenter","RegionAddRegion"),rows,(7,8),(7,8))
+multi_state=ScriptState()
+multi_life=Lifecycle()
+multi_code,multi_runtime,multi_owners=observe_map({},"",multi,multi_state,(7,8,9),multi_life)
+multi_adapter,multi_report=generate(multi,(),(),expanded=True,scripts=multi_state,
+    lifecycle=multi_life,owners=multi_owners,transformed=multi_runtime)
+multi_bundle=multi_code+multi_runtime+multi_life.render(multi_adapter)
+assert "VisionRetired50\t"+path+"\t4,5" in multi_report
+check_entire(multi_bundle,multi_report)
+for token in ("umsr47Recipe[slot]!=5","recipe!=5","IntToString(slot))!=5"):
+    assert token in multi_bundle,token
+    try:
+        check_entire(multi_bundle.replace(token,"true"),multi_report)
+    except ValueError:
+        continue
+    raise AssertionError(token)
+for bad in ("4","4,4","4,6","5,4","2,5"):
+    try:
+        check_entire(multi_bundle,multi_report.replace(path+"\t4,5",path+"\t"+bad))
+    except ValueError:
+        continue
+    raise AssertionError(bad)
+print("PASS closed region alternatives, guarded release and all three packed checks")

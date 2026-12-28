@@ -2,7 +2,7 @@
 import re
 
 from ..frontend.recovery_ast import call_sites, anonymous_vision, area_reveals
-from .vision_release import placed_ids, witness, release_worker, hook_release
+from .vision_release import needs_witness, reject_recipe, verified_sources, witness, release_worker, hook_release
 from ..source import shape, fields
 from ..templates import galaxy
 
@@ -63,9 +63,12 @@ def _fields(rows, save, strict=(), recipes=None):
                 lines.append(f"    {var}=0; while ({var}<{count}) {{")
             lines.append(f"    if ({path}!=null) {{")
             lines.append(f"        slot=UMSR47_Find({path});")
-            if recipes and path in recipes:
+            if recipes and recipes.get(path)==1:
+                lines.append(galaxy("VisionEntire50").replace("@field", path))
+            elif recipes and path in recipes:
                 lines.append(galaxy("VisionRetired50").replace("@field", path)
-                             .replace("@recipe", str(recipes[path])).replace("@witness", witness(ordinal, loops)))
+                             .replace("@reject", reject_recipe("umsr47Recipe[slot]", recipes[path]))
+                             .replace("@witness", witness(ordinal, loops)))
             elif path in strict:
                 lines.append(galaxy("VisionRequired50").replace("@field", path))
             lines.append("        if (slot>0) {")
@@ -83,7 +86,7 @@ def _fields(rows, save, strict=(), recipes=None):
                 size*=int(count)
                 lines.append(f"    {var}=0; while ({var}<{count}) {{")
             lines.append(f"    {path}=null;")
-            if recipes and recipes.get(path):
+            if recipes and needs_witness(recipes.get(path,0)):
                 lines.append(f"    {witness(ordinal, loops)}=null;")
             for var,_ in reversed(loops):
                 lines.append(f"    {var}+=1; }}")
@@ -129,7 +132,8 @@ def _preflight(rows, strict=(), recipes=None):
         if path in strict:
             check = galaxy("VisionPlacedCheck50")
             if recipes and path in recipes:
-                check = check.replace("<4", f"!={recipes[path]}")
+                expr = 'UMS_LoadInt("Sight47_"+IntToString(slot))'
+                check = check.replace(expr+"<4", reject_recipe(expr, recipes[path]))
             lines.append(check)
         for var, extent in loops:
             lines.extend([
@@ -229,7 +233,7 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
     from .vision_grids import inventory, readback
     entries = inventory(rows, proofs or {}, placed)
     recipes = {name: placed[name][1] for name,_,_ in entries if placed and name in placed}
-    if any(recipes.values()):
+    if any(map(needs_witness, recipes.values())):
         if any(n.startswith(("UMSR50_RememberRelease","umsr50Retired")) for n in used):
             return runtime,{}
         hooks = "void UMSR50_RememberRelease(revealer h);\n"+hook_release(hooks)
@@ -292,7 +296,13 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
 def observe_map(files,runtime,code,scripts,ids,lifecycle, *, original=None):
     if (any("VisRevealer" in source for source in files.values()) or
             ("VisRevealerCreate" not in runtime+code and any("VisRevealArea" in s for s in files.values()))):
-        runtime,owners=observe_vision(files,runtime,code,scripts,ids,lifecycle)
+        # A script-only map lives in an editable include. Use the complete
+        # original namespace, then compare it to all lifted code before hooks.
+        placed = {}
+        if original and "RegionEntireMap" in original and "VisRevealer" not in code:
+            verified = verified_sources(original, scripts.rows, ids, (*files.values(),runtime))
+            placed = {k:v for k,v in verified.items() if v[1]==1}
+        runtime,owners=observe_vision(files,runtime,code,scripts,ids,lifecycle,placed=placed)
         return code,runtime,owners
     if "VisRevealerCreate" not in runtime+code and "VisRevealArea" not in runtime+code:
         return code,runtime,{}
@@ -315,22 +325,12 @@ def observe_map(files,runtime,code,scripts,ids,lifecycle, *, original=None):
     proofs = named_grids(code, scripts) if not files else {}
     # Continuation lowering moves trigger actions into workers and replaces
     # EventUnit() with a captured argument. Prove the complete author program
-    # before lowering, then require all three native routes in the output.
+    # before lowering, then require matching lifecycle calls in the output.
     program = original if original is not None else "\n".join((code, *files.values()))
     placed = {}
-    if "VisRevealerLastCreated" in program and "RegionFromId" in program:
-        placed = placed_ids(program, fields(prefix), ids)
-        if placed:
-            routes = {"VisRevealerCreate", "VisRevealerLastCreated", "VisRevealerDestroy"}
-            before = call_sites(program, routes)
-            after = [call_sites(part, routes) for part in (scripts_view["main"], runtime)]
-            if before is None or None in after:
-                placed = {}
-            else:
-                from collections import Counter
-                counts = Counter(name for part in after for _,_,name in part)
-                if counts != Counter(name for _,_,name in before):
-                    placed = {}
+    if "VisRevealerLastCreated" in program:
+        placed = verified_sources(program, fields(prefix), ids, (scripts_view["main"], runtime),
+                                  getattr(scripts, "motion_ids", ()))
     runtime,owners=observe_vision(scripts_view,runtime,"",scripts,ids,lifecycle,declarations=prefix,proofs=proofs,placed=placed)
     if not owners and "UMSR47_SaveVision();" not in lifecycle.capture:
         return code,runtime,{}

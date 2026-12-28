@@ -7,8 +7,9 @@ from ..frontend.recovery_ast import SDK, _parser_input, _sdk_chunks
 from ..templates import galaxy
 
 
-def placed_ids(source, rows, ids):
-    if not ids or "VisRevealerLastCreated" not in source or "RegionFromId" not in source:
+def placed_ids(source, rows, ids, motion=()):
+    if "VisRevealerLastCreated" not in source or not (
+            "RegionEntireMap" in source or ids and "RegionFromId" in source):
         return {}
     candidates = {}
     budget = 256
@@ -23,10 +24,45 @@ def placed_ids(source, rows, ids):
         return {}
     bundle = "\n".join((*_sdk_chunks(), (SDK/"vision_id.js").read_text(encoding="utf-8")))
     query = RecoveryQueries(bundle, False).get("umsVisionIds")
-    sites = json.loads(query(_parser_input(source), json.dumps(list(candidates))))
+    sites = json.loads(query(_parser_input(source), json.dumps(list(candidates)), bool(ids) and set(ids)<=set(motion)))
     recipes = {int(key): i for i, key in enumerate(ids, 4)}
-    return {candidates[key]: (len(values), recipes[values[0]]) if values else (0,0)
-            for key, values in sites if not values or values[0] in recipes}
+    recipes["entire"] = 1
+    result = {}
+    for key, values in sites:
+        if not values:
+            result[candidates[key]] = (0, 0)
+        elif all(value in recipes for value in values):
+            options = tuple(sorted({recipes[value] for value in values}))
+            if len(options) <= 32:
+                result[candidates[key]] = (len(values), options[0] if len(options)==1 else options)
+    return result
+
+
+def needs_witness(value):
+    return isinstance(value, tuple) or value >= 4
+
+
+def reject_recipe(expr, allowed):
+    """Apply the same closed set on capture, bank validation and readback."""
+    if not isinstance(allowed, tuple):
+        return f"{expr}!={allowed}"
+    return "(" + " && ".join(f"{expr}!={choice}" for choice in allowed) + ")"
+
+
+def verified_sources(program, rows, ids, lowered, motion=()):
+    """Match all cursor and lifecycle operations across lifted function bodies."""
+    from collections import Counter
+    from ..frontend.recovery_ast import call_sites
+    placed = placed_ids(program, rows, ids, motion)
+    if not placed:
+        return {}
+    routes = {"VisRevealerCreate", "VisRevealerLastCreated", "VisRevealerDestroy", "VisRevealerEnable"}
+    before = call_sites(program, routes)
+    after = [call_sites(part, routes) for part in lowered]
+    if before is None or None in after:
+        return {}
+    counts = Counter(name for part in after for _, _, name in part)
+    return placed if counts == Counter(name for _, _, name in before) else {}
 
 
 def witness(ordinal, axes):
@@ -37,11 +73,11 @@ def witness(ordinal, axes):
 
 
 def release_worker(entries, recipes):
-    if not any(recipes.values()):
+    if not any(map(needs_witness, recipes.values())):
         return ""
     arrays, cells, variables = [], [], set()
     for i, (path, axes, _) in enumerate(entries):
-        if not recipes.get(path):
+        if not needs_witness(recipes.get(path, 0)):
             continue
         size = math.prod(n for _, n in axes)
         arrays.append(f"revealer[{size}] umsr50Retired{i};")

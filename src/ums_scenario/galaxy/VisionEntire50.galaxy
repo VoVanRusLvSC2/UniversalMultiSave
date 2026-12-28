@@ -1,0 +1,4 @@
+        if (slot<=0 || umsr47Recipe[slot]!=1 || umsr47Area[slot]==null) {
+            DataTableSetString(true,"UMS.Block","Missing whole-map vision @field");
+            return;
+        }
