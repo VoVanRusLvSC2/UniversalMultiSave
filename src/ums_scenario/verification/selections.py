@@ -24,11 +24,17 @@ def verify_selections(stream, ends, rows):
                 raise ValueError(f"Two selection plans for {field}")
             claims[key] = (field, owner, dialog)
     profiles = {r.split("\t")[2] for r in rows if r.startswith("GraphControl49\tControl\t")}
+    split = {(r[2],r[3]) for r in (line.split("\t") for line in rows)
+             if r[0] in {"SplitChild48","ProjectedChild48"}}
+    builders = {(r[2],r[3]) for r in (line.split("\t") for line in rows)
+                if r[0]=="BuilderControl49" and r[5]=="Raw48" and raw.get(r[2])==r[4]}
+    certified = {row.split("\t")[2] for row in rows if row.startswith("Supported\tControl\t")}
     for row in rows:
         if row.startswith("SelectionUse50\t"):
             _, _, field, owner, dialog = row.split("\t")
             key = '"' + binding_key(field,"Control") + '"'
-            if (claims.get(key)!=(field,owner,dialog) or owner not in profiles or owner not in raw
+            if (claims.get(key)!=(field,owner,dialog) or owner not in raw or owner not in certified
+                    or (owner not in profiles and (owner,dialog) not in (split & builders))
                     or dialog=="-"):
                 raise ValueError(f"Unverified selection effects for {field}")
     if not claims:
@@ -98,7 +104,6 @@ def verify_selections(stream, ends, rows):
             guard = f'UMSF48_SelectionOwner("{prefix}"{indices},{target},{dialog})'
             if replay.count(guard) != 1 or replay.index(guard) > replay.index(f"{field}={target};"):
                 raise ValueError(f"Missing selection owner guard for {field}")
-    certified = {row.split("\t")[2] for row in rows if row.startswith("Supported\tControl\t")}
     expected = {row.split("\t")[2] for row in rows if row.startswith("SelectionUse50\t")} & certified
     for row in rows:
         if not row.startswith("SelectionReadback50\t"):

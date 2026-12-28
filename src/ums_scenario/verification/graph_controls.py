@@ -201,6 +201,20 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
     kinds = {name: obj.kinds for name, obj in registry.controls.items() if obj.native}
     supported = {r.split("\t")[2] for r in report if r.startswith("Supported\tControl\t")}
     kinds.update(registry.anchor_types(facts, projected, raw, supported))
+    # Split children and owner-graph children share the Raw48 codec. A
+    # selection must be checked against the actual parent in both paths.
+    peers = {}
+    selections = dict(_selection_uses(facts, graph, includes))
+    for path in projected:
+        key = shape(path)
+        if key in uses or key not in selections or path in guarded or path in ui_excluded:
+            continue
+        targets, fact = selections[key]
+        native = "c_triggerControlType"+fact[0][0].removeprefix("libNtve_gf_CreateDialogItem")
+        if native!=raw.get(path) or kinds.get(key, {native})!={native}:
+            continue
+        peers[path] = targets
+        uses[key], kinds[key] = fact, {native}
     # Only private, compiler-published variables have a complete alias
     # inventory. Ordinary fields still require the generic effects pass.
     scroll = {name: proof for name,proof in (scroll or {}).items()
@@ -366,6 +380,8 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
             graph.samples[path] = sample
             report.append(f"StockSample49\tControl\t{path}\t{kind}\t{sample}")
         graph.built[path] = native, parent, codec
+        for peer in peers.get(path, ()):
+            report.append(f"SelectionUse50\tControl\t{peer}\t{path}\t{parent}")
         if path in scroll:
             graph.scroll_labels[path] = scroll[path]
             report.append("\t".join(("ScrollFrame50",path,*map(str,scroll[path]))))

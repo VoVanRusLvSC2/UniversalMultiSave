@@ -385,6 +385,51 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
     // A selected item is a reference into an owning array. Fold writes
     // through that reference into the owner's effects only when every use
     // is a direct copy, a checked comparison or an explicit SDK setter.
+    // An event token can be copied into a local and compared inside a grid
+    // loop. Account for all aliases before attributing the setter to the grid.
+    function gridClick(ref,sources) {
+        const test=ref.parent, fn=defs.get(containingFunction(test));
+        if(!fn?.body || test.right!==ref || spell(test.operatorToken)!=="==" ||
+           tag(test.left)!=="Identifier" || hiddenCalls.has("EventDialogControl") ||
+           defs.has("EventDialogControl")) return null;
+        const id=spell(test.left);
+        const locals=fn.body.statements.filter(s=>tag(s)==="VariableDeclaration" && spell(s.name)===id);
+        if(locals.length!==1 || locals[0].initializer || spell(locals[0].type)!=="int") return null;
+        const samples=fn.body.statements.filter(s=>{
+            const e=s.expression;
+            return tag(s)==="ExpressionStatement" && tag(e)==="BinaryExpression" &&
+                spell(e.operatorToken)==="=" && spell(e.left)===id &&
+                call(e.right)==="EventDialogControl" && !e.right.arguments.length;
+        });
+        if(samples.length!==1 || samples[0].end>test.pos) return null;
+        const sample=samples[0], writes=new Set();
+        const next=fn.body.statements[fn.body.statements.indexOf(sample)+1];
+        // The tint must be applied before any intervening action could
+        // yield or retire the clicked handle. Later comparisons only read it.
+        let direct=false;
+        for(const site of sources) {
+            const p=site.parent;
+            if(tag(p)==="BinaryExpression" && p.right===site && spell(p.operatorToken)==="==" &&
+               call(p.left)==="EventDialogControl" && !p.left.arguments.length &&
+               containingFunction(p)===containingFunction(test)) direct=true;
+        }
+        if(!direct) return null;
+        const closed=umsEveryNode(fn.body,n=>{
+            if(tag(n)!=="Identifier" || spell(n)!==id || n===locals[0].name || n===sample.expression.left) return true;
+            const p=n.parent;
+            if(n.pos<sample.pos) return tag(p)==="BinaryExpression" && p.left===n &&
+                spell(p.operatorToken)==="=" && ["0","c_invalidDialogControlId"].includes(spell(p.right));
+            if(tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="==" &&
+               sources.has(p.right)) return true;
+            if(next?.expression===p && call(p)==="libNtve_gf_SetDialogItemColor" && p.arguments[0]===n && sdkUI(p)) {
+                writes.add(call(p));
+                return true;
+            }
+            return false;
+        });
+        return closed?writes:null;
+    }
+
     function selected(rows,owners) {
         const copies=new Map(), bySite=[];
         for(const row of rows) {
@@ -494,6 +539,12 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
                     if(copies && destinations.has(p.left) && p.right===ref && spell(p.operatorToken)==="=") continue;
                     if(copies && ["==","!="].includes(spell(p.operatorToken)) &&
                        peers.some(peer=>uses.get(peer)?.includes(p.left===ref?p.right:p.left))) continue;
+                    const grid=copies && gridClick(ref,sources);
+                    if(grid) {
+                        g.events.add(containingFunction(p));
+                        for(const setter of grid) g.writes.add(setter);
+                        continue;
+                    }
                     if(staging && selectorUses.has(ref)) {
                         g.unknown.add("selector:"+selectorUses.get(ref));
                         continue;

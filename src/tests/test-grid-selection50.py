@@ -1,0 +1,51 @@
+"""An event token, its grid and the durable selection must agree."""
+from ums_scenario.analysis.ui_graph import UIGraph
+from ums_scenario.verification.graph_controls import built_controls
+
+source = """
+int gv_win;
+int[5][4] gv_grid;
+int[8] gv_active;
+void Build(int i,int j){
+    DialogCreate(200,20,c_anchorCenter,0,0,false);
+    gv_win=DialogLastCreated();
+    libNtve_gf_CreateDialogItemButton(gv_win,70,70,c_anchorTopLeft,0,0,StringToText(""),StringToText(""),"");
+    gv_grid[i][j]=DialogControlLastCreated();
+}
+bool Click(bool test,bool run){
+    int selected;
+    int i;
+    selected=c_invalidDialogControlId;
+    if (test && EventDialogControl()==gv_grid[1][1]) {return false;}
+    selected=EventDialogControl();
+    libNtve_gf_SetDialogItemColor(selected,Color(15,100,30),PlayerGroupSingle(EventPlayer()));
+    for(i=0;i<5;i+=1){
+        if(selected==gv_grid[i][1]){gv_active[EventPlayer()]=gv_grid[i][1];}
+    }
+    return true;
+}
+"""
+grid, selection = "gv_grid[i0][i1]", "gv_active[i0]"
+route = f"IndexedClick49\tControl\t{grid}\tgt_Click\tClick\tgv_grid[1][1]\t1"
+
+
+def check(src, event=route):
+    graph = UIGraph()
+    graph.selection_sources[selection]=grid
+    raw = {grid:"c_triggerControlTypeButton"}
+    report = [f"SplitChild48\tControl\t{grid}\tgv_win", event,
+              f"Partial\tControl\t{grid}\tRecreate button"]
+    rows = [(grid,"Control",[("i0",5),("i1",4)])]
+    built_controls(src,report,graph,raw,{},set(),rows=rows)
+    return "\n".join(report)
+
+
+report=check(source)
+assert "libNtve_gf_SetDialogItemColor" in report, report
+assert f"SelectionUse50\tControl\t{selection}\t{grid}\tgv_win" in report
+assert "SelectionUse50" not in check(source,"")
+assert "SelectionUse50" not in check(source.replace("    libNtve_gf_SetDialogItemColor",
+                                                   "    Wait(1.0,c_timeGame); libNtve_gf_SetDialogItemColor"))
+for edit in ("Other(selected);", "selected=0;", "gv_win=selected;", "DialogControlDestroy(selected);"):
+    assert "SelectionUse50" not in check(source.replace("    for(", "    "+edit+" for(")), edit
+print("PASS grid click color, selection references and unknown local uses")
