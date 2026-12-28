@@ -7,13 +7,20 @@ from ..templates import galaxy
 def verify(words, ends, rows, roots):
     from .live_owners import _join
     eager = {}
+    projections = {}
+    for row in rows:
+        if row.startswith("FixedProjection50\t"):
+            parent = row.split("\t")[2]
+            if parent in projections:
+                raise ValueError("Duplicate projected family "+parent)
+            projections[parent] = row
     typed = {r.split("\t")[2] for r in rows if r.startswith("Supported\tControl\t")}
     bindings = [r.split("\t") for r in rows if r.startswith("BuilderControl49\tControl\t")]
     for item in rows:
         if not item.startswith("FixedBuilder50\t"):
             continue
         _, kind, parent, csv = item.split("\t")
-        members = sorted(r[2] for r in bindings if r[3]==parent and r[5]=="Child")
+        members = sorted(r[2] for r in bindings if r[3]==parent and r[5]==("Raw48" if parent in projections else "Child"))
         if (not members or sorted(csv.split(","))!=members or not set(members)<=typed or
                 kind!="Dialog" or parent in eager or parent in roots or "[" in parent):
             raise ValueError("Invalid fixed builder family "+parent)
@@ -22,6 +29,11 @@ def verify(words, ends, rows, roots):
         if len(starts)!=1:
             raise ValueError("Missing or repeated startup constructor "+parent)
         start = starts[0]+3
+        if parent in projections:
+            from .projected_roster import verify_projection
+            verify_projection(parent, projections.pop(parent), csv, words[start+1:ends[start]], rows)
+            eager[parent] = len(members)
+            continue
         # Compare actual assignment order. A set comparison would admit
         # reversed siblings and change which overlapping control gets clicks.
         created = []
@@ -52,6 +64,8 @@ def verify(words, ends, rows, roots):
         if created!=csv.split(","):
             raise ValueError("Changed startup child order "+parent)
         eager[parent] = len(members)
+    if projections:
+        raise ValueError("Unbound projected family")
     roots = {**roots, **eager}
     verify_slots(words, ends, rows, roots)
     records = [row.split("\t") for row in rows if row.startswith("FixedWindow49\t")]

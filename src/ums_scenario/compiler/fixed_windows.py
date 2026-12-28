@@ -58,6 +58,9 @@ def bind(source, graph, report, triggers, includes, rows=(), lines=None, builder
         if cell:
             indexed[cell[1]+"[i0]"].append((name,int(cell[2])))
     eager = dict(_builder_roots(facts, graph, builders, supported))
+    from ..verification.projected_roster import candidates
+    projections = dict(candidates(facts, graph, builders, supported, report))
+    eager.update({p:data[0] for p,data in projections.items()})
     for path, children in {**graph.windows, **eager}.items():
         name = slot = path
         if "[" in path:
@@ -95,6 +98,8 @@ def bind(source, graph, report, triggers, includes, rows=(), lines=None, builder
             report.append(f"FixedCell49\tDialog\t{path}\t{cell}\t{limits[path]}")
         if path in eager:
             report.append(f"FixedBuilder50\tDialog\t{path}\t{','.join(children)}")
+        if path in projections:
+            report.append("\t".join(("FixedProjection50","Dialog",path,*projections[path][1:])))
         result[path] = (chain,helper)
         report[report.index(row)] = (f"Supported\tDialog\t{path}\tFixed startup window. "
             "Constructor, child ownership, mapped visibility, flags and layout checked.")

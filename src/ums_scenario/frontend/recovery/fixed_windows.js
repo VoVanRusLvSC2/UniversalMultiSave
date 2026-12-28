@@ -1,6 +1,6 @@
 // A top-level map-init assignment can identify a persistent window slot.
 // Do not replay the surrounding trigger: siblings can include rewards and waits.
-function umsFixedWindows(body,chain,output,eagerChildren,preset,actions,{tag,spell,call,localNames,safeArguments}) {
+function umsFixedWindows(body,chain,output,eagerChildren,projectedRosters,preset,actions,{tag,spell,call,localNames,safeArguments}) {
     if(!output) return;
     const setter=e=>preset.setter(e);
     for(let i=0;i<body.length;i++) {
@@ -47,6 +47,10 @@ function umsFixedWindows(body,chain,output,eagerChildren,preset,actions,{tag,spe
         if(stable) {
             const members=umsEagerRoster(body,i,preset,{tag,spell,call,localNames,safeArguments});
             if(members.length) eagerChildren.push([spell(bind.left),members]);
+            else if(!helper && projectedRosters) {
+                const roster=umsProjectedRoster(body,j,i,preset,{tag,spell,call,localNames});
+                if(roster) projectedRosters.push(roster);
+            }
         }
         if(stable) output.push([spell(bind.left),chain,call(make),bind.pos]);
     }
@@ -228,4 +232,50 @@ function umsEagerRoster(body,start,preset,{tag,spell,call,localNames,safeArgumen
     }
     if(!pending && named.length) preset.namedRosters.set(owner,new Set(named));
     return pending?[]:members;
+}
+
+// A projected array may have an unbound decorative tail. Keep the entire
+// constructor sequence so the packed verifier can compare every argument.
+function umsProjectedRoster(body,first,start,preset,{tag,spell,call,localNames}) {
+    const owner=spell(body[start].expression.left);
+    const slots=[], seen=new Set(), recipe=[];
+    const values=new Map([["StringExternal",1],["Color",3],["ColorWithAlpha",4]]);
+    function constant(a) {
+        if(preset.literal(a)) return !localNames.has(spell(a));
+        const name=call(a);
+        return values.has(name) && preset.available(name) && !localNames.has(name) &&
+            values.get(name)===a.arguments.length && a.arguments.every(x=>preset.literal(x));
+    }
+    let pending="", visible=false;
+    for(let i=first;i<body.length;i++) {
+        const stmt=body[i], e=stmt.expression;
+        if(i===body.length-1 && tag(stmt)==="ReturnStatement" && tag(e)==="TrueKeyword") break;
+        if(tag(stmt)!=="ExpressionStatement") return;
+        recipe.push(spell(e));
+        if(i<=start) continue;
+        const name=call(e);
+        if(!pending) {
+            if(!["libNtve_gf_CreateDialogItemImage","libNtve_gf_CreateDialogItemLabel"].includes(name) ||
+               !preset.api(e,name) || !preset.api(e.arguments[0],"DialogLastCreated") ||
+               !e.arguments.slice(1).every(constant)) return;
+            pending=name.slice("libNtve_gf_CreateDialogItem".length);
+            visible=false;
+            continue;
+        }
+        if(!visible && preset.api(e,"DialogControlSetVisible") &&
+           preset.api(e.arguments[0],"DialogControlLastCreated") && preset.all(e.arguments[1]) &&
+           ["TrueKeyword","FalseKeyword"].includes(tag(e.arguments[2]))) {
+            visible=true;
+            continue;
+        }
+        if(tag(e)!=="BinaryExpression" || spell(e.operatorToken)!=="=" ||
+           !preset.api(e.right,"DialogControlLastCreated") || tag(e.left)!=="ElementAccessExpression") return;
+        const base=e.left.expression, slot=spell(e.left.argumentExpression);
+        if(tag(base)!=="Identifier" || localNames.has(spell(base)) ||
+           !/^(0|[1-9]\d{0,8})$/.test(slot) || seen.has(spell(base)+":"+slot)) return;
+        seen.add(spell(base)+":"+slot);
+        slots.push([spell(base)+"[i0]",slot,pending]);
+        pending="";
+    }
+    if(slots.length && !(pending && visible)) return [owner,slots,recipe];
 }
