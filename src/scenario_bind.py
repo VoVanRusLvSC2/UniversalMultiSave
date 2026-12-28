@@ -7,6 +7,9 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from map_io.preloads import LOAD_PATTERN, prepare_startup, register_banks, literal_preloads
+from map_io.publication import write_copy
+from ums_scenario.analysis.build_report import library_diagnostics, emitted_diagnostics, require_strict
 from map_io.metadata import PLAYER_SLOTS, bank_names, player_slots
 from ums_scenario.analysis import vision
 from ums_scenario.analysis.actions import observer_sites
@@ -74,94 +77,6 @@ __all__ = [
     "wait_worker",
     "window_templates",
 ]
-
-
-def register_banks(root, map_id, slots=PLAYER_SLOTS):
-    """Replace only UMS-owned preloads. Preserve campaign-specific banks."""
-    names = bank_names(map_id)
-    for entry in list(root.findall("Bank")):
-        if entry.get("Name") in (
-            *names,
-            *("UMS" + n[5:] for n in names),
-            "UniversalMultiSave",
-            "UniversalMultiSaveB",
-        ):
-            root.remove(entry)
-    for slot in slots:
-        for name in names:
-            ET.SubElement(root, "Bank", Name=name, Player=str(slot))
-
-
-def literal_preloads(root, trigger, load, map_id, slots=PLAYER_SLOTS):
-    """Create an editable map-owned preload helper so saving in SC2 preserves BankList."""
-    names = bank_names(map_id)
-    # Maps such as the demo may already preload all slots directly in this trigger.
-    nodes = {
-        e.get("Id"): e
-        for e in root.findall("Element")
-        if e.get("Type") in ("Param", "FunctionCall")
-    }
-    existing = []
-    for action in trigger.findall("Action"):
-        call = nodes.get(action.get("Id"))
-        if (
-            call is None
-            or call.find("FunctionDef[@Library='Ntve'][@Id='7D278C76']") is None
-        ):
-            continue
-        args = call.findall("Parameter")
-        if len(args) != 2 or any(a.get("Id") not in nodes for a in args):
-            continue
-        name, slot = (nodes[a.get("Id")].findtext("Value") for a in args)
-        if name in names and slot and slot.isdigit():
-            existing.append((name, int(slot)))
-    required = {(name, p) for name in names for p in slots}
-    if set(existing) == required and len(existing) == len(required):
-        return
-    if existing:
-        raise ValueError(
-            "Remove partial or duplicate map bank preloads before generating the copy."
-        )
-    helper = "AB220000"
-    used = {e.get("Id") for e in root.findall("Element")}
-    serial = 0
-
-    def add(kind):
-        nonlocal serial
-        uid = f"{0xAB220000 + serial:08X}"
-        serial += 1
-        if uid in used:
-            raise ValueError("Preload ID collision. Start from the original map.")
-        return ET.SubElement(root, "Element", Type=kind, Id=uid)
-
-    fn = add("FunctionDef")
-    ET.SubElement(fn, "Identifier").text = "UMSMapBanks"
-    ET.SubElement(fn, "FlagAction")
-    root.find("Root").insert(0, ET.Element("Item", Type="FunctionDef", Id=helper))
-    for name in names:
-        for slot in slots:
-            call = add("FunctionCall")
-            ET.SubElement(fn, "FunctionCall", Type="FunctionCall", Id=call.get("Id"))
-            ET.SubElement(
-                call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="7D278C76"
-            )
-            for key, kind, value in [
-                ("437A2BAF", "string", name),
-                ("6B3940B7", "int", str(slot)),
-            ]:
-                arg = add("Param")
-                ET.SubElement(call, "Parameter", Type="Param", Id=arg.get("Id"))
-                ET.SubElement(
-                    arg, "ParameterDef", Type="ParamDef", Library="Ntve", Id=key
-                )
-                ET.SubElement(arg, "Value").text = value
-                ET.SubElement(arg, "ValueType", Type=kind)
-    call = add("FunctionCall")
-    ET.SubElement(call, "FunctionDef", Type="FunctionDef", Id=helper)
-    trigger.insert(
-        list(trigger).index(load),
-        ET.Element("Action", Type="FunctionCall", Id=call.get("Id")),
-    )
 
 
 def bind(source, destination, dialogs, controls, verify_export=None):
@@ -533,63 +448,9 @@ def expand(
         )
     if any(p.is_symlink() for p in source.rglob("*")):
         raise ValueError("Use a folder without symbolic links.")
-    code = read(source / "MapScript.galaxy")
-    # The wizard owns an isolated temporary source. Consume its fresh tree
-    # once, then serialize only the final GUI after the binding pass.
-    root = _startup_tree
-    if root is None:
-        root = ET.parse(
-            source / "Triggers",
-            parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)),
-        ).getroot()
-    ids = [
-        e.get("Id")
-        for e in root.findall("Element")
-        if e.find("FunctionDef[@Library='A55E0401'][@Id='40E86460']") is not None
-    ]
-    actions = [
-        (e, a)
-        for e in root.findall("Element[@Type='Trigger']")
-        for a in e.findall("Action")
-        if a.get("Id") in ids
-    ]
-    init = r"^[ \t]*libA55E0401_gf_LoadUMS\s*\([^;\n]*\);"
-    if len(actions) != 1 or len(re.findall(init, clean(code), re.MULTILINE)) != 1:
-        raise ValueError(
-            "Expected one direct GUI load_UMS action in a map trigger. Save and export again."
-        )
-    if any(e.get("Id") in ("AB170000", "AB170001") for e in root.iter()):
-        raise ValueError("Adapter already present or ID collision.")
-    match = re.search(init, clean(code), re.MULTILINE)
-    call_text = code[match.start() : match.end()]
-    map_literal = re.search(r'LoadUMS\s*\(\s*"([a-zA-Z0-9_]{1,48})"\s*,', call_text)
-    if not map_literal:
-        raise ValueError(
-            "Set a literal map ID in load_UMS so the editor can preload both files."
-        )
-    map_id = map_literal[1]
-    trigger, load = actions[0]
-    call = root.find(f"Element[@Type='FunctionCall'][@Id='{load.get('Id')}']")
-    param = call.find("Parameter")
-    if (
-        param is None
-        or root.findtext(f"Element[@Type='Param'][@Id='{param.get('Id')}']/Value")
-        != map_id
-    ):
-        raise ValueError(
-            "GUI map ID differs from MapScript. Save the original in the editor again."
-        )
-    slots = player_slots(source, players)
-    literal_preloads(root, trigger, load, map_id, slots)
-    bank_review = (
-        "MapBanks\t"
-        + map_id
-        + "\t"
-        + " ".join(bank_names(map_id))
-        + "\nHumanSlots\t"
-        + ",".join(map(str, slots))
-        + "\tMap bank preloads\n"
-    )
+    startup = prepare_startup(source, players, _startup_tree)
+    root, code = startup.root, startup.code
+    slots, map_id, bank_review = startup.slots, startup.map_id, startup.review
     if banks_only:
         write_copy(source, target, root, code, map_id, bank_review, False, slots=slots)
         return
@@ -634,29 +495,8 @@ def expand(
     if keep:
         code = retain(root, code)
     # Only instrument native calls present in editable map-level custom code.
-    library_report=""
-    if expanded:
-        observed_source=code+"\n"+"\n".join(locals_.values())
-        from ums_scenario.frontend.recovery_ast import index as syntax_index
-        from ums_scenario.compiler.regions import region_diagnostics, startup_event_diagnostics
-        from ums_scenario.analysis.widget_lifetime import helper_diagnostics
-        for path, text in audit_sources.items():
-            tree = syntax_index(text)
-            library_report += helper_diagnostics(path,text,tree,scripts.anonymous_widgets.values())
-            library_report += region_diagnostics(path,text,tree,scripts.region_ids,scripts.region_names)
-            library_report += startup_event_diagnostics(path,text,tree)
-            for site in tree["triggers"]:
-                if site["name"] == "TriggerCreate" and site["callback"] is None:
-                    library_report += f"DynamicCallback\t{path}\tline {site['line']}\tRuntime target unknown\n"
-            if tree["errors"]:
-                library_report += f"RecoveryPartial\t{path}\t{tree['errors'][0]}\n"
-            else:
-                library_report += f"RecoveryAST\t{path}\t{len(tree['functions'])} functions, {len(tree['calls'])} calls\n"
-        from ums_scenario.analysis.data_classes import data_inventory
-        library_report+=data_inventory(audit_sources)
-        library_report+=effect_report(observed_source)
-        from ums_scenario.analysis.actions import action_report
-        library_report+=action_report(observed_source)
+    observed_source = code + "\n" + "\n".join(locals_.values()) if expanded else ""
+    library_report = library_diagnostics(audit_sources, scripts, observed_source) if expanded else ""
     code, films = local_films(root, code)
     cinema = False
     for e in root.findall("Element/ScriptCode"):
@@ -672,7 +512,7 @@ def expand(
             code.rfind(
                 "// Global Structures",
                 0,
-                re.search(init, clean(code), re.MULTILINE).start(),
+                re.search(LOAD_PATTERN, clean(code), re.MULTILINE).start(),
             ),
         )
         code = code[:split] + instrument(code[split:])
@@ -896,7 +736,7 @@ def expand(
         for event, idx in [("BeforeSave", 16), ("WorldRestored", 19), ("Loaded", 20)]:
             adapter = adapter.replace("UMS_On" + event + "(", f"UMSX_Bind({idx},")
             runtime = runtime.replace("UMS_On" + event + "(", f"UMSX_Bind({idx},")
-    trigger, load = actions[0]
+    trigger, load = startup.trigger, startup.action
     trigger.insert(
         list(trigger).index(load) + 1,
         ET.Element("Action", Type="FunctionCall", Id="AB170001"),
@@ -969,7 +809,7 @@ def expand(
         call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123"
     )
     ET.SubElement(call, "ScriptCode").text = block("UMS_BindScenario();")
-    mark = re.search(init, clean(code), re.MULTILINE).end()
+    mark = re.search(LOAD_PATTERN, clean(code), re.MULTILINE).end()
     code = code[:mark] + "\n    UMS_BindScenario();" + code[mark:]
     starts = list(
         re.finditer(r"^\w+\s+\w+\s*\([^;\n]*\)\s*\{", clean(code[:mark]), re.MULTILINE)
@@ -999,95 +839,20 @@ def expand(
             script.find("ScriptCode").text = block(headers + gui)
             call.find("ScriptCode").text = block(starts + "UMS_BindScenario();")
             review += f"WorkerLibraries\t{len(lost)}\t{', '.join(lost)}\n"
+    local_files = {path: observed_calls(instrument(text)) for path, text in locals_.items()}
     if expanded:
         from ums_scenario.analysis.actions import route_xml
         route_xml(root)
         from ums_scenario.compiler.window_templates import close_releases
         code = close_releases(code, review)
-        from ums_scenario.analysis.actions import call_audit
-        emitted = {"MapScript.galaxy":code, **{p.as_posix():observed_calls(instrument(v)) for p,v in locals_.items()}}
-        from ums_scenario.frontend.recovery_ast import check_binding_order
-        review += check_binding_order(emitted)
-        review += call_audit(audit_sources, emitted)
+        review += emitted_diagnostics(audit_sources, code, local_files)
     if strict:
-        blockers = [
-            line
-            for line in review.splitlines()
-            if line.split("\t")[0]
-            in {
-                "Blocked",
-                "AdapterBypass",
-                "GuardedWait",
-                "NativeWait",
-                "LibraryWait",
-                "Unstable",
-                "Unsupported",
-            }
-        ]
-        if blockers:
-            raise ValueError(
-                "Strict coverage rejected "
-                + str(len(blockers))
-                + " risks: "
-                + " | ".join(blockers[:8])
-            )
+        require_strict(review)
     for path in locals_:
         review += f"LocalScript\t{path.as_posix()}\tRead and instrument local calls\n"
     write_copy(
-        source, target, root, code, map_id, bank_review + review, True, locals_, slots
+        source, target, root, code, map_id, bank_review + review, True, local_files, slots
     )
-
-
-def write_copy(
-    source,
-    target,
-    root,
-    code,
-    map_id,
-    review,
-    has_adapter,
-    local_files=None,
-    slots=PLAYER_SLOTS,
-):
-    """Publish the components folder only after all XML and scripts were written."""
-    report = target.with_suffix(".tsv")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
-        out = Path(temp) / target.name
-        shutil.copytree(source, out)
-        for relative, original in (local_files or {}).items():
-            changed = observed_calls(instrument(original))
-            if changed != read(out / relative):
-                (out / relative).write_text(changed, "utf8")
-        # Standalone installation. Preserve every bank owned by the map itself.
-        banks = out / "BankList.xml"
-        bank_root = (
-            ET.parse(banks).getroot() if banks.exists() else ET.Element("BankList")
-        )
-        register_banks(bank_root, map_id, slots)
-        ET.indent(bank_root, space="    ")
-        ET.ElementTree(bank_root).write(banks, encoding="utf-8", xml_declaration=True)
-        ET.indent(root, space="    ")
-        ET.ElementTree(root).write(
-            out / "Triggers", encoding="utf-8", xml_declaration=True
-        )
-        (out / "MapScript.galaxy").write_text(code, "utf8")
-        for loc in out.glob("*.SC2Data/LocalizedData/TriggerStrings.txt"):
-            with loc.open("a", encoding="utf8") as f:
-                if (
-                    root.find("Element[@Type='FunctionDef'][@Id='AB220000']")
-                    is not None
-                ):
-                    f.write(
-                        "\nFunctionDef/Name/AB220000=UMS - Preload map banks\nFunctionDef/Grammar/AB220000=Preload banks for "
-                        + map_id
-                        + "\n"
-                    )
-                if has_adapter:
-                    f.write("CustomScript/Name/AB170000=UMS - Automatic bindings\n")
-        out.rename(target)
-    report.write_text(review, "utf-8-sig")
-    print(target, report, sep="\n")
 
 
 if __name__ == "__main__":
