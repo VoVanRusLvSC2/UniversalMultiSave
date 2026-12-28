@@ -91,6 +91,15 @@ def failure(text):
 
 missing=failure(source.replace("15.0","Opaque()"))
 assert missing["cursor_failures"][0]["owner"]=="Update"
+assert missing["cursor_failures"][0]["operation"]=="Opaque"
+assert missing["cursor_failures"][0]["reason"]=="unproven-expression"
+for arg, reason, operation in (
+    ("CameraInfoFromId()", "native-arity", "CameraInfoFromId"),
+    ("DialogControlLastCreated()", "cursor-read", "DialogControlLastCreated"),
+    ("libNtve_gf_FormatTipTitle()", "helper-arity", "libNtve_gf_FormatTipTitle"),
+):
+    issue=failure(source.replace("15.0",arg))["cursor_failures"][0]
+    assert (issue["reason"],issue["operation"])==(reason,operation), issue
 disabled=failure(source+"void Late(){TriggerDestroy(gv_list[1]);}")
 assert disabled["cursor_failures"][0]["reason"]=="unresolved-dispatch"
 assert disabled["cursor_failures"][0]["operation"]=="TriggerExecute"

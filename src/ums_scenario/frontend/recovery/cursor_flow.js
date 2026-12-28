@@ -238,33 +238,41 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
     }
     function safe(root,ctx,depth) {
         if(!root) return true;
+        // Report the expression that broke the proof. A bank write or a
+        // tooltip setter may merely contain the opaque call in an argument.
+        function reject(node,reason) {
+            rejected(node,reason);
+            return false;
+        }
         return umsEveryNode(root,n=>{
             if(tag(n)!=="CallExpression") return true;
             const name=call(n);
-            if(!name || hiddenCalls.has(name) || name==="DialogControlLastCreated" ||
-               name==="TriggerExecute" || name==="Wait") return false;
-            if(defs.has(name)) return summarize(name,n.arguments.length,ctx,n)!==BAD;
+            if(!name || hiddenCalls.has(name)) return reject(n,"unresolved-expression");
+            if(name==="DialogControlLastCreated") return reject(n,"cursor-read");
+            if(name==="TriggerExecute" || name==="Wait") return reject(n,"nested-dispatch-or-wait");
+            if(defs.has(name)) return summarize(name,n.arguments.length,ctx,n)!==BAD || reject(n,"unproven-helper");
             if(umsCursorHelpers.has(name)) {
                 const [arity, dependencies]=umsCursorHelpers.get(name);
-                if(arity!==n.arguments.length) return false;
+                if(arity!==n.arguments.length) return reject(n,"helper-arity");
                 for(const dependency of dependencies) {
-                    if(hiddenCalls.has(dependency) || defs.has(dependency)) return false;
+                    if(hiddenCalls.has(dependency) || defs.has(dependency)) return reject(n,"shadowed-helper-dependency");
                     ctx.add(dependency);
                 }
                 return true;
             }
             if(reviewed.has(name)) {
-                if(reviewed.get(name)!==n.arguments.length) return false;
+                if(reviewed.get(name)!==n.arguments.length) return reject(n,"native-arity");
                 ctx.add(name);
                 return true;
             }
-            if(name==="TriggerCreate" && tag(n.arguments[0])!=="StringLiteral") return false;
+            if(name==="TriggerCreate" && tag(n.arguments[0])!=="StringLiteral") return reject(n,"dynamic-trigger");
             // The lifetime proof depends on these being the native calls.
             // A sibling implementation could read the cursor itself.
             if (name==="DialogDestroy" || name==="RegionContainsPoint" ||
                 name==="CinematicFade" || name.startsWith("TextTag")) ctx.add(name);
             return calls.get(name)===n.arguments.length || (sdkUI(n) &&
-                /^(Dialog(Control)?(Set|Get|Is|Fade)|libNtve_gf_(Get|Set)DialogItem)/.test(name));
+                /^(Dialog(Control)?(Set|Get|Is|Fade)|libNtve_gf_(Get|Set)DialogItem)/.test(name)) ||
+                reject(n,calls.has(name)?"call-arity":"unproven-expression");
         });
     }
     function action(e,ctx,depth) {

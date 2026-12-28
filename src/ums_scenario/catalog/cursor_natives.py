@@ -8,27 +8,33 @@ promises that changes to a group, string, point or region are reversible.
 # would admit callbacks and waits such as UnitGroupWaitUntilIdle.
 _FAMILIES = {
     "Actor": "Send From FromActor FromScope ScopeFromUnit",
-    "UI": "FlyerHelperOverride FlyerHelperClearOverride SetDragSelectEnabled DisplayMessage ClearMessages",
+    # Primitive reads do not implicitly select a control. Handle lookups
+    # require a separate alias proof and are deliberately outside this set.
+    "DataTableGet": "Bool Byte Fixed Int String Text",
+    "Preload": "Sound",
+    "HelpPanel": "AddTip",
+    "UI": "SetCursorVisible SetFrameVisible SetGameMenuItemVisible MessageLogPanelSetVisible FlyerHelperOverride FlyerHelperClearOverride SetDragSelectEnabled DisplayMessage ClearMessages",
     "BankValueSetFrom": "Fixed Flag Int Point String Text Unit",
     "Bank": "Save ValueGetAsFixed ValueGetAsFlag ValueGetAsInt ValueGetAsPoint ValueGetAsString ValueGetAsText",
     "Sound": "PlayAtPointForPlayer SetVolume PlayForPlayer PlayAtPoint Link Play Stop StopAllTriggerSounds",
-    "Camera": "FollowUnitGroup GetTarget ShakeStart ShakeStop LockInput Pan SetData SetValue Restore SetBounds InfoGetValue InfoDefault",
+    "Camera": "Shake SetMouseRotates SetVerticalFieldOfView ApplyInfo InfoFromId Save FollowUnitGroup GetTarget ShakeStart ShakeStop LockInput Pan SetData SetValue Restore SetBounds InfoGetValue InfoDefault",
     "VisRevealer": "Create LastCreated Destroy Enable Update",
     "Water": "SetState",
     "Trigger": "IsEnabled Stop ActiveCount",
     "Player": "OptionOverride Status Type Name GetColorIndex ScoreValueGetAsInt",
     "Environment": "Show",
-    "Game": "SetBackground SetLighting",
+    "Game": "SetSeed AttributeGameValue SetBackground SetLighting",
     "Soundtrack": "Play Pause",
     "RegionPlayableMap": "Set",
     "Terrain": "ShowRegion",
     "": "RandomFixed AbsF AbsI Ceiling CeilingI Floor FloorI MaxF MaxI MinF MinI ModF ModI "
         "Pow Pow2 Pow2I PowI Round RoundI Tan Trunc TruncI Order OrderTargetingUnit OrderTargetingPoint AbilityCommand Sin Cos SquareRoot AngleBetweenPoints DistanceBetweenPoints",
     "TextTag": "AttachToUnit Create Destroy LastCreated SetColor SetFadedTransparency SetTextAlignment SetTime SetVelocity Show",
-    "Unit": "AbilityCheck BehaviorDuration BehaviorEffectPlayer FlashSelection AbilityAddCooldown Count Filter GetType GetOwner GetFacing GetHeight GetPosition GetCustomValue HasBehavior2 "
+    "Unit": "FromId Create ControlGroupAddUnit AbilityCheck BehaviorDuration BehaviorEffectPlayer FlashSelection AbilityAddCooldown Count Filter GetType GetOwner GetFacing GetHeight GetPosition GetCustomValue HasBehavior2 "
             "IsSelected LastCreatedGroup TypeTestAttribute SetTeamColorIndex StatusBarClearOverride IsAlive GetPropertyFixed SetPropertyFixed Kill Remove SetHeight LastCreated SetCustomValue "
             "BehaviorAdd BehaviorRemove BehaviorCount HasBehavior IssueOrder SetFacing AbilityEnable Select SetCursor SetPosition SetScale SetState",
     "String": "Case Compare Contains Equal External ExternalAsset ExternalHotkey Find Length Replace ReplaceWord Sub ToAbilCmd ToDateTime ToFixed ToInt ToText Word",
+    "BoolTo": "Int",
     "IntTo": "DateTime Fixed String Text",
     "FixedTo": "Int String Text TextAdvanced",
     "Text": "Case ReplaceWord WithColor",
@@ -58,7 +64,26 @@ def cursor_native_arities(catalog, core):
 
 # Reviewed NativeLib dependency closures. The actor cursor is independent
 # of the dialog cursor. Neither world changes nor actor messages are replayed.
+# Only NativeLib wrappers that read an explicit item and player. This
+# certifies cursor independence, never whether a frame accepts a property.
+_ITEM_READS = {
+    "Text": ("Text", "Tooltip"),
+    "String": ("EditValue", "Style", "Image"),
+    "Fixed": ("Value", "MaximumValue", "MinimumValue"),
+    "Bool": ("IsChecked",),
+    "Color": ("Color",),
+    "Int": ("ImageType",),
+}
+
 _SIGNATURES = {
+    **{"DialogControlGetPropertyAs" + kind: kind.lower() + " int int int" for kind in _ITEM_READS},
+    "GameMapIsBlizzard": "bool",
+    "PlayerGroupSingle": "playergroup int",
+    "UIFrameVisible": "bool int int",
+    "UISetFrameVisible": "void playergroup int bool",
+    "UISetMode": "void playergroup int fixed",
+    "StringExternal": "text string",
+    "StringToText": "text string",
     "PointWithOffsetPolar": "point point fixed fixed",
     "UnitGroupEmpty": "unitgroup",
     "UnitGroupAdd": "void unitgroup unit",
@@ -71,7 +96,6 @@ _SIGNATURES = {
     "AbsF": "fixed fixed",
     "CameraPan": "void int point fixed fixed fixed bool",
     "CameraSetValue": "void int int fixed fixed fixed fixed",
-    "DialogControlGetPropertyAsString": "string int int int",
     "IntToString": "string int",
     "Color255FromFixed": "int fixed",
     "ColorGetComponent": "fixed color int",
@@ -111,6 +135,16 @@ _SIGNATURES = {
 # NativeLib helpers refer to each other by short name. Only these reviewed
 # bodies may be traversed. A declaration by itself cannot establish safety.
 _BODIES = {
+    **{"DialogItem" + prop: (kind.lower() + " int int", "DialogControlGetPropertyAs" + kind)
+       for kind, properties in _ITEM_READS.items() for prop in properties},
+    "PlayerInCinematicMode": ("bool int", "PlayerGroupHasPlayer"),
+    "PlayerInStoryMode": ("bool int", "PlayerGroupHasPlayer"),
+    "_StoreGameUIVisibleStates": ("void bool playergroup int",
+        "GameMapIsBlizzard PlayerGroupNextPlayer PlayerGroupSingle UIFrameVisible UISetFrameVisible"),
+    "HideGameUI": ("void bool playergroup",
+        "GameMapIsBlizzard PlayerGroupNextPlayer PlayerGroupSingle UISetFrameVisible UISetMode "
+        "PlayerInCinematicMode PlayerInStoryMode _StoreGameUIVisibleStates"),
+    "FormatTipTitle": ("text text int", "StringExternal StringToText"),
     "PointOffsetTowardsPoint": ("point point fixed point", "PointWithOffsetPolar AngleBetweenPoints"),
     "AttachActorToUnit": ("actor unit string string", "ActorScopeFromUnit ActorCreate ActorLastCreated ActorSend"),
     "ConvertUnitToUnitGroup": ("unitgroup unit", "UnitGroupEmpty UnitGroupAdd"),

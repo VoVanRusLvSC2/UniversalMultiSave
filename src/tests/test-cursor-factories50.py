@@ -14,6 +14,14 @@ void Outer(int kind, int dialogId) {
 void Work() {
     unitgroup lv_group;
     int lv_split;
+    libNtve_gf_HideGameUI(DataTableGetBool(true,libNtve_gf_DialogItemEditValue(456,1)),PlayerGroupAll());
+    CameraApplyInfo(1,CameraInfoFromId(23),0.0,-1.0,10.0,true);
+    CameraSetMouseRotates(1,false);
+    CameraSetVerticalFieldOfView(1,false);
+    HelpPanelAddTip(PlayerGroupSingle(1),libNtve_gf_FormatTipTitle(StringExternal("Title"),0),
+                    libNtve_gf_DialogItemText(123,1),StringToText(""),"");
+    GameSetSeed(BoolToInt(true));
+    CameraSetMouseRotates(1,libNtve_gf_DialogItemIsChecked(123,1));
     UnitGroupClear(lv_group);
     lv_split=StringFind("ab","b",false);
     Wait(0.25,c_timeReal);
@@ -40,6 +48,12 @@ def inspect(source):
 w=inspect(source)
 assert len(w["flowControls"])==1
 row,symbols=w["flowControls"][0]
+assert {"BoolToInt","GameSetSeed","libNtve_gf_DialogItemIsChecked","DialogControlGetPropertyAsBool"}<=set(symbols)
+assert {"DataTableGetBool","libNtve_gf_DialogItemEditValue","DialogControlGetPropertyAsString"}<=set(symbols)
+assert {"libNtve_gf_HideGameUI","UISetMode","libNtve_gf__StoreGameUIVisibleStates",
+        "UIFrameVisible","libNtve_gf_DialogItemText","DialogControlGetPropertyAsText"}<=set(symbols)
+assert {"CameraApplyInfo","CameraInfoFromId","CameraSetMouseRotates","CameraSetVerticalFieldOfView",
+        "HelpPanelAddTip","libNtve_gf_FormatTipTitle","StringExternal","StringToText"}<=set(symbols)
 assert {"Outer","Inner","DialogControlCreate","UnitGroupClear","StringFind",
         "c_timeReal","c_triggerControlTypeImage"}<=set(symbols)
 assert linked_widgets(w,set())["rawControls"]==[row]
@@ -47,6 +61,10 @@ for dep in symbols:
     assert not linked_widgets(w,{dep})["rawControls"],dep
 
 for old,new in [
+    ("DataTableGetBool(true,", "DataTableGetBool("),
+    ("DialogItemText(123", "DialogItemText(DialogControlLastCreated()"),
+    ("CameraInfoFromId(23)", "CameraInfoFromId()"),
+    ('StringExternal("Title"),0', 'StringExternal("Title")'),
     ("StringFind","StringFindUntrusted"),
     ("StringFind","DialogControlLastCreated"),
     ('"ab","b",false','"ab","b"'),
