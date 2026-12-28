@@ -1,5 +1,23 @@
 # Pre-1.0 coverage check
 
+## R1462 full batch at `f8557f0`
+
+The stock image sampler captures tint before the first scripted change.
+Projected builder slots use the same per-seat Raw48 preflight and mapped
+readback as standalone controls. The verifier checks the sampler body and
+all three call sites. Synthetic tests cover zero values, replacement IDs,
+swapped seats, unsupported templates and missing property flags.
+
+Boss went from 66 to 65 Partial fields. Only `gv_terraDialogItem[i0]`
+changed status. Its parent dialog still requires a separate lifetime proof.
+Totals across 12 maps are 8,921 Supported and 325 Partial. Three external
+exclusions remain. The full coverage gate fails.
+
+All 328 offline suites passed. Builds took 244.93 seconds, independent
+archive checks took 55.20 seconds and source round trips took 83.05 seconds.
+All 12 reports matched their archives. This is static and simulated
+evidence. The in-game tint getter still needs native validation.
+
 ## R1458 full batch at `868ab1c`
 
 Edit box analysis can now follow a helper through a wait while retaining
