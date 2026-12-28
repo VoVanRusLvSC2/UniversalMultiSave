@@ -7,13 +7,19 @@ function umsUnionListeners(source, paths) {
     const word=n=>n?source.slice(n.pos,n.end).trim():"";
     const call=n=>tag(n)==="CallExpression" && word(n.expression);
     const wanted=new Set(JSON.parse(paths)), stack=[file], matches=new Map(), unsafe=new Set();
+    const byRoot=new Map();
+    for(const path of wanted) {
+        const root=path.split(".")[0];
+        if(!byRoot.has(root)) byRoot.set(root,[]);
+        byRoot.get(root).push(path);
+    }
     const reserved=new Set(["EventUnitRegion","RegionGetCenter","RegionRect","RegionCircle","Point","RegionAddRegion","TriggerAddEventUnitRegion"]);
     while(stack.length) {
         const node=stack.pop();
         sdk_utils.forEachChild(node,c=>{stack.push(c);});
         if(tag(node)==="FunctionDeclaration" && reserved.has(word(node.name))) return "[]";
         if(["ParameterDeclaration","VariableDeclaration"].includes(tag(node)) && node.parent!==file)
-            for(const path of wanted) if(path.split(".")[0]===word(node.name)) unsafe.add(path);
+            for(const path of byRoot.get(word(node.name)) || []) unsafe.add(path);
         if(!call(node)) continue;
         // An event can leak the same object without reading the global.
         if(call(node)==="EventUnitRegion") {

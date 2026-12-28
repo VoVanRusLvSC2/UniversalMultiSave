@@ -128,7 +128,7 @@ def _assemble(worker):
     queries = (
         "flow", "binding", "analysis_file", "startup_symbols",
         "references", "trigger_factories", "region_batches", "objective_members", "object_references", "board_families",
-        "state", "dialog_roots", "exclusive_seats", "broadcasts", "seat_windows", "window_recipe", "wait_windows", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "cursor_workers", "sentinel_reads", "list_controls", "control_replacements", "cursor_flow", "loop_publications", "column_updates", "retained_labels", "loop_anchors", "click_routes", "cell_ranges", "startup_positions", "panel_surfaces", "stock_parts", "stock_slots", "startup_windows", "fixed_windows", "caption_exit", "startup_backdrops", "layout_groups", "startup_anchors", "control_effects", "caller_dialog", "panel_shells", "panel_rows", "ui_ownership", "scenario_effects", "marker_arrays", "presentation_effects", "screen_wait", "delayed_labels", "event_borrows", "region_arguments", "shape_families", "union_listeners", "local_listeners", "world_effects",
+        "state", "dialog_roots", "exclusive_seats", "broadcasts", "seat_windows", "window_recipe", "wait_windows", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "cursor_workers", "sentinel_reads", "list_controls", "control_replacements", "cursor_flow", "loop_publications", "column_updates", "retained_labels", "loop_anchors", "click_routes", "cell_ranges", "startup_positions", "panel_surfaces", "stock_parts", "stock_slots", "startup_windows", "fixed_windows", "caption_exit", "startup_backdrops", "layout_groups", "startup_anchors", "control_effects", "caller_dialog", "panel_shells", "panel_rows", "ui_ownership", "scenario_effects", "marker_arrays", "presentation_effects", "screen_wait", "delayed_labels", "event_borrows", "region_arguments", "shape_families", "world_effects",
         "tree", "worker_analysis", "call_sites", "worker_sites",
         "branch_factories", "passive_layouts", "window_lifetime", "presets", "conditional_windows", "journal_rows", "layer_rows", "startup_edges", "seat_captions", "repeated_windows", "staged_controls", "refresh_loop", "dialogs", "ui_factories", "ui_startup",
     )
@@ -142,9 +142,11 @@ def _assemble(worker):
             motion objective_members object_references overlay passive_layouts presentation_effects presets
             references refresh_loop region_batches repeated_windows scenario_effects
             screen_wait staged_controls state trigger_factories ui_factories ui_startup
-            wait_windows window_lifetime window_recipe worker_analysis worker_sites union_listeners local_listeners world_effects
+            wait_windows window_lifetime window_recipe worker_analysis worker_sites world_effects
         """.split())
-        queries = tuple(q for q in queries if q in modules)
+        # Listener rules are independent worker queries. Keep changes to
+        # these proofs out of the project-wide binding and AST cache keys.
+        queries = tuple(q for q in queries if q in modules) + ("union_listeners", "local_listeners")
     return "\n".join(chunks) + "\n".join(
         (SDK / f"{name}.js").read_text(encoding="utf-8") for name in queries
     )

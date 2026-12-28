@@ -78,6 +78,9 @@ from ums_scenario.frontend.recovery_ast import _worker_vm
 with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder):
     cache.reset()
     normal, worker = _vm(), _worker_vm()
+    for name in ("umsUnionListeners", "umsLocalListeners"):
+        assert f"function {name}(" in worker.bundle
+        assert f"function {name}(" not in normal.bundle
     assert "function umsWidgets(" not in worker.bundle
     assert "function umsIndex(" not in worker.bundle
     symbols = set(re.findall(r"\bums[A-Z]\w*", worker.bundle))

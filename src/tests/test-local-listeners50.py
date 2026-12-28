@@ -41,6 +41,14 @@ code,report=generate("",[],[],expanded=True,scripts=scripts)
 assert "LocalListener50\tgv_first\tgt_exit" in report and not index(code)["errors"]
 pack=lambda text:text.replace("TriggerAddEventUnitRegion(","UMSX_TriggerAddEventUnitRegion(").replace("TriggerDestroy(","UMSX_TriggerDestroy(")
 assert verify([pack(source),pack(code)],report.splitlines())==1
+for bad in (pack(source).replace("UMSX_TriggerAdd", "OtherUMSX_TriggerAdd"),
+            "// " + pack(source).replace("\n", " "),
+            pack(source) * 2):
+    try:
+        verify([bad,pack(code)],report.splitlines())
+    except ValueError:
+        continue
+    raise AssertionError("incorrect event identity or count accepted")
 key=binding_key("gv_first","bool")
 assert f'UMS_SaveBool(k,gv_first);' in code
 body=render("gv_first",scripts.local_events["gv_first"])
