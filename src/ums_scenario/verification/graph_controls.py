@@ -377,7 +377,11 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
                             report.append("\t".join(("PriorPosition49","Control",path,*args)))
         if journal:
             graph.builder_lists[path] = lists[path]
-            _, offset, selected, labels = lists[path]
+            _, offset, selected, labels, *placement = lists[path]
+            if placement:
+                import json
+                layout = json.dumps(placement[0],separators=(",",":"))
+                report.append(f"ListLayout50\tControl\t{path}\t{layout}")
             report.append(f"BuilderRows50\tControl\t{path}\t{selected}\t{labels}\t{offset}")
         if sample:
             graph.samples[path] = sample

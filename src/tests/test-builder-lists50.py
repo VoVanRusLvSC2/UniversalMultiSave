@@ -79,3 +79,19 @@ for before, after in (("StringExternal", "BuildLabel"), ("DialogLastCreated(),c_
     _, report = generate(bad.replace(before,after), [], [], expanded=True)
     assert "BuilderRows50\t" not in report, after
 print("PASS map-side list constructors, exact row ordering and selection, guard corruption and hidden cursor reads")
+
+
+for kind in ("ListBox", "Pulldown"):
+    script = constructor(kind,0,3).replace("gv_menu=DialogControlLastCreated();", "")
+    pos = script.index("DialogControlSetVisible")
+    script = script[:pos]+"gv_menu=DialogControlLastCreated();\n    "+script[pos:]
+    script = script.replace("c_anchorTop,0,36", "c_anchorTop,0,-36")
+    code, report = generate(script, [], [], expanded=True)
+    assert "Supported\tControl\tgv_menu\tBuilder stock control." in report, report[:500]
+    rows = report.splitlines()
+    assembled = observe_actions(script, {}, Counter(), {})+"\n"+code
+    check(assembled, rows)
+    rejected(assembled, [r for r in rows if not r.startswith("ListLayout50\t")])
+    rejected(assembled.replace("240,330","240,331"), rows)
+    rejected(assembled, rows+[next(r for r in rows if r.startswith("ListLayout50\t"))])
+print("PASS early builder publication and signed layout offsets")

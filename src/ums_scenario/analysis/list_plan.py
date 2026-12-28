@@ -34,5 +34,5 @@ def builder_lists(facts, uses, children, includes):
         makers, writes, events, escapes, _ = uses[name]
         if (makers==["DialogControlCreate"] and not events and not escapes
                 and REQUIRED <= set(writes) <= ALLOWED):
-            bound[name] = (kind, position[0] if position else 0, selected, json.dumps(labels,separators=(",",":")))
+            bound[name] = (kind, position[0] if position else 0, selected, json.dumps(labels,separators=(",",":")), *position[1:])
     return bound

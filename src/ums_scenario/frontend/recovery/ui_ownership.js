@@ -1383,7 +1383,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                     const proof=listExit(n,expr,list,i);
                     if(proof) {
                         effects49.factory(widgetOwners.length,expr,n,proof.end);
-                        listControls.push([widgetOwners.length,spell(expr.arguments[1]),proof.symbols,proof.labels,proof.selected,proof.publication]);
+                        listControls.push([widgetOwners.length,spell(expr.arguments[1]),proof.symbols,proof.labels,proof.selected,proof.publication,...(proof.placement.length?[proof.placement]:[])]);
                     }
                 }
                 const nativeType=bar ? "c_triggerControlTypeProgressBar" : origin?.kind || stockType(expr);

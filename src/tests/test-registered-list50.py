@@ -218,3 +218,30 @@ for unsafe in (custom+"void Other(int customChoice){}",
     details = index(unsafe)["widgets"]
     assert not any(name=="customChoice" for name,*_ in details["widgetOwners"])
 print("PASS custom names retain constructor, selection and slot evidence without accepting ambiguous names")
+
+
+# An early publication is common in editor output. It does not consume the
+# cursor, but all subsequent layout setters have to remain attached to it.
+for kind in ("Pulldown", "ListBox"):
+    claim = "    gv_list=DialogControlLastCreated();\n"
+    case = src.replace("Pulldown", kind).replace(claim, "")
+    start = case.index("    DialogControlSetPosition")
+    case = case[:start] + claim + "    DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),true);\n" + case[start:]
+    files = {"ui":case}
+    state = scan_scripts(ET.fromstring("<TriggerData/>"), "", files)
+    state.external_triggers = permanent_triggers(case)
+    generated, inventory = generate("", [], [], expanded=True, scripts=state)
+    assert "Supported\tControl\tgv_list\t" in inventory, inventory[:380]
+    assert "ListLayout50\tControl\tgv_list\t" in inventory
+    packed = observe_actions(files["ui"], {}, Counter(), {})+"\n"+generated
+    stream = list(tokens(packed))
+    verify_registered(stream, pairs(stream), inventory.splitlines())
+    for old,new in (("100,60","101,60"),("All(),true","All(),false"),("All(),100","Single(1),100"),
+                    ("c_anchorTopLeft","c_anchorCenter"),("Path/One","Path/Changed")):
+        assert old in packed
+        try:
+            verify_rows([t.text for t in tokens(packed.replace(old,new))],inventory.splitlines(),{"gv_list"})
+        except ValueError:
+            continue
+        raise AssertionError(old)
+print("PASS published lists retain verified placement before localized rows")

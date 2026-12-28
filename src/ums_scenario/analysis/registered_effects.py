@@ -79,6 +79,7 @@ class ListFamily:
     labels: list
     selected: int
     publication: int = 0
+    placement: list | None = None
 
 
 def isolated_effects(facts, others, clicks=None, *, remember=None):
@@ -234,6 +235,9 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
             if isinstance(evidence,ListFamily):
                 route = "RegisteredSelection50"
                 labels = json.dumps(evidence.labels,ensure_ascii=True,separators=(",",":"))
+                if evidence.placement:
+                    layout = json.dumps(evidence.placement,separators=(",",":"))
+                    report.append(f"ListLayout50\tControl\t{path}\t{layout}")
                 position = f"\t{evidence.publication}" if evidence.publication else ""
                 report.append(f"RegisteredRows50\tControl\t{path}\t{evidence.selected}\t{labels}{position}")
             for fn, count in sorted(routes.items()):

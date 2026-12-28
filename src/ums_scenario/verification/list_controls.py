@@ -1,5 +1,6 @@
 """Cross-check the original list literal order with the packed journal writes."""
 import json
+import re
 
 from ..parser.lexer import tokens
 from ..presentation import binding_key
@@ -10,10 +11,43 @@ def _decimal(value):
     return value.isascii() and value.isdecimal() and (value=="0" or not value.startswith("0"))
 
 
+def _layout_tokens(payload):
+    """Match only journaled setters on the same all-player cursor."""
+    actions = json.loads(payload)
+    if not isinstance(actions, list) or not actions:
+        raise ValueError("Invalid list placement")
+    words = []
+    for action in actions:
+        if not isinstance(action, list) or not action or not all(isinstance(v, str) for v in action):
+            raise ValueError("Invalid list setter")
+        op, *args = action
+        visible = op == "DialogControlSetVisible" and args in (["true"], ["false"])
+        size = op == "DialogControlSetSize" and len(args) == 2
+        position = (op == "DialogControlSetPosition" and len(args) == 3
+                    and re.fullmatch(r"c_anchor\w+", args[0]))
+        if not visible and not ((size or position) and all(re.fullmatch(r"-?(0|[1-9][0-9]*)", v)
+                                                         for v in args[-2:])):
+            raise ValueError("Unexpected list layout operation")
+        words.extend(["UMSX_"+op, "(", "DialogControlLastCreated", "(", ")", ",",
+                      "PlayerGroupAll", "(", ")"])
+        for value in args:
+            words.append(",")
+            words.extend(t.text for t in tokens(value))
+        words.extend([")", ";"])
+    return words
+
+
 def verify_rows(words, rows, fields, children=()):
     if set(fields).intersection(children):
         raise ValueError("Duplicate list owner")
     pending = set(fields).union(children)
+    layouts = {}
+    for row in rows:
+        if row.startswith("ListLayout50\t"):
+            _, role, field, layout = row.split("\t")
+            if role!="Control" or field not in pending or field in layouts:
+                raise ValueError("Invalid list layout owner "+field)
+            layouts[field] = _layout_tokens(layout)
     runtime = "".join(t.text for t in tokens(galaxy("GraphControl49")))
     if "".join(words).count(runtime)!=1:
         raise ValueError("Changed registered list runtime")
@@ -61,7 +95,9 @@ def verify_rows(words, rows, fields, children=()):
         # labels elsewhere in the script cannot satisfy either side.
         prior = [word for action in actions[:position] for word in action]
         after = [word for action in actions[position:] for word in action]
-        sequence = prior + claim + after
+        if position and field in layouts:
+            raise ValueError("Layout splits localized rows "+field)
+        sequence = prior + claim + layouts.get(field, []) + after
         hits = 0
         for anchor in (direct if local else claims.get(key, ())):
             start = anchor-len(prefix)-len(prior)
