@@ -30,6 +30,18 @@ def run():
                  ["N","+","MAX"], ["0"], ["10"], ["٠٧"], ["0000000001"], ["unknown"]):
         constants = {"N": 4, "MAX": 2147483647}
         assert extent(expr, constants) == legacy.extent(expr, constants)
+    from ums_scenario.analysis.globals import ScriptState
+    state = ScriptState(aliases={"Group": ("Node", ["libN + 1"]), "Listener": ("trigger", [])})
+    state.add_storage(list(declarations("""
+        const int libN = 2;
+        struct Node { Listener event; fixed[libN] weights; };
+        Group[2] batches;
+        Listener listener;
+    """)))
+    assert state.roots == {"batches", "listener"}
+    assert state.handles == {"listener"} and state.external_sizes == {"libN": 2}
+    assert state.rows[1] == ("batches[i0][i1].weights[i2]", "fixed",
+                             [("i0", "2"), ("i1", "3"), ("i2", "2")])
     if len(sys.argv)>1:
         print(sum(compare(Path(p).read_text("utf-8-sig")) for p in sys.argv[1:]),"matching declarations")
     print("PASS globals, records, initializers, checked dimensions and references")

@@ -136,18 +136,6 @@ def aliases_for(sources):
     return aliases
 
 
-def resolve_type(kind, dimensions, aliases):
-    from ..parser.lexer import tokens
-    seen = set()
-    while kind in aliases:
-        if kind in seen:
-            raise ValueError(f"Recursive Galaxy alias {kind}")
-        seen.add(kind)
-        kind, dims = aliases[kind]
-        dimensions = list(dimensions) + [[t.text for t in tokens(d)] for d in dims]
-    return kind, dimensions
-
-
 def durable_widgets(sources, guards=None):
     """Allow only non-escaping paths with a single creation site and living parent.
 

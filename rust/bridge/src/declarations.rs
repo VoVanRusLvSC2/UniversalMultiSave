@@ -52,7 +52,30 @@ fn array_extent(expr: Vec<String>, constants: &Bound<'_, PyDict>) -> Option<i32>
     declarations::extent(&expr, |name| constants.get_item(name).ok()??.extract().ok())
 }
 
+use std::collections::{HashMap, HashSet};
+use ums_galaxy::{inventory, storage};
+
+type ScriptRows = (
+    Vec<storage::Field>,
+    HashSet<String>,
+    HashSet<String>,
+    HashMap<String, i32>,
+);
+
+#[pyfunction]
+fn script_fields(
+    constants: Vec<inventory::Constant>,
+    records: Vec<(String, String)>,
+    variables: Vec<inventory::Variable>,
+    aliases: Vec<inventory::Alias>,
+) -> PyResult<ScriptRows> {
+    let data = inventory::inventory(constants, records, variables, aliases)
+        .map_err(PyValueError::new_err)?;
+    Ok((data.fields, data.roots, data.handles, data.external_sizes))
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(script_fields, module)?)?;
     module.add_function(wrap_pyfunction!(global_declarations, module)?)?;
     module.add_function(wrap_pyfunction!(array_extent, module)?)?;
     Ok(())

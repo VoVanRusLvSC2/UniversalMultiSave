@@ -145,32 +145,24 @@ class ScriptState:
     library_graph: dict = field(default_factory=LibraryGraph)
     library_loops: dict = field(default_factory=dict)
 
-    def visit(self, declaration, records, constants, prefix="", loops=(), stack=()):
-        """Flatten nested records with the same keys and loops used for GUI values."""
-        from .data_classes import resolve_type
-        kind, name, dimensions, _ = declaration
-        kind, dimensions = resolve_type(kind, dimensions, self.aliases)
-        path = prefix + name
-        for expr in dimensions:
-            size = extent(expr, constants)
-            if size is None:
-                self.rows.append((path, "DynamicArray", list(loops)))
-                return
-            index = "i" + str(len(loops))
-            path += f"[{index}]"
-            loops += ((index, str(size)),)
-        if kind in records and kind not in stack:
-            for member in records[kind]:
-                self.visit(
-                    member, records, constants, path + ".", loops, stack + (kind,)
-                )
-        else:
-            self.rows.append((path, kind, list(loops)))
+    def add_storage(self, items):
+        """Use the same native field layout for editor scripts and libraries."""
+        fields, roots, handles, sizes = core.script_fields(
+            [(name, value) for kind, name, _, value in items if kind == "const"],
+            [(name, body) for kind, name, body, _ in items if kind == "struct"],
+            [(kind, name, dims) for kind, name, dims, _ in items
+             if kind not in ("struct", "const")],
+            [(name, kind, dims) for name, (kind, dims) in self.aliases.items()],
+        )
+        self.rows.extend(fields)
+        self.roots.update(roots)
+        self.handles.update(handles)
+        self.external_sizes.update(sizes)
 
 
 def scan_scripts(root, exported, files, folder=None, dependencies=()):
     """Only bind reachable includes and GUI blocks present in the runnable export."""
-    from .data_classes import aliases_for, guard_widgets, resolve_type
+    from .data_classes import aliases_for, guard_widgets
     sources = [exported, *files.values()]
     paths = ["MapScript.galaxy", *files]
     from .identities import identities
@@ -409,26 +401,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                 result.scripts.add(node.get("Id"))
             items.extend(d for d in contents if (d[0], d[1]) in exported_vars and
                          not (d[1].startswith(prefixes) and (d[0] in ("const","struct") or "_gv_" in d[1])))
-    constants = {}
-    records = {}
-    for kind, name, detail, value in items:
-        if kind == "const":
-            constants[name] = extent(value, constants)
-            if name.startswith("lib") and constants[name] is not None:
-                result.external_sizes[name] = constants[name]
-        elif kind == "struct":
-            records[name] = list(declarations(detail))
-    for decl in items:
-        kind, name, _, _ = decl
-        if kind in ("struct", "const"):
-            continue
-        if name in result.roots:
-            raise ValueError(f"Ambiguous script global {name}")
-        result.roots.add(name)
-        resolved, dimensions = resolve_type(kind, decl[2], result.aliases)
-        if resolved == "trigger" and not dimensions:
-            result.handles.add(name)
-        result.visit(decl, records, constants)
+    result.add_storage(items)
     if result.roots:
         # Reuse the GUI handle inference on an analysis-only copy. Code, comments,
         # literals and the actual names in both the editor and export stay intact.

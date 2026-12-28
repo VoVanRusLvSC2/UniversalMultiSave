@@ -51,8 +51,11 @@ pub fn expand(roots: &[Decl], records: &[Record], aliases: &[Decl]) -> Result<Ve
         scope.path.push_str(name);
         let mut kind = declared.as_str();
         let mut dimensions = vec![dims];
+        // Alias cycles are local to a single type resolution. They are
+        // independent of recursion through an enclosing record.
+        let mut alias_path = HashSet::new();
         while let Some((_, target, extra)) = aliases.get(kind) {
-            if !scope.ancestors.insert(kind) {
+            if !alias_path.insert(kind) {
                 return Err(format!("Recursive Galaxy alias at {}", scope.path));
             }
             kind = target.as_str();
