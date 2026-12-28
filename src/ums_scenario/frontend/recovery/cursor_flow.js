@@ -4,6 +4,15 @@
 // removes that path. Nothing from this walk is a reconstruction recipe.
 function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stockType,sdkUI,localNames,shadowedConstants}) {
     const NEXT=1, RET=2, BREAK=4, AGAIN=8, BAD=16;
+    // Keep diagnostics separate from the proof bits. Cache the original
+    // failing callee so later fields report the same cause as the first.
+    let failure=null;
+    function rejected(node,reason) {
+        if(failure) return;
+        let fn=node;
+        while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+        failure={reason, owner:fn?spell(fn.name):"", operation:call(node)||tag(node)};
+    }
     const calls=new Map([...umsControlArguments,...umsControlTail,...umsDialogNeutral,
         ...umsUnitCursorTail,...umsDispatchCursorTail,...umsDimensionReads,
         ...umsCursorIndependent,...umsGameplayCursor,...umsFlowCalls]);
@@ -11,9 +20,13 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
     // external shadow check as a newly reviewed cursor-independent native.
     const reviewed=new Map(umsCursorNatives);
     const globals=new Map(), refs=new Map(), callbacks=new Map();
-    const cache=new Map();
+    const cache=new Map(), triggerArrays=new Map();
     const idOf=n=>tag(n)==="Identifier"?spell(n):null;
     for(const d of file.statements) {
+        if(tag(d)==="VariableDeclaration" && !d.initializer && /^trigger\s*\[\s*\d+\s*\]$/.test(spell(d.type))) {
+            const name=spell(d.name);
+            triggerArrays.set(name,triggerArrays.has(name)?null:d);
+        }
         if(tag(d)==="VariableDeclaration" && spell(d.type)==="trigger" &&
            (!d.initializer || spell(d.initializer)==="null")) {
             const name=spell(d.name);
@@ -23,7 +36,7 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
     // Called by the existing ownership scan. This index needs no
     // extra whole-map traversal and is discarded with the syntax tree.
     function reference(n,name) {
-        if(!defs.has(name) && !globals.has(name)) return;
+        if(!defs.has(name) && !globals.has(name) && !triggerArrays.has(name)) return;
         if(!refs.has(name)) refs.set(name,[]);
         refs.get(name).push(n);
     }
@@ -32,7 +45,36 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
             call(n.parent)==="TriggerCreate" && n.parent.arguments.length===1 &&
             !defs.has("TriggerCreate") && !hiddenCalls.has("TriggerCreate"));
     }
-    function target(id) {
+    // A by-value registry may retain the callback to toggle it later. It
+    // must not expose the handle for execution, replacement or destruction.
+    function toggleRegistry(site,node,ctx) {
+        const name=call(site), fn=defs.get(name);
+        if(!fn?.body || hiddenCalls.has(name) || fn.parameters.length!==1 ||
+           site.arguments.length!==1 || site.arguments[0]!==node || spell(fn.parameters[0].type)!=="trigger" ||
+           defs.has("TriggerEnable") || hiddenCalls.has("TriggerEnable")) return false;
+        const param=spell(fn.parameters[0].name);
+        const statements=fn.body.statements;
+        const assign=statements.at(-1)?.expression;
+        if(tag(assign)!=="BinaryExpression" || spell(assign.operatorToken)!=="=" ||
+           idOf(assign.right)!==param || tag(assign.left)!=="ElementAccessExpression") return false;
+        const array=idOf(assign.left.expression), decl=triggerArrays.get(array);
+        if(!decl || localNames.has(array) || !umsEveryNode(fn.body,n=>
+            tag(n)!=="Identifier" || spell(n)!==param || n===assign.right)) return false;
+        let stored=false;
+        for(const ref of refs.get(array)||[]) {
+            if(ref===decl.name) continue;
+            const cell=ref.parent, use=cell.parent;
+            if(tag(cell)!=="ElementAccessExpression" || cell.expression!==ref) return false;
+            if(cell===assign.left) { stored=true; continue; }
+            if(tag(use)==="BinaryExpression" && use.left===cell && spell(use.right)==="null" &&
+               ["==","!="].includes(spell(use.operatorToken))) continue;
+            if(call(use)!=="TriggerEnable" || use.arguments.length!==2 || use.arguments[0]!==cell) return false;
+        }
+        if(!stored) return false;
+        for(const dep of [name,array,"TriggerEnable"]) ctx.add(dep);
+        return true;
+    }
+    function target(id,ctx) {
         const d=globals.get(id);
         if(!d || localNames.has(id)) return null;
         let result=null, guard=null, assignment=null;
@@ -56,6 +98,7 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
                 guard=guard.parent;
                 continue;
             }
+            if(toggleRegistry(p,node,ctx)) continue;
             if(!["TriggerExecute","TriggerEnable"].includes(call(p)) || p.arguments[0]!==node ||
                defs.has(call(p)) || hiddenCalls.has(call(p)) || calls.get(call(p))!==p.arguments.length)
                 return null;
@@ -80,10 +123,14 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
         if(!row) {
             cache.set(name,{exit:BAD,dependencies:[]});
             const symbols=new Set([name]);
+            const prior=failure;
+            failure=null;
             const exits=block(fn.body.statements,0,symbols,depth+1);
-            row={exit:exits&(BAD|BREAK|AGAIN)?BAD:exits?NEXT:0,dependencies:[...symbols]};
+            row={exit:exits&(BAD|BREAK|AGAIN)?BAD:exits?NEXT:0,dependencies:[...symbols],failure};
+            failure=prior;
             cache.set(name,row);
         }
+        if(row.exit===BAD && !failure && row.failure) failure=row.failure;
         for(const symbol of row.dependencies) ctx.add(symbol);
         return row.exit;
     }
@@ -166,8 +213,9 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
             return NEXT;
         }
         if(name==="TriggerExecute" && calls.get(name)===e.arguments.length) {
-            const id=idOf(e.arguments[0]), callback=target(id);
-            if(!callback || summarize(callback,2,ctx,depth)===BAD) return BAD;
+            const id=idOf(e.arguments[0]), callback=target(id,ctx);
+            if(!callback) { rejected(e,"unresolved-dispatch"); return BAD; }
+            if(summarize(callback,2,ctx,depth)===BAD) return BAD;
             ctx.add(id);
             // The callback may not run. Its allocation can never be used
             // to justify a caller-side read, even for a blocking dispatch.
@@ -176,6 +224,11 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
         return safe(e,ctx,depth) ? NEXT : BAD;
     }
     function step(s,ctx,depth) {
+        const bits=inspectStep(s,ctx,depth);
+        if(bits&BAD) rejected(s.expression||s,"unproven-statement");
+        return bits;
+    }
+    function inspectStep(s,ctx,depth) {
         if(depth>48) return BAD;
         switch(tag(s)) {
             case "EmptyStatement": return NEXT;
@@ -305,6 +358,7 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
             writes.every(op=>op==="DialogControlSetEnabled" || op==="DialogControlSetVisible") ? writes : null;
     }
     function proof(list,start,ctx=new Set()) {
+        failure=null;
         if(!list.length || start>list.length || defs.has("DialogControlLastCreated") || hiddenCalls.has("DialogControlLastCreated")) return null;
         const scope=list[Math.min(start,list.length-1)].parent;
         if(!onward(scope,start,ctx,new Set(),0)) return null;
@@ -313,5 +367,5 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
         if(ctx.delete("Wait") && !triggerEntry(scope,ctx,new Set())) return null;
         return [...ctx].sort();
     }
-    return {reference,literal,proof,decorations};
+    return {reference,literal,proof,decorations,diagnostic:()=>failure};
 }

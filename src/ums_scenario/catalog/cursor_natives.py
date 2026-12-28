@@ -7,19 +7,29 @@ promises that changes to a group, string, point or region are reversible.
 # Pin the reviewed operations rather than trusting a name prefix, which
 # would admit callbacks and waits such as UnitGroupWaitUntilIdle.
 _FAMILIES = {
-    "Actor": "Send From FromScope ScopeFromUnit",
+    "Actor": "Send From FromActor FromScope ScopeFromUnit",
+    "UI": "FlyerHelperOverride FlyerHelperClearOverride",
     "BankValueSetFrom": "Fixed Flag Int Point String Text Unit",
     "Bank": "Save ValueGetAsFixed ValueGetAsFlag ValueGetAsInt ValueGetAsPoint ValueGetAsString ValueGetAsText",
-    "Sound": "PlayAtPoint",
+    "Sound": "PlayAtPoint Link Play StopAllTriggerSounds",
+    "Camera": "ShakeStart ShakeStop LockInput Pan SetData SetValue Restore SetBounds InfoGetValue InfoDefault",
+    "VisRevealer": "Create LastCreated Destroy",
+    "Environment": "Show",
+    "Game": "SetBackground SetLighting",
+    "Soundtrack": "Play Pause",
+    "RegionPlayableMap": "Set",
+    "Terrain": "ShowRegion",
+    "": "Order OrderTargetingUnit OrderTargetingPoint AbilityCommand Sin Cos SquareRoot AngleBetweenPoints DistanceBetweenPoints",
     "TextTag": "AttachToUnit Create Destroy LastCreated SetColor SetFadedTransparency SetTextAlignment SetTime SetVelocity Show",
-    "Unit": "GetPropertyFixed Remove SetHeight LastCreated SetCustomValue",
+    "Unit": "GetPropertyFixed Remove SetHeight LastCreated SetCustomValue "
+            "BehaviorAdd BehaviorRemove BehaviorCount HasBehavior IssueOrder SetFacing AbilityEnable Select SetCursor SetPosition SetScale SetState",
     "String": "Case Compare Contains Equal External ExternalAsset ExternalHotkey Find Length Replace ReplaceWord Sub ToAbilCmd ToDateTime ToFixed ToInt ToText Word",
     "IntTo": "DateTime Fixed String Text",
     "FixedTo": "Int String Text TextAdvanced",
     "Text": "Case ReplaceWord WithColor",
     "Color": "255FromFixed FromIndex GetComponent WithAlpha",
     "Point": "FromId FromName GetFacing GetHeight GetX GetY Interpolate PathingCliffLevel PathingCost PathingIsConnected PathingPassable Reflect Set SetFacing SetHeight WithOffset WithOffsetPolar",
-    "Region": "Circle ContainsPoint Empty EntireMap FromId FromName GetAttachUnit GetBoundsMax GetBoundsMin GetCenter GetOffset RandomPoint Rect",
+    "Region": "Circle ContainsPoint Empty EntireMap PlayableMap FromId FromName GetAttachUnit GetBoundsMax GetBoundsMin GetCenter GetOffset RandomPoint Rect",
     "PlayerGroup": "Active Add All Alliance Clear Copy Count Empty HasPlayer NextPlayer Player Remove Single",
     "UnitGroup": "Add AddUnitGroup Alliance CenterOfGroup Clear ClosestToPoint Copy Count Empty Filter FilterAlliance FilterPlane FilterPlayer FilterRegion FilterThreat FromId HasUnit Idle NearestUnit RandomUnit Remove RemoveUnitGroup Search Selected TestPlane Unit UnitFromEnd",
     "CatalogField": "ValueGet ValueGetAsInt ValueGetAsFixed ValueGetAsText ValueGetAsBool",
@@ -58,6 +68,25 @@ _SIGNATURES = {
     "PointGetY": "fixed point",
     "PointGetHeight": "fixed point",
     "FixedToString": "string fixed int",
+    "UnitBehaviorAdd": "void unit string unit int",
+    "UnitBehaviorRemove": "void unit string int",
+    "AngleBetweenPoints": "fixed point point",
+    "UnitGetPosition": "point unit",
+    "UnitSetFacing": "void unit fixed fixed",
+    "RegionContainsPoint": "bool region point",
+    "PlayerGroupNextPlayer": "int playergroup int",
+    "PlayerGroupAdd": "void playergroup int",
+    "PlayerGroupRemove": "void playergroup int",
+    "PlayerGroupHasPlayer": "bool playergroup int",
+    "PlayerGroupCopy": "playergroup playergroup",
+    "PlayerGroupEmpty": "playergroup",
+    "CameraPan": "void int point fixed fixed fixed bool",
+    "CameraSetValue": "void int int fixed fixed fixed fixed",
+    "PlayerSetAlliance": "void int int int bool",
+    "Cos": "fixed fixed",
+    "Sin": "fixed fixed",
+    "PointGetFacing": "fixed point",
+    "StringReplaceWord": "string string string string int bool",
     "TechTreeUpgradeCount": "int int string int",
     "TechTreeUpgradeAddLevel": "void int string int",
 }
@@ -69,6 +98,31 @@ _BODIES = {
     "ConvertColorToString": ("string color", "IntToString Color255FromFixed ColorGetComponent"),
     "SetTintColor": ("string color fixed fixed", "ActorMsg2 ConvertColorToString FixedToString"),
     "ActorLastCreated": ("actor", "ActorFrom"),
+    "MakeUnitUncommandable": ("void unit bool", "UnitBehaviorAdd UnitBehaviorRemove"),
+    "ClearAlliance": ("void int int", "PlayerSetAlliance"),
+    "MakeAlly": ("void int int", "PlayerSetAlliance"),
+    "SetAllianceOneWay": ("void int int int", "PlayerSetAlliance ClearAlliance MakeAlly"),
+    "SetAlliance": ("void int int int", "SetAllianceOneWay"),
+    "SetPlayerGroupAlliance": ("void playergroup int", "SetAllianceOneWay PlayerGroupNextPlayer"),
+    "MakeModelFaceAngle": ("void actor fixed", "ActorSend Cos SetRotation Sin"),
+    "CreateModelWithPointFacing": ("void string point",
+        "CreateModelAtPoint ActorLastCreated MakeModelFaceAngle PointGetFacing"),
+    "SwooshCamera": ("void int fixed fixed point fixed", "CameraPan CameraSetValue"),
+    "ArithmeticIntClamp": ("int int int int", ""),
+    "ArithmeticRealClamp": ("fixed fixed fixed fixed", ""),
+    "AddPlayerGroupToPlayerGroup": ("void playergroup playergroup", "PlayerGroupNextPlayer PlayerGroupAdd"),
+    "RemovePlayerGroupFromPlayerGroup": ("void playergroup playergroup", "PlayerGroupNextPlayer PlayerGroupRemove"),
+    "UnionOfPlayerGroups": ("playergroup playergroup playergroup", "PlayerGroupCopy AddPlayerGroupToPlayerGroup"),
+    "IntersectionOfPlayerGroups": ("playergroup playergroup playergroup",
+        "PlayerGroupEmpty PlayerGroupNextPlayer PlayerGroupHasPlayer PlayerGroupAdd"),
+    "MakeUnitFacePoint": ("void unit point fixed", "UnitSetFacing AngleBetweenPoints UnitGetPosition"),
+    "UnitInRegion": ("bool unit region", "RegionContainsPoint UnitGetPosition"),
+    "SendActorMessageToUnit": ("void unit string", "ActorSend MainActorofUnit"),
+    "CreateActorAtPoint": ("actor string point",
+        "PointGetX PointGetY PointGetHeight ActorCreate ActorLastCreated SetPositionH ActorSend"),
+    "CreateExplosionAtPoint": ("void int int point", "CreateActorAtPoint ActorLastCreated ActorSend"),
+    "AttachModelToUnit": ("actor unit string string", "ActorScopeFromUnit ActorCreate ActorLastCreated"),
+    "PlayAnimation": ("void actor string string int fixed", "StringReplaceWord FixedToString ActorSend"),
     "MainActorofUnit": ("actor unit", "ActorFromScope ActorScopeFromUnit"),
     "KillModel": ("void actor", "ActorSend"),
     "ActorMsg1": ("string string string", ""),
@@ -89,19 +143,25 @@ _BODIES = {
 def cursor_helpers(core):
     """Expose the complete dependency set to the external symbol linker."""
     result = []
-    for root in _BODIES:
+    from .cursor_messages import MESSAGES
+    bodies = {**MESSAGES, **_BODIES}
+    for root in bodies:
         pending = [root]
         dependencies = set()
         while pending:
             short = pending.pop()
-            if short in _BODIES:
+            if short in bodies:
                 name = "libNtve_gf_" + short
                 if name in dependencies:
                     continue
-                signature, children = _BODIES[short]
+                signature, children = bodies[short]
                 pending.extend(children.split())
             else:
                 name = short
+                # A catalog rebuilt against a smaller SDK may omit a
+                # generated helper referenced by a manually reviewed body.
+                if short not in _SIGNATURES:
+                    break
                 signature = _SIGNATURES[short]
             if core.get(name) != signature.split():
                 break

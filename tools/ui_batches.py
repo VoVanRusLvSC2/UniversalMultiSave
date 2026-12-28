@@ -134,6 +134,8 @@ def investigation_keys(groups):
                 key = ("cursor", tuple(sorted({(r["previous"],r["before_wait"]) for r in reads})))
             elif evidence.get("escapes"):
                 key = ("escape", tuple(sorted(set(evidence["escapes"]))))
+            elif evidence.get("cursor_failures") and len(evidence["cursor_failures"]) == len(evidence.get("untyped_sites", ())):
+                key = ("flow", tuple(sorted({(r["reason"],r["operation"]) for r in evidence["cursor_failures"]})))
             elif evidence.get("untyped_sites") and all(r for _,r in evidence["untyped_sites"]):
                 key = ("candidate", tuple(sorted({tuple(routes) for _,routes in evidence["untyped_sites"]})))
             else:
