@@ -1,5 +1,32 @@
 # Pre-1.0 coverage check
 
+## R1628 | Trigger parameters and shared control publishers
+
+Compiler `bb543da` rebuilt all twelve maps in 669 seconds. Independent
+archive checks and reverse conversion passed on all twelve. The full
+offline suite passed 356/356 after test commit `a755b99` added the new
+TriggerExecute dependency and a negative shadowing case.
+
+Of 9,250 fields, 8,970 were Supported and 280 Partial. No keys or UI
+bindings were lost. The release gate remains open for 280 Partial fields
+and three external exclusions. No gameplay or multiplayer verification
+is claimed.
+
+| Star Party field | Evidence |
+| --- | --- |
+| `gv_timer.lv_timerDialogLabel` | Registered label color and style, previously checked separately in R1624 |
+| `gv_g14.lv_shotpowerbar` | Registered stock image, desaturation color sample and seat checks |
+| `gv_g15.lv_frozenText` | Typed label with a seeded style and tracked fade |
+| `gv_g8DialogItem` | Typed label with tracked text and fade |
+
+The full Star Party inventory stayed at 1,387 fields. Partial fell from
+71 to 67 compared with R1620. Counts on the other maps were unchanged.
+Each direct dispatch is analyzed with its own trigger argument. A
+publication inside a shared dispatcher requires proof across all its
+callers. Missing callbacks, mutated parameters, indirect calls and
+escaped handles invalidate the proof. These checks cover cursor use.
+They do not certify sound playback or the exact interpolation of fades.
+
 ## R1620 and R1624 | Inherited control colors and trigger grids
 
 At `3b265a2`, 355 offline suites passed. R1620 combines the Star Party
