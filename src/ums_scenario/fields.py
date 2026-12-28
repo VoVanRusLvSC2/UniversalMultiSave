@@ -1158,10 +1158,7 @@ def generate(
         signature=(signature,"shared-window49",sorted(verified_windows),sorted(shared_recipes.retired))
         for path,_,dims in rows:
             if path in verified_windows:
-                width=int(dims[0][1])
-                lines.append(galaxy("SharedWindow49").replace("@key",binding_key(path,"Dialog"))
-                             .replace("@width",str(width)).replace("@limit",str(1<<width))
-                             .replace("@root",path.removesuffix("[i0]")))
+                lines.append(shared_ui.window_validator(path, int(dims[0][1]) if dims else 1))
     profiles.update(checked_profiles)
     if profiles:
         lines.append(galaxy("Decoration49"))

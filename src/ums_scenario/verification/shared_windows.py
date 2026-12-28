@@ -13,7 +13,8 @@ def verify(stream, ends, rows, factories):
             continue
         _, kind, path, width = row.split("\t")
         if (kind!="Dialog" or factories.get(path)!=("Dialog","-","DialogCreate")
-                or not path.endswith("[i0]") or not width.isdecimal() or not 2<=int(width)<=30):
+                or not width.isdecimal() or (not 2<=int(width)<=30 if path.endswith("[i0]")
+                    else width!="1" or not path.isidentifier())):
             raise ValueError(f"Bad shared window {path}")
         name = "UMSF49_SharedWindow"+binding_key(path,kind)
         if name in windows:
@@ -61,7 +62,12 @@ def verify(stream, ends, rows, factories):
 
     for name,(path,width) in windows.items():
         key = binding_key(path,"Dialog")
-        template = (galaxy("SharedWindow49").replace("@key",key)
+        template = galaxy("SharedWindow49")
+        if width == 1:
+            if path not in retired:
+                raise ValueError(f"Unclosed scalar window {path}")
+            template = template.replace("@root[slot]", "@root")
+        template = (template.replace("@key",key)
                     .replace("@width",str(width)).replace("@limit",str(1<<width))
                     .replace("@root",path.removesuffix("[i0]")))
         expected = "".join(t.text for t in tokens(template))
@@ -71,6 +77,8 @@ def verify(stream, ends, rows, factories):
         if bodies.get(name) not in (raw,indexed):
             raise ValueError(f"Altered shared window validator {path}")
         if path in retired:
+            if width == 1:
+                verify_scalar_members(rows, bodies, path, key, retired[path])
             var="umsFuture"+key
             prepare=bodies.get("UMS_AutoPrepareFields","")
             retain=f"if(mask==0&&p>0){{{var}=p;}}"
@@ -89,3 +97,20 @@ def verify(stream, ends, rows, factories):
             if (body.count(guard)!=1 or guard not in segment or f"while(i0<{width})" not in segment
                     or "p="+path+";" not in segment):
                 raise ValueError(f"Missing shared window check {path} in {fn}")
+
+
+def verify_scalar_members(rows, bodies, host, key, members):
+    """The host cannot be removed if even one published child is unverified."""
+    buttons = {r.split("\t")[2] for r in rows if r.startswith("BroadcastButton50\tControl\t")
+               and r.split("\t")[3] == host}
+    art = {r.split("\t")[2] for r in rows if r.startswith("SharedArtwork49\tControl\t")
+           and r.split("\t")[3] == host}
+    if not buttons or members != buttons | art or buttons & art:
+        raise ValueError(f"Invalid scalar window roster {host}")
+    for child in members:
+        child_key = binding_key(child, "Control")
+        start = f'k="{child_key}";'
+        checks = bodies.get("UMS_AutoCheckFields", "").partition(start)[2].split('k="A',1)[0]
+        if (f'(mask==0&&UMS_LoadInt("{key}Slots47")>1)' not in checks
+                or f'(mask>0&&UMS_LoadInt("{key}Slots47")<=1)' not in checks):
+            raise ValueError(f"Missing scalar window membership {child}")

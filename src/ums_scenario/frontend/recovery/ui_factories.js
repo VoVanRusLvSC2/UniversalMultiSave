@@ -615,6 +615,11 @@ function umsSharedFactories(loops,unsafe,shadowed,tag,spell,singles,captionGloba
                         if(host && tag(block.parent)==="FunctionDeclaration")
                             host[1].closedCursor=spell(block.parent.name);
                     }
+                    // A fresh window ends the named scalar projection too.
+                    // A final incomplete or unpublished child cannot be retired.
+                    if(anonymous && anonymous.window.field && bound && !labels.length &&
+                       tag(block.parent)==="FunctionDeclaration")
+                        anonymous.window.closedCursor=spell(block.parent.name);
                     commitAnonymous(); parent=""; labels=[];
                 }
                 else if(pending && !bound) {

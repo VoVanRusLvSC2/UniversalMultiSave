@@ -193,6 +193,10 @@ def fixed_list(info, effects):
         return info["arguments"][0], rows
 
 
+# Global handles are substituted directly into the shared window validator.
+WINDOW_LOCALS = {"slot","bit","key","value","issue","layout","phase","row","membership","id","empty","channel"}
+
+
 def factories(source, shared, rows, report, excluded=(), startup=()):
     if not shared:
         return {}
@@ -219,7 +223,7 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
         # Derived hosts have a different lifetime and no authored cell mask.
         if (not parent and ctor=="DialogCreate" and path not in recipes.hosts
                 and name in uses and name not in excluded
-                and name not in {"slot","bit","key","value","issue","layout","phase","row","membership","id","empty","channel"}
+                and name not in WINDOW_LOCALS
                 and set(uses[name]) <= ({"DialogSetVisible","DialogIsVisible"} |
                     ({"initialize"} if tree.get("sharedStartup") else set()))
                 and all(method in {"DialogSetVisible","DialogSetImageVisible","DialogSetFullscreen"}
@@ -394,7 +398,40 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
             if spec:
                 recipes.lists[field] = spec
                 report.append(f"SharedList50\tControl\t{field}\t{path}\t{spec[0]}\t{spec[1]}")
+    close_scalar_windows(tree, recipes, startup, source, excluded, report)
     return recipes
+
+
+def close_scalar_windows(tree, recipes, startup, source, excluded, report):
+    """Retire a named singleton only after every mixed sibling can detach."""
+    for key, info in tree["sharedFactories"]:
+        host = info.get("field")
+        callback = info.get("closedCursor")
+        if (not host or host in WINDOW_LOCALS or not info.get("single") or key != "#"+host or host not in recipes
+                or not callback or callback not in startup or info["create"] != "DialogCreate"
+                or any(method not in {"DialogSetVisible","DialogSetImageVisible","DialogSetFullscreen"}
+                       for method, _ in info["setters"])):
+            continue
+        roster = [n if entry.get("single") else n+"[i0]"
+                  for n, entry in tree["sharedFactories"] if entry["parent"] == key]
+        members = set(roster)
+        # Broadcast ownership proves a single, unescaped startup publication
+        # of this host. Each scalar sibling must also have its own release.
+        if (len(members) != len(roster) or not members & recipes.broadcast_buttons
+                or not members <= recipes.owner_checks
+                or not members <= recipes.broadcast_buttons | recipes.artwork.keys()):
+            continue
+        variable = "umsFuture"+binding_key(host, "Dialog")
+        if variable in source or variable in excluded:
+            continue
+        recipes.windows.add(host)
+        recipes.retired[host] = variable
+        report.append(f"SharedWindow49\tDialog\t{host}\t1")
+        report.append(f"SharedRetire49\tDialog\t{host}\t{callback}\t{len(members)}")
+        for field in sorted(members & recipes.artwork.keys()):
+            body, dependency, count = recipes[field]
+            dependency += f' || (mask==0 && UMS_LoadInt("{binding_key(host,"Dialog")}Slots47")>1)'
+            recipes[field] = body, dependency, count
 
 
 def transfer(path, kind, loops, action, track, factories=None):
@@ -475,3 +512,12 @@ def transfer(path, kind, loops, action, track, factories=None):
         "@capture", "if (p>0) { UMSX_Control(k,p,true); }" if kind == "Control" else "").replace(
         "@apply", "UMSX_Control(k,p,false);" if kind == "Control" else "").rstrip()
     return body.replace("return;", "return false;") if action in ("Check", "Readback") else body
+
+
+def window_validator(path, width):
+    template = galaxy("SharedWindow49")
+    if width == 1:
+        template = template.replace("@root[slot]", "@root")
+    return (template.replace("@key", binding_key(path, "Dialog"))
+            .replace("@width", str(width)).replace("@limit", str(1 << width))
+            .replace("@root", path.removesuffix("[i0]")))
