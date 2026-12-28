@@ -8,20 +8,25 @@ promises that changes to a group, string, point or region are reversible.
 # would admit callbacks and waits such as UnitGroupWaitUntilIdle.
 _FAMILIES = {
     "Actor": "Send From FromActor FromScope ScopeFromUnit",
-    "UI": "FlyerHelperOverride FlyerHelperClearOverride SetDragSelectEnabled",
+    "UI": "FlyerHelperOverride FlyerHelperClearOverride SetDragSelectEnabled DisplayMessage ClearMessages",
     "BankValueSetFrom": "Fixed Flag Int Point String Text Unit",
     "Bank": "Save ValueGetAsFixed ValueGetAsFlag ValueGetAsInt ValueGetAsPoint ValueGetAsString ValueGetAsText",
-    "Sound": "PlayAtPoint Link Play StopAllTriggerSounds",
-    "Camera": "ShakeStart ShakeStop LockInput Pan SetData SetValue Restore SetBounds InfoGetValue InfoDefault",
-    "VisRevealer": "Create LastCreated Destroy",
+    "Sound": "PlayAtPoint Link Play Stop StopAllTriggerSounds",
+    "Camera": "GetTarget ShakeStart ShakeStop LockInput Pan SetData SetValue Restore SetBounds InfoGetValue InfoDefault",
+    "VisRevealer": "Create LastCreated Destroy Enable Update",
+    "Water": "SetState",
+    "Trigger": "IsEnabled Stop ActiveCount",
+    "Player": "OptionOverride Status Type Name GetColorIndex ScoreValueGetAsInt",
     "Environment": "Show",
     "Game": "SetBackground SetLighting",
     "Soundtrack": "Play Pause",
     "RegionPlayableMap": "Set",
     "Terrain": "ShowRegion",
-    "": "Order OrderTargetingUnit OrderTargetingPoint AbilityCommand Sin Cos SquareRoot AngleBetweenPoints DistanceBetweenPoints",
+    "": "RandomFixed AbsF AbsI Ceiling CeilingI Floor FloorI MaxF MaxI MinF MinI ModF ModI "
+        "Pow Pow2 Pow2I PowI Round RoundI Tan Trunc TruncI Order OrderTargetingUnit OrderTargetingPoint AbilityCommand Sin Cos SquareRoot AngleBetweenPoints DistanceBetweenPoints",
     "TextTag": "AttachToUnit Create Destroy LastCreated SetColor SetFadedTransparency SetTextAlignment SetTime SetVelocity Show",
-    "Unit": "GetPropertyFixed Kill Remove SetHeight LastCreated SetCustomValue "
+    "Unit": "Count Filter GetType GetOwner GetFacing GetHeight GetPosition GetCustomValue HasBehavior2 "
+            "IsSelected LastCreatedGroup TypeTestAttribute SetTeamColorIndex StatusBarClearOverride IsAlive GetPropertyFixed SetPropertyFixed Kill Remove SetHeight LastCreated SetCustomValue "
             "BehaviorAdd BehaviorRemove BehaviorCount HasBehavior IssueOrder SetFacing AbilityEnable Select SetCursor SetPosition SetScale SetState",
     "String": "Case Compare Contains Equal External ExternalAsset ExternalHotkey Find Length Replace ReplaceWord Sub ToAbilCmd ToDateTime ToFixed ToInt ToText Word",
     "IntTo": "DateTime Fixed String Text",
@@ -32,7 +37,7 @@ _FAMILIES = {
     "Region": "Circle ContainsPoint Empty EntireMap PlayableMap FromId FromName GetAttachUnit GetBoundsMax GetBoundsMin GetCenter GetOffset RandomPoint Rect",
     "PlayerGroup": "Active Add All Alliance Clear Copy Count Empty HasPlayer NextPlayer Player Remove Single",
     "UnitGroup": "Add AddUnitGroup Alliance CenterOfGroup Clear ClosestToPoint Copy Count Empty Filter FilterAlliance FilterPlane FilterPlayer FilterRegion FilterThreat FromId HasUnit Idle NearestUnit RandomUnit Remove RemoveUnitGroup Search Selected TestPlane Unit UnitFromEnd",
-    "CatalogField": "ValueGet ValueGetAsInt ValueGetAsFixed ValueGetAsText ValueGetAsBool",
+    "CatalogField": "ValueSet ValueGet ValueGetAsInt ValueGetAsFixed ValueGetAsText ValueGetAsBool",
     "TimerGet": "Duration Elapsed Remaining",
 }
 
@@ -54,6 +59,12 @@ def cursor_native_arities(catalog, core):
 # Reviewed NativeLib dependency closures. The actor cursor is independent
 # of the dialog cursor. Neither world changes nor actor messages are replayed.
 _SIGNATURES = {
+    "RandomFixed": "fixed fixed fixed",
+    "UnitCreate": "unitgroup int string int int point fixed",
+    "UnitLastCreatedGroup": "unitgroup",
+    "RegionGetBoundsMin": "point region",
+    "RegionGetBoundsMax": "point region",
+    "AbsF": "fixed fixed",
     "CameraPan": "void int point fixed fixed fixed bool",
     "CameraSetValue": "void int int fixed fixed fixed fixed",
     "DialogControlGetPropertyAsString": "string int int int",
@@ -96,6 +107,11 @@ _SIGNATURES = {
 # NativeLib helpers refer to each other by short name. Only these reviewed
 # bodies may be traversed. A declaration by itself cannot establish safety.
 _BODIES = {
+    "RandomAngle": ("fixed", "RandomFixed"),
+    "UnitCreateFacingPoint": ("unitgroup int string int int point point", "UnitCreate AngleBetweenPoints UnitLastCreatedGroup"),
+    "WidthOfRegion": ("fixed region", "AbsF PointGetX RegionGetBoundsMax RegionGetBoundsMin"),
+    "HeightOfRegion": ("fixed region", "AbsF PointGetY RegionGetBoundsMax RegionGetBoundsMin"),
+    "Destroy": ("string", ""),
     "SwooshCamera": ("void int fixed fixed point fixed", "CameraPan CameraSetValue"),
     "DialogItemImage": ("string int int", "DialogControlGetPropertyAsString"),
     "ConvertColorToString": ("string color", "IntToString Color255FromFixed ColorGetComponent"),

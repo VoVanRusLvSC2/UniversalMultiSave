@@ -98,3 +98,17 @@ items=[{"map":name,"field":"gv_item","stage":"untyped-site","evidence":disabled}
 group,=investigation_keys([{"kind":"Control","items":items}])
 assert group["basis"]=="flow" and group["fields"]==2
 print("PASS unresolved cursor report retains failure site and groups causes across maps")
+
+
+# Multiple direct stores are safe only if all reads are enable/disable or null tests.
+grid = source.replace("trigger[8] gv_list;", "trigger[8][4] gv_list;")
+grid = grid[:grid.index("void Remember")] + grid[grid.index("void Toggle"):]
+grid = grid.replace("gv_list[1]", "gv_list[1][2]").replace(
+    "Remember(gt_update);", "gv_list[gv_index][2]=gt_update; gv_list[3][0]=gt_init; TriggerStop(gt_update);")
+assert linked(grid)
+for name in ("gv_list", "TriggerStop", "TriggerEnable"):
+    assert not linked(grid, [name])
+for unsafe in ("TriggerExecute(gv_list[1][2],true,false);", "Escape(gv_list[2]);",
+               "gv_list[1][2]=null;", "TriggerDestroy(gv_list[3][0]);", "Escape(gv_list);"):
+    assert not linked(grid+"void Leak(){"+unsafe+"}"), unsafe
+assert not linked(grid.replace("TriggerStop(gt_update)", "TriggerDestroy(gt_update)"))

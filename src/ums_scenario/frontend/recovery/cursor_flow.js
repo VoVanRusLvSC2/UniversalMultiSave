@@ -25,7 +25,7 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
     const cache=new Map(), triggerArrays=new Map();
     const idOf=n=>tag(n)==="Identifier"?spell(n):null;
     for(const d of file.statements) {
-        if(tag(d)==="VariableDeclaration" && !d.initializer && /^trigger\s*\[\s*\d+\s*\]$/.test(spell(d.type))) {
+        if(tag(d)==="VariableDeclaration" && !d.initializer && /^trigger(?:\s*\[\s*\d+\s*\])+$/.test(spell(d.type))) {
             const name=spell(d.name);
             triggerArrays.set(name,triggerArrays.has(name)?null:d);
         }
@@ -76,6 +76,44 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
         for(const dep of [name,array,"TriggerEnable"]) ctx.add(dep);
         return true;
     }
+    // A direct publication into an enable-only grid cannot replace the
+    // originating global. Check all axes and every consumer of the grid.
+    const directGrids = new Map();
+    function directToggle(assign, node, ctx) {
+        if(tag(assign)!=="BinaryExpression" || assign.right!==node ||
+           spell(assign.operatorToken)!=="=" || tag(assign.parent)!=="ExpressionStatement" ||
+           defs.has("TriggerEnable") || hiddenCalls.has("TriggerEnable")) return false;
+        let base=assign.left;
+        while(tag(base)==="ElementAccessExpression") base=base.expression;
+        const name=idOf(base), decl=triggerArrays.get(name);
+        if(!decl || localNames.has(name)) return false;
+        if(!directGrids.has(name)) {
+            const rank=spell(decl.type).split("[").length-1;
+            const valid=(refs.get(name)||[]).every(ref=>{
+                if(ref===decl.name) return true;
+                let cell=ref;
+                for(let i=0;i<rank;i++) {
+                    if(tag(cell.parent)!=="ElementAccessExpression" || cell.parent.expression!==cell) return false;
+                    cell=cell.parent;
+                }
+                const use=cell.parent;
+                if(tag(use)==="BinaryExpression" && use.left===cell) {
+                    const op=spell(use.operatorToken);
+                    if(op==="=" && tag(use.parent)==="ExpressionStatement") {
+                        const writer=idOf(use.right);
+                        return !!globals.get(writer) && !localNames.has(writer);
+                    }
+                    return (op==="==" || op==="!=") && spell(use.right)==="null";
+                }
+                return call(use)==="TriggerEnable" && use.arguments.length===2 && use.arguments[0]===cell;
+            });
+            directGrids.set(name,valid);
+        }
+        if(!directGrids.get(name) || !refs.get(name)?.includes(base)) return false;
+        ctx.add(name);
+        ctx.add("TriggerEnable");
+        return true;
+    }
     function target(id,ctx) {
         const d=globals.get(id);
         if(!d || localNames.has(id)) return null;
@@ -100,7 +138,12 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
                 guard=guard.parent;
                 continue;
             }
-            if(toggleRegistry(p,node,ctx)) continue;
+            if(toggleRegistry(p,node,ctx) || directToggle(p,node,ctx)) continue;
+            if(call(p)==="TriggerStop" && p.arguments.length===1 && p.arguments[0]===node &&
+               reviewed.get("TriggerStop")===1 && !defs.has("TriggerStop") && !hiddenCalls.has("TriggerStop")) {
+                ctx.add("TriggerStop");
+                continue;
+            }
             if(!["TriggerExecute","TriggerEnable"].includes(call(p)) || p.arguments[0]!==node ||
                defs.has(call(p)) || hiddenCalls.has(call(p)) || calls.get(call(p))!==p.arguments.length)
                 return null;
