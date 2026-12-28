@@ -46,3 +46,22 @@ def _reference_calls(source, prefix=None):
             spans.append((ts[begin].start,ts[stop-1].end))
         args = tuple(source[a:b] for a,b in spans)
         yield Call(t.text, t.line, t.start, ts[stop].end, args, i, stop+1, tuple(spans))
+
+
+def statements(source, name):
+    """Return complete direct call statements and a literal first argument if present."""
+    if core is not None:
+        return core.statements(source, name)
+    ts = list(tokens(source))
+    sites = []
+    for call in _reference_calls(source, name):
+        if call.name != name or (call.index and ts[call.index - 1].text not in {"{", "}", ";", ":"}):
+            continue
+        if call.after == len(ts) or ts[call.after].text != ";":
+            continue
+        first = ts[call.index + 2]
+        literal = None
+        if first.kind == "string" and call.spans[:1] == ((first.start, first.end),):
+            literal = first.text[1:-1]
+        sites.append((call.start, ts[call.after].end, literal))
+    return sites

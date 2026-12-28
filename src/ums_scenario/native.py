@@ -13,3 +13,17 @@ except ModuleNotFoundError as error:
             or getattr(sys, "frozen", False)):
         raise
     core = None
+
+if core is not None:
+    required = (
+        "Token", "scan", "pairs", "call_sites", "statements", "mask_source",
+        "binding_chunks", "expand_fields", "resolve_owner", "resolve_owners",
+        "layout_anchors", "schedule", "binding_key", "fingerprint", "bank_names",
+        "human_slots",
+    )
+    missing = [name for name in required if not hasattr(core, name)]
+    if missing:
+        raise ImportError(
+            "The native Galaxy extension is out of date. Run tools/build_native.ps1. "
+            "Missing functions: " + ", ".join(missing)
+        )

@@ -7,7 +7,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from map_io.preloads import LOAD_PATTERN, prepare_startup, register_banks, literal_preloads
+from map_io.preloads import load_site, prepare_startup, register_banks, literal_preloads
 from map_io.publication import write_copy
 from ums_scenario.analysis.build_report import library_diagnostics, emitted_diagnostics, require_strict
 from map_io.metadata import PLAYER_SLOTS, bank_names, player_slots
@@ -512,7 +512,7 @@ def expand(
             code.rfind(
                 "// Global Structures",
                 0,
-                re.search(LOAD_PATTERN, clean(code), re.MULTILINE).start(),
+                load_site(code, map_id)[0],
             ),
         )
         code = code[:split] + instrument(code[split:])
@@ -809,7 +809,7 @@ def expand(
         call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123"
     )
     ET.SubElement(call, "ScriptCode").text = block("UMS_BindScenario();")
-    mark = re.search(LOAD_PATTERN, clean(code), re.MULTILINE).end()
+    mark = load_site(code, map_id)[1]
     code = code[:mark] + "\n    UMS_BindScenario();" + code[mark:]
     starts = list(
         re.finditer(r"^\w+\s+\w+\s*\([^;\n]*\)\s*\{", clean(code[:mark]), re.MULTILINE)

@@ -186,9 +186,21 @@ fn layout_anchors(
     ums_galaxy::layout::anchors(&windows, &links)
 }
 
+type StatementRow<'a> = (usize, usize, Option<&'a str>);
+
+#[pyfunction]
+fn statements<'a>(source: &'a str, name: &str) -> PyResult<Vec<StatementRow<'a>>> {
+    Ok(ums_galaxy::calls::statements(source, name)
+        .map_err(PyValueError::new_err)?
+        .into_iter()
+        .map(|s| (s.start, s.end, s.literal))
+        .collect())
+}
+
 #[pymodule]
 fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Token>()?;
+    module.add_function(wrap_pyfunction!(statements, module)?)?;
     module.add_function(wrap_pyfunction!(resolve_owners, module)?)?;
     module.add_function(wrap_pyfunction!(layout_anchors, module)?)?;
     module.add_function(wrap_pyfunction!(human_slots, module)?)?;

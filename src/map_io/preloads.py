@@ -3,7 +3,8 @@ from dataclasses import dataclass
 import re
 import xml.etree.ElementTree as ET
 
-from ums_scenario.source import clean, read
+from ums_scenario.source import read
+from ums_scenario.frontend.calls import statements
 from .metadata import PLAYER_SLOTS, bank_names, player_slots
 
 
@@ -106,7 +107,21 @@ class Startup:
     review: str
 
 
-LOAD_PATTERN = r"^[ \t]*libA55E0401_gf_LoadUMS\s*\([^;\n]*\);"
+def load_site(code, expected_id=None):
+    """Re-resolve the call after every rewrite that may shift source offsets."""
+    found = statements(code, "libA55E0401_gf_LoadUMS")
+    if len(found) != 1:
+        raise ValueError(
+            "Expected one direct GUI load_UMS action in a map trigger. Save and export again."
+        )
+    start, end, map_id = found[0]
+    if not map_id or not re.fullmatch(r"[a-zA-Z0-9_]{1,48}", map_id):
+        raise ValueError(
+            "Set a literal map ID in load_UMS so the editor can preload both files."
+        )
+    if expected_id is not None and map_id != expected_id:
+        raise ValueError("The map ID changed while preparing the script.")
+    return start, end, map_id
 
 
 def prepare_startup(source, players, startup_tree=None):
@@ -131,20 +146,13 @@ def prepare_startup(source, players, startup_tree=None):
         for a in e.findall("Action")
         if a.get("Id") in ids
     ]
-    if len(actions) != 1 or len(re.findall(LOAD_PATTERN, clean(code), re.MULTILINE)) != 1:
+    if len(actions) != 1:
         raise ValueError(
             "Expected one direct GUI load_UMS action in a map trigger. Save and export again."
         )
     if any(e.get("Id") in ("AB170000", "AB170001") for e in root.iter()):
         raise ValueError("Adapter already present or ID collision.")
-    match = re.search(LOAD_PATTERN, clean(code), re.MULTILINE)
-    call_text = code[match.start() : match.end()]
-    map_literal = re.search(r'LoadUMS\s*\(\s*"([a-zA-Z0-9_]{1,48})"\s*,', call_text)
-    if not map_literal:
-        raise ValueError(
-            "Set a literal map ID in load_UMS so the editor can preload both files."
-        )
-    map_id = map_literal[1]
+    _, _, map_id = load_site(code)
     trigger, load = actions[0]
     call = root.find(f"Element[@Type='FunctionCall'][@Id='{load.get('Id')}']")
     param = call.find("Parameter") if call is not None else None

@@ -70,9 +70,66 @@ impl<'s> Syntax<'s> {
     }
 }
 
+/// One complete call statement with an optional literal first argument.
+/// A matching name inside a condition, assignment, prototype or another
+/// argument is never a safe place to inject the next statement.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Statement<'s> {
+    pub start: usize,
+    pub end: usize,
+    pub literal: Option<&'s str>,
+}
+
+pub fn statements<'s>(source: &'s str, name: &str) -> Result<Vec<Statement<'s>>, String> {
+    let syntax = Syntax::parse(source)?;
+    let ts = &syntax.items;
+    let mut result = Vec::new();
+    for call in syntax.calls(name) {
+        if call.name != name
+            || (call.index > 0 && !matches!(ts[call.index - 1].text, "{" | "}" | ";" | ":"))
+        {
+            continue;
+        }
+        let Some(last) = ts.get(call.after).filter(|t| t.text == ";") else {
+            continue;
+        };
+        let first = &ts[call.index + 2];
+        let literal = if first.kind == Kind::String
+            && call.spans.first() == Some(&(first.start, first.end))
+        {
+            Some(&first.text[1..first.text.len() - 1])
+        } else {
+            None
+        };
+        result.push(Statement {
+            start: call.start,
+            end: last.end,
+            literal,
+        });
+    }
+    Ok(result)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_direct_literal_calls() {
+        let src = r#"void Startup(string x);
+        void f() { // Startup("bad");
+          Startup(/* before */ "key", nested(";", 1)
+          ) /* after */ ;
+          StartupMore("no"); foo(Startup("nested"));
+          x = Startup("value"); if (test) Startup("branch");
+          Startup("x" + "y"); Startup();
+        }"#;
+        let sites = statements(src, "Startup").unwrap();
+        assert_eq!(sites.len(), 3);
+        assert_eq!(sites[0].literal, Some("key"));
+        assert_eq!(sites[1].literal, None);
+        assert_eq!(sites[2].literal, None);
+        assert!(src[sites[0].start..sites[0].end].ends_with("/* after */ ;"));
+    }
     #[test]
     fn nested_and_quoted() {
         let text = "/*😀*/\nf( x[a(1,2)], \"hi,()\", {1,2} /* */ ); g()";

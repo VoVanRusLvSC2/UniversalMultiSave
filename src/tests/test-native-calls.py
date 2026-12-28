@@ -28,3 +28,29 @@ for text in ('ok();\n bad([)]', 'ok();\n ( /*', 'ok();\n}'):
         except ValueError as error:
             errors.append(str(error))
     assert len(errors) == 2 and errors[0] == errors[1]
+
+
+from unittest.mock import patch
+from map_io.preloads import load_site
+
+
+load = "libA55E0401_gf_LoadUMS"
+statement = f'{load}(/* call */ "First_01",\n  loc("a;b"), 1) /* trailing */ ;'
+source = f'// {load}("bad");\nvoid f(){{ {statement} }}'
+start, end, map_id = load_site(source)
+assert source[start:end] == statement and map_id == "First_01"
+with patch("ums_scenario.frontend.calls.core", None):
+    assert load_site(source) == (start, end, map_id)
+for invalid in (
+    statement + statement,
+    f'if (condition) {statement}',
+    f'{load}("id" + value, "name", 1);',
+    f'{load}(name(), "name", 1);',
+    f'func({load}("id", "n", 1));',
+    f'/* {statement} */',
+):
+    try:
+        load_site(invalid)
+    except ValueError:
+        continue
+    raise AssertionError(invalid)
