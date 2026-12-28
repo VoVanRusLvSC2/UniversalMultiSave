@@ -4,8 +4,19 @@ function umsCellRange(lhs,ctx) {
     const {tag,spell}=ctx;
     if(tag(lhs)!=="ElementAccessExpression") return;
     const num=x=>tag(x)==="NumericLiteral" && /^(0|[1-9][0-9]{0,5})$/.test(spell(x));
-    const axis=lhs.argumentExpression;
+    let axis=lhs.argumentExpression, shift=0;
     if(num(axis)) return [+spell(axis),+spell(axis)];
+    // A companion publication can use a zero-based array in a one-based
+    // loop. Selection readers return the cursor itself and must not shift.
+    if(!ctx.readBlock) {
+        while(tag(axis)==="ParenthesizedExpression") axis=axis.expression;
+        if(tag(axis)==="BinaryExpression" && num(axis.right)) {
+            const op=spell(axis.operatorToken);
+            if(op!=="+" && op!=="-") return;
+            shift=(op==="+"?1:-1)*Number(spell(axis.right));
+            axis=axis.left;
+        }
+    }
     if(tag(axis)!=="Identifier") return;
     const block=ctx.readBlock || lhs.parent.parent.parent, loop=block.parent;
     if(tag(loop)!=="ForStatement" || loop.statement!==block || loop.initializer) return;
@@ -47,7 +58,10 @@ function umsCellRange(lhs,ctx) {
         if(n!==ctx.indexRead && same(n) && !indexUse(n)) return;
         sdk_utils.forEachChild(n,c=>{work.push(c);});
     }
-    return [+spell(start.right),+spell(bound)-(op(check,"<")?1:0)];
+    const low=Number(spell(start.right))+shift;
+    const high=Number(spell(bound))-(op(check,"<")?1:0)+shift;
+    if(low<0 || high<low || high>999999) return;
+    return [low,high];
 }
 
 // A progress bar is safe to sample only after the value is materialized.

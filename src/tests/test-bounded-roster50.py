@@ -117,3 +117,21 @@ except ValueError as exc:
 else:
     raise AssertionError("Corrupt preflight accepted")
 print("PASS 100 startup inventory corruption and repair cycles including vacant slots")
+
+# Array storage may have a different origin from the loop cursor.
+shifted = source.replace("last=3", "last=4").replace("i=0;", "i=1;").replace(
+    "gv_items[i]", "gv_items[(i - 1)]")
+body, evidence = generate(shifted, (), (), expanded=True)
+assert marker in evidence
+assert '"gv_items[i0]",0,3,"c_triggerControlTypeButton"' in evidence
+check(body, evidence)
+for alteration in (
+    shifted.replace("(i - 1)", "(i - 2)"),
+    shifted.replace("(i - 1)", "(i + 1)"),
+    shifted.replace("(i - 1)", "(i * 1)"),
+    shifted.replace("(i - 1)", "(i - last)"),
+    shifted.replace("i+=1", "i+=2"),
+    shifted.replace("gv_items[(i - 1)]", "i+=1; gv_items[(i - 1)]"),
+):
+    assert marker not in generate(alteration, (), (), expanded=True)[1]
+print("PASS shifted publication, underflow, overflow, dynamic offsets and mutated cursors")

@@ -340,7 +340,7 @@ function umsBoundedRoster(body,first,start,preset,{tag,spell,call,localNames,sto
             if(!loop) recipe.push(spell(stmt2));
             const lhs=bind.left;
             if(tag(lhs)==="ElementAccessExpression") {
-                if(!field(lhs.expression) || (loop && tag(lhs.argumentExpression)!=="Identifier")) return false;
+                if(!field(lhs.expression) || (loop && tag(lhs.argumentExpression)==="NumericLiteral")) return false;
                 const range=umsCellRange(lhs,{tag,spell});
                 if(!range || range[0]>range[1] || range[1]>=512) return false;
                 slots.push([spell(lhs.expression)+"[i0]",...range,kind]);
