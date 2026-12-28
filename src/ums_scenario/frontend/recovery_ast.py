@@ -16,96 +16,17 @@ def _sdk_chunks():
 
 @lru_cache(maxsize=2)
 def _assemble(worker):
-    chunks = list(_sdk_chunks())
-    # Simple and full Recovery projects share the same SDK identities.
-    # A prefix alone cannot establish that a user call preserves a handle.
-    core = json.loads(_signatures())["core"]
-    control_calls = {
-        name: len(signature) - 1 for name, signature in core.items()
-        if signature[1:2] == ["int"] and name.startswith((
-            "DialogControlSet", "DialogControlIs", "DialogControlGet",
-            "DialogControlFade", "DialogControlCreateInPanel", "libNtve_gf_SetDialogItem"))
-    }
-    chunks.append("const umsControlArities = new Map(" + json.dumps(list(control_calls.items())) + ");")
     from ..catalog.control_reads import CONTROL_READS
-    borrowed = []
-    for helper, (native, prop) in CONTROL_READS.items():
-        sig = core.get(helper)
-        if (sig and sig[1:]==["int","int"] and core.get(native)==[*sig, "int"]
-                and core.get(prop)=="int"):
-            borrowed.append(helper)
-    chunks.append("const umsUIReads = new Set(" + json.dumps(borrowed) + ");")
-    constants = [k for k in core if k.startswith("c_") and core[k]=="int"]
-    chunks.append("const umsUIConstants = new Set(" + json.dumps(constants) + ");")
-    # Native calls whose own execution preserves the current dialog.
-    # Argument effects and user declarations are checked separately.
-    from ..catalog.dialog_effects import control_argument_arities, control_tail_arities, owner_arities
-    from ..catalog.dialog_effects import dimension_arities
-    chunks.append("const umsDimensionReads = new Map(" + json.dumps(dimension_arities(core)) + ");")
-    arguments = control_argument_arities(core)
-    chunks.append("const umsControlTail = new Map(" + json.dumps(control_tail_arities(core)) + ");")
-    chunks.append("const umsControlArguments = new Map(" + json.dumps(arguments) + ");")
-    chunks.append("const umsOwnerNeutral = new Map(" + json.dumps(owner_arities(core)) + ");")
-    cursors = ("PlayerGroupLoopCurrentDeprecated", "PlayerGroupLoopCurrent", "IntLoopCurrent", "IntLoopCurrentDeprecated")
-    reads = [name for name in cursors if core.get(name) == ["int"]]
-    chunks.append("const umsPlacementCursors = new Set(" + json.dumps(reads) + ");")
-    neutral = ("CatalogFieldValueGet", "IntLoopBegin", "IntLoopCurrent",
-               "IntLoopCurrentDeprecated", "IntLoopDone", "IntLoopEnd", "IntLoopStep")
-    arities = [[name, len(core[name])-1] for name in neutral if name in core]
-    chunks.append("const umsDialogNeutral = new Map(" + json.dumps(arities) + ");")
-    ui_calls = {
-        name: len(signature) - 1 for name, signature in core.items()
-        if name=="libNtve_gf_DialogItemIsChecked" or name.startswith(("Dialog", "libNtve_gf_CreateDialogItem", "libNtve_gf_SetDialogItem",
-                            "libNtve_gf_GetDialogItem"))
-    }
-    chunks.append("const umsUIArities = new Map(" + json.dumps(list(ui_calls.items())) + ");")
-    # These calls cannot read the last-created control. Some change the
-    # world and must never be copied into a reconstruction recipe.
-    cursor_independent = (
-        "PointWithOffsetPolar", "UnitGetCustomValue", "UnitGetOwner", "UnitGetPosition",
-        "UnitGroupCount", "UnitGroupUnitFromEnd", "UnitSetPosition", "Wait", "TriggerEnable",
-        "RegionGetCenter", "PlayerGroupNextPlayer", "CameraPan", "PlayerGroupActive",
-        "PlayerGroupAll", "DialogLastCreated", "DialogCreate", "DialogSetImageVisible",
-        "TextTimeFormat", "StringToText", "ColorWithAlpha", "libNtve_gf_SetDialogItemStyle",
-    )
-    arities = [[name, len(core[name])-1] for name in cursor_independent if name in core]
-    if not worker:
-        from ..catalog.dialog_effects import handoff_read_arities
-        chunks.append("const umsHandoffReads = new Map(" + json.dumps(handoff_read_arities(core)) + ");")
-        from ..catalog.dialog_effects import dispatch_tail_arities, unit_tail_arities, flow_arities
-        from ..catalog.cursor_natives import cursor_native_arities, cursor_helpers, swarm_cursor_actions, trigger_subscriptions
-        catalog = json.loads((SDK.parents[1] / "catalog/signatures.json").read_text(encoding="utf8"))
-        subscriptions = list(trigger_subscriptions(catalog, core))
-        chunks.append("const umsTriggerSubscriptions = new Map(" + json.dumps(subscriptions) + ");")
-        checked = cursor_native_arities(catalog, core)
-        sound_wait = catalog.get("SoundWait", {})
-        sound_ok = (sound_wait.get("sdk") == sound_wait.get("editor97563")
-                    == core.get("SoundWait") == ["void", "sound", "fixed", "int"])
-        chunks.append("const umsCursorSoundWait = " + json.dumps(sound_ok) + ";")
-        from ..catalog.cursor_natives import cursor_factories
-        chunks.append("const umsCursorFactories = new Map(" + json.dumps(cursor_factories(catalog, core)) + ");")
-        chunks.append("const umsSwarmActions = new Map(" + json.dumps(swarm_cursor_actions(catalog, core)) + ");")
-        chunks.append("const umsCursorHelpers = new Map(" + json.dumps(cursor_helpers(core)) + ");")
-        chunks.append("const umsCursorNatives = new Map(" + json.dumps(checked) + ");")
-        chunks.append("const umsFlowCalls = new Map(" + json.dumps(flow_arities(core)) + ");")
-        chunks.append("const umsDispatchCursorTail = new Map(" + json.dumps(dispatch_tail_arities(core)) + ");")
-        chunks.append("const umsUnitCursorTail = new Map(" + json.dumps(unit_tail_arities(core)) + ");")
-        # Gameplay and text-tag calls may change the world but cannot consume
-        # the implicit dialog-control cursor. Used only for dispatch analysis.
-        gameplay = (
-            "IntToText", "PlayerGroupCount", "PlayerGroupSingle",
-            "Point", "RandomInt", "RegionRandomPoint",
-            "RegionRect", "StringExternal", "TextTagAttachToUnit",
-            "TextTagCreate", "TextTagLastCreated", "TextTagSetText",
-            "UnitAbilityEnable", "UnitCreate", "UnitGetPropertyFixed",
-            "UnitLastCreated", "UnitSelect", "UnitSetCustomValue",
-            "UnitStatusBarClearOverride", "libNtve_gf_CreateUnitsWithDefaultFacing", "libNtve_gf_SetDialogItemText",
-            "TextTagSetColor", "libNtve_gf_ConvertPlayerColorToColor", "PlayerGetColorIndex",
-            "TextTagShow", "CatalogFieldValueGet",
-        )
-        chunks.append("const umsGameplayCursor = new Map(" + json.dumps(
-            [[name, len(core[name])-1] for name in gameplay if name in core]) + ");")
-        chunks.append("const umsCursorIndependent = new Map(" + json.dumps(arities) + ");")
+    from ..catalog.cursor_messages import MESSAGES
+
+    data = backend.sdk_prelude(_signatures(), _catalog(), json.dumps(MESSAGES),
+                               json.dumps(CONTROL_READS), worker)
+    chunks = list(_sdk_chunks())
+    for name, constructor, value in json.loads(data):
+        literal = json.dumps(value)
+        if constructor:
+            literal = f"new {constructor}({literal})"
+        chunks.append(f"const {name} = {literal};")
     return "\n".join(chunks) + backend.recovery_rules(SDK, worker)
 
 
@@ -142,12 +63,15 @@ def _vm(full=False):
 
 
 @lru_cache(maxsize=1)
+def _catalog():
+    return (SDK.parents[1] / "catalog/signatures.json").read_text(encoding="utf-8")
+
+
+@lru_cache(maxsize=1)
 def _signatures():
-    catalog = json.loads((SDK.parents[1] / "catalog/signatures.json").read_text(encoding="utf8"))
-    types = json.loads((SDK.parents[1] / "catalog/sdk_types.json").read_text(encoding="utf8"))
-    types["core"].update({name: row.get("sdk") or row["editor97563"] for name,row in catalog.items()
-                  if row.get("sdk") or row.get("editor97563")})
-    return json.dumps(types)
+    sdk = (SDK.parents[1] / "catalog/sdk_types.json").read_text(encoding="utf-8")
+    # Keep Recovery query keys stable across the host migration.
+    return json.dumps(json.loads(backend.sdk_signatures(sdk, _catalog())))
 
 
 def _parser_input(source):

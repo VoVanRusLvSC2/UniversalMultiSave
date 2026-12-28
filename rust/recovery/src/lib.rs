@@ -1,6 +1,7 @@
 //! Constrained host for the vendored Recovery language tools. Only SDK
 //! bundles and developer probes are evaluated. Galaxy is always data.
 pub mod bundle;
+pub mod catalog;
 use rquickjs::{function::Args, CatchResultExt, CaughtError, Context, Function, Runtime, Value};
 use std::time::{Duration, Instant};
 
