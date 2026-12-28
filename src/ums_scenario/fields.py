@@ -5,17 +5,14 @@ import re
 
 from .analysis.ownership import ownership
 from .analysis.globals import ScriptState
-from .analysis.field_names import library_credential, named_variables
+from .analysis.field_names import named_variables
 from .compiler import live_owners, image_pairs, startup_slots, local_panels, player_images
 from .compiler.dialogs import project_families as dialog_families, dialog_templates, dialog_projection
 from .compiler.window_templates import window_templates
 from .compiler.startup_windows import layout_recipes
-from .films import CINEMA
 from .presentation import binding_key
 from .source import (
-    PARTIAL,
     PATH,
-    TYPES,
     UI,
     clean,
     discover,
@@ -26,11 +23,8 @@ from .source import (
 )
 from .templates import galaxy
 
-# Only maps already using campaign AI need the campaign natives.
-AI_STATE = galaxy("AIOptions")
-
-# Wave membership is stored through UMS unit references. Never save a wave handle.
-AI_WAVES = galaxy("AIWaves")
+# Public aliases retained for the scenario entry point and AI worker generator.
+from .compiler.runtime_modules import AI_STATE, AI_WAVES
 
 
 def generate(
@@ -247,369 +241,61 @@ def generate(
         if families == boards == {shape(path) for path in members}:
             retiring_boards = members
             checked_boards.update(members)
+    from .compiler import field_inventory as inventory
+    decl = inventory.Declarations(
+        source=source, code=code, expanded=expanded, scripts=scripts, script_paths=script_paths,
+        named=named, pins=pins, unused=unused, other=other, owners=owners, hints=hints, stock=stock,
+        managed_fields=managed_fields, unit_fields=unit_fields, manual=manual,
+    )
+    life = inventory.Lifetime(
+        destroyed=destroyed, destroyed_all=destroyed_all, empty_handles=empty_handles,
+        reset_members=reset_members, goals=goals, member_goals=member_goals, visual_paths=visual_paths,
+        startup_timers=startup_timers, timer_ui=timer_ui, boards=boards, retiring_boards=retiring_boards,
+        checked_boards=checked_boards, cinema=cinema,
+    )
+    events_plan = inventory.Subscriptions(
+        persistent=persistent, factories=factories, timer_filters=timer_filters,
+        batch_handlers=batch_handlers, clock_keys=clock_keys, range_points=range_points,
+        region_events=region_events, player_events=player_events,
+    )
+    widgets = inventory.Widgets(
+        ui_retirement=ui_retirement, art_windows=art_windows, builders=builders, private=private,
+        shell_claims=shell_claims, image_recipes=image_recipes,
+    )
+    regions = inventory.Regions(
+        startup_fields=startup_fields, batch_fields=batch_fields, handoffs=handoffs,
+    )
+    out = inventory.Inventory(
+        report=report, rows=rows, absent=absent, derived=derived, fixed_triggers=fixed_triggers,
+        immediate=immediate, pending_units=pending_units, tick_triggers=tick_triggers,
+        managed_triggers=managed_triggers, isolated=isolated, live_fields=live_fields, dormant=dormant,
+        empty_controls=empty_controls, observed=observed, grids=grids, bindings=bindings,
+        geometries=geometries, region_args=region_args, region_sources=region_sources,
+        placed_fields=placed_fields, dynamic_regions=dynamic_regions,
+    )
     for path, t, loops in gui_rows + scripts.rows:
-        if path.lower().startswith("gt_ums"):
-            continue
-        # Unowned revealers still need the live null guard for opaque writes.
-        if path in unused and (t!="revealer" or shape(path) in owners):
-            report.append(f"Unused\t{t}\t{path}\tAST declaration only, no parent copies or escapes")
-            continue
-        if t=="bank" and path.split("[",1)[0] in scripts.unused_banks:
-            report.append(f"Unused\t{t}\t{path}\tAST declaration only, no initializer, reads or writes")
-            continue
-        if library_credential(path, t):
-            if path in scripts.private_phases and path in owners:
-                report.append(f"Partial\t{t}\t{path}\t{owners[path]}")
-                continue
-            report.append(f"Unsupported\t{t}\t{path}\tLibrary credential retained by the live library, excluded from portable banks")
-            continue
-        # Independent exports take precedence over a display-name match.
-        anonymous = any(
-            kind == "gt" or name not in named
-            for kind, name in re.findall(r"\b(gv|lv|gt)_([a-z]{16})\b", path)
-        )
-        if path in script_paths:
-            report.append(f"ScriptGlobal\t{t}\t{path}\tMap-owned Galaxy declaration")
-        elif path in pins:
-            identity = "PinnedTrigger" if t == "trigger" else "PinnedMember"
-            binding="Map revision" if str(pins[path]).startswith("script:") else "GUI ID"
-            report.append(f"{identity}\t{t}\t{path}\t{binding} {pins[path]}")
-        elif (other is not None and other.get(path) != (t, loops)) or (
-            other is None and anonymous
-        ):
-            report.append(
-                f"Unstable\t{t}\t{path}\tDeclaration changed or name is unstable"
-            )
+        if inventory.skip_declaration(path, t, loops, decl, out):
             continue
         if t == "int":
             t = "Control" if path in stock else hints.get(shape(path), t)
             for name in list(manual):
                 if shape(name) == shape(path):
                     t = manual.pop(name)
-        root = path.split("[", 1)[0]
-        if (t in ("sound","region") and path not in scripts.static_refs
-                and path not in scripts.literal_handles and path not in scripts.private_phases
-                and (reset_members.get(shape(path))==t or
-                     ("." not in path and empty_handles.get(root)==t and root not in scripts.include_names
-                      and ("SoundStop" if t=="sound" else "RegionSetCenter") not in scripts.include_names))):
-            absent.add(path)
-            report.append(f"Supported	{t}	{path}	AST invariant null. Explicit bank marker, preflight and restore readback.")
-            rows.append((path,t,loops))
-            continue
-        if t=="TimerWindow" and shape(path) in timer_ui.idle:
-            owner, size = timer_ui.idle[shape(path)]
-            if (not loops and size=="-") or (len(loops)==1 and str(loops[0][1])==size):
-                absent.add(path)
-                report.append(f"Supported\tTimerWindow\t{path}\tAST invariant zero. Disconnected action, explicit marker and readback.")
-                report.append(f"IdleWindow50\tTimerWindow\t{path}\t{owner}\t{size}")
-                rows.append((path,t,loops))
-                continue
-        evidence = managed_fields.get(shape(path))
-        if evidence and evidence[0] == t:
-            report.append(f"{evidence[1]}\t{t}\t{path}\t{evidence[2]}")
-            continue
-        if expanded and shape(path) in owners and t in ("Ping", "actor", "revealer"):
-            from .analysis.vision_grids import owner_status
-            status, reason = owner_status(t, path, owners[shape(path)], scripts)
-            report.append(f"{status}\t{t}\t{path}\t{reason}")
-            continue
         managed = (
             expanded
             and t == "Objective"
             and shape(path) in goals
             and t not in destroyed_all
         )
-        if (
-            not managed
-            and t in {"Ping", "TimerWindow", "Objective"}
-            and (shape(path) in destroyed or t in destroyed_all)
-            and not (
-                t == "TimerWindow"
-                and timer_ui.recipes.get(shape(path))
-                and t not in destroyed_all
-            )
-        ):
-            report.append(
-                f"Unsupported\t{t}\t{path}\tUnsafeLifetime: the map destroys this handle"
-            )
+        if inventory.skip_handle(path, t, loops, managed, decl, life, out):
             continue
-        if expanded and not loops and t in ("actorscope","wave") and scripts.unit_handles.get(path) in unit_fields:
-            derived[path]=scripts.unit_handles[path]
-            report.append(f"Partial\t{t}\t{path}\tAST unit reference via {derived[path]}, engine internals not captured")
-            rows.append((path,t,loops))
+        if t == "trigger" and inventory.trigger(path, t, loops, decl, events_plan, out):
             continue
-        if expanded and path in scripts.literal_handles and not loops:
-            report.append(f"Partial\t{t}\t{path}\tAST literal factory, null or one immutable value. No engine internals")
-            rows.append((path,t,loops))
+        if inventory.widget(path, t, loops, decl, widgets, out):
             continue
-        if expanded and path in scripts.static_refs and t in ("trigger","region") and not loops:
-            if t=="region" and path in scripts.area_aliases:
-                from .compiler.region_aliases import verdict
-                verdict(path,scripts.static_refs[path],report)
-            else:
-                report.append(f"Partial\t{t}\t{path}\tAST reference from {len(scripts.static_refs[path])} validated targets, null preserved")
-            rows.append((path,t,loops))
+        if inventory.region_or_identity(path, t, loops, decl, regions, out):
             continue
-        if expanded and t=="trigger" and not loops and path in scripts.worker_triggers:
-            callback,worker = scripts.worker_triggers[path]
-            fixed_triggers[path] = callback
-            if worker is None:
-                immediate[path] = callback
-                report.append(f"Supported\ttrigger\t{path}\tPrivate eventless callback {callback}. Materialized before registration, logical counters tracked")
-                report.append(f"ImmediateTrigger\t{path}\t{callback}")
-                rows.append((path,t,loops))
-                continue
-            report.append(f"Supported\ttrigger\t{path}\tPrivate eventless worker {worker}. Callback checked on save and restore, flags and counters registered")
-            report.append(f"WorkerTrigger\t{path}\t{callback}\t{worker}")
-            rows.append((path,t,loops))
-            continue
-        if t=="trigger" and not loops and path in persistent:
-            if len(persistent[path]) == 3:
-                pending_units[path] = (len(report), *persistent[path])
-                report.append(f"Partial\ttrigger\t{path}\tLive callback and counters only")
-                rows.append((path,t,loops))
-                continue
-            callback, events = persistent[path][:2]
-            if len(persistent[path])==4:
-                for kind, target, uid, tail, center in persistent[path][3]:
-                    scripts.required_listeners.append((kind,target,uid,tail,center))
-                    report.append(f"PlacedSubscription\t{target}\t{uid}\t{kind}\t{int(center)}")
-            fixed_triggers[path] = callback
-            from .compiler.subscriptions import describe_binding, binding_report
-            binding_report(path, callback, range_points, region_events, player_events, report)
-            if path in timer_filters:
-                report.append("\t".join(("TimerFilter49","trigger",path,callback,*timer_filters[path])))
-            if path in batch_handlers:
-                report.append(f"Partial\ttrigger\t{path}\tShared region replay. Engine delivery order pending verification")
-            else:
-                detail = describe_binding(path, callback, events, scripts, clock_keys, tick_triggers)
-                if path in scripts.named_inputs:
-                    number, owner, size, digest = scripts.named_inputs[path]
-                    if callback!=owner:
-                        raise ValueError(f"Conflicting named region callback {path}")
-                    detail += " Ordered region identities checked before restore."
-                    ids = ",".join(map(str,scripts.region_ids))
-                    report.append(f"NamedInput50\ttrigger\t{path}\t{callback}\t{number}\t{size}\t{digest}\t{ids}")
-                if path in scripts.unit_inputs:
-                    number, owner, args = scripts.unit_inputs[path]
-                    if callback!=owner:
-                        raise ValueError(f"Conflicting startup unit callback {path}")
-                    detail += " Null startup unit selector checked before restore."
-                    report.append(f"UnitInput50\ttrigger\t{path}\t{callback}\t{number}\t{args}")
-                if path in scripts.key_inputs:
-                    number, owner, args = scripts.key_inputs[path]
-                    if callback!=owner:
-                        raise ValueError(f"Conflicting startup key callback {path}")
-                    detail += " Observed key checked before restore."
-                    report.append(f"KeyInput50\ttrigger\t{path}\t{callback}\t{number}\t{args}")
-                if path in timer_filters:
-                    detail += " Timer filter with verified startup operands."
-                report.append(detail)
-            rows.append((path,t,loops))
-            continue
-        if t=="trigger" and not loops and path in factories:
-            managed_triggers[path]=factories[path]
-            rows.append((path,t,loops))
-            event=clock_keys.get(path,"no events")
-            report.append(f"TriggerFactory\ttrigger\t{path}\tAST callback {factories[path]}, {event}, live and retired records")
-            continue
-        if path in script_paths and t == "trigger" and re.search(
-            r"\bTriggerDestroy\s*\(\s*" + re.escape(re.match(r"\w+",path)[0]) + r"\b",code
-        ):
-            report.append(f"Unsupported\t{t}\t{path}\tDestroyed script trigger")
-            continue
-        if path in script_paths and t=="Control" and path in image_recipes:
-            report.append(f"ImageRebind\tControl\t{path}\tRecreate literal image on surviving dialog")
-            rows.append((path,t,loops))
-            continue
-        if expanded and scripts.external_widgets.get(shape(path)) == t:
-            report.append(f"Partial\t{t}\t{path}\tExternal UI until global reset. No recreation after lifetime ends")
-            rows.append((path,t,loops))
-            continue
-        parent = scripts.guarded_widgets.get(shape(path))
-        if expanded and parent and ((t=="Dialog" and parent==path) or (t=="Control" and parent!=path)):
-            isolated[path]=parent
-            report.append(f"Partial\t{t}\t{path}\tLive UI only. Skip retired parent {parent}")
-            rows.append((path,t,loops))
-            continue
-        if (expanded and t in UI and scripts.widgets.get(shape(path)) == t
-                and shape(path) not in scripts.scalar_widgets and shape(path) not in shell_claims
-                and path not in stock and path not in image_recipes
-                and not (t == "Control" and loops and re.match(r"lib\w+_gv_", path))):
-            # A separately tracked child may share an indexed window.
-            # resolve() validates the projection and bounds before using it.
-            # An unrelated Destroy activates the isolation scan. Keep the
-            # same typed ownership proof for local children in either case.
-            if t=="Dialog" and path in art_windows and path in builders and path in private:
-                report.append(f"Partial\tDialog\t{path}\tUI-only builder and live controls")
-            else:
-                root = path.split(".", 1)[0].split("[", 1)[0]
-                if t == "Dialog" or root not in scripts.include_names:
-                    live_fields[path] = t
-                report.append(f"Partial\t{t}\t{path}\tAST isolated UI lifetime, live properties only")
-            rows.append((path,t,loops))
-            continue
-        if (expanded and t=="Control" and not loops and path not in stock
-                and path in scripts.sentinel_reads):
-            empty_controls.add(path)
-            report.append(f"Supported\tControl\t{path}\tEmpty handle. No reachable constructor. Value checked after load.")
-            report.append(f"EmptyControl50\tControl\t{path}\t{','.join(scripts.sentinel_reads[path])}")
-            rows.append((path,"int",loops))
-            continue
-        if expanded and path in script_paths and t in UI and path in scripts.dormant_widgets:
-            kind,wrapper=scripts.dormant_widgets[path]
-            if t==kind:
-                report.append(f"DefaultOnly\t{t}\t{path}\tAST uncalled library action {wrapper}, verify sentinel")
-                dormant[path]=kind
-                rows.append((path,"int",loops))
-                continue
-        if expanded and t in UI and path not in stock and scripts.vacant_widgets.get(shape(path))==t:
-            report.append(f"Supported\t{t}\t{path}\tAST default only. No constructor, escape or other write.")
-            rows.append((path,"int",loops))
-            continue
-        if expanded and path in script_paths and t in UI and path not in stock and scripts.observed_widgets.get(shape(path))==t:
-            observed.add(path)
-            report.append(f"Partial\t{t}\t{path}\tAST registered instances. See WidgetFactory for available recreation.")
-            rows.append((path,t,loops))
-            continue
-        if path in script_paths and t in UI and path not in stock and ui_retirement["script"]:
-            report.append(f"Unsupported\t{t}\t{path}\tUntracked script UI lifetime")
-            continue
-        if t in UI and path not in stock and ui_retirement["global_ui"]:
-            report.append(
-                f"Unsupported\t{t}\t{path}\tUnsafeLifetime: the map destroys UI handles"
-            )
-            continue
-        if expanded and path in script_paths and re.match(r"lib\w+_gv_",path) and t=="Control" and loops:
-            # Keep large menu grids out of the mod's fixed-size widget registry.
-            grids.add(path)
-            report.append(f"Partial\tControl\t{path}\tPlacement, size, flags, live inputs, fades and recorded properties on live library controls")
-            rows.append((path,t,loops))
-            continue
-        if expanded and t=="region" and path in scripts.union_events:
-            bindings[t]=scripts.region_ids
-            report.append(f"Supported\tregion\t{path}\tOwned union. Literal base, extension, bounds and subscription identity checked.")
-            rows.append((path,t,loops))
-            continue
-        if expanded and t=="region" and shape(path) in scripts.private_shapes:
-            form=scripts.private_shapes[shape(path)]
-            geometries[path]=form
-            report.append(f"Supported\tregion\t{path}\tPrivate {form} bounds, null and readback. AST excludes escaping handles.")
-            rows.append((path,t,loops))
-            continue
-        if expanded and t=="region":
-            bindings[t]=scripts.region_ids
-            recipe = scripts.mixed_regions.get(path)
-            if not loops and path not in startup_fields and path not in batch_fields and not recipe:
-                from .compiler.rectangle_sites import bind as bind_rectangle
-                recipe = bind_rectangle(path,source,handoffs,scripts,report)
-            if not loops and recipe and path not in startup_fields and path not in batch_fields:
-                ids, surfaces=recipe
-                geometries[path]="MixedRect49:"+",".join(map(str,ids))
-                status="Partial" if surfaces else "Supported"
-                detail=" External effects need separate verification." if surfaces else ""
-                report.append(f"{status}\tregion\t{path}\tPlaced ID or constructed rectangle, bounds and null checked.{detail}")
-                report.append("\t".join(("MixedRect49","region",path,geometries[path].partition(":")[2],*surfaces)))
-                rows.append((path,t,loops))
-                continue
-            if (not loops and path in batch_fields) or (path.endswith("[i0]") and
-                    any(name.startswith(path[:-4]+"[") for name in batch_fields)):
-                report.append(f"Supported\tregion\t{path}\tOrdered shared registration, immutable geometry, bounds readback and stable frame identity. Handler delivery assessed separately")
-                rows.append((path,t,loops))
-                continue
-            if not loops and path in startup_fields:
-                placed_fields.add(path)
-                status="Partial" if path in scripts.mutable_geometry else "Supported"
-                note=" Additive geometry may change." if path in scripts.mutable_geometry else ""
-                report.append(f"{status}\tregion\t{path}\tStartup identity, host and offset.{note}")
-                rows.append((path,t,loops))
-                continue
-            if not loops and path in region_sources:
-                fn, codes = region_sources[path]
-                region_args[path] = codes
-                report.append(f"Supported\tregion\t{path}\tStartup argument via {fn}. Verified source set and null.")
-                report.append("\t".join(("RegionArgument49","region",path,fn,*map(str,codes))))
-                rows.append((path,t,loops))
-                continue
-            if shape(path) in scripts.placed_origins:
-                placed_fields.add(path)
-                report.append(f"Supported\tregion\t{path}\tManifest-only reference, null, host and offset. Subscription lifetime checked separately.")
-                rows.append((path,t,loops))
-                continue
-            dynamic_regions.add(path)
-            placed="Placed ID, " if scripts.region_ids else ""
-            report.append(f"Partial\tregion\t{path}\t{placed}null and same-session dynamic identity with offset. Foreign dynamic regions remain unverified")
-            rows.append((path,t,loops))
-            continue
-        if expanded and t in scripts.identities:
-            bindings[t]=scripts.identities[t]
-            report.append(f"Partial\t{t}\t{path}\tVerified reference by map identity only. External state stays live.")
-            rows.append((path,t,loops))
-            continue
-        if managed:
-            if shape(path) in member_goals:
-                slots, objective_factories, chain = member_goals[shape(path)]
-                report.append(f"ObjectiveMember50\tObjective\t{path}\t{','.join(map(str,slots))}\t{','.join(objective_factories)}\t{','.join(chain)}")
-            mode, reason = (
-                "Supported",
-                "Managed objective with text, state, visibility and lifetime",
-            )
-        elif expanded and t=="Objective":
-            mode,reason="Partial","Live objective text, state, priority, primary, audience and visibility. Lifetime not proven"
-        elif expanded and t=="actor" and shape(path) in visual_paths:
-            mode,reason="Partial","AST factory and observed transform messages. Animation phase and actor lifetime estimated."
-            if shape(path) in scripts.conditional_actors:
-                reason += " Conditional factory. Unregistered last actor reported at capture."
-        elif expanded and t == "sound":
-            mode, reason = "Partial", "Tracked playback and host or position. Offset estimated. Expired and untracked handles become null."
-        elif t == "revealer":
-            # Never infer absence from the declaration alone. Check the live handle
-            # during both capture passes and reject surprises from external code.
-            leaf = path.rsplit(".", 1)[-1].split("[")[0]
-            if expanded and len(re.findall(r"\b" + re.escape(leaf) + r"\b", code)) == 1:
-                absent.add(path)
-                mode, reason = (
-                    "Partial",
-                    "Absent only. A non-null handle blocks capture.",
-                )
-            else:
-                mode, reason = "Unsupported", PARTIAL[t]
-        elif t in PARTIAL:
-            mode, reason = "Partial", PARTIAL[t]
-            if expanded and t in UI:
-                live_fields[path] = t
-        elif t in TYPES or t in {"playergroup","bitmask"}:
-            mode, reason = "Supported", "Typed checkpoint value"
-        elif t == "Cutscene" and cinema:
-            mode, reason = (
-                "Partial",
-                "Tracked scene slot, estimated cursor or named bookmark",
-            )
-        else:
-            mode, reason = "Unsupported", "No safe value decoder or live handle binding"
-        if t == "int" and shape(path) in boards:
-            mode, reason = "Partial", "Board slots and observed text, header, icon, font, color, anchor and visibility"
-        if path in retiring_boards:
-            report.append(f"BoardRelease50\tint\t{path}\t{shape(path)}")
-        if t=="int" and path in checked_boards:
-            mode, reason = "Supported", "Private board slot. Checked identity, observed cells, sort and per-player flags"
-        if expanded and t == "timer":
-            reason = (
-                "Observed start, clock and period. Unobserved timers retain pause only."
-            )
-        if expanded and t=="fixed" and path in scripts.clock_ages:
-            reason = "Relative timestamp restored against the provider's native clock"
-            report.append(f"ClockAge50\tfixed\t{path}\t{scripts.clock_ages[path]}\t{loops[0][1]}")
-        if expanded and t=="timer" and path in startup_timers:
-            mode, reason = "Supported", ("Startup timer array" if loops else "Single startup timer") + ". Observed interval, clock, remaining time and logical pause checked"
-        if expanded and t=="timer" and path in timer_ui.retired:
-            mode, reason = "Supported", "Private countdown timer. Recreate or retire, verify presence, duration, remaining time and logical pause"
-        if t == "TimerWindow":
-            mode, reason = timer_ui.describe(path, mode, reason, report)
-        if t == "Dialog" and path in builders:
-            reason = "UI-only builder and live controls"
-        report.append(f"{mode}\t{t}\t{path}\t{reason}")
-        rows.append((path, t, loops))
+        inventory.value(path, t, loops, managed, decl, life, widgets, out)
     if manual:
         raise ValueError("Unknown integer handle: " + next(iter(manual)))
 
@@ -978,105 +664,21 @@ def generate(
     if shared_recipes and shared_recipes.active_captions:
         lines.append(galaxy("ActiveCaption50"))
     lines.extend(body for body, _, _ in shared_recipes.values())
-    if expanded and any(t=="sound" and path not in absent and path not in scripts.static_refs
-                        and path not in scripts.literal_handles for path,t,_ in rows):
-        from .templates import sound_records
-        lines.append(sound_records())
-    if checked_boards:
-        lines.extend((galaxy("PrivateBoard"), galaxy("BoardRecord50")))
-    if expanded and any(t == "TimerWindow" for _, t, *_ in rows):
-        lines.append(galaxy("WindowRecord49"))
-    if timer_ui.checked:
-        lines.append(galaxy("PrivateWindow"))
-    if factory_positions:
-        lines.append(galaxy("OwnedReadback48"))
-    if positioned:
-        lines.append(galaxy("StockPosition"))
-    for kind,codec in sorted({(k,c) for _,_,k,c in user_rows}):
-        lines.append(user_fields.routine(kind,codec))
-    for category,field,kind,codec in user_rows:
-        proof="Applied" if codec=="Text" else "Readback"
-        report.append(f"UserDataField\t{kind}\t{category}.{field}\t{proof}")
-    if motion:
-        from .compiler.regions import motion_runtime
-        lines.append(motion_runtime(motion))
-        report.append(f"PlacedMotion\tregion\t{len(motion)}\tOffsets and unit attachments, including direct native targets")
-
-    if families:
-        rules=[f'    if (UMST47_Matches(name,"{prefix}",{width})) {{ return c_dataType{kind}; }}'
-               for prefix,kind,width in sorted(families,key=lambda item:-len(item[0]))]
-        lines.append(galaxy("TableFamilies").replace("@families","\n".join(rules)))
-    if reconnect:
-        lines.append(galaxy("TriggerReconnect"))
-    from .compiler import circles
-    circles.register(scripts.circle_events, rows, report, checks, lines)
-    if scripts.local_events:
-        from .compiler import local_listeners
-        signature=(signature,"local-listeners50",sorted(scripts.local_events.items()))
-        checks.extend(local_listeners.emit(scripts.local_events,"Check"))
-        for guard,plan in sorted(scripts.local_events.items()):
-            lines.append(local_listeners.render(guard,plan))
-            report.append("\t".join(("LocalListener50", guard, *plan)))
-    if scripts.union_events:
-        from .compiler import union_listeners
-        signature=(signature,"union-listeners50",sorted(scripts.union_events.items()))
-        checks.extend(union_listeners.emit(scripts.union_events,"Check"))
-        for area,plan in sorted(scripts.union_events.items()):
-            lines.append(union_listeners.render(area,plan))
-            report.append("\t".join(("UnionListener50", area, *plan)))
-    if scripts.region_batches:
-        from .compiler.regions import region_codes
-        from .compiler.region_batches import render
-        codes={k:n for k,_,n in region_codes(scripts.region_ids,scripts.startup_regions)}
-        for number,batch in enumerate(scripts.region_batches,1):
-            batch_observed = number in scripts.observed_batches
-            lines.append(render(number,batch,codes,observed=batch_observed))
-            if batch_observed:
-                report.append(f"RegionOrder50\t{number}\t{batch[0]}")
-            for name,callback in batch[2].items():
-                report.append(f"RegionHandler49\t{number}\t{name}\t{callback}")
-            checks.append(f'    if (!UMSB49_IO{number}(1)) {{ DataTableSetString(true,"UMS.Block","Invalid shared region batch {number}"); return false; }}')
-            report.append(f"RegionReplay49\t{number}\t{batch[0]}\t{len(batch[2])}")
-    lines.extend(dispatch.emit(table) for table in tables)
-    if any(t=="wave" and path in derived for path,t,_ in rows):
-        lines.append(galaxy("WaveMembership"))
-    checks.extend(dispatch.call(table,1) for table in tables)
-    if visuals:
-        lines.append(galaxy("ActorState"))
-        if table_visuals:
-            lines.append(galaxy("ActorTableState"))
-    if bindings:
-        from .analysis.identities import definition
-        from .compiler.regions import field_regions
-        lines.extend(field_regions(keys,scripts.startup_regions) if kind=="region" else definition(kind,keys)
-                     for kind,keys in bindings.items())
-    if expanded and scripts.camera_sites:
-        lines.append(galaxy("CameraCheckpoint49"))
-    if geometries:
-        from .compiler.regions import field_shapes
-        field_shapes(lines, geometries, area_slots, scripts)
-    if any(t=="bitmask" for _,t,_ in rows):
-        lines.append(galaxy("MaskValue").replace("@prefix","UMSA47_"))
-    isolated_io = bool(isolated or observed or scripts.external_widgets)
-    if isolated_io:
-        lines.append(galaxy("IsolatedUI"))
-    if scripts.external_widgets:
-        lines.append(galaxy("ExternalWidget"))
-    if observed:
-        lines.append(galaxy("ObservedWidget"))
-    if reset_labels:
-        lines.append(galaxy("InheritedLabel"))
-    ai = bool(
-        re.search(
-            r"\b(?:AICampaignStart|AISetDifficulty|AISetAPM|AIAttackWaveSend|AIWaveSend)\s*\(",
-            code,
-        )
+    from .compiler import runtime_modules
+    runtime_modules.emit_helpers(
+        lines, rows, report, expanded=expanded, scripts=scripts, absent=absent,
+        checked_boards=checked_boards, timer_ui=timer_ui, factory_positions=factory_positions,
+        positioned=positioned, user_rows=user_rows, motion=motion, families=families, reconnect=reconnect,
     )
-    if ai:
-        lines.append(AI_STATE + AI_WAVES)
-        report.append("CampaignAI\t36\tPublic options on active campaign computers")
-    if cinema:
-        lines.append(CINEMA)
+    signature = runtime_modules.emit_event_tables(
+        lines, rows, report, checks, signature, scripts, tables, derived,
+    )
+    isolated_io, ai = runtime_modules.emit_world(
+        lines, rows, report, expanded=expanded, scripts=scripts, visuals=visuals,
+        table_visuals=table_visuals, bindings=bindings, geometries=geometries,
+        area_slots=area_slots, isolated=isolated, observed=observed, reset_labels=reset_labels,
+        code=code, cinema=cinema,
+    )
     if expanded:
         eligible = {path for path,kind,_ in rows if kind=="Dialog"}
         children = {name: pair for name, pair in children.items()
@@ -1271,74 +873,14 @@ def generate(
         from .verification.graph_controls import covered_operations
         graph.registered = registered_profiles(rows, scripts, scalar, rebuild, factory_positions, covered_operations, fixed_triggers, report, loop_children=loop_children, samples=graph.registered_samples)
     if expanded:
-        from .verification.graph_controls import built_controls
-        if children:
-            from .verification.click_routes import describe_children
-            describe_children(source, fixed_triggers, children, report)
-        from .analysis.scroll_labels import committed_labels
-        scroll = committed_labels(scripts, children, builders)
-        built_controls(source, report, graph, raw, children, scripts.include_names,
-                       scripts.staged_bindings, fixed_triggers, rows, ui_excluded=displaced, retained=retained, scroll=scroll, cursor_tree=cursor_tree)
-        certified_decorations = {r.split("\t")[2] for r in report if r.startswith("CursorStartup49\t")} & profiles.keys()
-        for entry in tuple(report):
-            if entry.startswith("CursorGuard49\t"):
-                _,_,child,parent=entry.split("\t")
-                if child in certified_decorations or (child in graph.built and graph.built[child][2]=="Raw48"):
-                    graph.cursor_owners[child]=parent
-                    report.append(f"CursorOwner49\tControl\t{child}\t{parent}")
-        from .verification import window_art
-        art_recipes = {}
-        for parent in sorted((art_windows & private & builders.keys() & eligible) - graph.windows.keys()):
-            graph.private_windows[parent]=()
-            if handoffs is not None and handoffs.bind_art(parent):
-                graph.art_history.add(parent)
-                report.append(f"ArtHistory49\tDialog\t{parent}")
-            art_recipes[parent] = window_art.describe(parent, builders[parent])
-            report.append(f"ArtWindow49\tDialog\t{parent}\t{art_recipes[parent]}")
-        if graph.art_history and graph.art_history==art_windows:
-            from .compiler.art_order import certify
-            certify(report, graph.art_history)
-        if art_recipes:
-            signature = (signature, "window-art49", sorted(art_recipes.items()))
-        for parent,members in closed_windows.items():
-            if parent not in private or len(members)!=1 or members[0] not in graph.inherited_labels:
-                continue
-            row=f"Partial\tDialog\t{parent}\tUI-only builder and live controls"
-            if row not in report or parent not in builders:
-                continue
-            child=members[0]
-            graph.private_windows[parent]=(child,)
-            report[report.index(row)]=f"Supported\tDialog\t{parent}\tPrivate window with staged child. Lifetime, visibility and flags checked."
-            report.append(f"PrivateWindow49\tDialog\t{parent}\t{child}")
-        if children:
-            from .compiler import selector_arrays
-            selector_arrays.bind(source, rows, scripts, fixed_triggers, children, graph, report,
-                                 specialized | live_links.keys() | graph.delayed_clicks.keys())
-            if graph.selectors:
-                signature = (signature, "selector-arrays49", sorted(graph.selectors.items()))
-                selector_arrays.emit(graph.selectors, lines, checks, stock_checks)
-            if graph.selectors or closed_windows:
-                selector_arrays.bind_windows(selector_windows, graph, builders, private, children, rows,
-                                             scripts, report, lines, closed_windows)
-        signature = ui.emit_owners(signature)
-        if graph.windows or (graph.built and builders):
-            from .compiler.fixed_windows import bind as bind_fixed_windows
-            graph.fixed_windows = bind_fixed_windows(source, graph, report, fixed_triggers,
-                                                     scripts.include_names, rows, lines, builders, clock_keys)
-            signature = ui.emit_fixed_windows(signature)
-        if graph.fixed_windows:
-            from .compiler.native_panels import bind as bind_native_panels
-            signature = bind_native_panels(source, graph, live_links, fixed_triggers, scripts.include_names,
-                                           report, lines, position_panels, positioned, signature)
-        if graph.inherited_labels:
-            lines.append(galaxy("StagedInheritance49"))
-            signature=(signature,"inherited-label49",sorted(graph.inherited_labels))
-        if any(r.startswith("BranchOwner49\t") for r in report) and "umsBranchRepair49" not in scripts.roots:
-            from .compiler.branch_factories import bind_order
-            from .frontend.recovery_ast import index as branch_index
-            bind_order(branch_index(source)["widgets"], graph, report, rows, set(displaced))
-            if graph.branch_runs:
-                signature=(signature,"branch-order49",graph.branch_runs)
+        ui.certify_controls(source, scripts, fixed_triggers, children, builders, raw,
+                            displaced, retained, cursor_tree, profiles)
+        signature = ui.bind_art(signature, art_windows, private, builders, eligible, handoffs, closed_windows)
+        signature = ui.bind_layout(
+            signature, source, scripts, fixed_triggers, children, builders, private, specialized,
+            live_links, stock_checks, closed_windows, selector_windows, clock_keys, position_panels,
+            positioned, displaced,
+        )
     if shared and graph.built:
         from .compiler import attached_buttons
         from .frontend.recovery_ast import index as attached_index
@@ -1366,59 +908,14 @@ def generate(
     if copies:
         signature=control_copies.certify(copies,staged,signature,report,checks)
     if expanded and builders:
-        from .compiler.image_cells import bind
-        graph.image_cells = bind(source, scripts, fixed_triggers, builders.keys() & eligible,
-                                 rows, report, specialized | live_links.keys() | positioned, conflicts)
-        if graph.image_cells:
-            from .compiler.image_cells import bind_sequences, closed_arrays
-            graph.image_sequences = bind_sequences(graph, scripts.staged_bindings, report, checks)
-            graph.image_defaults = closed_arrays(source, graph, scripts, fixed_triggers,
-                                                  startup_callbacks, rows, report)
-            signature = (signature, "checked-image-cells50-v2", sorted(graph.image_cells.items()),
-                         sorted(graph.image_sequences.items()))
-            if graph.image_defaults:
-                from .compiler.image_cells import bind_windows
-                bind_windows(source, graph, scripts, fixed_triggers, private, children, report, lines)
-                if graph.image_windows:
-                    for template, marker in (("WindowGraph49", "bool UMSF49_WindowRecord("),
-                                             ("PrivateWindow49", "bool UMSF49_PrivateRecord(")):
-                        if not any(marker in line for line in lines):
-                            lines.append(galaxy(template))
-                    lines.append(galaxy("ImageWindow50"))
-                    signature = (signature, "staged-image-windows50", sorted(graph.image_windows))
-                signature = (signature, "frozen-image-slots50", sorted(graph.image_defaults.items()))
-            if not any("void UMSL47_ForgetControl(" in line for line in lines):
-                lines.append(galaxy("ForgetControl"))
-            if not any("void UMSX_StockPosition47(" in line for line in lines):
-                lines.append(galaxy("StockPosition"))
-            if not any("bool UMSF49_Built(" in line for line in lines):
-                lines.append(galaxy("GraphControl49"))
-            lines.append(galaxy("ImageCell50"))
-    if expanded and builders:
-        from .compiler.builder_surfaces import bind as bind_builder_surfaces
-        bind_builder_surfaces(graph, rows, builders, report, lines, checks)
-        from .compiler import journal_lists
-        journals = journal_lists.bind(source, graph, private, live_links, children, raw, scripts.include_names,
-                                      startup_callbacks, report, lines, checks, stock_checks)
-        if journals:
-            signature = (signature, "journal-list50", journals)
-        from .compiler.parked_windows import bind as bind_parked_windows
-        parked = bind_parked_windows(source, graph, builders, private, scripts.include_names,
-                                     fixed_triggers, handoffs, report, lines, checks)
-        if parked:
-            signature = (signature, "parked-window50", parked)
-        if conditional or retained:
-            from .compiler.builder_surfaces import bind_conditional
-            certified = bind_conditional(conditional, graph, private, children, scripts.include_names,
-                                         report, fixed_triggers, lines, checks, retained=retained, builders=builders)
-            if certified:
-                signature=(signature,"conditional-builder50",sorted(certified.items()))
-                from .compiler.family_history import bind as bind_history
-                histories=bind_history(graph,certified,retained,handoffs,report,lines,checks,builders)
-                if histories:
-                    signature=(signature,"family-history50-v2",histories)
-        from .compiler.builder_surfaces import bind_isolated
-        bind_isolated(graph, rows, builders, report, lines, checks, set(paired) | set(seat_pairs))
+        signature = ui.bind_images(
+            signature, source, scripts, fixed_triggers, builders, eligible, specialized,
+            live_links, positioned, conflicts, startup_callbacks, private, children,
+        )
+        signature = ui.bind_surfaces(
+            signature, source, scripts, fixed_triggers, builders, private, live_links, children,
+            raw, startup_callbacks, stock_checks, handoffs, conditional, retained, set(paired) | set(seat_pairs),
+        )
     from .compiler import transfer_plan as emit
     from .compiler.widget_slots import bind_panels, resolve_slots
     widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar)
