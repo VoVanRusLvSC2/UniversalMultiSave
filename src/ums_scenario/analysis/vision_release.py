@@ -7,23 +7,39 @@ from ..frontend.recovery_ast import SDK, _parser_input, _sdk_chunks
 from ..templates import galaxy
 
 
+def _query():
+    bundle = "\n".join((*_sdk_chunks(), (SDK/"vision_id.js").read_text(encoding="utf-8")))
+    return RecoveryQueries(bundle, False).get("umsVisionIds")
+
+
+def verified_whole(program, rows, lowered):
+    """Match field operations across worker extraction and unrelated helper clones."""
+    candidates = _candidates(rows)
+    if not candidates or "VisRevealerLastCreated" not in program:
+        return {}
+    query = _query()
+
+    def traces(source, keys, lifted):
+        records = json.loads(query(_parser_input(source), json.dumps(list(keys)), False, True, lifted))
+        return {key: (len(values), sorted(ops)) for key, values, *tail in records
+                for ops in tail if values and all(value == "entire" for value in values)}
+
+    before = traces(program, candidates, False)
+    if not before:
+        return {}
+    after = traces("\n".join(lowered), before, True)
+    return {candidates[key]: (record[0], 1) for key, record in before.items()
+            if after.get(key) == record}
+
+
 def placed_ids(source, rows, ids, motion=()):
     if "VisRevealerLastCreated" not in source or not (
             "RegionEntireMap" in source or ids and "RegionFromId" in source):
         return {}
-    candidates = {}
-    budget = 256
-    for path, kind, axes in rows:
-        if kind != "revealer" or any(not str(n).isdecimal() for _, n in axes):
-            continue
-        size = math.prod(int(n) for _, n in axes)
-        if 0 < size <= budget:
-            candidates[re.sub(r"\[i\d+\]", "[]", path)] = path
-            budget -= size
+    candidates = _candidates(rows)
     if not candidates:
         return {}
-    bundle = "\n".join((*_sdk_chunks(), (SDK/"vision_id.js").read_text(encoding="utf-8")))
-    query = RecoveryQueries(bundle, False).get("umsVisionIds")
+    query = _query()
     sites = json.loads(query(_parser_input(source), json.dumps(list(candidates)), bool(ids) and set(ids)<=set(motion)))
     recipes = {int(key): i for i, key in enumerate(ids, 4)}
     recipes["entire"] = 1
@@ -36,6 +52,19 @@ def placed_ids(source, rows, ids, motion=()):
             if len(options) <= 32:
                 result[candidates[key]] = (len(values), options[0] if len(options)==1 else options)
     return result
+
+
+def _candidates(rows):
+    candidates = {}
+    budget = 256
+    for path, kind, axes in rows:
+        if kind != "revealer" or any(not str(n).isdecimal() for _, n in axes):
+            continue
+        size = math.prod(int(n) for _, n in axes)
+        if 0 < size <= budget:
+            candidates[re.sub(r"\[i\d+\]", "[]", path)] = path
+            budget -= size
+    return candidates
 
 
 def needs_witness(value):

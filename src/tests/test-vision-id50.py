@@ -1,7 +1,7 @@
 """Fixed-region emitters may leave a dead handle in a map field."""
 from ums_scenario.analysis.globals import ScriptState
 from ums_scenario.analysis.vision_registry import observe_map
-from ums_scenario.analysis.vision_release import placed_ids
+from ums_scenario.analysis.vision_release import placed_ids, verified_whole
 from ums_scenario.fields import generate
 from ums_scenario.source import fields
 from ums_scenario.templates import Lifecycle
@@ -121,6 +121,29 @@ for script in (entire,entire.replace("VisRevealerEnable(gv_actor.beam[i],false);
     library='include "TriggerLibs/NativeLib"\n'+script
     observe_map({"lib":library},"","",state,(7,),Lifecycle(),original=entire)
     assert bool(state.vision_recipes)==(script==entire)
+# Helper clones must not change another field's proof. Equal call counts
+# cannot detect a flipped flag, a different seat or reversed toggles.
+helper = """revealer other;
+void helper(){
+    VisRevealerCreate(1,RegionFromId(7));
+    other=VisRevealerLastCreated();
+    VisRevealerDestroy(other);
+}
+"""
+toggle = "VisRevealerEnable(gv_actor.beam[i],false);"
+pair = toggle+toggle.replace("false","true")
+author = entire.replace(toggle,pair)+helper
+worker = author.replace("int i;", "int i;unit uwEventUnit;uwEventUnit=EventUnit();").replace(
+    "UnitGetOwner(EventUnit())","UnitGetOwner(uwEventUnit)")
+clone = helper[helper.index("void"):].replace("helper","clone")
+assert verified_whole(author,rows,(worker,clone)) == {path:(1,1)}
+for changed in (worker.replace(toggle,toggle.replace("false","true")),
+                worker.replace(pair,toggle.replace("false","true")+toggle),
+                worker.replace("beam[i]","beam[0]"), worker.replace(toggle,toggle*2),
+                worker.replace("uwEventUnit=EventUnit();","uwEventUnit=null;"),
+                worker.replace("uwEventUnit=EventUnit();","uwEventUnit=EventUnit();uwEventUnit=null;"),
+                worker+"void escape(){Use(gv_actor);}"):
+    assert not verified_whole(author,rows,(changed,clone))
 print("PASS whole-map emitter, lifecycle completeness and unrelated placed region writes")
 
 second = "VisRevealerCreate(1,RegionFromId(8));gv_actor.beam[(i*2)]=VisRevealerLastCreated();"

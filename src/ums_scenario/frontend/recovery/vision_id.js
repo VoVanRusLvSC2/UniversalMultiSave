@@ -1,6 +1,6 @@
 // Placed handles may be retired only when no subsequent use needs their identity.
 // Whole-map handles can be toggled but must remain live.
-function umsVisionIds(source, spec, motionCovered=false) {
+function umsVisionIds(source, spec, motionCovered=false, trace=false, lowered=false) {
     const file=new sdk_parser.Parser().parseFile("vision.galaxy",source);
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -81,16 +81,53 @@ function umsVisionIds(source, spec, motionCovered=false) {
         return tag(clear)==="BinaryExpression" && text(clear.operatorToken)==="=" &&
                text(clear.left)===text(item) && tag(clear.right)==="NullKeyword";
     }
+    // Lowered workers capture EventUnit before the first suspension. Only
+    // canonicalize the captured local in the worker that initializes it.
+    function ownerOf(n) {
+        while(n && tag(n)!=="FunctionDeclaration") n=n.parent;
+        return n;
+    }
+    function eventOwner(n) {
+        if(call(n)!=="UnitGetOwner" || n.arguments.length!==1) return false;
+        const arg=n.arguments[0];
+        if(call(arg)==="EventUnit" && !arg.arguments.length) return true;
+        if(!lowered || tag(arg)!=="Identifier" || text(arg)!=="uwEventUnit") return false;
+        const fn=ownerOf(n);
+        if(!fn) return false;
+        let captured=false;
+        for(const ref of refs.get("uwEventUnit")||[]) {
+            if(ref.pos>=n.pos || ownerOf(ref)!==fn || ref.parent.left!==ref) continue;
+            const assign=ref.parent;
+            if(text(assign.operatorToken)==="=" && call(assign.right)==="EventUnit" &&
+               !assign.right.arguments.length) captured=true;
+            else return false;
+        }
+        return captured;
+    }
+    function cell(n) {
+        if(tag(n)==="ElementAccessExpression") {
+            const index=n.argumentExpression;
+            return cell(n.expression)+"["+(eventOwner(index)?"@owner":text(index))+"]";
+        }
+        if(tag(n)==="PropertyAccessExpression") return cell(n.expression)+"."+text(n.name);
+        return text(n);
+    }
     function pure(n) {
         return ["NumericLiteral","Identifier"].includes(tag(n)) ||
-            (call(n)==="UnitGetOwner" && n.arguments.length===1 &&
-             call(n.arguments[0])==="EventUnit" && !n.arguments[0].arguments.length);
+            eventOwner(n);
     }
     const result=[];
     fields: for(const path of JSON.parse(spec)) {
         const root=path.split(/[.\[]/)[0];
         if(!globals.has(root)||shadows.has(root)) continue;
-        const sites=[];
+        const sites=[], operations=new Map();
+        // Extraction can reorder functions, never operations inside one body.
+        function record(item,kind,value) {
+            if(!trace) return;
+            const fn=ownerOf(item);
+            if(!operations.has(fn)) operations.set(fn,[]);
+            operations.get(fn).push([kind,cell(item),value]);
+        }
         let observed=false, destroyed=false, enabled=false;
         for(const ref of refs.get(root)||[]) {
             let item=ref, key=root, safe=true;
@@ -118,17 +155,22 @@ function umsVisionIds(source, spec, motionCovered=false) {
             }
             if(call(e)==="VisRevealerEnable" && e.arguments.length===2 && e.arguments[0]===item &&
                ["TrueKeyword","FalseKeyword"].includes(tag(e.arguments[1]))) {
+                record(item,"enable",text(e.arguments[1]));
                 enabled=true;
                 continue;
             }
             if(tag(e)!=="BinaryExpression"||text(e.operatorToken)!=="="||e.left!==item) continue fields;
-            if(text(e.right)==="null") continue;
+            if(text(e.right)==="null") {
+                record(item,"clear","");
+                continue;
+            }
             const prev=list[list.indexOf(stmt)-1], make=prev?.expression;
             if(tag(prev)!=="ExpressionStatement"||call(make)!=="VisRevealerCreate"||
                make.arguments.length!==2||!pure(make.arguments[0])||
                call(e.right)!=="VisRevealerLastCreated"||e.right.arguments.length) continue fields;
             const region=make.arguments[1];
             if(call(region)==="RegionEntireMap" && !region.arguments.length && entireSafe) {
+                record(item,"create",text(make.arguments[0]));
                 sites.push("entire");
                 continue;
             }
@@ -142,7 +184,7 @@ function umsVisionIds(source, spec, motionCovered=false) {
         if(!observed && parts.length===2 && members.get(parts[1])===1 && !initializers.has(parts[1]))
             result.push([path,[]]);
         if(sites.includes("entire")) {
-            if(!destroyed && sites.every(id=>id==="entire")) result.push([path,sites]);
+            if(!destroyed && sites.every(id=>id==="entire")) result.push(trace?[path,sites,Array.from(operations.values())]:[path,sites]);
         } else if(sites.length && !enabled) result.push([path,sites]);
     }
     return JSON.stringify(result);

@@ -2,7 +2,7 @@
 import re
 
 from ..frontend.recovery_ast import call_sites, anonymous_vision, area_reveals
-from .vision_release import needs_witness, reject_recipe, verified_sources, witness, release_worker, hook_release
+from .vision_release import needs_witness, reject_recipe, verified_sources, verified_whole, witness, release_worker, hook_release
 from ..source import shape, fields
 from ..templates import galaxy
 
@@ -300,8 +300,7 @@ def observe_map(files,runtime,code,scripts,ids,lifecycle, *, original=None):
         # original namespace, then compare it to all lifted code before hooks.
         placed = {}
         if original and "RegionEntireMap" in original and "VisRevealer" not in code:
-            verified = verified_sources(original, scripts.rows, ids, (*files.values(),runtime))
-            placed = {k:v for k,v in verified.items() if v[1]==1}
+            placed = verified_whole(original, scripts.rows, (*files.values(), runtime))
         runtime,owners=observe_vision(files,runtime,code,scripts,ids,lifecycle,placed=placed)
         return code,runtime,owners
     if "VisRevealerCreate" not in runtime+code and "VisRevealArea" not in runtime+code:
