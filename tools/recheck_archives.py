@@ -115,19 +115,28 @@ def recheck(name, report, archive, report_hash, archive_hash, previous=None):
                 verifySeconds=elapsed, evidence=evidence)
 
 
+class BatchError(RuntimeError):
+    """Preserve successful work without reporting the full run as successful."""
+
+    def __init__(self, results, errors):
+        super().__init__("\n".join(f"{key} {errors[key]}" for key in sorted(errors)))
+        self.completed = tuple(results)
+        self.failed = tuple(sorted(errors))
+
+
 def checked_jobs(tasks, worker, jobs):
     if not tasks or not 1 <= jobs <= 3:
         raise ValueError("Choose maps and one to three workers")
-    results, errors = [], []
+    results, errors = [], {}
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         active = {pool.submit(worker, *args): name for name, args in tasks}
         for future in as_completed(active):
             try:
                 results.append(future.result())
             except Exception as exc:
-                errors.append(f"{active[future]} {exc}")
+                errors[active[future]] = str(exc)
     if errors:
-        raise RuntimeError("\n".join(sorted(errors)))
+        raise BatchError(results, errors)
     return results
 
 

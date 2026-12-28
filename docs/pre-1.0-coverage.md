@@ -2050,6 +2050,22 @@ python tools/check_compiled.py Party_UMS.SC2Map report.tsv --previous previous-r
 
 All 151 targeted scripts passed. The new simulation alternated between window destruction and single-image loss for 100 cycles, with a second preparation pass each cycle. It verified ordering and intentional empty captions. Negative tests covered corrupt or missing payloads, unproven loops and a missing claim. Native map compilation, offline gameplay and multiplayer remain unverified for this batch.
 
+## Recovering an interrupted QA batch
+
+When one worker fails and the remaining workers finish, `batch_recovery.py`
+returns an error and writes the source paths of failed jobs to `retry.json`.
+If any archives passed their individual checks, `verified-subset.csv` lists
+those archives with report and archive digests. Recheck that subset without
+running map preparation again.
+
+```sh
+python tools/recheck_archives.py run/verified-subset.csv --out subset-check.json
+```
+
+A subset does not certify the full baseline. Keep the retry in a separate
+output directory. Changes to shared compiler rules still require a matching
+full run before release.
+
 ## Reproduction
 
 Use a CSV manifest with columns `map,revision,report,sha256` for each run. Each report path is relative to its manifest. Keep map identifiers stable and use one revision for the candidate run.

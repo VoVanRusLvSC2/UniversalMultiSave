@@ -10,7 +10,7 @@ import subprocess
 import sys
 from time import perf_counter
 
-from recheck_archives import (COLUMNS, baseline_reports, checked_jobs, compare_baseline,
+from recheck_archives import (BatchError, COLUMNS, baseline_reports, checked_jobs, compare_baseline,
                               digest, pairs, prioritize, verify)
 
 TOOLS = Path(__file__).resolve().parent
@@ -61,6 +61,20 @@ def run(job, root, cache, previous=None):
             evidence["buildSeconds"], evidence["verifySeconds"], evidence)
 
 
+def write_receipts(root, rows):
+    """Check all report and archive hashes before exposing any index."""
+    manifest = root / "pending.csv"
+    with manifest.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(COLUMNS)
+        for key, *receipt, evidence in sorted(rows):
+            writer.writerow([key, root.name, *receipt])
+    for name, report, archive, report_hash, archive_hash in pairs(manifest):
+        if digest(report) != report_hash or digest(archive) != archive_hash:
+            raise ValueError(f"{name}: files changed after verification")
+    return manifest
+
+
 def batch(inputs, root, cache, jobs=3, prefix="QA", *, baseline=None):
     tasks = plan(inputs, prefix)
     if not tasks or not 1<=jobs<=3:
@@ -75,14 +89,19 @@ def batch(inputs, root, cache, jobs=3, prefix="QA", *, baseline=None):
         queue = prioritize(queue, baseline, "buildSeconds")
     root.mkdir(parents=True, exist_ok=False)
     # Keep both stages on one worker to bound peak memory.
-    rows = checked_jobs(queue, run, jobs)
-    manifest = root / "pending.csv"
-    with manifest.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(COLUMNS)
-        for key, *receipt, evidence in sorted(rows):
-            writer.writerow([key, root.name, *receipt])
-    list(pairs(manifest))
+    try:
+        rows = checked_jobs(queue, run, jobs)
+    except BatchError as exc:
+        # A diagnostic subset is never a release manifest. A full baseline
+        # comparison still requires the missing maps and their receipts.
+        if exc.completed:
+            subset = write_receipts(root, exc.completed)
+            subset.replace(root / "verified-subset.csv")
+        failed = set(exc.failed)
+        retry = [str(source) for source, key, _ in tasks if key in failed]
+        (root / "retry.json").write_text(json.dumps(retry, indent=2), encoding="utf-8")
+        raise
+    manifest = write_receipts(root, rows)
     if baseline:
         compare_baseline(baseline, manifest, verified={row[0]:row[-1] for row in rows})
         if digest(baseline) != original:

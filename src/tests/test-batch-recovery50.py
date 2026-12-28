@@ -45,6 +45,43 @@ with TemporaryDirectory() as work:
             raise AssertionError("incomplete set accepted")
     assert not (root/"Failed"/"manifest.csv").exists()
 
+    import json
+
+    def incomplete(job, root, cache):
+        if job[1] == "Two":
+            raise ValueError("invalid Galaxy")
+        return fake(job, root, cache)
+
+    partial = root / "Partial"
+    with patch.object(runner, "run", side_effect=incomplete):
+        try:
+            runner.batch(inputs, partial, root/"Cache")
+        except recheck.BatchError as err:
+            assert err.failed == ("Two",)
+        else:
+            raise AssertionError("subset published as a full run")
+    assert not (partial / "manifest.csv").exists()
+    assert json.loads((partial / "retry.json").read_text()) == [str(inputs[1].resolve())]
+    subset = partial / "verified-subset.csv"
+    assert [row[0] for row in recheck.pairs(subset)] == ["One"]
+    try:
+        recheck.baseline_reports(root / "Good" / "manifest.csv", ["One"])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("incomplete set accepted as the full baseline")
+    damaged = root / "Damaged"
+    damaged.mkdir()
+    receipt = fake(jobs[0], damaged, root/"Cache")
+    (damaged / receipt[3]).write_bytes(b"changed")
+    try:
+        runner.write_receipts(damaged, [receipt])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("changed archive included in subset")
+    print("PASS failed batch preserves only verified receipts and the missing input list")
+
     manifest = root/"Good"/"manifest.csv"
     output = root/"verified.json"
     original = manifest.read_bytes()
