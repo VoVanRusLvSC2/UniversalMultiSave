@@ -1,0 +1,3 @@
+if (!DataTableValueExists(true,"@slot.T") || DataTableGetTrigger(true,"@slot.T")!=@handler ||
+    !DataTableValueExists(true,"@slot.R") || DataTableGetRegion(true,"@slot.R")!=@area ||
+    !DataTableValueExists(true,"@slot.E") || DataTableGetBool(true,"@slot.E")!=@enter) { return false; }

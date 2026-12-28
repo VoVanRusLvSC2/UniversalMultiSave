@@ -1,0 +1,10 @@
+// Cross-check the mod's independent observer. It stores the first area,
+// direction and whether the same trigger received further subscriptions.
+if (!DataTableValueExists(true,"UMS.eventRegion.@callbackOwner") ||
+    DataTableGetTrigger(true,"UMS.eventRegion.@callbackOwner")!=@handler ||
+    !DataTableValueExists(true,"UMS.eventRegion.@callbackShape") ||
+    DataTableGetRegion(true,"UMS.eventRegion.@callbackShape")!=@area ||
+    !DataTableValueExists(true,"UMS.eventRegion.@callbackEnter") ||
+    DataTableGetBool(true,"UMS.eventRegion.@callbackEnter")!=@enter ||
+    !DataTableValueExists(true,"UMS.eventRegion.@callbackMany") ||
+    DataTableGetBool(true,"UMS.eventRegion.@callbackMany")!=@many) { return false; }

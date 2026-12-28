@@ -8,9 +8,15 @@ def verify_batches(stream, ends, rows, *, packed=False):
     plans = {}
     callbacks = {}
     recipes = {}
+    observed = {}
     for row in rows:
         kind, _, rest = row.partition("\t")
-        if kind=="RegionBatch49":
+        if kind=="RegionOrder50":
+            number,guard=rest.split("\t")
+            if number in observed:
+                raise ValueError("Duplicate observed region batch")
+            observed[number]=guard
+        elif kind=="RegionBatch49":
             ops=json.loads(rest.split("\t",2)[2])
             guard=next(o[1] for o in ops if o[0]=="clear")
             recipes.setdefault(guard,[]).append(ops)
@@ -40,6 +46,8 @@ def verify_batches(stream, ends, rows, *, packed=False):
         bodies[word]=words[start+1:ends[start]]
     if bodies.keys()!=functions or plans.keys()!=callbacks.keys():
         raise ValueError("Missing region replay functions or handlers")
+    if any(n not in plans or plans[n][0]!=guard for n,guard in observed.items()):
+        raise ValueError("Unexpected observed region batch")
     keys={}
     table=bodies["UMSF47_FindPlaced"]
     for i,word in enumerate(table):
@@ -84,7 +92,7 @@ def verify_batches(stream, ends, rows, *, packed=False):
             if (decoded.count(branch)!=1 or branch+"{return"+area+";}" not in decoded or
                     valid.count(branch)!=1 or branch+'{returnUMS_LoadInt("'+address+'")==key;}' not in valid):
                 raise ValueError("Incorrect shared region lookup "+area)
-        expected=render(number,(guard,ops,handlers),keys)
+        expected=render(number,(guard,ops,handlers),keys,observed=number in observed)
         template=[t.text for t in tokens(expected)]
         # Final observer instrumentation rewrites both native calls. Require
         # the entire packed sequence so a missing hook cannot pass as raw.
@@ -128,3 +136,55 @@ def expand_region_claims(rows, claims):
             raise ValueError("Incomplete shared region array "+base)
         result.extend(f"{base}[{i}]" for i,op in slots.items() if op=="create")
     return result
+
+
+def verify_observers(sources, rows):
+    """Match both the transformed author block and replay, across includes."""
+    from ..compiler.region_observers import EVENT, bindings, journal
+    from .archive_scripts import component_tokens
+
+    plans = {n: guard for line in rows if line.startswith("RegionOrder50\t")
+             for _,n,guard in [line.split("\t")]}
+    if not plans:
+        return 0
+    recipes = {}
+    for line in rows:
+        if line.startswith("RegionBatch49\t"):
+            ops = json.loads(line.split("\t", 3)[-1])
+            guard = next(op[1] for op in ops if op[0]=="clear")
+            recipes[guard] = bindings(ops)
+    expected, owners = {}, {}
+    for number,guard in plans.items():
+        entries = recipes[guard]
+        records, _, _ = journal(number, entries)
+        expected[number] = []
+        for (handler, area, direction), record in zip(entries, records, strict=True):
+            if owners.setdefault(handler, number) != number:
+                raise ValueError("Shared event handler across region batches")
+            call = f"UMSX_{EVENT}({handler},null,{area},{direction});"
+            expected[number].append(tuple(t.text for t in tokens(call+record)))
+
+    copies = dict.fromkeys(plans, 0)
+    for source in sources:
+        if EVENT not in source:
+            continue
+        stream = component_tokens(sources, source)
+        progress = dict.fromkeys(plans, 0)
+        for i, t in enumerate(stream):
+            if t.text not in (EVENT,"UMSX_"+EVENT) or i+2>=len(stream):
+                continue
+            number = owners.get(stream[i+2].text)
+            if not number:
+                continue
+            pattern = expected[number][progress[number]]
+            if tuple(v.text for v in stream[i:i+len(pattern)]) != pattern:
+                raise ValueError("Incorrect region observation order for "+plans[number])
+            progress[number] += 1
+            if progress[number]==len(expected[number]):
+                progress[number] = 0
+                copies[number] += 1
+        if any(progress.values()):
+            raise ValueError("Incomplete observed subscription block")
+    if any(n!=2 for n in copies.values()):
+        raise ValueError("Missing or repeated foreground region registration")
+    return sum(map(len,expected.values()))

@@ -1,0 +1,63 @@
+// The rectangle itself is local. Its subscription and once-only flag are
+// persistent and must cross the same boundary during a rewind.
+bool UMSL50_IO@key(int phase) {
+    string name="UMS.eventRegion.@callback";
+    string row;
+    bool connected=false;
+    bool wanted;
+    bool same;
+    trigger fresh;
+    region area;
+    point low;
+    point high;
+    point a;
+    point b;
+    if (@handler==null || TriggerGetFunction(@handler)!="@callback") { return false; }
+    connected=DataTableValueExists(true,name+"Owner") && DataTableGetTrigger(true,name+"Owner")==@handler;
+    if (connected==@guard) { return false; }
+    if (connected) {
+        if (!DataTableValueExists(true,name+"Shape") || !DataTableValueExists(true,name+"Many") ||
+            DataTableGetBool(true,name+"Many") || !DataTableValueExists(true,name+"Enter") ||
+            DataTableGetBool(true,name+"Enter")!=@enter) { return false; }
+        area=DataTableGetRegion(true,name+"Shape");
+        if (area==null || RegionGetAttachUnit(area)!=null) { return false; }
+        a=RegionGetBoundsMin(area);
+        b=RegionGetBoundsMax(area);
+        if (a==null || b==null || PointGetX(a)>=PointGetX(b) || PointGetY(a)>=PointGetY(b)) { return false; }
+    }
+    if (phase==0) {
+        if (connected) {
+            UMS_SavePoint("LocalLow@key",a);
+            UMS_SavePoint("LocalHigh@key",b);
+        }
+        return true;
+    }
+    row=libA55E0401_gf_GuiGet("B@key");
+    if (row!="0" && row!="1") { return false; }
+    wanted=row=="0";
+    if (wanted==UMS_LoadBool("@key")) { return false; }
+    same=wanted==connected;
+    if (wanted) {
+        low=UMS_LoadPoint("LocalLow@key");
+        high=UMS_LoadPoint("LocalHigh@key");
+        if (low==null || high==null || PointGetX(low)>=PointGetX(high) || PointGetY(low)>=PointGetY(high)) { return false; }
+        if (same) {
+            same=PointGetX(a)==PointGetX(low) && PointGetY(a)==PointGetY(low) &&
+                PointGetX(b)==PointGetX(high) && PointGetY(b)==PointGetY(high);
+        }
+    }
+    if (phase==1 || same) { return true; }
+    if (phase!=2 || TriggerActiveCount(@handler)!=0) { return false; }
+    if (wanted) {
+        area=RegionRect(PointGetX(low),PointGetY(low),PointGetX(high),PointGetY(high));
+        if (area==null) { return false; }
+    }
+    fresh=TriggerCreate("@callback");
+    if (fresh==null) { return false; }
+    TriggerEnable(fresh,false);
+    if (wanted) { TriggerAddEventUnitRegion(fresh,null,area,@enter); }
+    TriggerDestroy(@handler);
+    @handler=fresh;
+    @guard=!wanted;
+    return true;
+}

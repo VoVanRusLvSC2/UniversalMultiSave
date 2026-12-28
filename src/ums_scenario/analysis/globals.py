@@ -172,6 +172,10 @@ class ScriptState:
     shape_families: tuple = ()
     region_arguments: tuple = ()
     region_batches: list = field(default_factory=list)
+    observed_batches: set = field(default_factory=set)
+    local_events: dict = field(default_factory=dict)
+    union_candidates: dict = field(default_factory=dict)
+    union_events: dict = field(default_factory=dict)
     mutable_geometry: set = field(default_factory=set)
     camera_sites: int = 0
     mixed_regions: dict = field(default_factory=dict)
@@ -512,6 +516,12 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     if region_candidates:
         from ..compiler.region_batches import discover_batches
         discover_batches(result, sources, region_candidates)
+    if any("TriggerAddEventUnitRegion" in src for src in sources):
+        from ..compiler.local_listeners import discover as discover_locals
+        discover_locals(result, sources)
+    if result.startup_regions:
+        from ..compiler.union_listeners import discover as discover_unions
+        discover_unions(result, sources, proven_readers)
     for key in (*result.anonymous_widgets, *result.borrowed_controls):
         result.hints[key] = "Control"
     for field in result.direct_claims:

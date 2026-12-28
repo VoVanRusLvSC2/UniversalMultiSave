@@ -1,0 +1,6 @@
+if (!DataTableValueExists(true,"UMS.union50.@key")) {
+    DataTableSetInt(true,"UMS.union50.@key",0);
+    DataTableSetTrigger(true,"UMS.union50.@key.T",@handler);
+    DataTableSetRegion(true,"UMS.union50.@key.R",@area);
+}
+DataTableSetInt(true,"UMS.union50.@key",DataTableGetInt(true,"UMS.union50.@key")+1);

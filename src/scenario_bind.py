@@ -900,6 +900,8 @@ def expand(
         code,runtime=observe_key_inputs(original,code,runtime,locals_,scripts)
         from ums_scenario.compiler.named_inputs import observe as observe_named_inputs
         code,runtime=observe_named_inputs(original,code,runtime,locals_,scripts)
+        from ums_scenario.compiler.region_observers import observe as observe_region_batches
+        runtime = observe_region_batches(runtime, locals_, scripts)
     handoffs = Handoffs(code, runtime, locals_) if expanded else None
     adapter, review = generate(
         original,

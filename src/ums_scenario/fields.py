@@ -179,8 +179,13 @@ def generate(
         for name, fn, refs in scripts.region_arguments:
             if refs and set(refs) <= targets.keys() and len(refs) <= 64:
                 region_sources[name] = (fn, tuple(targets[r] for r in refs))
-    startup_fields={k:v for k,v in scripts.startup_regions if not str(v).startswith("Batch49:")}
+    # Wait frames already own numeric keys from this ordered table. Transfer
+    # only serialization to the union listener, never renumber later entries.
+    startup_fields={k:v for k,v in scripts.startup_regions
+                    if k not in scripts.union_events and not str(v).startswith("Batch49:")}
     batch_handlers={name:callback for _,_,handlers in scripts.region_batches for name,callback in handlers.items()}
+    for group in (scripts.union_events, scripts.local_events):
+        batch_handlers.update({plan[0]:plan[1] for plan in group.values()})
     batch_fields={k for k,v in scripts.startup_regions if str(v).startswith("Batch49:")}
     checks=[]
     dormant={}
@@ -479,6 +484,11 @@ def generate(
             # Keep large menu grids out of the mod's fixed-size widget registry.
             grids.add(path)
             report.append(f"Partial\tControl\t{path}\tPlacement, size, flags, live inputs, fades and recorded properties on live library controls")
+            rows.append((path,t,loops))
+            continue
+        if expanded and t=="region" and path in scripts.union_events:
+            bindings[t]=scripts.region_ids
+            report.append(f"Supported\tregion\t{path}\tOwned union. Literal base, extension, bounds and subscription identity checked.")
             rows.append((path,t,loops))
             continue
         if expanded and t=="region" and shape(path) in scripts.private_shapes:
@@ -1000,12 +1010,29 @@ def generate(
         lines.append(galaxy("TriggerReconnect"))
     from .compiler import circles
     circles.register(scripts.circle_events, rows, report, checks, lines)
+    if scripts.local_events:
+        from .compiler import local_listeners
+        signature=(signature,"local-listeners50",sorted(scripts.local_events.items()))
+        checks.extend(local_listeners.emit(scripts.local_events,"Check"))
+        for guard,plan in sorted(scripts.local_events.items()):
+            lines.append(local_listeners.render(guard,plan))
+            report.append("\t".join(("LocalListener50", guard, *plan)))
+    if scripts.union_events:
+        from .compiler import union_listeners
+        signature=(signature,"union-listeners50",sorted(scripts.union_events.items()))
+        checks.extend(union_listeners.emit(scripts.union_events,"Check"))
+        for area,plan in sorted(scripts.union_events.items()):
+            lines.append(union_listeners.render(area,plan))
+            report.append("\t".join(("UnionListener50", area, *plan)))
     if scripts.region_batches:
         from .compiler.regions import region_codes
         from .compiler.region_batches import render
         codes={k:n for k,_,n in region_codes(scripts.region_ids,scripts.startup_regions)}
         for number,batch in enumerate(scripts.region_batches,1):
-            lines.append(render(number,batch,codes))
+            batch_observed = number in scripts.observed_batches
+            lines.append(render(number,batch,codes,observed=batch_observed))
+            if batch_observed:
+                report.append(f"RegionOrder50\t{number}\t{batch[0]}")
             for name,callback in batch[2].items():
                 report.append(f"RegionHandler49\t{number}\t{name}\t{callback}")
             checks.append(f'    if (!UMSB49_IO{number}(1)) {{ DataTableSetString(true,"UMS.Block","Invalid shared region batch {number}"); return false; }}')

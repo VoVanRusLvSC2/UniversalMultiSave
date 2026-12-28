@@ -1,0 +1,10 @@
+// Live session only. Never copy native handles into a checkpoint.
+if (@previous) {
+    DataTableSetInt(true,"@count",@ordinal);
+}
+else {
+    DataTableSetInt(true,"@count",-1);
+}
+DataTableSetTrigger(true,"@slot.T",@handler);
+DataTableSetRegion(true,"@slot.R",@area);
+DataTableSetBool(true,"@slot.E",@enter);

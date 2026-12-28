@@ -555,7 +555,7 @@ def journal_sites(stream, ends):
 def verify_startup_regions(stream, ends, rows, manifest=None):
     """Check both directions of the generated dispatch against the packed map."""
     claims=[line.split("\t")[2] for line in rows if line.startswith(("Supported\tregion\t","Partial\tregion\t"))
-            and ("\tStartup identity," in line or "\tOrdered shared registration" in line)]
+            and ("\tStartup identity," in line or "\tOrdered shared registration" in line or "\tOwned union." in line)]
     if not claims:
         return 0
     tables={}
@@ -1046,6 +1046,12 @@ def inspect(archive, tsv, previous=None):
         private = [line.split("\t")[1:] for line in rows if line.startswith("WorkerTrigger\t")]
         private.extend([*line.split("\t")[1:],None] for line in rows if line.startswith("ImmediateTrigger\t"))
         inventory = {"scalarFactories":len(scalars)}
+        if counts["UnionListener50"] or counts["LocalListener50"]:
+            from ums_scenario.verification.union_listeners import verify as verify_unions
+            inventory["observedShapeListeners"] = verify_unions(sources, rows)
+        if counts["RegionOrder50"]:
+            from ums_scenario.verification.region_batches import verify_observers
+            inventory["observedRegionBindings"] = verify_observers(sources, rows)
         migrated = migrated_claims(previous.read_text(encoding="utf-8-sig").splitlines(), rows, scalars) if previous else []
         if migrated or counts["DirectClaim48"] or counts["GuardedClaim48"] or counts["BranchClaim48"]:
             from ums_scenario.verification.widget_claims import verify_observed_claims

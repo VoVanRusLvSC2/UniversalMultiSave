@@ -1,0 +1,7 @@
+if (absent) {
+    if (DataTableValueExists(true,"@count")) { return false; }
+}
+else {
+    if (!DataTableValueExists(true,"@count") || DataTableGetInt(true,"@count")!=@size) { return false; }
+@bindings
+}

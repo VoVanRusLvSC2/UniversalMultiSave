@@ -152,6 +152,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 ordered = sorted(ordered,key=lambda row:ranks.get(row[0],0))
         pending_runs = dict(ui.graph.branch_runs) if action=="Prepare" else {}
         for path, t, loops in ordered:
+            if t=="region" and path in plan.scripts.union_events:
+                continue
             for helper, runs in list(pending_runs.items()):
                 if any(path in members for _, _, _, members in runs):
                     from .compiler.branch_factories import ordered_repair
@@ -921,6 +923,12 @@ def transfer(lines: list[str], plan: FieldLayout,
             lines[-1:-1] = prime
             output.report.extend(diagnostics)
         lines[-1:-1] = circles.emit(plan.scripts.circle_events,action)
+        if plan.scripts.local_events:
+            from .compiler import local_listeners
+            lines[-1:-1] = local_listeners.emit(plan.scripts.local_events,action)
+        if plan.scripts.union_events:
+            from .compiler import union_listeners
+            lines[-1:-1] = union_listeners.emit(plan.scripts.union_events,action)
         if plan.scripts.region_batches:
             from .compiler import region_batches
             lines[-1:-1] = region_batches.emit(plan.scripts.region_batches,action)

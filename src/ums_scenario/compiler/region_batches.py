@@ -75,7 +75,7 @@ def _constructor(form, *values):
     return f"RegionCircle(Point({x},{y}),{r})"
 
 
-def render(idx, plan, keys):
+def render(idx, plan, keys, *, observed=False):
     guard, ops, handlers = plan
     slots = {op[1]:f"umsbArea{i}" for i,op in enumerate(ops) if op[0]=="create"}
     blocks = {name:[] for name in "locals owners live records existing bounds inactive fresh swap clear create publish events".split()}
@@ -121,6 +121,12 @@ def render(idx, plan, keys):
             trigger,enter=args
             add("events",f"TriggerAddEventUnitRegion({trigger},null,{name},{enter});")
     text=galaxy("RegionBatch49").replace("@guardKey",binding_key(guard,"bool"))
+    if observed:
+        from .region_observers import bindings, journal
+        records, verify, release = journal(idx, bindings(ops), handlers)
+        blocks["live"].append(verify)
+        blocks["clear"].append(release)
+        blocks["events"] = [call+"\n"+record for call,record in zip(blocks["events"], records, strict=True)]
     inverted = ["clear",guard,"inverted"] in ops
     negate = "!" if inverted else ""
     text=text.replace("@negate",negate).replace("@absentBit","0" if inverted else "1")

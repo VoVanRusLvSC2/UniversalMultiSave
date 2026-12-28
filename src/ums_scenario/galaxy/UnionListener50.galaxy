@@ -1,0 +1,73 @@
+// The only allowed mutation is a repeated union with one fixed shape.
+// Geometry is idempotent. Registrations are counted independently.
+bool UMSU50_IO@key(int phase) {
+    string name="UMS.union50.@key";
+    string row;
+    int actual=0;
+    int wanted;
+    int i=0;
+    region nextArea;
+    region extra;
+    trigger fresh;
+    point a;
+    point b;
+    if (@handler==null || TriggerGetFunction(@handler)!="@callback") { return false; }
+    if (DataTableValueExists(true,name)) {
+        actual=DataTableGetInt(true,name);
+        @receipt
+        if (actual<=0 || !DataTableValueExists(true,name+".T") || DataTableGetTrigger(true,name+".T")!=@handler ||
+            !DataTableValueExists(true,name+".R") || DataTableGetRegion(true,name+".R")!=@area) { return false; }
+    }
+    else if (DataTableValueExists(true,"UMS.eventRegion.@callbackOwner") &&
+             DataTableGetTrigger(true,"UMS.eventRegion.@callbackOwner")==@handler) { return false; }
+    wanted=actual;
+    if (phase!=0) {
+        row=UMS_LoadString("Union50@key");
+        if (row==null || row=="") { return false; }
+        wanted=StringToInt(row);
+        if (row!=IntToString(wanted)) { return false; }
+    }
+    if (wanted<0 || wanted>65535) { return false; }
+    if (phase==1) { return true; }
+    if (phase==3 && wanted!=actual) { return false; }
+    nextArea=@base;
+    if (nextArea==null) { return false; }
+    if (wanted>0) {
+        extra=@part;
+        if (extra==null) { return false; }
+        RegionAddRegion(nextArea,extra);
+    }
+    if (wanted==actual) {
+        if (@area==null || RegionGetAttachUnit(@area)!=null) { return false; }
+        a=RegionGetBoundsMin(nextArea);
+        b=RegionGetBoundsMin(@area);
+        if (a==null || b==null || PointGetX(a)!=PointGetX(b) || PointGetY(a)!=PointGetY(b)) { return false; }
+        a=RegionGetBoundsMax(nextArea);
+        b=RegionGetBoundsMax(@area);
+        if (a==null || b==null || PointGetX(a)!=PointGetX(b) || PointGetY(a)!=PointGetY(b)) { return false; }
+        if (phase==0) { UMS_SaveString("Union50@key",IntToString(actual)); }
+        return true;
+    }
+    if (phase!=2 || TriggerActiveCount(@handler)!=0) { return false; }
+    fresh=TriggerCreate("@callback");
+    if (fresh==null) { return false; }
+    TriggerEnable(fresh,false);
+    while (i<wanted) {
+        TriggerAddEventUnitRegion(fresh,null,nextArea,@enter);
+        i+=1;
+    }
+    TriggerDestroy(@handler);
+    @handler=fresh;
+    @area=nextArea;
+    if (wanted>0) {
+        DataTableSetInt(true,name,wanted);
+        DataTableSetTrigger(true,name+".T",fresh);
+        DataTableSetRegion(true,name+".R",nextArea);
+    }
+    else {
+        DataTableValueRemove(true,name);
+        DataTableValueRemove(true,name+".T");
+        DataTableValueRemove(true,name+".R");
+    }
+    return true;
+}

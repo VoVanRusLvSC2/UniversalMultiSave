@@ -1,0 +1,3 @@
+DataTableValueRemove(true,"@slot.T");
+DataTableValueRemove(true,"@slot.R");
+DataTableValueRemove(true,"@slot.E");
