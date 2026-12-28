@@ -20,6 +20,7 @@ pub mod recovery;
 pub mod schedule;
 pub mod schema;
 pub mod source;
+pub mod statements;
 pub mod storage;
 pub mod triggers;
 pub mod widgets;

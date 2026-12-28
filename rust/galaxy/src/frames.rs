@@ -15,6 +15,7 @@ macro_rules! galaxy {
 }
 
 pub mod cursor;
+pub mod players;
 mod slots;
 
 pub type Windows = HashMap<String, Vec<(u32, String, String)>>;

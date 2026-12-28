@@ -15,7 +15,7 @@ required = (
     "native_classes", "type_audit", "SDK_RULES", "sdk_signatures", "sdk_prelude", "sdk_evidence",
     "recovery_sdk", "recovery_rules", "RecoveryEngine", "RecoveryError", "RecoveryStackError", "deep_query",
     "SourcePositions", "cache_read", "cache_write", "cache_fingerprint",
-    "FRAME_CAPACITY", "FRAME_OWNERS", "SCROLL_CHECKS", "frame_runtime",
+    "statement_tree", "canonical_statements", "FRAME_CAPACITY", "FRAME_OWNERS", "SCROLL_CHECKS", "frame_runtime",
     "frame_scroll", "frame_any", "loop_end", "pin_bounds",
     "FIELD_TYPES", "FIELD_LIVE", "FIELD_LIMITS", "FIELD_UI", "widget_bindings", "guard_dialogs",
     "external_libraries", "project_references", "reference_definition", "gui_tree", "campaign_includes", "arguments", "handle_hints", "prior_units", "wait_schemas", "fragment_fields", "global_declarations", "array_extent", "script_fields",

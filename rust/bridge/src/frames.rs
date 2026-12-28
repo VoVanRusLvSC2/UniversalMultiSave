@@ -77,7 +77,23 @@ fn loop_end(previous: &str, nested: bool) -> PyResult<&str> {
     ))
 }
 
+use ums_galaxy::statements::{self, Row};
+
+#[pyfunction]
+fn statement_tree(py: Python<'_>, source: &str) -> PyResult<Vec<Row>> {
+    py.allow_threads(|| statements::parse(source))
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn canonical_statements(py: Python<'_>, rows: Vec<Row>) -> PyResult<Vec<String>> {
+    py.allow_threads(|| statements::canonical(&rows))
+        .map_err(PyValueError::new_err)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(statement_tree, module)?)?;
+    module.add_function(wrap_pyfunction!(canonical_statements, module)?)?;
     module.add("FRAME_CAPACITY", frames::CAPACITY)?;
     module.add("FRAME_OWNERS", frames::MAX_OWNERS)?;
     module.add("SCROLL_CHECKS", frames::SCROLL_CHECKS)?;

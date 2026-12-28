@@ -17,9 +17,13 @@ def _effects(dependencies):
     return core.Effects(sorted(NATIVE_WAITS | LIBRARY_WAITS | dependencies))
 
 
+def current_effects():
+    return _effects(frozenset(DEPENDENCY_WAITS.get()))
+
+
 def wait_calls(source):
     """Return possible suspensions in executable fragments, including nested arguments."""
-    yield from _effects(frozenset(DEPENDENCY_WAITS.get())).wait_calls(source)
+    yield from current_effects().wait_calls(source)
 
 
 @dataclass(slots=True)

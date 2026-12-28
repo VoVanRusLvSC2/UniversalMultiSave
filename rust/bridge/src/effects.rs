@@ -25,6 +25,16 @@ impl Effects {
         Self(effects::Effects::new(waits))
     }
 
+    fn player_loops(
+        &self,
+        py: Python<'_>,
+        actions: &str,
+        source: &str,
+    ) -> PyResult<(String, Vec<String>)> {
+        py.allow_threads(|| ums_galaxy::frames::players::lower(&self.0, actions, source))
+            .map_err(PyValueError::new_err)
+    }
+
     fn wait_calls(&self, source: &str) -> PyResult<Vec<Site>> {
         self.0.wait_calls(source).map_err(PyValueError::new_err)
     }
