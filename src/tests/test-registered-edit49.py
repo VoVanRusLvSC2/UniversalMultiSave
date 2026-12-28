@@ -64,3 +64,29 @@ for bad in (pointer.replace("DialogLastCreated(),1);","DialogControlLastCreated(
     effects=isolated_effects(index(bad)["widgets"],[],proof)
     assert "gv_edit" not in effects or not proof["gv_edit"].resolve("gv_edit",{"gt_Hover":"Hover"})
 print("PASS named edit pointer requires a verified event and cursor-independent priority")
+
+# A helper that waits may resume without ever borrowing the cursor.
+# Only the registered codec captures the actual per-seat edit text.
+delayed = "trigger gt_open; void Pause(){ Wait(0.25,c_timeGame); }\n" + src.replace(
+    "void Show()", "bool Show(bool test,bool run)").replace("return;", "Pause(); return true;") + """
+void Start(){gt_open=TriggerCreate("Show");TriggerAddEventMapInit(gt_open);}
+"""
+widgets=index(delayed)["widgets"]
+[(site, kind, axes, origin), symbols], = widgets["dispatchControls"]
+assert widgets["widgetOwners"][site][0] == "gv_edit" and not axes
+assert kind == "c_triggerControlTypeEditBox" and origin > 0 and "Pause" in symbols
+assert "gv_edit" in isolated_effects(widgets,[])
+assert "gv_edit" not in isolated_effects(widgets,["void Pause();"])
+assert not widgets["rawControls"]
+code, report = compile_edit(delayed)
+assert "Supported\tControl\tgv_edit" in report, report[:500]
+stream=list(tokens(code))
+verify(stream,pairs(stream),report.splitlines())
+for action in ("Forward(DialogControlLastCreated());", "Forward(gv_edit);", "Opaque();"):
+    bad = delayed.replace("Wait(0.25,c_timeGame);", "Wait(0.25,c_timeGame);" + action)
+    assert "gv_edit" not in isolated_effects(index(bad)["widgets"],[]), action
+for mutation in (delayed.replace("PlayerGroupAll()", "PlayerGroupSingle(2)"),
+                 delayed.replace('gt_open=TriggerCreate("Show");', ''),
+                 delayed.replace("Pause();", "Pause(); Forward(DialogControlLastCreated());")):
+    assert "Supported\tControl\tgv_edit" not in compile_edit(mutation)[1]
+print("PASS suspended editor handoff, external dependencies and value baseline")

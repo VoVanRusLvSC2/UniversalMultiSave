@@ -1031,9 +1031,11 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
             if(!sdkUI(e) || call(args[0])!=="DialogControlLastCreated" || !sdkUI(args[0]) ||
                !safeArguments(args.slice(1))) return;
         }
-        if(end<=at || !cursorExit(list,end,n.left,true)) return;
+        if(end<=at) return;
         effects49.factory(site,creator,n,end);
-        editControls.push([site,"c_triggerControlTypeEditBox"]);
+        const row=[site,"c_triggerControlTypeEditBox"];
+        if(cursorExit(list,end,n.left,true)) editControls.push(row);
+        else flowCandidates.push([[...row,[],creator.pos],list,end]);
     }
     // A seat-local bar publishes its handle after initial visibility.
     // Prove the complete range and cursor handoff before emitting a raw codec.
@@ -1706,7 +1708,12 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
             const field=widgetOwners[row[0]][0];
             if(unsafeNative.has(field) || selectionUses.has(field) || shadowedConstants.has(row[1])) continue;
             const symbols=cursorFlow.proof(list,end);
-            if(symbols) flowControls.push([row,symbols]);
+            if(!symbols) continue;
+            // Editors require the registered value codec even when the
+            // cursor lifetime is proved across helpers and suspensions.
+            // Keep their external dependencies out of the raw allocation pass.
+            const destination=row[1]==="c_triggerControlTypeEditBox" ? dispatchControls : flowControls;
+            destination.push([row,symbols]);
         }
     }
     effects49.broadcastClicks(broadcasts);
