@@ -91,7 +91,22 @@ fn canonical_statements(py: Python<'_>, rows: Vec<Row>) -> PyResult<Vec<String>>
         .map_err(PyValueError::new_err)
 }
 
+use ums_galaxy::liveness;
+
+#[pyfunction]
+fn live_after_wait(py: Python<'_>, source: &str) -> PyResult<liveness::Live> {
+    py.allow_threads(|| liveness::after_wait(source))
+        .map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn empty_handle(py: Python<'_>, source: &str, name: &str, kind: &str) -> PyResult<Option<String>> {
+    py.allow_threads(|| liveness::empty_handle(source, name, kind))
+        .map_err(PyValueError::new_err)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(live_after_wait, module)?)?;
+    module.add_function(wrap_pyfunction!(empty_handle, module)?)?;
     module.add_function(wrap_pyfunction!(statement_tree, module)?)?;
     module.add_function(wrap_pyfunction!(canonical_statements, module)?)?;
     module.add("FRAME_CAPACITY", frames::CAPACITY)?;
