@@ -1,0 +1,71 @@
+//! Translate Recovery tuples at the boundary. Source slicing stays with the host.
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use ums_galaxy::effects::{self, Declaration, OwnedCall, Range, Site, Summary};
+
+type Input = (Vec<Declaration>, Vec<OwnedCall>);
+type Output = (
+    String,
+    String,
+    Range,
+    Range,
+    usize,
+    usize,
+    Vec<Site>,
+    Vec<Site>,
+);
+
+#[pyclass(frozen)]
+pub struct Effects(effects::Effects);
+
+#[pymethods]
+impl Effects {
+    #[new]
+    fn new(waits: Vec<String>) -> Self {
+        Self(effects::Effects::new(waits))
+    }
+
+    fn wait_calls(&self, source: &str) -> PyResult<Vec<Site>> {
+        self.0.wait_calls(source).map_err(PyValueError::new_err)
+    }
+
+    #[pyo3(signature=(source, recovery=None))]
+    fn functions(&self, source: &str, recovery: Option<Input>) -> PyResult<Vec<Output>> {
+        let results = self
+            .0
+            .functions(source, recovery)
+            .map_err(PyValueError::new_err)?;
+        Ok(results
+            .into_iter()
+            .map(|f| {
+                (
+                    f.name,
+                    f.kind,
+                    f.arguments,
+                    f.body,
+                    f.line,
+                    f.start,
+                    f.calls,
+                    f.waits,
+                )
+            })
+            .collect())
+    }
+}
+
+#[pyfunction]
+pub fn suspending(definitions: Vec<Summary>) -> std::collections::HashSet<String> {
+    effects::suspending(&definitions)
+}
+
+use ums_galaxy::triggers::Registration;
+
+#[pyfunction]
+#[pyo3(signature=(source, suspenders, recovery=None))]
+pub fn custom_entries(
+    source: &str,
+    suspenders: std::collections::HashSet<String>,
+    recovery: Option<Vec<Registration>>,
+) -> PyResult<Vec<Registration>> {
+    ums_galaxy::triggers::entries(source, &suspenders, recovery).map_err(PyValueError::new_err)
+}

@@ -1,4 +1,4 @@
-//! Transitional binding for the Python compiler. The scanner has no Python dependency.
+//! Transitional binding for the Python compiler. The Rust core has no Python dependency.
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
@@ -197,9 +197,14 @@ fn statements<'a>(source: &'a str, name: &str) -> PyResult<Vec<StatementRow<'a>>
         .collect())
 }
 
+mod effects;
+
 #[pymodule]
 fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Token>()?;
+    module.add_class::<effects::Effects>()?;
+    module.add_function(wrap_pyfunction!(effects::custom_entries, module)?)?;
+    module.add_function(wrap_pyfunction!(effects::suspending, module)?)?;
     module.add_function(wrap_pyfunction!(statements, module)?)?;
     module.add_function(wrap_pyfunction!(resolve_owners, module)?)?;
     module.add_function(wrap_pyfunction!(layout_anchors, module)?)?;

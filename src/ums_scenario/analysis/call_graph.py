@@ -2,6 +2,9 @@
 
 from contextvars import ContextVar
 from dataclasses import dataclass
+from functools import lru_cache
+
+from ..native import core
 
 from ..parser.lexer import pairs, tokens
 from .library_effects import LIBRARY_WAITS
@@ -22,6 +25,11 @@ NATIVE_WAITS = frozenset(
 
 
 TRANSMISSIONS = {"TransmissionSendForPlayerSelect": 13, "TransmissionSendForPlayer": 12}
+
+
+@lru_cache(maxsize=8)
+def _effects(dependencies):
+    return core.Effects(sorted(NATIVE_WAITS | LIBRARY_WAITS | dependencies))
 
 
 def may_suspend(stream, ends, index):
@@ -57,6 +65,9 @@ def may_suspend(stream, ends, index):
 
 def wait_calls(source):
     """Return possible suspensions in executable fragments, including nested arguments."""
+    if core is not None:
+        yield from _effects(frozenset(DEPENDENCY_WAITS.get())).wait_calls(source)
+        return
     stream = list(tokens(source))
     ends = pairs(stream)
     for i, t in enumerate(stream[:-1]):
@@ -126,6 +137,18 @@ def functions(source):
     if "{" not in source:
         return
     tree = index(source)
+    if core is not None:
+        declarations = None
+        if not tree["errors"]:
+            declarations = (
+                [(pos, name) for pos, _, name in tree["functions"]],
+                [(pos, owner, name) for pos, _, owner, name, _ in tree["calls"]],
+            )
+        engine = _effects(frozenset(DEPENDENCY_WAITS.get()))
+        for name, kind, args, body, line, start, sites, waits in engine.functions(source, declarations):
+            yield Function(name, kind, source[slice(*args)], source[slice(*body)], line,
+                           sites, waits, start, body[0], body[1])
+        return
     if tree["errors"]:
         # Some custom fragments use extended syntax (notably switch and do).
         # Their conservative token pass is explicitly identified in the audit.
@@ -154,6 +177,9 @@ def functions(source):
 
 
 def suspending(definitions):
+    if core is not None:
+        return core.suspending([(fn.name, [name for name, _ in fn.calls], bool(fn.waits))
+                                for fn in definitions])
     parents = {}
     live = set()
     for f in definitions:
@@ -189,6 +215,16 @@ def describe(sources):
 
 def custom_entries(source, helpers):
     """Report custom trigger subscriptions whose callbacks can suspend outside GUI workers."""
+    from ..frontend.recovery_ast import index
+    tree = index(source)
+    if core is not None:
+        candidates = set(helpers).union(LIBRARY_WAITS, DEPENDENCY_WAITS.get())
+        registrations = None
+        if not tree["errors"]:
+            registrations = [(node["handle"], node["callback"], node["line"])
+                             for node in tree["triggers"] if node["callback"]]
+        yield from core.custom_entries(source, candidates, registrations)
+        return
     stream = list(tokens(source))
     depth = 0
     handles = set()
@@ -199,8 +235,6 @@ def custom_entries(source, helpers):
             depth -= 1
         elif depth == 0 and tok.text == "trigger" and stream[i + 2].text in (";", "="):
             handles.add(stream[i + 1].text)
-    from ..frontend.recovery_ast import index
-    tree = index(source)
     if not tree["errors"]:
         for node in tree["triggers"]:
             callback = node["callback"]

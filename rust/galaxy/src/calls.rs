@@ -17,7 +17,7 @@ pub struct Call<'s> {
 /// leave the rewriter with a valid-looking partial index.
 pub struct Syntax<'s> {
     pub items: Vec<Token<'s>>,
-    closes: Vec<usize>,
+    pub(crate) closes: Vec<usize>,
 }
 
 impl<'s> Syntax<'s> {
@@ -30,6 +30,7 @@ impl<'s> Syntax<'s> {
         for (i, t) in items.iter().enumerate() {
             if let Some(open) = stack.push(t.text, t.line, i).map_err(|e| e.to_string())? {
                 closes[open] = i;
+                closes[i] = open;
             }
         }
         stack.finish().map_err(|e| e.to_string())?;
