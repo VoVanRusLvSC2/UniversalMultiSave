@@ -1,0 +1,39 @@
+"""Verify the exact row protocol for both standalone and embedded declarations."""
+from pathlib import Path
+import sys
+
+import declarations_reference as legacy
+from ums_scenario.analysis.globals import declarations, extent
+
+
+def compare(source):
+    rows = list(declarations(source))
+    old = list(legacy.declarations(source))
+    assert len(rows) == len(old), (len(rows), len(old))
+    for new, before in zip(rows, old):
+        assert new == before, (new[:2], before[:2])
+    return len(rows)
+
+
+def run():
+    assert compare("""
+        include "Utilities"
+        // Шаблон
+        struct T { int a; string name; };
+        const int M = 3 + N;
+        T[M][2] items = make(1, g(2, 3)), spare;
+        funcref<F> target;
+        void f() { int hidden; }
+        native int NativeFunction(int a);
+    """) == 5
+    for expr in ([], ["-"], ["N","-","N"], ["N","+","٢"], ["N","-"], ["3", "*", "2"],
+                 ["N","+","MAX"], ["0"], ["10"], ["٠٧"], ["0000000001"], ["unknown"]):
+        constants = {"N": 4, "MAX": 2147483647}
+        assert extent(expr, constants) == legacy.extent(expr, constants)
+    if len(sys.argv)>1:
+        print(sum(compare(Path(p).read_text("utf-8-sig")) for p in sys.argv[1:]),"matching declarations")
+    print("PASS globals, records, initializers, checked dimensions and references")
+
+
+if __name__ == "__main__":
+    run()

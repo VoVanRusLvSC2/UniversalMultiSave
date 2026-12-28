@@ -12,6 +12,7 @@ except ModuleNotFoundError as error:
     ) from error
 
 required = (
+    "global_declarations", "array_extent",
     "LIBRARY_WAITS", "NATIVE_WAITS", "expose_script",
     "write_scenario", "bank_document",
     "startup_actions", "preload_actions",
