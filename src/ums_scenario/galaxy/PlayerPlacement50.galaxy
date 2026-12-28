@@ -1,0 +1,48 @@
+// Raw images retain their initial position even before the first setter.
+// Read back only after the layout queue has applied each mapped seat.
+bool UMSF50_PlayerPlacement@key(bool verify) {
+    int i=0;
+    int p;
+    int q;
+    int id;
+    int anchor;
+    int x;
+    int y;
+    int mask;
+    string k;
+    string pos;
+    string error="UMS.Block";
+    if (verify) { error="UMS.VerifyError"; }
+    while (i<@width) {
+        mask=UMS_LoadInt("@key_"+IntToString(i)+"Seats48");
+        p=1;
+        while (p<c_maxPlayers) {
+            if ((mask&(1<<p))!=0) {
+                k="@key_"+IntToString(i)+"u"+IntToString(p);
+                pos=UMS_LoadString(k+"pos");
+                anchor=StringToInt(StringWord(pos,1));
+                x=StringToInt(StringWord(pos,3));
+                y=StringToInt(StringWord(pos,4));
+                if (anchor<0 || anchor>8 || pos!=IntToString(anchor)+" 0 "+IntToString(x)+" "+IntToString(y) ||
+                    UMS_LoadString(k+"rel")!="" || UMS_LoadInt(k+"full")!=1) {
+                    DataTableSetString(true,error,"Invalid absolute image position "+k);
+                    return false;
+                }
+                if (verify) {
+                    q=UMS_GetMappedPlayer(p);
+                    id=@array[i];
+                    if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive &&
+                        (id<=0 || DialogControlGetType(id)!=c_triggerControlTypeImage ||
+                         DialogControlIsFullDialog(id,q) || DialogControlGetRelativeControl(id,q)>0 ||
+                         DialogControlGetAnchor(id,q)!=anchor || DialogControlGetOffsetX(id,q)!=x || DialogControlGetOffsetY(id,q)!=y)) {
+                        DataTableSetString(true,error,"Player image position mismatch "+k+" P"+IntToString(q));
+                        return false;
+                    }
+                }
+            }
+            p+=1;
+        }
+        i+=1;
+    }
+    return true;
+}

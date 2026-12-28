@@ -6,6 +6,11 @@ from ..presentation import binding_key
 from ..templates import galaxy
 
 
+def placement(image, size):
+    return (galaxy("PlayerPlacement50").replace("@key",binding_key(image,"Control"))
+            .replace("@width",str(size)).replace("@array",image.removesuffix("[i0]")))
+
+
 def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report, lines, handoffs=None, readback=None):
     fields = {name:(kind,dims) for name,kind,dims in rows}
     counts = Counter(item[0] for item in persistent.values())
@@ -18,6 +23,9 @@ def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report
     effects = {}
     from . import player_history
     for trigger,callback,seat,parent,child,args,group,writes,*mode in plans:
+        positioned = "DialogControlSetPosition" in writes
+        if positioned and (readback is None or child in {"i","p","q","id","anchor","x","y","mask","k","pos","error","verify"}):
+            continue
         delayed = mode == ["delayed"]
         if delayed:
             mode = []
@@ -72,6 +80,11 @@ def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report
                      .replace("@cursor",cursor).replace("@group",audience).replace("@panelKey",window_key))
         result[panel]=(image,tuple(args))
         effects[panel]=writes
+        if positioned:
+            fn="UMSF50_PlayerPlacement"+binding_key(image,"Control")
+            lines.append(placement(image,size))
+            checks.append(f"    if (!{fn}(false)) {{ return false; }}")
+            readback.append(f"    if (!{fn}(true)) {{ return false; }}")
         checks.append(galaxy("PlayerImageCheck").replace("@width",size).replace("@window",window_key)
                       .replace("@modal",args[-1]).replace("@image",binding_key(image,"Control")))
         report.append(f"PlayerImage\t{panel}\t{image}\tUMSW_Run{workers[0][0]}\t{seat}\t{size}")

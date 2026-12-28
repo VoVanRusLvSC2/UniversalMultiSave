@@ -413,6 +413,7 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
         ["DialogControlFadeTransparency",4],
         ["libNtve_gf_SetDialogItemImage",3],
     ]);
+    if(!history) controls.set("DialogControlSetPosition",5);
     const validBlend=umsBlendPredicate(tag,text,call,unsafe);
     // Inspect all consumers, including setters outside the startup callback.
     function exclusive(key,binding,child,create,writes) {
@@ -432,6 +433,9 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
             if(p===create) return true;
             const name=call(p);
             const setters=child ? controls : windows;
+            if(name==="DialogControlSetPosition" && (!child || p.arguments.length!==5 ||
+               !/^c_anchor(TopLeft|Top|TopRight|Left|Center|Right|BottomLeft|Bottom|BottomRight)$/.test(text(p.arguments[2])) ||
+               unsafe.has(text(p.arguments[2])))) return false;
             if(name==="DialogSetSize" && !p.arguments.every(sizeOperand)) return false;
             if(unsafe.has(name)) return false;
             if(!(child && validBlend(p)) && setters.get(name)!==p.arguments.length) return false;
@@ -506,7 +510,9 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
             !unsafe.has(call(n)) && text(n.arguments[0])===text(controls.has(call(n))?link.left:bind.left))) continue;
         // Setters may read a player array but must not run a nested constructor,
         // mutate the cursor or invoke an opaque helper during evaluation.
-        const params=steps.slice(4).flatMap(n=>n.arguments.slice(validBlend(n)?2:1));
+        // The anchor identifier has its own allowlist and shadow check above.
+        const params=steps.slice(4).flatMap(n=>call(n)==="DialogControlSetPosition" ?
+            [n.arguments[1],...n.arguments.slice(3)] : n.arguments.slice(validBlend(n)?2:1));
         while(params.length && valid) {
             const n=params.pop();
             if(tag(n)==="ElementAccessExpression" && tag(n.expression)==="Identifier" &&

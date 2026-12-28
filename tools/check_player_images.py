@@ -1,5 +1,5 @@
 """Verify the array index, worker and both object identities in a packed map."""
-from ums_scenario.compiler.player_images import emit
+from ums_scenario.compiler.player_images import emit, placement
 from ums_scenario.compiler import player_history as history
 from ums_scenario.parser.lexer import tokens
 from ums_scenario.presentation import binding_key
@@ -24,10 +24,20 @@ def verify_player_images(stream, ends, rows):
             heads[slot]=(kind,field,panel,worker,seat)
     if claims or (heads and not entries):
         raise ValueError("Incomplete UI history")
+    positions = {a[2] for row in rows if (a:=row.split("\t"))[0]=="PlayerImageWrites"
+                 and "DialogControlSetPosition" in a[3].split(",")}
+    funcs = {"UMSF50_PlayerPlacement"+binding_key(image,"Control") for image in positions}
+    if funcs != {t.text for t in stream if t.text.startswith("UMSF50_PlayerPlacement")}:
+        raise ValueError("Missing or orphan player placement")
+    if not positions <= {entry[1] for entry in entries}:
+        raise ValueError("Unbound player placement")
     if not entries:
         return 0
     wanted={"UMSF48_PlayerPanel","UMS_AutoRestore","UMS_AutoRefresh","UMSF48_PlayerImageRoster","UMSF48_PlayerFrames","UMS_AutoSave","UMS_AutoPrepareFields","UMS_AutoCheckFields"}
     wanted.update(entry[2] for entry in entries)
+    if positions:
+        wanted.update(funcs)
+        wanted.add("UMSX_Prepare")
     if heads:
         wanted.add("UMSX_Prepare")
         wanted.update("UMSF49_Head"+binding_key(field,kind) for kind,field,*_ in heads.values())
@@ -93,6 +103,15 @@ def verify_player_images(stream, ends, rows):
         body=routine(worker)
         window=panel.replace("[i0]","["+index+"]")
         child=image.replace("[i0]","["+index+"]")
+        if image in positions:
+            fn="UMSF50_PlayerPlacement"+binding_key(image,"Control")
+            expected=compact(placement(image,width)).split("{",1)[1][:-1]
+            mapped=expected.replace("DataTableSetString(true,error,", "DataTableSetString(true,UMSX_TableKey(error),")
+            layout=routine("UMSX_Prepare").partition("UMSX_EndLayout();")[2]
+            if (routine(fn) not in (expected,mapped)
+                    or check.count("if(!"+fn+"(false)){returnfalse;}")!=1
+                    or layout.count("if(!"+fn+"(true)){returnfalse;}")!=1):
+                raise ValueError("Changed player placement "+image)
         if panel in heads or image in heads:
             if width!="16" or panel not in heads or image not in heads:
                 raise ValueError("Incomplete UI pair")
