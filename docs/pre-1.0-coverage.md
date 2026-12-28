@@ -1,8 +1,35 @@
 # Pre-1.0 coverage check
 
+## R1487 full batch at `6533c15`
+
+The first attempt (R1484) failed on Star Party. A companion worker creates
+a control under an existing dialog without constructing the dialog itself.
+The corrected binding check validates the child publication independently.
+The regression fixture exercises both the live path and the resumed path.
+
+Phased controls now retain a live handle and generation stamp per execution.
+At save time the worker samples the pinned instance under the dense bank
+frame key. Engine IDs stay local. The loader stages each record by restored
+slot before bank release. The Star Party archive contains eight capture,
+stage and resume routes and 34 live or resumed pin sites. Its wait schema
+changed from `4ea85f6f3e6ea2f6` (R1480) to `c1d342131c6c0217`.
+The bank namespace remains UMS12.
+
+- 332 offline suites passed. The two-worker simulation covered 100 cycles
+  with sparse slots, reversed resume order and generation invalidation.
+- 12 maps built in 577.84 seconds. Independent inspection passed for all
+  archives in 53.70 seconds and source round trips passed in 82.45 seconds.
+- No field changes against R1476. Of 9,246 reported fields, 8,926 are
+  Supported and 320 Partial, including 132 controls and 93 dialogs.
+  Three external exclusions remain. The full coverage gate still fails.
+
+Frame isolation alone does not establish correct window creation order,
+companion pairing or retirement of earlier simultaneous owners. These
+checks do not cover the native editor compiler or live SC2 gameplay.
+
 ## R1480 focused check at `2f04331`
 
-R1476 remains the last complete twelve-map comparison. Star Party was
+R1476 was the previous complete twelve-map comparison. Star Party was
 the only archive in that batch with a phased dialog projection. The new
 worker reads the per-seat UI payload while the selected or rescue bank is
 still available. After reconstruction it checks the parent, generation,
