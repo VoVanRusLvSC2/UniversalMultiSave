@@ -6,6 +6,7 @@ pub mod keys;
 pub mod ownership;
 pub mod schedule;
 pub mod source;
+pub mod storage;
 use std::fmt;
 use unicode_general_category::{get_general_category, GeneralCategory::*};
 

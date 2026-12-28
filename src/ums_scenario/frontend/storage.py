@@ -2,6 +2,7 @@
 from functools import lru_cache
 import json
 
+from ..native import core
 from .recovery_ast import _parser_input, _worker_parser
 
 
@@ -11,7 +12,13 @@ def storage(source, external_sizes=()):
     encoded=vm.get("umsStorage")(_parser_input(source),json.dumps(external_sizes))
     if not encoded:
         return None
-    roots,structures,aliases=json.loads(encoded)
+    if core is not None:
+        rows = core.expand_fields(encoded)
+        return tuple((path, kind, tuple(axes)) for path, kind, axes in rows)
+    return _reference_storage(*json.loads(encoded))
+
+
+def _reference_storage(roots, structures, aliases):
     records=dict(structures)
     named={name:(kind,dims) for name,kind,dims in aliases}
 

@@ -149,9 +149,27 @@ fn fingerprint(text: &str) -> String {
     ums_galaxy::keys::fingerprint(text)
 }
 
+#[pyfunction]
+fn expand_fields(json: &str) -> PyResult<Vec<ums_galaxy::storage::Field>> {
+    ums_galaxy::storage::from_recovery(json).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn human_slots(data: &[u8]) -> PyResult<Vec<u8>> {
+    ums_map::map_info::human_slots(data).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn bank_names(id: &str) -> Option<Vec<String>> {
+    ums_map::bank_names(id)
+}
+
 #[pymodule]
 fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Token>()?;
+    module.add_function(wrap_pyfunction!(human_slots, module)?)?;
+    module.add_function(wrap_pyfunction!(bank_names, module)?)?;
+    module.add_function(wrap_pyfunction!(expand_fields, module)?)?;
     module.add_function(wrap_pyfunction!(call_sites, module)?)?;
     module.add_function(wrap_pyfunction!(binding_key, module)?)?;
     module.add_function(wrap_pyfunction!(fingerprint, module)?)?;
