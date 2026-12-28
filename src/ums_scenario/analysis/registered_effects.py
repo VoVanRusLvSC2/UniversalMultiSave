@@ -145,6 +145,30 @@ def isolated_effects(facts, others, clicks=None, *, remember=None):
     return result
 
 
+def worker_profiles(facts, others):
+    """Reuse the ordinary typed registry only for closed private transfers."""
+    from .control_plan import covered_operations
+    fields = set(facts.get("borrowedOnly", ()))
+    fields.difference_update(facts.get("invalidWrites", ()))
+    fields.difference_update(facts.get("destroyed", ()))
+    records = [row for row in facts.get("workerEffects", ()) if row[0] in fields]
+    if not records:
+        return {}
+    sites = facts.get("widgetOwners", ())
+    kinds = {"libNtve_gf_CreateDialogItem"+k: "c_triggerControlType"+k
+             for k in ("Label", "Image", "Button")}
+    extra = list(facts.get("registeredEdits", ()))
+    for name, makers, *_ in records:
+        owners = [i for i, (n, role, _) in enumerate(sites) if role=="Control" and n==name]
+        if len(owners)==1 and len(makers)==1 and makers[0] in kinds:
+            extra.append((owners[0], kinds[makers[0]]))
+    effects = isolated_effects(dict(facts, controlEffects=records, registeredEdits=extra), others)
+    return {name: (native, writes, baseline)
+            for name, (native, writes, baseline) in effects.items()
+            if set(writes) <= registered_operations(
+                native.removeprefix("c_triggerControlType"), writes, baseline, covered_operations)}
+
+
 def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, triggers=None, report=None, *, loop_children=None):
     """Claim complete declared fields only. An individual literal factory
     cannot establish that the remaining cells have no writers."""

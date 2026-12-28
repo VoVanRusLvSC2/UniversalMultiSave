@@ -358,7 +358,8 @@ if(!err||restored!==100)throw Error("unowned restore");
 """)
 print("PASS bounded replay retires only owned future cells and preserves zero x100")
 
-assert "Independent child reconstruction remains unverified." in report
+assert "Supported\tControl\tgv_view.icons[i0]\t" in report
+assert "LoopRepair50\tControl\tgv_view.icons[i0]\tgv_parent\t1\t3" in rows
 for bad in ("WasZero49", "Missing borrowed child ", "UMSL47_DialogControlDestroy(gv_view.icons[i0])"):
     try:
         verify(runtime+code.replace(bad,"altered"),inventory={},startup=rows)
@@ -366,6 +367,42 @@ for bad in ("WasZero49", "Missing borrowed child ", "UMSL47_DialogControlDestroy
         assert "replay transfer" in str(exc), exc
     else:
         raise AssertionError(bad)
+
+# Exercise the generated preparation loop, including stale ID reuse.
+prepare = code.split("void UMS_AutoPrepareFields() {",1)[1].split("UMSL47_LinkEnd(false);",1)[0]
+parent_key = binding_key("gv_parent", "Dialog")
+ctx = quickjs.Context()
+ctx.eval("""
+let gv_view={icons:[0,0,0]}, gv_parent=0, builds=0, removed=0, links={}, restored={};
+const IntToString=String,c_invalidDialogControlId=-1;
+function UMSL47_LinkBegin(){links={};restored={};}
+function UMS_LoadInt(key){return key.endsWith("_0Slot47")?1:2;}
+function UMS_LoadBool(key){return key.endsWith("WasZero49")||!key.endsWith("_0UILive");}
+function UMSL47_DialogLive(v){return v>0&&v===builds;}
+function UMSL47_ChildLive(v,p){return UMSL47_DialogLive(p)&&v>10*p&&v<=10*p+2;}
+function UMSL47_ImageLive(v){return UMSL47_ChildLive(v,gv_parent);}
+function UMSL47_Owns(k,c,v){return c?v===builds*10+Number(k.slice(-1))&&v>0:UMSL47_DialogLive(v);}
+function UMSL48_OwnsChild(k,c,p){return UMSL47_Owns(k,true,c)&&UMSL47_ChildLive(c,p);}
+function UMSL47_DialogDestroy(p){if(!UMSL47_DialogLive(p))throw Error("wrong owner");removed++;}
+function UMSX_Scalar"""+parent_key+"""(){
+    gv_parent=++builds;
+    gv_view.icons=[0,10*builds+1,10*builds+2];
+}
+function UMSX_Key(k,unused,v){links[k]=v;}
+function UMSL47_Widget(k,v,c,save){if(c)restored[k]=v;}
+function DataTableSetString(scope,k,v){throw Error(v);}
+function prepare(){"""+prepare.replace("string k;", "let k;").replace("int i0;", "let i0;")+"""}
+for(let n=1;n<=100;n++){
+    gv_view.icons[2]=n%2?0:gv_view.icons[1];
+    prepare();prepare();
+    if(builds!==n||removed!==n-1)throw Error("duplicate or missing replay");
+    for(let i=1;i<=2;i++){
+        let k='"""+key+"""_'+i;
+        if(links[k]!==n*10+i||restored[k]!==links[k])throw Error("wrong worker slot");
+    }
+}
+""")
+print("PASS generated worker projection repairs stale cells and rebinds both links x100")
 
 # A borrowed template cell must be repaired before the continuation
 # resolves its saved reference. Reusing the outer axis for the column

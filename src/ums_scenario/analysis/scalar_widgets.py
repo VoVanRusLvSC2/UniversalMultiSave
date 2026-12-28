@@ -237,6 +237,8 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
     plan = json.loads(vm.get("umsDialogBuilders")(
         _parser_input(source), True, json.dumps(fields), True, "[]", False, False,
         json.dumps(sorted(anchors.keys() & candidates)), "[]", json.dumps(lists)))
+    from .registered_effects import worker_profiles
+    worker_rows = worker_profiles(tree["widgets"], others) if borrowed else {}
     result = _indexed_families(plan, slots, observed, candidates - borrowed)
     repeated = set()
     for owner, count, recipe, children in plan.get("repeated", ()):
@@ -293,7 +295,7 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
         result[owner] = ("",family,tuple(members))
         if loop_children is not None and owner in plan.get("loopFamilies", {}):
             for name, parent, lo, hi, code in plan.get("loopChildren", ()):
-                if parent!=owner or name not in members or name in borrowed or name in indexed:
+                if parent!=owner or name not in members or name in indexed or (name in borrowed and name not in worker_rows):
                     continue
                 body=_project(code,[name],bounded_loop=True)
                 if body:

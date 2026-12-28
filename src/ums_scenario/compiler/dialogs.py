@@ -84,13 +84,12 @@ def loop_repairs(rows, scripts, scalar, observed, conflicts):
     """Retain the original dynamic claim key for each bounded array cell."""
     from ..source import shape
     result = {}
-    ready = set()
+    ready = {p for p,kind,_ in rows if kind=="Dialog" and p in scalar and not scalar[p][0]}
     for path,kind,dims in rows:
-        if path in scalar and not scalar[path][0]:
-            ready.add(path)
         key=shape(path)
         if (kind!="Control" or path not in observed or key not in scripts.loop_children
-                or key not in scripts.direct_claims):
+                or (key not in scripts.direct_claims and not (
+                    key in scripts.borrowed_controls and key in scripts.registered_effects))):
             continue
         parent,lo,hi,body=scripts.loop_children[key]
         from ..analysis.layer_rows import LayerSlots

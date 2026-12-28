@@ -438,12 +438,13 @@ def verify_widget_preflight(stream, ends, rows, expected):
                 raise ValueError(f"Invalid loop payload {path}")
             payloads[key] = marker
     direct = {r.split("\t")[2] for r in rows if r.startswith("DirectClaim48\tControl\t")}
+    borrowed = {r.split("\t")[2] for r in rows if r.startswith("BorrowedSlot48\tControl\t")}
     for row in rows:
         if not row.startswith("LoopRepair50\t"):
             continue
         _,kind,path,parent,low,high=row.split("\t")
         key=binding_key(path,kind)
-        if (kind!="Control" or path not in direct or not path.endswith("[i0]") or "[" in parent
+        if (kind!="Control" or path not in direct | borrowed or not path.endswith("[i0]") or "[" in parent
                 or key in repairs or key in expected or links.get(key)!=(path,parent)
                 or not 0<=int(low)<int(high)<=512):
             raise ValueError(f"Invalid loop repair {path}")
@@ -476,7 +477,7 @@ def verify_widget_preflight(stream, ends, rows, expected):
                 check+=f'if((i0<{low}||i0>={high})&&UMS_LoadInt(k+"Slot47")!=1){{'
                 check+='DataTableSetString(true,"UMS.Block","Invalid constructor index "+k);returnfalse;}'
                 marker=payloads.get(key)
-                _verify_loop_repair(stream,ends,path,owner,parent,key,low,high,marker)
+                _verify_loop_repair(stream,ends,path,owner,parent,key,low,high,marker,path in borrowed)
                 if marker:
                     native="Image" if marker=="@artwork" else "Label"
                     probe="Artwork" if native=="Image" else "Caption"
@@ -490,7 +491,7 @@ def verify_widget_preflight(stream, ends, rows, expected):
     raise ValueError("Missing UI preflight pass")
 
 
-def _verify_loop_repair(stream,ends,path,owner,parent,key,low,high,marker=None):
+def _verify_loop_repair(stream,ends,path,owner,parent,key,low,high,marker=None,borrowed=False):
     """Match the scalar owner stamp separately from the indexed child key."""
     bodies={}
     factory="UMSX_Scalar"+binding_key(parent,"Dialog")
@@ -507,6 +508,17 @@ def _verify_loop_repair(stream,ends,path,owner,parent,key,low,high,marker=None):
     gate=f'if(i0>={low}&&i0<{high}&&{guard}){{if('
     claim=f'{path}=UMSL47_Claim({slot},true,UMSL47_DialogControlLastCreated());'
     window=prepare.partition(f'k={slot};')[2].partition('i0+=1;')[0]
+    if borrowed:
+        from ums_scenario.compiler.layer_rows import borrowed_guard
+        prefix = borrowed_guard(path,low,high).replace("@field",parent)
+        check = "".join(t.text for t in tokens(prefix))
+        replay = factory+"();"
+        if (marker or bodies.get("UMS_AutoSave","").count(capture)!=1 or
+                prepare.count(check)!=1 or prepare.count(replay)!=1 or
+                not prepare.index(check)<prepare.index(replay)<prepare.find(f'k={slot};') or
+                claim in window or f'UMSL47_DialogControlDestroy({path});' not in window):
+            raise ValueError(f"Incomplete borrowed replay transfer for {path}")
+        return
     creator=window.partition(gate)[2].removeprefix("UMSX_")
     if marker:
         artwork=marker=="@artwork"

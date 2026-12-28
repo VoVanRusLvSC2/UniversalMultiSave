@@ -126,9 +126,22 @@ def emit_registered(plan, ui, output, path, t, v, loops, key, key_line, *,
                     recipe = "UMSF49_SaveEmptyWindow(k,@field); " + recipe
                 else:
                     recipe = recipe.replace("@field=0;", "@field=UMSF49_EmptyWindow(k);")
+            if loop_child and slot and slot.replay_parent:
+                # The owning projection recreates all cells before this pass.
+                # Preserve zero versus invalid even when the outer guard fails.
+                create = ""
+                recipe = (recipe.replace('UMS_SaveBool(k+"UILive",false);',
+                                         'UMS_SaveBool(k+"WasZero49",@field==0); UMS_SaveBool(k+"UILive",false);')
+                          .replace("@field=0;", 'if (UMS_LoadBool(k+"WasZero49")) { @field=0; } else { @field=c_invalidDialogControlId; }'))
             if ui.loop_children and t=="Dialog":
                 from .layer_rows import guard_window
                 recipe = guard_window(ui.loop_children, path, save, recipe)
+                if not save:
+                    from .layer_rows import borrowed_guard
+                    for child, (owner, low, high, _) in ui.loop_children.items():
+                        child_slot = ui.widget_slots.get(child)
+                        if owner == path and child_slot and child_slot.replay_parent == path:
+                            recipe = borrowed_guard(child, low, high) + recipe
             if path in indexed_repairs:
                 from .widget_factory import repair_indexed
                 recipe = repair_indexed(indexed_repairs[path], owner_slot, recipe, create)

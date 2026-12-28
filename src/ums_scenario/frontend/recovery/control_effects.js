@@ -440,7 +440,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         }
         return collect(bySite,owners,false,copies).map(row=>[copies.get(row[0]),row]);
     }
-    function collect(rows,owners,staging=false,copies=null) {
+    function collect(rows,owners,staging=false,copies=null,workerWrites=null) {
         const result=new Map();
         for(const [site] of rows) {
             const id=owners[site][0];
@@ -497,7 +497,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
                 group.writes.add(op);
                 initialWrites.add(op);
             }
-            if(!staging && !copies && id.endsWith("[]")) {
+            if(!staging && !copies && !workerWrites && id.endsWith("[]")) {
                 slotEffects.push([site,name,[...initialWrites].sort(),[...baseline].sort()]);
             }
             if(groupedPriority(list,at,assign,origin)) baseline.add("libNtve_gf_SetDialogItemRenderPriority");
@@ -533,6 +533,12 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
                 }
             }
             for(const ref of sources) {
+                // A proven private mailbox is not an opaque escape. Keep
+                // the worker's effects on this exact AST operand only.
+                if(workerWrites?.has(ref)) {
+                    for(const op of workerWrites.get(ref)) g.writes.add(op);
+                    continue;
+                }
                 const p=ref.parent, name=call(p);
                 if(tag(p)==="BinaryExpression") {
                     if(p.left===ref && tag(p.operatorToken)==="EqualsToken") continue; // checked by raw_kinds

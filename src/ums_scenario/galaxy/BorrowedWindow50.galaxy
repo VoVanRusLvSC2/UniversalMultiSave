@@ -1,0 +1,13 @@
+// Rebuild the complete projection in source order. Appending a missing
+// borrowed image on top of a surviving caption would reverse their layers.
+if (UMS_LoadInt(k+"Slot47")==2 && UMSL47_Owns(k,false,@field) && UMSL47_DialogLive(@field)) {
+    i0=@low;
+    while (i0<@high) {
+        if (UMS_LoadInt(@slot+"Slot47")==2 && (!UMSL47_Owns(@slot,true,@child) || !UMSL47_ChildLive(@child,@field))) {
+            UMSL47_DialogDestroy(@field);
+            @field=0;
+            break;
+        }
+        i0+=1;
+    }
+}

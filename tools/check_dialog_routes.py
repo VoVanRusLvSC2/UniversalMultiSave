@@ -204,7 +204,18 @@ def verify_borrowed_replay(stream, rows):
         slot = WidgetSlot(kind,borrowed=True,replay_parent=parent)
         for save in (True,False):
             widget = f"UMSL47_Widget(k,{path},true,{str(save).lower()});"
-            route = f'k="{key}"+"_"+IntToString(i0);' + slot.guard(widget,path,save)
+            start = f'k="{key}"+"_"+IntToString(i0);'
+            route = slot.guard(widget,path,save)
+            if any(r.startswith(f"LoopRepair50\tControl\t{path}\t{parent}\t") for r in rows):
+                phase = 'UMS_SaveInt(k+"Slot47",2);' if save else 'if(UMS_LoadInt(k+"Slot47")==2&&UMS_LoadBool(k+"UILive")){'
+                regions = [part.partition("i0+=1;")[0] for part in compact.split(start)[1:]
+                           if phase in part.partition("i0+=1;")[0]]
+                target = "".join(t.text for t in tokens(route))
+                if (len(regions)!=1 or regions[0].count(target)!=1 or
+                        'k+"WasZero49"' not in regions[0].partition(target)[2]):
+                    raise ValueError(f"Unverified replay transfer for {path}")
+                continue
+            route = start + route
             if compact.count("".join(t.text for t in tokens(route)))!=1:
                 raise ValueError(f"Unverified replay transfer for {path}")
 

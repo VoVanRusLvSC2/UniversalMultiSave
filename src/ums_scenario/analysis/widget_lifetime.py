@@ -271,6 +271,11 @@ def observe_widgets(exported, files, state):
         families = scalar_families(source, tree, available, other_sources, state.inherited_labels,
                                    delayed, links, equivalent, borrowed=borrowed, loop_children=state.loop_children,
                                    loop_payloads=state.loop_payloads)
+        if borrowed:
+            from .registered_effects import worker_profiles
+            profiles = worker_profiles(facts, other_sources)
+            state.registered_effects.update({n: profiles[n] for n in borrowed
+                                             if n in state.loop_children and n in profiles})
         for name, recipe in countdowns.items():
             if name not in available:
                 raise ValueError(f"Missing label ownership for {name}")

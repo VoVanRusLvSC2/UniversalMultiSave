@@ -49,3 +49,10 @@ def guard_window(children, parent, save, code):
         prefix = galaxy("LayerCapture50" if save else "LayerRestore50")
         return prefix.replace("@id", binding_key(parent, "Dialog")) + code
     return code
+
+
+def borrowed_guard(path, low, high):
+    key = binding_key(path, "Control")
+    return (galaxy("BorrowedWindow50").replace("@child", path)
+            .replace("@slot", f'"{key}"+"_"+IntToString(i0)')
+            .replace("@low", str(low)).replace("@high", str(high)))

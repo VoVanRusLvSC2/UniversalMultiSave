@@ -105,7 +105,7 @@ function umsPrivateTransfer(file,site,source,bindings,closed,accept,{effects,tag
 
 // Shared dispatchers can borrow controls from different global arrays.
 // Accept the entire argument position only when every call is traceable.
-function umsBorrowedControls(file,slots,context,path,accepted) {
+function umsBorrowedControls(file,slots,context,path,accepted,workerWrites) {
     const {tag,spell,call,defs,privateCallbacks}=context;
     const available=new Set(slots.filter(([,indices])=>indices).map(([field])=>field));
     const positions=new Set(), out=[];
@@ -136,8 +136,12 @@ function umsBorrowedControls(file,slots,context,path,accepted) {
                 fields.add(key);
                 return true;
             }
-            if (umsPrivateTransfer(file,site,arg,bindings,closed,accept,context)) {
-                for(const node of reads) accepted.add(node);
+            const effects=new Set();
+            if (umsPrivateTransfer(file,site,arg,bindings,closed,accept,{...context,effects})) {
+                for(const node of reads) {
+                    accepted.add(node);
+                    workerWrites.set(node,effects);
+                }
                 out.push([bindings[0],[...fields],[...closed]]);
             }
         });
