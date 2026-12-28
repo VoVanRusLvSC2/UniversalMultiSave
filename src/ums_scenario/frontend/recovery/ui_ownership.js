@@ -7,7 +7,7 @@ function umsRawControlType(name) {
 // helper. Every path executes the same first constructor. The remaining
 // operations must preserve its result, including both arms of conditionals.
 function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, placements) {
-    const ready=new Map(), types=new Map();
+    const ready=new Map(), types=new Map(), targets=new Map();
     // Carry a type argument independently from the owner through wrappers.
     function kindOf(node, origins) {
         const expr=unwrap(node);
@@ -104,7 +104,7 @@ function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, p
         let cursor=name;
         while (!ready.has(cursor)) {
             const fn=declarations.get(cursor);
-            if (!fn || hidden.has(cursor) || umsUIArities.has(cursor) || spell(fn.type)!=="void") return -1;
+            if (!fn?.body || hidden.has(cursor) || umsUIArities.has(cursor) || spell(fn.type)!=="void") return -1;
             ready.set(cursor,-1);
             const step=prefix(fn);
             if (!step || !step.expr.arguments.every(arg=>safe(arg,false)) ||
@@ -130,13 +130,19 @@ function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, p
             const kind=direct ? 1 : types.get(step.target);
             types.set(step.name,typeof kind==="number" ?
                 kindOf(step.expr.arguments[kind],step.origins) : kind);
+            targets.set(step.name,step.target);
             ready.set(step.name,index);
         }
         return ready.get(name);
     }
-    return expr=>{
+    return (expr,dependencies=null)=>{
         const name=call(expr), id=slot(name);
         if (id<0 || expr.arguments.length!==declarations.get(name).parameters.length) return null;
+        // The flow linker needs all helper names, including cached inner
+        // wrappers. A sibling library can invalidate any link in the chain.
+        if(dependencies) {
+            for(let at=name;at;at=targets.get(at)) dependencies.add(at);
+        }
         const kind=types.get(name);
         return {arg:unwrap(expr.arguments[id]),slot:id+1,
             kind:typeof kind==="number" ? kindOf(expr.arguments[kind],new Map()) : kind};
@@ -855,7 +861,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     // through unrelated statements until a real control replaces it.
     const dispatchTail=umsDispatchTail(file,{tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
     const dispatchProofs=new Map(), flowCandidates=[];
-    const cursorFlow=umsCursorFlow(file,{tag,spell,call,defs,hiddenCalls,stockType,sdkUI,localNames,shadowedConstants});
+    const cursorFlow=umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stockType,sdkUI,localNames,shadowedConstants});
     function deferFlow(list,end,n,kind,creator) {
         const axes=claimIndices(n.left);
         // The player iterator is read once by the original assignment.

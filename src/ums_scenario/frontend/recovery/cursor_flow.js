@@ -2,11 +2,14 @@
 // The analysis runs only on unresolved sites. An exit bit means the OLD
 // cursor may still be observable there. A checked unconditional allocation
 // removes that path. Nothing from this walk is a reconstruction recipe.
-function umsCursorFlow(file,{tag,spell,call,defs,hiddenCalls,stockType,sdkUI,localNames,shadowedConstants}) {
+function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stockType,sdkUI,localNames,shadowedConstants}) {
     const NEXT=1, RET=2, BREAK=4, AGAIN=8, BAD=16;
     const calls=new Map([...umsControlArguments,...umsControlTail,...umsDialogNeutral,
         ...umsUnitCursorTail,...umsDispatchCursorTail,...umsDimensionReads,
         ...umsCursorIndependent,...umsGameplayCursor,...umsFlowCalls]);
+    // Retain the original contracts for known calls. Additional native
+    // proofs carry their symbol to the cross-library linker.
+    const extra=new Map([...umsCursorNatives].filter(([name])=>!calls.has(name)));
     const globals=new Map(), refs=new Map(), callbacks=new Map();
     const cache=new Map();
     const idOf=n=>tag(n)==="Identifier"?spell(n):null;
@@ -72,7 +75,7 @@ function umsCursorFlow(file,{tag,spell,call,defs,hiddenCalls,stockType,sdkUI,loc
     function summarize(name,nargs,ctx,depth) {
         const fn=defs.get(name);
         if(!fn?.body || hiddenCalls.has(name) || fn.parameters.length!==nargs || depth>32 ||
-           calls.has(name) || umsUIArities.has(name) || umsControlArities.has(name)) return BAD;
+           calls.has(name) || extra.has(name) || umsCursorHelpers.has(name) || umsUIArities.has(name) || umsControlArities.has(name)) return BAD;
         let row=cache.get(name);
         if(!row) {
             cache.set(name,{exit:BAD,dependencies:[]});
@@ -92,6 +95,20 @@ function umsCursorFlow(file,{tag,spell,call,defs,hiddenCalls,stockType,sdkUI,loc
             if(!name || hiddenCalls.has(name) || name==="DialogControlLastCreated" ||
                name==="TriggerExecute" || name==="Wait") return false;
             if(defs.has(name)) return summarize(name,n.arguments.length,ctx,depth)!==BAD;
+            if(umsCursorHelpers.has(name)) {
+                const [arity, dependencies]=umsCursorHelpers.get(name);
+                if(arity!==n.arguments.length) return false;
+                for(const dependency of dependencies) {
+                    if(hiddenCalls.has(dependency) || defs.has(dependency)) return false;
+                    ctx.add(dependency);
+                }
+                return true;
+            }
+            if(extra.has(name)) {
+                if(extra.get(name)!==n.arguments.length) return false;
+                ctx.add(name);
+                return true;
+            }
             if(name==="TriggerCreate" && tag(n.arguments[0])!=="StringLiteral") return false;
             // The lifetime proof depends on these being the native calls.
             // A sibling implementation could read the cursor itself.
@@ -105,7 +122,20 @@ function umsCursorFlow(file,{tag,spell,call,defs,hiddenCalls,stockType,sdkUI,loc
         const name=call(e);
         if(!name) return safe(e,ctx,depth) ? NEXT : BAD;
         if(hiddenCalls.has(name) || !e.arguments.every(a=>safe(a,ctx,depth))) return BAD;
-        if(defs.has(name)) return summarize(name,e.arguments.length,ctx,depth);
+        if(defs.has(name)) {
+            // A standalone, unconditional typed factory replaces the cursor.
+            // Never use this shortcut in a short-circuited argument or when
+            // the caller supplies an unresolved control kind.
+            if(!calls.has(name) && !extra.has(name) && !umsCursorHelpers.has(name)) {
+                const chain=new Set(), factory=controlParent(e,chain);
+                if(factory?.kind && umsUIConstants.has(factory.kind) && !shadowedConstants.has(factory.kind)) {
+                    for(const dependency of chain) ctx.add(dependency);
+                    ctx.add(factory.kind);
+                    return 0;
+                }
+            }
+            return summarize(name,e.arguments.length,ctx,depth);
+        }
         // Only a standalone constructor can dominate a later read.
         // Include controls like progress bars which need a different
         // property codec but still own LastCreated after allocation.
@@ -128,7 +158,10 @@ function umsCursorFlow(file,{tag,spell,call,defs,hiddenCalls,stockType,sdkUI,loc
            /^c_triggerControlType(ProgressBar|EditBox|ListBox|Pulldown|Panel)$/.test(spell(e.arguments[1])) &&
            !hiddenCalls.has(spell(e.arguments[1])))) return 0;
         if(name==="Wait" && calls.get(name)===e.arguments.length) {
-            if(spell(e.arguments[1])!=="c_timeGame" || hiddenCalls.has("c_timeGame")) return BAD;
+            const clock=spell(e.arguments[1]);
+            if(!["c_timeGame","c_timeReal"].includes(clock) || hiddenCalls.has(clock) ||
+               shadowedConstants.has(clock)) return BAD;
+            if(clock==="c_timeReal") ctx.add(clock);
             ctx.add(name);
             return NEXT;
         }
