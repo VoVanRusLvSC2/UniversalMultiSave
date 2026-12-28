@@ -1,5 +1,6 @@
 """Cross the zero-tick wait both ways and reject impossible parent records."""
 import quickjs
+from ums_scenario.compiler.ui_candidates import Candidate, Origin
 from ums_scenario.templates import galaxy
 from widget_vm48 import install
 
@@ -85,7 +86,7 @@ evidence=[
 ]
 def single(records,native="c_triggerControlTypeImage"):
     graph=SimpleNamespace(selectors={},private_windows={},built={"icon":(native,"panel","Child")})
-    report=["Partial\tDialog\tpanel\tUI-only builder and live controls",*records]
+    report=[Candidate(Origin.BUILDER, "panel", "Builder evidence"),*records]
     bind_windows({},graph,{"panel"},{"panel"},{},[("icon","Control",())],None,
                  report,[],{"panel":["icon"]})
     return graph.private_windows

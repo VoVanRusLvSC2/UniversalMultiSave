@@ -1,4 +1,5 @@
 """Link non-retiring native panels to the same geometry journal as stock UI."""
+from .ui_candidates import Origin, slots as candidate_slots
 import json
 from collections import Counter
 
@@ -9,8 +10,7 @@ from ..templates import galaxy
 
 def bind(source, graph, links, triggers, includes, report, lines, panels, positioned, signature):
     parents = graph.fixed_windows
-    pending = {row.split("\t")[2]:i for i,row in enumerate(report)
-               if row.startswith("Partial\tControl\t") and "No independent control constructor" in row}
+    pending = candidate_slots(report, Origin.LIVE_CHILD)
     candidates = {f for f in pending if f not in positioned and "[" not in f
                   and links.get(f) in parents and f.split(".")[0] not in includes}
     if not candidates:

@@ -1,4 +1,5 @@
 """Join proven single startup assignments to the live owner and property graph."""
+from .ui_candidates import Origin, slots as candidate_slots
 from collections import defaultdict
 import re
 
@@ -70,6 +71,7 @@ def bind(source, graph, report, triggers, includes, rows=(), lines=None, builder
     bounded = dict(bounded_candidates(facts, graph, builders, supported, report, rows))
     eager.update({p:data[0] for p,data in projections.items()})
     eager.update({p:data[0] for p,data in bounded.items()})
+    eligible_slots = candidate_slots(report, Origin.BUILDER, Origin.ISOLATED)
     for path, children in {**graph.windows, **eager}.items():
         name = slot = path
         if "[" in path:
@@ -98,9 +100,8 @@ def bind(source, graph, report, triggers, includes, rows=(), lines=None, builder
             continue
         row = f"Partial\tDialog\t{path}\tExisting window"
         if path in eager:
-            labels = ("AST isolated UI lifetime, live properties only", "UI-only builder and live controls")
-            row = next((f"Partial\tDialog\t{path}\t{label}" for label in labels
-                        if f"Partial\tDialog\t{path}\t{label}" in report), None)
+            slot = eligible_slots.get(path)
+            row = report[slot] if slot is not None else None
         if report.count(row)!=1:
             continue
         if name!=path:

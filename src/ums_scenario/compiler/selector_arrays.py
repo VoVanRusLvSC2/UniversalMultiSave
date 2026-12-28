@@ -1,4 +1,5 @@
 """Store click-only arrays as references to verified scalar button owners."""
+from .ui_candidates import Origin, slots as candidate_slots
 from collections import Counter
 from math import prod
 
@@ -19,6 +20,7 @@ def bind(source, rows, scripts, triggers, children, graph, report, unavailable):
     events = {(r[2],r[4]):r[3] for r in (line.split("\t") for line in report) if r[0]=="ChildClick49"}
     positions = {r.split("\t")[2] for r in report if r.startswith("StockPosition\tControl\t")}
     partial = {r.split("\t")[2]:i for i,r in enumerate(report) if r.startswith("Partial\tControl\t")}
+    reconstructed = candidate_slots(report, Origin.REBUILD_CHILD)
     for name, targets, tests in facts["selectorArrays"]:
         if name not in fields or not targets or not tests:
             continue
@@ -29,7 +31,7 @@ def bind(source, rows, scripts, triggers, children, graph, report, unavailable):
         keys = set(targets) | {name.split("[")[0]} | {children[t][0] for t in targets if t in children}
         if (keys & (scripts.include_names | {"phase","ref","slot","key","value","issue","p"})
                 or set(targets)-positions or set(targets)-partial.keys()
-                or any(not report[partial[t]].split("\t")[3].startswith("Recreate under ") for t in targets)):
+                or set(targets)-reconstructed.keys()):
             continue
         # Resolve the cycle as a unit. Never discard an escape when a peer's
         # factory, position or wildcard listener is still unproven.
@@ -113,12 +115,13 @@ def bind_windows(candidates, graph, builders, private, children, rows, scripts, 
             continue
         if parent in private and parent not in families and members:
             families[parent] = (members, ())
+    pending_windows = candidate_slots(report, Origin.BUILDER)
     for parent,(members,borrows) in families.items():
-        row=f"Partial\tDialog\t{parent}\tUI-only builder and live controls"
+        slot = pending_windows.get(parent)
         local = parent not in candidates
         if local and f"DialogLifetime\tDialog\t{parent}\tPrivate constructor, {len(members)} children, explicit absence" not in report:
             continue
-        if (released.intersection(members) or row not in report or parent not in builders or (not local and (parent in private or not borrows))
+        if (released.intersection(members) or slot is None or parent not in builders or (not local and (parent in private or not borrows))
                 or not members or len(set(members))!=len(members)
                 or any(child not in members or child not in selectors.get(source,()) for child,source in borrows)
                 or any(child not in staged or child not in order or staged[child][0]!=parent
@@ -135,7 +138,7 @@ def bind_windows(candidates, graph, builders, private, children, rows, scripts, 
         private.add(parent)
         graph.private_windows[parent]=tuple(members)
         detail = "Ordered private children" if local else "Ordered click selectors"
-        report[report.index(row)]=f"Supported\tDialog\t{parent}\tPrivate window with staged child. {detail} and lifetime checked."
+        report[slot]=f"Supported\tDialog\t{parent}\tPrivate window with staged child. {detail} and lifetime checked."
         report.append(f"PrivateWindow49\tDialog\t{parent}\t{','.join(members)}")
         for child,source in sorted(set(map(tuple,borrows))):
             report.append(f"SelectorWindow49\tDialog\t{parent}\t{child}\t{source}")

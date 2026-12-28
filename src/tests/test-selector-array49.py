@@ -2,6 +2,7 @@
 import re
 import quickjs
 
+from ums_scenario.compiler.ui_candidates import Candidate, Origin
 from ums_scenario.compiler.selector_arrays import render
 from ums_scenario.frontend.recovery_ast import index
 from ums_scenario.presentation import binding_key
@@ -105,7 +106,7 @@ def admit(owners=("button",), order=("art","button"), stage=7, foreign=(), local
     graph=UIGraph()
     graph.selectors["selection[i0]"]=((),owners)
     graph.built={"art":("image","window","Child"),"button":("button","window","Child")}
-    report=["Partial\tDialog\twindow\tUI-only builder and live controls",
+    report=[Candidate(Origin.BUILDER, "window", "Builder evidence"),
             "StagedChild49\tControl\tart\twindow\tworker\t1\t3\tDialogControlCreate",
             f"StagedChild49\tControl\tbutton\twindow\tworker\t1\t{stage}\tbutton"]
     candidates={"window":(["art","button"],[("button","selection[]")])}

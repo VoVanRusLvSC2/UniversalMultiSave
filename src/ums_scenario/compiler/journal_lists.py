@@ -1,4 +1,5 @@
 """Join a single startup builder to the per-viewer list journal."""
+from .ui_candidates import Origin, slots as candidate_slots
 import json
 
 from ..frontend.recovery_ast import _parser_input, _query
@@ -10,8 +11,10 @@ from .dialogs import retirement
 def bind(source, graph, private, links, children, raw, includes, startup, report, lines, checks, stock_checks):
     inputs = {r.split("\t")[2]: r.split("\t")[3] for r in report
               if r.startswith("WindowInputs50\tDialog\t")}
-    pending = {r.split("\t")[2]: i for i, r in enumerate(report)
-               if r.startswith(("Partial\tControl\t", "Partial\tDialog\t"))}
+    windows = candidate_slots(report, Origin.BUILDER)
+    pending = candidate_slots(report, Origin.LIVE_CHILD)
+    pending.update({key: i for key, i in candidate_slots(report, Origin.REBUILD_CHILD).items()
+                    if key in children})
     candidates = []
     owners = dict(links)
     for child, (parent, _) in children.items():
@@ -19,11 +22,8 @@ def bind(source, graph, private, links, children, raw, includes, startup, report
             owners[child] = parent
     for child, parent in owners.items():
         if (parent not in graph.builder_surfaces or parent not in inputs or parent in private
-                or parent not in pending or child not in pending or child in raw
-                or "[" in parent + child
-                or not ("No independent control constructor" in report[pending[child]]
-                        or (child in children and "Recreate under " in report[pending[child]]))
-                or not report[pending[parent]].endswith("\tUI-only builder and live controls")):
+                or parent not in windows or child not in pending or child in raw
+                or "[" in parent + child):
             continue
         if includes.intersection({inputs[parent], parent.split(".")[0], child.split(".")[0]}):
             continue
@@ -56,6 +56,6 @@ def bind(source, graph, private, links, children, raw, includes, startup, report
         plan = (parent, child, builder, callback, kind, ",".join(writers))
         accepted.append(plan)
         report.append("JournalList50\t" + "\t".join(plan))
-        report[pending[parent]] = f"Supported\tDialog\t{parent}\tJournal window. Atomic child, lifetime and visibility checked."
+        report[windows[parent]] = f"Supported\tDialog\t{parent}\tJournal window. Atomic child, lifetime and visibility checked."
         report[pending[child]] = f"Supported\tControl\t{child}\tJournal list. Per-seat rows, selection, layout and ownership checked."
     return sorted(accepted)

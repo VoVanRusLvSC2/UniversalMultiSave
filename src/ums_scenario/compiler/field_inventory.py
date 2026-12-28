@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..analysis.field_names import library_credential
+from .ui_candidates import window
 from ..source import PARTIAL, TYPES, UI, shape
 
 if TYPE_CHECKING:
@@ -304,12 +305,13 @@ def widget(path, t, loops, decl: Declarations, widgets: Widgets, out: Inventory)
         # An unrelated Destroy activates the isolation scan. Keep the
         # same typed ownership proof for local children in either case.
         if t=="Dialog" and path in widgets.art_windows and path in widgets.builders and path in widgets.private:
-            out.report.append(f"Partial\tDialog\t{path}\tUI-only builder and live controls")
+            out.report.append(window(path))
         else:
             root = path.split(".", 1)[0].split("[", 1)[0]
             if t == "Dialog" or root not in decl.scripts.include_names:
                 out.live_fields[path] = t
-            out.report.append(f"Partial\t{t}\t{path}\tAST isolated UI lifetime, live properties only")
+            out.report.append(window(path, isolated=True) if t == "Dialog" else
+                              f"Partial\t{t}\t{path}\tAST isolated UI lifetime, live properties only")
         out.rows.append((path,t,loops))
         return True
     if (decl.expanded and t=="Control" and not loops and path not in decl.stock
@@ -477,7 +479,8 @@ def value(path, t, loops, managed, decl: Declarations, life: Lifetime, widgets: 
         mode, reason = "Supported", "Private countdown timer. Recreate or retire, verify presence, duration, remaining time and logical pause"
     if t == "TimerWindow":
         mode, reason = life.timer_ui.describe(path, mode, reason, out.report)
-    if t == "Dialog" and path in widgets.builders:
-        reason = "UI-only builder and live controls"
-    out.report.append(f"{mode}\t{t}\t{path}\t{reason}")
+    if mode == "Partial" and t == "Dialog" and path in widgets.builders:
+        out.report.append(window(path))
+    else:
+        out.report.append(f"{mode}\t{t}\t{path}\t{reason}")
     out.rows.append((path, t, loops))

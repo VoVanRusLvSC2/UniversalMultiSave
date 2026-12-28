@@ -1,4 +1,5 @@
 """Associate fixed array cells with checked, wait-separated image constructors."""
+from .ui_candidates import Origin, slots as candidate_slots
 from collections import Counter, defaultdict
 import json
 
@@ -199,6 +200,7 @@ def bind_windows(source, graph, scripts, triggers, private, children, report, li
     plans = {}
     slots = {}
     entries = [r.split("\t") for r in report if r.startswith("ImageCell50\t")]
+    pending = candidate_slots(report, Origin.BUILDER)
     for _, _, path, cell, parent, owner, _ in entries:
         if path not in graph.image_defaults or parent in private or parent in graph.windows:
             continue
@@ -206,7 +208,7 @@ def bind_windows(source, graph, scripts, triggers, private, children, report, li
         others = [m for m in members if m != path]
         if not others or any(m not in children or children[m][0]!=parent for m in others):
             continue
-        if f"Partial\tDialog\t{parent}\tUI-only builder and live controls" not in report:
+        if parent not in pending:
             continue
         trigger = scripts.staged_bindings[int(owner)][0]
         plans[parent] = triggers[trigger], members
@@ -227,8 +229,7 @@ def bind_windows(source, graph, scripts, triggers, private, children, report, li
         # CellRecord and CellOrder already check the array slot independently.
         siblings = tuple(m for m in members if m!=concrete)
         graph.private_windows[parent] = siblings
-        row = f"Partial\tDialog\t{parent}\tUI-only builder and live controls"
-        report[report.index(row)] = (f"Supported\tDialog\t{parent}\tPrivate window with staged child. "
+        report[pending[parent]] = (f"Supported\tDialog\t{parent}\tPrivate window with staged child. "
                                      "Shared image slot, sibling order, visibility and lifetime checked.")
         report.append(f"PrivateWindow49\tDialog\t{parent}\t{','.join(siblings)}")
         report.append(f"ImageWindow50\tDialog\t{parent}\t{path}\t{cell}")

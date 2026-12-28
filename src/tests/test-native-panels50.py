@@ -1,5 +1,6 @@
 """A native panel may reuse geometry only while its cursor and owner remain known."""
 from types import SimpleNamespace
+from ums_scenario.compiler.ui_candidates import Candidate, Origin
 from ums_scenario.compiler.native_panels import bind
 
 source = """
@@ -33,7 +34,7 @@ void Move(){DialogControlSetPosition(gv_panel,PlayerGroupSingle(2),c_anchorCente
 """
 
 def eligible(script, includes=(), owner="gv_win", preset=""):
-    rows = ["Partial\tControl\tgv_panel\tNo independent control constructor proven.",
+    rows = [Candidate(Origin.LIVE_CHILD, "gv_panel", "Surviving child"),
             "Supported\ttrigger\tgt_Start\tSingle startup binding Build, TriggerAddEventMapInit."]
     panels = {}
     certificate = (["Build", "gt_Start"], preset)

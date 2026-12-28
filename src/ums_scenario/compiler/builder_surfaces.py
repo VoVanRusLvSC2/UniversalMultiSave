@@ -1,4 +1,5 @@
 """Reuse the dialog registry for scalar UI builders with incomplete lifetimes."""
+from .ui_candidates import Origin, slots as candidate_slots
 from ..presentation import binding_key
 from ..templates import galaxy
 
@@ -15,8 +16,7 @@ def _bind_one(graph, path, report, lines, checks):
 
 
 def bind(graph, rows, builders, report, lines, checks):
-    pending = {line.split("\t")[2] for line in report
-               if line.startswith("Partial\tDialog\t") and line.endswith("\tUI-only builder and live controls")}
+    pending = candidate_slots(report, Origin.BUILDER)
     claimed = graph.windows.keys() | graph.fixed_windows.keys() | graph.private_windows.keys()
     for path,kind,dims in rows:
         if kind!="Dialog" or dims or path not in builders or path not in pending or path in claimed:
@@ -30,9 +30,7 @@ def bind_isolated(graph, rows, builders, report, lines, checks, reserved):
     Conditional and private families own their own replay rules. Remaining
     isolated builders still need their saved layout and visibility checked.
     """
-    pending = {line.split("\t")[2] for line in report
-               if line.startswith("Partial\tDialog\t") and
-               line.endswith("\tAST isolated UI lifetime, live properties only")}
+    pending = candidate_slots(report, Origin.ISOLATED)
     claimed = (graph.windows.keys() | graph.fixed_windows.keys() | graph.private_windows.keys()
                | graph.builder_surfaces | reserved)
     for path, kind, dims in rows:
@@ -47,6 +45,8 @@ def bind_conditional(candidates, graph, private, children, includes, report, tri
     from .dialogs import retirement
 
     certified = {}
+    pending = candidate_slots(report, Origin.BUILDER)
+    hidden = candidate_slots(report, Origin.ISOLATED)
     supported = {r.split("\t")[2] for r in report if r.startswith("Supported\tControl\t")}
     # A range has a complete current-generation codec. Its final verdict
     # additionally depends on preserving all previous generations.
@@ -55,17 +55,17 @@ def bind_conditional(candidates, graph, private, children, includes, report, tri
         callback,trigger,members,*origin = candidate
         observed = origin == ["presence"]
         recurring = path not in candidates
-        row=f"Partial\tDialog\t{path}\tUI-only builder and live controls"
+        slot = pending.get(path)
         isolated = path not in graph.builder_surfaces
         if isolated:
             # The live-owner pass can identify this declaration before the
             # dialog builder is seen. Require both the actual constructor and
             # the full family proof before switching on the surface checks.
-            row=f"Partial\tDialog\t{path}\tAST isolated UI lifetime, live properties only"
+            slot = hidden.get(path)
             if ((recurring and not observed) or path not in builders or "[" in path or path in graph.windows
                     or path in graph.fixed_windows or path in graph.private_windows):
                 continue
-        if report.count(row)!=1 or path in private or not members:
+        if slot is None or path in private or not members:
             continue
         if includes.intersection({callback,trigger,path,*members,"libNtve_gf_SetDialogItemColor"}):
             continue
@@ -99,18 +99,18 @@ def bind_conditional(candidates, graph, private, children, includes, report, tri
         graph.conditional_children[path]=tuple(members)
         key=binding_key(path,"Dialog")
         for child in members:
-            slot=binding_key(child,"Control")
-            checks.append(f'    if (!UMSF50_ConditionalChild("{key}","{slot}")) {{ return false; }}')
+            child_key=binding_key(child,"Control")
+            checks.append(f'    if (!UMSF50_ConditionalChild("{key}","{child_key}")) {{ return false; }}')
         certified[path]=(callback,trigger,members)
         if recurring:
             # Closed ownership proves absence rollback. The number of
             # previous allocations is independent and still unverified.
-            report[report.index(row)]=(f"Partial\tDialog\t{path}\tRetained dialog. Future family retirement checked. "
+            report[slot]=(f"Partial\tDialog\t{path}\tRetained dialog. Future family retirement checked. "
                                        "Previous instance history unverified.")
             tag = "PresenceWindow50" if observed else "RetainedWindow50"
             report.append(f"{tag}\tDialog\t{path}\t{callback}\t{trigger}\t{','.join(members)}")
             continue
-        report[report.index(row)]=(f"Supported\tDialog\t{path}\tConditional startup dialog. Explicit absence, "
+        report[slot]=(f"Supported\tDialog\t{path}\tConditional startup dialog. Explicit absence, "
                                    "ordered children, trigger ownership and mapped visibility checked.")
         if scroll:
             report.append(f"ScrollWindow50\t{path}\t{members[0]}\t{trigger}\t{worker}\t{action}")

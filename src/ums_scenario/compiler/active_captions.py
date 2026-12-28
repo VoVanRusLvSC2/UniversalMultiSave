@@ -1,4 +1,5 @@
 """Attach raw labels published to the active players of a startup dialog."""
+from .ui_candidates import Origin, slots as candidate_slots
 from ..presentation import binding_key
 from ..templates import galaxy
 from .shared_ui import Families
@@ -38,6 +39,7 @@ def bind(tree, shared, recipes, builders, children, rows, report, startup, exclu
     windows = {name:(count,writes,escape) for name,count,writes,_,escape in facts["windowEffects"]}
     sizes = {path:int(dims[0][1]) for path,kind,dims in rows
              if kind=="Control" and len(dims)==1 and str(dims[0][1]).isdigit()}
+    pending = candidate_slots(report, Origin.BUILDER)
     for parent,anchor,fn,suffix,labels in groups:
         paths = [name+"[i0]" for name,_ in labels]
         count,writes,escape = windows.get(parent,(0,(),()))
@@ -47,7 +49,7 @@ def bind(tree, shared, recipes, builders, children, rows, report, startup, exclu
         if (fn not in startup or parent not in builders or parent in shared or parent in excluded or
                 count!=1 or escape or set(writes)-{"DialogSetVisible","DialogSetImageVisible"} or
                 children.get(anchor,(None,))[0]!=parent or not builders[parent].rstrip().endswith(tail) or
-                f"Partial\tDialog\t{parent}\tUI-only builder and live controls" not in report or
+                parent not in pending or
                 len(set(sizes.get(p,0) for p in paths))!=1 or not 2<=sizes.get(paths[0],0)<=30 or
                 any(path in shared or path.removesuffix("[i0]") in excluded or
                     f"Partial\tControl\t{path}\tExisting control" not in report for path in paths)):

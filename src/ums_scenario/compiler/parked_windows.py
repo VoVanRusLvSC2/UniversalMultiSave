@@ -1,4 +1,5 @@
 """Join bare map-init allocations to wait slots and private dialog retirement."""
+from .ui_candidates import Origin, slots as candidate_slots
 import json
 
 from ..frontend.recovery_ast import _query, _parser_input
@@ -70,11 +71,12 @@ def bind(source, graph, builders, private, includes, triggers, handoffs, report,
     words, ends = [t.text for t in stream], pairs(stream)
     index = worker_index(words, ends)
     plans = []
+    pending_windows = candidate_slots(report, Origin.BUILDER)
     for field, callback, step, raw in sites:
         ctor = compact(raw)
         recipe = ctor+";"+field+"=DialogLastCreated();"
-        row = f"Partial\tDialog\t{field}\tUI-only builder and live controls"
-        if report.count(row)!=1 or compact(builders[field])!=recipe or callback in includes:
+        slot = pending_windows.get(field)
+        if slot is None or compact(builders[field])!=recipe or callback in includes:
             continue
         owners = [name for name, fn in triggers.items() if fn==callback]
         if len(owners)!=1:
@@ -94,6 +96,6 @@ def bind(source, graph, builders, private, includes, triggers, handoffs, report,
         checks.append(f'    if (!UMSF50_ParkedLife("{key}")) {{ return false; }}')
         plans.append((field,trigger,callback,owner,str(step),ctor))
         report.append("ParkedWindow50\tDialog\t"+"\t".join(plans[-1]))
-        report[report.index(row)] = (f"Supported\tDialog\t{field}\tParked startup window. "
+        report[slot] = (f"Supported\tDialog\t{field}\tParked startup window. "
                                     "Pending constructor, private retirement and visibility checked.")
     return plans

@@ -1,4 +1,5 @@
 """Emit UI helpers in dependency order while preserving bank signature order."""
+from .ui_candidates import Origin, slots as candidate_slots
 from dataclasses import dataclass, field
 
 from ..analysis.ui_graph import UIGraph
@@ -173,15 +174,16 @@ class UIEmission:
             certify(report, graph.art_history)
         if art_recipes:
             signature = (signature, "window-art49", sorted(art_recipes.items()))
+        pending_windows = candidate_slots(report, Origin.BUILDER)
         for parent,members in closed_windows.items():
             if parent not in private or len(members)!=1 or members[0] not in graph.inherited_labels:
                 continue
-            row=f"Partial\tDialog\t{parent}\tUI-only builder and live controls"
-            if row not in report or parent not in builders:
+            slot = pending_windows.get(parent)
+            if slot is None or parent not in builders:
                 continue
             child=members[0]
             graph.private_windows[parent]=(child,)
-            report[report.index(row)]=f"Supported\tDialog\t{parent}\tPrivate window with staged child. Lifetime, visibility and flags checked."
+            report[slot]=f"Supported\tDialog\t{parent}\tPrivate window with staged child. Lifetime, visibility and flags checked."
             report.append(f"PrivateWindow49\tDialog\t{parent}\t{child}")
         return signature
 

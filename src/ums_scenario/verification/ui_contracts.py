@@ -5,6 +5,9 @@ constructor alone says nothing about unobserved properties in its template.
 """
 
 
+from ..compiler.ui_candidates import Candidate, Origin
+
+
 def describe_layouts(report, routes):
     """Distinguish template routes from ordinary control handles."""
     sizes = {path: len(bindings) for path, bindings in routes}
@@ -94,8 +97,9 @@ def describe_widgets(report, *, children, builders, eligible, shared_recipes,
                 report[i] = (f"Supported\tControl\t{path}\tPrivate startup button under {children[path][0]}. "
                              "Immutable constructor, parent and per-player enabled and visible flags checked.")
                 continue
-            report[i] = (f"Partial\tControl\t{path}\tRecreate under {children[path][0]}, verify parent. "
-                         "Standard enabled and visible flags checked per player. Unobserved template properties excluded.")
+            report[i] = Candidate(
+                Origin.REBUILD_CHILD, path, f"Recreate under {children[path][0]}, verify parent. "
+                "Standard enabled and visible flags checked per player. Unobserved template properties excluded.")
         elif kind == "Dialog" and path in private and flag_panels.get(path) and proven_children.issuperset(flag_panels[path]):
             report[i] = (f"Supported\tDialog\t{path}\tPrivate startup window with {len(flag_panels[path])} controls. "
                          "Stable constructor, visibility, background and complete child ownership.")
@@ -124,7 +128,8 @@ def describe_live_controls(report, owners, kinds, displaced):
             detail += "Only observed properties are replayed. Event bindings require separate verification."
         else:
             detail = f"Check parent {parent} on surviving handles. No independent control constructor proven."
-        report[i] = "\t".join(parts[:3] + [detail])
+        report[i] = ("\t".join(parts[:3] + [detail]) if path in kinds else
+                     Candidate(Origin.LIVE_CHILD, path, detail))
 
 
 def describe_player_images(report, pairs, effects):

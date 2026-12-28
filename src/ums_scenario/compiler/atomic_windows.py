@@ -1,4 +1,5 @@
 """Validate one-shot helper families which may be absent in an early save."""
+from .ui_candidates import Origin, slots as candidate_slots
 import re
 
 from ..analysis.object_registry import ObjectRegistry
@@ -25,6 +26,7 @@ def bind_atomic(facts, graph, report, triggers, includes, lines, rows, clocks=No
     effects = {name:(count,escapes) for name,(count,_,_,escapes) in registry.surfaces.items()}
     projected = {row.split("\t")[2] for row in report if row.startswith("GraphControl49\tControl\t")}
     supported = {row.split("\t")[2] for row in report if row.startswith("Supported\tControl\t")}
+    pending = candidate_slots(report, Origin.ISOLATED)
     for parent, route, children, *evidence in facts.get("atomicWindows", ()):
         row = f"Partial\tDialog\t{parent}\tExisting window"
         names = {parent, *children}
@@ -34,9 +36,8 @@ def bind_atomic(facts, graph, report, triggers, includes, lines, rows, clocks=No
         keys = {shape(name) for name in names}
         if len(keys)!=len(children)+1 or any(n.split("[")[0] in includes for n in names):
             continue
-        isolated = f"Partial\tDialog\t{parent}\tAST isolated UI lifetime, live properties only"
-        if indexed and report.count(isolated)==1:
-            row = isolated
+        if indexed and parent in pending:
+            row = report[pending[parent]]
         if (report.count(row)!=1 or parent not in graph.windows or keys & set(includes)
                 or set(children)!=set(graph.windows[parent]) or not set(children)<=projected & supported
                 or effects.get(shape(parent))!=(1,[]) or includes.intersection(route)):

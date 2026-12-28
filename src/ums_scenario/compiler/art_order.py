@@ -1,4 +1,5 @@
 """Generate a closed dispatch over the proven independent window recipes."""
+from .ui_candidates import Origin, slots as candidate_slots
 from ..presentation import binding_key
 from ..templates import galaxy
 
@@ -36,12 +37,10 @@ def order(paths, *, families=False, key_for=binding_key, constructors=None):
 
 def certify(report, paths):
     """Only a complete set can reconstruct the order across peer windows."""
-    indices = {}
-    for path in paths:
-        marker = f"Partial\tDialog\t{path}\tUI-only builder and live controls"
-        if report.count(marker) != 1:
-            return
-        indices[path] = report.index(marker)
+    pending = candidate_slots(report, Origin.BUILDER)
+    if not set(paths) <= pending.keys():
+        return
+    indices = {path: pending[path] for path in paths}
     for path, index in indices.items():
         report[index] = (f"Supported\tDialog\t{path}\tPrivate artwork window. "
                          "Immutable artwork, ordered history, lifetime, layout and audience checked.")
