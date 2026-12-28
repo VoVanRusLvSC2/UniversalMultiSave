@@ -9,6 +9,7 @@ pub mod integer;
 pub mod inventory;
 pub mod keys;
 pub mod layout;
+pub mod libraries;
 pub mod ownership;
 pub mod positions;
 pub mod recovery;

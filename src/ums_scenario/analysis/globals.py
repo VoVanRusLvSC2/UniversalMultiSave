@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass, field
 
 from ..native import core
+from ..source import after_scripts as after_scripts
 from ..parser.lexer import tokens
 from .dialog_roots import LibraryGraph
 
@@ -424,26 +425,3 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         for key in (field,*members):
             result.hints[key] = result.observed_widgets[key]
     return result
-
-
-def after_scripts(root, ids):
-    """Find the last owning root item even for scripts inside GUI folders."""
-    if not ids:
-        return 0
-    categories = {n.get("Id"): n for n in root.findall("Element[@Type='Category']")}
-
-    def contains(item, seen):
-        uid = item.get("Id")
-        if item.get("Type") == "CustomScript":
-            return uid in ids
-        if item.get("Type") == "Category" and uid in categories and uid not in seen:
-            return any(
-                contains(child, seen | {uid})
-                for child in categories[uid].findall("Item")
-            )
-        return False
-
-    return max(
-        (i + 1 for i, item in enumerate(root.find("Root")) if contains(item, set())),
-        default=0,
-    )

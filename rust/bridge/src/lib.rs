@@ -202,6 +202,7 @@ mod cache;
 mod catalog;
 mod declarations;
 mod effects;
+mod gui;
 mod maps;
 mod positions;
 mod recovery;
@@ -233,6 +234,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     cache::register(module)?;
     catalog::register(module)?;
     declarations::register(module)?;
+    gui::register(module)?;
     recovery::register(module)?;
     vm::register(module)?;
     module.add_function(wrap_pyfunction!(arguments, module)?)?;

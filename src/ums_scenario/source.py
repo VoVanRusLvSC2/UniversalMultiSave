@@ -125,53 +125,46 @@ def block(text):
     return "\n" + "\n".join("            " + s for s in text.splitlines()) + "\n        "
 
 
+def _editor_tree(root, scripts=(), names=(), prefix=""):
+    """Keep live ElementTree nodes in the authoring document."""
+    def identity(item):
+        return item.get("Type", ""), item.get("Id", "")
+
+    tree = root.find("Root")
+    if tree is None:
+        return [], 0, {}
+    nodes = [node for node in root.findall("Element")
+             if node.get("Type") in ("Category", "Trigger")]
+    definitions = [
+        (identity(node), node.find("Disabled") is None, node.findtext("Identifier") or "",
+         [identity(child) for child in node.findall("Item")])
+        for node in nodes
+    ]
+    items = [identity(item) if item.tag == "Item" else ("", "") for item in tree]
+    order, position, bindings = core.gui_tree(
+        items, tree.find("Disabled") is None, definitions,
+        {key for key in scripts if key is not None}, list(names), prefix,
+    )
+    return [nodes[i] for i in order], position, {key: nodes[i] for key, i in bindings}
+
+
 def gui_order(root):
-    """Match editor declarations to enabled GUI definitions in tree order."""
-    nodes = {(e.get("Type"), e.get("Id")): e for e in root.findall("Element")}
+    return _editor_tree(root)[0]
 
-    def walk(parent):
-        if parent.find("Disabled") is not None:
-            return
-        for item in parent.findall("Item"):
-            kind = item.get("Type")
-            node = nodes.get((kind, item.get("Id")))
-            if node is None or node.find("Disabled") is not None:
-                continue
-            if kind == "Category":
-                yield from walk(node)
-            if kind == "Trigger":
-                yield node
 
-    return list(walk(root.find("Root")))
+def after_scripts(root, ids):
+    return _editor_tree(root, scripts=ids)[1] if ids else 0
 
 
 arguments = core.arguments
 
 
 def campaign_includes(root, code):
-    """Match the editor's external includes to its InitLib calls in order.
-
-    Detached GUI actions can remove the editor's last reference to a library
-    used in a worker. Local libraries are defined in the map itself.
-    """
-    header = code.split("// Library:", 1)[0].split("// Global Structures", 1)[0]
-    paths = re.findall(r'(?m)^include "(TriggerLibs/[\w./-]+)"', header)
-    init = re.search(r"(?ms)^void InitLibs\s*\(\s*\)\s*\{(.*?)^\}", clean(code))
-    if not init or not paths:
-        return {}
-    local = {item.get("Id") for item in root.findall("Library")}
-    calls = re.findall(r"\blib(\w+)_InitLib\(\);", init[1])
-    ids = [name for name in calls if name not in local]
-    if len(ids) != len(paths):
-        return {}
-    used = {elem.get("Library") for elem in root.iter()}
-    return {name: path for name, path in zip(ids, paths) if name in used and name != "Ntve"}
+    """Match external includes while the original GUI still has its references."""
+    local = {item.get("Id") for item in root.findall("Library") if item.get("Id")}
+    used = {item.get("Library") for item in root.iter() if item.get("Library")}
+    return core.campaign_includes(code, local, used)
 
 
 def trigger_nodes(names, root, prefix=""):
-    """Match explicit IDs first. Converted maps can reorder declarations."""
-    order = gui_order(root)
-    explicit = {prefix + "gt_" + (node.findtext("Identifier") or ""): node for node in order}
-    if len(explicit) == len(order) == len(names) and set(names) == explicit.keys():
-        return explicit
-    return dict(zip(names, order))
+    return _editor_tree(root, names=names, prefix=prefix)[2]
