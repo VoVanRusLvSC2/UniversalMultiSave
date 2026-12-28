@@ -1,6 +1,8 @@
 """The Rust scheduler must preserve the exact dependency and tie order."""
 import random
-from ums_scenario.analysis.ui_order import schedule, _reference
+from ums_scenario.analysis.ui_order import schedule
+import ui_reference
+from ui_reference import _reference, _reference_edge
 
 rng = random.Random(1824)
 for size in range(1, 60):
@@ -28,7 +30,7 @@ for fields, deps in [
         raise AssertionError((fields, deps))
 print("PASS stable parent, sibling and staged ordering, cycles and incomplete rosters")
 
-from ums_scenario.analysis.ui_graph import resolve_edge, _reference_edge
+from ums_scenario.analysis.ui_graph import resolve_edge
 
 for parent in (1, 2, 5):
     for child in (1, 3, 5):
@@ -67,7 +69,7 @@ for _ in range(250):
         for j in range(rng.randrange(3)):
             links.append((i, f"item{rng.randrange(14)}[]"))
     actual = graph_snapshot(rows, owners, excluded, links)
-    with patch.object(ui_graph, "core", None):
+    with patch.object(ui_graph, "core", ui_reference):
         expected = graph_snapshot(rows, owners, excluded, links)
     assert actual == expected
 print("PASS ownership, incomplete anchors, ambiguous parents and cross-window cycles")

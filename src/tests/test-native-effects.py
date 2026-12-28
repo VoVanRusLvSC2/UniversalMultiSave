@@ -1,9 +1,9 @@
 """Check Recovery offsets, fallback fragments, transitive waits and callback handles."""
-from unittest.mock import patch
+import effects_reference
 from ums_scenario.analysis import call_graph as graph
 
 
-def inspect(text):
+def inspect(text, graph=graph):
     functions = list(graph.functions(text))
     return (functions, graph.suspending(functions), list(graph.wait_calls(text)),
             list(graph.custom_entries(text, {f.name for f in functions})))
@@ -34,8 +34,7 @@ try:
         'void A(){ if (true) { WaitForExternalThing(); } }',
     ):
         result = inspect(text)
-        with patch.object(graph, "core", None):
-            assert result == inspect(text), text
+        assert result == inspect(text, effects_reference), text
     _, suspended, waits, handles = inspect(source)
     assert suspended == {"Head", "Tail", "Waiter"}
     assert waits == [("Dependency", 4), ("TriggerExecute", 9)]

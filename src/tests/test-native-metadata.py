@@ -3,7 +3,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import json
 
-from ums_scenario.frontend.storage import _reference_storage, storage
+from ums_scenario.frontend.storage import storage
+from storage_reference import _reference_storage
 from ums_scenario.native import core
 from map_io.metadata import bank_names, player_slots
 from metadata_reference import _reference_slots

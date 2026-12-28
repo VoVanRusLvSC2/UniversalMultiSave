@@ -4,22 +4,16 @@ from collections import OrderedDict
 import os
 import re
 from threading import Lock
-from dataclasses import dataclass
 
-from ..native import core
+from ..native import map_core
 
 TOKEN = re.compile(
     r'(?P<space>\s+)|(?P<comment>//[^\n]*|/\*[\s\S]*?\*/)|(?P<string>"(?:\\.|[^"\\])*")|(?P<name>[a-zA-Z_]\w*)|(?P<number>\d+(?:\.\d*)?)|(?P<operator>==|!=|>=|<=|&&|\|\||\S)'
 )
 
 
-@dataclass(frozen=True, slots=True)
-class _PythonToken:
-    kind: str
-    text: str
-    start: int
-    end: int
-    line: int
+core = map_core()
+Token, _scan, pairs = core.Token, core.scan, core.pairs
 
 
 # Keep only exhausted, immutable token streams. A caller stopping early
@@ -62,44 +56,3 @@ def tokens(source):
                     _count -= _recent.popitem(last=False)[1][1]
                 _recent[source] = (result, cost)
                 _count += cost
-
-
-def _python_scan(source):
-    line = 1
-    for match in TOKEN.finditer(source):
-        kind = match.lastgroup
-        text = match[0]
-        if kind == "space" or kind == "comment":
-            line += text.count("\n")
-            continue
-        start = match.start()
-        if text == '"' or (text == "/" and source.startswith("/*", start)):
-            raise ValueError(f"Unterminated literal or comment on line {line}")
-        yield _PythonToken(kind, text, start, match.end(), line)
-        # Names, numbers and operators cannot contain newlines.
-        if kind == "string":
-            line += text.count("\n")
-
-
-def _python_pairs(items):
-    stack = []
-    match = {}
-    close = {")": "(", "]": "[", "}": "{"}
-    opening = frozenset(close.values())
-    for i, tok in enumerate(items):
-        if tok.text in opening:
-            stack.append(i)
-        elif tok.text in close:
-            if not stack or items[stack[-1]].text != close[tok.text]:
-                raise ValueError(f"Unexpected {tok.text} on line {tok.line}")
-            j = stack.pop()
-            match[i] = j
-            match[j] = i
-    if stack:
-        raise ValueError(f"Unclosed block on line {items[stack[-1]].line}")
-    return match
-
-if core is None:
-    Token, _scan, pairs = _PythonToken, _python_scan, _python_pairs
-else:
-    Token, _scan, pairs = core.Token, core.scan, core.pairs

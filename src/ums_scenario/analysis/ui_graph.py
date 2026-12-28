@@ -93,23 +93,11 @@ class UIGraph:
                 pending[child].add(fields.get(host))
         # A binding to an anchor needs its handle and placement, not its caption.
         # Deferred placement can use different axes, but both must share a window.
-        if core is not None:
-            windows = [(name, edge.expression) for name, edge in self.edges.items()]
-            links = [(child, parent) for child, parents in pending.items() for parent in parents]
-            self.anchors.clear()
-            for child, parents in core.layout_anchors(windows, links):
-                self.anchors[child] = set(parents)
-            return
-        ready = self.edges.keys() - pending.keys()
+        windows = [(name, edge.expression) for name, edge in self.edges.items()]
+        links = [(child, parent) for child, parents in pending.items() for parent in parents]
         self.anchors.clear()
-        while pending:
-            layer = {path for path, parents in pending.items() if parents <= ready
-                     and all(self.edges[path].expression == self.edges[p].expression for p in parents)}
-            if not layer:
-                break
-            for path in layer:
-                self.anchors[path] = pending.pop(path)
-            ready.update(layer)
+        for child, parents in core.layout_anchors(windows, links):
+            self.anchors[child] = set(parents)
 
     def dependencies(self):
         edges = {child: (edge.declaration,) for child, edge in self.edges.items()}
@@ -126,41 +114,18 @@ class UIGraph:
 
 
 def resolve_edge(expr, declaration, dimensions, child_dims):
-    if core is None:
-        return _reference_edge(expr, declaration, dimensions, child_dims)
     axes = core.resolve_owner(expr, declaration, [(i, str(n)) for i,n in dimensions],
                          [(i, str(n)) for i,n in child_dims])
     return None if axes is None else OwnerEdge(declaration, expr, tuple(axes))
 
 
-def _reference_edge(expr, declaration, dimensions, child_dims):
-    if shape(expr) != shape(declaration):
-        return None
-    axes = tuple(re.findall(r"\[([^\]]+)\]", expr))
-    if len(axes) != len(dimensions):
-        return None
-    limits = dict(child_dims)
-    for axis, (_, size) in zip(axes, dimensions):
-        if not str(size).isdecimal():
-            return None
-        if axis.isdecimal():
-            if int(axis) >= int(size):
-                return None
-        elif axis not in limits or not str(limits[axis]).isdecimal() or int(limits[axis]) > int(size):
-            return None
-    return OwnerEdge(declaration, expr, axes)
-
-
 def build(rows, owners, kinds, excluded, report):
     """Consume only AST-resolved typed owners. Never guess parents by prefix."""
     graph = UIGraph()
-    if core is None:
-        resolved = _reference_owners(rows, owners, kinds, excluded)
-    else:
-        declarations = [(path, kind, [(axis, str(extent)) for axis, extent in dims])
-                        for path, kind, dims in rows if kind == "Dialog" or path in kinds]
-        children = [(child, owners[child]) for child in sorted(kinds)]
-        resolved = core.resolve_owners(declarations, children, list(excluded))
+    declarations = [(path, kind, [(axis, str(extent)) for axis, extent in dims])
+                    for path, kind, dims in rows if kind == "Dialog" or path in kinds]
+    children = [(child, owners[child]) for child in sorted(kinds)]
+    resolved = core.resolve_owners(declarations, children, list(excluded))
     for child, parent, axes, capacity in resolved:
         expr = owners[child]
         edge = OwnerEdge(parent, expr, tuple(axes))
@@ -172,25 +137,3 @@ def build(rows, owners, kinds, excluded, report):
     for parent, children in graph.windows.items():
         report.append(f"WindowRoot49\tDialog\t{parent}\t{len(children)}")
     return graph
-
-
-def _reference_owners(rows, owners, kinds, excluded):
-    candidates = defaultdict(list)
-    dims = {}
-    for path, kind, loops in rows:
-        dims[path] = loops
-        if kind == "Dialog":
-            candidates[shape(path)].append(path)
-    for child in sorted(kinds):
-        expr = owners[child]
-        possible = candidates[shape(expr)]
-        if len(possible) != 1 or possible[0] in excluded or child in excluded:
-            continue
-        parent = possible[0]
-        edge = _reference_edge(expr, parent, dims[parent], dims[child])
-        if edge is None:
-            continue
-        capacity = None
-        if len(dims[child]) == 1 and dims[child][0][0] == "i0" and str(dims[child][0][1]).isdecimal():
-            capacity = int(dims[child][0][1])
-        yield child, parent, edge.axes, capacity

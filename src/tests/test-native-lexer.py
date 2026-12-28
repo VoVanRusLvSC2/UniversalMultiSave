@@ -4,6 +4,7 @@ import os
 import random
 
 from ums_scenario.parser import lexer
+import lexer_reference as reference
 
 
 def observed(fn, source):
@@ -22,23 +23,19 @@ def delimiters(fn, tokens):
 
 
 def compare(source):
-    for before, after in zip_longest(observed(lexer._python_scan, source),
+    for before, after in zip_longest(observed(reference._python_scan, source),
                                     observed(lexer._scan, source)):
         assert before == after, (source, before, after)
     try:
-        originals = list(lexer._python_scan(source))
+        originals = list(reference._python_scan(source))
     except ValueError:
         return
     actual = list(lexer._scan(source))
-    assert delimiters(lexer._python_pairs, originals) == delimiters(lexer.pairs, actual), source
+    assert delimiters(reference._python_pairs, originals) == delimiters(lexer.pairs, actual), source
     assert actual == list(lexer._scan(source))
 
 
 def test_native():
-    if lexer._scan is lexer._python_scan:
-        assert os.getenv("UMS_REQUIRE_RUST") != "1"
-        print("SKIP native scanner is not installed")
-        return
     for script in ('/*/', '/* */ "', 'int x;\r\n/*\n', '"abc\\\n"', 'int g___2;\x1cvoid',
                    '// 漢字 {"\r\nxЧ_42 = "👩‍🚀";', '"foo\nbar"\n{', 'a(/*{*/ [)]:',
                    '[]; /* end */\x00', 'tΘ2.09=٥.٤; // test', 'F(a[0], G(x));'):

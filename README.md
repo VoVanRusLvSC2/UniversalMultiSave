@@ -116,8 +116,8 @@ try {
 ```
 
 The wizard and source CLI require the local native extension for map operations.
-Some standalone analysis tests also have reference implementations. Set
-`UMS_REQUIRE_RUST=1` in migration checks to fail if the extension is missing.
+Differential tests compare native results with historical implementations under `src/tests`.
+Missing or stale native components fail at import.
 Close processes using the local extension before rebuilding it on Windows.
 Rebuild after changing Rust code or Python interpreters. An incompatible
 extension fails at import so a batch cannot mix old and new compiler APIs.
