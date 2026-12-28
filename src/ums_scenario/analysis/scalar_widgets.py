@@ -6,6 +6,7 @@ from ..frontend.recovery_ast import _parser_input, _worker_parser, index
 from ..presentation import binding_key
 from ..parser.lexer import tokens
 from ..source import shape
+from .widget_handles import handle_dimensions, map_records, record_handles
 
 
 _CREATORS = {"DialogCreate", "DialogControlCreate"} | {
@@ -88,48 +89,10 @@ def _project(body, required, indexed=(), *, bounded_loop=False, borrowed=(), lay
     return code.partition("{")[2][:-1]
 
 
-def _integer_leaves(tree, candidates):
-    """Resolve a typed scalar or terminal array without crossing an escaped record."""
-    state = tree["state"]
-    globals_ = {name:(kind,dims) for name,kind,dims,_ in state["globals"]}
-    members = {(kind,field):(t,dims) for kind,fields in state["records"]
-               for field,t,dims,_ in fields}
-    unsafe = set(tree["widgets"]["unsafeScalar"]) | set(tree["widgets"]["invalidWrites"])
-    whole = set(tree.get("wholeRecords", ()))
-    for path in sorted(candidates):
-        leaf = path.removesuffix("[]").removesuffix("[]")
-        if "[" in leaf or path in unsafe or leaf in unsafe:
-            continue
-        root, *parts = leaf.split(".")
-        # wholeRecords includes indexed global reads. It signals escape
-        # only when walking through a record, never for a plain int array.
-        if root in unsafe or (parts and root in whole):
-            continue
-        kind,dims = globals_.get(root,(None,()))
-        prefix = root
-        for member in parts:
-            if dims or prefix in unsafe or kind is None:
-                break
-            kind,dims = members.get((kind,member),(None,()))
-            prefix += "." + member
-        else:
-            if kind == "int":
-                yield path,dims
-
-
-def _record_handles(tree, candidates):
-    return [path for path,dims in _integer_leaves(tree,candidates)
-            if "." in path and not dims and "[" not in path]
-
-
-def _fixed_slots(tree, candidates, counts, observed):
+def _fixed_slots(tree, dimensions, counts, observed):
     """Keep control arrays atomic. A dialog array can have independent windows."""
-    from .globals import extent
-    constants = {name:int(value) for name,value in tree["intConstants"]
-                 if value.isascii() and value.isdecimal() and len(value)<10}
-    sizes = {name:extent([t.text for t in tokens(dims[0])],constants) or 0
-             for name,dims in _integer_leaves(tree,candidates)
-             if name.endswith("[]") and len(dims)==1}
+    sizes = {name: dims[0] for name, dims in dimensions.items()
+             if name.endswith("[]") and len(dims) == 1}
     sites = {}
     for name,slot,_ in tree["widgets"].get("literalSlots", ()):
         if len(slot)>10 or not 0<=int(slot)<sizes.get(name,0) or str(int(slot))!=slot:
@@ -179,12 +142,8 @@ def _indexed_families(plan, slots, observed, candidates):
     return result
 
 
-def _loop_members(tree, plan, candidates, observed, counts):
+def _loop_members(plan, leaves, observed, counts):
     """Count source writers once while checking every emitted loop index."""
-    from .globals import extent
-    constants = {name:int(value) for name,value in tree["intConstants"]
-                 if value.isascii() and value.isdecimal() and len(value)<10}
-    leaves = dict(_integer_leaves(tree, candidates))
     for owner, (groups, extra) in plan.get("loopFamilies", {}).items():
         if owner not in plan["dialogs"] or not groups or any(not 0 <= lo < hi <= 512 for _,lo,hi in groups):
             continue
@@ -194,7 +153,7 @@ def _loop_members(tree, plan, candidates, observed, counts):
         if any(leaves[name] for name in extra):
             continue
         dimensions = [(leaves[name+"[]"],hi) for axes,_,hi in groups for name in axes]
-        if all(len(dims)==1 and (extent([t.text for t in tokens(dims[0])],constants) or 0)>=end
+        if all(len(dims)==1 and dims[0] >= end
                for dims,end in dimensions):
             yield owner, members
 
@@ -228,8 +187,9 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
     if not any(observed[name]=="Dialog" for name in candidates | eligible):
         return {}
     vm, _ = _worker_parser()
-    fields = _record_handles(tree, candidates)
-    slots = _fixed_slots(tree,candidates,counts,observed)
+    dimensions = handle_dimensions(tree, candidates)
+    fields = record_handles(dimensions.items())
+    slots = _fixed_slots(tree, dimensions, counts, observed)
     for targets in slots.values():
         fields.extend(sorted(targets))
     from .list_plan import list_prefixes
@@ -263,7 +223,7 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
         _journal_rows(tree, plan, candidates - borrowed, counts, observed, loop_payloads)
     registered = dict(plan.get("registered", {}))
     if plan.get("loopFamilies"):
-        registered.update(_loop_members(tree, plan, candidates, observed, counts))
+        registered.update(_loop_members(plan, dimensions, observed, counts))
     for owner, members in registered.items():
         if owner not in candidates or owner not in plan["dialogs"] or observed[owner]!="Dialog":
             continue
@@ -318,12 +278,14 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
         single = {name for name, kind, dims, _ in tree["state"]["globals"]
                   if kind == "int" and not dims and name in candidates and counts[name] == 1}
         _repeated_children(tree["widgets"], result, repeated, eligible | single, observed, delayed)
-        _delayed_children(tree, result, candidates, observed, slots, counts, delayed)
+        _delayed_children(tree, result, dimensions, observed, slots, counts, delayed)
         if loop_children is not None:
-            _detached_rows(tree, plan, result, candidates - borrowed, observed, counts, loop_children)
+            # Detached factories cannot acquire a borrowed worker handle.
+            owned = {k: v for k, v in dimensions.items() if k not in borrowed} if borrowed else dimensions
+            _detached_rows(plan, result, owned, observed, counts, loop_children)
             if plan.get("layerRows"):
                 from .layer_rows import layered_rows
-                layered_rows(tree, plan["layerRows"], candidates - borrowed, observed, counts, result, loop_children)
+                layered_rows(tree, plan["layerRows"], owned, observed, counts, result, loop_children)
     if labels is not None:
         for field, owner in plan.get("inheritedLabels", {}).items():
             if (owner in result and field in result and result[field][0]==owner
@@ -372,17 +334,13 @@ def _journal_rows(tree, plan, candidates, counts, observed, payloads):
             payloads.update(markers)
 
 
-def _detached_rows(tree, plan, result, candidates, observed, counts, repairs):
+def _detached_rows(plan, result, dimensions, observed, counts, repairs):
     """Attach independent indexed repairs without creating future cells on parent replay."""
-    from .globals import extent
-    dimensions = dict(_integer_leaves(tree, candidates))
-    constants = {key: int(value) for key, value in tree["intConstants"]
-                 if value.isascii() and value.isdecimal() and len(value) < 10}
     for name, owner, low, high, code in plan.get("detachedRows", ()):
         dims = dimensions.get(name, ())
         if (len(dims) != 1 or observed.get(name) != "Control" or counts[name] != 1
                 or owner not in result or name in repairs or name in result
-                or not 0 <= low < high <= (extent([t.text for t in tokens(dims[0])], constants) or 0)):
+                or not 0 <= low < high <= dims[0]):
             continue
         parent, initial, members = result[owner]
         if parent or isinstance(initial, dict) or name in members:
@@ -416,7 +374,7 @@ def _repeated_children(facts, result, repeated, eligible, observed, delayed):
             delayed[key] = (owner,(key,))
 
 
-def _delayed_children(tree, result, candidates, observed, slots, counts, delayed):
+def _delayed_children(tree, result, dimensions, observed, slots, counts, delayed):
     """Attach independent child factories without extending the parent's initial body.
 
     A load before the wait must leave these controls absent. Match the exact
@@ -424,17 +382,16 @@ def _delayed_children(tree, result, candidates, observed, slots, counts, delayed
     """
     facts = tree["widgets"]
     registrations = {(name, pos) for name, kind, pos in facts["registrations"] if kind == "Control"}
-    available = dict(_integer_leaves(tree, candidates))
     grouped = {}
     for owner, target, pos, recipe in facts.get("delayedChildren", ()):
         name = shape(target)
         if (owner not in result or result[owner][0] or isinstance(result[owner][1], dict)
-                or name in result or name not in available or observed.get(name) != "Control"
+                or name in result or name not in dimensions or observed.get(name) != "Control"
                 or (name, pos) not in registrations):
             continue
         if target != name and target not in slots.get(name, ()):
             continue
-        if target == name and available[name]:
+        if target == name and dimensions[name]:
             continue
         grouped.setdefault((owner, name), {})[target] = recipe
 
@@ -470,4 +427,4 @@ def map_record_handles(source, include_names=(), preset_scalars=None):
         unsafe = set(facts["unsafeScalar"]) | set(facts["invalidWrites"])
         preset_scalars.extend(name for name, kind, dims, _ in tree["state"]["globals"]
                               if not dims and kind=="int" and name in candidates and name not in unsafe)
-    return _record_handles(tree, candidates)
+    return map_records(tree, candidates)

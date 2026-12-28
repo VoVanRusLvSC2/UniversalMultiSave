@@ -2,7 +2,6 @@
 from collections import defaultdict
 from typing import NamedTuple
 
-from ..parser.lexer import tokens
 from .control_plan import ControlPlan
 
 
@@ -26,20 +25,16 @@ class LayerSlots(NamedTuple):
         return expr
 
 
-def layered_rows(tree, families, candidates, observed, counts, result, repairs):
-    from .globals import extent
+def layered_rows(tree, families, dimensions, observed, counts, result, repairs):
     from .object_registry import ObjectRegistry
     from .registered_effects import isolated_effects, isolated_windows
-    from .scalar_widgets import _integer_leaves, _project
+    from .scalar_widgets import _project
 
     facts = tree["widgets"]
     registry = ObjectRegistry(facts)
     pointers = {}
     effects = isolated_effects(facts, [], pointers)
     windows = isolated_windows(facts, [])
-    dimensions = dict(_integer_leaves(tree, candidates))
-    constants = {n: int(v) for n, v in tree["intConstants"]
-                 if v.isascii() and v.isdecimal() and len(v) < 10}
     for owner, prefix, low, high, rows in families:
         if (owner in result and result[owner][2] or owner not in windows or owner not in dimensions or dimensions[owner]
                 or counts[owner] != 1 or observed[owner] != "Dialog" or owner.split(".")[0] == "i0"
@@ -87,8 +82,7 @@ def layered_rows(tree, families, candidates, observed, counts, result, repairs):
                         or profile.missing(profile.operations())
                         or "DialogControlDestroy" in profile.writes):
                     break
-                dims = [(None, extent([t.text for t in tokens(d)], constants) or 0)
-                        for d in dimensions[field]]
+                dims = [(None, d) for d in dimensions[field]]
                 slots = LayerSlots(tuple(coords), tuple(order[field]))
                 if not slots.valid(dims, high):
                     break
