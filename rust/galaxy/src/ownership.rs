@@ -2,7 +2,7 @@
 //! the bank key. A variable index must be bounded by a child loop.
 type Dimension = (String, String);
 
-fn parse(path: &str) -> Option<(String, Vec<&str>)> {
+pub(crate) fn parse(path: &str) -> Option<(String, Vec<&str>)> {
     let mut shape = String::new();
     let mut axes = Vec::new();
     let mut rest = path;

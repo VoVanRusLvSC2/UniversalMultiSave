@@ -164,9 +164,33 @@ fn bank_names(id: &str) -> Option<Vec<String>> {
     ums_map::bank_names(id)
 }
 
+type OwnerRow = (String, String, Vec<String>, Option<usize>);
+
+#[pyfunction]
+fn resolve_owners(
+    fields: Vec<ums_galaxy::storage::Field>,
+    children: Vec<(String, String)>,
+    excluded: Vec<String>,
+) -> Vec<OwnerRow> {
+    ums_galaxy::layout::owners(&fields, &children, &excluded)
+        .into_iter()
+        .map(|edge| (edge.child, edge.parent, edge.axes, edge.capacity))
+        .collect()
+}
+
+#[pyfunction]
+fn layout_anchors(
+    windows: Vec<(String, String)>,
+    links: Vec<(String, Option<String>)>,
+) -> Vec<(String, Vec<String>)> {
+    ums_galaxy::layout::anchors(&windows, &links)
+}
+
 #[pymodule]
 fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Token>()?;
+    module.add_function(wrap_pyfunction!(resolve_owners, module)?)?;
+    module.add_function(wrap_pyfunction!(layout_anchors, module)?)?;
     module.add_function(wrap_pyfunction!(human_slots, module)?)?;
     module.add_function(wrap_pyfunction!(bank_names, module)?)?;
     module.add_function(wrap_pyfunction!(expand_fields, module)?)?;
