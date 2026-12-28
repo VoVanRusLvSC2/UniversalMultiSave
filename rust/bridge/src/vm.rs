@@ -1,12 +1,12 @@
 //! Scalar-only adapter between the transitional compiler host and Recovery.
-use pyo3::exceptions::{PyException, PyTypeError};
+use pyo3::exceptions::{PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyFloat, PyInt, PyString, PyTuple};
 use pyo3::{create_exception, IntoPyObjectExt};
 use std::sync::Mutex;
 use ums_recovery::{self as vm, Engine, Failure, Scalar};
 
-create_exception!(_ums_native, RecoveryError, PyException);
+create_exception!(_ums_native, RecoveryError, PyRuntimeError);
 create_exception!(_ums_native, RecoveryStackError, RecoveryError);
 
 fn error(err: Failure) -> PyErr {

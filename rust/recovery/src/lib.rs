@@ -26,7 +26,12 @@ impl Failure {
             return Self::Query("null".into());
         }
         let message = error.to_string();
-        if message.to_lowercase().contains("stack overflow") {
+        // QuickJS and QuickJS-NG use different messages. Inspect the
+        // exception headline only, never a function name in its backtrace.
+        let headline = message.lines().next().unwrap_or("").to_ascii_lowercase();
+        if headline.contains("stack overflow")
+            || headline.contains("maximum call stack size exceeded")
+        {
             Self::Stack(message)
         } else {
             Self::Query(message)
@@ -162,9 +167,11 @@ pub fn deep_query(
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .name("ums-deep-ast".into())
-            .stack_size(8 * MIB)
+            // Keep native stack headroom beyond the JS cutoff, including
+            // the larger per-call cost of debug MSVC builds.
+            .stack_size(32 * MIB)
             .spawn_scoped(scope, || {
-                Engine::new(bundle, full, memory, 4 * MIB)?.call(name, args)
+                Engine::new(bundle, full, memory, 16 * MIB)?.call(name, args)
             })
             .map_err(|e| Failure::Query(e.to_string()))?
             .join()
@@ -198,6 +205,19 @@ mod tests {
         assert_eq!(vm.call("nothing", &[]), Ok(Scalar::Null));
         assert!(vm.call("missing", &[]).is_err());
     }
+    #[test]
+    fn deep_syntax_retries_in_a_fresh_realm() {
+        let bundle = "function depth(n){return n ? 1 + depth(n - 1) : 0;}";
+        let mut vm = Engine::new(bundle, false, 32 * MIB, 64 * 1024).unwrap();
+        let args = [Scalar::Integer(500)];
+        let failure = vm.call("depth", &args).unwrap_err();
+        assert!(matches!(failure, Failure::Stack(_)), "{failure:?}");
+        assert_eq!(
+            deep_query(bundle, false, 32 * MIB, "depth", &args),
+            Ok(Scalar::Integer(500))
+        );
+    }
+
     #[test]
     fn probes_do_not_mutate_retry_context() {
         let bundle = "function f(){ return 2; }";

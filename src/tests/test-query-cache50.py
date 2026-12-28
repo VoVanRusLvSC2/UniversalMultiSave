@@ -155,3 +155,13 @@ with ThreadPoolExecutor(max_workers=4) as pool:
     values = list(pool.map(lambda i: engine.invoke("f", (i,)), range(256)))
 assert values == list(range(256))
 print("PASS shared Recovery VM serializes concurrent host queries")
+
+# Exercise a real exception from the linked engine. A mock cannot detect
+# changed QuickJS error messages or a missing windowless CLI exception base.
+assert issubclass(cache.core.RecoveryError, RuntimeError)
+vm = cache.RecoveryQueries("function umsDepth(n){return n ? 1+umsDepth(n-1) : 0;}", False)
+vm.stack = 64 * 1024
+with patch.dict(os.environ, UMS_AST_CACHE="off"):
+    assert vm.get("umsDepth")(500) == 500
+    assert vm.context is None
+print("PASS real JS stack exhaustion retries on the large native stack")
