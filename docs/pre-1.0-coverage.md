@@ -60,6 +60,7 @@ establish that a mission resumes after a checkpoint.
 | R1990–R1995 | Shared parent projection | 164 Rust tests passed, one ignored, Clippy passed. Matched 360 family plans and 96 assignment cases. 20 integration scripts passed. Original scripts for 12 maps parsed without Recovery errors. Only Unitazophobia contributed shared projections to that comparison (64 descriptors with synthetic seat widths) |
 | R1996 | Unitazophobia after shared parent migration at `26e81df` | Matched R1961 packed archive and report in 208.23 s. All 72 SharedUI rows retained, 28 partial fields |
 | R1997–R2003 | Native dialog and attached button constructors | 165 Rust tests passed, one ignored, Clippy passed. Matched 72 factories and 144 attachment guards. 14 integration scripts passed. Reproduced a literal localization key `@create` being rewritten as a constructor in Preview 2. The new emitter and permanent regression test preserve the original string |
+| R2004–R2008 | Registered dialogs, controls and grids | 168 Rust tests passed, one ignored, Clippy passed. All 5,282 randomized comparisons matched the earlier emitter for Galaxy code, bank preflight, readback, links and reports. The packed verifier passed text bounds into a numeric API. After fixing the conversion, the one failing script of 103 and three related scripts passed |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

@@ -18,12 +18,6 @@ class LayerSlots(NamedTuple):
             return len(dimensions) == 1
         return len(dimensions) == 2 and max(self.columns) < int(dimensions[1][1])
 
-    def predicate(self, low, high):
-        expr = f"i0>={low} && i0<{high}"
-        if self.columns != (None,):
-            expr += " && (" + " || ".join(f"i1=={j}" for j in self.columns) + ")"
-        return expr
-
 
 def layered_rows(tree, families, dimensions, observed, counts, result, repairs):
     from .object_registry import ObjectRegistry

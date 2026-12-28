@@ -2,6 +2,7 @@
 from ..analysis.layer_rows import LayerSlots
 from ..presentation import binding_key
 from ..templates import galaxy
+from ..native import core
 
 
 def layer_groups(children):
@@ -16,13 +17,6 @@ def describe(path, parent, low, high, slots):
     order = ",".join(f"{seq}:{col if col is not None else '-'}"
                      for seq, col in zip(slots.order, slots.columns))
     return f"LayerRow50\tControl\t{path}\t{parent}\t{low}\t{high}\t{order}"
-
-
-def membership(parent, low, high, slots):
-    if isinstance(slots, LayerSlots):
-        return (galaxy("LayerCheck50").replace("@inRange", slots.predicate(low, high))
-                .replace("@parent", binding_key(parent, "Dialog")))
-    return galaxy("LoopRange50").replace("@low", str(low)).replace("@high", str(high))
 
 
 def guards(children):
@@ -44,15 +38,4 @@ def guards(children):
                .replace("@checks", "\n        ".join(ops[i] for i in range(len(ops)))))
 
 
-def guard_window(children, parent, save, code):
-    if any(owner == parent for _, owner, *_ in layer_groups(children)):
-        prefix = galaxy("LayerCapture50" if save else "LayerRestore50")
-        return prefix.replace("@id", binding_key(parent, "Dialog")) + code
-    return code
-
-
-def borrowed_guard(path, low, high):
-    key = binding_key(path, "Control")
-    return (galaxy("BorrowedWindow50").replace("@child", path)
-            .replace("@slot", f'"{key}"+"_"+IntToString(i0)')
-            .replace("@low", str(low)).replace("@high", str(high)))
+borrowed_guard = core.borrowed_guard

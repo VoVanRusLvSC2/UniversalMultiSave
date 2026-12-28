@@ -2,7 +2,6 @@
 
 from .compiler.transfer_plan import FieldLayout, UiBindings, WorldBindings, EventBindings, FieldOutput
 from .compiler import shared_ui, transfer_phases, transfer_widgets
-from .compiler.registered_ui import emit_registered
 from .native import core
 
 
@@ -68,9 +67,13 @@ def transfer(lines: list[str], plan: FieldLayout,
             if mode == "Alias":
                 stmt = ui.aliases[path].transfer(action, v, loops, lines[-1], output.checks, plan.conflicts)
             elif mode in ("Registered", "IndexGrid"):
-                stmt = emit_registered(plan, ui, output, path, t, v, loops, key, lines[-1],
-                                       save=save, repairs=repairs, indexed_repairs=indexed_repairs,
-                                       grid_index=mode == "IndexGrid")
+                stmt, guards, readback, links, evidence = core.registered_widget(
+                    step, plan, ui, lines[-1], repairs, indexed_repairs
+                )
+                output.checks.extend(guards)
+                output.stock_checks.extend(readback)
+                output.position_links.extend(links)
+                output.report.extend(evidence)
             elif mode == "Prepare":
                 stmt = transfer_widgets.prepare(plan, ui, world, output, path, t, loops, key, v)
             elif mode == "Control":

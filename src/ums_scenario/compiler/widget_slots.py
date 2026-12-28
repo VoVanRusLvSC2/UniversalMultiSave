@@ -2,6 +2,7 @@
 from dataclasses import dataclass, replace
 
 from ..source import shape
+from ..native import core
 
 
 @dataclass(frozen=True)
@@ -18,42 +19,10 @@ class WidgetSlot:
     root_dialog: str = ""
 
     def owns(self, key, handle):
-        if self.parent:
-            return f"UMSL48_OwnsChild({key},{handle},{self.parent})"
-        control = str(self.kind == "Control").lower()
-        return f"UMSL47_Owns({key},{control},{handle})"
+        return core.slot_owns(self, key, handle)
 
     def guard(self, statement, handle, save):
-        phase = str(save).lower()
-        if self.root_dialog:
-            from ..presentation import binding_key
-            key=binding_key(self.root_dialog,"Dialog")
-            call=f'UMSP49_Root(k,{handle},"{key}",{self.root_dialog},{phase});'
-            return call if save else f"{handle}="+call
-        if self.panel:
-            from ..presentation import binding_key
-            parent,kind,layout=self.panel
-            key=binding_key(parent,"Control")
-            call=f'UMSP49_Transfer(k,{handle},"{key}"+"_"+IntToString(i0),{parent},{kind},{layout},{phase});'
-            return call if save else f"{handle}="+call
-        control = str(self.kind == "Control").lower()
-        absent = (f"UMSL_Widget(k,0,0,true,{phase});" if self.parent
-                  else f"UMSL47_Widget(k,0,{control},{phase});")
-        if self.replay_parent and save:
-            absent = f'UMS_SaveBool(k+"WasZero49",{handle}==0); ' + absent
-        if self.replay_parent and not save:
-            from ..templates import galaxy
-            return (galaxy("BorrowedReplay49").replace("@child",handle)
-                    .replace("@parent",self.replay_parent).replace("@restore",statement))
-        return f"if ({self.owns('k',handle)}) {{ {statement} }} else {{ {absent} }}"
-
-    def evidence(self, path):
-        if self.parent:
-            return f"GuardedClaim48\tControl\t{path}\t{self.parent}"
-        if self.branches:
-            return f"BranchClaim48\tControl\t{path}\t{self.branches}"
-        tag = "BorrowedSlot48" if self.borrowed else "DirectClaim48"
-        return f"{tag}\t{self.kind}\t{path}\tConstructor result with generation check"
+        return core.slot_guard(self, statement, handle, save)
 
 
 def resolve_slots(rows, scripts, observed, isolated, gaps, scalar=()):

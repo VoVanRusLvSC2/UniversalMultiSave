@@ -46,16 +46,3 @@ def bind(graph, source, grids, includes, report, lines, signature, handoffs=None
         graph.grid_history.update(history)
         signature = signature, "grid-history50-groups", sorted(history.items())
     return signature
-
-
-def transfer(output, loops, key_line, value, kind, statement, save, history):
-    helper = "UMSF50_GridHistory" if history else "UMSF50_GridCell"
-    if save:
-        for target,phase in ((output.checks,1),(output.stock_checks,2)):
-            target.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
-            target.extend([key_line, f"    if (!{helper}(k,{value},{kind},{phase})) {{ return false; }}"])
-            target.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
-        return f"if (!{helper}(k,{value},{kind},0)) {{ return; }} " + statement
-    if history:
-        return f"if (!{helper}(k,{value},{kind},3)) {{ return; }} " + statement
-    return statement

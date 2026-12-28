@@ -1,6 +1,7 @@
 //! Copy routing data once per map. Python retains the specialized UI
 //! branches and appends their statements to the same checked array envelope.
 mod events;
+mod registered;
 mod shared;
 mod shared_hosts;
 mod shared_routes;
@@ -175,6 +176,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(checkpoint_ref, module)?)?;
     module.add_function(wrap_pyfunction!(area_witness, module)?)?;
     module.add_function(wrap_pyfunction!(null_statement, module)?)?;
+    registered::register(module)?;
     widgets::register(module)?;
     shared::register(module)?;
     shared_hosts::register(module)?;

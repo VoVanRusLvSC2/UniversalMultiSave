@@ -106,21 +106,6 @@ def loop_repairs(rows, scripts, scalar, observed, conflicts):
     return result
 
 
-def widget_check(checks, path, parent, loops, key_line, extra="", *, static_parent=False):
-    """Use the save loop's indices for the matching parent slot."""
-    owner = '""'
-    if parent:
-        owner = '"' + binding_key(parent, "Dialog") + '"'
-        if not static_parent:
-            owner += "".join('+"_"+IntToString(' + i + ")" for i, _ in loops)
-    checks.extend(f"        {i}=0; while ({i}<{size}) {{" for i,size in loops)
-    checks.extend([key_line, f'        if (!UMSL48_WidgetRecord(k,{owner})) {{ '
-                   f'DataTableSetString(true,"UMS.Block","Invalid UI binding {path} "+k); return false; }}'])
-    if extra:
-        checks.append("        " + extra)
-    checks.extend(f"        {i}+=1; }}" for i,_ in reversed(loops))
-
-
 def guarded_recipe(body, identity, release_pair=False):
     """Stop failed native constructors before replaying setters on stale handles."""
     import json
@@ -134,19 +119,6 @@ def guarded_recipe(body, identity, release_pair=False):
     if guarded is None:
         raise ValueError(f"Recovery rejected dialog projection {identity}")
     return guarded
-
-
-def vacant_slot(condition, field, save, loops, key_line, checks):
-    """Only proven gaps in fixed families. Never follow or destroy an ID in a gap."""
-    if not save:
-        return f"if ({condition}) {{ {field}=0; }}"
-    checks.extend(f"        {i}=0; while ({i}<{size}) {{" for i,size in loops)
-    checks.extend([key_line, f'        if (({condition}) && !UMSL48_VacantRecord(k)) {{ '
-                   'DataTableSetString(true,"UMS.Block","Invalid vacant UI slot "+k); return false; }'])
-    checks.extend(f"        {i}+=1; }}" for i,_ in reversed(loops))
-    return (f'if ({condition}) {{ if ({field}!=0) {{ '
-            'DataTableSetString(true,"UMS.Block","Unexpected UI reference "+k); return; } '
-            'UMS_SaveBool(k+"UILive",false); }')
 
 
 def expand_fixed_controls(rows, observed, compiled):

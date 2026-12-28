@@ -520,7 +520,7 @@ def _verify_loop_repair(stream,ends,path,owner,parent,key,low,high,marker=None,b
     window=prepare.partition(f'k={slot};')[2].partition('i0+=1;')[0]
     if borrowed:
         from ums_scenario.compiler.layer_rows import borrowed_guard
-        prefix = borrowed_guard(path,low,high).replace("@field",parent)
+        prefix = borrowed_guard(path,int(low),int(high)).replace("@field",parent)
         check = "".join(t.text for t in tokens(prefix))
         replay = factory+"();"
         if (marker or bodies.get("UMS_AutoSave","").count(capture)!=1 or

@@ -7,6 +7,7 @@ pub mod names;
 pub mod order;
 pub mod owners;
 pub mod phases;
+pub mod registered;
 pub mod router;
 pub mod shared;
 pub mod shared_factory;
