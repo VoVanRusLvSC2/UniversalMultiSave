@@ -1,5 +1,27 @@
 # Pre-1.0 coverage check
 
+## R1669 and R1681 | Exploratory comparison across revisions
+
+Eleven R1669 maps passed packed checks. Star Party failed the constructor
+origin check when an anonymous control needed both a fade stamp and a
+delayed cursor read. The new regression reproduced the failure. Both
+execution paths now read the cursor immediately after creation, before
+the stamp helper. R1681 passed the unchanged verifier and a 132-component
+Star Party round trip. Its original has no Triggers component.
+
+Across these two builds, 8,976 keys were Supported and 275 Partial.
+Compared with R1652, two dialogs moved to Supported, one each in Boss
+and KSP. No prior keys were lost. Star Party still has 67 Partial keys.
+These observations do not constitute a single-revision release check.
+
+The staged UI emitter produced identical output for 250 fixture calls
+before and after extraction. The refactor snapshot passed 362 offline
+suites. The later cursor fix and lexer fast path received targeted tests.
+On the packed Boss script all 1,020,319 token records matched, including
+locations. Two full scans per implementation averaged 3.95 seconds before
+and 3.26 seconds after. End-to-end verification timings varied under load.
+No game client or multiplayer result is inferred from these checks.
+
 ## R1663 | Bounded startup families
 
 Compiler `91be848` adds a constructor inventory for mixed control arrays.
