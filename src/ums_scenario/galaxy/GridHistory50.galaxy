@@ -1,0 +1,84 @@
+// The last array value is only the newest publication. Earlier controls
+// can still be visible on other pages. Never persist numeric engine IDs.
+int UMSF50_GridCount(string key) {
+    string address="UMS.grid."+key;
+    if (!DataTableValueExists(true,address)) { return 0; }
+    return DataTableGetInt(true,address);
+}
+
+int UMSF50_GridClaim(string key,string owner,int parent,bool panel,int id) {
+    int index=UMSF50_GridCount(key)+1;
+    string slot=key+"G"+IntToString(index);
+    string address="UMS.grid."+slot;
+    if (panel) { owner+="G"+IntToString(UMSF50_GridCount(owner)); }
+    DataTableSetInt(true,"UMS.grid."+key,index);
+    DataTableSetInt(true,address+"C",id);
+    DataTableSetInt(true,address+"P",parent);
+    DataTableSetBool(true,address+"Panel",panel);
+    DataTableSetString(true,address+"Host",owner);
+    if (id>0) { UMSX_Key(slot,0,id); }
+    return id;
+}
+
+// Validate the alias before querying the control. A recycled numeric ID
+// has no forward entry after the constructor forgets its previous owner.
+bool UMSF50_GridHistory(string key,int current,int kind,int phase) {
+    int count=UMSF50_GridCount(key);
+    int index=1;
+    int id;
+    int parent;
+    string slot;
+    string address;
+    string host;
+    string entry;
+    string error="UMS.Block";
+    if (phase>=2) { error="UMS.VerifyError"; }
+    if (count<0 || (count==0 && current>0) || (phase!=0 && UMS_LoadInt(key+"GridCount50")!=count+1)) {
+        DataTableSetString(true,error,"Grid publication count mismatch "+key);
+        return false;
+    }
+    if (phase==0) { UMS_SaveInt(key+"GridCount50",count+1); }
+    if (count==0) {
+        if (phase==3) { return true; }
+        return UMSF50_GridCell(key,current,kind,phase);
+    }
+    while (index<=count) {
+        slot=key+"G"+IntToString(index);
+        address="UMS.grid."+slot;
+        if (!DataTableValueExists(true,"UMS.key."+slot) || !DataTableValueExists(true,address+"Host")) {
+            DataTableSetString(true,error,"Missing grid publication "+slot);
+            return false;
+        }
+        id=DataTableGetInt(true,"UMS.key."+slot);
+        parent=DataTableGetInt(true,address+"P");
+        host=DataTableGetString(true,address+"Host");
+        if (id<=0 || !DataTableValueExists(true,address+"C") || id!=DataTableGetInt(true,address+"C") ||
+            parent<=0 || host=="" || (index==count && id!=current) ||
+            (phase!=0 && UMS_LoadString(slot+"Host")!=host)) {
+            DataTableSetString(true,error,"Grid binding mismatch "+slot);
+            return false;
+        }
+        if (DataTableGetBool(true,address+"Panel")) {
+            if (!DataTableValueExists(true,"UMS.key."+host) || DataTableGetInt(true,"UMS.key."+host)!=parent ||
+                DialogControlGetType(parent)!=c_triggerControlTypePanel) {
+                DataTableSetString(true,error,"Grid panel mismatch "+slot);
+                return false;
+            }
+            parent=DialogControlGetDialog(parent);
+        }
+        if (parent<=0 || DialogControlGetDialog(id)!=parent) {
+            DataTableSetString(true,error,"Grid owner mismatch "+slot);
+            return false;
+        }
+        if (phase==0) { UMS_SaveString(slot+"Host",host); }
+        entry=slot;
+        if (index==count) { entry=key; }
+        if (phase!=3 && !UMSF50_GridCell(entry,id,kind,phase)) { return false; }
+        if (index<count) {
+            if (phase==0) { UMSL_Grid(entry,id,true); }
+            if (phase==3) { UMSL_Grid(entry,id,false); }
+        }
+        index+=1;
+    }
+    return true;
+}

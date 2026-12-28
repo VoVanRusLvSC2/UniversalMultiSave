@@ -103,3 +103,47 @@ function umsStartupGrids(source, requested) {
         result[path]=[kind,claims.get(path),[...(effects.get(path)||[])].sort()];
     return JSON.stringify(result);
 }
+
+// Re-query the lowered script. Only pure integer axes can be repeated in
+// a receipt. Do not copy calls, arithmetic or mutations out of the lvalue.
+function umsGridSites(source, requested) {
+    const file=new sdk_parser.Parser().parseFile("grid-sites.galaxy",source);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const text=n=>source.slice(n.pos,n.end).trim();
+    const call=n=>tag(n)==="CallExpression" ? text(n.expression) : "";
+    const paths=new Set(JSON.parse(requested)), results=[];
+    function access(n) {
+        if(tag(n)==="Identifier") return text(n);
+        if(tag(n)==="PropertyAccessExpression") {
+            const base=access(n.expression);
+            if(base) return base+"."+text(n.name);
+        }
+        if(tag(n)==="ElementAccessExpression") {
+            const base=access(n.expression), axis=n.argumentExpression;
+            if(base && (tag(axis)==="Identifier" ||
+               tag(axis)==="NumericLiteral" && /^(0|[1-9][0-9]*)$/.test(text(axis))))
+                return base+"["+text(axis)+"]";
+        }
+    }
+    for(const fn of file.statements) {
+        if(tag(fn)!=="FunctionDeclaration" || !fn.body) continue;
+        const stack=[fn.body];
+        while(stack.length) {
+            const n=stack.pop();
+            sdk_utils.forEachChild(n,c=>{stack.push(c);});
+            if(tag(n)!=="BinaryExpression" || text(n.operatorToken)!=="=" ||
+               call(n.right)!=="DialogControlLastCreated" || n.right.arguments.length) continue;
+            const target=access(n.left);
+            if(!target || !paths.has(target.replace(/\[\w+\]/g,"[]"))) continue;
+            const stmt=n.parent, list=stmt.parent.statements;
+            if(tag(stmt)!=="ExpressionStatement" || !list) continue;
+            const ctor=list[list.indexOf(stmt)-1]?.expression;
+            if(!call(ctor) || !ctor.arguments.length) continue;
+            const owner=access(ctor.arguments[0]);
+            if(!owner) continue;
+            results.push([text(fn.name),target,owner,call(ctor),n.right.expression.pos,n.right.end]);
+        }
+    }
+    return JSON.stringify(results);
+}

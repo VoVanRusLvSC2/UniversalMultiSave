@@ -27,7 +27,16 @@ def _grid_routes(stream, ends):
     """Match both compiled uses of a grid cell, including all indices."""
     routes = {"true": Counter(), "false": Counter()}
     local = re.compile(r"^umsLocal_(i[0-9]+)_*$")
+    # The complete history function is matched separately, including
+    # its two transfers of earlier generations under their own keys.
+    history_end = -1
     for i, token in enumerate(stream):
+        if token.text=="UMSF50_GridHistory" and i+1 in ends:
+            start = ends[i+1]+1
+            if stream[start].text=="{":
+                history_end = ends[start]
+        if i<history_end:
+            continue
         if token.text != "UMSL_Grid" or i+1 not in ends or stream[i+1].text != "(":
             continue
         end = ends[i+1]

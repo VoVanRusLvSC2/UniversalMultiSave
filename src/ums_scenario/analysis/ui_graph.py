@@ -56,6 +56,7 @@ class UIGraph:
     art_history: set[str] = field(default_factory=set)
     family_history: bool = False
     panel_shells: dict = field(default_factory=dict)
+    grid_history: set[str] = field(default_factory=set)
     grid_kinds: dict[str, str] = field(default_factory=dict)
     conditional_children: dict[str, tuple[str, ...]] = field(default_factory=dict)
     builder_surfaces: set[str] = field(default_factory=set)

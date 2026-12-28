@@ -168,7 +168,7 @@ def emit_registered(plan, ui, output, path, t, v, loops, key, key_line, *,
         stmt=f"if ({v}>0) {{ UMSL_Grid(k,{v},{str(save).lower()}); }}"
         if kind := ui.graph.grid_kinds.get(path):
             from .startup_grids import transfer
-            stmt = transfer(output, loops, key_line, v, kind, stmt, save)
+            stmt = transfer(output, loops, key_line, v, kind, stmt, save, path in ui.graph.grid_history)
     else:
         raise ValueError(f"No registered widget binding for {path}")
     return stmt

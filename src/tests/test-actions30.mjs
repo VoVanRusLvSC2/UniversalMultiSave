@@ -162,6 +162,52 @@ table.delete("UMS.Block");
 table.delete("UMS.VerifyError");
 console.log("PASS startup grid slots distinguish missing, zero, sentinel and wrong control types");
 
+// The same logical column is published once for each page. Only the
+// last control remains in the source array. Prior pages still receive IO.
+{
+ load('ums_scenario/galaxy/GridHistory50.galaxy');
+ const originalType=a.DialogControlGetType, originalParent=a.DialogControlGetDialog;
+ a.c_triggerControlTypePanel=12;
+ a.DialogControlGetType=id=>id%10===1?12:1;
+ a.DialogControlGetDialog=id=>Math.floor(id/100);
+ const build=base=>{
+   for(let page=0;page<6;page++){
+     const host='panel_'+page, panel=base+page*10+1;
+     assert.equal(a.UMSF50_GridClaim(host,'Dtop',base/100,false,panel),panel);
+     assert.equal(a.UMSF50_GridClaim('column_2',host,panel,true,panel+1),panel+1);
+   }
+ };
+ build(5000);
+ for(let i=0;i<5;i++)a.UMSX_DialogControlSetVisible(5002+i*10,[1],i%2===0);
+ assert.ok(a.UMSF50_GridHistory('column_2',5052,1,0));
+ a.UMSL_Grid('column_2',5052,true);
+ const initial=new Map(table);
+ for(const key of initial.keys()) if(key.startsWith('UMS.grid.')||key.startsWith('UMS.key.panel_')||
+     key.startsWith('UMS.key.column_'))table.delete(key);
+ build(6000);
+ for(let pass=0;pass<100;pass++){
+   for(let i=0;i<5;i++)a.UMSX_DialogControlSetVisible(6002+i*10,[2],i%2!==0);
+   assert.ok(a.UMSF50_GridHistory('column_2',6052,1,1));
+   assert.ok(a.UMSF50_GridHistory('column_2',6052,1,3));
+   a.UMSL_Grid('column_2',6052,false);
+   assert.ok(a.UMSF50_GridHistory('column_2',6052,1,2));
+   for(let i=0;i<5;i++)assert.equal(flags[(6002+i*10)+'v2'],i%2===0);
+ }
+ for(const [map,key,value] of [[table,'UMS.key.panel_1G1',6021],[save,'column_2G1Host','panel_2G1'],
+     [save,'column_2GridCount50',2],[table,'UMS.key.column_2G2',0],[table,'UMS.key.column_2G2',6022]]){
+   const old=map.get(key);
+   map.set(key,value);
+   assert.equal(a.UMSF50_GridHistory('column_2',6052,1,1),false);
+   map.set(key,old);
+ }
+ table.delete('UMS.Block');
+ assert.equal(a.UMSF50_GridCount('column_2'),6);
+ a.DialogControlGetType=originalType;
+ a.DialogControlGetDialog=originalParent;
+ placements.length=0;
+ console.log("PASS six panel generations, remapped IDs and seats, prior controls x100 and damaged owners");
+}
+
 // Corrupt the late seat. The first player must not receive geometry or flags.
 const originalGridRow=save.get('gridg2');
 for(const row of ['','15 1 32','15 1 0 blank','14 0 0','1 0','4 0','16 0','15 2','2 0']){

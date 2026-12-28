@@ -29,7 +29,7 @@ def discover(source, grids, includes):
     return result
 
 
-def bind(graph, source, grids, includes, report, lines, signature):
+def bind(graph, source, grids, includes, report, lines, signature, handoffs=None):
     plans = discover(source, grids, includes)
     if not plans:
         return signature
@@ -39,14 +39,23 @@ def bind(graph, source, grids, includes, report, lines, signature):
         details = json.dumps([sites,writes], separators=(",",":"))
         report.append(f"StartupGrid50\tControl\t{path}\t{kind}\t{details}")
     # Missing presence keys are never read as old empty cells.
-    return signature, "startup-grid50", sorted(plans.items())
+    from .grid_publications import bind as publish
+    history = publish(source, handoffs, plans, lines, report)
+    signature = signature, "startup-grid50", sorted(plans.items())
+    if history:
+        graph.grid_history.update(history)
+        signature = signature, "grid-history50", sorted(history.items())
+    return signature
 
 
-def transfer(output, loops, key_line, value, kind, statement, save):
+def transfer(output, loops, key_line, value, kind, statement, save, history):
+    helper = "UMSF50_GridHistory" if history else "UMSF50_GridCell"
     if save:
         for target,phase in ((output.checks,1),(output.stock_checks,2)):
             target.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
-            target.extend([key_line, f"    if (!UMSF50_GridCell(k,{value},{kind},{phase})) {{ return false; }}"])
+            target.extend([key_line, f"    if (!{helper}(k,{value},{kind},{phase})) {{ return false; }}"])
             target.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
-        return f"if (!UMSF50_GridCell(k,{value},{kind},0)) {{ return; }} " + statement
+        return f"if (!{helper}(k,{value},{kind},0)) {{ return; }} " + statement
+    if history:
+        return f"if (!{helper}(k,{value},{kind},3)) {{ return; }} " + statement
     return statement

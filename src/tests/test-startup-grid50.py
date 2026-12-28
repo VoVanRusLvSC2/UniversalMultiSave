@@ -48,3 +48,35 @@ for match in ("UMS_LoadInt(key+\"GridSlot50\")", *(
     else:
         raise AssertionError("missed startup grid corruption "+match)
 print("PASS startup grid AST ownership, missing checks, helper tampering and external users")
+
+from ums_scenario.compiler.displaced import Handoffs
+
+# Astral characters occupy two UTF-16 code units in the SDK parser.
+nested = "// 🌌\nint window; int[3] libUI_gv_panels;\n"+source.replace(
+    "DialogControlCreate(3, c_triggerControlTypeImage);",
+    """DialogControlCreate(window, c_triggerControlTypePanel);
+    libUI_gv_panels[2]=DialogControlLastCreated();
+    DialogControlCreateInPanel(libUI_gv_panels[2], c_triggerControlTypeImage);""")
+state.rows.append(("libUI_gv_panels[i0]","Control",[("i0","3")]))
+hands = Handoffs(nested)
+code,report = generate(nested,[],[],scripts=state,expanded=True,index_controls=True,handoffs=hands)
+packed = hands.apply()+code
+assert report.count("GridPublication50")==2 and verify(packed)==2
+for changed in (packed.replace("libUI_gv_panels[2], c_trigger", "libUI_gv_panels[1], c_trigger"),
+                packed.replace("bool Build(", "bool Other("),
+                packed.replace("IntToString(1)", "IntToString(0)",1),
+                packed.replace('address+"C",id','address+"C",0')):
+    assert packed!=changed
+    try:
+        verify(changed)
+    except ValueError as exc:
+        assert "grid" in str(exc), exc
+    else:
+        raise AssertionError("accepted altered grid publication")
+for altered in (nested.replace("libUI_gv_panels[2],", "libUI_gv_panels[1],"),
+                nested.replace("cells[1]=", "cells[Next()]=")):
+    hands = Handoffs(altered)
+    _,report = generate(nested,[],[],scripts=state,expanded=True,index_controls=True,handoffs=hands)
+    assert "GridPublication50\t"+path not in report
+    assert hands.apply().count("Next()")==altered.count("Next()")
+print("PASS grid history owner, scope, mixed indices and UTF-16 offsets")

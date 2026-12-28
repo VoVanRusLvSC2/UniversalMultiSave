@@ -21,6 +21,7 @@ class Handoffs:
         self.histories = {}
         self.art = set()
         self.families = set()
+        self.grid_publications = False
 
     @cached_property
     def source(self):
@@ -122,6 +123,8 @@ class Handoffs:
         declaration = "int UMSF48_Handoff(string key,int previous,int current);\n"
         if not self.counts:
             declaration = ""
+        if self.grid_publications:
+            declaration += "int UMSF50_GridClaim(string key,string owner,int parent,bool panel,int id);\n"
         if self.families:
             declaration += "int UMSF50_Publish(string key,int previous,int current);\n"
         if self.art:
