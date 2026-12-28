@@ -198,6 +198,7 @@ fn statements<'a>(source: &'a str, name: &str) -> PyResult<Vec<StatementRow<'a>>
 }
 
 mod effects;
+mod maps;
 
 #[pyfunction]
 #[pyo3(signature=(data,size,shift,has_crc))]
@@ -215,6 +216,7 @@ fn decode_entry<'py>(
 
 #[pymodule]
 fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    maps::register(module)?;
     module.add_class::<Token>()?;
     module.add_function(wrap_pyfunction!(decode_entry, module)?)?;
     module.add_class::<effects::Effects>()?;

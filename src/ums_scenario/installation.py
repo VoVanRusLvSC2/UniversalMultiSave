@@ -1,6 +1,6 @@
 """Construct an editable entry point before the map-specific compiler runs."""
 
-import hashlib
+from .native import map_core
 import re
 import xml.etree.ElementTree as ET
 
@@ -14,11 +14,7 @@ E = ET.SubElement
 
 def default_id(path):
     """Keep the same bank ID when the map is moved between computers."""
-    name = path.stem
-    slug = re.sub("[^A-Za-z0-9_]", "_", name).strip("_")
-    if name == slug and len(slug) <= 48:
-        return slug
-    return (slug[:32] or "Map") + "_" + hashlib.sha256(name.encode()).hexdigest()[:10]
+    return map_core().default_id(path.stem)
 
 
 def expose_script(folder):
@@ -242,13 +238,4 @@ bool gt_UMSStart_Func (bool testConds, bool runActions) {
 
 def game_revision(folder):
     """Fingerprint original gameplay files, never the generated UMS or session ID."""
-    digest = hashlib.sha256()
-    for path in sorted(folder.rglob("*"), key=lambda p:p.as_posix().lower()):
-        if not path.is_file():
-            continue
-        name = path.relative_to(folder).as_posix().lower()
-        if name not in ("objects", "mapinfo", "regions") and not name.endswith(".galaxy"):
-            continue
-        digest.update(name.encode("utf8")+b"\0")
-        digest.update(hashlib.sha256(path.read_bytes()).digest())
-    return digest.hexdigest()[:24]
+    return map_core().game_revision(folder)

@@ -16,6 +16,9 @@ except ModuleNotFoundError as error:
 
 if core is not None:
     required = (
+        "default_id", "game_revision", "local_sources",
+        "digest", "component_key", "component_index", "component_hashes", "write_undo",
+        "restore_components", "store_file", "publish_map", "pack_components",
         "Token", "scan", "pairs", "call_sites", "statements", "mask_source",
         "binding_chunks", "expand_fields", "resolve_owner", "resolve_owners",
         "layout_anchors", "schedule", "binding_key", "fingerprint", "bank_names",
@@ -27,3 +30,10 @@ if core is not None:
             "The native Galaxy extension is out of date. Run tools/build_native.ps1. "
             "Missing functions: " + ", ".join(missing)
         )
+
+
+def map_core():
+    """Only the native map pipeline can publish or reverse a build."""
+    if core is None:
+        raise RuntimeError("Build the Rust map components with tools/build_native.ps1 before preparing maps.")
+    return core

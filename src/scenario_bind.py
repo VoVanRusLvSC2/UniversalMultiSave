@@ -166,48 +166,9 @@ def retain(root, code):
 
 def local_sources(source):
     """Resolve includes inside the map only. External paths are read-only boundaries."""
-    galaxy = {
-        p.relative_to(source).as_posix().lower(): p
-        for p in source.rglob("*")
-        if p.is_file()
-        and p.suffix.lower() == ".galaxy"
-        and p.resolve().is_relative_to(source.resolve())
-    }
-    pending = [galaxy["mapscript.galaxy"]]
-    files = {}
-    missing = set()
-    while pending:
-        path = pending.pop()
-        if path in files:
-            continue
-        data = read(path)
-        files[path] = data
-        # Resolve the dependency set before building ASTs. This pass also runs
-        # on generated, deeply nested code when checking the output digest.
-        from ums_scenario.parser.lexer import TOKEN
-        previous = None
-        for match in TOKEN.finditer(data):
-            if match.lastgroup in ("space", "comment"):
-                continue
-            include = previous == "include" and match.lastgroup == "string"
-            previous = match[0]
-            if not include:
-                continue
-            raw = match[0][1:-1]
-            name = raw.lower().replace("\\", "/")
-            if not name.endswith(".galaxy"):
-                name += ".galaxy"
-            if name.endswith("liba55e0401.galaxy"):
-                continue
-            from posixpath import normpath
-            base = path.parent.relative_to(source).as_posix().casefold()
-            opts = (normpath(base+"/"+name), normpath(name),normpath("base.sc2data/"+name))
-            local = next((galaxy[k] for k in opts if k in galaxy), None)
-            if local is None:
-                missing.add(name)
-            else:
-                pending.append(local)
-    return files, sorted(missing)
+    from ums_scenario.native import map_core
+    files, external = map_core().local_sources(source)
+    return {Path(path): text for path, text in files}, external
 
 
 def layout_frames(node, parent=""):

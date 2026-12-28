@@ -1,6 +1,11 @@
-//! Editable SC2 component metadata. No runtime, filesystem or interpreter dependency.
+//! Map metadata, validated component trees and recovery archives.
+pub mod components;
 pub mod map_info;
+pub mod pack;
+pub mod publish;
+pub mod recovery;
 pub mod sectors;
+pub mod sources;
 
 /// Preload the same literal filenames as the Galaxy runtime. Escape zero
 /// first so that an underscore can never collide with a literal "0X".
