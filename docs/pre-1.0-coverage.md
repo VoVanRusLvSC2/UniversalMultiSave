@@ -1,5 +1,21 @@
 # Pre-1.0 coverage check
 
+## R1458 full batch at `868ab1c`
+
+Edit box analysis can now follow a helper through a wait while retaining
+the registered per-player value codec. A missing initial value, unknown
+call, escaped handle or ambiguous external dependency still prevents
+certification. SDK-checked floating text operations have a separate
+cursor. Their arguments and the rest of the callback are still checked.
+
+Both R1455 and R1458 passed 327 offline suites and built all 12 maps.
+R1458 took 591.34 seconds to build, 52.72 seconds to inspect all packed
+archives and 80.90 seconds to check source round trips. No field status
+changed from R1446. The release gate still fails with 326 Partial fields
+(136 controls, 95 dialogs and 95 other fields) and three external exclusions.
+The two new proofs have synthetic coverage only. No in-game result is
+inferred from archive verification.
+
 ## R1446 full batch at `2c377de`
 
 All 327 offline suites passed. Building 12 maps took 857.73 seconds.
