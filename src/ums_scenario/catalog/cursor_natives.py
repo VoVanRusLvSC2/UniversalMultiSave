@@ -11,8 +11,8 @@ _FAMILIES = {
     "UI": "FlyerHelperOverride FlyerHelperClearOverride SetDragSelectEnabled DisplayMessage ClearMessages",
     "BankValueSetFrom": "Fixed Flag Int Point String Text Unit",
     "Bank": "Save ValueGetAsFixed ValueGetAsFlag ValueGetAsInt ValueGetAsPoint ValueGetAsString ValueGetAsText",
-    "Sound": "PlayAtPoint Link Play Stop StopAllTriggerSounds",
-    "Camera": "GetTarget ShakeStart ShakeStop LockInput Pan SetData SetValue Restore SetBounds InfoGetValue InfoDefault",
+    "Sound": "PlayAtPointForPlayer SetVolume PlayForPlayer PlayAtPoint Link Play Stop StopAllTriggerSounds",
+    "Camera": "FollowUnitGroup GetTarget ShakeStart ShakeStop LockInput Pan SetData SetValue Restore SetBounds InfoGetValue InfoDefault",
     "VisRevealer": "Create LastCreated Destroy Enable Update",
     "Water": "SetState",
     "Trigger": "IsEnabled Stop ActiveCount",
@@ -25,7 +25,7 @@ _FAMILIES = {
     "": "RandomFixed AbsF AbsI Ceiling CeilingI Floor FloorI MaxF MaxI MinF MinI ModF ModI "
         "Pow Pow2 Pow2I PowI Round RoundI Tan Trunc TruncI Order OrderTargetingUnit OrderTargetingPoint AbilityCommand Sin Cos SquareRoot AngleBetweenPoints DistanceBetweenPoints",
     "TextTag": "AttachToUnit Create Destroy LastCreated SetColor SetFadedTransparency SetTextAlignment SetTime SetVelocity Show",
-    "Unit": "Count Filter GetType GetOwner GetFacing GetHeight GetPosition GetCustomValue HasBehavior2 "
+    "Unit": "AbilityCheck BehaviorDuration BehaviorEffectPlayer FlashSelection AbilityAddCooldown Count Filter GetType GetOwner GetFacing GetHeight GetPosition GetCustomValue HasBehavior2 "
             "IsSelected LastCreatedGroup TypeTestAttribute SetTeamColorIndex StatusBarClearOverride IsAlive GetPropertyFixed SetPropertyFixed Kill Remove SetHeight LastCreated SetCustomValue "
             "BehaviorAdd BehaviorRemove BehaviorCount HasBehavior IssueOrder SetFacing AbilityEnable Select SetCursor SetPosition SetScale SetState",
     "String": "Case Compare Contains Equal External ExternalAsset ExternalHotkey Find Length Replace ReplaceWord Sub ToAbilCmd ToDateTime ToFixed ToInt ToText Word",
@@ -34,9 +34,9 @@ _FAMILIES = {
     "Text": "Case ReplaceWord WithColor",
     "Color": "255FromFixed FromIndex GetComponent WithAlpha",
     "Point": "FromId FromName GetFacing GetHeight GetX GetY Interpolate PathingCliffLevel PathingCost PathingIsConnected PathingPassable Reflect Set SetFacing SetHeight WithOffset WithOffsetPolar",
-    "Region": "Circle ContainsPoint Empty EntireMap PlayableMap FromId FromName GetAttachUnit GetBoundsMax GetBoundsMin GetCenter GetOffset RandomPoint Rect",
+    "Region": "AttachToUnit Circle ContainsPoint Empty EntireMap PlayableMap FromId FromName GetAttachUnit GetBoundsMax GetBoundsMin GetCenter GetOffset RandomPoint Rect",
     "PlayerGroup": "Active Add All Alliance Clear Copy Count Empty HasPlayer NextPlayer Player Remove Single",
-    "UnitGroup": "Add AddUnitGroup Alliance CenterOfGroup Clear ClosestToPoint Copy Count Empty Filter FilterAlliance FilterPlane FilterPlayer FilterRegion FilterThreat FromId HasUnit Idle NearestUnit RandomUnit Remove RemoveUnitGroup Search Selected TestPlane Unit UnitFromEnd",
+    "UnitGroup": "Select Add AddUnitGroup Alliance CenterOfGroup Clear ClosestToPoint Copy Count Empty Filter FilterAlliance FilterPlane FilterPlayer FilterRegion FilterThreat FromId HasUnit Idle NearestUnit RandomUnit Remove RemoveUnitGroup Search Selected TestPlane Unit UnitFromEnd",
     "CatalogField": "ValueSet ValueGet ValueGetAsInt ValueGetAsFixed ValueGetAsText ValueGetAsBool",
     "TimerGet": "Duration Elapsed Remaining",
 }
@@ -59,6 +59,10 @@ def cursor_native_arities(catalog, core):
 # Reviewed NativeLib dependency closures. The actor cursor is independent
 # of the dialog cursor. Neither world changes nor actor messages are replayed.
 _SIGNATURES = {
+    "PointWithOffsetPolar": "point point fixed fixed",
+    "UnitGroupEmpty": "unitgroup",
+    "UnitGroupAdd": "void unitgroup unit",
+    "UnitSetState": "void unit int bool",
     "RandomFixed": "fixed fixed fixed",
     "UnitCreate": "unitgroup int string int int point fixed",
     "UnitLastCreatedGroup": "unitgroup",
@@ -107,6 +111,10 @@ _SIGNATURES = {
 # NativeLib helpers refer to each other by short name. Only these reviewed
 # bodies may be traversed. A declaration by itself cannot establish safety.
 _BODIES = {
+    "PointOffsetTowardsPoint": ("point point fixed point", "PointWithOffsetPolar AngleBetweenPoints"),
+    "AttachActorToUnit": ("actor unit string string", "ActorScopeFromUnit ActorCreate ActorLastCreated ActorSend"),
+    "ConvertUnitToUnitGroup": ("unitgroup unit", "UnitGroupEmpty UnitGroupAdd"),
+    "MakeUnitInvulnerable": ("void unit bool", "UnitSetState"),
     "RandomAngle": ("fixed", "RandomFixed"),
     "UnitCreateFacingPoint": ("unitgroup int string int int point point", "UnitCreate AngleBetweenPoints UnitLastCreatedGroup"),
     "WidthOfRegion": ("fixed region", "AbsF PointGetX RegionGetBoundsMax RegionGetBoundsMin"),

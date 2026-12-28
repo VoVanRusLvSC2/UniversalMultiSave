@@ -114,7 +114,52 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
         ctx.add("TriggerEnable");
         return true;
     }
-    function target(id,ctx) {
+    // Resolve a by-value trigger parameter only when all call sites are
+    // visible and the parameter never escapes or changes in the callee.
+    // For a publication inside the dispatcher every caller is relevant.
+    // Inside a direct call summary, use only that invocation's argument.
+    function parameterTargets(site,ctx) {
+        const param=idOf(site.arguments[0]);
+        if(!param || globals.has(param)) return null;
+        let fn=site.parent;
+        while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+        if(!fn) return null;
+        const name=spell(fn.name), params=fn.parameters;
+        const index=params.findIndex(p=>spell(p.name)===param);
+        if(index<0 || spell(params[index].type)!=="trigger" ||
+           defs.get(name)!==fn || hiddenCalls.has(name) || callbacks.has(name) ||
+           params.some((p,i)=>i!==index && spell(p.name)===param)) return null;
+        if(!umsEveryNode(fn.body,n=>{
+            if(tag(n)!=="Identifier" || spell(n)!==param) return true;
+            const use=n.parent;
+            return call(use)==="TriggerExecute" && use.arguments[0]===n &&
+                use.arguments.length===calls.get("TriggerExecute") &&
+                tag(use.parent)==="ExpressionStatement";
+        })) return null;
+        const forwarded=new Map();
+        for(const ref of refs.get(name)||[]) {
+            const invocation=ref.parent;
+            if(call(invocation)!==name || invocation.expression!==ref ||
+               invocation.arguments.length!==params.length) return null;
+            const arg=invocation.arguments[index], id=idOf(arg);
+            if(!globals.get(id) || localNames.has(id)) return null;
+            if(!forwarded.has(id)) forwarded.set(id,new Set());
+            forwarded.get(id).add(arg);
+        }
+        if(!forwarded.size) return null;
+        const selected=currentCall && call(currentCall)===name ? currentCall.arguments[index] : null;
+        const results=new Set();
+        for(const [id,sites] of forwarded) {
+            const callback=target(id,ctx,sites);
+            if(!callback) return null;
+            ctx.add(callback);
+            if(!selected || sites.has(selected)) results.add(callback);
+            ctx.add(id);
+        }
+        ctx.add(name);
+        return results.size ? results : null;
+    }
+    function target(id,ctx,forwarded=null) {
         const d=globals.get(id);
         if(!d || localNames.has(id)) return null;
         let result=null, guard=null, assignment=null;
@@ -138,6 +183,7 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
                 guard=guard.parent;
                 continue;
             }
+            if(forwarded?.has(node)) { uses.push(p); continue; }
             if(toggleRegistry(p,node,ctx) || directToggle(p,node,ctx)) continue;
             if(call(p)==="TriggerStop" && p.arguments.length===1 && p.arguments[0]===node &&
                reviewed.get("TriggerStop")===1 && !defs.has("TriggerStop") && !hiddenCalls.has("TriggerStop")) {
@@ -160,20 +206,31 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
     }
     // A summary is context-independent. Check the actual arguments on
     // every invocation, and reject recursion while a proof is in progress.
-    function summarize(name,nargs,ctx,depth) {
+    // Bound the call chain separately from nesting inside each function.
+    // A deeply nested branch in a caller must not exhaust the callee's budget.
+    let callDepth=0, currentCall=null;
+    function summarize(name,nargs,ctx,invocation=null) {
         const fn=defs.get(name);
-        if(!fn?.body || hiddenCalls.has(name) || fn.parameters.length!==nargs || depth>32 ||
+        if(!fn?.body || hiddenCalls.has(name) || fn.parameters.length!==nargs || callDepth>=32 ||
            calls.has(name) || reviewed.has(name) || umsCursorHelpers.has(name) || umsUIArities.has(name) || umsControlArities.has(name)) return BAD;
-        let row=cache.get(name);
+        // Cache by AST node when arguments determine which handler executes.
+        const specialized=invocation && fn.parameters.some(p=>spell(p.type)==="trigger");
+        const key=specialized ? invocation : name;
+        let row=cache.get(key);
         if(!row) {
-            cache.set(name,{exit:BAD,dependencies:[]});
+            cache.set(key,{exit:BAD,dependencies:[]});
             const symbols=new Set([name]);
             const prior=failure;
             failure=null;
-            const exits=block(fn.body.statements,0,symbols,depth+1);
+            const caller=currentCall;
+            currentCall=specialized ? invocation : null;
+            callDepth++;
+            const exits=block(fn.body.statements,0,symbols,0);
+            callDepth--;
+            currentCall=caller;
             row={exit:exits&(BAD|BREAK|AGAIN)?BAD:exits?NEXT:0,dependencies:[...symbols],failure};
             failure=prior;
-            cache.set(name,row);
+            cache.set(key,row);
         }
         if(row.exit===BAD && !failure && row.failure) failure=row.failure;
         for(const symbol of row.dependencies) ctx.add(symbol);
@@ -186,7 +243,7 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
             const name=call(n);
             if(!name || hiddenCalls.has(name) || name==="DialogControlLastCreated" ||
                name==="TriggerExecute" || name==="Wait") return false;
-            if(defs.has(name)) return summarize(name,n.arguments.length,ctx,depth)!==BAD;
+            if(defs.has(name)) return summarize(name,n.arguments.length,ctx,n)!==BAD;
             if(umsCursorHelpers.has(name)) {
                 const [arity, dependencies]=umsCursorHelpers.get(name);
                 if(arity!==n.arguments.length) return false;
@@ -234,7 +291,7 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
                     return 0;
                 }
             }
-            return summarize(name,e.arguments.length,ctx,depth);
+            return summarize(name,e.arguments.length,ctx,e);
         }
         // Only a standalone constructor can dominate a later read.
         // Include controls like progress bars which need a different
@@ -257,6 +314,16 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
            umsUIConstants.has(spell(e.arguments[1])) &&
            /^c_triggerControlType(ProgressBar|EditBox|ListBox|Pulldown|Panel)$/.test(spell(e.arguments[1])) &&
            !hiddenCalls.has(spell(e.arguments[1])))) return 0;
+        if(name==="SoundWait" && umsCursorSoundWait && e.arguments.length===3 &&
+           tag(e.arguments[2])==="Identifier" && spell(e.arguments[2])==="c_soundOffsetEnd" &&
+           !shadowedConstants.has("c_soundOffsetEnd")) {
+            // Require a trigger entry exactly as for Wait. This proof never
+            // supplies timing or sound reconstruction to the scheduler.
+            ctx.add("Wait");
+            ctx.add(name);
+            ctx.add("c_soundOffsetEnd");
+            return NEXT;
+        }
         if(name==="Wait" && calls.get(name)===e.arguments.length) {
             const clock=spell(e.arguments[1]);
             if(!["c_timeGame","c_timeReal"].includes(clock) || hiddenCalls.has(clock) ||
@@ -267,9 +334,13 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
         }
         if(name==="TriggerExecute" && calls.get(name)===e.arguments.length) {
             const id=idOf(e.arguments[0]), callback=target(id,ctx);
-            if(!callback) { rejected(e,"unresolved-dispatch"); return BAD; }
-            if(summarize(callback,2,ctx,depth)===BAD) return BAD;
-            ctx.add(id);
+            ctx.add(name);
+            const targets=callback ? [callback] : parameterTargets(e,ctx);
+            if(!targets) { rejected(e,"unresolved-dispatch"); return BAD; }
+            for(const handler of targets) {
+                if(summarize(handler,2,ctx)===BAD) return BAD;
+            }
+            if(callback) ctx.add(id);
             // The callback may not run. Its allocation can never be used
             // to justify a caller-side read, even for a blocking dispatch.
             return NEXT;

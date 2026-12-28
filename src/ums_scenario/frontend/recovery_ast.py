@@ -93,6 +93,10 @@ def _assemble(worker):
         from ..catalog.cursor_natives import cursor_native_arities, cursor_helpers, swarm_cursor_actions
         catalog = json.loads((SDK.parents[1] / "catalog/signatures.json").read_text(encoding="utf8"))
         checked = cursor_native_arities(catalog, core)
+        sound_wait = catalog.get("SoundWait", {})
+        sound_ok = (sound_wait.get("sdk") == sound_wait.get("editor97563")
+                    == core.get("SoundWait") == ["void", "sound", "fixed", "int"])
+        chunks.append("const umsCursorSoundWait = " + json.dumps(sound_ok) + ";")
         chunks.append("const umsSwarmActions = new Map(" + json.dumps(swarm_cursor_actions(catalog, core)) + ");")
         chunks.append("const umsCursorHelpers = new Map(" + json.dumps(cursor_helpers(core)) + ");")
         chunks.append("const umsCursorNatives = new Map(" + json.dumps(checked) + ");")
