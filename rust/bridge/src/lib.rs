@@ -204,6 +204,7 @@ mod declarations;
 mod effects;
 mod frames;
 mod gui;
+mod locals;
 mod maps;
 mod positions;
 mod recovery;
@@ -236,6 +237,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     catalog::register(module)?;
     declarations::register(module)?;
     frames::register(module)?;
+    locals::register(module)?;
     gui::register(module)?;
     recovery::register(module)?;
     vm::register(module)?;

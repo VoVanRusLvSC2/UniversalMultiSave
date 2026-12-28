@@ -195,9 +195,13 @@ fn link(graph: &mut [Node<'_>]) -> Result<(), String> {
 pub fn after_wait(source: &str) -> Result<Live, String> {
     let rows = parse(source)?;
     let mut graph = nodes(&rows)?;
-    link(&mut graph)?;
-    if source.contains("IntLoopBegin") {
-        arrays::overwrites(&mut graph);
+    propagate(&mut graph, source.contains("IntLoopBegin"))
+}
+
+fn propagate(graph: &mut [Node<'_>], counted: bool) -> Result<Live, String> {
+    link(graph)?;
+    if counted {
+        arrays::overwrites(graph);
     }
     let mut predecessors = vec![Vec::new(); graph.len()];
     for (i, node) in graph.iter().enumerate() {
@@ -253,14 +257,19 @@ pub fn after_wait(source: &str) -> Result<Live, String> {
 }
 
 mod arrays;
+pub mod locals;
 
 /// A reset is safe only when a single known initializer dominates every
 /// park. A write inside a nested scope invalidates the enclosing proof.
 pub fn empty_handle(source: &str, name: &str, kind: &str) -> Result<Option<String>, String> {
     let rows = parse(source)?;
     let graph = nodes(&rows)?;
+    reset_value(&graph, name, kind)
+}
+
+fn reset_value(graph: &[Node<'_>], name: &str, kind: &str) -> Result<Option<String>, String> {
     let mut writes = vec![0];
-    for node in &graph {
+    for node in graph {
         let write = node
             .tokens
             .windows(2)

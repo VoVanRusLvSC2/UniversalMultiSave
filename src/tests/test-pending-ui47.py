@@ -65,13 +65,10 @@ for kind,args in [("Button",'StringToText("Buy"), StringExternal("Tip"), ""'),("
  for bad in [source.replace("lv_x, 5","Award(), 5"),source.replace("StringExternal(","Award(")]:
     assert wait_worker("gt_Buy",bad,1,code)[0].count("uwHandoffResume=true;")==1
 
-from unittest.mock import patch
 from ums_scenario.compiler.locals import shared_slots
 lines={i:i for i in range(1,513)}
-with patch("ums_scenario.compiler.locals.live_after_wait",
-           side_effect=lambda a,out:out.update({i:set() for i in lines})):
-    _,sizes,active=shared_slots([("lv_x","uwDataint1"),("lv_y","uwDataint2")],
-                                {"int":2},"",lines,512,{7:{"lv_x","lv_y"}})
+_,sizes,active=shared_slots([("lv_x","uwDataint1"),("lv_y","uwDataint2")],
+                            {"int":2},"Wait(1,0);\n"*512,lines,512,{7:{"lv_x","lv_y"}})
 assert sizes=={"int":2} and {v for v,_ in active[7]}=={"lv_x","lv_y"}
 assert all(v=="0" for pc in lines if pc!=7 for v,_ in active[pc])
 print("PASS library UI arguments survive last lexical use and shared frame allocation")

@@ -59,18 +59,18 @@ impl Transfer {
     }
 }
 
-impl Family<'_> {
-    fn ty(&self) -> &str {
-        match self.kind {
-            "player" | "control" | "image" | "popup" | "motion" | "motionepoch" => "int",
-            "until" => "fixed",
-            "visualunit" => "unit",
-            "waitsound" => "sound",
-            "localrect" | "localcircle" => "region",
-            kind => kind,
-        }
+pub(super) fn storage_type(kind: &str) -> &str {
+    match kind {
+        "player" | "control" | "image" | "popup" | "motion" | "motionepoch" => "int",
+        "until" => "fixed",
+        "visualunit" => "unit",
+        "waitsound" => "sound",
+        "localrect" | "localcircle" => "region",
+        kind => kind,
     }
+}
 
+impl Family<'_> {
     fn transfer(&self, index: u32, bindings: &Bindings) -> Result<Transfer, String> {
         let kind = self.kind;
         let field = format!("{kind}{index}");
@@ -130,7 +130,11 @@ impl Layout<'_> {
                 if family.kind == "actor" {
                     lines.push(format!("bool[@slots] uwDataactor{j}Saved;"));
                 }
-                lines.push(format!("{}[@slots] uwData{}{j};", family.ty(), family.kind));
+                lines.push(format!(
+                    "{}[@slots] uwData{}{j};",
+                    storage_type(family.kind),
+                    family.kind
+                ));
             }
         }
         lines

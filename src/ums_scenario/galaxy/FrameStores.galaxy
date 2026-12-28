@@ -1,0 +1,11 @@
+// Batch stores keep large branches below the native function size limit.
+// @header
+void $name(int i, $params) {
+// @body
+    $slot[i]=a$j;
+// @end
+}
+// @call
+$name(uwSlot,$args);
+// @single
+$slot[uwSlot]=$value;
