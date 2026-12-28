@@ -170,12 +170,16 @@ def verify(words, ends, rows, raw, split):
             _, _, field, owner, native, codec, writes = row.split("\t")
             if codec == "Raw48":
                 builders['"' + binding_key(field, "Control") + '"'] = (field, owner, native)
-    if not guards and not builders and not any(r.startswith("StockSample49\t") for r in rows):
+    registered = {r[2]: (r[4], r[5].split(",")) for line in rows
+                  if line.startswith("RegisteredControl49\t") for r in [line.split("\t")]}
+    sample_tags = ("StockSample49\t", "RegisteredSample50\t")
+    if not guards and not builders and not registered and not any(r.startswith(sample_tags) for r in rows):
         return
     history = {'"' + binding_key(r.split("\t")[2], "Control") + '"' for r in rows if r.startswith("Displaced48\t")}
     samples = {}
+    registered_keys = set()
     for row in rows:
-        if not row.startswith("StockSample49\t"):
+        if not row.startswith(sample_tags):
             continue
         _,role,child,kind,flags=row.split("\t")
         key = '"' + binding_key(child, role) + '"'
@@ -183,7 +187,19 @@ def verify(words, ends, rows, raw, split):
         builder = builders.get(key)
         built = builder is not None and builder == raw.get(key) and builder[0]==child and builder[2]==native
         independent = key in projected and guards[key][2]==native
-        if (role!="Control" or not (independent or built) or key in history
+        proven = independent or built
+        if row.startswith("RegisteredSample50\t"):
+            from ..analysis.control_plan import ControlPlan
+            registered_keys.add(key)
+            target, writes = registered.get(child, (None, ()))
+            maker = "libNtve_gf_CreateDialogItem"+kind
+            plan = ControlPlan.from_effects(child, native, ([maker], writes, (), (), ()))
+            # The report can contain seeded setters as well. Each sampled bit
+            # must correspond to an actual write on this exact factory.
+            mask = plan.writable_sample_bits()
+            proven = (target == native and "[" not in child and kind in {"Label", "Image"}
+                      and flags.isdecimal() and (int(flags) & mask)==int(flags))
+        if (role!="Control" or not proven or key in history
                 or not flags.isdecimal() or int(flags)<=0):
             raise ValueError(f"Unknown stock sample {child}")
         for phase, suffix in (("UMS_AutoSave",f"{child},{native},{flags}"),
@@ -222,6 +238,14 @@ def verify(words, ends, rows, raw, split):
                         or (phase=="UMSX_Prepare" and "UMSX_EndLayout" not in words[start:j])):
                     raise ValueError("Invalid panel anchor guard")
             if words[j] in {"UMSF49_SampleLive","UMSF49_SampleRecord"}:
+                if key in registered_keys:
+                    if phase=="UMS_AutoCheckFields":
+                        guard = 'if(UMS_LoadInt(k+"Slot47")==2&&(UMS_LoadInt(k+"Raw48")==1||!'
+                        if not "".join(words[max(0,j-32):j]).endswith(guard):
+                            raise ValueError("Missing registered sample slot guard")
+                    elif phase=="UMS_AutoSave":
+                        if not "".join(words[max(0,j-14):j]).endswith('UMS_SaveInt(k+"Slot47",2);if(!'):
+                            raise ValueError("Sample outside live registered capture")
                 if ((phase=="UMS_AutoSave") != (words[j]=="UMSF49_SampleLive") or words[j-1]!="!"
                         or samples.pop((phase,key),None)!="".join(words[j+2:ends[j+1]])):
                     raise ValueError("Invalid stock property sample")

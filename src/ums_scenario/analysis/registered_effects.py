@@ -5,7 +5,7 @@ import re
 import json
 
 from ..source import shape
-from .control_plan import registered_operations
+from .control_plan import ControlPlan, registered_operations
 from .pointer_events import wildcard_subscriptions
 
 
@@ -174,7 +174,7 @@ def worker_profiles(facts, others):
                 native.removeprefix("c_triggerControlType"), writes, baseline, covered_operations)}
 
 
-def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, triggers=None, report=None, *, loop_children=None):
+def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, triggers=None, report=None, *, loop_children=None, samples=None):
     """Claim complete declared fields only. An individual literal factory
     cannot establish that the remaining cells have no writers."""
     profiles = {}
@@ -193,8 +193,19 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
                 operations = operations | {"DialogControlRemoveAllItems"}
             if "DialogControlAddItem" not in writes or not getattr(scripts, "registered_clicks", {}).get(shape(path)):
                 continue
+        mask = 0
         if not set(writes) <= operations:
-            continue
+            # Only a single owned stock factory may read inherited colors.
+            # Indexed and borrowed handles need independent ownership proofs.
+            if (samples is None or path not in scalar or "[" in path or control not in {"Label", "Image"}
+                    or (loop_children and path in loop_children)
+                    or getattr(scripts, "registered_clicks", {}).get(shape(path))):
+                continue
+            maker = "libNtve_gf_CreateDialogItem" + control
+            plan = ControlPlan.from_effects(path, native, ([maker], writes, (), (), baseline))
+            mask = plan.sample_mask(operations)
+            if not mask:
+                continue
         if loop_children and path in loop_children:
             parent = loop_children[path][0]
             if parent not in scalar or scalar[parent][0] or control not in {"Image","Label","Button"}:
@@ -248,6 +259,8 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
                 report.append(f"RegisteredRows50\tControl\t{path}\t{evidence.selected}\t{labels}{position}")
             for fn, count in sorted(routes.items()):
                 report.append(f"{route}\tControl\t{path}\t{owners[fn][0]}\t{fn}\t{path}\t{count}")
+        if mask:
+            samples[path] = mask
         profiles[path] = (native, parent, ",".join(writes) or "constructor")
     return profiles
 

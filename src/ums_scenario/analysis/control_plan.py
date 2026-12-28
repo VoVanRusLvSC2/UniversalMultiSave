@@ -36,6 +36,11 @@ class ControlPlan:
     def missing(self, operations):
         return self.writes.difference(operations)
 
+    def writable_sample_bits(self):
+        """Upper bound for validating masks in the packed script report."""
+        table = _SAMPLES.get(self.kind, {})
+        return sum(table.get(op, 0) for op in self.writes)
+
     def sample_mask(self, operations):
         """Refuse partial samples. Every uncovered property needs a readback."""
         missing = self.missing(operations)

@@ -3,6 +3,16 @@ from ..presentation import binding_key
 from ..templates import galaxy
 
 
+def emit_samples(graph, lines, signature):
+    if graph.samples or graph.registered_samples:
+        lines.append(galaxy("StockSample49"))
+    if graph.registered_samples:
+        signature = (signature, "registered-samples50", sorted(graph.registered_samples.items()))
+    if graph.samples:
+        signature = (signature, "stock-samples49", sorted(graph.samples.items()))
+    return signature
+
+
 def variant_guard(children):
     # A branch may fall through, so allow zero or one published image.
     # Slots use 1 for empty and 2 for live. WidgetRecord checks each value.
@@ -32,6 +42,7 @@ def emit_registered(plan, ui, output, path, t, v, loops, key, key_line, *,
                 parent,lo,hi,args = loop_child
             else:
                 parent,args = ui.scalar[path] if path in ui.scalar else ui.rebuild[path]
+            sample = ui.graph.registered_samples.get(path)
             payload = plan.scripts.loop_payloads.get(path) if loop_child else None
             if save:
                 from .dialogs import widget_check
@@ -41,6 +52,11 @@ def emit_registered(plan, ui, output, path, t, v, loops, key, key_line, *,
                 if path in ui.graph.registered:
                     native = ui.graph.registered[path][0]
                     extra += f" if (!UMSF49_Registered(k,0,0,{native},true)) {{ return false; }}"
+                    if sample:
+                        kind = native.removeprefix("c_triggerControlType")
+                        output.report.append(f"RegisteredSample50\tControl\t{path}\t{kind}\t{sample}")
+                        extra += (f' if (UMS_LoadInt(k+"Slot47")==2 && (UMS_LoadInt(k+"Raw48")==1 || '
+                                  f'!UMSF49_SampleRecord(k,0,{native},{sample},true))) {{ return false; }}')
                 if path in plan.scripts.variant_panels:
                     extra += variant_guard(plan.scripts.variant_panels[path])
                 if path in ui.graph.registered_windows:
@@ -113,6 +129,8 @@ def emit_registered(plan, ui, output, path, t, v, loops, key, key_line, *,
                 if path in ui.graph.registered:
                     native = ui.graph.registered[path][0]
                     image_check += f" if (!UMSF49_Registered(k,{v},{parent},{native},false)) {{ return false; }}"
+                    if sample:
+                        image_check += f" if (!UMSF49_SampleRecord(k,{v},{native},{sample},false)) {{ return false; }}"
                 output.stock_checks.extend([
                     key_line,
                     f'    if (!UMSL48_OwnedReadback(k,{v},UMSL47_Owns(k,true,{v}) && {verified})) {{ return false; }}',
@@ -125,6 +143,8 @@ def emit_registered(plan, ui, output, path, t, v, loops, key, key_line, *,
                 stmt = f"UMSL48_CheckArtwork(k,{v}); " + stmt
             if save and path in ui.graph.registered:
                 native = ui.graph.registered[path][0]
+                if sample:
+                    stmt = f"if (!UMSF49_SampleLive(k,{v},{native},{sample})) {{ return; }} " + stmt
                 if native in {"c_triggerControlTypePulldown", "c_triggerControlTypeListBox"}:
                     stmt = f"UMSF50_ListCapture(k,{v},{native}); " + stmt
             if save and payload == "@caption":

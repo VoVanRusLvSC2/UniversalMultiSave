@@ -1213,7 +1213,7 @@ def generate(
     if observed and factory_positions:
         from .analysis.registered_effects import registered_profiles
         from .verification.graph_controls import covered_operations
-        graph.registered = registered_profiles(rows, scripts, scalar, rebuild, factory_positions, covered_operations, fixed_triggers, report, loop_children=loop_children)
+        graph.registered = registered_profiles(rows, scripts, scalar, rebuild, factory_positions, covered_operations, fixed_triggers, report, loop_children=loop_children, samples=graph.registered_samples)
     if expanded:
         from .verification.graph_controls import built_controls
         if children:
@@ -1357,9 +1357,8 @@ def generate(
         lines.append(galaxy("RegisteredList50"))
     if graph.panel_routes:
         lines.append(galaxy("PanelAnchor49"))
-    if graph.samples:
-        lines.append(galaxy("StockSample49"))
-        signature = (signature, "stock-samples49", sorted(graph.samples.items()))
+    from .compiler.registered_ui import emit_samples
+    signature = emit_samples(graph, lines, signature)
     if displaced:
         lines.append(galaxy("DisplacedControls48"))
         if graph.profiles.intersection(displaced):
