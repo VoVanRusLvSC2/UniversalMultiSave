@@ -179,6 +179,9 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         uses.get(id).push(node);
     }
     const conditionalWrites=new Map();
+    // An AST proof for one invocation is not a summary for all calls to
+    // this helper. Keep the caller as the boundary for subsequent writes.
+    const pairedConstructors=new WeakMap();
     function factory(site,creator,assign,end=0,scratch=null) { factories.set(site,[creator,assign,end,scratch]); }
     function helper(name) {
         if(helpers.has(name)) return helpers.get(name);
@@ -448,10 +451,11 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
             const group=result.get(id);
             if(!factories.has(site)) {group.unknown.add("origin");continue;}
             const [origin,assign,end,scratch]=factories.get(site);
-            const name=call(origin);
-            group.makers.add(name);
-            if(!sdkUI(origin)) for(const op of helper(name)) group.writes.add(op);
-            if(name==="libNtve_gf_CreateDialogItemLabel" && spell(origin.arguments[8])!=="false")
+            const constructor=pairedConstructors.get(origin) || origin;
+            const name=call(constructor);
+            group.makers.add(call(origin));
+            if(!sdkUI(constructor)) for(const op of helper(name)) group.writes.add(op);
+            if(name==="libNtve_gf_CreateDialogItemLabel" && spell(constructor.arguments[8])!=="false")
                 group.unknown.add("writeout");
             const baseline=new Set(), initialWrites=new Set();
             function initial(e) {
@@ -764,5 +768,5 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         }
         return output;
     }
-    return {conditionalWrites,selected,closedNamed,broadcastClicks,slotEffects,slotWrites,gridAnchors,fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
+    return {pairedConstructors,conditionalWrites,selected,closedNamed,broadcastClicks,slotEffects,slotWrites,gridAnchors,fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
 }

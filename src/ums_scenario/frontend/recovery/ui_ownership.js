@@ -591,7 +591,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         const prior=list[j]?.expression;
         if (tag(prior)==="BinaryExpression" && tag(prior.operatorToken)==="EqualsToken" &&
             call(prior.right)==="DialogControlLastCreated" && sdkUI(prior.right) &&
-            localIndices(prior.left)) j--;
+            claimIndices(prior.left)) j--;
         return windowConstructor(list[j],false) ? "#"+list[j].expression.pos : null;
     }
     // A caller-side assignment identifies a specific invocation. An implicit
@@ -1263,6 +1263,39 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     }
     const fixedControlSlot=umsFixedControlSlot(tag,spell);
     const pendingControlSlots=[];
+    // A window builder can return two different cursors. The caller must
+    // publish both in one straight-line sequence, before another action can
+    // replace either cursor. Only link ownership; never replay the builder.
+    function pairedChild(n,id,list) {
+        const at=list.indexOf(n.parent);
+        if(at<1 || list[at].expression!==n || !sdkUI(n.right) || !claimIndices(n.left)) return false;
+        const window=list[at+1]?.expression, invocation=list[at-1]?.expression;
+        if(tag(list[at+1])!=="ExpressionStatement" || tag(window)!=="BinaryExpression" ||
+           tag(window.operatorToken)!=="EqualsToken" || call(window.right)!=="DialogLastCreated" ||
+           !sdkUI(window.right) || !windowHandoff(window)) return false;
+        const parent=path(window.left), axes=projection(n.left,window.left,true);
+        if(!axes || parent.includes("?") || !invocation || !safeArguments(invocation.arguments)) return false;
+        const body=defs.get(call(invocation)).body.statements;
+        if(!safeArguments(body[0].expression.arguments)) return false;
+        const create=body[body.length-1].expression, kind=stockType(create);
+        if(!kind || call(create.arguments[0])!=="DialogLastCreated" ||
+           !sdkUI(create.arguments[0]) || !safeArguments(create.arguments.slice(1))) return false;
+        // A setup action may decorate the new window but must not publish
+        // another object, expose its ID, or suspend before the first child.
+        for(const stmt of body.slice(1,-1)) {
+            const e=stmt.expression;
+            if(!sdkUI(e) || !["DialogSetImageVisible","DialogSetVisible"].includes(call(e)) ||
+               call(e.arguments[0])!=="DialogLastCreated" || !sdkUI(e.arguments[0]) ||
+               !safeArguments(e.arguments.slice(1))) return false;
+        }
+        ownerIndices.push([id,parent,axes]);
+        effects49.pairedConstructors.set(invocation,create);
+        recordNative(n,kind,invocation);
+        widgetOwners.push([id,"Control",parent]);
+        claimSlots.push([id,claimIndices(n.left),n.right.expression.pos]);
+        registrations.push([id,"Control",n.right.expression.pos]);
+        return true;
+    }
     function observe(n,id,c) {
         const block=n.parent?.parent, list=block?.statements;
         if (tag(block)!=="Block" || !list) return false;
@@ -1282,6 +1315,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
             registrations.push([id,"Dialog",n.right.expression.pos]);
             return true;
         }
+        if (c && pairedChild(n,id,list)) return true;
         if (c && conditionalControls(list[list.indexOf(n.parent)-1],id)) return true;
         // LastCreated remains valid across setters with pure literal/field
         // arguments. Stop at calls that might have created a different widget.

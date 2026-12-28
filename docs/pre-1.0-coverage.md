@@ -1,5 +1,23 @@
 # Pre-1.0 coverage check
 
+## R1536 paired factory cursors and R1537 offline tests
+
+Zombie Fallen went from 24 to 21 Partial in a focused build. Three
+background image families now use the projected control journal. One
+helper creates both the dialog and its first child. Two adjacent caller
+assignments publish the control and dialog cursors. The AST links them
+only when the child indices determine the parent cell and there is no
+intervening action. The trace retains the helper name, resolves the
+native child constructor per call and checks later mutations independently.
+The talent background still tracks both desaturation setters.
+
+Packed verification and the 67-component round trip passed. All 341
+offline suites passed. An isolated simulation ran 100 cycles of removing
+parents, recreating sparse children, loading twice and removing a later
+child. It used the emitted allocation logic and a simulated texture store.
+Parent layouts and page aliases remain Partial. The last full batch
+remains R1531. No gameplay or rendering result is implied.
+
 ## R1531 full rebuild and R1532 offline tests
 
 Commit `40c68f9` built all 12 archives in 668 seconds with three workers.
