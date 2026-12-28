@@ -1,5 +1,32 @@
 # Pre-1.0 coverage check
 
+## R1491 full batch at `597ee61`
+
+The Recovery cursor pass now follows typed constructor wrappers through
+their parameter bindings. It also checks native data operations against
+matching SDK and editor declarations. Proofs retain external symbol
+dependencies. A call allowed in the forward analysis is never copied into
+the replay just because it preserves the cursor.
+
+Compared with R1487, two fields acquired complete compiler routes.
+
+| Map | Field | Evidence | Partial before / after |
+| --- | --- | --- | --- |
+| Ultimate Boss Battles | `gv_items.lv_inventroyOpenButton` | Projected control, window factory, player flags, placement, property journal and declared click routes | 65 / 64 |
+| Probes vs Zealot 2 | `gv_progressBarPercent` | Label under `gv_profileDialogWorkArea`, owner check, type, placement, visibility and text journal | 26 / 25 |
+
+The other ten maps had no field status changes. Localized text is checked
+for payload presence only. Fade interpolation remains approximate.
+
+- 333 offline suites passed. Negative cases include shadowed dependencies,
+  conditional construction, invalid arity, recursion and unknown clocks.
+- 12 maps built in 620.95 seconds. All 12 archives passed independent
+  inspection in 53.13 seconds and source round trips in 82.95 seconds.
+- 8,928 Supported, 318 Partial (130 controls, 93 dialogs, 95 other fields).
+  No lost fields, Blocked or Unsupported entries. Three external exclusions
+  remain. The full coverage gate fails. No gameplay or native compilation
+  results are inferred from this batch.
+
 ## R1487 full batch at `6533c15`
 
 The first attempt (R1484) failed on Star Party. A companion worker creates
