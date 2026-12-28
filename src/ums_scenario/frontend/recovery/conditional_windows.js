@@ -637,7 +637,7 @@ function umsOmitListRows(statements, claims, {tag,text,call,binary,expr}) {
 }
 
 // A scrolling label is published in a straight-line block proven by
-// umsScrollTargets. Establish lifetime independently of the position loop.
+// scroll_targets.js. Establish lifetime independently of the position loop.
 // Only a single blocking call from a startup callback can own this family.
 function umsStartupScroll(proofs,ctx) {
     const {tag,text,call,binary,expr,refs,init,recipes,activations,scalar,collisions,
