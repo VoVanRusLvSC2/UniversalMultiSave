@@ -1,5 +1,27 @@
 # Pre-1.0 coverage check
 
+## R1470 full batch at `bbac948`
+
+Repeated image factories can overwrite the last named dialog and image
+while older instances remain visible. The compiler now journals each
+proven pair before publication and replays generations in creation order
+across scalar and indexed slots. This path requires exclusive ownership,
+adjacent matching assignments and at most 64 total slots. Other shapes
+keep their existing coverage. Fade interpolation remains approximate.
+
+KSP moved from 28 to 24 partial fields. Both dialogs and both image
+controls passed packed verification. The other eleven totals were unchanged.
+The verifier checks constructor fingerprints, publication sites, array
+bounds, phase hooks and coverage claims. Tests include 100 divergent
+rollback cycles and rejection of altered selectors and missing steps.
+
+- 329 offline suites passed. All 12 archives built in 245.79 seconds,
+  passed independent inspection and round-tripped to source.
+- 8,925 supported and 321 partial fields. No lost fields or regressions
+  against R1465. Three external exclusions remain tracked separately.
+- 108 of the original 429 partial fields now pass static checks. Full
+  coverage still fails. No new in-game or multiplayer results.
+
 ## R1465 full batch at `1201272`
 
 Multiple revealers can share a dynamic area. The vision registry now
