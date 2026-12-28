@@ -1,5 +1,46 @@
 # Pre-1.0 coverage check
 
+## R1710 | Playback preflight and integrated parked window
+
+The batch snapshot included the parked window and audio preflight. It
+predates the argument span rewrite, isolated window checks and parameterized
+dialog projection. The current verifier also checked all twelve archives
+against R1692. Report and archive hashes agreed across the manifest, audit
+and round trip. All 2,047 source components matched after removing UMS,
+including the absence of a Triggers entry on Star Party.
+
+| Map | Partial R1692 | Partial R1710 | Sound references checked |
+| --- | ---: | ---: | ---: |
+| Star Party | 67 | 67 | 4 |
+| Ultimate Boss Battles | 59 | 59 | 5 |
+| Unitazophobia | 31 | 31 | 10 |
+| Mercs | 27 | 27 | 1 |
+| Probes vs Zealot 2 | 22 | 22 | 0 |
+| Ice Baneling Escape 2 | 22 | 22 | 0 |
+| KSP 3 | 20 | 20 | 0 |
+| Zombie Fallen | 19 | 19 | 0 |
+| Roleplaying | 8 | 7 | 2 |
+| Zombie World | 0 | 0 | 0 |
+| Mining Station | 0 | 0 | 0 |
+| StarCraft Fortress | 0 | 0 | 0 |
+| Total | 275 | 274 | 22 |
+
+The full gate remains red. There are 8,979 Supported and 274 Partial keys
+and three separately excluded external fields. Blocked and Unsupported
+are both zero. No keys disappeared. The new preflight distinguishes a
+missing integer from null and checks the playback record for positive
+references. Untracked or expired sounds and estimated offsets still
+prevent promotion of these 22 fields. No native or gameplay tests ran.
+
+Build and first verification took 972 seconds. A separate packed audit
+took 60 seconds and component round trip took 128 seconds. Independent
+comparison of the call scanner against this snapshot found identical
+names, positions, indices and arguments on 243,249 records in all twelve
+original scripts. A synthetic key repeated in a preceding comment exposed
+a real instrumentation bug. The span-based rewrite fixed that case.
+One warm-token measurement on Boss reduced the table pass from 623 ms to
+93 ms. This measurement excludes the other compiler and packaging passes.
+
 ## R1697 | Dialog ownership across a yield
 
 A startup worker can yield between allocation and publication. While parked,
