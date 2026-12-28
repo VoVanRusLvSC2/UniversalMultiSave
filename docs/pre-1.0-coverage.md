@@ -1,5 +1,34 @@
 # Pre-1.0 coverage check
 
+## R1531 full rebuild and R1532 offline tests
+
+Commit `40c68f9` built all 12 archives in 668 seconds with three workers.
+Independent inspection passed for all 12. Reversing the transformation
+preserved the source components, including the original presence or absence
+of Triggers. All 340 offline suites passed. These checks cover packaged
+code and simulations. They do not establish native or in-game behavior.
+
+Compared with R1518, two native panels in Ultimate Boss Battles and the
+achievement progress bar in Probes vs Zealot 2 moved to Supported.
+The panel proof requires a fixed parent, a single startup registration,
+a known factory, bounded use of the temporary alias and takeover of the
+last-created cursor. Snapshot checks validate presence, type and player
+geometry. The archive verifier checks the three phases and their ordering.
+The Star Party grid boundary remains Partial.
+
+| Metric | R1531 |
+| --- | ---: |
+| Supported | 8,940 |
+| Partial | 306 |
+| Controls and dialogs still Partial | 120 + 91 |
+| Blocked or Unsupported | 0 |
+| Original Partial fields resolved since R1118 | 123 of 429 |
+| External exclusions tracked separately | 3 |
+
+The full release gate remains closed. No lost fields or UI bindings were
+reported. The remaining 306 fields and the three external exclusions still
+require investigation.
+
 ## R1527 scalar progress bars and R1528 offline tests
 
 Probes vs Zealot 2 went from 23 to 22 Partial. Only
