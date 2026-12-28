@@ -55,8 +55,32 @@ fn dispatch_entry(worker: &str, owner: u32, parts: Prologue) -> PyResult<String>
 fn lower_timer_waits(body: &str, source: &str) -> PyResult<(String, usize)> {
     ums_galaxy::frames::timers::lower(body, source).map_err(PyValueError::new_err)
 }
+use ums_galaxy::frames::residual::{self, Finding, Site};
+#[pyfunction]
+fn residual_waits(
+    functions: Vec<String>,
+    sites: Vec<Site>,
+    references: HashSet<String>,
+    incomplete: bool,
+    patches: Vec<(usize, usize)>,
+    converted: HashSet<String>,
+) -> PyResult<Vec<Finding>> {
+    residual::residual(
+        &functions, &sites, references, incomplete, &patches, &converted,
+    )
+    .map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn timer_context(
+    actions: &str,
+    widths: std::collections::HashMap<String, usize>,
+) -> PyResult<(String, Vec<String>)> {
+    ums_galaxy::frames::timers::context(actions, &widths).map_err(PyValueError::new_err)
+}
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<EventCatalog>()?;
+    module.add_function(wrap_pyfunction!(residual_waits, module)?)?;
+    module.add_function(wrap_pyfunction!(timer_context, module)?)?;
     module.add_function(wrap_pyfunction!(lower_timer_waits, module)?)?;
     module.add_function(wrap_pyfunction!(is_player_response, module)?)?;
     module.add_function(wrap_pyfunction!(entry_init, module)?)?;

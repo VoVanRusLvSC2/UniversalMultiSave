@@ -21,31 +21,12 @@ MAX_WORKER_BYTES = core.MAX_WORKER_BYTES
 
 def timer_context(actions, code):
     """Save matches for a timer array as bits, never the transient event handle."""
-    match = re.search(
-        r"\bEventTimer\(\)\s*==\s*(gv_\w+)\[(\w+)\]((?:\.lv_\w+)*)", clean(actions)
-    )
-    if not match:
-        return actions, []
-    path = match[1] + "[i0]" + match[3]
-    size = next(
-        (
-            int(d[0][1])
-            for v, t, d in fields(code)
-            if v == path and t == "timer" and len(d) == 1
-        ),
-        0,
-    )
-    if not 1 <= size <= 30:
-        return actions, []
-    init = ["uwTimerMask=0;"]
-    for i in range(size):
-        expr = path.replace("[i0]", f"[{i}]")
-        init.append(
-            f"if (EventTimer()=={expr}) {{ uwTimerMask=uwTimerMask | (1<<{i}); }}"
-        )
-    return actions[: match.start()] + f"((uwTimerMask & (1<<{match[2]}))!=0)" + actions[
-        match.end() :
-    ], init
+    widths = {
+        path: int(dims[0][1])
+        for path, kind, dims in fields(code)
+        if kind == "timer" and len(dims) == 1
+    }
+    return core.timer_context(actions, widths)
 
 
 def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inputs=None, markers=(), timed_markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None, frame_controls=None, inferred_slots=None, screen_plans=None):

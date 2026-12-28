@@ -24,6 +24,7 @@ pub mod handlers;
 pub mod models;
 pub mod players;
 pub mod recursive;
+pub mod residual;
 pub mod resume;
 mod slots;
 pub mod timers;

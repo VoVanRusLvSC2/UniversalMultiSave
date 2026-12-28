@@ -29,3 +29,9 @@ while (UMSD_Pending($id)) {
  }
 // @close
 UMSD_Close($id)
+// @mask
+uwTimerMask=0;
+// @compare
+if (EventTimer()==$timer) { uwTimerMask=uwTimerMask | (1<<$index); }
+// @test
+((uwTimerMask & (1<<$index))!=0)

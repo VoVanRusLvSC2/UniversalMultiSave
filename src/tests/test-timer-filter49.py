@@ -56,3 +56,24 @@ for code,records in [(split.replace('UMSW_Run17();','UMSW_Run18();'),rows),(sour
         continue
     raise AssertionError("invalid timer filter accepted")
 print("PASS timer selector scopes, startup identities, duplicate listeners, missing evidence and remapped operands")
+
+from ums_scenario.compiler.worker import wait_worker
+source = """struct Slot { timer lv_clock; };
+Slot[3] gv_slots;
+"""
+body = """// Actions
+if (!runActions) {return true;}
+Wait(1.0, c_timeGame);
+if (EventTimer()==gv_slots[1].lv_clock) { Give(1); }
+if (EventTimer()==gv_slots[2].lv_clock) { Give(2); }
+return true;
+"""
+worker, sites, widths = wait_worker("gt_Time", body, 1, source)
+assert sites == 1 and widths == {"int": 1}
+assert worker.count("EventTimer()") == 3
+assert worker.index("uwTimerMask=uwDataint1[uwSlot]") < worker.index("uwTimerMask=0;")
+assert worker.rindex("EventTimer()") < worker.index("uwDataint1[uwSlot]=uwTimerMask;")
+for seat in (1, 2):
+    assert worker.count(f"uwTimerMask & (1<<{seat})") == 1
+    assert worker.count(f"Give({seat});") == 1
+print("PASS repeated EventTimer comparisons use one saved mask across the wait")
