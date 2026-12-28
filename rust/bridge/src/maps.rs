@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use ums_map::components::{self, Comparison, Index};
 use ums_map::{pack, publish, recovery};
 
-fn error(e: io::Error) -> PyErr {
+pub(crate) fn error(e: io::Error) -> PyErr {
     match e.kind() {
         io::ErrorKind::InvalidData => PyValueError::new_err(e.to_string()),
         io::ErrorKind::Other => PyRuntimeError::new_err(e.to_string()),

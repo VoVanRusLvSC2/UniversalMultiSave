@@ -208,9 +208,9 @@ fn localize(folder: &Path, runtime: &Path) -> io::Result<()> {
             .join("\n");
         write(&game, &format!("\u{feff}{}\n{ui}\n", existing(&game)?))?;
     }
-    fs::write(
-        components,
-        format!(
+    write(
+        &components,
+        &format!(
             "{}{}",
             xml::HEADER,
             xml::serialize(doc.root_element(), &add)?

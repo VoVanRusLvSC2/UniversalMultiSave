@@ -11,7 +11,7 @@ MOD = Path(__file__).resolve().parents[1] / "UniversalMultiSave.SC2Mod"
 
 def _library(path):
     # Only the distributed library is shared. Author triggers are always read fresh.
-    data = path.read_bytes()
+    data = Path(path).read_bytes()
 
     def serialize():
         return map_core().runtime_library(data.decode("utf-8-sig"))

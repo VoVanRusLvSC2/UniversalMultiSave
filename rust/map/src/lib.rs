@@ -1,11 +1,14 @@
 //! Map metadata, validated component trees and recovery archives.
 pub mod archive;
+pub mod build;
 pub mod components;
 pub mod embed;
+pub mod evidence;
 pub mod export;
 pub mod map_info;
 pub mod mods;
 pub mod pack;
+pub mod project;
 pub mod publish;
 pub mod recovery;
 pub mod sectors;

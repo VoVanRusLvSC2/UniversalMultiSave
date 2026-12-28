@@ -1,9 +1,9 @@
 //! Reverse a prepared map in a private directory, verifying repacked files
 //! before publishing a new sibling. The source and its recovery archive are read-only.
 use crate::{
-    archive,
+    archive, build,
     components::{digest, invalid},
-    pack, recovery,
+    recovery,
 };
 use std::fs;
 use std::io;
@@ -62,13 +62,7 @@ pub fn clean_copy(
     archive::stage(source, &clean, adapter)?;
     recovery::restore(&clean, &backup)?;
     let packed = if source.is_file() {
-        let required =
-            ["mapinfo", "mapscript.galaxy", "componentlist.sc2components"].map(String::from);
-        let (game, tree) = pack::pack(&clean, work.path(), adapter, &required)?;
-        let check = work.path().join("Check.SC2Map");
-        archive::stage(&game, &check, adapter)?;
-        pack::verify(&tree, &check)?;
-        Some(game)
+        Some(build::pack_game(&clean, work.path(), adapter, |_| Ok(()))?)
     } else {
         None
     };

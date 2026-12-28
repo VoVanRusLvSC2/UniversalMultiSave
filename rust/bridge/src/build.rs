@@ -1,0 +1,161 @@
+//! Keep the host interpreter unlocked for storage, validation and publication.
+//! Only the scenario compiler, library cache and progress events call back into it.
+use crate::maps::error;
+use pyo3::prelude::*;
+use std::collections::BTreeMap;
+use std::io;
+use std::path::{Path, PathBuf};
+use ums_map::build::{self, Compiler, Environment};
+use ums_map::evidence::Snapshot;
+use ums_map::project::{self, Options, Project};
+
+struct Host {
+    progress: Py<PyAny>,
+    compile: Py<PyAny>,
+    library: Py<PyAny>,
+}
+
+impl Compiler for Host {
+    fn progress(&self, stage: &str) -> io::Result<()> {
+        Python::with_gil(|py| {
+            self.progress
+                .call1(py, (stage,))
+                .map(|_| ())
+                .map_err(io::Error::other)
+        })
+    }
+    fn compile(
+        &self,
+        project: &Project,
+        input: &Path,
+        output: &Path,
+        revision: &str,
+    ) -> io::Result<()> {
+        Python::with_gil(|py| {
+            self.compile
+                .call1(
+                    py,
+                    (
+                        input,
+                        output,
+                        &project.id,
+                        &project.title,
+                        project.players.as_deref(),
+                        revision,
+                    ),
+                )
+                .map(|_| ())
+                .map_err(io::Error::other)
+        })
+    }
+    fn library(&self, path: &Path) -> io::Result<String> {
+        Python::with_gil(|py| {
+            self.library
+                .call1(py, (path,))
+                .and_then(|v| v.extract(py))
+                .map_err(io::Error::other)
+        })
+    }
+}
+
+fn host_error(e: io::Error) -> PyErr {
+    if let Some(exc) = e.get_ref().and_then(|v| v.downcast_ref::<PyErr>()) {
+        return Python::with_gil(|py| exc.clone_ref(py));
+    }
+    error(e)
+}
+
+#[pyfunction]
+#[pyo3(signature=(source,paths,id,players,basic,components,external,mods,progress,compile,library))]
+#[allow(clippy::too_many_arguments)]
+fn prepare_map(
+    py: Python<'_>,
+    source: PathBuf,
+    paths: (PathBuf, PathBuf, PathBuf),
+    id: String,
+    players: Option<Vec<i32>>,
+    basic: bool,
+    components: bool,
+    external: bool,
+    mods: Vec<PathBuf>,
+    progress: Py<PyAny>,
+    compile: Py<PyAny>,
+    library: Py<PyAny>,
+) -> PyResult<PathBuf> {
+    let options = Options {
+        id,
+        players,
+        basic,
+        components,
+        external,
+        mods,
+    };
+    let (adapter, storage, runtime) = paths;
+    let host = Host {
+        progress,
+        compile,
+        library,
+    };
+    py.allow_threads(move || {
+        let env = Environment {
+            adapter: &adapter,
+            storage: &storage,
+            runtime: &runtime,
+        };
+        let plan = Project::plan(&source, options)?;
+        build::run(&plan, env, &host)
+    })
+    .map_err(host_error)
+}
+
+#[pyfunction]
+fn edit_manifest(py: Python<'_>, source: PathBuf) -> PyResult<Option<String>> {
+    py.allow_threads(|| project::manifest(&source).map(|d| d.map(|v| v.to_string())))
+        .map_err(error)
+}
+
+#[pyfunction]
+fn author_folder(source: PathBuf) -> PyResult<PathBuf> {
+    project::author(&source).map_err(error)
+}
+
+#[pyfunction]
+fn prepared_folder(source: PathBuf) -> PyResult<bool> {
+    project::prepared(&source).map_err(error)
+}
+
+type SnapshotParts = (BTreeMap<String, String>, Vec<String>);
+#[pyfunction]
+#[pyo3(signature=(folder,report=None,role=""))]
+fn script_snapshot(
+    py: Python<'_>,
+    folder: PathBuf,
+    report: Option<PathBuf>,
+    role: &str,
+) -> PyResult<SnapshotParts> {
+    py.allow_threads(|| {
+        let snapshot = Snapshot::capture(&folder)?;
+        if let Some(path) = report {
+            let text = std::fs::read_to_string(path)?;
+            snapshot.verify(text.trim_start_matches('\u{feff}'), role)?;
+        }
+        Ok((snapshot.files, snapshot.external))
+    })
+    .map_err(error)
+}
+
+#[pyfunction]
+fn script_record(py: Python<'_>, folder: PathBuf, role: &str) -> PyResult<String> {
+    py.allow_threads(|| Snapshot::capture(&folder).map(|s| s.record(role)))
+        .map_err(error)
+}
+
+pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(prepare_map, module)?)?;
+    module.add_function(wrap_pyfunction!(author_folder, module)?)?;
+    module.add_function(wrap_pyfunction!(prepared_folder, module)?)?;
+    module.add_function(wrap_pyfunction!(edit_manifest, module)?)?;
+    module.add_function(wrap_pyfunction!(script_snapshot, module)?)?;
+    module.add_function(wrap_pyfunction!(script_record, module)?)?;
+    Ok(())
+}

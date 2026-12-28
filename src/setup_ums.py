@@ -1,15 +1,11 @@
 """Install UMS into a fresh editable copy. No changes to the SC2 installation."""
 import argparse
 import json
-import os
-import re
-import shutil
 import sys
-import tempfile
 from ums_scenario.native import map_core
-from ums_scenario.pack import ADAPTER, pack_map
-from ums_scenario.outputs import publish, storage
-from ums_scenario.undo import undo_path, write_undo
+from ums_scenario.pack import ADAPTER
+from ums_scenario.outputs import storage
+from ums_scenario.undo import undo_path
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -17,23 +13,17 @@ import scenario_bind as bind
 from ums_scenario.installation import add_start, default_id
 
 from map_io.archive import stage_map
-from map_io.embed import embed, link_local_mods
+from map_io.embed import MOD, _library, embed
 
 
 def edit_manifest(source):
     """Only read scalar settings from a sibling file. Never follow paths from a map."""
-    meta = source.with_suffix(".ums-edit.json")
-    if not meta.is_file() or source.suffix.lower() != ".sc2map":
-        return None
-    data = json.loads(meta.read_text("utf-8"))
-    if data.get("schema") != 1 or not isinstance(data.get("id"),str):
-        raise ValueError("Invalid UMS authoring settings.")
-    bind.bank_names(data["id"])
-    return data
+    data = map_core().edit_manifest(source)
+    return json.loads(data) if data is not None else None
 
 
 def author_folder(target):
-    return target.with_name(target.stem + "_Edit.SC2Map")
+    return Path(map_core().author_folder(target))
 
 
 def remove_ums(source, backup=None):
@@ -43,111 +33,27 @@ def remove_ums(source, backup=None):
 
 
 def prepared_folder(source):
-    if not source.is_dir():
-        return False
-    script = source / "MapScript.galaxy"
-    if not script.is_file() or script.is_symlink():
-        return False
-    with script.open("rb") as stream:
-        return b"libA55E0401_" in stream.read(65536) and (source / "BankList.xml").is_file()
+    return map_core().prepared_folder(source)
 
 
-def prepare(source, map_id="", players=None, expanded=True, dependencies=(), local_mods=(), progress=lambda message: None, *, packed=True):
-    """Compile fresh maps or pack a previous UMS gameplay folder once."""
-    source=Path(source).resolve(strict=True)
-    if source.name.lower()=="componentlist.sc2components": source=source.parent
-    if source.is_dir() and (source.parent==source or not (source/"ComponentList.SC2Components").is_file()):
-        raise ValueError("Choose ComponentList.SC2Components inside your editable map.")
-    repack = packed and prepared_folder(source)
-    if repack and (map_id or players or local_mods or dependencies or not expanded):
-        raise ValueError("To change settings, rebuild from the original or the Edit project.")
-    edit = edit_manifest(source)
-    map_id = map_id or (edit["id"] if edit else default_id(source))
-    if edit and players is None and edit.get("players"):
-        players = [int(p) for p in edit["players"]]
-    bind.bank_names(map_id)
-    title=re.sub(r"[^a-zA-Zа-яА-ЯёЁ0-9 ._()-]"," ",source.stem).strip()[:40] or map_id
-    stem = source.stem.removesuffix("_Edit") if edit else source.stem + "_UMS"
-    if edit:
-        title = edit.get("title",title)
-        if not isinstance(title,str) or not re.fullmatch(r"[a-zA-Zа-яА-ЯёЁ0-9 ._()-]{1,40}",title):
-            raise ValueError("Invalid UMS map title.")
-    if repack: stem=source.stem+"_Play"
-    target=source.with_name(stem+".SC2Map")
-    i=1
-    while not packed and (target.exists() or target.with_suffix(".tsv").exists() or undo_path(target).exists()
-           or author_folder(target).exists() or author_folder(target).with_suffix(".ums-edit.json").exists()):
-        i+=1
-        target=source.with_name(f"{stem}_{i}.SC2Map")
-    with tempfile.TemporaryDirectory(dir=source.parent,prefix="ums-") as work:
-        original=Path(work)/"Source.SC2Map"
-        progress("Reading map")
-        stage_map(source,original)
-        if repack:
-            archive = pack_map(original, Path(work), stage_map, progress)
-            progress("Publishing files")
-            return publish(archive, target, undo_path(source), source.with_suffix(".tsv"))
-        # No GUI conversion, ID rewrites, UMS library or runtime event registrations
-        # are ever written to the authoring tree. Only compile a temporary clone.
-        author = source if edit else author_folder(target)
-        staged_edit = Path(work)/"Edit.SC2Map"
-        # Freeze the build input before inserting load_UMS. Edit may change later.
-        shutil.copytree(original, staged_edit)
-        link_local_mods(staged_edit, local_mods)
-        progress("Connecting the library")
-        from ums_scenario.installation import game_revision
-        revision=game_revision(original)
-        startup_tree = add_start(original,map_id,title,in_memory=True)
-        result=Path(work)/"Result.SC2Map"
+def prepare(source, map_id="", players=None, expanded=True, dependencies=(), local_mods=(),
+            progress=lambda message: None, *, packed=True):
+    """The Rust build owns the staging directory and publication transaction."""
+    def compile_scenario(original, result, identity, title, slots, revision):
+        original = Path(original)
+        startup = add_start(original, identity, title, in_memory=True)
         progress("Compiling scenario and recording coverage")
-        bind.expand(original,result,expanded=expanded,keep=expanded,banks_only=not expanded,players=players,dependencies=dependencies,revision=revision,
-                    _startup_tree=startup_tree)
-        del startup_tree
-        progress("Embedding runtime")
-        embed(result)
-        linked = link_local_mods(result, local_mods)
-        if linked:
-            with result.with_suffix(".tsv").open("a", encoding="utf-8") as audit:
-                for ref in linked:
-                    audit.write(f"LocalMod\t1\t{ref}\tRequired in the game Mods folder\n")
-        from ums_scenario.analysis.evidence import record
-        with result.with_suffix(".tsv").open("a", encoding="utf-8") as audit:
-            audit.write(record(staged_edit, "Edit"))
-            audit.write(record(result, "Game"))
-        undo = Path(work) / "undo.zip"
-        progress("Creating recovery archive")
-        write_undo(staged_edit, result, undo)
-        game = pack_map(result, Path(work), stage_map, progress) if packed else result
-        progress("Publishing files")
-        if packed:
-            return publish(game, target, undo, result.with_suffix(".tsv"))
-        report=target.with_suffix(".tsv")
-        if target.exists() or report.exists(): raise FileExistsError(target)
-        if expanded:
-            if not edit:
-                settings = author.with_suffix(".ums-edit.json")
-                payload = {"schema":1,"id":map_id,"title":title,"players":players}
-                with settings.open("x", encoding="utf-8") as handle:
-                    json.dump(payload,handle,ensure_ascii=False,indent=2)
-                try:
-                    staged_edit.rename(author)
-                except Exception:
-                    settings.unlink()
-                    raise
-            with result.with_suffix(".tsv").open("a",encoding="utf-8") as audit:
-                audit.write(f"Authoring\t{author.name}\tEdit this source and rebuild with UMS Setup.\n")
-        undo.rename(undo_path(target))
-        try:
-            result.with_suffix(".tsv").rename(report)
-            try:
-                game.rename(target)
-            except Exception:
-                report.unlink()
-                raise
-        except Exception:
-            undo_path(target).unlink()
-            raise
-    return target
+        bind.expand(
+            original, Path(result), expanded=expanded, keep=expanded, banks_only=not expanded,
+            players=slots, dependencies=dependencies, revision=revision, _startup_tree=startup,
+        )
+
+    target = map_core().prepare_map(
+        Path(source).resolve(strict=True), (ADAPTER, storage(), MOD), map_id or "",
+        list(players) if players is not None else None, not expanded, not packed,
+        bool(dependencies), list(local_mods or ()), progress, compile_scenario, _library,
+    )
+    return Path(target)
 
 
 def window(smoke=False, initial=None):

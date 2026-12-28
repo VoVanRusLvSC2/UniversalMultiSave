@@ -16,6 +16,8 @@ except ModuleNotFoundError as error:
 
 if core is not None:
     required = (
+        "prepare_map", "edit_manifest", "author_folder", "prepared_folder",
+        "script_snapshot", "script_record",
         "runtime_library", "embed_runtime", "link_local_mods",
         "stage_map", "has_runtime", "remove_ums", "recovery_path",
         "default_id", "game_revision", "local_sources",
