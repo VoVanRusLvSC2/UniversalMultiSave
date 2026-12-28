@@ -83,8 +83,9 @@ def pairs(items):
     stack = []
     match = {}
     close = {")": "(", "]": "[", "}": "{"}
+    opening = frozenset(close.values())
     for i, tok in enumerate(items):
-        if tok.text in close.values():
+        if tok.text in opening:
             stack.append(i)
         elif tok.text in close:
             if not stack or items[stack[-1]].text != close[tok.text]:

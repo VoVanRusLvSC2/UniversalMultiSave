@@ -626,17 +626,24 @@ def index_table_names(source):
     from .frontend.calls import calls
 
     edits = []
-    for call in calls(source):
-        if not call.name.startswith("DataTableSet") or len(call.args) != 3 or call.args[0] != "true":
+    for call in calls(source, prefix="DataTableSet"):
+        if len(call.args) != 3 or call.args[0] != "true":
             continue
-        name = call.args[1]
-        if name.startswith(('"UMS', 'UMSX_TableKey(')):
+        if call.args[1].startswith(('"UMS', 'UMSX_TableKey(')):
             continue
-        pos = source.index(name, source.index(",", call.start, call.end)+1, call.end)
-        edits.extend(((pos, "UMSX_TableKey("), (pos+len(name), ")")))
-    for pos, token in sorted(edits, reverse=True):
-        source = source[:pos] + token + source[pos:]
-    return source
+        # The same expression can occur in a preceding comment. Only the
+        # argument tokens identify the key, even for nested calls.
+        start, end = call.spans[1]
+        edits.extend(((start, "UMSX_TableKey("), (end, ")")))
+    if not edits:
+        return source
+    parts = []
+    cursor = 0
+    for pos, text in sorted(edits):
+        parts.extend((source[cursor:pos], text))
+        cursor = pos
+    parts.append(source[cursor:])
+    return "".join(parts)
 
 
 def observed_adapter(source):
