@@ -6,7 +6,6 @@ from dataclasses import dataclass, field
 from ..native import core
 from ..parser.lexer import tokens
 from .dialog_roots import LibraryGraph
-from ..source import clean, discover
 
 
 def declarations(source):
@@ -403,16 +402,9 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                          not (d[1].startswith(prefixes) and (d[0] in ("const","struct") or "_gv_" in d[1])))
     result.add_storage(items)
     if result.roots:
-        # Reuse the GUI handle inference on an analysis-only copy. Code, comments,
-        # literals and the actual names in both the editor and export stay intact.
-        roots = sorted(result.roots)
-        names = {n: f"gv_UMSShadow{j}" for j, n in enumerate(roots)}
-        mask = clean("\n".join([exported, *files.values()]))
-        marked = re.sub(r"(?<!\.)\b\w+\b", lambda m: names.get(m[0], m[0]), mask)
-        for key, hint in discover(marked.replace('UMSL47_Dialog','Dialog')).items():
-            match = re.match(r"gv_UMSShadow(\d+)\b", key)
-            if match:
-                result.hints[roots[int(match[1])] + key[match.end() :]] = hint
+        # Pass actual roots rather than synthesizing a shadow GUI namespace.
+        hints, _, _ = core.handle_hints(sources, result.roots)
+        result.hints.update(hints)
     # The stamped LastCreated expression now returns an int. Preserve the
     # semantic handle type proven before instrumentation for every consumer.
     if region_candidates:

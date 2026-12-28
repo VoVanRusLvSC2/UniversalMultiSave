@@ -111,30 +111,8 @@ def fields(code, external_sizes=None):
 
 
 def discover(code):
-    """Infer integer handles from typed constructors, defaults and native operations."""
-    hints = {}
-
-    def add(path, kind):
-        kind = kind.replace("DialogControl", "Control")
-        hints.setdefault(shape(path), set()).add(kind)
-
-    for path, kind in re.findall(
-        r"\b("
-        + PATH
-        + r")\s*=\s*(?:c_invalid)?(DialogControl|Dialog|TimerWindow|Ping|Cutscene|Objective)(?:Id\b|LastCreated|Create\w*|Hookup)",
-        code,
-    ):
-        add(path, kind)
-    for kind, path in re.findall(
-        r"\b(DialogControl|Dialog)(?:SetVisible|SetSize|SetPosition|IsVisible|SetProperty\w+|Destroy)\s*\(\s*("
-        + PATH
-        + r")\s*[,)]",
-        code,
-    ):
-        add(path, kind)
-    for path in re.findall(r"\b(" + PATH + r")\s*=\s*c_cutsceneNone", code):
-        add(path, "Cutscene")
-    return {p: next(iter(k)) if len(k) == 1 else "Ambiguous" for p, k in hints.items()}
+    """Compatibility API for clients that only need GUI handle types."""
+    return core.handle_hints([code])[0]
 
 
 def read(path):

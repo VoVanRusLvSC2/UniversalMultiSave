@@ -5,6 +5,7 @@ import re
 
 from .analysis.ownership import ownership
 from .analysis.globals import ScriptState
+from .native import core
 from .analysis.field_names import library_credential, named_variables
 from .compiler import live_owners, image_pairs, startup_slots, local_panels, player_images
 from .compiler.dialogs import project_families as dialog_families, dialog_templates, dialog_projection
@@ -15,7 +16,6 @@ from .source import (
     PATH,
     UI,
     clean,
-    discover,
     fields,
     read,
     shape,
@@ -94,13 +94,10 @@ def generate(
         retained, scripts.scroll_labels, inputs=window_inputs,
     ) if expanded else ({}, {}, {})
     paired = image_pairs.extend_builders(source, builders) if expanded else {}
-    hints = discover(code)
-    boards = {
-        shape(field) for field in re.findall(
-            r"\b(" + PATH + r")\s*=\s*(?:BoardLastCreated|BoardCreate)\s*\(", code
-        )
-    } if expanded else set()
-    track_boards = expanded and bool(boards or re.search(r"\bBoardCreate\s*\(", code))
+    hints, boards, creates_board = core.handle_hints([source])
+    if not expanded:
+        boards.clear()
+    track_boards = expanded and bool(boards or creates_board)
     from .frontend.recovery_ast import private_boards
     checked_boards = (private_boards(source) & boards) - (scripts.include_names - scripts.private_include_names) if track_boards else set()
     hints.update(scripts.hints)

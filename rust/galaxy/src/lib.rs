@@ -4,6 +4,7 @@ pub mod calls;
 pub mod declarations;
 pub mod delimiters;
 pub mod effects;
+pub mod handles;
 pub mod inventory;
 pub mod keys;
 pub mod layout;

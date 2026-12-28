@@ -15,7 +15,7 @@ required = (
     "SDK_RULES", "sdk_signatures", "sdk_prelude", "sdk_evidence",
     "recovery_sdk", "recovery_rules", "RecoveryEngine", "RecoveryError", "RecoveryStackError", "deep_query",
     "SourcePositions", "cache_read", "cache_write", "cache_fingerprint",
-    "global_declarations", "array_extent", "script_fields",
+    "handle_hints", "global_declarations", "array_extent", "script_fields",
     "LIBRARY_WAITS", "NATIVE_WAITS", "expose_script",
     "write_scenario", "bank_document",
     "startup_actions", "preload_actions",

@@ -42,6 +42,13 @@ def run():
     assert state.handles == {"listener"} and state.external_sizes == {"libN": 2}
     assert state.rows[1] == ("batches[i0][i1].weights[i2]", "fixed",
                              [("i0", "2"), ("i1", "3"), ("i2", "2")])
+    state = ScriptState(aliases={"Alias": ("Node", [])})
+    state.add_storage(list(declarations("struct Node { Alias next; }; Alias item;")))
+    assert state.rows == [("item.next", "Node", [])]
+    from ums_scenario.native import core
+    script = 'x.items[lookup(y[1])].owner = UMSL47_DialogControlLastCreated();'
+    hints, _, _ = core.handle_hints([script, 'DialogDestroy(x.items[0].owner);'], {"x"})
+    assert hints == {"x.items[].owner": "Ambiguous"}
     if len(sys.argv)>1:
         print(sum(compare(Path(p).read_text("utf-8-sig")) for p in sys.argv[1:]),"matching declarations")
     print("PASS globals, records, initializers, checked dimensions and references")

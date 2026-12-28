@@ -74,7 +74,26 @@ fn script_fields(
     Ok((data.fields, data.roots, data.handles, data.external_sizes))
 }
 
+type Handles = (
+    std::collections::BTreeMap<String, &'static str>,
+    HashSet<String>,
+    bool,
+);
+
+#[pyfunction]
+#[pyo3(signature=(sources,roots=None))]
+fn handle_hints(sources: Vec<String>, roots: Option<HashSet<String>>) -> PyResult<Handles> {
+    let mut facts = ums_galaxy::handles::Evidence::default();
+    for source in sources {
+        facts
+            .collect(&source, roots.as_ref())
+            .map_err(PyValueError::new_err)?;
+    }
+    Ok((facts.hints, facts.boards, facts.creates_board))
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(handle_hints, module)?)?;
     module.add_function(wrap_pyfunction!(script_fields, module)?)?;
     module.add_function(wrap_pyfunction!(global_declarations, module)?)?;
     module.add_function(wrap_pyfunction!(array_extent, module)?)?;
