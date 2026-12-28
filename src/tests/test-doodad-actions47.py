@@ -44,7 +44,8 @@ def check(script):
     stream=list(tokens(script))
     verify_doodad_actions(stream,pairs(stream),note.splitlines())
 check(packed)
-for corrupt in ("UMSD47_IO(true);","UMSD47_IO(false);","UMSD47_One(8,save);","UMSD47_Height(gv_row[slot].lv_item,z);"):
+for corrupt in ("if (!UMSD50_Valid(8,false)) { return; }", "Missing animation target",
+                "UMSD47_IO(true);","UMSD47_IO(false);","UMSD47_One(8,save);","UMSD47_Height(gv_row[slot].lv_item,z);"):
     try:
         check(packed.replace(corrupt,""))
     except ValueError:
@@ -118,7 +119,7 @@ for bad in (tinted.replace("hdr,0.0","hdr,1.0"),tinted.replace("shade,hdr","Pick
 # Evaluate emitted helpers with distinct persistent placements and fresh handles.
 vm=quickjs.Context()
 body=out.split("// Global Structures")[0]+run
-body=re.sub(r"(?m)^(void|string) (\w+)\(",r"function \2(",body)
+body=re.sub(r"(?m)^(void|string|bool) (\w+)\(",r"function \2(",body)
 body=re.sub(r"(?m)^    (int|string|doodad|fixed|bool) ","    let ",body)
 body=re.sub(r"\b(int|fixed|bool|doodad|color) (?=\w+[,\)])","",body)
 vm.eval("""
@@ -168,10 +169,15 @@ bank={};journal={};error="";sites={5:20,8:30};
 UMSD47_Animation(20,1);UMSD47_Height(30,0);UMSD47_IO(true);
 for(const suffix of ["Z","V"]){
  const key=Object.keys(bank).find(k=>k.endsWith(suffix)), old=bank[key];
- delete bank[key];h[30]="untouched";UMSD47_IO(false);
+ delete bank[key];h[30]="untouched";a[20]="B";UMSD47_IO(false);
+ if(a[20]!=="B")throw Error("Earlier placement mutated before detecting last corrupt record");
  if(!error.includes("Incomplete doodad height") || h[30]!=="untouched")throw Error("truncated height");
  error="";bank[key]=old;
 }
+missingActor=20;error="";a[20]="B";h[30]="untouched";UMSD47_IO(false);
+if(!error.includes("Missing animation target") || a[20]!=="B" || h[30]!=="untouched" ||
+   Object.hasOwnProperty.call(a,"null"))throw Error("Missing animation actor");
+missingActor=null;error="";
 sites={5:101,8:null};UMSD47_IO(false);
 if(!error.includes("Missing height target"))throw Error("null height target");
 error="";

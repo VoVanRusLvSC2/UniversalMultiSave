@@ -1,0 +1,46 @@
+// Inspect the whole placement set before the first actor message. No
+// waits, callbacks or journal updates between validation and application.
+bool UMSD50_Valid(int placed,bool moving) {
+    string k="UMS.DD47."+IntToString(placed);
+    int action;
+    doodad site;
+    bool hasX;
+    bool hasY;
+@checkTint
+    // An absent override and a recorded elevation of zero have different
+    // meanings. Reject either half of a truncated pair before replay.
+    if (UMS_LoadBool(k+"V")!=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"Z") ||
+        UMS_LoadBool(k+"V")!=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+k+"V")) {
+        DataTableSetString(true,"UMS.VerifyError","Incomplete doodad height "+k);
+        return false;
+    }
+    action=UMS_LoadInt(k+"A");
+    if (action<0 || action>@actions) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid doodad animation "+k);
+        return false;
+    }
+    if (action>0 || UMS_LoadBool(k+"V") || (@heightReset)) {
+        site=DoodadFromId(placed);
+        if (site==null || ActorFromDoodad(site)==null) {
+            if (action>0) { DataTableSetString(true,"UMS.VerifyError","Missing animation target "+k); }
+            else { DataTableSetString(true,"UMS.VerifyError","Missing height target "+k); }
+            return false;
+        }
+    }
+    if (moving) {
+        hasX=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"X");
+        hasY=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"Y");
+        if (hasX!=hasY) {
+            DataTableSetString(true,"UMS.VerifyError","Incomplete saved position "+k);
+            return false;
+        }
+        if (hasX || DataTableValueExists(true,k+"X") || DataTableValueExists(true,k+"Y")) {
+            site=DoodadFromId(placed);
+            if (site==null || ActorFromDoodad(site)==null) {
+                DataTableSetString(true,"UMS.VerifyError","Missing position target "+k);
+                return false;
+            }
+        }
+    }
+    return true;
+}

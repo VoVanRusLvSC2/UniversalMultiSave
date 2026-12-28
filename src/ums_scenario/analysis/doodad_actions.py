@@ -64,6 +64,21 @@ def placement_tints(folder, ids):
     return colors
 
 
+def validation(actions, *, tint, colors, heights):
+    check = galaxy("DoodadTintCheck50") if tint else ""
+    tint_reset = 'DataTableValueExists(true,k+"C") && UMSD49_PlacementTint(placed)!=""'
+    height_reset = 'DataTableValueExists(true,k+"Z") && UMSD47_PlacementHeight(placed)!=""'
+    return (galaxy("DoodadValidate50").replace("@actions", str(actions))
+            .replace("@checkTint", check).replace("@tintReset", tint_reset if colors else "false")
+            .replace("@heightReset", height_reset if heights else "false"))
+
+
+def validation_calls(ids, moves):
+    moving = set(moves)
+    checks = [f'        if (!UMSD50_Valid({i},{str(i in moving).lower()})) {{ return; }}' for i in ids]
+    return "\n".join(["    if (!save) {", *checks, "    }"])
+
+
 def project(code, runtime, identities, lifecycle, folder=None):
     ids=sorted({n for n in identities if type(n) is int and 0<n<=2147483647})
     if not ids or "UMSD47_" in code+runtime or "ActorFromDoodad" not in code+runtime:
@@ -136,7 +151,7 @@ def project(code, runtime, identities, lifecycle, folder=None):
         hooks+="\n"+galaxy("DoodadTint")
     io=io.replace("@saveTint",galaxy("DoodadTintSave") if tint else "")
     io=io.replace("@loadTint",galaxy("DoodadTintLoad") if tint else "")
-    io=io.replace("@checkTint",galaxy("DoodadTintCheck50") if tint else "")
+    io=io.replace("@tintTarget", ' || UMS_LoadBool(k+"T")' if tint else "")
     colors = placement_tints(folder,ids) if tint else {}
     if colors:
         overrides = "\n".join(f'    if (placed=={key}) {{ return "{colors[key]}"; }}' for key in sorted(colors))
@@ -160,12 +175,16 @@ def project(code, runtime, identities, lifecycle, folder=None):
         io = io.replace("@resetHeight",galaxy("ResetPlacementHeight50"))
     else:
         io = io.replace("@resetHeight","")
+    checks = validation(len(actions), tint=tint, colors=colors, heights=heights)
+    io = io.replace("@validationBody", checks)
+    io = io.replace("@validate", validation_calls(ids, moves))
     prefix="UMS.DD47."+hashlib.sha256((play+(json.dumps(colors,sort_keys=True) if colors else "")).encode()).hexdigest()[:12]+"."
     hooks=hooks.replace("UMS.DD47.",prefix).replace("@play",play)
     io=io.replace("UMS.DD47.",prefix).replace("@play",play)
     lifecycle.capture.append("UMSD47_IO(true);")
     lifecycle.restore.append("UMSD47_IO(false);")
     note=f"EstimatedDoodad\t{len(changes)}\t{len(ids)} verified placement IDs\tObserved placement actions only. Phase and prior unobserved values unavailable.\n"
+    note+=f"DoodadJournal50\t{len(actions)}\n"
     if tint:
         defaults = ";".join(f"{key}:{value}" for key,value in sorted(colors.items())) or "-"
         note+=f"DoodadTint50\t{defaults}\n"

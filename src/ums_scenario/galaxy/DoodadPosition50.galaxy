@@ -19,17 +19,8 @@ void UMSD47_Position(int placed,fixed x,fixed y,bool save) {
         return;
     }
     hasX=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"X");
-    hasY=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"Y");
-    if (hasX!=hasY) {
-        DataTableSetString(true,"UMS.VerifyError","Incomplete saved position "+k);
-        return;
-    }
     if (!hasX && !DataTableValueExists(true,k+"X") && !DataTableValueExists(true,k+"Y")) { return; }
     site=DoodadFromId(placed);
-    if (site==null || ActorFromDoodad(site)==null) {
-        DataTableSetString(true,"UMS.VerifyError","Missing position target "+k);
-        return;
-    }
     if (hasX) {
         UMSD47_Move(site,UMS_LoadReal(k+"X"),UMS_LoadReal(k+"Y"));
     }

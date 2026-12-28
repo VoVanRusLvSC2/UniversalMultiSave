@@ -1,3 +1,4 @@
+@validationBody
 // The bank stores only a numeric height and an index into compiled actions.
 void UMSD47_One(int placed,bool save) {
     int action;
@@ -14,30 +15,8 @@ void UMSD47_One(int placed,bool save) {
         }
     }
     else {
-@checkTint
-        // An absent override and a recorded elevation of zero have different
-        // meanings. Reject either half of a truncated pair before replay.
-        if (UMS_LoadBool(k+"V")!=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"Z") ||
-            UMS_LoadBool(k+"V")!=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+k+"V")) {
-            DataTableSetString(true,"UMS.VerifyError","Incomplete doodad height "+k);
-            return;
-        }
         action=UMS_LoadInt(k+"A");
-        if (action<0 || action>@actions) {
-            DataTableSetString(true,"UMS.VerifyError","Invalid doodad animation "+k);
-            return;
-        }
-        if (action>0 || UMS_LoadBool(k+"V")) {
-            site=DoodadFromId(placed);
-            if (UMS_LoadBool(k+"V") && (site==null || ActorFromDoodad(site)==null)) {
-                DataTableSetString(true,"UMS.VerifyError","Missing height target "+k);
-                return;
-            }
-            if (site==null) {
-                DataTableSetString(true,"UMS.FieldReport","Missing placed doodad "+k);
-                return;
-            }
-        }
+        if (action>0 || UMS_LoadBool(k+"V")@tintTarget) { site=DoodadFromId(placed); }
 @loadTint
         if (action>0) {
 @play
@@ -62,6 +41,7 @@ void UMSD47_One(int placed,bool save) {
     }
 }
 void UMSD47_IO(bool save) {
+@validate
 @positions
 @ids
 }

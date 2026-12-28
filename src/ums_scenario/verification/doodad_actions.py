@@ -2,7 +2,7 @@
 from collections import Counter
 import re
 
-from ..analysis.doodad_actions import valid_tint
+from ..analysis.doodad_actions import valid_tint, validation, validation_calls
 from ..parser.lexer import tokens
 from ..templates import galaxy
 
@@ -12,7 +12,7 @@ def _require_once(words, fragment):
     positions = [i for i, word in enumerate(words) if word==expected[0]
                  and words[i:i+len(expected)]==expected]
     if len(positions)!=1:
-        raise ValueError("Missing or repeated placed tint code")
+        raise ValueError("Missing or repeated placement code")
     return positions[0]
 
 
@@ -39,10 +39,33 @@ def _verify_tint(stream, replay, rows, visited):
     reset = galaxy("ResetPlacementTint49") if entries else ""
     body = words[replay[0]:replay[1]]
     save = _require_once(body, galaxy("DoodadTintSave"))
-    check = _require_once(body, galaxy("DoodadTintCheck50"))
     restore = _require_once(body, galaxy("DoodadTintLoad").replace("@resetTint",reset))
-    if not save < check < restore:
+    if not save < restore:
         raise ValueError("Placed tint replay before validation")
+
+
+def _verify_preflight(stream, rows, visited, moves, restored, height_rows):
+    actions = [line.split("\t")[1:] for line in rows if line.startswith("DoodadJournal50\t")]
+    if len(actions)!=1 or len(actions[0])!=1 or not actions[0][0].isdecimal():
+        raise ValueError("Missing or invalid placement journal")
+    tints = [line.split("\t")[1:] for line in rows if line.startswith("DoodadTint50\t")]
+    keys = [m.groups() for t in stream if t.kind=="string"
+            and (m:=re.fullmatch(r'"(UMS[.]DD47[.][0-9a-f]{12}[.])(\d+)"',t.text))]
+    if len({prefix for prefix,_ in keys})!=1 or Counter(k for _,k in keys)!=Counter(visited):
+        raise ValueError("Inconsistent placement namespace")
+    words = [t.text for t in stream]
+    check = validation(int(actions[0][0]), tint=bool(tints), colors=tints and tints[0]!=["-"],
+                       heights=height_rows and height_rows[0][-1]!="-")
+    prefix = keys[0][0]
+    _require_once(words, check.replace("UMS.DD47.",prefix))
+    # Verify the complete dispatch, including all targets and their ordering.
+    ordered = sorted(visited, key=int)
+    guard = validation_calls(ordered, moves)
+    position = [f"UMSD47_Position({restored[k]});" for k in sorted(restored,key=int)]
+    replay = [f"UMSD47_One({k},save);" for k in ordered]
+    _require_once(words,"\n".join(["void UMSD47_IO(bool save) {",guard,*position,*replay,"}"]))
+    _require_once(words, 'void UMSD47_One(int placed,bool save) { int action; doodad site; string k; fixed amount; k="'+prefix+'"+IntToString(placed);')
+    return prefix
 
 
 def verify_doodad_actions(stream, ends, rows):
@@ -107,6 +130,7 @@ def verify_doodad_actions(stream, ends, rows):
             callbacks != Counter({("true",):1, ("false",):1})):
         raise ValueError("Missing doodad action, placement or lifecycle callback")
     _verify_tint(stream, replay, rows, visited)
+    prefix = _verify_preflight(stream, rows, visited, moves, restored, height_rows)
     if moves or motion_rows or restored:
         if len(motion_rows)!=1 or len(motion_rows[0])!=3:
             raise ValueError("Missing position proof")
@@ -119,15 +143,9 @@ def verify_doodad_actions(stream, ends, rows):
                 raise ValueError("Wrong position default")
         if restored or set(moves)!={e.split(":")[0] for e in defaults.split(",")}:
             raise ValueError("Incomplete movement replay")
-        # Derive the journal namespace from the lookup entries rather than
-        # accepting a different table name in the replay code.
-        keys=[m.groups() for t in stream if t.kind=="string"
-              and (m:=re.fullmatch(r'"(UMS[.]DD47[.][0-9a-f]{12}[.])(\d+)"',t.text))]
-        if len({prefix for prefix,_ in keys})!=1 or Counter(k for _,k in keys)!=Counter(visited):
-            raise ValueError("Inconsistent placement namespace")
         words=[t.text for t in stream]
         for helper in ("DoodadMove50","DoodadPosition50"):
-            expected=[t.text for t in tokens(galaxy(helper).replace("UMS.DD47.",keys[0][0]))]
+            expected=[t.text for t in tokens(galaxy(helper).replace("UMS.DD47.",prefix))]
             if sum(words[i:i+len(expected)]==expected for i,w in enumerate(words) if w==expected[0])!=1:
                 raise ValueError("Missing movement helper "+helper)
     if heights or height_rows or any(t.text=="UMSD47_PlacementHeight" for t in stream):
