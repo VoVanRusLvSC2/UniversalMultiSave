@@ -1,5 +1,48 @@
 # Pre-1.0 coverage check
 
+## R1692 | Marker preflight and external clock ages
+
+The compiler snapshot at 89fe1d1 produced twelve archives. Its offline
+suite passed 363/363. The first packed audit rejected Escape because it
+compared the uninstrumented clock template with the instrumented script.
+98f2085 checks the full transformed template and both elapsed reads.
+A fresh check of the same twelve archives passed in 68.26 seconds.
+The independent round trip passed for all twelve in 102.09 seconds.
+Report and archive SHA-256 values match the two receipts. The later
+constant-offset UI analyzer e54ca43 has separate fixture coverage only.
+
+The three maps with tracked markers now reject malformed coordinates,
+color channels, numeric properties and recipient encodings before load.
+The packed audit also requires the bank preflight callback. This does
+not certify finite marker generations or attached-marker lifetimes.
+
+Escape has two additional arrays of eleven library timestamps. The AST
+requires all reads to be elapsed differences and all writes to sample
+the same provider clock. Restoring age relative to the new native epoch
+preserves the inactivity calculation. The external clock remains Partial
+because direct consumers can still observe a different elapsed value.
+
+| Map | Partial |
+| --- | ---: |
+| Star Party | 67 |
+| Ultimate Boss Battles | 59 |
+| Unitazophobia | 31 |
+| Mercs | 27 |
+| Ice Baneling Escape 2 | 22 |
+| Probes vs Zealot 2 | 22 |
+| KSP 3 | 20 |
+| Zombie Fallen | 19 |
+| Roleplaying | 8 |
+| Zombie World | 0 |
+| Mining Station | 0 |
+| StarCraft Fortress | 0 |
+
+R1692 has 8,978 Supported and 275 Partial entries. Of the original 429
+Partial entries, 154 moved to Supported. No baseline field disappeared.
+The full gate still fails on 275 partial and three skipped external
+bindings. These are compiler and archive results only. Native compilation,
+gameplay and multiplayer have not been established for this batch.
+
 ## R1669 and R1681 | Exploratory comparison across revisions
 
 Eleven R1669 maps passed packed checks. Star Party failed the constructor
