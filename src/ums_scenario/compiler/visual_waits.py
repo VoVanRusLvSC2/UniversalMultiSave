@@ -209,7 +209,7 @@ def bind_sequence_parent(info, tree, locals_, source):
             raise ValueError("reserved control local already in use")
         locals_.append("int uwSequenceItem50;")
         for i in captures:
-            additions[i] = additions.get(i, "") + _capture_item()
+            additions[i] = _capture_item() + additions.get(i, "")
     for i, _, replacement in edits:
         tree[i] = replacement
     for i in sorted(additions, reverse=True):
@@ -259,10 +259,11 @@ def panel_sequence(info, fields):
             lines.append(f"if (uwPc>={step}) {{")
             phase = step
         lines.append("    "+replacements.get(op, stmt))
-        if op in pins:
-            lines.append("    "+pins[op])
+        # As on the fresh path, capture the cursor before any stamp helper.
         if op in captures:
             lines.append("    "+_capture_item())
+        if op in pins:
+            lines.append("    "+pins[op])
     lines.append("}")
     # Apply the saved fade after the final projected setter. A constructor
     # later than the parked instruction has no live child to restore.

@@ -254,3 +254,15 @@ runtime = stage_fades({7:("gt_T",body,count,types)},io)
 assert check(body,runtime)==4
 assert not types.get("int")
 print("PASS anonymous cursor controls remain distinct in companion wait frames")
+
+from check_panel_owners import verify_item_bindings
+
+# Both delayed cursor use and fade tracking must refer to the same constructor.
+anonymous = sequence.replace("int lv_overlay;", "").replace(
+    "lv_overlay=DialogControlLastCreated();", "").replace("lv_overlay", "DialogControlLastCreated()")
+body, count, types = wait_worker("gt_T", anonymous, 7)
+assert body.count("uwSequenceItem50=DialogControlLastCreated();") == 2
+assert body.count("UMSW_ResumeLocal50(") == 1
+verify_item_bindings(body, ["gv_hud"])
+assert check(body, stage_fades({7: ("gt_T", body, count, types)}, io)) == 1
+print("PASS delayed cursor capture and anonymous fade share a proven constructor")
