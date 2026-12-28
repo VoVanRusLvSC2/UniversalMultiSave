@@ -23,8 +23,8 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
     // Even calls already known to the older flow tables need the same
     // external shadow check as a newly reviewed cursor-independent native.
     const reviewed=new Map(umsCursorNatives);
-    const swarm=file.statements.some(d=>tag(d)==="IncludeStatement" &&
-        d.path?.value==="TriggerLibs/SwarmLib");
+    const imports=new Set(file.statements.filter(d=>tag(d)==="IncludeStatement").map(d=>d.path?.value));
+    const swarm=imports.has("TriggerLibs/SwarmLib");
     const globals=new Map(), refs=new Map(), callbacks=new Map();
     const cache=new Map(), triggerArrays=new Map();
     const idOf=n=>tag(n)==="Identifier"?spell(n):null;
@@ -295,6 +295,18 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
         if(hiddenCalls.has(name) || !e.arguments.every(a=>safe(a,ctx,depth))) return BAD;
         // Imported actions are allowed only as statements. Never infer a
         // replacement cursor from another thread or replay its side effects.
+        // Arguments have already been checked for reads of the old cursor.
+        // Do not infer this barrier from the function name or a nested call.
+        if(umsCursorFactories.has(name)) {
+            const [library,arity,typeIndex,native]=umsCursorFactories.get(name);
+            if(!imports.has(library) || e.arguments.length!==arity || defs.has(name) ||
+               defs.has(native) || hiddenCalls.has(native)) return BAD;
+            const kind=idOf(e.arguments[typeIndex]);
+            if(!kind || !umsUIConstants.has(kind) || !kind.startsWith("c_triggerControlType") ||
+               hiddenCalls.has(kind) || shadowedConstants.has(kind)) return BAD;
+            for(const dep of [name,native,kind]) ctx.add(dep);
+            return 0;
+        }
         if(swarm && umsSwarmActions.has(name)) {
             const [arity, deps]=umsSwarmActions.get(name);
             if(e.arguments.length!==arity || deps.some(d=>defs.has(d) || hiddenCalls.has(d))) return BAD;

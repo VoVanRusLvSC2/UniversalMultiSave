@@ -268,6 +268,20 @@ _SWARM_ACTIONS = {
 }
 
 
+def cursor_factories(catalog, core):
+    """Imported constructors whose first statement replaces the control cursor.
+
+    CampaignLib.galaxy (SHA-256 1c74ef7ba281008044af108f1a38ef13719f24236b0fa94c6eff759933c5227d)
+    calls DialogControlCreate(dialog, type) before its grid and text setters.
+    Only the first call matters here. No grid geometry is inferred or replayed.
+    """
+    native = "DialogControlCreate"
+    entry = catalog.get(native, {})
+    if not (entry.get("sdk") == entry.get("editor97563") == core.get(native) == ["int", "int", "int"]):
+        return []
+    return [("libCamp_gf_CreateDialogItemInGrid", ["TriggerLibs/CampaignLib", 8, 1, native])]
+
+
 def swarm_cursor_actions(catalog, core):
     result = []
     for short, (arity, calls) in _SWARM_ACTIONS.items():

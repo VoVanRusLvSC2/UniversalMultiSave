@@ -99,6 +99,8 @@ def _assemble(worker):
         sound_ok = (sound_wait.get("sdk") == sound_wait.get("editor97563")
                     == core.get("SoundWait") == ["void", "sound", "fixed", "int"])
         chunks.append("const umsCursorSoundWait = " + json.dumps(sound_ok) + ";")
+        from ..catalog.cursor_natives import cursor_factories
+        chunks.append("const umsCursorFactories = new Map(" + json.dumps(cursor_factories(catalog, core)) + ");")
         chunks.append("const umsSwarmActions = new Map(" + json.dumps(swarm_cursor_actions(catalog, core)) + ");")
         chunks.append("const umsCursorHelpers = new Map(" + json.dumps(cursor_helpers(core)) + ");")
         chunks.append("const umsCursorNatives = new Map(" + json.dumps(checked) + ");")
