@@ -6,17 +6,17 @@ import re
 import shutil
 import sys
 import tempfile
-import zipfile
-from ums_scenario.pack import pack_map
-from ums_scenario.outputs import publish, recovery
-from ums_scenario.undo import restore_components, undo_path, write_undo
+from ums_scenario.native import map_core
+from ums_scenario.pack import ADAPTER, pack_map
+from ums_scenario.outputs import publish, storage
+from ums_scenario.undo import undo_path, write_undo
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import scenario_bind as bind
 from ums_scenario.installation import add_start, default_id
 
-from map_io.archive import read_entry, stage_map
+from map_io.archive import stage_map
 from map_io.embed import embed, link_local_mods
 
 
@@ -39,30 +39,7 @@ def author_folder(target):
 def remove_ums(source, backup=None):
     """Export a new authoring copy. Keep both the game and its undo file intact."""
     source = Path(source).resolve(strict=True)
-    if source.name.lower() == "componentlist.sc2components":
-        source = source.parent
-    if source.is_dir() and not (source / "ComponentList.SC2Components").is_file():
-        raise ValueError("Choose a map or ComponentList.SC2Components.")
-    backup = Path(backup) if backup else recovery(source)
-    if not backup.is_file():
-        raise ValueError("Select the matching .ums-undo.zip or open the Edit project.")
-    with tempfile.TemporaryDirectory(dir=source.parent, prefix="ums-") as work:
-        result = Path(work) / "Clean.SC2Map"
-        stage_map(source, result)
-        try:
-            restore_components(result, backup)
-        except (KeyError, zipfile.BadZipFile, RuntimeError) as error:
-            raise ValueError("This undo archive is damaged.") from error
-        stem = source.stem + "_Clean"
-        target = source.with_name(stem + ".SC2Map")
-        i = 1
-        while target.exists():
-            i += 1
-            target = source.with_name(f"{stem}_{i}.SC2Map")
-        if source.is_file():
-            result = pack_map(result, Path(work), stage_map, lambda _: None)
-        result.rename(target)
-    return target
+    return Path(map_core().remove_ums(source, backup, storage(), ADAPTER))
 
 
 def prepared_folder(source):

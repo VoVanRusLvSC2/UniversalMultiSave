@@ -7,7 +7,7 @@ import struct
 import zlib
 
 import mpyq
-from map_io import archive
+import sector_reference as archive
 
 
 def decode(data, size, flags=0):

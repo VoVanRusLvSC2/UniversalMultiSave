@@ -114,7 +114,41 @@ fn default_id(stem: &str) -> String {
     ums_map::sources::default_id(stem)
 }
 
+#[pyfunction]
+fn stage_map(py: Python<'_>, source: PathBuf, folder: PathBuf, adapter: PathBuf) -> PyResult<()> {
+    py.allow_threads(|| ums_map::archive::stage(&source, &folder, &adapter))
+        .map_err(error)
+}
+
+#[pyfunction]
+fn has_runtime(py: Python<'_>, source: PathBuf, adapter: PathBuf) -> bool {
+    py.allow_threads(|| ums_map::archive::has_runtime(&source, &adapter))
+}
+
+#[pyfunction]
+#[pyo3(signature=(source,backup,storage,adapter))]
+fn remove_ums(
+    py: Python<'_>,
+    source: PathBuf,
+    backup: Option<PathBuf>,
+    storage: PathBuf,
+    adapter: PathBuf,
+) -> PyResult<PathBuf> {
+    py.allow_threads(|| ums_map::export::clean_copy(&source, backup.as_deref(), &storage, &adapter))
+        .map_err(error)
+}
+
+#[pyfunction]
+fn recovery_path(py: Python<'_>, source: PathBuf, storage: PathBuf) -> PyResult<PathBuf> {
+    py.allow_threads(|| ums_map::export::backup_for(&source, &storage))
+        .map_err(error)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(stage_map, module)?)?;
+    module.add_function(wrap_pyfunction!(has_runtime, module)?)?;
+    module.add_function(wrap_pyfunction!(remove_ums, module)?)?;
+    module.add_function(wrap_pyfunction!(recovery_path, module)?)?;
     module.add_function(wrap_pyfunction!(default_id, module)?)?;
     module.add_function(wrap_pyfunction!(game_revision, module)?)?;
     module.add_function(wrap_pyfunction!(local_sources, module)?)?;

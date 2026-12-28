@@ -1,5 +1,7 @@
 //! Map metadata, validated component trees and recovery archives.
+pub mod archive;
 pub mod components;
+pub mod export;
 pub mod map_info;
 pub mod pack;
 pub mod publish;

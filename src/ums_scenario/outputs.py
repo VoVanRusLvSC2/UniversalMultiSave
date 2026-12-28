@@ -3,7 +3,7 @@ from pathlib import Path
 import os
 from .native import map_core
 
-from .undo import digest, undo_path
+from .undo import digest
 
 
 def storage():
@@ -15,11 +15,7 @@ def records(game):
 
 
 def recovery(game):
-    if game.is_file():
-        cached = records(game) / "recovery.zip"
-        if cached.is_file():
-            return cached
-    return undo_path(game)
+    return Path(map_core().recovery_path(game, storage()))
 
 
 def store_file(source, destination):

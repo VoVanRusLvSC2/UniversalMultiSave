@@ -1216,7 +1216,7 @@ print("PASS board handles and replay order in Expanded")
 from io import BytesIO
 from types import SimpleNamespace
 import struct, zlib
-from setup_ums import read_entry
+from sector_reference import read_entry
 try:
     import mpyq
 except ImportError:

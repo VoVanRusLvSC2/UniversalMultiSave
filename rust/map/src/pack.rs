@@ -7,17 +7,28 @@ use std::process::Command;
 
 const PACKER_DIGEST: &str = "d2954c6b906551d4f8c947a55c49ebaf3e70f07b4c81fdbdaf729b59b246a576";
 
+pub(crate) fn adapter_command(adapter: &Path) -> io::Result<Command> {
+    if !adapter.is_file() || digest(adapter)? != PACKER_DIGEST {
+        return Err(io::Error::other(
+            "Missing or damaged map packer. Reinstall UMS Setup.",
+        ));
+    }
+    let mut command = Command::new(adapter);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    Ok(command)
+}
+
 pub fn pack(
     root: &Path,
     work: &Path,
     adapter: &Path,
     required: &[String],
 ) -> io::Result<(PathBuf, Index)> {
-    if !adapter.is_file() || digest(adapter)? != PACKER_DIGEST {
-        return Err(io::Error::other(
-            "Missing or damaged map packer. Reinstall UMS Setup.",
-        ));
-    }
+    let mut command = adapter_command(adapter)?;
     let files = index(root)?;
     for name in required {
         if !files.contains_key(name) {
@@ -38,12 +49,6 @@ pub fn pack(
     let packed = work.join("Packed.SC2Map");
     if packed.try_exists()? {
         return Err(invalid("Packing destination must be empty"));
-    }
-    let mut command = Command::new(adapter);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
     }
     let result = command
         .current_dir(work)

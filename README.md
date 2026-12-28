@@ -26,7 +26,7 @@ Rust runs during map preparation. The game runs Galaxy.
 flowchart TD
     Map["Editable SC2Map"] --> Host["Windows wizard / CLI"]
     Host --> IO["Component reader and archive adapter"]
-    IO --> Sectors["Rust raw, zlib and bzip2 sector decoding"]
+    IO --> Sectors["Rust inventory and StormLib extraction"]
     Sectors --> Metadata["Rust MapInfo reader and UMS12 bank names"]
     Metadata --> Preload["GUI startup and preload validation"]
     Sectors --> Src["MapScript, Triggers and local libraries"]
@@ -75,7 +75,7 @@ flowchart TD
 The Rust crates for Galaxy analysis and map metadata have no interpreter
 dependency. The PyO3 adapter translates offsets, tuples and errors for the
 current host. Recovery still parses declarations and resolves symbols in
-QuickJS. Python still drives archive I/O, the wizard, parts of analysis,
+QuickJS. Rust validates and stages archives and reverses prepared maps. Python still drives the wizard, parts of analysis,
 Galaxy generation, verification and distribution. The installer remains a
 hybrid build.
 
@@ -108,13 +108,29 @@ try {
 }
 ```
 
-The Python adapter imports the local native module when available.
-Source checkouts without a native extension can use reference implementations. Set
+The wizard and source CLI require the local native extension for map operations.
+Some standalone analysis tests also have reference implementations. Set
 `UMS_REQUIRE_RUST=1` in migration checks to fail if the extension is missing.
 Close processes using the local extension before rebuilding it on Windows.
 Rebuild after changing Rust code or Python interpreters. An incompatible
 extension fails at import so a batch cannot mix old and new compiler APIs.
 The installer build invokes the native build before freezing the wizard.
+
+### Remove UMS without a Python installation
+
+Build the standalone Windows tool with Cargo. It shares the wizard's recovery
+code. Keep the matching recovery ZIP private. The tool can also find it in
+the wizard's local cache when `--backup` is omitted.
+
+```powershell
+cargo build --locked --release -p ums-map
+./target/release/ums-map.exe --remove ./Example_UMS.SC2Map --backup ./recovery.zip --adapter ./src/packer/sc2-mcp-archive.exe
+```
+
+For distribution, copy the complete `src/packer` folder next to `ums-map.exe`
+and omit `--adapter`. The output is a separate `Example_UMS_Clean.SC2Map`.
+A packed output is extracted and compared against the restored component
+tree before publication. This command handles reverse conversion only.
 
 To compare the packaged wizard with a reference build, pass the same editable
 inputs and the original QA manifest. Use fresh output directories for the two build runs.
