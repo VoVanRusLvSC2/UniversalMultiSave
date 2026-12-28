@@ -12,7 +12,7 @@ except ModuleNotFoundError as error:
     ) from error
 
 required = (
-    "SDK_RULES", "sdk_signatures", "sdk_prelude", "sdk_evidence",
+    "native_classes", "type_audit", "SDK_RULES", "sdk_signatures", "sdk_prelude", "sdk_evidence",
     "recovery_sdk", "recovery_rules", "RecoveryEngine", "RecoveryError", "RecoveryStackError", "deep_query",
     "SourcePositions", "cache_read", "cache_write", "cache_fingerprint",
     "FIELD_TYPES", "FIELD_LIVE", "FIELD_LIMITS", "FIELD_UI", "widget_bindings", "guard_dialogs",
