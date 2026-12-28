@@ -20,7 +20,11 @@ def _library(path):
     if not cache or cache == "off":
         return serialize()
     from ums_scenario.frontend.tree_cache import cached_result
-    key = sha256(LIB.encode() + data).hexdigest()
+    from ums_scenario.frontend.query_cache import _engine
+    engine = _engine()
+    if not engine:
+        return serialize()
+    key = sha256(engine + LIB.encode() + data).hexdigest()
     return cached_result(Path(cache) / "embedded-library-rust-v1", key, serialize)
 
 

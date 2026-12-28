@@ -6,25 +6,12 @@ import codecs
 import json
 import os
 from pathlib import Path
-import tempfile
+from ..native import core
 
 _scope = ContextVar("recovery_cache", default=None)
 
 
 def fingerprint(files, settings, rules, *, root=None, engine=b""):
-    digest = sha256()
-
-    def add(data):
-        digest.update(len(data).to_bytes(8, "big"))
-        digest.update(data)
-
-    add(b"recovery-index-v2")
-    add(engine)
-    add(json.dumps(settings, sort_keys=True).encode())
-    # Include order can change name resolution.
-    for path, text in files.items():
-        add(str(path).encode())
-        add(text.encode())
     def identity(path):
         # A temporary QA snapshot changes the checkout prefix, not its
         # analysis rules. Preserve external dependency paths verbatim.
@@ -32,10 +19,11 @@ def fingerprint(files, settings, rules, *, root=None, engine=b""):
             return "rule/" + path.relative_to(root).as_posix()
         return "external/" + path.as_posix()
 
-    for path in sorted(rules, key=identity):
-        add(identity(path).encode())
-        add(path.read_bytes())
-    return digest.hexdigest()
+    return core.cache_fingerprint(
+        engine, json.dumps(settings, sort_keys=True).encode(),
+        [(str(path), text) for path, text in files.items()],
+        [(identity(path), path) for path in rules],
+    )
 
 
 @contextmanager
@@ -78,43 +66,22 @@ def cached(scope, source, parse):
     return cached_result(scope, key, lambda: parse(source))
 
 
-def _checksum(scope, key, payload):
-    digest = sha256(scope.name.encode() + key.encode())
-    digest.update(payload)
-    return digest.hexdigest().encode()
-
-
 def cached_result(scope, key, compute):
-    """Use a digest-bound JSON envelope, never executable cache entries."""
-    target = scope / (key + ".json")
-    try:
-        raw = target.read_bytes()
-        payload = memoryview(raw)[65:]
-        if raw[64:65] == b"\n" and raw[:64] == _checksum(scope, key, payload):
-            if raw[65:66] == b"S":
-                return codecs.decode(payload[1:], "utf-8")
-            return json.loads(codecs.decode(payload, "utf-8"))
-    except (OSError, ValueError, RecursionError):
-        pass
+    """The Rust store validates envelopes. A malformed record triggers a fresh analysis."""
+    payload = core.cache_read(scope, key)
+    if payload is not None:
+        try:
+            if payload.startswith(b"S"):
+                return codecs.decode(memoryview(payload)[1:], "utf-8")
+            return json.loads(payload)
+        except (ValueError, RecursionError):
+            pass
     tree = compute()
-    temp = None
     try:
-        # Query strings already contain JSON or serialized XML. A type
-        # marker avoids quoting and decoding the entire document twice.
-        # Legacy JSON envelopes remain readable.
+        # Keep the existing string marker and legacy JSON format.
         payload = (b"S" + tree.encode() if type(tree) is str else
                    json.dumps(tree, separators=(",", ":")).encode())
-        checksum = _checksum(scope, key, payload)
-        scope.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=scope, delete=False) as stream:
-            temp = Path(stream.name)
-            stream.write(checksum + b"\n")
-            stream.write(payload)
-        temp.replace(target)
-    except (OSError, RecursionError, TypeError):
-        if temp:
-            try:
-                temp.unlink(missing_ok=True)
-            except OSError:
-                pass
+        core.cache_write(scope, key, payload)
+    except (OSError, RecursionError, TypeError, ValueError):
+        pass
     return tree

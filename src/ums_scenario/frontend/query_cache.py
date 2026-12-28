@@ -33,9 +33,14 @@ def statistics():
 @lru_cache(maxsize=1)
 def _engine():
     import _quickjs
+    from ..native import core
     # Invalidate across engine changes, including a locally rebuilt extension.
     try:
-        return sha256(Path(_quickjs.__file__).read_bytes()).digest()
+        # Either engine can change the input or interpretation of a cached query.
+        digest = sha256()
+        for module in (_quickjs, core):
+            digest.update(bytes.fromhex(core.digest(Path(module.__file__))))
+        return digest.digest()
     except (OSError, TypeError, AttributeError):
         return None
 

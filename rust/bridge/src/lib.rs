@@ -198,6 +198,7 @@ fn statements<'a>(source: &'a str, name: &str) -> PyResult<Vec<StatementRow<'a>>
 }
 
 mod build;
+mod cache;
 mod declarations;
 mod effects;
 mod maps;
@@ -220,6 +221,7 @@ fn decode_entry<'py>(
 fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     maps::register(module)?;
     build::register(module)?;
+    cache::register(module)?;
     declarations::register(module)?;
     module.add_class::<Token>()?;
     module.add_function(wrap_pyfunction!(decode_entry, module)?)?;

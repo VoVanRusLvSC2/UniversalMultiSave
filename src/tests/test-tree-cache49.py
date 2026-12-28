@@ -59,3 +59,21 @@ with TemporaryDirectory() as folder:
         stored = cached_result(root,key,fail)
         assert type(stored)==type(value) and stored==value
 print("PASS portable rule identities, engine invalidation and compact UTF-8 cache records")
+
+# A native parser change invalidates both project and query entries even when
+# the SDK, JS engine and map are identical.
+from ums_scenario.frontend.query_cache import _engine
+from ums_scenario.native import core
+
+with TemporaryDirectory() as folder:
+    binary = Path(folder) / "compiler.pyd"
+    with patch.object(core, "__file__", str(binary)):
+        _engine.cache_clear()
+        binary.write_bytes(b"first")
+        first = _engine()
+        binary.write_bytes(b"second")
+        _engine.cache_clear()
+        second = _engine()
+        assert first and second and first != second
+    _engine.cache_clear()
+print("PASS native rule changes invalidate Recovery cache scopes")

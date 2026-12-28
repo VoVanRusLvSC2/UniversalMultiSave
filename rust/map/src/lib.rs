@@ -2,6 +2,7 @@
 pub mod archive;
 pub mod basic;
 pub mod build;
+pub mod cache;
 pub mod components;
 pub mod embed;
 pub mod evidence;
