@@ -176,7 +176,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     }
     const listPrefixes=new Map(Object.entries(JSON.parse(listClaims)));
     const artSites=new Map(), publishedArt=new Map(), parkedCaptions=new Set();
-    const refreshLoop=umsRefreshLoop(functions,new Set(JSON.parse(externalNames)),{tag,text,call,expr,binary});
+    const external=new Set(JSON.parse(externalNames));
+    const refreshLoop=umsRefreshLoop(functions,external,{tag,text,call,expr,binary});
     function visit(fn,branch=null) {
         const input=branch || fn.body.statements, locals=new Set(fn.parameters.map(p=>text(p.name)));
         for (const n of fn.body.statements) if (tag(n)==="VariableDeclaration") locals.add(text(n.name));
@@ -633,7 +634,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             }
             if (!available("DialogCreate") || !ctor.arguments.every(pure)) continue;
             if (!direct && !branch && withChildren && !stamped && genericEvents) {
-                const context={tag,text,expr,call,binary,available,stable,collisions,bindable,writes,lastEscapes,locals};
+                const context={tag,text,expr,call,binary,available,stable,collisions,bindable,writes,lastEscapes,locals,external};
                 const art=umsDecoratedPrefix(original,position.get(n),context);
                 if(!art) {
                     const candidate=umsPublishedArtwork(original,position.get(n),context);
@@ -1190,7 +1191,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const artRecipes=new Map(recipes);
     for(const [key,recipe] of publishedArt) if(!ambiguous.has(key)) artRecipes.set(key,recipe[1]);
     const artPrivate=initOnce ? umsDecoratedLifetimes(file,artSites,{
-        tag,text,binary,call,init:init[0],recipes:artRecipes,shadow,collisions}) : {};
+        tag,text,binary,call,init:init[0],recipes:artRecipes,shadow,collisions,publishedArt}) : {};
     for(const key of Object.keys(artPrivate)) {
         if(publishedArt.has(key)) dialogs[key]=artRecipes.get(key);
     }

@@ -129,12 +129,15 @@ function umsGuardDialogRecipe(body, identity, names, releasePair=false) {
     const ops=file.statements[0].body.statements.map(s=>s.expression);
     const action=n=>tag(n)==="CallExpression" ? text(n.expression) : "";
     const end=ops[ops.length-1];
+    const images=["libNtve_gf_CreateDialogItemImage","UMSX_libNtve_gf_CreateDialogItemImage"];
+    const artTypes=[...images,"libNtve_gf_CreateDialogItemLabel","UMSX_libNtve_gf_CreateDialogItemLabel"];
     const privateArt=!releasePair && action(ops[0])==="DialogCreate" &&
         tag(end)==="BinaryExpression" && text(end.operatorToken)==="=" &&
         action(end.right)==="DialogLastCreated" && ops.slice(1,-1).every(op=>
-            ["DialogSetImageVisible","DialogSetTransparency","libNtve_gf_CreateDialogItemImage",
-             "UMSX_libNtve_gf_CreateDialogItemImage"].includes(action(op)) &&
-            action(op.arguments[0])==="DialogLastCreated");
+            (["DialogSetImageVisible","DialogSetTransparency",...artTypes].includes(action(op)) &&
+             action(op.arguments[0])==="DialogLastCreated") ||
+            (["libNtve_gf_SetDialogItemStyle","UMSX_libNtve_gf_SetDialogItemStyle"].includes(action(op)) &&
+             action(op.arguments[0])==="DialogControlLastCreated"));
     let cleanup=0;
     const edits=[], nodes=[file];
     while (nodes.length) {
@@ -148,7 +151,7 @@ function umsGuardDialogRecipe(body, identity, names, releasePair=false) {
         const message='"Widget constructor failed '+identity+' '+text(invoke.expression)+'"';
         const fail='DataTableSetString(true,"UMS.VerifyError",'+message+'); return;';
         let value="if ("+text(invoke)+"<=0) { "+fail+" }";
-        if ((releasePair || privateArt) && !assigns && ["libNtve_gf_CreateDialogItemImage","UMSX_libNtve_gf_CreateDialogItemImage"].includes(text(invoke.expression))) {
+        if (!assigns && ((privateArt && artTypes.includes(action(invoke))) || (releasePair && images.includes(action(invoke))))) {
             // The projected pair has not been published yet. Never leave a
             // newly created, visible window behind on child allocation failure.
             value=owner+"=DialogLastCreated();\n    if ("+text(invoke)+"<=0) { UMSX_DialogDestroy("+owner+"); "+fail+" }";

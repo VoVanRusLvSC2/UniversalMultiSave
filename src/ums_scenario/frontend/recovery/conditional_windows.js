@@ -181,27 +181,57 @@ function umsDecoratedPrefix(list,start,ctx) {
 // publishes only after all allocations succeed. The intervening calls
 // must read neither the published field nor any mutable argument.
 function umsPublishedArtwork(list,start,ctx) {
-    const {tag,text,expr,call,binary,available,stable,collisions,bindable,writes,locals}=ctx;
+    const {tag,text,expr,call,binary,available,stable,collisions,bindable,writes,locals,external}=ctx;
     const native=(node,name)=>call(node)===name && available(name) &&
-        !collisions.has(name) && umsUIArities.get(name)===node.arguments.length;
+        !external.has(name) && !collisions.has(name) && umsUIArities.get(name)===node.arguments.length;
+    // A pure query can still change across loads (e.g. active player count).
+    const immutable=x=>stable(x) && umsEveryNode(x,n=>{
+        if(tag(n)==="Identifier") return !external.has(text(n)) && !collisions.has(text(n));
+        return tag(n)!=="CallExpression" ||
+            ["IntToText","StringToText","StringExternal","Color","ColorWithAlpha"].includes(call(n));
+    });
     const make=expr(list[start]), bind=expr(list[start+1]);
-    if(!native(make,"DialogCreate") || !make.arguments.every(stable) ||
+    if(!native(make,"DialogCreate") || !make.arguments.every(immutable) ||
        binary(bind)!=="=" || !native(bind.right,"DialogLastCreated")) return;
     const field=text(bind.left), root=field.split(".")[0];
     if(!bindable(field) || writes.get(field)!==1 || field.includes("[") ||
-       locals.has(root) || collisions.has(root)) return;
-    const image="libNtve_gf_CreateDialogItemImage";
+       external.has(root) || locals.has(root) || collisions.has(root)) return;
+    const image="libNtve_gf_CreateDialogItemImage", label="libNtve_gf_CreateDialogItemLabel";
+    const style="libNtve_gf_SetDialogItemStyle", owners=new Set();
     const calls=[text(make)+";"];
-    let i=start+2, images=0;
+    let i=start+2, decorations=0, last="";
     for(;i<list.length;i++) {
         const op=expr(list[i]), name=call(op);
-        if(![image,"DialogSetImageVisible","DialogSetTransparency"].includes(name)) break;
-        if(!native(op,name) || !native(op.arguments[0],"DialogLastCreated") ||
-           !op.arguments.slice(1).every(stable)) return;
-        if(name===image) images++;
-        calls.push(text(op)+";");
+        if(name===style) {
+            if(last!==label || !native(op,style) || !native(op.arguments[0],"DialogControlLastCreated") ||
+               tag(op.arguments[1])!=="StringLiteral" || !stable(op.arguments[2]) ||
+               call(op.arguments[2])!=="PlayerGroupAll" || op.arguments[2].arguments.length ||
+               external.has("PlayerGroupAll") || collisions.has("PlayerGroupAll")) return;
+            calls.push(text(op)+";");
+            last="";
+            continue;
+        }
+        if(![image,label,"DialogSetImageVisible","DialogSetTransparency","DialogSetVisible"].includes(name)) break;
+        if(!native(op,name)) return;
+        const [owner,...args]=op.arguments;
+        if(text(owner)===field) owners.add(op);
+        else if(!native(owner,"DialogLastCreated")) return;
+        if(name==="DialogSetVisible") {
+            // Visibility is restored by the seat codec after reconstruction.
+            if(external.has("PlayerGroupAll") || collisions.has("PlayerGroupAll") ||
+               call(args[0])!=="PlayerGroupAll" || args[0].arguments.length ||
+               !stable(args[0]) || !["TrueKeyword","FalseKeyword"].includes(tag(args[1]))) return;
+            continue;
+        }
+        if(!args.every(immutable)) return;
+        if(name===image || name===label) {
+            decorations++;
+            last=name;
+        }
+        // Keep the new window private until every anonymous allocation succeeds.
+        calls.push(name+"(DialogLastCreated(),"+args.map(text).join(",")+");");
     }
-    if(!images) return;
+    if(!decorations) return;
     // A following loop can execute zero times. Its body must replace
     // both cursors before any observation and nothing may borrow them
     // on the loop's fall-through path.
@@ -223,13 +253,13 @@ function umsPublishedArtwork(list,start,ctx) {
     if(i<list.length && !(i+1===list.length && tag(list[i])==="ReturnStatement" &&
        (!list[i].expression || ["TrueKeyword","FalseKeyword"].includes(tag(list[i].expression))))) return;
     calls.push(text(bind)+";");
-    return [field,"\n    "+calls.join("\n    "),bind];
+    return [field,"\n    "+calls.join("\n    "),bind,owners];
 }
 
 // A published decoration can be retired only when no other handle needs
 // rebinding. Inspect uses of the entire record as well as the leaf itself.
 function umsDecoratedLifetimes(file,sites,ctx) {
-    const {tag,text,binary,call,init,recipes,shadow,collisions}=ctx;
+    const {tag,text,binary,call,init,recipes,shadow,collisions,publishedArt}=ctx;
     const result={};
     for(const [key,bind] of sites) {
         const parts=key.split("."), root=parts[0];
@@ -257,6 +287,7 @@ function umsDecoratedLifetimes(file,sites,ctx) {
             }
             const use=ref.parent;
             if(use===bind && use.left===ref) {claims++;continue;}
+            if(publishedArt.get(key)?.[3].has(use) && use.arguments[0]===ref) continue;
             if(binary(use)==="=" && use.left===ref && text(use.right)==="c_invalidDialogId" &&
                use.parent?.parent===init.body) {clears++;continue;}
             const name=call(use);

@@ -44,4 +44,4 @@ def certify(report, paths):
         indices[path] = report.index(marker)
     for path, index in indices.items():
         report[index] = (f"Supported\tDialog\t{path}\tPrivate artwork window. "
-                         "Immutable images, ordered history, lifetime, layout and audience checked.")
+                         "Immutable artwork, ordered history, lifetime, layout and audience checked.")
