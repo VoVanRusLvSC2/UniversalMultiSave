@@ -19,6 +19,8 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
     // Even calls already known to the older flow tables need the same
     // external shadow check as a newly reviewed cursor-independent native.
     const reviewed=new Map(umsCursorNatives);
+    const swarm=file.statements.some(d=>tag(d)==="IncludeStatement" &&
+        d.path?.value==="TriggerLibs/SwarmLib");
     const globals=new Map(), refs=new Map(), callbacks=new Map();
     const cache=new Map(), triggerArrays=new Map();
     const idOf=n=>tag(n)==="Identifier"?spell(n):null;
@@ -169,6 +171,14 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
         const name=call(e);
         if(!name) return safe(e,ctx,depth) ? NEXT : BAD;
         if(hiddenCalls.has(name) || !e.arguments.every(a=>safe(a,ctx,depth))) return BAD;
+        // Imported actions are allowed only as statements. Never infer a
+        // replacement cursor from another thread or replay its side effects.
+        if(swarm && umsSwarmActions.has(name)) {
+            const [arity, deps]=umsSwarmActions.get(name);
+            if(e.arguments.length!==arity || deps.some(d=>defs.has(d) || hiddenCalls.has(d))) return BAD;
+            for(const dep of deps) ctx.add(dep);
+            return NEXT;
+        }
         if(defs.has(name)) {
             // A standalone, unconditional typed factory replaces the cursor.
             // Never use this shortcut in a short-circuited argument or when

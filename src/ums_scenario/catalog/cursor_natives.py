@@ -8,7 +8,7 @@ promises that changes to a group, string, point or region are reversible.
 # would admit callbacks and waits such as UnitGroupWaitUntilIdle.
 _FAMILIES = {
     "Actor": "Send From FromActor FromScope ScopeFromUnit",
-    "UI": "FlyerHelperOverride FlyerHelperClearOverride",
+    "UI": "FlyerHelperOverride FlyerHelperClearOverride SetDragSelectEnabled",
     "BankValueSetFrom": "Fixed Flag Int Point String Text Unit",
     "Bank": "Save ValueGetAsFixed ValueGetAsFlag ValueGetAsInt ValueGetAsPoint ValueGetAsString ValueGetAsText",
     "Sound": "PlayAtPoint Link Play StopAllTriggerSounds",
@@ -21,7 +21,7 @@ _FAMILIES = {
     "Terrain": "ShowRegion",
     "": "Order OrderTargetingUnit OrderTargetingPoint AbilityCommand Sin Cos SquareRoot AngleBetweenPoints DistanceBetweenPoints",
     "TextTag": "AttachToUnit Create Destroy LastCreated SetColor SetFadedTransparency SetTextAlignment SetTime SetVelocity Show",
-    "Unit": "GetPropertyFixed Remove SetHeight LastCreated SetCustomValue "
+    "Unit": "GetPropertyFixed Kill Remove SetHeight LastCreated SetCustomValue "
             "BehaviorAdd BehaviorRemove BehaviorCount HasBehavior IssueOrder SetFacing AbilityEnable Select SetCursor SetPosition SetScale SetState",
     "String": "Case Compare Contains Equal External ExternalAsset ExternalHotkey Find Length Replace ReplaceWord Sub ToAbilCmd ToDateTime ToFixed ToInt ToText Word",
     "IntTo": "DateTime Fixed String Text",
@@ -54,6 +54,8 @@ def cursor_native_arities(catalog, core):
 # Reviewed NativeLib dependency closures. The actor cursor is independent
 # of the dialog cursor. Neither world changes nor actor messages are replayed.
 _SIGNATURES = {
+    "CameraPan": "void int point fixed fixed fixed bool",
+    "CameraSetValue": "void int int fixed fixed fixed fixed",
     "DialogControlGetPropertyAsString": "string int int int",
     "IntToString": "string int",
     "Color255FromFixed": "int fixed",
@@ -94,6 +96,7 @@ _SIGNATURES = {
 # NativeLib helpers refer to each other by short name. Only these reviewed
 # bodies may be traversed. A declaration by itself cannot establish safety.
 _BODIES = {
+    "SwooshCamera": ("void int fixed fixed point fixed", "CameraPan CameraSetValue"),
     "DialogItemImage": ("string int int", "DialogControlGetPropertyAsString"),
     "ConvertColorToString": ("string color", "IntToString Color255FromFixed ColorGetComponent"),
     "SetTintColor": ("string color fixed fixed", "ActorMsg2 ConvertColorToString FixedToString"),
@@ -169,4 +172,32 @@ def cursor_helpers(core):
         else:
             entry = "libNtve_gf_" + root
             result.append([entry, [len(core[entry])-1, sorted(dependencies)]])
+    return result
+
+
+# Audited SwarmLib.SC2Lib action closures. The wait belongs to the spawned
+# thread, not to the caller. This table says nothing about audio replay.
+_SWARM_ACTIONS = {
+    "StopSoundLinkCurrentlyPlayingasMusic": (0, "SoundLastPlayed SoundStop"),
+    "PlaySoundLinkasMusic": (3, "EventUnit UnitGetOwner PlayerGroupAll SoundtrackPause "
+                               "SoundLastPlayed SoundWait SoundPlay SoundStop"),
+}
+
+
+def swarm_cursor_actions(catalog, core):
+    result = []
+    for short, (arity, calls) in _SWARM_ACTIONS.items():
+        deps = calls.split()
+        # Hidden NativeLib wrapper 8457B54F forwards to SoundPlayForPlayer.
+        natives = set(deps)
+        if "SoundPlay" in natives:
+            if core.get("SoundPlay") != ["void", "soundlink", "playergroup", "fixed", "fixed"]:
+                continue
+            natives.remove("SoundPlay")
+            natives.add("SoundPlayForPlayer")
+            deps.append("SoundPlayForPlayer")
+        if all(core.get(name) and core[name] == catalog.get(name, {}).get("sdk")
+               == catalog[name].get("editor97563") for name in natives):
+            name = "libHots_gf_" + short
+            result.append([name, [arity, [name, *deps]]])
     return result

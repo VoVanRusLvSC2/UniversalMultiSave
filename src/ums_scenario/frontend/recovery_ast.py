@@ -90,9 +90,10 @@ def _assemble(worker):
         from ..catalog.dialog_effects import handoff_read_arities
         chunks.append("const umsHandoffReads = new Map(" + json.dumps(handoff_read_arities(core)) + ");")
         from ..catalog.dialog_effects import dispatch_tail_arities, unit_tail_arities, flow_arities
-        from ..catalog.cursor_natives import cursor_native_arities, cursor_helpers
+        from ..catalog.cursor_natives import cursor_native_arities, cursor_helpers, swarm_cursor_actions
         catalog = json.loads((SDK.parents[1] / "catalog/signatures.json").read_text(encoding="utf8"))
         checked = cursor_native_arities(catalog, core)
+        chunks.append("const umsSwarmActions = new Map(" + json.dumps(swarm_cursor_actions(catalog, core)) + ");")
         chunks.append("const umsCursorHelpers = new Map(" + json.dumps(cursor_helpers(core)) + ");")
         chunks.append("const umsCursorNatives = new Map(" + json.dumps(checked) + ");")
         chunks.append("const umsFlowCalls = new Map(" + json.dumps(flow_arities(core)) + ");")
