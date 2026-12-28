@@ -29,7 +29,8 @@ def slot_address(child):
 
 
 def verify(stream, workers):
-    if not workers and not any(t.text=="UMSW_ResumeFade50" for t in stream):
+    resumptions = ("UMSW_ResumeFade50","UMSW_ResumeLocal50")
+    if not workers and not any(t.text in resumptions for t in stream):
         return 0
     packed = "".join(t.text for t in stream)
     count = 0
@@ -41,16 +42,22 @@ def verify(stream, workers):
         reads = []
         writes = []
         for call in calls(source):
-            if call.name!="UMSW_ResumeFade50":
+            if call.name not in resumptions:
                 continue
             key, child, parent, phase, slot = map(compact,call.args)
             if slot!="uwSlot" or not fixed_key(key) or slot_address(child)!=key or not phase.isdecimal() or int(phase)<1:
                 raise ValueError("Invalid sequence capture address")
             assignment = f"{child}=UMSL47_Claim({key},true,UMSL47_DialogControlLastCreated());"
+            if call.name=="UMSW_ResumeLocal50":
+                if not child.isidentifier() or not child.startswith("lv_") or f"{child}=uwData" in body:
+                    raise ValueError("Invalid local sequence binding "+child)
+                assignment = f"{child}=UMSL47_DialogControlLastCreated();"
+            elif child.startswith("lv_"):
+                raise ValueError("Local sequence bound as global "+child)
             local = f"uwPinnedChild50_{len(reads)}"
             assignment += f"{local}={child};{local}Stamp=UMSW_ChildStamp50({local});"
             pin = f"UMSW_PinChild50(uwSlot,{key},{local},{local}Stamp);"
-            replay = f"if(uwPc>={phase}){{UMSW_ResumeFade50({key},{child},{parent},{phase},uwSlot);{pin}}}"
+            replay = f"if(uwPc>={phase}){{{call.name}({key},{child},{parent},{phase},uwSlot);{pin}}}"
             if body.count(pin)<2:
                 raise ValueError("Missing live sequence pin "+child)
             writes.append(f"if(uwStep[i]>={phase}){{UMSW_SaveChild50(i,k,{key});}}")
@@ -64,14 +71,14 @@ def verify(stream, workers):
             captures.append(f"if(uwOwner[i]=={owner}){{{''.join(writes)}}}")
             expected.append(f"if(owner=={owner}){{{''.join(reads)}}}")
     if not count:
-        if "UMSW_StageFade50(" in packed or "UMSW_ResumeFade50(" in packed:
+        if "UMSW_StageFade50(" in packed or any(n+"(" in packed for n in resumptions):
             raise ValueError("Unbound sequence fade runtime")
         return 0
     source = galaxy("SequenceFade50")
     bodies = {compact(source),compact(index_table_names(source))}
     if (sum(packed.count(b) for b in bodies)!=1 or
             packed.count("UMSW_StageFade50(")!=count+1 or
-            packed.count("UMSW_ResumeFade50(")!=count+1):
+            sum(packed.count(n+"(") for n in resumptions)!=count+2):
         raise ValueError("Invalid sequence fade runtime")
     save = "".join(captures)+"UMSW_Fields(i,k,true);"
     if packed.count(save)!=1:

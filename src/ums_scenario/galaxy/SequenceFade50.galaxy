@@ -142,7 +142,7 @@ bool UMSW_StageFade50(string key,int phase,int slot,string frame) {
     return true;
 }
 
-void UMSW_ResumeFade50(string key,int id,int parent,int phase,int slot) {
+void UMSW_ApplySequence50(string key,int id,int parent,int phase,int slot,bool localItem) {
     string root="UMS.sequence.fade."+IntToString(slot)+"."+key;
     string seat;
     int mask;
@@ -151,7 +151,15 @@ void UMSW_ResumeFade50(string key,int id,int parent,int phase,int slot) {
     playergroup group;
     if (!DataTableValueExists(true,root) || DataTableGetInt(true,root)!=uwEpoch || DataTableGetInt(true,root+".phase")!=phase) { return; }
     mask=DataTableGetInt(true,root+".mask");
-    if (mask==0 || !UMSL48_OwnsChild(key,id,parent)) { return; }
+    if (mask==0) { return; }
+    if (localItem) {
+        // A local capture belongs to this invocation and has no global slot.
+        if (id<=0 || parent<=0 || !UMSL47_ImageLive(id) || DialogControlGetDialog(id)!=parent) {
+            DataTableSetString(true,"UMS.VerifyError","Invalid local sequence owner "+key);
+            return;
+        }
+    }
+    else if (!UMSL48_OwnsChild(key,id,parent)) { return; }
     while (q<c_maxPlayers) {
         if ((mask&(1<<q))!=0 && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
             seat=root+"."+IntToString(q);
@@ -169,4 +177,12 @@ void UMSW_ResumeFade50(string key,int id,int parent,int phase,int slot) {
         q+=1;
     }
     DataTableSetInt(true,root+".mask",0);
+}
+
+void UMSW_ResumeFade50(string key,int id,int parent,int phase,int slot) {
+    UMSW_ApplySequence50(key,id,parent,phase,slot,false);
+}
+
+void UMSW_ResumeLocal50(string key,int id,int parent,int phase,int slot) {
+    UMSW_ApplySequence50(key,id,parent,phase,slot,true);
 }

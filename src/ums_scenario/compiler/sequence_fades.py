@@ -25,14 +25,14 @@ def stage_fades(workers, io):
     branches = []
     captures = []
     for owner, (_, worker, _, _) in sorted(workers.items()):
-        if "UMSW_ResumeFade50" not in worker:
+        if "UMSW_ResumeFade50" not in worker and "UMSW_ResumeLocal50" not in worker:
             continue
         # These are generated calls. The AST has already restricted addresses
         # to a binding key followed by zero or more literal array indices.
         reads = []
         writes = []
         for call in calls(worker):
-            if call.name!="UMSW_ResumeFade50":
+            if call.name not in ("UMSW_ResumeFade50","UMSW_ResumeLocal50"):
                 continue
             address, _, _, step, slot = call.args
             if slot!="uwSlot" or not fixed_key(address):

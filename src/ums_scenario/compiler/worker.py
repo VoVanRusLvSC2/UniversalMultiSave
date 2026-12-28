@@ -256,6 +256,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     from .visual_waits import bind_sequence_parent, panel_plan
     panel = None if panel_replay else panel_plan(actions,audiences)
     if panel:
+        from .visual_waits import bind_sequence_locals
+        bind_sequence_locals(panel, data, tree)
         bind_sequence_parent(panel, tree, locals_, body)
         for name in panel["audiences"]:
             if ("playergroup",name) not in data:
@@ -266,6 +268,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
         locals_.append('text uwHandoffText=StringToText("");')
         data.append(("text","uwHandoffText"))
     for field in scalars:
+        if panel and field[1] in panel.get("frameItems", ()):
+            continue
         if field not in data and any(field[1] in names for names in required.values()):
             data.append(field)
     counts = {}

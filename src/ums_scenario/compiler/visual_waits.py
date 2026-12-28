@@ -125,6 +125,31 @@ def panel_plan(actions, groups):
     return json.loads(plan) if plan else None
 
 
+def bind_sequence_locals(info, data, tree):
+    """Replace temporary handles with frame-scoped property samples."""
+    from ..presentation import binding_key
+
+    if not info.get("localItems"):
+        return
+    selected = set()
+    claims = info["claimedItems"]
+    for phase, child, index, stmt, op in info["localItems"]:
+        if ("int",child) not in data:
+            continue
+        if tree[index]!=stmt or info["ops"][op]!=[phase,stmt]:
+            raise ValueError("Sequence local moved after analysis")
+        address = '"'+binding_key(child,"Control")+'"'
+        if any(c[2]==address for c in claims):
+            raise ValueError("Duplicate sequence local key")
+        capture = child+"=UMSL47_DialogControlLastCreated();"
+        tree[index] = capture
+        info["ops"][op][1] = capture
+        claims.append([phase,child,address,index,capture,op])
+        selected.add(child)
+    info["frameItems"] = selected
+    data[:] = [(kind,v) for kind,v in data if v not in selected]
+
+
 def bind_sequence_parent(info, tree, locals_, source):
     """Pin only the top-level constructors proven by the Recovery sequence.
 
@@ -226,7 +251,8 @@ def panel_sequence(info, fields):
     # Apply the saved fade after the final projected setter. A constructor
     # later than the parked instruction has no live child to restore.
     for n, (step, child, address, *_) in enumerate(claims):
-        lines.append(f"if (uwPc>={step}) {{ UMSW_ResumeFade50({address},{child},{key},{step},uwSlot); UMSW_PinChild50(uwSlot,{address},uwPinnedChild50_{n},uwPinnedChild50_{n}Stamp); }}")
+        resume = "UMSW_ResumeLocal50" if child in info.get("frameItems",()) else "UMSW_ResumeFade50"
+        lines.append(f"if (uwPc>={step}) {{ {resume}({address},{child},{key},{step},uwSlot); UMSW_PinChild50(uwSlot,{address},uwPinnedChild50_{n},uwPinnedChild50_{n}Stamp); }}")
     for local in sorted(set(info["locals"])):
         if local in fields:
             lines.append(f"{fields[local]}[uwSlot]={local};")

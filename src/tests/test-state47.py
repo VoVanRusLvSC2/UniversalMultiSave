@@ -934,7 +934,9 @@ assert worker.count("CreateDialogItemImage(gv_hud,24,24")==1
 assert "uwSequenceOwner48=uwData" not in worker
 assert worker.count("TriggerExecute(gt_Animate")==1 and worker.count('SoundLink("Cue"')==1
 assert worker.count("gv_hud=UMSL47_DialogLastCreated()")==2 and 'if (uwPc>=2)' in worker
-assert worker.index("uwDataint1[uwSlot]=lv_glow")<worker.index("UMSW_Sleep(")
+assert "lv_glow=uwData" not in worker and "[uwSlot]=lv_glow;" not in worker
+assert worker.count("lv_glow=UMSL47_DialogControlLastCreated();")==2
+assert worker.count("UMSW_ResumeLocal50(")==1
 assert "UMS47.Sequence." not in compile_actions(panel_actions.replace("500,500","Width(),500"),"int lv_glow;")[0]
 runtime=frame_io({1:("gt_T",worker,count,types)},0)
 assert "uwPending[i] && !(uwOwner[i]==1)" in runtime

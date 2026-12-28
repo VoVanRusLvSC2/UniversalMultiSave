@@ -432,7 +432,7 @@ function umsPanelSequence(text, frameGroups="[]") {
     let key="", created=false, ended=false, phase=1;
     const refs=new Set(), ops=[], locals=[], pins=[];
     let binding=null, claim="", last=null;
-    const cursorReads=[], claimedItems=[];
+    const cursorReads=[], claimedItems=[], localSites=[];
     for(let i=0;i<nodes.length;i++) {
         const node=nodes[i], fn=call(node), expr=node.expression;
         if(fn==="Wait") {
@@ -479,7 +479,15 @@ function umsPanelSequence(text, frameGroups="[]") {
         } else if(assign(expr) && (control(expr.right) || umsClaimedLastCreated(expr,true,tag,spell)) && created) {
             const ref=spell(expr.left);
             refs.add(ref);
-            if(ref.startsWith("lv_")) locals.push(ref);
+            if(ref.startsWith("lv_")) {
+                locals.push(ref);
+                // Only a direct capture from this same literal constructor can
+                // be reconstructed without reading an old integer handle.
+                if(owns && tag(expr.left)==="Identifier" && control(expr.right) && last &&
+                   last[0]===phase && last[1]+1===i && fn==="") {
+                    localSites.push([phase,ref,i,spell(node),ops.length]);
+                }
+            }
             else if(fn==="" && tag(expr.right)==="CallExpression" &&
                     spell(expr.right.expression)==="UMSL47_Claim" &&
                     umsClaimedLastCreated(expr,true,tag,spell)) {
@@ -523,7 +531,27 @@ function umsPanelSequence(text, frameGroups="[]") {
         ops.push([phase,spell(node)]);
     }
     if(!ended || !created || !refs.size || phase<2) return null;
-    return JSON.stringify({key,ops,owns,locals,audiences:[...audiences],binding,pins,claim,cursorReads,claimedItems});
+    const localItems=localSites.filter(([step,id,i])=>{
+        if(step>=phase || locals.filter(n=>n===id).length!==1) return false;
+        // A reference before capture, after release, or escaping via a
+        // helper requires an independent lifetime proof. Keep it out.
+        const writer=nodes[i].expression.left;
+        const uses=new Set([writer]);
+        for(let j=0;j<nodes.length;j++) {
+            const stmt=nodes[j], e=stmt.expression;
+            if(j<i && assign(e) && spell(e.left)===id && spell(e.right)==="c_invalidDialogControlId")
+                uses.add(e.left);
+            if(j<=i) continue;
+            const fn=call(stmt);
+            if(fn==="DialogDestroy") break;
+            if(["DialogControlFadeTransparency","Fade","libNtve_gf_SetDialogItemDesaturated",
+                "libNtve_gf_SetDialogItemDesaturationColor","libNtve_gf_SetDialogItemStyle",
+                "libNtve_gf_SetDialogItemText"].includes(fn) && e.arguments.length && spell(e.arguments[0])===id)
+                uses.add(e.arguments[0]);
+        }
+        return uses.size>1 && umsEveryNode(file,n=>tag(n)!=="Identifier" || spell(n)!==id || uses.has(n));
+    });
+    return JSON.stringify({key,ops,owns,locals,audiences:[...audiences],binding,pins,claim,cursorReads,claimedItems,localItems});
 }
 
 // Only re-run deterministic batches of actor constructors. Identify the

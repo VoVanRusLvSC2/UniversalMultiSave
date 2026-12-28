@@ -174,3 +174,61 @@ for body, runtime in (
         continue
     raise AssertionError("Accepted damaged sequence payload route")
 print("PASS packed sequence declarations, seat cache and frame routes")
+
+# Recreated local images have no map-global ownership key. Check that the
+# invocation and its parent still match before consuming any sampled fade.
+vm.eval("""
+const DialogControlGetDialog=id=>id===live?17:19;
+errors=[];
+for(let i=0;i<100;i++){
+  load();
+  must(stage());bank=null;
+  UMSW_ResumeLocal50("A",live-1,17,3,1);
+  must(!applied.length && errors.pop()[0]==="UMS.VerifyError");
+  UMSW_ResumeLocal50("A",live,17,2,1);
+  must(!applied.length);
+  UMSW_ResumeLocal50("A",live,17,3,1);
+  UMSW_ResumeLocal50("A",live,17,3,1);
+  must(JSON.stringify(applied)===JSON.stringify([[live,1,0,0],[live,3,0,15],[live,3,1.75,80]]));
+}
+""")
+print("PASS local frame fades x100 with new IDs, remapped seats and stale parent rejection")
+
+from ums_scenario.compiler.worker import wait_worker
+sequence = """
+int lv_overlay;
+// Actions
+if (!runActions) {return true;}
+DialogCreate(500,500,c_anchorCenter,0,0,true);
+gv_hud=UMSL47_DialogLastCreated();
+DialogSetImageVisible(gv_hud,false);
+libNtve_gf_CreateDialogItemImage(DialogLastCreated(),20,20,c_anchorCenter,0,0,StringToText(""),"frame.dds",c_triggerImageTypeNormal,false,Color(100,100,100),c_triggerBlendModeNormal);
+gv_icons[2]=UMSL47_DialogControlLastCreated();
+Wait(0.5,c_timeGame);
+libNtve_gf_CreateDialogItemImage(DialogLastCreated(),24,24,c_anchorCenter,0,0,StringToText(""),"glow.dds",c_triggerImageTypeNormal,false,Color(100,100,100),c_triggerBlendModeNormal);
+lv_overlay=DialogControlLastCreated();
+DialogControlFadeTransparency(lv_overlay,PlayerGroupAll(),3.0,75.0);
+Wait(1.0,c_timeGame);
+DialogControlFadeTransparency(lv_overlay,PlayerGroupAll(),0.5,100.0);
+UMSL47_DialogDestroy(gv_hud);
+return true;
+"""
+body, count, types = wait_worker("gt_T",sequence,7)
+assert not types.get("int") and count==2
+assert body.count("lv_overlay=UMSL47_DialogControlLastCreated();")==2
+assert "lv_overlay=uwData" not in body and "[uwSlot]=lv_overlay;" not in body
+runtime = stage_fades({7:("gt_T",body,count,types)},io)
+assert check(body,runtime)==1
+for invalid in (body.replace("UMSW_ResumeLocal50", "UMSW_ResumeFade50"),
+                body.replace("lv_overlay=UMSL47_", "lv_overlay=uwDataint1[uwSlot];lv_overlay=UMSL47_"),
+                body.replace("UMSL47_DialogControlLastCreated()", "DialogControlLastCreated()")):
+    try:
+        check(invalid,runtime)
+    except ValueError:
+        continue
+    raise AssertionError("Corrupt local replay accepted")
+for escape in ("Other(lv_overlay);","lv_overlay=123;"):
+    altered = sequence.replace(
+        "UMSL47_DialogDestroy(gv_hud);","UMSL47_DialogDestroy(gv_hud);\n"+escape)
+    assert "UMSW_ResumeLocal50" not in wait_worker("gt_T",altered,7)[0]
+print("PASS direct local ownership and packed continuation routing")
