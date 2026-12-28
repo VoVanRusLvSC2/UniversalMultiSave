@@ -1,5 +1,33 @@
 # Pre-1.0 coverage check
 
+## R1638 | Early publication of decorated dialogs
+
+Compiler `2a4fb8a` rebuilt twelve maps in 1,055 seconds. The independent
+archive check passed in 92 seconds. Reverse conversion matched every
+original component on all twelve maps in 113 seconds. The offline suite
+passed 358/358. These checks cover generation, simulated behavior, packed
+files and removal. They do not establish gameplay or network correctness.
+
+Mercs retained all 889 fields. Two dialogs changed from Partial to Supported.
+The mission ramp has an anonymous image. The skip message has a localized
+caption, an explicit style and per-player visibility. Both publish their
+handle before the child exists in the source. Reconstruction publishes
+the handle after allocation succeeds and retires the new parent on failure.
+This is valid only for a closed sequence with no intervening observation.
+The caption test covers 100 failed allocations and retries.
+
+Across the twelve reports, 8,972 of 9,250 fields are Supported. The 278
+Partial fields include 107 controls and 83 dialogs. No keys or UI bindings
+were lost. Three external exclusions remain outside the inventory.
+The full-coverage gate failed. Of the original 429 Partial fields in R1118,
+151 changed to Supported. The ten added keys receive no credit.
+
+Subsequent commits `58682a6` and `b15fca8` refine cursor diagnostics and
+subscription identity. The two field promotions above belong to R1638 only.
+A native event registration can retain the same callback while an explicit
+dispatch invokes it. The compiler checks the registration signature and
+the callback body separately. An unknown nested call still prevents proof.
+
 ## R1628 | Trigger parameters and shared control publishers
 
 Compiler `bb543da` rebuilt all twelve maps in 669 seconds. Independent
