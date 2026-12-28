@@ -1,36 +1,17 @@
 """Galaxy Trigger Recovery syntax trees. Only the vendored language tools execute, never map code."""
 import json
-import re
 from functools import lru_cache
 from pathlib import Path
-from ..native import core
+from ..native import core as backend
 
-SourcePositions = core.SourcePositions
+SourcePositions = backend.SourcePositions
 
 SDK = Path(__file__).with_name("recovery")
 
 
 @lru_cache(maxsize=1)
 def _sdk_chunks():
-    # Resolve the fixed MIT language-core modules without filesystem imports in JS.
-    chunks = []
-    for name in ("types", "utils", "scanner", "parser", "binder", "checker", "printer"):
-        code = (SDK / (name + ".js")).read_text(encoding="utf-8-sig")
-        # Upstream bundling expanded dot tokens into module paths, even in
-        # numeric literal checks and property access printing.
-        code = code.replace('"./index.js"', '"."')
-        # No editor process, URI access or Node runtime in the frozen application.
-        if name == "checker":
-            code = code.replace("import * as lsp from 'vscode-languageserver-types';",
-                                "const lsp = {DiagnosticTag:{Unnecessary:1}};")
-            code = code.replace("import { URI } from 'vscode-uri';",
-                                "const URI = {parse:fsPath=>({fsPath})};")
-        names = re.findall(r"^export (?:function|var|class) (\w+)", code, re.M)
-        code = re.sub(r'^import (.+?) from "\./(\w+)\.js";',
-                      lambda m: "const " + m[1].removeprefix("* as ") + " = sdk_" + m[2] + ";", code, flags=re.M)
-        code = re.sub("^export ", "", code, flags=re.M)
-        chunks.append("const sdk_" + name + "=(()=>{\n" + code + "\nreturn {" + ",".join(names) + "};})();")
-    return tuple(chunks)
+    return tuple(backend.recovery_sdk(SDK))
 
 
 @lru_cache(maxsize=2)
@@ -125,33 +106,7 @@ def _assemble(worker):
         chunks.append("const umsGameplayCursor = new Map(" + json.dumps(
             [[name, len(core[name])-1] for name in gameplay if name in core]) + ");")
         chunks.append("const umsCursorIndependent = new Map(" + json.dumps(arities) + ");")
-    # Keep query order deterministic for the CLI and the frozen application.
-    # All modules share a single Recovery VM and read-only syntax tree.
-    queries = (
-        "flow", "binding", "analysis_file", "startup_symbols",
-        "references", "trigger_factories", "region_batches", "objective_members", "object_references", "board_families",
-        "state", "dialog_roots", "exclusive_seats", "broadcasts", "seat_windows", "window_recipe", "wait_windows", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "cursor_workers", "sentinel_reads", "list_controls", "control_replacements", "cursor_flow", "loop_publications", "column_updates", "retained_labels", "loop_anchors", "click_routes", "cell_ranges", "startup_positions", "panel_surfaces", "stock_parts", "stock_slots", "startup_windows", "fixed_windows", "caption_exit", "startup_backdrops", "layout_groups", "startup_anchors", "control_effects", "caller_dialog", "panel_shells", "panel_rows", "ui_ownership", "scenario_effects", "marker_arrays", "presentation_effects", "screen_wait", "delayed_labels", "event_borrows", "region_arguments", "shape_families", "world_effects",
-        "tree", "worker_analysis", "call_sites", "worker_sites",
-        "branch_factories", "passive_layouts", "window_lifetime", "presets", "conditional_windows", "journal_rows", "layer_rows", "startup_edges", "seat_captions", "repeated_windows", "staged_controls", "refresh_loop", "dialogs", "ui_factories", "ui_startup",
-    )
-    if worker:
-        # Standalone queries reuse one read-only parser. Keep project-only
-        # passes out of that VM so changing a widget proof cannot invalidate
-        # the registration, shape and worker-site caches for every include.
-        modules = set("""
-            alias_transfers analysis_file startup_symbols board_families broadcasts call_sites conditional_windows delayed_labels
-            dialog_aliases dialog_roots dialogs event_borrows journal_rows layer_rows marker_arrays
-            motion objective_members object_references overlay passive_layouts presentation_effects presets
-            references refresh_loop region_batches repeated_windows scenario_effects
-            screen_wait staged_controls state trigger_factories ui_factories ui_startup
-            wait_windows window_lifetime window_recipe worker_analysis worker_sites world_effects
-        """.split())
-        # Listener rules are independent worker queries. Keep changes to
-        # these proofs out of the project-wide binding and AST cache keys.
-        queries = tuple(q for q in queries if q in modules) + ("union_listeners", "local_listeners", "journal_lists")
-    return "\n".join(chunks) + "\n".join(
-        (SDK / f"{name}.js").read_text(encoding="utf-8") for name in queries
-    )
+    return "\n".join(chunks) + backend.recovery_rules(SDK, worker)
 
 
 def _bundle():
@@ -199,7 +154,7 @@ def _parser_input(source):
     # Recovery handles // trivia. Mask only complete block comments outside strings.
     if "/*" not in source:
         return source
-    return core.mask_source(source, True)
+    return backend.mask_source(source, True)
 
 
 @lru_cache(maxsize=1)
@@ -298,7 +253,7 @@ def _query(name, text, *args):
         vm, worker = _worker_parser()
         try:
             return vm.get(name)(text, *args)
-        except core.RecoveryError as exc:
+        except backend.RecoveryError as exc:
             # QuickJS can return a bare null exception under memory pressure.
             # A normal JS null result (syntax diagnostics) must not be retried.
             message = str(exc).strip().lower()
@@ -325,7 +280,7 @@ def _large_call_sites(text, names, exclude_local):
     vm = RecoveryQueries(_call_bundle(), True)
     vm.set_memory_limit(768 * 1024 * 1024)
     query = vm.get("umsCallSites")
-    return core.recovery_calls(text, list(names), exclude_local, lambda part: query(part, None))
+    return backend.recovery_calls(text, list(names), exclude_local, lambda part: query(part, None))
 
 
 def call_sites(source, names, *, exclude_local=False):
@@ -451,7 +406,7 @@ def check_binding_order(files):
     def query(chunk):
         return _validation_vm(full=True).get("umsBindingOrder")(chunk)
 
-    return core.binding_order(files, query)
+    return backend.binding_order(files, query)
 
 
 def trigger_sites(source):
