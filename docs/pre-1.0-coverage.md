@@ -1,5 +1,29 @@
 # Pre-1.0 coverage check
 
+## R1563 conditional images and R1564 offline tests
+
+Commit `3cb1dfd` brings Star Party from 74 to 73 Partial. The other
+eleven maps retain their counts. One existing dialog now has a reconstruction
+route. Four new image slots record mutually exclusive branches and do not
+count toward the 134 original fields closed since R1118.
+
+The AST query isolates eligible callbacks. Original and replayed image
+constructors use the same published dialog. A resumed worker selects its
+child by ownership without evaluating the choice again. Preflight rejects
+conflicting branches. The archive comparison accepts a migrated writer only
+with its original packed assignment, a checked parent and complete child
+routes. Tests include 100 simulated rollbacks, an unrelated dynamic callback
+in either order, mismatched parents and conflicting records.
+
+Registered dialog builders also recreate hidden windows. The editor round
+trip for the changed mod checked 439 GUI bodies with zero differences.
+R1564 passed 346 offline suites. Independent verification and source round
+trips passed for all twelve archives. There were no missing fields or lost
+UI bindings. Of 9,250 fields, 8,955 are Supported and 295 remain Partial,
+including 117 controls and 88 dialogs. Three excluded external fields are
+tracked separately. Full coverage still fails. These checks do not establish
+in-game playback, multiplayer behavior or campaign completion.
+
 ## R1548 fixed-region vision sources and R1549 offline tests
 
 Commit `226f3f4` reduces Partial from 300 to 296. KSP moved from 24
