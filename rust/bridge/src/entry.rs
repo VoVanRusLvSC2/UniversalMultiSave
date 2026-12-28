@@ -1,0 +1,63 @@
+use pyo3::{exceptions::PyValueError, prelude::*};
+use std::collections::HashSet;
+use ums_galaxy::frames::entry::{self, Prologue};
+type Capture = (String, Vec<(String, String, String)>);
+
+#[pyclass(frozen)]
+struct EventCatalog(entry::Catalog);
+#[pymethods]
+impl EventCatalog {
+    #[new]
+    fn new(raw: &str) -> PyResult<Self> {
+        entry::Catalog::from_json(raw)
+            .map(Self)
+            .map_err(PyValueError::new_err)
+    }
+    #[pyo3(signature=(actions,direct_timer=false))]
+    fn capture(&self, actions: &str, direct_timer: bool) -> PyResult<Capture> {
+        self.0
+            .capture(actions, direct_timer)
+            .map_err(PyValueError::new_err)
+    }
+}
+#[pyfunction]
+fn is_player_response(var: &str) -> bool {
+    entry::player_response(var)
+}
+#[pyfunction]
+fn entry_init(
+    owner: u32,
+    actions: &str,
+    json: &str,
+    timers: HashSet<String>,
+    regions: HashSet<String>,
+) -> PyResult<String> {
+    entry::initialize(owner, actions, json, &timers, &regions).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn entry_bridge(worker: &str, owner: u32) -> PyResult<(String, String)> {
+    entry::bridge(worker, owner).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn entry_flags(kind: &str, arguments: &str) -> PyResult<(String, String)> {
+    entry::flags(kind, arguments).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn entry_guard(raw: &str, check: String, run: String) -> PyResult<(String, Prologue)> {
+    entry::guard(raw, check, run).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn dispatch_entry(worker: &str, owner: u32, parts: Prologue) -> PyResult<String> {
+    entry::dispatch(worker, owner, parts).map_err(PyValueError::new_err)
+}
+
+pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_class::<EventCatalog>()?;
+    module.add_function(wrap_pyfunction!(is_player_response, module)?)?;
+    module.add_function(wrap_pyfunction!(entry_init, module)?)?;
+    module.add_function(wrap_pyfunction!(entry_bridge, module)?)?;
+    module.add_function(wrap_pyfunction!(entry_flags, module)?)?;
+    module.add_function(wrap_pyfunction!(entry_guard, module)?)?;
+    module.add_function(wrap_pyfunction!(dispatch_entry, module)?)?;
+    Ok(())
+}

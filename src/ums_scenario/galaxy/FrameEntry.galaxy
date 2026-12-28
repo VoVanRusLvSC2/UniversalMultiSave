@@ -1,0 +1,26 @@
+// Worker prologues run only for new invocations.
+// @initialize
+$target=uwEntry$slot;
+// @declare
+$type $entry;
+// @assign
+$entry=$target;
+// @run
+UMSW_Run$owner();
+// @body
+$decl
+// Variable Initialization
+$init
+// Actions
+if (!runActions) {return true;}
+$tail
+// @dispatch
+bool UMSW_Enter$owner(bool $check,bool $run) {
+$decl
+    if (!$check && $run && uwHead[$owner]>0) { return UMSW_Run$owner(); }
+$init
+$conditions
+    if (!$run) { return true; }
+    $invoke
+    return true;
+}

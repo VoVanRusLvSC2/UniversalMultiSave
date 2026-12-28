@@ -30,6 +30,9 @@ impl Effects {
         Self(effects::Effects::new(waits))
     }
 
+    fn entry_only_timer(&self, source: &str) -> PyResult<bool> {
+        ums_galaxy::frames::entry::direct_timer(source, &self.0).map_err(PyValueError::new_err)
+    }
     fn wait_tree(&self, py: Python<'_>, source: &str, banks: Banks) -> PyResult<Program> {
         let p = py
             .allow_threads(|| continuation::lower(source, &banks, &self.0))
