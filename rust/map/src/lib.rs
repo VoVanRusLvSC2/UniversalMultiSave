@@ -1,13 +1,16 @@
 //! Map metadata, validated component trees and recovery archives.
 pub mod archive;
 pub mod components;
+pub mod embed;
 pub mod export;
 pub mod map_info;
+pub mod mods;
 pub mod pack;
 pub mod publish;
 pub mod recovery;
 pub mod sectors;
 pub mod sources;
+mod xml;
 
 /// Preload the same literal filenames as the Galaxy runtime. Escape zero
 /// first so that an underscore can never collide with a literal "0X".

@@ -43,7 +43,7 @@ with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder
     body = f'<TriggerData><Library Id="{embed.LIB}"><A>é</A></Library></TriggerData>'
     file.write_text(body, encoding="utf-8")
     initial = embed._library(file)
-    with patch.object(embed.ET, "fromstring", side_effect=AssertionError):
+    with patch.object(embed, "map_core", side_effect=AssertionError):
         assert embed._library(file) == initial
     file.write_text(body.replace("é","new"), encoding="utf-8")
     assert "new" in embed._library(file)

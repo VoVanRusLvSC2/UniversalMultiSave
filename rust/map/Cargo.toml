@@ -13,3 +13,4 @@ sha2 = "0.10"
 tempfile = "3"
 unicode-casefold = "0.2"
 zip = { version = "4", default-features = false, features = ["deflate-flate2"] }
+roxmltree = "0.21"

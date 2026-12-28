@@ -144,7 +144,28 @@ fn recovery_path(py: Python<'_>, source: PathBuf, storage: PathBuf) -> PyResult<
         .map_err(error)
 }
 
+#[pyfunction]
+fn runtime_library(py: Python<'_>, data: &str) -> PyResult<String> {
+    py.allow_threads(|| ums_map::embed::library(data))
+        .map_err(error)
+}
+
+#[pyfunction]
+fn embed_runtime(py: Python<'_>, folder: PathBuf, runtime: PathBuf, library: &str) -> PyResult<()> {
+    py.allow_threads(|| ums_map::embed::install(&folder, &runtime, library))
+        .map_err(error)
+}
+
+#[pyfunction]
+fn link_local_mods(py: Python<'_>, folder: PathBuf, mods: Vec<PathBuf>) -> PyResult<Vec<String>> {
+    py.allow_threads(|| ums_map::mods::link(&folder, &mods))
+        .map_err(error)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(runtime_library, module)?)?;
+    module.add_function(wrap_pyfunction!(embed_runtime, module)?)?;
+    module.add_function(wrap_pyfunction!(link_local_mods, module)?)?;
     module.add_function(wrap_pyfunction!(stage_map, module)?)?;
     module.add_function(wrap_pyfunction!(has_runtime, module)?)?;
     module.add_function(wrap_pyfunction!(remove_ums, module)?)?;

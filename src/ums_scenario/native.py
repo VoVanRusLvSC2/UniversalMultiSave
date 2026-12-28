@@ -16,6 +16,7 @@ except ModuleNotFoundError as error:
 
 if core is not None:
     required = (
+        "runtime_library", "embed_runtime", "link_local_mods",
         "stage_map", "has_runtime", "remove_ums", "recovery_path",
         "default_id", "game_revision", "local_sources",
         "digest", "component_key", "component_index", "component_hashes", "write_undo",
