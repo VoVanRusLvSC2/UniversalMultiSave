@@ -275,3 +275,72 @@ function umsDecoratesControl(branch,{tag,spell,call,defs,hiddenCalls,keepsContro
     }
     return writes;
 }
+
+// A published control can still be decorated via LastCreated inside a
+// per-player loop. No yield, allocation, alias, or opaque operation may
+// intervene. A loop may run zero times, so none of these writes is a seed.
+function umsSeatDecorations(branch,{tag,spell,call,defs,hiddenCalls,sdkUI,predicate,ctx,reviewed}) {
+    let fn=branch;
+    while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+    if(!fn?.body) return null;
+    const locals=new Set(fn.body.statements.filter(s=>tag(s)==="VariableDeclaration" &&
+        ["int","playergroup"].includes(spell(s.type))).map(s=>spell(s.name)));
+    const reads=new Set(["PlayerGroupActive","PlayerGroupCount","PlayerGroupPlayer","BoolToInt",
+                         "PlayerGroupSingle","PlayerGroupAll","StringExternal","StringToText"]);
+    const setters=new Set(["libNtve_gf_SetDialogItemTooltip","DialogControlSetEnabled","DialogControlSetVisible"]);
+    const writes=new Set(), pending=[branch];
+    let loop=false;
+    while(pending.length) {
+        const node=pending.pop();
+        switch(tag(node)) {
+        case "Block": pending.push(...node.statements); break;
+        case "ForStatement":
+            loop=true;
+            pending.push(node.statement);
+            for(const e of [node.initializer,node.condition||node.expression,node.incrementor])
+                if(e) pending.push(e);
+            break;
+        case "IfStatement":
+            pending.push(node.expression,node.thenStatement);
+            if(node.elseStatement) pending.push(node.elseStatement);
+            break;
+        case "ExpressionStatement": pending.push(node.expression); break;
+        case "ParenthesizedExpression": case "PropertyAccessExpression":
+            pending.push(node.expression); break;
+        case "ElementAccessExpression":
+            pending.push(node.expression,node.argumentExpression); break;
+        case "BinaryExpression": {
+            const op=spell(node.operatorToken);
+            if(["=","+="].includes(op)) {
+                if(tag(node.left)!=="Identifier" || !locals.has(spell(node.left))) return null;
+            } else if(!["==","!=",">","<",">=","<=","&&","||","+","-","*"].includes(op)) return null;
+            pending.push(node.left,node.right);
+            break;
+        }
+        case "CallExpression": {
+            const name=call(node);
+            if(!name || hiddenCalls.has(name)) return null;
+            if(setters.has(name)) {
+                const [handle,...args]=node.arguments;
+                if(tag(node.parent)!=="ExpressionStatement" || !sdkUI(node) ||
+                   call(handle)!=="DialogControlLastCreated" || !sdkUI(handle)) return null;
+                writes.add(name);
+                ctx.add(name);
+                ctx.add("DialogControlLastCreated");
+                pending.push(...args);
+            } else {
+                if(reads.has(name)) {
+                    if(defs.has(name) || reviewed.get(name)!==node.arguments.length) return null;
+                    ctx.add(name);
+                } else if(!predicate(node)) return null;
+                pending.push(...node.arguments);
+            }
+            break;
+        }
+        case "NumericLiteral": case "StringLiteral": case "Identifier": case "TrueKeyword": case "FalseKeyword":
+            break;
+        default: return null;
+        }
+    }
+    return loop && writes.size ? [...writes] : null;
+}

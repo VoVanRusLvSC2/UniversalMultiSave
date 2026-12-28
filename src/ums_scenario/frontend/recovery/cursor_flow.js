@@ -486,6 +486,10 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
             if(!name || hiddenCalls.has(name) || active.has(name)) return false;
             const fn=defs.get(name);
             if(!fn) {
+                if(name==="BankValueGetAsInt" && reviewed.get(name)===node.arguments.length) {
+                    ctx.add(name);
+                    return true;
+                }
                 if(!["PlayerHandle","PlayerStatus","PlayerType","PlayerRace","PlayerGetColorIndex"].includes(name) ||
                    calls.get(name)!==node.arguments.length) return false;
                 ctx.add(name);
@@ -512,6 +516,7 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
             return ok;
         }
         const writes=umsDecoratesControl(branch,{tag,spell,call,defs,hiddenCalls,keepsControlAxis,predicate});
+        if(!writes) return umsSeatDecorations(branch,{tag,spell,call,defs,hiddenCalls,sdkUI,predicate,ctx,reviewed});
         return writes && writes.length &&
             writes.every(op=>op==="DialogControlSetEnabled" || op==="DialogControlSetVisible") ? writes : null;
     }
