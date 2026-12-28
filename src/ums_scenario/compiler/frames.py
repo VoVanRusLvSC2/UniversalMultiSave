@@ -13,6 +13,14 @@ MAX_OWNERS = 1024
 CONTROL_INDEX = galaxy("ControlIndex")
 
 
+def prior_workers(workers):
+    """Expose the legacy spill layout for readers comparing UMS12 banks."""
+    return {
+        owner: (name, core.prior_units(code) if widths.get("unit") else code, count, widths)
+        for owner, (name, code, count, widths) in workers.items()
+    }
+
+
 def wait_schemas(workers, joins, doodads=()):
     """Preserve both worker and slot order in the existing UMS12 schema."""
     rows = [(owner, name, body, steps, list(widths.items()))

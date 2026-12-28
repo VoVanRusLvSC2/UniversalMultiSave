@@ -102,7 +102,7 @@ fn local(s: &str) -> bool {
 
 // Older workers spilled a local unit into every slot, even where current
 // lifetime analysis can clear it. These variants only affect accepted keys.
-fn prior_units(code: &str) -> String {
+pub fn prior_units(code: &str) -> String {
     let mut saved = HashMap::new();
     for line in code.split('\n') {
         let Some((lhs, rhs)) = line

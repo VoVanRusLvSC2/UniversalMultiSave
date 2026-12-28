@@ -98,6 +98,11 @@ fn fragment_fields(source: &str, sizes: HashMap<String, i32>) -> PyResult<Vec<st
 }
 
 #[pyfunction]
+fn prior_units(code: &str) -> String {
+    ums_galaxy::schema::prior_units(code)
+}
+
+#[pyfunction]
 fn wait_schemas(
     py: Python<'_>,
     workers: Vec<ums_galaxy::schema::Worker>,
@@ -108,6 +113,7 @@ fn wait_schemas(
 }
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(prior_units, module)?)?;
     module.add_function(wrap_pyfunction!(wait_schemas, module)?)?;
     module.add_function(wrap_pyfunction!(fragment_fields, module)?)?;
     module.add_function(wrap_pyfunction!(handle_hints, module)?)?;
