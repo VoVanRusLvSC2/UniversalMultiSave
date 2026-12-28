@@ -324,7 +324,13 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
                     or target in graph.builder_anchors):
                 continue
             allowed.add("DialogControlSetPositionRelative")
-        if plan.missing(allowed):
+        # A projected builder child uses the same keyed Raw48 record as
+        # an independent allocation. Child-only and displaced slots do not.
+        sample = 0
+        if (codec == "Raw48" and path not in guarded and path not in branches
+                and path not in staged_routes and path not in ui_excluded):
+            sample = plan.sample_mask(allowed)
+        if plan.missing(allowed) and not sample:
             continue
         if checkbox and any(not any(r.startswith(f"ChildChecked49\tControl\t{path}\t") and
                                      r.split("\t")[4]==fn for r in report) for fn in events):
@@ -356,6 +362,9 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
             graph.builder_lists[path] = lists[path]
             _, offset, selected, labels = lists[path]
             report.append(f"BuilderRows50\tControl\t{path}\t{selected}\t{labels}\t{offset}")
+        if sample:
+            graph.samples[path] = sample
+            report.append(f"StockSample49\tControl\t{path}\t{kind}\t{sample}")
         graph.built[path] = native, parent, codec
         if path in scroll:
             graph.scroll_labels[path] = scroll[path]

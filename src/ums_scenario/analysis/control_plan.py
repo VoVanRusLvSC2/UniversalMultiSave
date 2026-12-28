@@ -39,6 +39,9 @@ class ControlPlan:
     def sample_mask(self, operations):
         """Refuse partial samples. Every uncovered property needs a readback."""
         missing = self.missing(operations)
+        if ("libNtve_gf_SetDialogItemTintColor" in missing and
+                self.makers != ("libNtve_gf_CreateDialogItemImage",)):
+            return 0
         table = _SAMPLES.get(self.kind, {})
         if missing and missing <= table.keys():
             return sum(table[op] for op in missing)
@@ -75,7 +78,8 @@ _JOURNAL = {"libNtve_gf_SetDialogItem" + op for op in (
 _SAMPLES = {
     # Label tint has its own HasC/C payload, outside the property bitset.
     "Label": {"libNtve_gf_SetDialogItemColor": 1},
-    "Image": {"libNtve_gf_SetDialogItemDesaturationColor": 32768},
+    "Image": {"libNtve_gf_SetDialogItemDesaturationColor": 32768,
+              "libNtve_gf_SetDialogItemTintColor": 524288},
     "Button": {"libNtve_gf_SetDialogItemAcceptMouse": 262144,
                "libNtve_gf_SetDialogItemAllowedMouseButtons": 8388608,
                "libNtve_gf_SetDialogItemClickOnDown": 16384},

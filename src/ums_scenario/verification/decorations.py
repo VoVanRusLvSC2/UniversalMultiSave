@@ -162,7 +162,15 @@ def verify(words, ends, rows, raw, split):
             raise ValueError("Changed projected control runtime")
     if supported or fixed:
         raise ValueError("Missing decoration evidence")
-    if not guards:
+    # Builder guards are verified separately. Only Raw48 builders have
+    # a seat record compatible with the stock sampler.
+    builders = {}
+    for row in rows:
+        if row.startswith("BuilderControl49\t"):
+            _, _, field, owner, native, codec, writes = row.split("\t")
+            if codec == "Raw48":
+                builders['"' + binding_key(field, "Control") + '"'] = (field, owner, native)
+    if not guards and not builders and not any(r.startswith("StockSample49\t") for r in rows):
         return
     history = {'"' + binding_key(r.split("\t")[2], "Control") + '"' for r in rows if r.startswith("Displaced48\t")}
     samples = {}
@@ -172,7 +180,10 @@ def verify(words, ends, rows, raw, split):
         _,role,child,kind,flags=row.split("\t")
         key = '"' + binding_key(child, role) + '"'
         native = "c_triggerControlType"+kind
-        if (role!="Control" or key not in projected or key in history or guards[key][2]!=native
+        builder = builders.get(key)
+        built = builder is not None and builder == raw.get(key) and builder[0]==child and builder[2]==native
+        independent = key in projected and guards[key][2]==native
+        if (role!="Control" or not (independent or built) or key in history
                 or not flags.isdecimal() or int(flags)<=0):
             raise ValueError(f"Unknown stock sample {child}")
         for phase, suffix in (("UMS_AutoSave",f"{child},{native},{flags}"),
@@ -181,6 +192,12 @@ def verify(words, ends, rows, raw, split):
             if (phase,key) in samples:
                 raise ValueError(f"Duplicate stock sample {child}")
             samples[phase,key] = "k," + suffix
+    if samples:
+        from ..templates import galaxy
+        from ..parser.lexer import tokens
+        template = "".join(t.text for t in tokens(galaxy("StockSample49")))
+        if "".join(words).count(template) != 1:
+            raise ValueError("Changed stock sampling runtime")
     history_checks = {(phase, k) for k in projected & history for phase in ("UMS_AutoCheckFields", "UMSX_Prepare")}
     pending = {(phase, k) for k in guards for phase in ("UMS_AutoCheckFields", "UMSX_Prepare")}
     for i, phase in enumerate(words):
