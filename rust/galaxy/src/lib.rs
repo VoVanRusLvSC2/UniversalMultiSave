@@ -9,6 +9,7 @@ pub mod effects;
 pub mod fragment;
 pub mod frames;
 pub mod handles;
+pub mod inline;
 pub mod integer;
 pub mod inventory;
 pub mod keys;

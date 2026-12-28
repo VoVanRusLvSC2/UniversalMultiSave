@@ -7,6 +7,7 @@ from textwrap import dedent
 
 from ..analysis.call_graph import functions, wait_calls
 from ..parser.lexer import tokens
+from ..native import core
 from ..parser.statements import canonical, parse
 from ..source import block, clean
 from .frames import MAX_OWNERS
@@ -334,28 +335,7 @@ def sync_callbacks(code, files, writable, mirrors, converted):
     return code
 
 
-def action_locals(actions):
-    """Hoist GUI inline declarations to worker scope, retaining assignment order."""
-    declarations = []
-    output = []
-    depth = 0
-    for line in actions.splitlines():
-        if line == "}":
-            depth -= 1
-        match = re.fullmatch(r"(\w+)(?:\[(\d+)\])?\s+(\w+)\s*(?:=\s*(.+))?;", line)
-        if match and match[1] != "return":
-            typ, size, name, value = match.groups()
-            if depth or (size and value is not None):
-                raise ValueError(f"unsupported scoped local {name}")
-            dimension = "[" + size + "]" if size else ""
-            declarations.append(f"{typ}{dimension} {name};")
-            if value is not None:
-                output.append(f"{name} = {value};")
-        else:
-            output.append(line)
-        if line.endswith("{"):
-            depth += 1
-    return declarations, "\n".join(output)
+action_locals = core.action_locals
 
 
 def gate_callbacks(root, code, files, handles):

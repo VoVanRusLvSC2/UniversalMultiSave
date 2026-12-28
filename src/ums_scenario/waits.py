@@ -7,14 +7,13 @@ from .parser.lexer import tokens
 from .analysis.call_graph import custom_entries, functions, suspending, wait_calls
 from .analysis.dependencies import library_helpers
 from .compiler.worker import MAX_WORKER_BYTES, timer_context, wait_worker
-from .compiler.locals import array_indices
+from .native import core
 from .compiler.parked import constant_extents, IDLE
 from .analysis.records import pin_fields
 
 # The native trigger still owns its wait. Only parked invocations need a frame.
 # Slot zero means an ordinary entry. A generation invalidates obsolete sleepers.
 from .compiler.custom import (
-    action_locals,
     bind_local_entries,
     editable_callbacks,
     sync_callbacks,
@@ -22,12 +21,9 @@ from .compiler.custom import (
 from .compiler.dynamic import instrument_dynamic
 from .compiler.entry import entry_bridge
 from .compiler.custom import install_lazy
-from .compiler.exits import exit_scope
-from .compiler.expressions import first_result
 from .compiler.frames import MAX_OWNERS, frame_io
 from .compiler.visual_waits import lower_blocking_fades
-from .parser.statements import canonical, parse
-from .source import TYPES, arguments, block, clean, gui_order, trigger_nodes
+from .source import block, clean, gui_order, trigger_nodes
 from .templates import galaxy
 
 
@@ -62,231 +58,9 @@ def helper_graph(code, local_code=""):
     return helpers
 
 
-# Generator budgets, not Galaxy depth limits. Stop runaway fan-out on a single trigger.
-MAX_EXPANDED_BYTES = 128 * 1024
-
-
-def flatten_calls(body, helpers, defer=None):
-    """Expand a finite call path iteratively, using a distinct frame per call site."""
-    declarations = []
-    sites = []
-    active = set()
-    output = []
-    cost = 0
-    temporaries = 0
-
-    def charge(line):
-        nonlocal cost
-        cost += len(line.encode("utf8")) + 1
-        if cost > MAX_EXPANDED_BYTES:
-            raise ValueError(f"expanded body exceeds {MAX_EXPANDED_BYTES} bytes")
-
-    def emit(line):
-        charge(line)
-        output.append(line)
-
-    def lines(text):
-        return iter(zip(text.splitlines(), clean(text).splitlines()))
-
-    def specialize(name, args, destination):
-        """Evaluate input arguments once and rename locals without touching strings."""
-        kind, signature, inner = helpers[name]
-        if re.match(r"\s*return\s*;\s*\S", clean(inner)):
-            raise ValueError("unreachable helper body")
-        params = arguments(signature)
-        if len(params) != len(args) or (kind != "void" and kind not in TYPES):
-            raise ValueError("unsupported helper signature")
-        if (kind == "void") != (destination is None):
-            raise ValueError("expected a direct call or a simple result assignment")
-        aliases = {}
-
-        def declare(spec, shape=""):
-            match = re.fullmatch(r"(\w+)\s+(\w+)", spec)
-            if not match or match[1] not in TYPES.keys() | {
-                "playergroup",
-                "trigger",
-                "timer",
-                "sound",
-                "actor",
-                "region",
-                "bank",
-                "wave",
-                "transmission",
-                "transmissionsource",
-            }:
-                raise ValueError("unsupported nested local or reference")
-            key = "uwFrame" + str(len(sites)) + "v" + str(len(aliases))
-            if match[2] in aliases:
-                raise ValueError("ambiguous helper local")
-            aliases[match[2]] = key
-            declaration = match[1] + shape + " " + key + ";"
-            charge(declaration)
-            declarations.append(declaration)
-            return key
-
-        for param, arg in zip(params, args):
-            emit(declare(param) + " = " + arg + ";")
-
-        def rename(text):
-            for m in reversed(list(re.finditer(r"(?<!\.)\b\w+\b", clean(text)))):
-                if m[0] in aliases:
-                    text = text[: m.start()] + aliases[m[0]] + text[m.end() :]
-            return text
-
-        initializers = []
-        statements = []
-        defaults = {
-            "bool": "false",
-            "int": "0",
-            "byte": "0",
-            "fixed": "0.0",
-            "string": '""',
-            "point": "null",
-            "playergroup": "null",
-            "unit": "null",
-            "unitgroup": "null",
-            "text": 'StringToText("")',
-            "soundlink": "null",
-            "transmissionsource": "null",
-            "camerainfo": "null",
-            "color": "null",
-            "timer": "null",
-            "trigger": "null",
-            "actor": "null",
-            "bank": "null",
-            "region": "null",
-            "sound": "null",
-            "wave": "null",
-        }
-        for raw, masked in lines("\n".join(canonical(parse(inner)))):
-            masked = masked.strip()
-            if not masked:
-                continue
-            raw = raw.removeprefix("const ")
-            array = re.fullmatch(r"(\w+)((?:\[\d+\])+)\s+(\w+);", raw)
-            if array and not statements and array[1] in defaults:
-                key = declare(array[1] + " " + array[3], array[2])
-                initializers.extend(
-                    key + index + " = " + defaults[array[1]] + ";"
-                    for index in array_indices(array[2])
-                )
-                continue
-            local = re.fullmatch(r"(\w+)\s+(\w+)\s*(?:=\s*(.+))?;", raw)
-            if local and local[1] != "return" and not statements:
-                typ, var, initial = local.groups()
-                if initial is None and typ not in defaults:
-                    raise ValueError("nested local needs an explicit default " + typ)
-                key = declare(typ + " " + var)
-                # The initializer may itself suspend. Feed it through the same
-                # worklist as the body instead of emitting a raw call.
-                initializers.append(
-                    key + " = " + rename(initial or defaults[typ]) + ";"
-                )
-                continue
-            statements.append(raw)
-        text = "\n".join(initializers + [rename("\n".join(statements))])
-        # Avoid an extra scope for the common single-return case.
-        returns = list(re.finditer(r"\breturn\b", clean(text)))
-        if destination and not returns:
-            raise ValueError("missing final helper result")
-        if (
-            len(returns) == 1
-            and re.fullmatch(r"return\b[^;]*;\s*", clean(text)[returns[0].start() :])
-            and not clean(text)[: returns[0].start()].split("\n")[-1].strip()
-        ):
-            i = returns[0].start()
-            text = text[:i] + (
-                destination + " = " + text[i + 6 :].lstrip() if destination else ""
-            )
-        elif returns:
-            flag = declare("bool __uwExit" + str(len(aliases)))
-            text = exit_scope(text, destination, flag)
-        if re.search(
-            r"\bTriggerExecuteWait\b|^\s*\w+(?:\[\d+\])?\s+\w+\s*[;=]",
-            clean(text),
-            re.MULTILINE,
-        ):
-            raise ValueError("unsupported helper body " + name)
-        return text
-
-    pre, marker, actions = body.partition("// Actions")
-    if not marker:
-        raise ValueError("custom action section")
-    inline, normalized = action_locals("\n".join(canonical(parse(actions))))
-    declarations.extend(inline)
-    local_indices = set(re.findall(r"(?m)^\s*(?:int|byte)\s+(\w+)\s*;",clean(pre+"\n"+"\n".join(inline))))
-    frames = [(None, lines("\n" + normalized))]
-    while frames:
-        parent, source = frames[-1]
-        item = next(source, None)
-        if item is None:
-            frames.pop()
-            if parent:
-                active.remove(parent)
-            continue
-        line, token = item
-        calls = set(re.findall(r"\b(\w+)\s*\(", token)) & helpers.keys()
-        if not calls:
-            emit(line)
-            continue
-        temp = f"uwEval{temporaries + 1}"
-        split = first_result(line, helpers, temp, local_indices)
-        if split:
-            kind, assignment, rest = split
-            temporaries += 1
-            declaration = f"{kind} {temp};"
-            charge(declaration)
-            declarations.append(declaration)
-            frames.append((None, lines(assignment + "\n" + rest)))
-            continue
-        match = re.fullmatch(r"\s*(?:(\w+)\s*=\s*)?(\w+)\s*\((.*)\);\s*", token)
-        if not match or match[2] not in helpers:
-            raise ValueError("suspending expression")
-        destination, name = match[1], match[2]
-        args = arguments(line[match.start(3) : match.end(3)])
-        if any(
-            set(re.findall(r"\b(\w+)\s*\(", clean(arg))) & helpers.keys()
-            for arg in args
-        ):
-            # Materialize all arguments left to right, including calls with side effects.
-            params = arguments(helpers[name][1])
-            if len(params) != len(args):
-                raise ValueError("argument count mismatch")
-            setup = []
-            names = []
-            for spec, arg in zip(params, args):
-                parameter = re.fullmatch(r"(\w+)\s+\w+", spec)
-                if not parameter or parameter[1] not in TYPES.keys() | {"playergroup"}:
-                    raise ValueError("unsupported nested argument type")
-                temporaries += 1
-                temp = f"uwEval{temporaries}"
-                declaration = parameter[1] + " " + temp + ";"
-                charge(declaration)
-                declarations.append(declaration)
-                setup.append(temp + " = " + arg + ";")
-                names.append(temp)
-            setup.append(
-                (destination + " = " if destination else "")
-                + name
-                + "("
-                + ",".join(names)
-                + ");"
-            )
-            frames.append((None, lines("\n".join(setup))))
-            continue
-        if name in active or (getattr(defer,"split",None) and defer.split(name)):
-            if defer and (not destination or (getattr(defer,"split",None) and helpers[name][0]=="bool")):
-                deferred = defer(name,args,destination) if destination else defer(name,args)
-                for step in deferred.splitlines():
-                    emit(step)
-                continue
-            raise ValueError("recursive call to " + name)
-        # Account for each invocation, even if a caller has no local variables.
-        charge(line)
-        active.add(name)
-        sites.append((name, len(frames)))
-        frames.append((name, lines(specialize(name, args, destination))))
-    return "\n".join(declarations) + "\n" + pre + marker + "\n".join(output), sites
+# RecursiveEntries allocates synthetic trigger IDs only on a deferred edge.
+MAX_EXPANDED_BYTES = core.MAX_EXPANDED_BYTES
+flatten_calls = core.flatten_calls
 
 
 def guard_waits(root, node, body):
