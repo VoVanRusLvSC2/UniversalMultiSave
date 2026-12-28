@@ -11,6 +11,7 @@ test = false
 doctest = false
 
 [dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
 ums-map = { path = "../map" }
 ums-galaxy = { path = "../galaxy" }
 pyo3 = { version = "0.24.2", features = ["extension-module"] }

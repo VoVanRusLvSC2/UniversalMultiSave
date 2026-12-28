@@ -67,14 +67,11 @@ def sound_references(actions, declarations, flags):
     # null check separately so it cannot replay a one-shot after resumption.
     guarded=allowed.intersection(row[0] for row in tests)
     if guarded:
-        from bisect import bisect_left
-        extra=[]
-        for i,c in enumerate(_parser_input(actions)):
-            if ord(c)>65535:
-                extra.append(i+len(extra)+1)
+        from ..frontend.recovery_ast import SourcePositions
+        positions = SourcePositions(_parser_input(actions))
         def offset(i):
             pos=i-len("bool Test(){\n")
-            return pos-bisect_left(extra,pos)
+            return positions(pos)
         names={v:"uwSoundSet47_"+v for v in sorted(guarded)}
         if any(name in actions+declarations for name in names.values()):
             raise ValueError("ambiguous sound presence variable")

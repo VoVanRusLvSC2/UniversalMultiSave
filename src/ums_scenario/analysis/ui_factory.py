@@ -1,6 +1,5 @@
 """Rebuild simple image dialogs without invoking the original gameplay callback."""
 
-import re
 import json
 
 from ..source import clean
@@ -28,7 +27,7 @@ def worker_images(runtime, other):
     patches = []
     if "libNtve_gf_CreateDialogItemImage" not in runtime or "DialogControlDestroy" not in runtime:
         return runtime, {}
-    from bisect import bisect_left
+    from ..frontend.recovery_ast import SourcePositions
     from ..frontend.recovery_ast import _vm
     vm = _vm() if len(runtime)>=4194304 else _worker_parser()[0]
     if len(runtime)>=4194304:
@@ -60,10 +59,9 @@ def worker_images(runtime, other):
         drops[name].append((-1,-1))
     def unique(name, getter, invalid):
         return name not in hidden and [v for v in writes[name] if v!=invalid]==[getter+"()"]
-    extra = [m.start()+i+1 for i,m in enumerate(re.finditer(r"[\U00010000-\U0010ffff]",text))]
+    positions = SourcePositions(text)
     def offset(pos):
-        pos -= len(prefix)
-        return pos-bisect_left(extra,pos)
+        return positions(pos - len(prefix))
     for start,end,bound,field,parent in facts["sites"]:
         if not field.startswith("gv_") or not parent.startswith("gv_"):
             continue

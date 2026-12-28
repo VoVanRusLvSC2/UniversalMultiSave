@@ -12,7 +12,7 @@ except ModuleNotFoundError as error:
     ) from error
 
 required = (
-    "cache_read", "cache_write", "cache_fingerprint",
+    "SourcePositions", "cache_read", "cache_write", "cache_fingerprint",
     "global_declarations", "array_extent",
     "LIBRARY_WAITS", "NATIVE_WAITS", "expose_script",
     "write_scenario", "bank_document",

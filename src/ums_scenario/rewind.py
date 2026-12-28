@@ -304,7 +304,7 @@ def worker_ping_drops(source, markers):
     """Retire a marker in its original array slot without evaluating its cursor twice."""
     if not markers or "PingDestroy" not in source:
         return source
-    from bisect import bisect_left
+    from .frontend.recovery_ast import SourcePositions
     import json
     from .frontend.recovery_ast import _parser_input, _worker_parser
     from .templates import galaxy
@@ -315,15 +315,12 @@ def worker_ping_drops(source, markers):
     drops=vm.get("umsPingDrops")(_parser_input(source))
     if not drops:
         return source
-    extra=[]
-    for i,c in enumerate(_parser_input(source)):
-        if ord(c)>65535:
-            extra.append(i+len(extra)+1)
+    positions = SourcePositions(_parser_input(source))
     used=set()
     for start,end,array,left,right in sorted(json.loads(drops),reverse=True):
         if array not in arrays:
             continue
-        start,end,left,right=(i-bisect_left(extra,i) for i in (start,end,left,right))
+        start,end,left,right=(positions(i) for i in (start,end,left,right))
         if not source.startswith("PingDestroy",start) or source[end-1]!=")":
             raise ValueError("Invalid marker release range")
         source=source[:start]+f"UMSR47_Drop_{array}("+source[left:right]+")"+source[end:]

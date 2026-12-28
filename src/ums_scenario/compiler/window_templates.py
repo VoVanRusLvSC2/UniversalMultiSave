@@ -180,7 +180,7 @@ def close_releases(code, report):
 
 def _release_body(body, paths, destroy="TimerWindowDestroy"):
     import json
-    from bisect import bisect_left
+    from ..frontend.recovery_ast import SourcePositions
     from ..frontend.recovery_ast import _query, _parser_input
     header = "void WindowRelease() "
     code = header + body
@@ -188,10 +188,10 @@ def _release_body(body, paths, destroy="TimerWindowDestroy"):
     sites = _query("umsWindowRetirements", masked, json.dumps(paths), destroy)
     if sites is None:
         raise ValueError("Cannot verify owned handle releases in the game script")
-    extra = [i + m.start() for i,m in enumerate(re.finditer(r"[\U00010000-\U0010ffff]", masked))]
+    positions = SourcePositions(masked)
     for start, end, address in sorted(json.loads(sites), reverse=True):
-        start -= bisect_left(extra,start)
-        end -= bisect_left(extra,end)
+        start = positions(start)
+        end = positions(end)
         if not code.startswith(destroy, start):
             raise ValueError("Handle release source range changed")
         code = (code[:start] + f"{{ if ({address}>0) {{ {destroy}({address}); {address}=0; }} }}"

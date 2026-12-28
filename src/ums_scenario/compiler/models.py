@@ -257,7 +257,7 @@ def borrowed_actors(actions, declarations):
 
 def cleanup_factories(files, state):
     """Mark only single-use async argument cells and their proven factories."""
-    from bisect import bisect_left
+    from ..frontend.recovery_ast import SourcePositions
     from ..templates import galaxy
     providers = [(key,code) for key,code in files.items() if "libNtve_gf_CreateModelAtPoint" in code
                  and '"Destroy Immediate"' in code and "TriggerCreate" in code]
@@ -274,10 +274,7 @@ def cleanup_factories(files, state):
     plans = json.loads(vm.get("umsDelayedCleanup")(script) or "[]")
     if not plans:
         return
-    extra=[]
-    for i,c in enumerate(script):
-        if ord(c)>65535:
-            extra.append(i+len(extra)+1)
+    positions = SourcePositions(script)
     edits={}
     for name, origins, read in plans:
         if any(name in content for p,content in files.items() if p!=path):
@@ -289,7 +286,7 @@ def cleanup_factories(files, state):
         state.warnings.append(f"TransientArgument\tactor\t{name}\tPrivate cleanup parameter transferred to its invocation")
     if edits:
         for i,(before,after) in sorted(edits.items(),reverse=True):
-            offset=i-bisect_left(extra,i)
+            offset=positions(i)
             if not source.startswith(before,offset):
                 raise ValueError("Invalid cleanup constructor range")
             source=source[:offset]+after+source[offset+len(before):]

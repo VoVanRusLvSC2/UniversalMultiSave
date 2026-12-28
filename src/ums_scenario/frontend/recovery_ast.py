@@ -3,7 +3,9 @@ import json
 import re
 from functools import lru_cache
 from pathlib import Path
-from bisect import bisect_left
+from ..native import core
+
+SourcePositions = core.SourcePositions
 
 SDK = Path(__file__).with_name("recovery")
 
@@ -197,11 +199,9 @@ def _parser_input(source):
     # Recovery handles // trivia. Mask only complete block comments outside strings.
     if "/*" not in source:
         return source
-    from ..native import core
-    if core is not None:
-        masked = core.mask_source(source, True)
-        if masked is not None:
-            return masked
+    masked = core.mask_source(source, True)
+    if masked is not None:
+        return masked
     from ..parser.lexer import TOKEN
     return TOKEN.sub(lambda m: re.sub(r"[^\r\n]", " ", m[0])
                      if m.lastgroup == "comment" and m[0].startswith("/*") else m[0],source)
@@ -222,9 +222,9 @@ def scroll_targets(actions):
     prefix = "void Test(){\n"
     text = _parser_input(prefix+actions+"\n}")
     raw = RecoveryQueries(_scroll_bundle(), False).get("umsScrollTargets")(text)
-    extra = [m.start()+i+1 for i,m in enumerate(re.finditer(r"[\U00010000-\U0010ffff]", text))]
+    position = SourcePositions(text)
     for row in json.loads(raw):
-        offsets = [p - bisect_left(extra, p) - len(prefix) for p in row]
+        offsets = [position(p) - len(prefix) for p in row]
         if all(0 <= p < len(actions) for p in offsets):
             yield offsets
 
@@ -232,27 +232,9 @@ def scroll_targets(actions):
 def entry_span(source):
     """Find a single initializer without computing a disposable widget index."""
     from .query_cache import RecoveryQueries
-    from ..parser.lexer import tokens
     text = _parser_input(source)
     raw = RecoveryQueries(_entry_bundle(), False).get("umsEntryPoint")(text)
-    if not raw:
-        return None
-    offsets = json.loads(raw)
-    extra = [m.start()+i+1 for i,m in enumerate(re.finditer(r"[\U00010000-\U0010ffff]", text))]
-    start, opening, limit = (p - bisect_left(extra, p) for p in offsets)
-    if not (0 <= start < opening < limit <= len(source)) or source[opening] != "{":
-        return None
-    # Recovery includes trailing trivia in .end. A comment containing a
-    # closing brace must never become the insertion point.
-    depth = 0
-    for t in tokens(source[opening:limit]):
-        if t.text == "{":
-            depth += 1
-        elif t.text == "}":
-            depth -= 1
-            if depth == 0:
-                return start, opening+1, opening+t.start
-    return None
+    return SourcePositions(text).entry_span(source, json.loads(raw)) if raw else None
 
 
 def analyze_project(files):
@@ -272,102 +254,11 @@ def parse_tree(source, full=False):
     return _ranges(source, json.loads(_vm().get("umsTree")(source, False)))
 
 
-def _surrogate_offsets(source):
-    # JS ranges count UTF-16 code units, Python slices count Unicode code points.
-    # Keep the common BMP-only path in the regex engine. Python slices still
-    # require one correction per UTF-16 surrogate pair, including adjacent ones.
-    return [match.start()+i+1 for i,match in
-             enumerate(re.finditer(r"[\U00010000-\U0010ffff]",source))]
-
-
-def _widget_ranges(widgets, extra):
-    for group, column in (("delayedChildren", 2), ("claimSlots", 2), ("assignmentAxes", 2), ("dialogPublications", 1), ("buttonTransfers", 2), ("recipes", 4), ("unboundChildren", 2), ("anonymousPlans", 2)):
-        for site in widgets.get(group, ()):
-            site[column] -= bisect_left(extra, site[column])
-    for site in widgets.get("delayedParents", ()):
-        for column in (1, 2, 3):
-            site[column] -= bisect_left(extra, site[column])
-    for plan in widgets.get("anonymousPlans", ()):
-        for site in plan[4]:
-            for column in (2, 3, 4):
-                site[column] -= bisect_left(extra, site[column])
-    for group,column in (("widgetOwners",2),("helperControls",3),("dialogAliases",1),("localRetirements",1),("cursorCandidates",1)):
-        for site in widgets.get(group, ()):
-            owner=site[column]
-            if owner and owner.startswith("#") and owner[1:].isdigit():
-                offset=int(owner[1:])
-                site[column]="#"+str(offset-bisect_left(extra,offset))
-    for site in widgets.get("placements", ()):
-        site[1] -= bisect_left(extra,site[1])
-    for site in widgets.get("helperControls", ()):
-        for column in (4,5):
-            site[column] -= bisect_left(extra,site[column])
-    for site in widgets.get("widgetRetirements", ()):
-        site[2] -= bisect_left(extra,site[2])
-    for site in widgets.get("literalSlots", ()):
-        site[2] -= bisect_left(extra,site[2])
-    for site in widgets.get("pendingControlSlots", ()):
-        site[2] -= bisect_left(extra,site[2])
-    for site in widgets.get("unprovenGetters", ()):
-        site[2] -= bisect_left(extra,site[2])
-    for site in widgets["constructors"]:
-        site[0] -= bisect_left(extra,site[0])
-    for site in widgets["directWidgets"]:
-        site[2] -= bisect_left(extra,site[2])
-    for site in widgets.get("startupCaptions", ()):
-        for column in ("decl", "stop"):
-            site[column] -= bisect_left(extra, site[column])
-    for group in widgets.get("layoutGroups", ()):
-        for column in ("decl", "stop"):
-            group[column] -= bisect_left(extra, group[column])
-        for part in group["parts"]:
-            for i in (2, 3, 4):
-                part[i] -= bisect_left(extra, part[i])
-    for family in widgets.get("atomicWindows", ()):
-        if len(family)==4:
-            family[3] = [p-bisect_left(extra,p) for p in family[3]]
-    for site in widgets.get("broadcasts", ()):
-        for column in ("decl","capture","start","stop"):
-            site[column] -= bisect_left(extra,site[column])
-    for site in widgets.get("startupAnchors", ()):
-        site[2] -= bisect_left(extra, site[2])
-        site[3] = [pos - bisect_left(extra, pos) for pos in site[3]]
-        if len(site) == 5:
-            site[4][0] -= bisect_left(extra, site[4][0])
-    for site in widgets.get("loopPublications", ()):
-        site[2] -= bisect_left(extra, site[2])
-        site[3] = [pos - bisect_left(extra, pos) for pos in site[3]]
-        for reset in site[4]:
-            reset[0] -= bisect_left(extra, reset[0])
-    for site in widgets.get("literalCells", ()):
-        site[2] -= bisect_left(extra, site[2])
-        site[3] = [[pos - bisect_left(extra, pos) for pos in pair] for pair in site[3]]
-        for reset in site[4]:
-            reset[0] -= bisect_left(extra, reset[0])
-    for site in widgets.get("overwrittenClaims", ()):
-        for column in (1, 2):
-            site[column] -= bisect_left(extra, site[column])
-    for site in widgets["registrations"]:
-        site[2] -= bisect_left(extra,site[2])
-    for site in widgets.get("factorySites", []):
-        site[1] -= bisect_left(extra,site[1])
-    offsets = widgets["late"]
-    offsets[:] = [pos - bisect_left(extra, pos) for pos in offsets]
-
-
 def _ranges(source, tree):
-    extra = _surrogate_offsets(source)
-    if extra:
-        if tree.get("widgets"):
-            _widget_ranges(tree["widgets"], extra)
-        for record in tree["preambles"]:
-            for i in range(4):
-                record[i] -= bisect_left(extra, record[i])
-        for nodes in (tree['functions'], tree['calls'], tree['nodes']):
-            for node in nodes:
-                for i in (0, 1):
-                    node[i] -= bisect_left(extra, node[i])
-    return tree
+    positions = SourcePositions(source)
+    if positions.identity:
+        return tree
+    return json.loads(positions.convert(json.dumps(tree, ensure_ascii=False), False))
 
 
 def relink_widgets(text, original, contracts):
@@ -380,10 +271,8 @@ def relink_widgets(text, original, contracts):
     if not raw:
         return None
     # The base tree already uses Python offsets. Convert only fresh JS facts.
-    widgets = json.loads(raw)
-    extra = _surrogate_offsets(text)
-    if extra:
-        _widget_ranges(widgets, extra)
+    positions = SourcePositions(text)
+    widgets = json.loads(raw if positions.identity else positions.convert(raw, True))
     # Stock writers are AST nodes from the first pass. Their two outputs
     # depend only on the map, and already carry corrected Python offsets.
     for key in ("stockSlots", "stockParts"):
@@ -468,7 +357,7 @@ def call_sites(source, names, *, exclude_local=False):
         sites = json.loads(_query("umsCallSites", text, json.dumps(sorted(names)), exclude_local))
     if not sites:
         return sites
-    return _ranges(text, dict(functions=[], calls=sites, nodes=[], preambles=[]))["calls"]
+    return _ranges(text, {"calls": sites})["calls"]
 
 
 def area_reveals(source, placed):
@@ -478,7 +367,7 @@ def area_reveals(source, placed):
     sites = json.loads(_query("umsRevealDurations", text, json.dumps(list(placed))))
     if not sites:
         return sites
-    return _ranges(text, dict(functions=[], calls=sites, nodes=[], preambles=[]))["calls"]
+    return _ranges(text, {"calls": sites})["calls"]
 
 
 def anonymous_vision(source, placed):
@@ -489,7 +378,7 @@ def anonymous_vision(source, placed):
     sites = json.loads(_query("umsAnonymousVision", text, json.dumps(list(placed))))
     if not sites:
         return sites
-    return _ranges(text, dict(functions=[], calls=sites, nodes=[], preambles=[]))["calls"]
+    return _ranges(text, {"calls": sites})["calls"]
 
 
 def action_statements(source):
@@ -499,7 +388,7 @@ def action_statements(source):
         rows = json.loads(_query("umsActionStatements", text))
         if rows is None:
             continue
-        _ranges(text, dict(functions=[], calls=rows, nodes=[], preambles=[]))
+        rows = _ranges(text, {"calls": rows})["calls"]
         return [(start-len(prefix), end-len(prefix), name) for start, end, name in rows]
     raise ValueError("Invalid visual action syntax")
 
@@ -656,13 +545,10 @@ def trigger_sites(source):
     if raw is None:
         raise ValueError("Recovery could not parse trigger registrations")
     rows, definitions = json.loads(raw)
-    extra = []
-    for i, char in enumerate(masked):
-        if ord(char) > 65535:
-            extra.append(i + len(extra) + 1)
+    position = SourcePositions(masked)
     result = []
     for offset, name, literal in rows:
-        at = offset - bisect_left(extra, offset)
+        at = position(offset)
         if at < 0 or not source.startswith(name, at):
             raise ValueError(f"Recovery trigger span mismatch at {at}")
         result.append((at, name, literal))

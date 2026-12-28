@@ -1,8 +1,7 @@
 """Pin the shared window of a suspended startup UI builder."""
-from bisect import bisect_left
+from ..frontend.recovery_ast import SourcePositions
 from functools import lru_cache
 import json
-import re
 
 from ..frontend import recovery_ast as recovery
 from ..frontend.query_cache import RecoveryQueries
@@ -46,9 +45,7 @@ def pin(actions, source, worker=1):
     info = json.loads(plan)
     # Block comments are masked before parsing. A non-BMP character in a
     # comment can therefore have a different UTF-16 width in the original.
-    extra = [i+m.start() for i,m in enumerate(re.finditer(r"[\U00010000-\U0010ffff]", masked))]
-    def offset(pos):
-        return pos - bisect_left(extra, pos)
+    offset = SourcePositions(masked)
     parts = []
     end = len(body)
     for start, stop in sorted(info["spans"], reverse=True):

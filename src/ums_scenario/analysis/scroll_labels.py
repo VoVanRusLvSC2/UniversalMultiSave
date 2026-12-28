@@ -1,11 +1,10 @@
 """Publish otherwise anonymous scrolling labels for the widget and frame registries."""
 
-from bisect import bisect_left
+from ..frontend.recovery_ast import SourcePositions
 from collections import Counter
 from hashlib import sha256
 from itertools import islice
 import json
-import re
 
 from ..frontend.query_cache import RecoveryQueries
 from ..frontend.recovery_ast import _scroll_bundle, _parser_input, index
@@ -62,9 +61,9 @@ def publish_scroll_labels(source, libraries, bindings=None):
         chunk = _parser_input(source[start-5:end])
         query = RecoveryQueries(_scroll_bundle(), False).get("umsScrollTargets")
         rows = json.loads(query(chunk, True))
-        extra = [m.start()+i+1 for i,m in enumerate(re.finditer(r"[\U00010000-\U0010ffff]",chunk))]
+        positions_map = SourcePositions(chunk)
         for fn,parent,*positions in rows:
-            offsets = [start-5+p-bisect_left(extra,p) for p in positions]
+            offsets = [start-5+positions_map(p) for p in positions]
             if fn==name:
                 sites.append((fn, parent, *offsets))
     counts = Counter(owner for _,owner,*_ in sites)

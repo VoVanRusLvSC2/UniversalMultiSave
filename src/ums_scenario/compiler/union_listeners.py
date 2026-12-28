@@ -1,6 +1,6 @@
 """Couple a mutable union and its exclusive region listener across rollback."""
 import json
-from ..frontend.recovery_ast import _query, _parser_input, _surrogate_offsets, index
+from ..frontend.recovery_ast import _query, _parser_input, SourcePositions, index
 from ..presentation import binding_key
 from ..templates import galaxy
 from .region_observers import EVENT, exclusive_owner, phase_calls, receipt
@@ -23,14 +23,14 @@ def discover(state, sources, readers):
         if not candidates:
             continue
         text = _parser_input(src)
-        extra = _surrogate_offsets(text)
+        positions = SourcePositions(text)
         others = [s for j,s in enumerate(sources) if i!=j]
         for area, part, handler, direction, start, end in json.loads(
                 _query("umsUnionListeners",text,json.dumps(candidates))):
             if kinds.get(handler)!="trigger" or any(
                     term in other for other in others for term in (area.split(".")[0],handler,EVENT,"RegionAddRegion","EventUnitRegion")):
                 continue
-            callback=exclusive_owner(text,extra,start,end,handler,others)
+            callback=exclusive_owner(text,positions,start,end,handler,others)
             if callback:
                 state.union_candidates[area]=(handler,callback,direction,startup[area],part)
 

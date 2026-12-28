@@ -1,6 +1,6 @@
 """Bind delayed native marker updates to the restored map handle."""
 import json
-from bisect import bisect_left
+from ..frontend.recovery_ast import SourcePositions
 
 from ..frontend.recovery_ast import _parser_input, _worker_parser
 from ..templates import galaxy
@@ -18,11 +18,8 @@ def marker_resume(actions, markers, timed=()):
     if not plan:
         return actions, False
     name,*offsets=json.loads(plan)
-    extra=[]
-    for i,c in enumerate(text):
-        if ord(c)>65535:
-            extra.append(i+len(extra)+1)
-    capture,start,end,left,right=(i-bisect_left(extra,i)-len(prefix) for i in offsets)
+    positions = SourcePositions(text)
+    capture,start,end,left,right=(positions(i)-len(prefix) for i in offsets)
     if not actions.startswith("PingSetPosition",start) or not actions.startswith("PingLastCreated",left):
         return actions, False
     tail=end

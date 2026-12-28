@@ -202,6 +202,7 @@ mod cache;
 mod declarations;
 mod effects;
 mod maps;
+mod positions;
 
 #[pyfunction]
 #[pyo3(signature=(data,size,shift,has_crc))]
@@ -224,6 +225,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     cache::register(module)?;
     declarations::register(module)?;
     module.add_class::<Token>()?;
+    module.add_class::<positions::SourcePositions>()?;
     module.add_function(wrap_pyfunction!(decode_entry, module)?)?;
     module.add_class::<effects::Effects>()?;
     module.add_function(wrap_pyfunction!(effects::custom_entries, module)?)?;

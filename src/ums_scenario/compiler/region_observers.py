@@ -1,6 +1,5 @@
 """Mirror closed region batches at their actual foreground and replay sites."""
 from collections import defaultdict
-from bisect import bisect_left
 from dataclasses import dataclass
 
 from ..frontend.recovery_ast import call_sites, permanent_triggers
@@ -12,10 +11,10 @@ EVENT = "TriggerAddEventUnitRegion"
 PREFIX = "UMS.listen50."
 
 
-def exclusive_owner(text, extra, start, end, handler, others):
+def exclusive_owner(text, positions, start, end, handler, others):
     """Prove the remaining trigger references admit replacement of its handle."""
-    start -= bisect_left(extra,start)
-    end -= bisect_left(extra,end)
+    start = positions(start)
+    end = positions(end)
     rest = "\n".join([text[:start]+";"+text[end:],*others])
     target = permanent_triggers(rest,replacement_owners=True).get(handler)
     if target and target[1:]==[[]]:

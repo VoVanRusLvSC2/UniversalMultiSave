@@ -1,5 +1,5 @@
 """Compile visual identities from proven constructor destinations in local scripts."""
-from bisect import bisect_left
+from ..frontend.recovery_ast import SourcePositions
 import json
 import re
 
@@ -41,10 +41,7 @@ def observe_actors(files,runtime,state):
         analyses.append((script,owners,hooks))
     for script,owners,hooks in analyses:
         edits={}
-        extra=[]
-        for i,c in enumerate(_parser_input(script)):
-            if ord(c)>65535:
-                extra.append(i+len(extra)+1)
+        positions = SourcePositions(_parser_input(script))
         replacements={}
         for key,pos,fn,covered,*host in owners:
             if key in candidates:
@@ -58,7 +55,7 @@ def observe_actors(files,runtime,state):
                     replacements[offset]=placed
         edits.update(hooks)
         for pos,fn in sorted(edits.items(),reverse=True):
-            offset=pos-bisect_left(extra,pos)
+            offset=positions(pos)
             if not script.startswith(fn,offset):
                 raise ValueError("Invalid visual constructor source range")
             script=script[:offset]+replacements.get(pos,"UMSV47_"+fn)+script[offset+len(fn):]

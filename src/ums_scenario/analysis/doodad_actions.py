@@ -1,5 +1,5 @@
 """Capture absolute height and closed animation commands for placed map records."""
-from bisect import bisect_left
+from ..frontend.recovery_ast import SourcePositions
 import hashlib
 import json
 
@@ -96,11 +96,7 @@ def project(code, runtime, identities, lifecycle, folder=None):
     if not sites:
         return code,runtime,""
     # The parser reports UTF-16 code-unit offsets, including astral characters.
-    extra=[]
-    for i,c in enumerate(source):
-        if ord(c)>65535:
-            extra.append(i+len(extra))
-    offset=lambda pos:pos-bisect_left(extra,pos)
+    offset = SourcePositions(source)
     changes=[]
     actions={}
     direct = []

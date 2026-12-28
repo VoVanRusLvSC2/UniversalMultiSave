@@ -1,8 +1,7 @@
 """Retain private label constructors and bind resumed reads through a typed local."""
-from bisect import bisect_right
+from ..frontend.recovery_ast import SourcePositions
 from hashlib import sha256
 import json
-import re
 
 from ..frontend.recovery_ast import _parser_input, _query
 from .scalar_widgets import _project
@@ -18,10 +17,7 @@ def retain_labels(source, others):
     raw = _query("umsDelayedLabels", text, True)
     if not raw or raw == "[]":
         return source, {}, []
-    extra = [m.start()+i+1 for i,m in enumerate(re.finditer(r"[^\u0000-\uffff]",text))]
-
-    def position(offset):
-        return offset-bisect_right(extra,offset)
+    position = SourcePositions(text)
 
     edits, families, locals_ = [], {}, []
     for plan in json.loads(raw):

@@ -1,5 +1,5 @@
 """Join AST publications in the lowered map to the typed grid registry."""
-from bisect import bisect_left
+from ..frontend.recovery_ast import SourcePositions
 from collections import Counter, defaultdict
 import json
 import re
@@ -41,10 +41,10 @@ def bind(source, handoffs, plans, lines, report):
     authored = defaultdict(Counter)
     for fn,target,owner,maker,_,_ in sites:
         authored[fields[shape(target)]][fn,target,owner,maker] += 1
-    wide = [m.start()+i+1 for i,m in enumerate(re.finditer(r"[\U00010000-\U0010ffff]",script))]
+    positions = SourcePositions(script)
     groups = defaultdict(list)
     for fn,target,owner,maker,start,end in found:
-        lo,hi = (n-bisect_left(wide,n) for n in (start,end))
+        lo,hi = (positions(n) for n in (start,end))
         groups[fields[shape(target)]].append((fn,target,owner,maker.removeprefix("UMSX_"),lo,hi))
     bound = {}
     # Panels must already have an independent stamp before any member

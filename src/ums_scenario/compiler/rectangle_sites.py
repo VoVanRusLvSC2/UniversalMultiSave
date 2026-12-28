@@ -1,7 +1,6 @@
 """Require positive origin evidence when a placed lookup is not in Regions."""
-from bisect import bisect_left
+from ..frontend.recovery_ast import SourcePositions
 import json
-import re
 
 from ..frontend.query_cache import RecoveryQueries
 from ..frontend.recovery_ast import SDK, _parser_input, _sdk_chunks
@@ -32,10 +31,10 @@ def bind(path, source, handoffs, scripts, report):
     found = json.loads(query(script,path))
     if not found or len(found)!=len(json.loads(query(_parser_input(source),path))):
         return
-    wide = [m.start()+i+1 for i,m in enumerate(re.finditer(r"[\U00010000-\U0010ffff]",script))]
+    positions = SourcePositions(script)
     edits = {}
     for pair in found:
-        lo,hi = (n-bisect_left(wide,n) for n in pair)
+        lo,hi = (positions(n) for n in pair)
         if lo in handoffs.edits or handoffs.map_script[lo:hi]!=script[lo:hi]:
             return
         edits[lo] = hi, helper+"("
