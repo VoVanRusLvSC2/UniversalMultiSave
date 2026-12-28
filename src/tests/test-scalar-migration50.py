@@ -43,4 +43,19 @@ with TemporaryDirectory() as work:
         assert compare_files(old,current)["maps"]["HUD"]["ui_lost"]==1,row
     manifest(current,fields+[r.replace("icon\thost","icon\twrong") for r in evidence])
     assert compare_files(old,current)["maps"]["HUD"]["ui_lost"]==1
+    manifest(old,["Partial\tDialog\thost\tObserve","DirectClaim48\tDialog\thost\toriginal"])
+    family=evidence+["DelayedFactory48\tControl\ticon\thost"]
+    manifest(current,fields+family)
+    assert compare_baseline(old,current,verified={"HUD":{"verifiedPriorClaims":["host"]}})["HUD"]["ui_migrated"]==1
+    try:
+        compare_baseline(old,current,verified={"HUD":{"verifiedPriorClaims":["icon"]}})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("A child stamp cannot replace the original dialog writer")
+    for row in family:
+        manifest(current,fields+[r for r in family if r!=row])
+        assert compare_files(old,current)["maps"]["HUD"]["ui_lost"]==1,row
+    manifest(current,fields+family+["WidgetPreflight\tControl\tother\thost"])
+    assert compare_files(old,current)["maps"]["HUD"]["ui_lost"]==1
 print("PASS scalar migration requires matching ownership, preflight and independent packed evidence")

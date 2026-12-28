@@ -315,13 +315,13 @@ def _layer_upgrade(key, old, new, fields):
 
 
 def _scalar_upgrade(key, old, new, fields):
-    """Match the same stamped child and a complete independently owned factory.
+    """Match the same stamped widget and a complete independently owned factory.
 
     This compares report evidence only. Both archive gates additionally
     verify the previous assignment against the actual packed Galaxy.
     """
     state, kind, path, owner = key
-    if ((state,kind,owner)!=("DirectClaim48","Control","") or "[" in path or old[key]!=1
+    if ((state,owner)!=("DirectClaim48","") or kind not in {"Control","Dialog"} or "[" in path or old[key]!=1
             or fields.get((kind,path), (None,))[0]!="Supported"):
         return False
 
@@ -329,18 +329,36 @@ def _scalar_upgrade(key, old, new, fields):
         matches = [(k[3],n) for k,n in new.items() if k[:3]==(tag,role,field) and n]
         return matches[0][0] if len(matches)==1 and matches[0][1]==1 else None
 
+    def _owned_child(path,parent):
+        if "[" in path or fields.get(("Control",path),(None,))[0]!="Supported":
+            return False
+        registration = (unique("RegisteredControl49","Control",path) or "").split("\t")
+        return (len(registration)==3 and registration[0]==parent and
+                registration[1].startswith("c_triggerControlType") and bool(registration[2]) and
+                unique("OwnedPosition","Control",path)=="" and
+                unique("ScalarWidgetFactory","Control",path)=="" and
+                unique("ScalarWidgetFactory","Dialog",parent)=="" and
+                unique("WidgetPreflight","Dialog",parent)=="-" and
+                bool(unique("RegisteredWindow49","Dialog",parent)))
+
+    if kind == "Dialog":
+        # A rebuilt window needs a complete set of independently verified
+        # children. The archive gate still checks the original dialog writer.
+        children = {field for (tag,role,field,target),n in new.items()
+                    if n and role=="Control" and tag in {"WidgetPreflight","DelayedFactory48"}
+                    and target==path}
+        return (unique("WidgetPreflight",kind,path)=="-" and
+                unique("ScalarWidgetFactory",kind,path)=="" and
+                bool(unique("RegisteredWindow49",kind,path)) and bool(children) and
+                all(unique("DelayedFactory48","Control",child)==path and
+                    unique("WidgetPreflight","Control",child)==path and
+                    _owned_child(child,path) for child in children))
+
     parent = unique("WidgetPreflight",kind,path)
     if (not parent or parent=="-" or "[" in parent or parent==path or
             fields.get(("Dialog",parent),(None,))[0]!="Supported"):
         return False
-    registration = (unique("RegisteredControl49",kind,path) or "").split("\t")
-    return (len(registration)==3 and registration[0]==parent and
-            registration[1].startswith("c_triggerControlType") and bool(registration[2]) and
-            unique("OwnedPosition",kind,path)=="" and
-            unique("ScalarWidgetFactory",kind,path)=="" and
-            unique("ScalarWidgetFactory","Dialog",parent)=="" and
-            unique("WidgetPreflight","Dialog",parent)=="-" and
-            bool(unique("RegisteredWindow49","Dialog",parent)))
+    return _owned_child(path,parent)
 
 
 def compare_files(baseline, current):
