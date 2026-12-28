@@ -85,6 +85,13 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     function privateField(key) {
         return scalar.has(key) || (recordUses.has(key) && !collisions.has(key.split(".")[0]));
     }
+    // A caller can extend the helper's layout through either native cursor.
+    // Index the final read once, including reads nested in branches.
+    const cursorEnds=new Map();
+    function enclosingFunction(n) {
+        while(n && tag(n)!=="FunctionDeclaration") n=n.parent;
+        return n;
+    }
     function inspect(n) {
         const name=call(n);
         if (["VariableDeclaration","ParameterDeclaration"].includes(tag(n)) && n.parent!==file)
@@ -97,7 +104,11 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             if (!references.has(text(n))) references.set(text(n),[]);
             references.get(text(n)).push(n);
         }
-        if (name==="DialogControlLastCreated" || name==="DialogLastCreated") implicit.add(n);
+        if (name==="DialogControlLastCreated" || name==="DialogLastCreated") {
+            implicit.add(n);
+            const caller=enclosingFunction(n);
+            cursorEnds.set(caller,Math.max(cursorEnds.get(caller)||0,n.end));
+        }
         if (name==="EventDialogControl" && !["==","!="].includes(binary(n.parent))) {
             destructive=true;
             eventReads.push(n);
@@ -218,7 +229,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         }
         const prefix=[], handles=new Set(), edits=[], aliases=new Set();
         const inputs=withChildren && !branch && !stamped && !suspends &&
-            umsWindowInputs(fn,{tag,text,expr,call,binary,references,external,collisions,
+            umsWindowInputs(fn,{tag,text,expr,call,binary,references,external,collisions,cursorEnds,enclosingFunction,
                                 shadow,activations,globals:seenGlobals});
         if(inputs) for(const [id,value] of inputs) {
             initialized.add(id);

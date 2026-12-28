@@ -23,6 +23,8 @@ calls = "Make(c_anchorLeft,450,200);"
 assert panel in project_families(source+"void Again(){"+calls+"}")[0]
 for invalid in (
     source.replace(calls,""),
+    source.replace(calls,calls+"if(true){DialogControlCreate(DialogLastCreated(),c_triggerControlTypeImage);}"),
+    source.replace(calls,calls+"DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),false);"),
     source.replace(calls,"Make(c_anchorLeft,Next(),200);"),
     source+"void Again(){Make(c_anchorLeft,451,200);}",
     source.replace("DialogCreate(w", "w+=1; DialogCreate(w"),
@@ -32,6 +34,8 @@ for invalid in (
     source+"int c_anchorLeft;",
 ):
     assert panel not in project_families(invalid)[0], invalid
+# A cursor read before the helper cannot consume its output.
+assert panel in project_families(source.replace(calls, "DialogLastCreated();"+calls))[0]
 assert panel not in project_families(source, include_names={"Make"})[0]
 
 adapter,report = generate(source,(panel,),("gv_ui.list",),expanded=True)

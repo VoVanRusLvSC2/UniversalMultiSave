@@ -834,6 +834,9 @@ function umsWindowInputs(fn,ctx) {
         }
         if(call(p)!==name || p.expression!==ref || p.arguments.length!==params.length ||
            expr(p.parent)!==p) return;
+        // Replaying the helper alone would strand relative anchors created
+        // in its caller. Preserve the existing live owner path in that case.
+        if(ctx.cursorEnds.get(ctx.enclosingFunction(p))>p.end) return;
         const args=p.arguments.map(text);
         if(args.some(v=>!(/^-?(?:0|[1-9][0-9]{0,5})$/.test(v) ||
             (/^c_anchor[A-Za-z]+$/.test(v) && !shadow.has(v) && !external.has(v) &&
