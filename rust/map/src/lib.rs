@@ -15,6 +15,7 @@ pub mod project;
 pub mod publication;
 pub mod publish;
 pub mod recovery;
+pub mod references;
 pub mod script;
 pub mod sectors;
 pub mod sources;

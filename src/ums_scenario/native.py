@@ -16,7 +16,7 @@ required = (
     "recovery_sdk", "recovery_rules", "RecoveryEngine", "RecoveryError", "RecoveryStackError", "deep_query",
     "SourcePositions", "cache_read", "cache_write", "cache_fingerprint",
     "FIELD_TYPES", "FIELD_LIVE", "FIELD_LIMITS", "FIELD_UI", "widget_bindings", "guard_dialogs",
-    "gui_tree", "campaign_includes", "arguments", "handle_hints", "prior_units", "wait_schemas", "fragment_fields", "global_declarations", "array_extent", "script_fields",
+    "external_libraries", "project_references", "reference_definition", "gui_tree", "campaign_includes", "arguments", "handle_hints", "prior_units", "wait_schemas", "fragment_fields", "global_declarations", "array_extent", "script_fields",
     "LIBRARY_WAITS", "NATIVE_WAITS", "expose_script",
     "write_scenario", "bank_document",
     "startup_actions", "preload_actions",

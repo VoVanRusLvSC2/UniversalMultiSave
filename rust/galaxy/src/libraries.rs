@@ -104,3 +104,70 @@ void InitLibs() {
         assert!(campaign(src, &HashSet::new(), &used).unwrap().is_empty());
     }
 }
+
+/// Link only actual includes to their storage sites. Comments and quoted
+/// action text cannot introduce library dependencies.
+pub fn external(code: &str) -> Result<(Vec<String>, HashSet<String>), String> {
+    let mut names = HashSet::new();
+    let mut includes = std::collections::BTreeSet::new();
+    if !code.contains("lib") {
+        return Ok((vec![], names));
+    }
+    let tree = Syntax::parse(code)?;
+    for item in &tree.items {
+        let Some(rest) = item.text.strip_prefix("lib") else {
+            continue;
+        };
+        if item.kind == Kind::Name
+            && ["_gv_", "_gt_"].iter().any(|marker| {
+                rest.rsplit_once(marker)
+                    .is_some_and(|(lib, field)| !lib.is_empty() && !field.is_empty())
+            })
+        {
+            names.insert(item.text.to_owned());
+        }
+    }
+    let mut i = 0;
+    while i < tree.items.len() {
+        if tree.items[i].text == "include" {
+            if let Some(item) = tree.items.get(i + 1).filter(|t| t.kind == Kind::String) {
+                let path = &item.text[1..item.text.len() - 1];
+                let lib = path.strip_suffix(".galaxy").unwrap_or(path);
+                let lib = lib
+                    .strip_suffix("_h")
+                    .filter(|prefix| prefix.len() > 3)
+                    .unwrap_or(lib);
+                if let Some(id) = lib
+                    .strip_prefix("Lib")
+                    .filter(|s| !s.is_empty() && s.chars().all(crate::word))
+                {
+                    let prefix = format!("lib{id}_g");
+                    if names.iter().any(|n| {
+                        n.strip_prefix(&prefix).is_some_and(|suffix| {
+                            suffix.starts_with("t_") || suffix.starts_with("v_")
+                        })
+                    }) {
+                        includes.insert(lib.to_owned());
+                    }
+                }
+            }
+        }
+        i = tree.closes[i].max(i) + 1;
+    }
+    Ok((includes.into_iter().collect(), names))
+}
+
+#[cfg(test)]
+mod dependencies {
+    use super::*;
+    #[test]
+    fn header_and_source_share_one_dependency() {
+        let code = r#"include "LibGame_h.galaxy" include "LibGame"
+            /* include "LibFake" */ include "LibOther"
+            void f(){libGame_gv_a=libFake_gv_b; TriggerExecute(libGame_gt_B, true, false);}
+            string doc="libOther_gv_data";"#;
+        let (includes, names) = external(code).unwrap();
+        assert_eq!(includes, ["LibGame"]);
+        assert_eq!(names.len(), 3);
+    }
+}

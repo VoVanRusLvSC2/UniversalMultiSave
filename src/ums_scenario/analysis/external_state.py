@@ -5,7 +5,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from .globals import declarations
-from ..source import clean
+from ..native import core
 
 
 def read_source(mod, filename):
@@ -172,7 +172,7 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
             if path.exists() and path.resolve().is_relative_to(base.resolve()):
                 mods.append(path)
                 break
-    names = set(re.findall(r"\blib\w+_g[vt]_\w+", clean(code)))
+    libraries, names = core.external_libraries(code)
     from .identities import declared_banks
     profile_banks = declared_banks(folder)
     result = []
@@ -180,11 +180,9 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
     callbacks = {}
     providers = {}
     stamps = {}
-    for lib in sorted(set(re.findall(r'(?m)^\s*include\s+"(Lib\w+?)(?:_h)?(?:\.galaxy)?"', code))):
+    for lib in libraries:
         prefix = "lib" + lib[3:] + "_gv_"
         handler_prefix = "lib" + lib[3:] + "_gt_"
-        if not any(n.startswith((prefix, handler_prefix)) for n in names):
-            continue
         for mod in reversed(mods):
             try:
                 body = read_source(mod, lib + ".galaxy")

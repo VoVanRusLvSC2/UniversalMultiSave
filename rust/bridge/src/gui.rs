@@ -50,7 +50,33 @@ fn guard_dialogs(source: &str, offsets: Vec<usize>, marker: &str) -> PyResult<St
     widgets::guard(source, offsets, marker).map_err(PyValueError::new_err)
 }
 
+use std::path::PathBuf;
+use ums_map::references;
+
+#[pyfunction]
+fn project_references(
+    py: Python<'_>,
+    literals: Vec<references::Literal>,
+    folder: Option<PathBuf>,
+) -> (Vec<String>, Vec<i32>) {
+    py.allow_threads(|| references::resolve(folder.as_deref(), literals))
+}
+
+#[pyfunction]
+fn reference_definition(template: &str, kind: &str, keys: Vec<String>) -> PyResult<String> {
+    references::definition(template, kind, &keys).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn external_libraries(py: Python<'_>, code: &str) -> PyResult<(Vec<String>, HashSet<String>)> {
+    py.allow_threads(|| ums_galaxy::libraries::external(code))
+        .map_err(PyValueError::new_err)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(project_references, module)?)?;
+    module.add_function(wrap_pyfunction!(reference_definition, module)?)?;
+    module.add_function(wrap_pyfunction!(external_libraries, module)?)?;
     module.add("FIELD_TYPES", codecs::TYPES.to_vec())?;
     module.add("FIELD_LIVE", codecs::LIVE.to_vec())?;
     module.add("FIELD_LIMITS", codecs::PARTIAL.to_vec())?;
