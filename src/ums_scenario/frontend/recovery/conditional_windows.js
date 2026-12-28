@@ -635,3 +635,75 @@ function umsOmitListRows(statements, claims, {tag,text,call,binary,expr}) {
     }
     return statements.filter(stmt=>!omit.has(stmt));
 }
+
+// A scrolling label is published in a straight-line block proven by
+// umsScrollTargets. Establish lifetime independently of the position loop.
+// Only a single blocking call from a startup callback can own this family.
+function umsStartupScroll(proofs,ctx) {
+    const {tag,text,call,binary,expr,refs,init,recipes,activations,scalar,collisions,
+           shadow,children,implicit,functions,ownerNames,references,destroys}=ctx;
+    const plans={};
+    const direct=(n,name,k)=>call(n)===name && n.arguments.length===k &&
+        !shadow.has(name) && !collisions.has(name);
+    const decl=(n,type)=>tag(n.parent)==="VariableDeclaration" && n.parent.name===n &&
+        tag(n.parent.parent)==="SourceFile" && text(n.parent.type)===type;
+    function trigger(fn,start) {
+        if(activations.get(fn)!==1 || functions.filter(f=>text(f.name)===fn).length!==1 ||
+           (references.get(fn)||[]).some(n=>tag(n.parent)!=="FunctionDeclaration")) return;
+        for(const name of ownerNames) {
+            if(collisions.has(name)) continue;
+            const uses=references.get(name)||[];
+            if(uses.length!==3 || uses.filter(n=>decl(n,"trigger")&&!n.parent.initializer).length!==1) continue;
+            const publication=uses.find(n=>binary(n.parent)==="=" && n.parent.left===n &&
+                direct(n.parent.right,"TriggerCreate",1) && text(n.parent.right.arguments[0])==='"'+fn+'"');
+            if(!publication) continue;
+            const site=uses.find(n=>direct(n.parent,start?"TriggerAddEventMapInit":"TriggerExecute",start?1:3)
+                && n.parent.arguments[0]===n)?.parent;
+            if(!site || expr(site.parent)!==site || tag(site.parent.parent.parent)!=="FunctionDeclaration") continue;
+            if(start || site.arguments.slice(1).every(n=>tag(n)==="TrueKeyword"))
+                return [name,text(site.parent.parent.parent.name)];
+        }
+    }
+    for(const [child,[parent,callback,local]] of Object.entries(proofs)) {
+        const fn=functions.find(f=>text(f.name)===callback);
+        if(!fn || !recipes.has(parent) || children.get(child)?.[0]!==parent ||
+           !scalar.has(child) || !scalar.has(parent) || collisions.has(parent) || collisions.has(child)) continue;
+        const worker=trigger(callback,false);
+        const root=worker && trigger(worker[1],true);
+        if(!root) continue;
+        const uses=refs.get(child)||[];
+        const assigned=(n,getter)=>binary(n.parent)==="=" && n.parent.left===n &&
+            n.parent.parent.parent===fn.body && direct(n.parent.right,getter,0);
+        const capture=uses.find(n=>assigned(n,"DialogControlLastCreated"));
+        const alias=uses.find(n=>binary(n.parent)==="=" && n.parent.right===n &&
+            text(n.parent.left)===local && n.parent.parent.parent===fn.body);
+        if(!capture || !alias || uses.length!==3 || alias.pos<capture.end ||
+           !uses.some(n=>decl(n,"int") && text(n.parent.initializer)==="c_invalidDialogControlId")) continue;
+        if([...implicit].some(n=>n.pos>=alias.pos && n.end<=fn.body.end)) continue;
+        // A direct destroy or untracked use of this handle would invalidate
+        // the pair. Other callbacks may still release their own local windows.
+        if(destroys.some(n=>{
+            if(!direct(n,"DialogDestroy",1)) return true;
+            let block=n.parent;
+            while(block && tag(block)!=="FunctionDeclaration") block=block.parent;
+            let root=n.arguments[0];
+            while(["ElementAccessExpression","PropertyAccessExpression"].includes(tag(root))) root=root.expression;
+            return !block || block===fn || tag(root)!=="Identifier" ||
+                !block.body.statements.some(x=>tag(x)==="VariableDeclaration" && text(x.name)===text(root));
+        })) continue;
+        let declarations=0,clears=0,claims=0,hides=0;
+        const closed=(refs.get(parent)||[]).every(n=>{
+            const p=n.parent;
+            if(decl(n,"int") && !p.initializer) return ++declarations===1;
+            if(assigned(n,"DialogLastCreated")) return ++claims===1 && n.pos<capture.pos;
+            if(binary(p)==="=" && p.left===n && text(p.right)==="c_invalidDialogId" &&
+               p.parent.parent===init.body) return ++clears===1;
+            if(p.arguments?.[0]!==n) return false;
+            if(call(p)==="UMSL47_HideDialog" && p.arguments.length===1) {hides++;return true;}
+            return direct(p,"DialogSetVisible",3);
+        });
+        if(closed && declarations && clears && claims && hides)
+            plans[parent]=[worker[1],root[0],[child],worker[0],callback];
+    }
+    return plans;
+}

@@ -265,7 +265,7 @@ def retains_dialog(code, tree):
     return bodies == [galaxy("RetainDialog").strip().removeprefix("void ")]
 
 
-def project_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None, slots=None, local_panels=None, copies=None, seat_candidates=None, split_children=None, closed_windows=None, selector_windows=None, art_windows=None, conditional=None, retained=None):
+def project_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None, slots=None, local_panels=None, copies=None, seat_candidates=None, split_children=None, closed_windows=None, selector_windows=None, art_windows=None, conditional=None, retained=None, scroll=None):
     """Project only owned UI operations from Recovery statement trees."""
     if "DialogCreate" not in code:
         return {}, {}, {}
@@ -283,7 +283,8 @@ def project_families(code, flag_controls=None, flag_panels=None, staged_images=N
         prefixes = list_prefixes(index(code), {*scalars, *fields}, include_names)
     projection = json.loads(vm.get("umsDialogBuilders")(_parser_input(code), True, json.dumps(fields),
                                                        False, json.dumps(scalars), False, copies is not None,
-                                                       "[]", json.dumps(sorted(include_names)), json.dumps(prefixes)))
+                                                       "[]", json.dumps(sorted(include_names)), json.dumps(prefixes),
+                                                       json.dumps(scroll or {})))
     if retained is not None:
         candidates = projection.get("retainedWindows", {})
         # Sentinel-only families never invoke the destroy-to-hide helper.
@@ -296,6 +297,10 @@ def project_families(code, flag_controls=None, flag_panels=None, staged_images=N
                 retained.update((path, row) for path, row in candidates.items() if len(row)==3)
     if conditional is not None:
         conditional.update(projection.get("conditionalWindows", {}))
+        if scroll and galaxy("RetainDialog").strip() in code:
+            from ..frontend.recovery_ast import index
+            if retains_dialog(code,index(code)):
+                conditional.update(projection.get("scrollWindows", {}))
     if selector_windows is not None:
         selector_windows.update(projection.get("selectorWindows", {}))
     if closed_windows is not None:

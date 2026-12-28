@@ -1,6 +1,6 @@
 // Project a straight-line window constructor. Never replay a handler prefix,
 // an arbitrary helper, or a setter on a handle from another window.
-function umsDialogBuilders(source, withChildren=false, recordFields=null, stamped=recordFields!==null, presetScalars="[]", profileOnly=false, allowCopies=false, relativeFields="[]", externalNames="[]", listClaims="{}") {
+function umsDialogBuilders(source, withChildren=false, recordFields=null, stamped=recordFields!==null, presetScalars="[]", profileOnly=false, allowCopies=false, relativeFields="[]", externalNames="[]", listClaims="{}", scrollClaims="{}") {
     const file=umsAnalysisFile("MapScript.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -944,7 +944,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const init=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)===entryNames.globals);
     const startup=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)===entryNames.entry);
     const initCalls=[];
-    if (closures.size || artSites.size || segmentSites.size || conditionalSites.size || retainedSites.size) {
+    if (scrollClaims!=="{}" || closures.size || artSites.size || segmentSites.size || conditionalSites.size || retainedSites.size) {
         const scan=[file];
         while (scan.length) {
             const n=scan.pop();
@@ -1126,6 +1126,10 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         destroys.every(n=>umsLocalDestroy(n,{tag,text,call,binary,expr,shadow,collisions})) ?
         umsRetainedWindows(retainedSites,{tag,text,call,binary,expr,refs,bindings,init:init[0],recipes,
             activations,scalar,collisions,shadow,graphWrite,children,implicit,create,eventReads,functions}) : {};
+    const scrollWindows=scrollClaims!=="{}" && initOnce && !obtainsParent && genericEvents &&
+        !collisions.has("c_invalidDialogControlId") && !collisions.has("c_invalidDialogId") ?
+        umsStartupScroll(JSON.parse(scrollClaims),{tag,text,call,binary,expr,refs,init:init[0],recipes,
+            activations,scalar,collisions,shadow,children,implicit,functions,ownerNames,references,destroys}) : {};
     const conditionalWindows={};
     const borrowed=conditionalSites.size && initOnce && !rawDestroy &&
         umsEventBorrows(eventReads,{tag,text,call,binary,shadow,collisions});
@@ -1176,5 +1180,5 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions,true);
     const artPrivate=initOnce ? umsDecoratedLifetimes(file,artSites,{
         tag,text,binary,call,init:init[0],recipes,shadow,collisions}) : {};
-    return JSON.stringify({retainedWindows,conditionalWindows,layerRows,journalRows,detachedRows,selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
+    return JSON.stringify({scrollWindows,retainedWindows,conditionalWindows,layerRows,journalRows,detachedRows,selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
 }

@@ -92,7 +92,7 @@ def generate(
     art_windows = set()
     selector_windows = {}
     conditional, retained = {}, {}
-    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies, seat_candidates, split_children, closed_windows, selector_windows, art_windows, conditional, retained) if expanded else ({}, {}, {})
+    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies, seat_candidates, split_children, closed_windows, selector_windows, art_windows, conditional, retained, scripts.scroll_labels) if expanded else ({}, {}, {})
     paired = image_pairs.extend_builders(source, builders) if expanded else {}
     hints = discover(code)
     boards = {

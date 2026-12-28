@@ -52,6 +52,16 @@ def bind_conditional(candidates, graph, private, children, includes, report, tri
         if includes.intersection({callback,trigger,path,*members,"libNtve_gf_SetDialogItemColor"}):
             continue
         startup = f"Supported\ttrigger\t{trigger}\tSingle startup binding {callback}, TriggerAddEventMapInit."
+        scroll = not recurring and bool(origin)
+        if scroll:
+            if len(origin)!=2 or len(members)!=1 or includes.intersection(origin):
+                continue
+            worker, action = origin
+            proof = graph.scroll_labels.get(members[0])
+            owned = f"Supported\ttrigger\t{worker}\tSingle startup binding {action}, no subscriptions."
+            if (not proof or proof[:2]!=(path,action) or triggers.get(worker)!=action or
+                    not any(r.startswith(owned) for r in report)):
+                continue
         if recurring:
             if trigger<1 or "UMSL47_HideDialog" in includes:
                 continue
@@ -84,5 +94,7 @@ def bind_conditional(candidates, graph, private, children, includes, report, tri
             continue
         report[report.index(row)]=(f"Supported\tDialog\t{path}\tConditional startup dialog. Explicit absence, "
                                    "ordered children, trigger ownership and mapped visibility checked.")
+        if scroll:
+            report.append(f"ScrollWindow50\t{path}\t{members[0]}\t{trigger}\t{worker}\t{action}")
         report.append(f"ConditionalWindow50\tDialog\t{path}\t{callback}\t{trigger}\t{','.join(members)}")
     return certified

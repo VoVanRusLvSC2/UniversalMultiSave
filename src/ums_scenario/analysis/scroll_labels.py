@@ -95,7 +95,8 @@ def publish_scroll_labels(source, libraries, bindings=None):
             if bindings is not None and fn.endswith("_Func"):
                 bindings[field] = (owner, fn, alias, len(refs))
             edits.extend(replacements)
-            edits.extend([(slot,slot,f" int {field};"),
+            initial = " = c_invalidDialogControlId" if bindings is not None else ""
+            edits.extend([(slot,slot,f" int {field}{initial};"),
                           (local,local,f"int {alias};\n    "),
                           (after,after,f"\n    {field} = DialogControlLastCreated();"),
                           (loop,loop,f"{alias} = {field};\n    ")])

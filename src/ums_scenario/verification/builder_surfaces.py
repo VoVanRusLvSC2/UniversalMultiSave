@@ -46,6 +46,7 @@ def verify(stream, ends, rows, *, packed_script=False):
         return
     words = [t.text for t in stream]
     packed = "".join(words)
+    verify_scroll_windows(rows, conditional, words, ends, packed_script=packed_script)
     for helper in ("WindowGraph49","BuilderSurface50"):
         source = galaxy(helper)
         # Compilation instruments engine destroys and dynamic data table keys.
@@ -93,6 +94,39 @@ def verify(stream, ends, rows, *, packed_script=False):
             raise ValueError("Damaged conditional family validator")
         for record in conditional+retained:
             verify_family(record,rows,words,ends,phases,packed,packed_script)
+
+
+def verify_scroll_windows(rows, conditional, words, ends, *, packed_script):
+    """Match the one-shot dispatcher to its exact wait worker and child."""
+    frames = {r.split("\t")[1]:r.split("\t")[2:4] for r in rows if r.startswith("ScrollFrame50\t")}
+    expected = {(parent,child,root) for _,_,parent,_,root,child in conditional if child in frames}
+    seen = set()
+    for line in rows:
+        if not line.startswith("ScrollWindow50\t"):
+            continue
+        _,parent,child,root,worker,action = line.split("\t")
+        key = parent,child,root
+        proof = f"Supported\ttrigger\t{worker}\tSingle startup binding {action}, no subscriptions."
+        if (key not in expected or key in seen or frames[child]!=[parent,action]
+                or sum(r.startswith(proof) for r in rows)!=1):
+            raise ValueError("Invalid scroll window ownership "+parent)
+        seen.add(key)
+        if not packed_script:
+            continue
+        assignments = [words[i+2] for i,w in enumerate(words[:-5]) if w=="uwMap"
+                       and words[i+1]=="[" and words[i+3:i+6]==["]","=",root]]
+        if len(assignments)!=1 or not assignments[0].isdecimal():
+            raise ValueError("Missing scrolling startup worker "+root)
+        owner = "UMSW_Run"+assignments[0]
+        bodies = [i+3 for i,w in enumerate(words) if w==owner and words[i+1:i+4]==["(",")","{"]]
+        calls = [i for i,w in enumerate(words) if w=="UMSW_Call" and
+                 words[i+1:i+10]==["(","uwSlot",",",worker,",","true",",","true",")"]]
+        initial = ["int",child,"=","c_invalidDialogControlId",";"]
+        if (len(bodies)!=1 or len(calls)!=1 or not bodies[0]<calls[0]<ends[bodies[0]]
+                or sum(words[i:i+5]==initial for i,w in enumerate(words) if w=="int")!=1):
+            raise ValueError("Missing scrolling dispatch or initial sentinel "+parent)
+    if seen!=expected:
+        raise ValueError("Missing scroll window evidence")
 
 
 def verify_family(record,rows,words,ends,phases,packed,packed_script):

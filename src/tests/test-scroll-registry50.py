@@ -175,3 +175,73 @@ for(let n=1;n<=100;n++){
 }
 """)
 print("Checked 100 scroll bindings, remapped seats, stale handles and incorrect offsets")
+
+# Only a direct one-shot dispatch can retire the entire window on rollback.
+from ums_scenario.compiler.dialogs import project_families
+from ums_scenario.templates import galaxy
+from ums_scenario.verification.builder_surfaces import verify_scroll_windows
+from ums_scenario.parser.lexer import tokens, pairs
+
+startup = galaxy("RetainDialog")+source.replace("DialogDestroy(gv_panel);","UMSL47_HideDialog(gv_panel);")+"""
+trigger gt_Start;
+trigger gt_Move;
+void InitGlobals(){gv_panel=c_invalidDialogId;}
+bool gt_Start_Func(bool testConds,bool runActions){
+    TriggerExecute(gt_Move,true,true);
+    return true;
+}
+void InitMap(){
+    InitGlobals();
+    gt_Move=TriggerCreate("gt_Move_Func");
+    gt_Start=TriggerCreate("gt_Start_Func");
+    TriggerAddEventMapInit(gt_Start);
+}
+"""
+claims = {}
+game = publish_scroll_labels(startup, (), claims)
+member, = claims
+
+
+def startup_windows(code):
+    result = {}
+    project_families(code, conditional=result, scroll=claims)
+    return result
+
+
+assert startup_windows(game)=={"gv_panel":["gt_Start_Func","gt_Start",[member],"gt_Move","gt_Move_Func"]}
+for damaged in (
+    game.replace("TriggerExecute(gt_Move,true,true);","TriggerExecute(gt_Move,true,false);"),
+    game.replace("TriggerAddEventMapInit(gt_Start);","TriggerAddEventMapInit(gt_Move);"),
+    game.replace("TriggerExecute(gt_Move,true,true);","while(true){TriggerExecute(gt_Move,true,true);}"),
+    game+"void Leak(){Escape(gv_panel);}",
+    game+"void Leak(){Escape("+member+");}",
+    game+"void Drop(){DialogDestroyAll();}",
+    game.replace(member+" = c_invalidDialogControlId;", member+";"),
+    game+"void Again(){TriggerExecute(gt_Move,true,true);}",
+):
+    assert not startup_windows(damaged)
+
+records = ["ScrollFrame50\tchild\tpanel\tWorker\tlocal\t1",
+           "Supported\ttrigger\tjob\tSingle startup binding Worker, no subscriptions.",
+           "ScrollWindow50\tpanel\tchild\tstart\tjob\tWorker"]
+route = [["ConditionalWindow50","Dialog","panel","Start","start","child"]]
+packed = """int child=c_invalidDialogControlId;
+void Init(){uwMap[4]=start;}
+bool UMSW_Run4(){return UMSW_Call(uwSlot,job,true,true);}
+"""
+
+
+def check_dispatch(text, inventory):
+    stream = list(tokens(text))
+    verify_scroll_windows(inventory, route, [t.text for t in stream], pairs(stream), packed_script=True)
+
+
+check_dispatch(packed,records)
+for damaged,inventory in ((packed,records[:-1]), (packed.replace("Run4","Run5"),records),
+                          (packed.replace("job","other"),records), (packed.replace("c_invalidDialogControlId","0"),records)):
+    try:
+        check_dispatch(damaged, inventory)
+    except ValueError:
+        continue
+    raise AssertionError("invalid scrolling dispatch")
+print("PASS startup scroll closure, signed dispatch, absent sentinel and unsafe worker rejection")
