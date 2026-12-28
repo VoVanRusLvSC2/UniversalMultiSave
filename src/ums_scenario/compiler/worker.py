@@ -56,7 +56,6 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     guard = re.match(r"\s*if\s*\(!runActions\)\s*\{\s*return true;\s*\}", actions)
     if not guard:
         raise ValueError("custom action guard")
-    from .timer_wait import lower_timer_waits
 
     from .marker_wait import marker_resume
     actions, marker_bound = marker_resume(actions[guard.end():],() if "uwMarkerResume" in pre else markers, timed_markers)
@@ -64,7 +63,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     marker_bound = marker_bound and not series
     from .screen_wait import bind as bind_screen_wait
     actions, screen_bound = bind_screen_wait(actions, code, screen_plans, owner)
-    actions, _ = lower_timer_waits(actions, code)
+    actions, _ = core.lower_timer_waits(actions, code)
     from .parked_parent import pin as pin_shared_parent
     actions, shared_parent = pin_shared_parent(actions, code, owner)
     inline, actions = action_locals("\n".join(canonical(parse(actions))))

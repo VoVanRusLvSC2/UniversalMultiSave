@@ -26,6 +26,7 @@ pub mod players;
 pub mod recursive;
 pub mod resume;
 mod slots;
+pub mod timers;
 
 pub type Windows = HashMap<String, Vec<(u32, String, String)>>;
 pub type Controls = HashMap<String, BTreeSet<u32>>;

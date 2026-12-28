@@ -1,0 +1,31 @@
+// Stable timers are polled in the original game clock.
+// @capture
+$type $var = $value;
+// @elapsed
+TimerGetElapsed($timer) < $limit
+// @remaining
+TimerGetRemaining($timer) > $limit
+// @dynamic
+($flag && $elapsed) || (!$flag && $remaining)
+// @poll
+while ($test) {
+    Wait(0.05, c_timeGame);
+}
+// @start
+int $id = UMSD_Start($duration, $clock)
+// @bind
+UMSD_Bind($id, $index);
+$base[udIndex[$id]]$tail = udWindow[$id]
+// @destroy
+UMSD_Destroy($window)
+// @window
+UMSD_$name($id, $args)
+// @unit
+unit $idUnit = UnitLastCreated();
+// @pending
+UMSD_Limit($id, $limit, $mode);
+while (UMSD_Pending($id)) {
+ Wait(0.05, c_timeGame);
+ }
+// @close
+UMSD_Close($id)

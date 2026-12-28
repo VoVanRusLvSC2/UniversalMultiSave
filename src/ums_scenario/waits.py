@@ -355,9 +355,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
             if cinema:
                 cinema_count = sum(n in ("UMS_FilmCampaign", "WaitForCutsceneToEnd") for n, _ in waits)
             count = sum(n == "Wait" for n, _ in waits)
-            from .compiler.timer_wait import lower_timer_waits
-
-            expanded, converted = lower_timer_waits(expanded, code)
+            expanded, converted = core.lower_timer_waits(expanded, code)
             count += converted
             from .compiler.screen_wait import eligible_include
             plans = screens if screen_callbacks is not None and eligible_include(local_code, expanded) else None

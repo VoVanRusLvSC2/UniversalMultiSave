@@ -51,8 +51,13 @@ fn dispatch_entry(worker: &str, owner: u32, parts: Prologue) -> PyResult<String>
     entry::dispatch(worker, owner, parts).map_err(PyValueError::new_err)
 }
 
+#[pyfunction]
+fn lower_timer_waits(body: &str, source: &str) -> PyResult<(String, usize)> {
+    ums_galaxy::frames::timers::lower(body, source).map_err(PyValueError::new_err)
+}
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<EventCatalog>()?;
+    module.add_function(wrap_pyfunction!(lower_timer_waits, module)?)?;
     module.add_function(wrap_pyfunction!(is_player_response, module)?)?;
     module.add_function(wrap_pyfunction!(entry_init, module)?)?;
     module.add_function(wrap_pyfunction!(entry_bridge, module)?)?;
