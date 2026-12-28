@@ -1,5 +1,26 @@
 # Pre-1.0 coverage check
 
+## R1598 delayed images, shared overlays and placed regions
+
+Build `5a32b2e` passed 352 offline suites. The three-worker build took
+913 seconds. All 12 archives passed independent checks and round-trip
+comparison of the original scripts and triggers. The field inventory
+remained at 9,250 with no lost UI bindings. Five fields changed from
+Partial to Supported since R1586.
+
+| Map | Partial before | Partial after | Evidence |
+| --- | ---: | ---: | --- |
+| Unitazophobia | 33 | 31 | Child order, parent consensus and retirement of an inferred window |
+| Ice Baneling Escape 2 | 23 | 22 | Nullable reference to 30 placed regions, independent ID check before applying offsets |
+| Roleplaying | 10 | 8 | Delayed window and image publication, seat remapping and position readback after layout |
+
+The other nine maps retained their prior verdicts. Relative to R1118,
+144 of 429 Partial fields have moved to Supported. There are now 8,965
+Supported and 285 Partial fields, including 112 controls and 85 dialogs.
+The full coverage gate still fails on these fields and three separate
+external exclusions. Offline simulations and package checks do not
+establish in-game continuity or multiplayer correctness.
+
 ## R1586 window families and R1587 offline tests
 
 Build `b5d58da` has 8,960 Supported and 290 Partial fields on the same
