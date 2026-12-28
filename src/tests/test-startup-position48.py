@@ -28,6 +28,24 @@ code,report=generate(source,[],[],expanded=True)
 assert "Supported\tControl\tgv_ui" in report
 assert "StartupPosition48\tControl\tgv_ui" in report
 
+# Multiple startup handlers share a file-wide index. A write to a sibling
+# must invalidate only that plan. A duplicate path or reset is file-wide.
+from ums_scenario.frontend.recovery_ast import index
+
+def positions(program):
+    return {entry[0] for entry in index(program)["widgets"]["startupPositions"]}
+
+first = source.split("void InitMap")[0]
+second = first.replace("Show", "Other").replace("Register", "Attach").replace("gv_ui", "gv_ui2").replace("UI/Body", "UI/Other")
+combined = first + second + "void InitMap(){Register();Attach();}"
+assert positions(combined) == {"gv_ui", "gv_ui2"}
+assert positions(combined+"void Change(){gv_ui2=42;}") == {"gv_ui"}
+assert not positions(combined.replace("UI/Other", "ui/body"))
+assert not positions(combined+"void Reset(){DialogDestroyAll();}")
+record = combined.replace("int gv_ui2;", "struct Panel { int part; }; Panel gv_record;").replace("gv_ui2", "gv_record.part")
+assert positions(record) == {"gv_ui", "gv_record.part"}
+assert positions(record+"void Escape(){Use(gv_record);}") == {"gv_ui"}
+
 def check(body):
     stream=list(tokens(body))
     return verify_stock_panels(stream,pairs(stream),report.splitlines())

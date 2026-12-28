@@ -25,10 +25,12 @@ function umsStartupAnchors(file,{preservesLast,stockParts,stockSlots,stockRecipe
     // A once-only event is insufficient if its registration can run twice.
     // Trace direct top-level calls all the way to the engine entry point.
     for (const name of defs.keys()) track(name);
+    const positionIndex=umsPositionIndex(file,candidates,{tag,spell,call});
     const stack=[file];
     while(stack.length) {
-        const node=stack.pop();
-        if (tag(node)==="Identifier") {
+        const node=stack.pop(), kind=tag(node);
+        if(positionIndex.collect) positionIndex.collect(node,kind);
+        if (kind==="Identifier") {
             if (tag(node.parent)!=="FunctionDeclaration" || node.parent.name!==node)
                 refs.get(spell(node))?.push(node);
         }
@@ -114,7 +116,7 @@ function umsStartupAnchors(file,{preservesLast,stockParts,stockSlots,stockRecipe
         umsFixedDecoration(body,chain,decl.parent.end,startupCaptions,fixedWindows,
             {tag,spell,call,sdkUI,stockType,hiddenCalls,defs,shadowedConstants});
         umsStartupPositions(file,body,chain,startupPositions,
-            {tag,spell,call,sdkUI,defs,hiddenCalls,refs,localNames,shadowedConstants,strings});
+            {positionIndex,tag,spell,call,sdkUI,defs,hiddenCalls,refs,localNames,shadowedConstants,strings});
         umsStartupWindows(file,body,chain,refs,startupWindows,
             {tag,spell,call,defs,hiddenCalls,sdkUI,stockType,shadowedConstants,localNames,strings});
         umsStartupCaptions(body,chain,decl.parent.end,startupCaptions,

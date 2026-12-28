@@ -1,11 +1,46 @@
+// Only a direct startup handoff can create a placement plan. Collect
+// its possible field spellings first, then reuse the anchor walk to retain
+// every consumer in the original DFS order, including unrelated functions.
+// Destruction and duplicate hookup checks still apply to the entire file.
+function umsPositionIndex(file,candidates,{tag,spell,call}) {
+    const sites=new Map(), fields=new Set(), records=new Map(), nodes=[];
+    for(const {fn} of candidates) {
+        const body=fn.body.statements;
+        if(sites.has(body)) continue;
+        const offsets=[];
+        for(let i=1;i<body.length;i++) {
+            if(call(body[i-1].expression)!=="DialogControlHookupStandard") continue;
+            const assign=body[i].expression;
+            if(tag(assign)!=="BinaryExpression" ||
+               !["Identifier","PropertyAccessExpression"].includes(tag(assign.left))) continue;
+            offsets.push(i);
+            const field=spell(assign.left);
+            fields.add(field);
+            fields.add(field.split(".")[0]);
+        }
+        sites.set(body,offsets);
+    }
+    if(!fields.size) return {sites,records,nodes};
+    for(const node of file.statements) {
+        if(tag(node)==="StructDeclaration") records.set(spell(node.name),node.members);
+    }
+    function collect(node,kind) {
+        if(kind==="CallExpression") {
+            const id=call(node);
+            if(id==="DialogControlDestroyAll" || id==="DialogDestroyAll" ||
+               id==="DialogControlHookupStandard") nodes.push(node);
+        } else if((kind==="Identifier" || kind==="PropertyAccessExpression") &&
+                  fields.has(spell(node))) nodes.push(node);
+    }
+    return {sites,records,nodes,collect};
+}
+
 // A stock template can have many engine-owned properties. Certify the
 // authored state only when the script exclusively moves a unique panel.
 function umsStartupPositions(file, body, chain, output, ctx) {
     const {tag,spell,call,sdkUI,defs,hiddenCalls,refs,localNames,shadowedConstants,strings}=ctx;
-    const plans=new Map(), paths=new Map(), prefixes=new Set(), records=new Map();
-    for(const node of file.statements) {
-        if(tag(node)==="StructDeclaration") records.set(spell(node.name),node.members);
-    }
+    const plans=new Map(), paths=new Map(), prefixes=new Set();
+    const {records,nodes,sites}=ctx.positionIndex;
     // A computed decimal suffix cannot name a frame outside its literal
     // prefix. Arbitrary string producers could contain path separators.
     function numericPath(node) {
@@ -42,7 +77,7 @@ function umsStartupPositions(file, body, chain, output, ctx) {
     }
     if(shadowedConstants.has("c_triggerControlTypePanel") ||
         shadowedConstants.has("c_invalidDialogControlId")) return;
-    for(let i=1;i<body.length;i++) {
+    for(const i of sites.get(body)||[]) {
         const hook=body[i-1].expression, assign=body[i].expression;
         if(tag(body[i-1])!=="ExpressionStatement" || tag(body[i])!=="ExpressionStatement" ||
            !direct(hook,"DialogControlHookupStandard") || !["c_triggerControlTypePanel","c_triggerControlTypeButton"].includes(spell(hook.arguments[0])) ||
@@ -92,10 +127,7 @@ function umsStartupPositions(file, body, chain, output, ctx) {
         plans.set(field,{field,root,assign,sized,panel,path:spell(hook.arguments[1]),writes,declared:false});
     }
     if(!plans.size) return;
-    const stack=[file];
-    while(stack.length) {
-        const n=stack.pop();
-        sdk_utils.forEachChild(n,c=>{stack.push(c);});
+    for(const n of nodes) {
         if(tag(n)==="CallExpression") {
             if(["DialogControlDestroyAll","DialogDestroyAll"].includes(call(n))) return;
             if(call(n)==="DialogControlHookupStandard") {
