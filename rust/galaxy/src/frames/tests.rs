@@ -58,10 +58,10 @@ fn cursor_is_checked_before_mutating_a_parked_loop() {
 
 #[test]
 fn nested_workers_require_one_corresponding_park() {
-    let body="bool A(){\n    int uwSlot;\n    uwSlot=UMSW_Claim(3);\n    uwSlot=UMSW_Park(3,2,uwDelay,t);\n    if (!UMSW_Call(uwSlot,t)) { return true; }\n    return true;\n}";
+    let body="bool A(){\n    int uwSlot;\n    uwSlot=UMSW_Claim(3);\n        uwSlot=UMSW_Park(3,2,uwDelay,t);\n    if (!UMSW_Call(uwSlot,t)) { return true; }\n    return true;\n}";
     let (rt, w) = compile(frames(vec![make(3, body, &[])])).unwrap();
     assert!(rt.contains("owner==3 && step==2"));
-    assert!(w[0].contains("uwParentId[uwSlot]=uwParent;"));
+    assert!(w[0].contains("\n        if (uwSlot>0) { uwParentId[uwSlot]=uwParent; }"));
     assert!(compile(frames(vec![make(3, "UMSW_Call(uwSlot,t);", &[])])).is_err());
     let (_, w) = compile(frames(vec![make(
         4,

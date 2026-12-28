@@ -51,7 +51,17 @@ fn insert(body: &str, edits: Vec<(usize, String)>) -> Result<String, String> {
     for (offset, code) in edits {
         let width = offset.checked_sub(prev).ok_or("Overlapping frame edits")?;
         output.extend(chars.by_ref().take(width));
-        output.push_str(&code);
+        // A continuation stays at the depth of its own Park call.
+        if let Some(statement) = code.strip_prefix('\n') {
+            let line = output.rsplit('\n').next().unwrap();
+            let start = output.len() - line.len();
+            let width = line.len() - line.trim_start_matches([' ', '\t']).len();
+            output.push('\n');
+            output.extend_from_within(start..start + width);
+            output.push_str(statement);
+        } else {
+            output.push_str(&code);
+        }
         prev = offset;
     }
     output.push_str(chars.as_str());
@@ -105,7 +115,7 @@ impl Routes {
                     );
                     edits.push((
                         ts[call.after].end,
-                        "\n    if (uwSlot>0) { uwParentId[uwSlot]=uwParent; }".to_owned(),
+                        "\nif (uwSlot>0) { uwParentId[uwSlot]=uwParent; }".to_owned(),
                     ));
                 }
                 "UMSW_Call" if join && token(arg) == "uwSlot" => {

@@ -257,7 +257,14 @@ fn options(
         .collect::<Vec<_>>()
         .join(" && ");
     values.extend([
-        ("unsafe", reject.join("\n")),
+        (
+            "unsafe",
+            if countdown && reject.len() == 1 {
+                format!("{}\n", reject[0])
+            } else {
+                reject.join("\n")
+            },
+        ),
         ("refresh", refresh),
         ("capacity", CAPACITY.to_string()),
         ("slots", SLOTS.to_string()),

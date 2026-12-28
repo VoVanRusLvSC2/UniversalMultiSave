@@ -27,6 +27,26 @@ establish that a mission resumes after a checkpoint.
 | R1886 | UMS12 ordered frame layout | 288 cases matched the original signature algorithm including prior unit spills and cursor variants |
 | R1889 | Project reference discovery and Galaxy templates | 104 bank entries and 145 placed doodad references matched the previous implementation across 12 maps |
 | R1890 | External library selection and global references | 12 original scripts matched. 88 Rust tests and four targeted integration scripts passed |
+| R1891 | Packaged expanded compiler | All 12 maps built. KSP 3 changed external library order in the report |
+| R1894 | Frame transfer comparison | 36 field types, 64 clock and join configurations, plus a 20-worker layout matched |
+| R1895–R1898 | Syntax, live references and ordered GUI traversal | 8,972 bodies, 2,187 candidate functions and 3,403 GUI nodes matched after fixing hex literal handling and initialization order |
+| R1899 | Packaged expanded compiler at `77493ec` | 12 maps in 890.51 s. 8,991 supported, 262 partial and 3 external skips. Differences described below |
+| R1901 | Native storage allocation | 15 integration scripts passed, including a 512-site shared-slot test using real wait statements |
+| R1902–R1903 | Continuation lowering | 15 integration scripts passed. Of 2,187 candidate functions, both implementations lowered the same 1,710 in isolation with matching branches and site metadata |
+| R1904–R1905 | Event capture and fresh entry | 114 Rust tests, Clippy and 16 integration scripts passed. 2,888 response fields matched across 4,533 bodies containing Event |
+| R1907 | Whitespace regression | Native emission matched the reference for nested join indentation and the countdown-only guard |
+
+All R1899 reports matched R1847 except the ScriptSnapshot row on 11 maps.
+The corresponding MapScript output differed only in leading indentation
+of parent assignments and one blank line in Zombie World. This is a source
+comparison. Runtime execution, game saves and Battle.net require separate tests.
+
+The R1906 expanded EXE contains 233 project Python modules. Matching the
+PyInstaller table of contents against the source snapshot gives 31,690
+lines including comments and blank lines. Compiler and analysis account
+for 20,336 lines, verification for 4,003 and the wizard for 417. This
+excludes third-party packages, standalone tools and the test suite. A
+module count or line ratio does not measure feature parity.
 
 R1860 used the standalone basic build at `41d6bf8`. Eleven inputs had
 editable Triggers. Star Party had only MapScript. The test checked recovery

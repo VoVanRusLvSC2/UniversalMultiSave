@@ -59,9 +59,17 @@ flowchart TD
     Plan --> Keys["Rust field and journal keys"]
     Keys --> Emit
     Order --> Emit["Field and widget transfer"]
-    Analysis --> Workers["Wait workers and execution frames"]
+    Calls --> Statements["Rust structured statements"]
+    Statements --> Flow["Rust control flow and live references"]
+    Effects --> Flow
+    Flow --> Slots["Typed frame slots and array cells"]
+    AST --> Entry["Rust event capture and fresh entry"]
+    Entry --> Workers
+    Slots --> Workers
+    Analysis --> Workers["Worker plans and UI handoffs"]
+    Workers --> Resume["Rust continuation emitter"]
     Emit --> Build["Rust library insertion and localized assets"]
-    Workers --> Schema["Rust UMS12 frame signatures"]
+    Resume --> Schema["Rust UMS12 frame signatures"]
     Schema --> Build
     Build --> Verify["Rust recovery ZIP, packing and byte verification"]
     Verify --> Check["Independent packed-script checks"]
@@ -90,6 +98,8 @@ flowchart TD
 | State analysis | [type audit](rust/galaxy/src/audit.rs), [field codecs](rust/galaxy/src/codecs.rs), [UI lifetimes](rust/galaxy/src/widgets.rs), [frame signatures](rust/galaxy/src/schema.rs), [map references](rust/map/src/references.rs) |
 | Ownership and planning | [object evidence](src/ums_scenario/analysis/object_registry.py), [transfer plan](src/ums_scenario/compiler/transfer_plan.py) |
 | Code generation | [phase scheduling](src/ums_scenario/compiler/transfer_phases.py), [widget reconstruction](src/ums_scenario/compiler/transfer_widgets.py), [field transfer](src/ums_scenario/field_emit.py) |
+| Suspended locals | [statement tree](rust/galaxy/src/statements.rs), [control flow](rust/galaxy/src/liveness.rs), [locals](rust/galaxy/src/liveness/locals.rs), [slot sharing](rust/galaxy/src/frames/allocation.rs) |
+| Continuations | [event capture](rust/galaxy/src/frames/entry.rs), [suspension sites](rust/galaxy/src/frames/continuation.rs), [guarded branches](rust/galaxy/src/frames/continuation/emit.rs), [frame transfers](rust/galaxy/src/frames/slots.rs) |
 | Execution and storage | [wait workers](src/ums_scenario/compiler/worker.py), [Galaxy templates](src/ums_scenario/galaxy), [runtime](src/mod) |
 | Validation | [packed checks](src/ums_scenario/verification), [archive recheck](tools/recheck_archives.py), [reverse conversion](tools/check_roundtrip.py) |
 
