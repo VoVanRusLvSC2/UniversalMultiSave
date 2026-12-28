@@ -199,9 +199,24 @@ fn statements<'a>(source: &'a str, name: &str) -> PyResult<Vec<StatementRow<'a>>
 
 mod effects;
 
+#[pyfunction]
+#[pyo3(signature=(data,size,shift,has_crc))]
+fn decode_entry<'py>(
+    py: Python<'py>,
+    data: &[u8],
+    size: u32,
+    shift: Option<u32>,
+    has_crc: bool,
+) -> PyResult<Bound<'py, pyo3::types::PyBytes>> {
+    let bytes =
+        ums_map::sectors::decode(data, size, shift, has_crc).map_err(PyValueError::new_err)?;
+    Ok(pyo3::types::PyBytes::new(py, &bytes))
+}
+
 #[pymodule]
 fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Token>()?;
+    module.add_function(wrap_pyfunction!(decode_entry, module)?)?;
     module.add_class::<effects::Effects>()?;
     module.add_function(wrap_pyfunction!(effects::custom_entries, module)?)?;
     module.add_function(wrap_pyfunction!(effects::suspending, module)?)?;

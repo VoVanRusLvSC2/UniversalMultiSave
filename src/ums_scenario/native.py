@@ -19,7 +19,7 @@ if core is not None:
         "Token", "scan", "pairs", "call_sites", "statements", "mask_source",
         "binding_chunks", "expand_fields", "resolve_owner", "resolve_owners",
         "layout_anchors", "schedule", "binding_key", "fingerprint", "bank_names",
-        "human_slots", "Effects", "suspending", "custom_entries",
+        "decode_entry", "human_slots", "Effects", "suspending", "custom_entries",
     )
     missing = [name for name in required if not hasattr(core, name)]
     if missing:

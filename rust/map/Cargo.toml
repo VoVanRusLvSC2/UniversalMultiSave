@@ -3,3 +3,7 @@ name = "ums-map"
 version = "0.1.0"
 edition = "2021"
 publish = false
+
+[dependencies]
+bzip2 = "0.6"
+flate2 = "1"

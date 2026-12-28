@@ -1,6 +1,8 @@
 from pathlib import PureWindowsPath
 import shutil
 
+from ums_scenario.native import core
+
 
 def read_entry(archive, raw, block):
     """MPQs can mix compressed and full-size raw sectors in the same asset."""
@@ -14,7 +16,8 @@ def read_entry(archive, raw, block):
         raise ValueError(error)
     if not block.size:
         return b""
-    if block.flags & mpyq.MPQ_FILE_SINGLE_UNIT:
+    single = bool(block.flags & mpyq.MPQ_FILE_SINGLE_UNIT)
+    if single and core is None:
         try:
             return archive.read_file(raw) or b""
         except (RuntimeError, OSError, zlib.error, TypeError) as exc:
@@ -25,6 +28,13 @@ def read_entry(archive, raw, block):
         raise ValueError(error)
     if not block.flags & mpyq.MPQ_FILE_COMPRESS:
         return data
+    if core is not None:
+        shift = None if single else archive.header["sector_size_shift"]
+        crc = bool(block.flags & mpyq.MPQ_FILE_SECTOR_CRC)
+        try:
+            return core.decode_entry(data, block.size, shift, crc)
+        except (ValueError, OverflowError) as exc:
+            raise ValueError(error) from exc
     sector = 512 << archive.header["sector_size_shift"]
     n = (block.size + sector - 1) // sector
     table = 4 * (n + 1 + bool(block.flags & mpyq.MPQ_FILE_SECTOR_CRC))
