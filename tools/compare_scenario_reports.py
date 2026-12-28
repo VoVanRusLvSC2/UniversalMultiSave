@@ -314,6 +314,35 @@ def _layer_upgrade(key, old, new, fields):
     return True
 
 
+def _scalar_upgrade(key, old, new, fields):
+    """Match the same stamped child and a complete independently owned factory.
+
+    This compares report evidence only. Both archive gates additionally
+    verify the previous assignment against the actual packed Galaxy.
+    """
+    state, kind, path, owner = key
+    if ((state,kind,owner)!=("DirectClaim48","Control","") or "[" in path or old[key]!=1
+            or fields.get((kind,path), (None,))[0]!="Supported"):
+        return False
+
+    def unique(tag, role, field):
+        matches = [(k[3],n) for k,n in new.items() if k[:3]==(tag,role,field) and n]
+        return matches[0][0] if len(matches)==1 and matches[0][1]==1 else None
+
+    parent = unique("WidgetPreflight",kind,path)
+    if (not parent or parent=="-" or "[" in parent or parent==path or
+            fields.get(("Dialog",parent),(None,))[0]!="Supported"):
+        return False
+    registration = (unique("RegisteredControl49",kind,path) or "").split("\t")
+    return (len(registration)==3 and registration[0]==parent and
+            registration[1].startswith("c_triggerControlType") and bool(registration[2]) and
+            unique("OwnedPosition",kind,path)=="" and
+            unique("ScalarWidgetFactory",kind,path)=="" and
+            unique("ScalarWidgetFactory","Dialog",parent)=="" and
+            unique("WidgetPreflight","Dialog",parent)=="-" and
+            bool(unique("RegisteredWindow49","Dialog",parent)))
+
+
 def compare_files(baseline, current):
     """Compare exact paths, preserving both concrete slots and array projections."""
     prior_skips, current_skips = {}, {}
@@ -333,7 +362,9 @@ def compare_files(baseline, current):
         # A new warning is a regression signal. Resolving a warning must
         # never be counted as losing an existing restoration mechanism.
         removed, added = old-new, new-old
-        migrated = {k for k in removed if _layer_upgrade(k, old, new, after[name][2])}
+        migrated = {k:"LayerRow50" for k in removed if _layer_upgrade(k, old, new, after[name][2])}
+        migrated.update({k:"ScalarWidgetFactory" for k in removed
+                         if _scalar_upgrade(k, old, new, after[name][2])})
         summary["ui_removed"] = sum(n for k,n in removed.items() if k[0] != "OverlayReview48")
         summary["ui_migrated"] = len(migrated)
         summary["ui_lost"] = summary["ui_removed"] - summary["ui_migrated"]
@@ -345,7 +376,7 @@ def compare_files(baseline, current):
             mechanism, kind, path, owner = key
             result["ui_changes"].append(dict(map=name, mechanism=mechanism, kind=kind,
                                              path=path, owner=owner, before=old[key], after=new[key],
-                                             migrated_to="LayerRow50" if key in migrated else None))
+                                             migrated_to=migrated.get(key)))
     return result
 
 

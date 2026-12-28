@@ -16,7 +16,7 @@ def fake(job, root, cache):
     report.write_text("Supported\tint\tgv_score\tSaved\n",encoding="utf-8")
     archive = root / (key+".SC2Map")
     archive.write_bytes(ident.encode())
-    return key, report.name, recheck.digest(report), archive.name, recheck.digest(archive), 60, 2
+    return key, report.name, recheck.digest(report), archive.name, recheck.digest(archive), 60, 2, {}
 
 
 with TemporaryDirectory() as work:

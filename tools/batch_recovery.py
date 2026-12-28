@@ -58,7 +58,7 @@ def run(job, root, cache, previous=None):
     (folder / "check.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")
     print(key, evidence["Partial"], "Partial", evidence["buildSeconds"], "build seconds", flush=True)
     return (key, report.relative_to(root), report_hash, archive.relative_to(root), archive_hash,
-            evidence["buildSeconds"], evidence["verifySeconds"])
+            evidence["buildSeconds"], evidence["verifySeconds"], evidence)
 
 
 def batch(inputs, root, cache, jobs=3, prefix="QA", *, baseline=None):
@@ -80,11 +80,11 @@ def batch(inputs, root, cache, jobs=3, prefix="QA", *, baseline=None):
     with manifest.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(COLUMNS)
-        for key, *receipt in sorted(rows):
+        for key, *receipt, evidence in sorted(rows):
             writer.writerow([key, root.name, *receipt])
     list(pairs(manifest))
     if baseline:
-        compare_baseline(baseline, manifest)
+        compare_baseline(baseline, manifest, verified={row[0]:row[-1] for row in rows})
         if digest(baseline) != original:
             raise ValueError("Baseline changed during build")
     manifest.replace(root / "manifest.csv")

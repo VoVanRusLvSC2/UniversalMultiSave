@@ -85,11 +85,18 @@ def prioritize(tasks, manifest, column):
     return sorted(tasks, key=lambda task: -costs[task[0]])
 
 
-def compare_baseline(baseline, manifest):
+def compare_baseline(baseline, manifest, *, verified=None):
     changes = compare_files(baseline, manifest)
     issues = review_counts(changes)
     if issues:
         raise ValueError(f"Baseline regressions: {dict(issues)}")
+    for item in changes["ui_changes"]:
+        if item["migrated_to"]!="ScalarWidgetFactory":
+            continue
+        name, field = item["map"], item["path"]
+        receipt = (verified or {}).get(name, {})
+        if receipt.get("verifiedPriorClaims", []).count(field)!=1:
+            raise ValueError(f"{name}: missing packed assignment verification for {field}")
     return changes["maps"]
 
 
@@ -141,7 +148,8 @@ def batch(manifest, output, jobs=3, *, baseline=None):
     result = dict(manifest_sha256=original, maps=sorted(rows, key=lambda row: row["map"]),
                   wallSeconds=round(perf_counter() - started, 2))
     if baseline:
-        result["comparison"] = compare_baseline(baseline, manifest)
+        result["comparison"] = compare_baseline(baseline, manifest,
+            verified={row["map"]:row["evidence"] for row in rows})
         if digest(baseline) != baseline_hash:
             raise ValueError("Baseline changed during verification")
         result["baseline_sha256"] = baseline_hash
