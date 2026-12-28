@@ -357,7 +357,8 @@ void UMS_RegisterDialogBuilder(string key,trigger builder) {
     int i=ums_register("dialog",key);
     if (i>=0) { ums_factoryDialog[i]=builder; }
 }
-// Evaluate the saved visibility mask before rebuilding destroyed map windows.
+// A registered panel writes a row only when it exists. Its first column
+// is an audience mask, including zero for a panel hidden from every seat.
 void ums_rebuildDialogs() {
     int i=0;
     int n=ums_reg;
@@ -365,8 +366,16 @@ void ums_rebuildDialogs() {
     while (i<n) {
         if (ums_kind[i]=="dialog" && ums_widget[i]<=0 && ums_factoryDialog[i]!=null) {
             key="dialog_"+ums_keys[i];
-            if (UMSX_BankKeyExists(ums_src,ums_sec,key) && ums_i(ums_get(key),1)!=0) {
+            if (UMSX_BankKeyExists(ums_src,ums_sec,key)) {
+                if (StringWord(ums_get(key),8)=="") {
+                    DataTableSetString(true,"UMS.VerifyError","Incomplete dialog record "+key);
+                    return;
+                }
                 TriggerExecute(ums_factoryDialog[i],false,true);
+                if (ums_widget[i]<=0) {
+                    DataTableSetString(true,"UMS.VerifyError","Missing dialog binding "+key);
+                    return;
+                }
             }
         }
         i+=1;

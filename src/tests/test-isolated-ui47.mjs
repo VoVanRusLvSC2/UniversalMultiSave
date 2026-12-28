@@ -210,6 +210,46 @@ assert.match(table.get("UMS.VerifyError"),/modal/i);
 assert.deepEqual([enabled,image,...shown],beforeRouting);
 modal=false;table.clear();
 console.log("PASS dialog channel and offscreen x100, modal mismatch, rejected writes and retry");
+// The existence of a registered dialog is independent of its audience.
+{
+    const rebuild=fs.readFileSync("mod/Presentation.galaxy","utf8")
+        .match(/^void ums_rebuildDialogs\([^]*?^\}/m)[0]
+        .replace("void ums_rebuildDialogs","function ums_rebuildDialogs")
+        .replace(/^(\s*)(?:int|string|bool) /gm,"$1let ");
+    let builds=0;
+    Object.assign(env,{
+        ums_kind:["dialog"],ums_widget:[0],ums_keys:["panel"],ums_reg:1,
+        ums_factoryDialog:[()=>{builds++;env.ums_widget[0]=12;shown=[false,true,true];}],
+        TriggerExecute(fn,conditions,wait){assert(!conditions&&wait);fn();}
+    });
+    vm.runInNewContext(rebuild,env);
+    for(let i=0;i<100;i++){
+        shown=[false,i%2===1,false];
+        env.ums_panelIO(12,"dialog_panel",true);
+        env.ums_widget[0]=0;
+        env.ums_rebuildDialogs();
+        env.ums_rebuildDialogs();
+        assert.equal(builds,i+1,"recreate hidden or visible dialog exactly once");
+        env.ums_panelIO(env.ums_widget[0],"dialog_panel",false);
+        assert.deepEqual(shown,[false,false,i%2===1]);
+    }
+    env.ums_widget[0]=0;
+    const saved=memory.get("dialog_panel");
+    memory.delete("dialog_panel");
+    env.ums_rebuildDialogs();
+    assert.equal(builds,100);
+    memory.set("dialog_panel","0 1");
+    env.ums_rebuildDialogs();
+    assert.equal(builds,100);
+    assert.match(table.get("UMS.VerifyError"),/Incomplete dialog record/);
+    table.clear();
+    memory.set("dialog_panel",saved);
+    env.ums_factoryDialog[0]=()=>{};
+    env.ums_rebuildDialogs();
+    assert.match(table.get("UMS.VerifyError"),/dialog_panel/);
+    table.clear();
+}
+console.log("PASS hidden registered dialogs, absent records, seat swaps and failed rebinding");
 for (const section of ["UMS12_Staging","UMS12_Recovery"]){
     env.ums_sec=section;
     for(const start of ["","A.dds"]){

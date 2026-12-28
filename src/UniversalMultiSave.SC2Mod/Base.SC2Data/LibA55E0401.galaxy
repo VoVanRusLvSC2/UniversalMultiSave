@@ -13489,8 +13489,18 @@ void libA55E0401_gf_GuiRebuildDialogs () {
     while ((lv_i < lv_n)) {
         if (((((libA55E0401_gv_ums_kind[lv_i] == "dialog") && (libA55E0401_gv_ums_widget[lv_i] <= 0)) && (libA55E0401_gv_ums_factoryDialog[lv_i] != null)) == true)) {
             lv_key = ("dialog_" + libA55E0401_gv_ums_keys[lv_i]);
-            if (((UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lv_key) && (libA55E0401_gf_GuiI(libA55E0401_gf_GuiGet(lv_key), 1) != 0)) == true)) {
+            if ((UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lv_key) == true)) {
+                if ((StringWord(libA55E0401_gf_GuiGet(lv_key), 8) == "")) {
+                    DataTableSetString(true, "UMS.VerifyError", ("Incomplete dialog record " + lv_key));
+                    return ;
+                }
+
                 TriggerExecute(libA55E0401_gv_ums_factoryDialog[lv_i], false, true);
+                if ((libA55E0401_gv_ums_widget[lv_i] <= 0)) {
+                    DataTableSetString(true, "UMS.VerifyError", ("Missing dialog binding " + lv_key));
+                    return ;
+                }
+
             }
 
         }
