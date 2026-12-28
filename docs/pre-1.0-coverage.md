@@ -49,6 +49,7 @@ establish that a mission resumes after a checkpoint.
 | R1945–R1946 | Rust field transfer on packed maps | All 44 integration scripts passed. All 12 archives and reports matched R1847 in 854.95 s |
 | R1947–R1949 | Native phase entry and exit | All 4,096 header and footer comparisons matched, including sibling repair order and registration barriers |
 | R1955–R1960 | Native validation and trigger subscriptions | 149 Rust tests passed, one ignored. Clippy and 65 integration scripts passed. A standalone conditional library trigger reproduced an undeclared mask write before the fix and passed afterward |
+| R1961 | Preview 2 packaged compiler | All 12 packed copies verified in 845.17 s. The [report](preview-2.md) describes the one script change in Ice Baneling Escape 2 |
 | R1962 | [Preview 2](preview-2.md) Windows smoke test and removal | All 69 original components matched after removal on Mining Station |
 
 R1935's strict equality assertion flagged the second timer comparison in a
