@@ -10,7 +10,7 @@ from ..source import shape
 class Handoffs:
     """Join author proofs to exact getter ranges in executable sections."""
 
-    def __init__(self, source, workers=""):
+    def __init__(self, source, workers="", includes=None):
         # Expanded can move assignments into generated action workers. Index both
         # sections together so one family cannot silently lose half its writers.
         self.boundary = len(source)
@@ -22,6 +22,9 @@ class Handoffs:
         self.art = set()
         self.families = set()
         self.grid_publications = False
+        self.rectangle_helpers = []
+        self.includes = includes or {}
+        self.include_edits = {}
 
     @cached_property
     def source(self):
@@ -118,11 +121,18 @@ class Handoffs:
         return "".join(parts)
 
     def apply(self):
+        for path, plan in self.include_edits.items():
+            body = plan.apply()
+            if self.includes[path] not in (body, plan.map_script):
+                raise ValueError(f"Changed include during handoff: {path}")
+            self.includes[path] = body
         if not self.edits:
             return self.map_script
         declaration = "int UMSF48_Handoff(string key,int previous,int current);\n"
         if not self.counts:
             declaration = ""
+        for name in self.rectangle_helpers:
+            declaration += f"region {name}(region area);\n"
         if self.grid_publications:
             declaration += "int UMSF50_GridClaim(string key,string owner,int parent,bool panel,int id);\n"
         if self.families:

@@ -172,6 +172,7 @@ class ScriptState:
     mutable_geometry: set = field(default_factory=set)
     camera_sites: int = 0
     mixed_regions: dict = field(default_factory=dict)
+    rectangle_candidates: dict = field(default_factory=dict)
     private_shapes: dict = field(default_factory=dict)
     shape_inputs: dict = field(default_factory=dict)
     identities: dict = field(default_factory=dict)
@@ -348,6 +349,11 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                 recipe=mixed_recipe(key,kind,needs,result.region_ids,sources,i,proven_readers)
                 if recipe:
                     result.mixed_regions[key]=recipe
+                else:
+                    from .mixed_regions import witnessed_recipe
+                    proof = witnessed_recipe(key,kind,needs,result.region_ids,sources,i,proven_readers)
+                    if proof:
+                        result.rectangle_candidates[key]=proof
                 continue
             if kind.startswith("Union49:") and union_owners - {i}:
                 continue

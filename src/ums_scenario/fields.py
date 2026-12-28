@@ -473,8 +473,12 @@ def generate(
             continue
         if expanded and t=="region":
             bindings[t]=scripts.region_ids
-            if not loops and path in scripts.mixed_regions and path not in startup_fields and path not in batch_fields:
-                ids, surfaces=scripts.mixed_regions[path]
+            recipe = scripts.mixed_regions.get(path)
+            if not loops and path not in startup_fields and path not in batch_fields and not recipe:
+                from .compiler.rectangle_sites import bind as bind_rectangle
+                recipe = bind_rectangle(path,source,handoffs,scripts,report)
+            if not loops and recipe and path not in startup_fields and path not in batch_fields:
+                ids, surfaces=recipe
                 geometries[path]="MixedRect49:"+",".join(map(str,ids))
                 status="Partial" if surfaces else "Supported"
                 detail=" External effects need separate verification." if surfaces else ""
@@ -725,6 +729,8 @@ def generate(
     area_slots = bind_areas(scripts.shape_families, rows, report, region_claims, geometries)
     if geometries:
         signature=(signature,"private-shapes47",sorted(geometries.items()))
+        for path in sorted(geometries.keys() & scripts.rectangle_candidates.keys()):
+            signature = signature, "rectangle-witness50", path, scripts.rectangle_candidates[path][2]
     if scripts.literal_handles:
         signature=(signature,"literal-handles47",sorted(scripts.literal_handles.items()))
     if scripts.external_triggers:

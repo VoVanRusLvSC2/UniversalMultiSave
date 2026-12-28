@@ -41,7 +41,7 @@ body=galaxy("WaitShapes").replace("UMSW_","UMSF47_")+galaxy("PrivateRegion")+bod
 body=re.sub(r"^(?:bool|void|region) (\w+)\(([^)]*)\)",lambda m:
             "function "+m[1]+"("+re.sub(r"\b(?:bool|string|region|point|int) ","",m[2])+")",body,flags=re.M)
 body=re.sub(r"^(\s+)(?:region|point|int|fixed) ",r"\1let ",body,flags=re.M)
-vm=quickjs.Context()
+vm=codec=quickjs.Context()
 vm.eval("""
 let bank={},placed={},error='';
 function UMSF47_RegionKey(a){return a===null?1:a===placed?3:0}
@@ -127,3 +127,77 @@ for edited,ids,rows in (
         continue
     raise AssertionError("accepted corrupted mixed region transfer")
 print("PASS packed manifest, mode, owner and preflight mutation checks")
+
+from ums_scenario.compiler.displaced import Handoffs
+
+# An authored lookup can be absent from Regions. Do not query it again or
+# serialize an arbitrary non-null result as if it were a rectangle.
+missing = source+"void Other(){gv_grid=RegionFromId(3);}"
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)
+    (root/"Regions").write_text('<Regions><region id="1"/><region id="2"/></Regions>')
+    state=scan(missing)
+    assert not state.mixed_regions
+    assert state.rectangle_candidates["gv_grid"]==((1,),(),(3,))
+    hands=Handoffs(missing)
+    guarded,review=generate(missing,[],[],expanded=True,scripts=state,handoffs=hands)
+    packed=hands.apply()+guarded
+    assert "RectangleWitness50\tgv_grid\t1\t3" in review
+    assert packed.count("RegionFromId(3)")==1
+    assert "Partial\tregion\tgv_grid" in review
+    audit(packed,rows=review)
+    verify_worker(packed)
+    for bad in (packed.replace("gv_grid=UMSF50_RecordRect","other=UMSF50_RecordRect"),
+                packed.replace("area==umsf50Rectangle","area!=umsf50Rectangle")):
+        assert bad!=packed
+        try:
+            audit(bad,rows=review)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("altered constructor witness accepted")
+    assert not scan(missing+"void Leak(){Escape(gv_grid);}").rectangle_candidates
+
+    # The executable map may contain only an include, with the original
+    # rectangle rewritten by the vision observer inside that component.
+    files={"grid": missing.replace("RegionRect(", "UMSR47_RegionRect(")}
+    outer=Handoffs('include "grid"', "void Another(){Read(gv_grid);}", files)
+    piece,records=generate(missing,[],[],expanded=True,scripts=state,handoffs=outer)
+    assert outer.apply()=='include "grid"'
+    assert files["grid"].count("UMSF50_RecordRect")==2
+    audit(files["grid"]+piece,rows=records)
+    assert outer.apply()=='include "grid"'
+    files["grid"]+="void Race(){}"
+    try:
+        outer.apply()
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("silently rewrote a changed include")
+
+# Reuse the native doubles and the shape codec, replace only the mixed codec.
+part=guarded[guarded.index("region umsf50Rectangle"+key):]
+part=part[:part.index("\n}",part.index("region UMSF49_MixedLoad"))+2]
+part=re.sub(r"^(?:bool|void|region) (\w+)\(([^)]*)\)",lambda m:
+            "function "+m[1]+"("+re.sub(r"\b(?:bool|string|region|point|int) ","",m[2])+")",part,flags=re.M)
+part=re.sub(r"^(\s*)(?:region|point|int|fixed) ",r"\1let ",part,flags=re.M)
+codec.eval(part)
+codec.eval("""
+for(let i=0;i<100;i++){
+    bank={};error="";
+    let captured=UMSF50_RecordRect@key(RegionRect(-i,0,10,20));
+    UMSF49_MixedSave@key("w",captured);
+    if(error || bank.wMode!==2)throw Error("witness lost");
+    UMSF50_RecordRect@key(null);
+    const restored=UMSF49_MixedLoad@key("w",placed);
+    if(restored===captured || JSON.stringify(restored)!==JSON.stringify(captured))throw Error("wrong bounds");
+    UMSF49_MixedSave@key("again",restored);
+    if(error || bank.againMode!==2)throw Error("restored rectangle not recordable");
+    UMSF49_MixedSave@key("p",placed);
+    UMSF49_MixedSave@key("n",null);
+    if(error || bank.p!==3 || bank.n!==1)throw Error("identity or null");
+    UMSF49_MixedSave@key("foreign",RegionRect(-i,0,10,20));
+    if(!error || bank.foreignMode!==undefined)throw Error("accepted identical foreign bounds");
+}
+""".replace("@key",key))
+print("PASS missing manifest ID, actual rectangle, same-bounds foreign handle and fresh-session recapture x100")

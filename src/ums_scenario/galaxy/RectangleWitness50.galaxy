@@ -1,0 +1,7 @@
+// Never infer a rectangle from a non-null handle missing from Regions.
+// The map's own constructor or a checked restore must have published it.
+region umsf50Rectangle@key;
+region UMSF50_RecordRect@key(region area) {
+    umsf50Rectangle@key=area;
+    return area;
+}

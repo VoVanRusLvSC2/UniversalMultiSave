@@ -1,13 +1,22 @@
 """Bind each mixed geometry codec to its bank key and the map's region IDs."""
 from ..parser.lexer import tokens
 from ..presentation import binding_key
-from ..templates import galaxy
+from ..compiler.rectangle_sites import render
 
 
 def verify(stream, ends, rows, manifest=None):
+    witnesses = {}
+    for line in rows:
+        if line.startswith("RectangleWitness50\t"):
+            _,field,count,missing = line.split("\t")
+            absent = set(map(int,missing.split(",")))
+            if (field in witnesses or int(count)<1 or min(absent)<1 or
+                    (manifest is not None and absent.intersection(manifest))):
+                raise ValueError("Invalid rectangle witness "+field)
+            witnesses[field] = int(count)
     entries = [row.split("\t") for row in rows if row.startswith("MixedRect49\t")]
     present = {t.text for t in stream if t.text.startswith("UMSF49_MixedAllowed")}
-    if not present and not entries:
+    if not present and not entries and not witnesses:
         return
     phases = {}
     words = [t.text for t in stream]
@@ -31,7 +40,22 @@ def verify(stream, ends, rows, manifest=None):
         status="Partial" if effects else "Supported"
         if not any(row.startswith(f"{status}\tregion\t{path}\tPlaced ID or constructed rectangle") for row in rows):
             raise ValueError("Missing mixed region coverage "+path)
-        recipe=galaxy("MixedRect49").replace("@key",key).replace("@ids"," || ".join(f"code=={n+2}" for n in ids))
+        count=witnesses.pop(path,0)
+        if bool(count)!=("UnlistedOrigin" in effects):
+            raise ValueError("Missing rectangle witness "+path)
+        if count:
+            helper="UMSF50_RecordRect"+key
+            actual=0
+            for i,name in enumerate(words):
+                if name!=helper or i<2 or words[i-2:i]!=[path,"="]:
+                    continue
+                if (words[i+1:i+2]!=["("] or words[i+2] not in ("RegionRect","UMSR47_RegionRect")
+                        or words[i+3]!="(" or ends[i+3]+1!=ends[i+1] or words[ends[i+1]+1]!=";"):
+                    raise ValueError("Changed rectangle witness "+path)
+                actual+=1
+            if count!=actual or words.count(helper)!=count+3:
+                raise ValueError("Rectangle witness count mismatch "+path)
+        recipe=render(key,ids,bool(count))
         if packed.count("".join(t.text for t in tokens(recipe)))!=1:
             raise ValueError("Modified mixed region codec "+path)
         invocations={
@@ -42,5 +66,5 @@ def verify(stream, ends, rows, manifest=None):
         for name,action in invocations.items():
             if phases.get(name,"").count(f'k="{key}";'+action)!=1:
                 raise ValueError("Mixed region binding mismatch "+path+" in "+name)
-    if present:
+    if present or witnesses:
         raise ValueError("Unreported mixed region helper")

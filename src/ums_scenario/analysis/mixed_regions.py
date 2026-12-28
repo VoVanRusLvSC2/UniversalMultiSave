@@ -28,3 +28,15 @@ def mixed_recipe(key, kind, needs, manifest, sources, owner, proven_readers):
     if not proven_readers(set(needs)-consumers):
         return None
     return (ids, tuple(sorted(consumers)))
+
+
+def witnessed_recipe(key, kind, needs, manifest, sources, owner, proven_readers):
+    """Keep unknown IDs out of the codec and require a constructor witness."""
+    values = set(map(int, kind.partition(":")[2].split(",")))
+    known = sorted(values.intersection(manifest))
+    missing = tuple(sorted(values.difference(manifest)))
+    if not known or not missing or "." in key:
+        return None
+    subset = "MixedRect49:"+",".join(map(str,known))
+    proof = mixed_recipe(key,subset,needs,manifest,sources,owner,proven_readers)
+    return (*proof,missing) if proof else None

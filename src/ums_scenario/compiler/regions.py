@@ -256,9 +256,9 @@ def field_shapes(lines, geometries, area_slots, scripts):
             if form.startswith("Scope50:"):
                 lines.append(render(path, form.removeprefix("Scope50:")))
             if form.startswith("MixedRect49:"):
-                ids=scripts.mixed_regions[path][0]
-                lines.append(galaxy("MixedRect49").replace("@key",binding_key(path,"region"))
-                             .replace("@ids"," || ".join(f"code=={i+2}" for i in ids)))
+                from .rectangle_sites import render as rectangle
+                ids = tuple(map(int,form.partition(":")[2].split(",")))
+                lines.append(rectangle(binding_key(path,"region"),ids,path in scripts.rectangle_candidates))
             if form.startswith("Union49:"):
                 base, extension = form.removeprefix("Union49:").split("|")
                 lines.append(galaxy("UnionRegion49").replace("@key",binding_key(path,"region"))
