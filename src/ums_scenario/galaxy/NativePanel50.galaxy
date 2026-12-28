@@ -1,0 +1,14 @@
+// The AST proves this instance is created once. Never interpret a lost
+// panel as a checkpoint that legitimately contains an empty slot.
+bool UMSF50_NativePanel(string key,int id,string path,int phase) {
+    string error="UMS.Block";
+    if (phase==2) { error="UMS.VerifyError"; }
+    if (path!="" || id<=0 || DataTableValueExists(true,"UMS.xml."+IntToString(id)) ||
+        DialogControlGetType(id)!=c_triggerControlTypePanel ||
+        (phase!=0 && !UMS_LoadBool(key+"Live"))) {
+        DataTableSetString(true,error,"Missing native panel "+key);
+        return false;
+    }
+    if (phase==0) { UMS_SaveBool(key+"Live",true); }
+    return UMSF50_SizedControl(key,id,path,phase,c_triggerControlTypePanel);
+}

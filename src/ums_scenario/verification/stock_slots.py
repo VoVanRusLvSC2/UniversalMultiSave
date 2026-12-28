@@ -88,7 +88,9 @@ def _verify_parts(parts, bodies, require):
 
 
 def verify_stock_slots(stream, ends, rows):
-    from . import panel_surfaces
+    from . import panel_surfaces, native_panels
+    native = native_panels.plans(rows)
+    remaining = int(bool(native)) + 3*len(native)
     surfaces = panel_surfaces.plans(rows)
     checks = 0
     plans = _plans(rows)
@@ -96,6 +98,8 @@ def verify_stock_slots(stream, ends, rows):
     expected_parts = int(bool(parts)) + sum(4 if p.width else 2 for p in parts)
     positions = defaultdict(list)
     for i, t in enumerate(stream):
+        if t.text=="UMSF50_NativePanel":
+            remaining -= 1
         if t.text=="UMSF50_PanelSurface":
             checks += 1
         if t.text=="UMSF50_StockPart":
@@ -108,7 +112,9 @@ def verify_stock_slots(stream, ends, rows):
         raise ValueError("Missing or duplicate stock slot check")
     if checks != int(bool(surfaces)) + 3*len(surfaces):
         raise ValueError("Missing or duplicate panel surface check")
-    if not plans and not surfaces:
+    if remaining:
+        raise ValueError("Missing or duplicate native panel check")
+    if not plans and not surfaces and not native:
         return
     local = re.compile(r"^umsLocal_(k|i0|p|mask)_*$")
     words = [local.sub(r"\1", t.text) if t.text.startswith("umsLocal_") else t.text for t in stream]
@@ -141,6 +147,8 @@ def verify_stock_slots(stream, ends, rows):
         if matches != 1:
             raise ValueError(f"Missing or altered stock slot validation in {anchor}")
 
+    if native:
+        native_panels.verify(native, words, bodies, require)
     if surfaces:
         panel_surfaces.verify(surfaces, words, bodies, require)
     if parts:

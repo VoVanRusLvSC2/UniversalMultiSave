@@ -163,6 +163,33 @@ expect(!sizeTest(2),"wrong seat");
 """)
 print("PASS record field size, computed sibling paths, alias rejection and mapped readback")
 
+# Native factories use the same roster but have no XML path and cannot
+# legitimately be missing, even before restore starts.
+install(vm,galaxy("NativePanel50"))
+vm.eval("""
+function UMS_SaveBool(k,v){bank[k]=v;}
+function native(phase,id=44){return UMSF50_NativePanel("A",id,"",phase)}
+expect(!native(0),"XML alias");
+delete bag["UMS.xml.44"];
+bank.Au3W=40;
+delete bank.ALive;
+for(let i=0;i<100;i++){
+    expect(native(0)&&bank.ALive&&bag["UMS.ui.44.4W"]===40,"native dimensions");
+    expect(native(1)&&native(2),"mapped native panel");
+    bank.Au3W=0;
+    expect(!native(2),"wrong mapped width");
+    bank.Au3W=40;
+    bank.ALive=false;
+    expect(!native(1),"missing presence");
+}
+expect(!native(0,0),"missing panel");
+kind=42;
+expect(!native(0),"wrong native type");
+kind=6;
+bag["UMS.xml.44"]="UI/Body";
+""")
+print("PASS native panel presence, seat remapping and size verification")
+
 # Stock buttons share the same position codec, but their type must
 # agree with the hookup and every saved seat, even after remapping.
 button=source.replace("c_triggerControlTypePanel","c_triggerControlTypeButton")

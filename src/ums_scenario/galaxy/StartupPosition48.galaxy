@@ -17,7 +17,10 @@ bool UMSF49_StockState(string key,int id,string path,int phase,int expectedKind)
     bool live=id>0;
     if (phase==2) { channel="UMS.VerifyError"; }
     if (phase!=1 && live) {
-        if (!DataTableValueExists(true,xml) || DataTableGetString(true,xml)!=path) { reason="path"; }
+        if (path=="" && expectedKind==c_triggerControlTypePanel) {
+            if (DataTableValueExists(true,xml) || DialogControlGetType(id)!=expectedKind) { reason="native panel"; }
+        }
+        else if (!DataTableValueExists(true,xml) || DataTableGetString(true,xml)!=path) { reason="path"; }
         else if (DialogControlGetType(id)!=expectedKind) { reason="type"; }
     }
     if (phase==0 && reason=="") {

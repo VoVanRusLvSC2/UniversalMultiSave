@@ -1303,6 +1303,10 @@ def generate(
                     lines.append(galaxy("FixedCell49"))
                     signature=(signature,"fixed-cells49",sorted(graph.fixed_cells.items()))
                 signature = (signature,"fixed-surface49",sorted(graph.fixed_windows.items()))
+        if graph.fixed_windows:
+            from .compiler.native_panels import bind as bind_native_panels
+            signature = bind_native_panels(source, graph, live_links, fixed_triggers, scripts.include_names,
+                                           report, lines, position_panels, positioned, signature)
         if graph.inherited_labels:
             lines.append(galaxy("StagedInheritance49"))
             signature=(signature,"inherited-label49",sorted(graph.inherited_labels))

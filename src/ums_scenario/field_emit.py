@@ -429,6 +429,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 if save and path in ui.position_panels:
                     layout, sized, *control = ui.position_panels[path]
                     probe = "UMSF49_ButtonState" if control else ("UMSF49_SizedPanel" if sized else "UMSF48_PanelState")
+                    if control == ["native"]:
+                        probe = "UMSF50_NativePanel"
                     panel = f'{probe}("{key}",{v},{layout},'
                     output.checks.append(f'        if (!{panel}1)) {{ return false; }}')
                     output.stock_checks.append(f'    if (!{panel}2)) {{ return false; }}')
