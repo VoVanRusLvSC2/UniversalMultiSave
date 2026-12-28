@@ -1517,6 +1517,31 @@ api.UMSX_Appearance("VoteHint",302,2,[2],false);
 assert.equal(mirror["302caption11p2"],"");
 assert.equal(registry["UMS.VerifyError"],"");
 console.log('PASS missing tooltip is rejected and an explicitly empty tooltip is applied');
+{
+ // The same frame can have a localized hint for one recipient and no
+ // override for another. Both survive a seat swap and repeated preparation.
+ const before=api.DialogControlGetType;
+ api.DialogControlGetType=()=>api.c_triggerControlTypeImage;
+ load('Tracked','UMSX_libNtve_gf_SetDialogItemTooltip');
+ for(let i=0;i<100;i++){
+   const id=710+i, dest=910+i, key="hintCycle"+i+"P", saved=i%2 ? "" : "Help "+i;
+   api.UMSX_libNtve_gf_SetDialogItemTooltip(id,saved,[1]);
+   for(const p of [1,2])api.UMSX_Appearance(key+p,id,p,[p],true);
+   assert(store[key+"1HasT"]);
+   assert(!store[key+"2HasT"]);
+   for(let pass=0;pass<2;pass++){
+     api.UMSX_libNtve_gf_SetDialogItemTooltip(dest,"future",[1,2]);
+     for(const p of [1,2])api.UMSX_Appearance(key+p,dest,3-p,[3-p],false);
+     assert.equal(mirror[dest+"caption11p2"],saved);
+     assert.equal(mirror[dest+"caption11p1"],"");
+     assert.equal(registry["UMS.ui."+dest+".2T"],saved);
+     assert(!Object.hasOwn(registry,"UMS.ui."+dest+".1T"));
+     assert.equal(registry["UMS.VerifyError"],"");
+   }
+ }
+ api.DialogControlGetType=before;
+ console.log("PASS image seat hints, absent vs empty, remapped IDs and repeated rollback x100");
+}
 
 load('Tracked','UMSX_LayoutParent','UMSX_RawGeometry','UMSX_DialogControlCreate','UMSX_DialogControlCreateInPanel','UMSX_DialogControlCreateInPanelFromTemplate');
 let rawCalls=0;
