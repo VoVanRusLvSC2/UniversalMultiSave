@@ -7,9 +7,9 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
     const calls=new Map([...umsControlArguments,...umsControlTail,...umsDialogNeutral,
         ...umsUnitCursorTail,...umsDispatchCursorTail,...umsDimensionReads,
         ...umsCursorIndependent,...umsGameplayCursor,...umsFlowCalls]);
-    // Retain the original contracts for known calls. Additional native
-    // proofs carry their symbol to the cross-library linker.
-    const extra=new Map([...umsCursorNatives].filter(([name])=>!calls.has(name)));
+    // Even calls already known to the older flow tables need the same
+    // external shadow check as a newly reviewed cursor-independent native.
+    const reviewed=new Map(umsCursorNatives);
     const globals=new Map(), refs=new Map(), callbacks=new Map();
     const cache=new Map();
     const idOf=n=>tag(n)==="Identifier"?spell(n):null;
@@ -75,7 +75,7 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
     function summarize(name,nargs,ctx,depth) {
         const fn=defs.get(name);
         if(!fn?.body || hiddenCalls.has(name) || fn.parameters.length!==nargs || depth>32 ||
-           calls.has(name) || extra.has(name) || umsCursorHelpers.has(name) || umsUIArities.has(name) || umsControlArities.has(name)) return BAD;
+           calls.has(name) || reviewed.has(name) || umsCursorHelpers.has(name) || umsUIArities.has(name) || umsControlArities.has(name)) return BAD;
         let row=cache.get(name);
         if(!row) {
             cache.set(name,{exit:BAD,dependencies:[]});
@@ -104,8 +104,8 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
                 }
                 return true;
             }
-            if(extra.has(name)) {
-                if(extra.get(name)!==n.arguments.length) return false;
+            if(reviewed.has(name)) {
+                if(reviewed.get(name)!==n.arguments.length) return false;
                 ctx.add(name);
                 return true;
             }
@@ -126,7 +126,7 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
             // A standalone, unconditional typed factory replaces the cursor.
             // Never use this shortcut in a short-circuited argument or when
             // the caller supplies an unresolved control kind.
-            if(!calls.has(name) && !extra.has(name) && !umsCursorHelpers.has(name)) {
+            if(!calls.has(name) && !reviewed.has(name) && !umsCursorHelpers.has(name)) {
                 const chain=new Set(), factory=controlParent(e,chain);
                 if(factory?.kind && umsUIConstants.has(factory.kind) && !shadowedConstants.has(factory.kind)) {
                     for(const dependency of chain) ctx.add(dependency);
