@@ -10,7 +10,7 @@ from .ui_order import reorder
 from ..native import core
 import re
 
-from ..presentation import binding_key
+from ..keys import binding_key
 from ..source import shape
 
 

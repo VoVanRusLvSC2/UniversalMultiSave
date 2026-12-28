@@ -1,6 +1,8 @@
 //! Streaming Galaxy lexer. Offsets exposed to the compiler count Unicode
 //! scalars, while slices into the source use byte positions.
+pub mod calls;
 pub mod delimiters;
+pub mod keys;
 pub mod ownership;
 pub mod schedule;
 pub mod source;

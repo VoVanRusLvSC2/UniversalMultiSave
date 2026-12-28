@@ -120,9 +120,41 @@ fn binding_chunks(source: &str, limit: usize) -> Option<Vec<(usize, usize, usize
     ums_galaxy::source::chunk_ranges(source, limit).ok()
 }
 
+type Site<'s> = (
+    &'s str,
+    usize,
+    usize,
+    usize,
+    usize,
+    usize,
+    Vec<(usize, usize)>,
+);
+
+#[pyfunction]
+fn call_sites<'s>(source: &'s str, prefix: &str) -> PyResult<Vec<Site<'s>>> {
+    let syntax = ums_galaxy::calls::Syntax::parse(source).map_err(PyValueError::new_err)?;
+    let sites = syntax
+        .calls(prefix)
+        .map(|c| (c.name, c.line, c.start, c.end, c.index, c.after, c.spans))
+        .collect();
+    Ok(sites)
+}
+
+#[pyfunction]
+fn binding_key(path: &str, kind: &str) -> String {
+    ums_galaxy::keys::binding_key(path, kind)
+}
+#[pyfunction]
+fn fingerprint(text: &str) -> String {
+    ums_galaxy::keys::fingerprint(text)
+}
+
 #[pymodule]
 fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Token>()?;
+    module.add_function(wrap_pyfunction!(call_sites, module)?)?;
+    module.add_function(wrap_pyfunction!(binding_key, module)?)?;
+    module.add_function(wrap_pyfunction!(fingerprint, module)?)?;
     module.add_function(wrap_pyfunction!(mask_source, module)?)?;
     module.add_function(wrap_pyfunction!(binding_chunks, module)?)?;
     module.add_function(wrap_pyfunction!(resolve_owner, module)?)?;

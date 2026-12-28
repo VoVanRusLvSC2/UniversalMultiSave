@@ -1,6 +1,6 @@
 """Track map-owned visual state and protect trigger entry points."""
 
-import hashlib
+from .keys import binding_key, fingerprint
 from functools import lru_cache
 from .frontend.recovery_ast import _vm
 import re
@@ -8,11 +8,6 @@ import xml.etree.ElementTree as ET
 
 from .rewind import rewrite_placed_xml
 from .source import PATH, arguments, block, clean, gui_order, trigger_nodes
-
-
-def binding_key(path, kind):
-    """Match the stable keys used by the typed field adapter."""
-    return "A" + hashlib.sha256((path + kind).encode()).hexdigest()[:16]
 
 
 @lru_cache(maxsize=1)
@@ -118,9 +113,9 @@ def _placed_replay(fn, values, doodads, recipes, pad):
         if key is None:
             return ""
         replay = fn + "(" + ", ".join(args) + ");"
-        token = hashlib.sha256(replay.encode()).hexdigest()[:16]
+        token = fingerprint(replay)
         recipes[token] = replay
-        prop = hashlib.sha256(key.encode()).hexdigest()[:16]
+        prop = fingerprint(key)
         out.append(f'{pad}if ({handle[1]}!=null && {handle[1]}=={placed}) {{ UMSX_Observe("{prop}","{token}"); }}\n')
     return "".join(out)
 
@@ -198,8 +193,8 @@ def observe_actions(body, recipes, counts, actors, vision=False, doodads=()):
             )
             if slot and (static or scoped):
                 field = slot[1]
-                prop = hashlib.sha256(("actor:" + field).encode()).hexdigest()[:16]
-                token = hashlib.sha256((field + line.strip()).encode()).hexdigest()[:16]
+                prop = fingerprint("actor:" + field)
+                token = fingerprint(field + line.strip())
                 actors[field] = prop
                 lines[i + 1] = (
                     lines[i + 1].rstrip() + "\n" + pad + f'UMSX_Observe("{prop}","{token}");\n'
@@ -210,7 +205,7 @@ def observe_actions(body, recipes, counts, actors, vision=False, doodads=()):
         if fn == "ActorSend" and raw.endswith('"Destroy"'):
             field = raw.split(",")[0].strip()
             if re.fullmatch(r"gv_\w+(?:\.\w+|\[\d+\])*", field):
-                prop = hashlib.sha256(("actor:" + field).encode()).hexdigest()[:16]
+                prop = fingerprint("actor:" + field)
                 lines[i] = (
                     pad
                     + f'if ({field}!=null) {{ ActorSend({field},"Destroy"); {field}=null; }}\n'
@@ -244,10 +239,8 @@ def observe_actions(body, recipes, counts, actors, vision=False, doodads=()):
                     # Record the player at execution, not the loop cursor at load time.
                     for slot in range(1, 16):
                         call = line.strip().replace(player[1], str(slot))
-                        token = hashlib.sha256(call.encode()).hexdigest()[:16]
-                        prop = hashlib.sha256(
-                            (fn + ":" + args[0].replace(player[1], str(slot))).encode()
-                        ).hexdigest()[:16]
+                        token = fingerprint(call)
+                        prop = fingerprint(fn + ":" + args[0].replace(player[1], str(slot)))
                         recipes[token] = call
                         lines[i] += (
                             pad
@@ -284,8 +277,8 @@ def observe_actions(body, recipes, counts, actors, vision=False, doodads=()):
                 continue
             key = presentation_token(fn, values)
             if key is not None:
-                token = hashlib.sha256(line.strip().encode()).hexdigest()[:16]
-                prop = hashlib.sha256(key.encode()).hexdigest()[:16]
+                token = fingerprint(line.strip())
+                prop = fingerprint(key)
                 replay = line.strip()
                 # Seeking to the target state must never introduce a blocking fade.
                 if fn in ("CinematicFade", "CutsceneFade"):

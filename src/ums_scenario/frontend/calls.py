@@ -1,5 +1,6 @@
 """Call nodes retain original offsets, including nested argument ranges."""
 from dataclasses import dataclass, field
+from ..native import core
 from ..parser.lexer import tokens, pairs
 
 
@@ -16,6 +17,15 @@ class Call:
 
 
 def calls(source, *, prefix=None):
+    if core is None or (prefix is not None and not isinstance(prefix, str)):
+        yield from _reference_calls(source, prefix)
+        return
+    for name, line, start, end, index, after, spans in core.call_sites(source, prefix or ""):
+        args = tuple(source[a:b] for a, b in spans)
+        yield Call(name, line, start, end, args, index, after, tuple(spans))
+
+
+def _reference_calls(source, prefix=None):
     ts = list(tokens(source))
     links = pairs(ts)
     last = len(ts)-1

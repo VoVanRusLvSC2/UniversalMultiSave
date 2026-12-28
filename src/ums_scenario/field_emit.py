@@ -1,11 +1,10 @@
 """Emit field-transfer phases from resolved plans. No AST classification here."""
-import hashlib
 import re
 
 from .compiler.transfer_plan import FieldLayout, UiBindings, WorldBindings, EventBindings, FieldOutput
 from .compiler import live_owners, shared_ui, transfer_phases, transfer_widgets
 from .compiler.registered_ui import emit_registered
-from .presentation import binding_key
+from .keys import binding_key
 from .source import LIVE, TYPES, UI, arguments, shape
 from .templates import galaxy
 
@@ -104,7 +103,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                 and not (world.cinema and t == "Cutscene")
             ):
                 continue
-            key = "A" + hashlib.sha256((path + t).encode()).hexdigest()[:16]
+            key = binding_key(path, t)
             pad = "    "
             compact = path in plan.sparse and action in ("Save", "Restore")
             if compact:

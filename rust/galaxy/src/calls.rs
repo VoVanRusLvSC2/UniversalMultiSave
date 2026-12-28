@@ -1,0 +1,107 @@
+//! Source-preserving Galaxy call syntax, including declarations and nested calls.
+//! Semantic analysis classifies the sites later. Offsets are Unicode scalars.
+use crate::{delimiters::Delimiters, tokens, Kind, Token};
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Call<'s> {
+    pub name: &'s str,
+    pub line: usize,
+    pub start: usize,
+    pub end: usize,
+    pub index: usize,
+    pub after: usize,
+    pub spans: Vec<(usize, usize)>,
+}
+
+/// Parse all tokens before producing the first site. A bad suffix must never
+/// leave the rewriter with a valid-looking partial index.
+pub struct Syntax<'s> {
+    pub items: Vec<Token<'s>>,
+    closes: Vec<usize>,
+}
+
+impl<'s> Syntax<'s> {
+    pub fn parse(source: &'s str) -> Result<Self, String> {
+        let items = tokens(source)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        let mut closes = vec![0; items.len()];
+        let mut stack = Delimiters::default();
+        for (i, t) in items.iter().enumerate() {
+            if let Some(open) = stack.push(t.text, t.line, i).map_err(|e| e.to_string())? {
+                closes[open] = i;
+            }
+        }
+        stack.finish().map_err(|e| e.to_string())?;
+        Ok(Self { items, closes })
+    }
+
+    pub fn calls<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = Call<'s>> + 'a {
+        self.items.windows(2).enumerate().filter_map(move |(i, w)| {
+            let t = &w[0];
+            if t.kind != Kind::Name || w[1].text != "(" || !t.text.starts_with(prefix) {
+                return None;
+            }
+            let stop = self.closes[i + 1];
+            let mut j = i + 2;
+            let mut begin = j;
+            let mut spans = Vec::new();
+            while j < stop {
+                if self.items[j].text == "," {
+                    spans.push((self.items[begin].start, self.items[j - 1].end));
+                    begin = j + 1;
+                }
+                // Skip a complete child expression when finding commas at this level.
+                j = self.closes[j].max(j) + 1;
+            }
+            if begin < stop {
+                spans.push((self.items[begin].start, self.items[stop - 1].end));
+            }
+            Some(Call {
+                name: t.text,
+                line: t.line,
+                start: t.start,
+                end: self.items[stop].end,
+                index: i,
+                after: stop + 1,
+                spans,
+            })
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn nested_and_quoted() {
+        let text = "/*😀*/\nf( x[a(1,2)], \"hi,()\", {1,2} /* */ ); g()";
+        let tree = Syntax::parse(text).unwrap();
+        let calls: Vec<_> = tree.calls("").collect();
+        assert_eq!(
+            calls.iter().map(|c| c.name).collect::<Vec<_>>(),
+            ["f", "a", "g"]
+        );
+        assert_eq!((calls[0].line, calls[0].start), (2, 6));
+        let args = calls[0]
+            .spans
+            .iter()
+            .map(|&(i, j)| text.chars().skip(i).take(j - i).collect::<String>())
+            .collect::<Vec<_>>();
+        assert_eq!(args, ["x[a(1,2)]", "\"hi,()\"", "{1,2}"]);
+        assert!(calls[2].spans.is_empty());
+        assert!(tree.calls("a").eq(calls.into_iter().skip(1).take(1)));
+    }
+
+    #[test]
+    fn errors_precede_results() {
+        assert_eq!(
+            Syntax::parse("ok();\n bad([)]").err().unwrap(),
+            "Unexpected ) on line 2"
+        );
+        assert_eq!(
+            Syntax::parse("ok();\n ( /*").err().unwrap(),
+            "Unterminated literal or comment on line 2"
+        );
+    }
+}
