@@ -136,6 +136,32 @@ assert.equal(flags['88e1'],true);
 assert.equal(table.has('UMS.VerifyError'),false);
 console.log("PASS library layout remaps two players, parent keys and negative offsets");
 
+// Sparse startup slots need an explicit record even before a setter runs.
+load('ums_scenario/galaxy/StartupGrid50.galaxy');
+a.c_invalidDialogControlId=-1;
+for(let i=0;i<100;i++){
+ const empty=i%2===0?0:-1;
+ assert.ok(a.UMSF50_GridCell("vacant",empty,1,0));
+ assert.ok(a.UMSF50_GridCell("vacant",empty,1,1));
+ assert.ok(a.UMSF50_GridCell("vacant",empty,1,2));
+ assert.equal(a.UMSF50_GridCell("vacant",73,1,1),false);
+ assert.equal(a.UMSF50_GridCell("vacant",empty===0?-1:0,1,1),false);
+}
+assert.ok(a.UMSF50_GridCell("grid",73,1,0));
+assert.ok(a.UMSF50_GridCell("grid",88,1,1));
+assert.ok(a.UMSF50_GridCell("grid",88,1,2));
+assert.equal(a.UMSF50_GridCell("grid",0,1,1),false);
+assert.equal(a.UMSF50_GridCell("grid",88,3,1),false);
+for(const [key,value] of [["gridGridSlot50",0],["gridGridSeats",1<<17|1],["gridGridType",4],["gridg2",""]]){
+ const saved=save.get(key);
+ save.set(key,value);
+ assert.equal(a.UMSF50_GridCell("grid",88,1,1),false,key);
+ save.set(key,saved);
+}
+table.delete("UMS.Block");
+table.delete("UMS.VerifyError");
+console.log("PASS startup grid slots distinguish missing, zero, sentinel and wrong control types");
+
 // Corrupt the late seat. The first player must not receive geometry or flags.
 const originalGridRow=save.get('gridg2');
 for(const row of ['','15 1 32','15 1 0 blank','14 0 0','1 0','4 0','16 0','15 2','2 0']){

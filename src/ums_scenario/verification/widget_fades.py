@@ -66,6 +66,9 @@ def verify_widget_fades(stream, ends, rows):
     # Standalone click-index snippets have no binding report or
     # library runtime. Check the full paired routes on packaged maps.
     grids = _grid_routes(stream, ends) if rows else set()
+    if rows:
+        from .startup_grids import verify as verify_startup_grids
+        verify_startup_grids(stream, ends, rows, grids)
     if not owned and not grids:
         return 0
     missing = (owned | grids) - fades

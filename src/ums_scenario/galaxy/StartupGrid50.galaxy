@@ -1,0 +1,72 @@
+// A sparse cell still has an identity. Validate every startup slot before
+// mutating the world, even when the current variable contains no handle.
+bool UMSF50_GridCell(string key,int id,int kind,int phase) {
+    string error="UMS.Block";
+    int state=1;
+    int seats;
+    int p=1;
+    int q;
+    string cell;
+    string row;
+    if (phase==2) { error="UMS.VerifyError"; }
+    if (id>0) {
+        if (DialogControlGetType(id)!=kind) {
+            DataTableSetString(true,error,"Unexpected startup control type "+key);
+            return false;
+        }
+        state=3;
+        // Panels and template controls expose only the journaled bits.
+        if (!UMSX_StandardControl(id)) { state=4; }
+    }
+    else if (id!=0) {
+        if (id!=c_invalidDialogControlId) {
+            DataTableSetString(true,error,"Invalid startup control "+key);
+            return false;
+        }
+        state=2;
+    }
+    if (phase==0) {
+        UMS_SaveInt(key+"GridSlot50",state);
+        return true;
+    }
+    if (UMS_LoadInt(key+"GridSlot50")!=state) {
+        DataTableSetString(true,error,"Startup grid presence mismatch "+key);
+        return false;
+    }
+    if (state<3) { return true; }
+    seats=UMS_LoadInt(key+"GridSeats");
+    if (UMS_LoadInt(key+"GridType")!=kind+1 || seats<1 || (seats&1)==0 ||
+        (((seats>>15)&65534)&seats)!=((seats>>15)&65534)) {
+        DataTableSetString(true,error,"Invalid startup grid header "+key);
+        return false;
+    }
+    if (UMS_LoadBool(key+"RichList")) {
+        if (state==3 && kind==c_triggerControlTypeListBox) { return true; }
+        DataTableSetString(true,error,"Unexpected startup grid list "+key);
+        return false;
+    }
+    if (kind==c_triggerControlTypeListBox && state==3) {
+        DataTableSetString(true,error,"Missing startup grid list "+key);
+        return false;
+    }
+    while (p<c_maxPlayers) {
+        if ((seats&(1<<p))!=0) {
+            cell=key+"g"+IntToString(p);
+            row=UMS_LoadString(cell);
+            if ((state==3 || row!="") && !UMSL_GridRow(row,state==3)) {
+                DataTableSetString(true,error,"Missing startup grid flags "+cell);
+                return false;
+            }
+            if (phase==2 && state==3) {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser &&
+                    PlayerStatus(q)==c_playerStatusActive && UMSX_UIFlags(id,q)!=StringToInt(StringWord(row,1))) {
+                    DataTableSetString(true,error,"Startup grid flags mismatch "+cell+" P"+IntToString(q));
+                    return false;
+                }
+            }
+        }
+        p+=1;
+    }
+    return true;
+}

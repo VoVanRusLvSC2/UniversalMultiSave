@@ -1137,6 +1137,9 @@ def generate(
     profiles = decorations.bind(source, report, raw, live_links, displaced, scripts.include_names)
     from .analysis.ui_graph import build as build_ui_graph
     graph = build_ui_graph(rows, live_links, raw, set(builders) | specialized if expanded else set(), report)
+    if grids:
+        from .compiler.startup_grids import bind as bind_startup_grids
+        signature = bind_startup_grids(graph, source, grids, scripts.include_names, report, lines, signature)
     graph.stock_slots=slot_plans
     if handoffs:
         graph.player_heads.update(handoffs.histories)

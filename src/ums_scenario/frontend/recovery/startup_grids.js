@@ -1,0 +1,105 @@
+// Resolve the exact constructor immediately preceding each publication.
+// A numeric handle alone cannot distinguish a panel from a member of one.
+function umsStartupGrids(source, requested) {
+    const file=new sdk_parser.Parser().parseFile("grid.galaxy",source);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const text=n=>n ? source.slice(n.pos,n.end).trim() : "";
+    const call=n=>tag(n)==="CallExpression" ? text(n.expression) : "";
+    const assignment=n=>tag(n)==="BinaryExpression" && text(n.operatorToken)==="=";
+    const refs=new Map(), types=new Map(), claims=new Map(), bad=new Set(), effects=new Map();
+    const paths=new Set(JSON.parse(requested)), roots=new Set();
+    for(const path of paths) roots.add(path.split(".")[0].split("[")[0]);
+    const globals=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" &&
+        text(n.type)==="trigger" && !n.initializer).map(n=>text(n.name)));
+    const shadow=new Set(file.statements.filter(n=>tag(n)==="FunctionDeclaration").map(n=>text(n.name)));
+    const nodes=[file], fields=[];
+    while(nodes.length) {
+        const n=nodes.pop();
+        if(tag(n)==="Identifier") {
+            const id=text(n);
+            if(globals.has(id) || shadow.has(id)) {
+                if(!refs.has(id)) refs.set(id,[]);
+                refs.get(id).push(n);
+            }
+            if(roots.has(id)) fields.push(n);
+        }
+        if(["VariableDeclaration","ParameterDeclaration"].includes(tag(n)) && n.parent!==file)
+            shadow.add(text(n.name));
+        if(["DialogDestroyAll","DialogControlDestroyAll"].includes(call(n))) return "{}";
+        sdk_utils.forEachChild(n,c=>{nodes.push(c);});
+    }
+    const starts=new Map(), callbacks=new Set();
+    for(const id of globals) {
+        const uses=refs.get(id)||[];
+        const decl=uses.find(n=>n.parent.parent===file && n.parent.name===n);
+        const create=uses.find(n=>assignment(n.parent) && n.parent.left===n &&
+            call(n.parent.right)==="TriggerCreate" && n.parent.right.arguments.length===1);
+        const event=uses.find(n=>call(n.parent)==="TriggerAddEventMapInit" && n.parent.arguments.length===1);
+        if(uses.length!==3 || !decl || !create || !event || create.pos>=event.pos ||
+           create.parent.parent.parent!==event.parent.parent.parent ||
+           tag(create.parent.parent.parent.parent)!=="FunctionDeclaration") continue;
+        const literal=create.parent.right.arguments[0];
+        if(tag(literal)!=="StringLiteral") continue;
+        const name=text(literal).slice(1,-1);
+        if((refs.get(name)||[]).some(n=>tag(n.parent)!=="FunctionDeclaration")) continue;
+        if(!callbacks.has(name)) starts.set(name,id);
+        else starts.delete(name);
+        callbacks.add(name);
+    }
+    for(const id of ["TriggerCreate","TriggerAddEventMapInit","DialogControlLastCreated",
+                     "c_invalidDialogControlId"]) if(shadow.has(id)) return "{}";
+    for(const n of fields) {
+        if(n.parent.name===n && n.parent.parent===file) continue;
+        let x=n, path=text(n);
+        while(x.parent.expression===x) {
+            if(tag(x.parent)==="PropertyAccessExpression") path+="."+text(x.parent.name);
+            else if(tag(x.parent)==="ElementAccessExpression") path+="[]";
+            else break;
+            x=x.parent;
+        }
+        if(!paths.has(path)) {
+            for(const p of paths) if(p.startsWith(path+".") || p.startsWith(path+"[")) bad.add(p);
+            continue;
+        }
+        const use=x.parent;
+        if(assignment(use) && use.left===x) {
+            const stmt=use.parent, list=stmt.parent.statements;
+            let block=stmt.parent;
+            while(block && tag(block)!=="FunctionDeclaration") block=block.parent;
+            const fn=text(block?.name);
+            if(text(use.right)==="c_invalidDialogControlId" && /(^|_)Init(Globals|Variables)$/.test(fn)) continue;
+            const prior=list?.[list.indexOf(stmt)-1]?.expression;
+            const maker=call(prior);
+            let kind="";
+            if(["DialogControlCreate","DialogControlCreateInPanel"].includes(maker) && prior.arguments.length===2)
+                kind=text(prior.arguments[1]);
+            if(maker==="libNtve_gf_CreateDialogItemButton") kind="c_triggerControlTypeButton";
+            if(!starts.has(fn) || call(use.right)!=="DialogControlLastCreated" || use.right.arguments.length ||
+               !["Button","Panel","Image","Label","ListBox"].some(k=>kind==="c_triggerControlType"+k) ||
+               shadow.has(maker) || shadow.has(kind) || (types.has(path)&&types.get(path)!==kind)) {
+                bad.add(path);
+                continue;
+            }
+            types.set(path,kind);
+            if(!claims.has(path)) claims.set(path,[]);
+            claims.get(path).push([fn,starts.get(fn),maker]);
+            continue;
+        }
+        const op=call(use);
+        if(tag(use)==="BinaryExpression" && ["==","!="].includes(text(use.operatorToken))) continue;
+        if(!op || shadow.has(op) || use.arguments[0]!==x || ![
+            "DialogControlSetVisible","DialogControlSetEnabled","DialogControlSetSize",
+            "DialogControlSetPosition","DialogControlCreateInPanel","libNtve_gf_SetDialogItemImage",
+            "libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemColor","libNtve_gf_SetDialogItemText"
+        ].includes(op)) bad.add(path);
+        else {
+            if(!effects.has(path)) effects.set(path,new Set());
+            effects.get(path).add(op);
+        }
+    }
+    const result={};
+    for(const [path,kind] of types) if(!bad.has(path))
+        result[path]=[kind,claims.get(path),[...(effects.get(path)||[])].sort()];
+    return JSON.stringify(result);
+}
