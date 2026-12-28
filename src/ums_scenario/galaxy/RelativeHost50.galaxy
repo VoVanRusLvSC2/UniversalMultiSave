@@ -1,0 +1,11 @@
+// LinkEnd stores a surface key, not the physical dialog ID.
+// The child and host surface checks independently validate their payloads.
+bool UMSF50_RelativeHost(string child,string host) {
+    if (UMS_LoadInt(child+"Slot47")==1 && !UMS_LoadBool(child+"UILive")) { return true; }
+    if (child!=host && UMS_LoadInt(child+"Slot47")==2 && UMS_LoadBool(child+"UILive") &&
+        UMS_LoadInt(child+"surfmode")==3 && UMS_LoadString(child+"surfparent")==host+"surf" &&
+        UMS_LoadInt(host+"Slot47")==2 && UMS_LoadBool(host+"UILive") &&
+        (UMS_LoadInt(host+"surfmode")==1 || UMS_LoadInt(host+"surfmode")==2)) { return true; }
+    DataTableSetString(true,"UMS.Block","Invalid relative dialog binding "+child+" to "+host);
+    return false;
+}

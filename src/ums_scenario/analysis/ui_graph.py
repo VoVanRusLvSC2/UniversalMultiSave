@@ -72,6 +72,7 @@ class UIGraph:
     named_anchors: dict[str, tuple[str, int]] = field(default_factory=dict)
     capacities: dict[str, int] = field(default_factory=dict)
     registered_windows: dict = field(default_factory=dict)
+    relative_hosts: dict = field(default_factory=dict)
     registered: dict = field(default_factory=dict)
     profiles: set[str] = field(default_factory=set)
     fixed_meters: dict[str, int] = field(default_factory=dict)

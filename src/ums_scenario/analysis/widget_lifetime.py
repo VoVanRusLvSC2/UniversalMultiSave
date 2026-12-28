@@ -311,8 +311,10 @@ def observe_widgets(exported, files, state):
             windows = isolated_windows(facts, others, equivalent)
             state.registered_windows.update({k: windows[k] for k in equivalent if k in windows})
         if links:
-            from .relative_windows import reject_conflicts
+            from .relative_windows import reject_conflicts, closed_hosts
             reject_conflicts(families, links, state.guarded_widgets)
+            for host, children, effects in closed_hosts(facts, families, links, others, state.registered_windows):
+                state.relative_hosts[host] = (children, effects)
             for child, parent in sorted(links.items()):
                 if child in families:
                     state.warnings.append(f"RelativeWindow48\tDialog\t{child}\t{parent}")

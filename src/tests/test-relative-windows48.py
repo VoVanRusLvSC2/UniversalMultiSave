@@ -65,6 +65,37 @@ def check(source):
     verify_scalar_widgets(stream,pairs(stream),scalar_widgets(rows),rows)
 
 check(code)
+from ums_scenario.presentation import binding_key
+from ums_scenario.verification.registered_controls import verify as verify_registered
+from ums_scenario.templates import galaxy
+
+def verify_hosts(text, rows):
+    stream = list(tokens(text))
+    verify_registered(stream, pairs(stream), rows.splitlines())
+
+verify_hosts(code, report)
+assert report.count("RelativeHost50") == 2
+assert "Supported\tDialog\tgv_ui.lv_root\tRegistered window surface." in report
+# A later explicit move can detach the dialog. The static edge is no
+# longer an invariant for this family.
+moved = prepare(src + "void Move(){DialogSetPosition(gv_ui.lv_left,c_anchorCenter,0,0);}")
+assert not moved.relative_hosts
+root = binding_key("gv_ui.lv_root", "Dialog")
+left = binding_key("gv_ui.lv_left", "Dialog")
+right = binding_key("gv_ui.lv_right", "Dialog")
+call = f'UMSF50_RelativeHost(k,"{root}")'
+for text, rows in (
+    (code.replace(call, call.replace(root, right), 1), report),
+    (code.replace(call, "true", 1), report),
+    (code.replace('host+"surf"', 'child+"surf"', 1), report),
+    (code, report.replace("RelativeHost50", "Removed", 1)),
+):
+    try:
+        verify_hosts(text, rows)
+    except ValueError as exc:
+        assert "relative dialog" in str(exc)
+    else:
+        raise AssertionError("Damaged host guard accepted")
 for old,new in (("UMSL47_LinkEnd(false);","UMSL47_LinkEnd(true);"),
                 ("UMSL47_LinkBegin();",""),
                 ("UMSL47_Widget(k,gv_ui.lv_left,false,true);","UMSL47_Widget(k,gv_ui.lv_right,false,true);"),
@@ -82,6 +113,8 @@ scan_scripts(ET.fromstring("<TriggerData/>"),"",files)
 hud=files["menu"]
 assert hud.count("DialogSetPositionRelative(")==2
 vm=widget_vm(code)
+install(vm,galaxy("RelativeHost50"))
+vm.eval(f'const root="{root}",left="{left}",right="{right}";')
 vm.eval("""
 let gv_ui={},layout=new Map();
 const c_anchorTop=1,c_anchorTopRight=2,c_anchorBottom=7,PlayerGroupAll=()=>1;
@@ -104,6 +137,7 @@ function UMSL_Widget(k,id,parent,control,save){
  if(!engine.has(parent)||(control&&pictures.get(id)!==parent))throw Error("stale payload");
  if(save)UMS_SaveBool(k+"UILive",true);
  if(control)return;
+ k+="surf";
  if(save){
   UMS_SaveInt(k+"mode",layout.has(id)?3:1);
   if(layout.has(id))for(let prop of ["a","x","y"])UMS_SaveInt(k+prop,layout.get(id)[prop]);
@@ -120,7 +154,26 @@ vm.eval("""
 Build();
 DialogSetPositionRelative(gv_ui.lv_left,2,gv_ui.lv_root,1,-33,0);
 UMS_AutoSave();
+function valid(){
+ return UMSF50_RelativeHost(left,root) && UMSF50_RelativeHost(right,root);
+}
+if(!valid())throw Error("saved host "+JSON.stringify([...bank]));
+const snapshot=new Map(bank);
+for(const k of [root,left,right]){
+ bank.set(k+"Slot47",1);
+ bank.set(k+"UILive",false);
+}
+if(!valid())throw Error("empty family");
+bank=snapshot;
+for(let [k,v] of [[left+"surfparent",right+"surf"],[left+"surfparent",""],
+                  [root+"Slot47",1],[root+"UILive",false],[root+"surfmode",3]]){
+ let old=bank.get(k);
+ bank.set(k,v);
+ if(valid()||errors.pop()?.[0]!=="UMS.Block")throw Error("bad host accepted "+k);
+ bank.set(k,old);
+}
 for(let i=0;i<100;i++){
+ if(!valid())throw Error("host preflight");
  Drop();layout.clear();
  UMS_AutoPrepareFields();UMS_AutoPrepareFields();
  if(engine.size!==3||pictures.size!==1||pictures.get(gv_ui.lv_art)!==gv_ui.lv_left)throw Error("repeated constructor");

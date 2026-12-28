@@ -100,6 +100,7 @@ def verify(stream, ends, rows):
         windows["UMSX_Prepare", key] = f"k,{path},false"
         windows["UMS_AutoCheckFields", key] = "k,0,true"
     literals = {r.split("\t")[2] for r in rows if r.startswith("RegisteredWindow49\tDialog\t")}
+    hosts = relative_checks(rows, literals)
     if claimed - _families(rows, literals, "Dialog"):
         raise ValueError("Missing registered dialog evidence")
     entries = [line.split("\t") for line in rows if line.startswith("RegisteredControl49\t")]
@@ -257,6 +258,12 @@ def verify(stream, ends, rows):
     if built_supported:
         raise ValueError("Missing parent builder evidence")
     words = [token.text for token in stream]
+    if hosts or "UMSF50_RelativeHost" in words:
+        from ..templates import galaxy
+        expected = [t.text for t in tokens(galaxy("RelativeHost50"))]
+        starts = [i-1 for i, word in enumerate(words) if word == "UMSF50_RelativeHost" and words[i-1] == "bool"]
+        if not hosts or len(starts) != 1 or words[starts[0]:starts[0]+len(expected)] != expected:
+            raise ValueError("Changed relative dialog guard")
     list_guards = {'"'+binding_key(r[2],"Control")+'"':f"k,{r[2]},{r[4]}" for r in entries if r[2] in selections}
     # Shared fields publish a scanned handle under a presence guard. They
     # use the same capture routine as direct registered fields.
@@ -323,6 +330,13 @@ def verify(stream, ends, rows):
                     raise ValueError(f"Wrong empty window binding for {path}")
             if fn in ("UMS_AutoSave","UMS_AutoPrepareFields"):
                 continue
+            if words[j]=="UMSF50_RelativeHost":
+                args = "".join(words[j+2:ends[j+1]])
+                close = ends[j+1]
+                if (fn != "UMS_AutoCheckFields" or words[j-3:j] != ["if","(","!"]
+                        or words[close+1:close+7] != [")","{","return","false",";","}"]
+                        or hosts.pop(key, None) != args):
+                    raise ValueError("Invalid relative dialog preflight")
             if words[j]=="UMSF49_WindowSurface":
                 args = "".join(words[j+2:ends[j+1]])
                 if fn == "UMSX_Prepare" and "UMSX_EndLayout" not in words[start:j]:
@@ -355,6 +369,8 @@ def verify(stream, ends, rows):
                 raise ValueError(f"Wrong registered control check in {fn}")
     if list_guards or shared_lists:
         raise ValueError("Missing registered list capture")
+    if hosts:
+        raise ValueError("Missing relative dialog preflight")
     if empty or windows or pending or builders or literal or grids or anchors or siblings:
         raise ValueError("Missing registered control check")
 
@@ -384,3 +400,20 @@ def verify_refresh_meters(rows, built):
             raise ValueError(f"Incorrect meter coverage {name}")
         meters[name] = parent
     return meters
+
+
+def relative_checks(rows, windows):
+    edges = Counter(tuple(row.split("\t")[2:]) for row in rows
+                    if row.startswith("RelativeWindow48\tDialog\t"))
+    guards = Counter(tuple(row.split("\t")[2:]) for row in rows
+                     if row.startswith("RelativeHost50\tDialog\t"))
+    expected = Counter({edge: count for edge, count in edges.items() if edge[1] in windows})
+    if guards != expected:
+        raise ValueError("Missing relative dialog ownership evidence")
+    result = {}
+    for (child, parent), count in guards.items():
+        key = '"' + binding_key(child, "Dialog") + '"'
+        if count != 1 or key in result or child not in windows or child == parent:
+            raise ValueError("Ambiguous relative dialog host")
+        result[key] = 'k,"' + binding_key(parent, "Dialog") + '"'
+    return result

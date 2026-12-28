@@ -52,3 +52,34 @@ def reject_conflicts(families, links, guards):
     rejected = {name for name in links.keys() | set(links.values())
                 if any(guards.get(member, name) != name for member in families[name][2])}
     _discard(families, rejected, links.items())
+
+
+def closed_hosts(facts, families, links, others, profiles):
+    """Prove that all escaping references are accounted-for placement reads.
+
+    Accept only star-shaped families whose children already have independent
+    surface checks. Never feed an inferred host back into this same proof.
+    """
+    from .registered_effects import isolated_windows
+
+    candidates = {}
+    for child, parent in links.items():
+        if child in families and parent in families:
+            candidates.setdefault(parent, set()).add(child)
+    uses = dict(facts.get("relativeOnly", ()))
+    for parent, children in candidates.items():
+        if ("[" in parent or parent in links or uses.get(parent) != len(children)
+                or not children.issubset(profiles)):
+            continue
+        if any(set(profiles[child].split(",")) & {"DialogSetFullscreen", "DialogSetPosition"}
+               for child in children):
+            continue
+        records = [row for row in facts["windowEffects"] if row[0] == parent]
+        if len(records) != 1 or records[0][-1] != ["DialogSetPositionRelative"]:
+            continue
+        # The same AST proves the receiving slot of each read. Retain the
+        # original escape evidence for the other ownership analyses.
+        surface = [*records[0][:-1], []]
+        effects = isolated_windows(dict(facts, windowEffects=[surface]), others)
+        if parent in effects:
+            yield parent, tuple(sorted(children)), effects[parent]

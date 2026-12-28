@@ -48,6 +48,11 @@ def emit_registered(plan, ui, output, path, t, v, loops, key, key_line, *,
                     output.stock_checks.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
                     output.stock_checks.extend([key_line, f"    if (!UMSF49_WindowSurface(k,{v},false)) {{ return false; }}"])
                     output.stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
+                if path in ui.graph.relative_hosts:
+                    host = ui.graph.relative_hosts[path]
+                    host_key = binding_key(host, "Dialog")
+                    extra += f' if (!UMSF50_RelativeHost(k,"{host_key}")) {{ return false; }}'
+                    output.report.append(f"RelativeHost50\tDialog\t{path}\t{host}")
                 if payload:
                     extra += validate_snapshot(("", (payload,), 0))
                     output.report.append(f"LoopPayload50\tControl\t{path}\t{payload}")
@@ -181,3 +186,26 @@ def emit_registered(plan, ui, output, path, t, v, loops, key, key_line, *,
     else:
         raise ValueError(f"No registered widget binding for {path}")
     return stmt
+
+
+def bind_windows(graph, scripts, rows, scalar, rebuild, observed, lines, signature):
+    from ..source import shape
+
+    for path, kind, _ in rows:
+        if kind != "Dialog" or path not in observed or path not in scalar and path not in rebuild:
+            continue
+        effects = scripts.registered_windows.get(shape(path))
+        if effects and not (scalar.get(path) or rebuild[path])[0]:
+            graph.registered_windows[path] = effects
+    for parent, (children, effects) in scripts.relative_hosts.items():
+        if (parent in scalar and parent in observed and not scalar[parent][0]
+                and all(child in scalar and child in graph.registered_windows for child in children)):
+            graph.registered_windows[parent] = effects
+            graph.relative_hosts.update(dict.fromkeys(children, parent))
+    if graph.relative_hosts:
+        lines.append(galaxy("RelativeHost50"))
+        signature = (signature, "relative-host50", sorted(graph.relative_hosts.items()))
+    if graph.registered_windows:
+        signature = (signature, "window-empty49", sorted(graph.registered_windows))
+        lines.append(galaxy("RegisteredWindow49"))
+    return signature

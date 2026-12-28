@@ -1203,15 +1203,8 @@ def generate(
         if graph.layout_groups:
             signature = (signature, "layout-groups50", tuple(graph.layout_groups.items()))
     if expanded and observed:
-        for path, kind, _ in rows:
-            if kind != "Dialog" or path not in observed or path not in scalar and path not in rebuild:
-                continue
-            effects = scripts.registered_windows.get(shape(path))
-            if effects and not (scalar.get(path) or rebuild[path])[0]:
-                graph.registered_windows[path] = effects
-        if graph.registered_windows:
-            signature = (signature, "window-empty49", sorted(graph.registered_windows))
-            lines.append(galaxy("RegisteredWindow49"))
+        from .compiler.registered_ui import bind_windows
+        signature = bind_windows(graph, scripts, rows, scalar, rebuild, observed, lines, signature)
     if observed and factory_positions:
         from .analysis.registered_effects import registered_profiles
         from .verification.graph_controls import covered_operations
