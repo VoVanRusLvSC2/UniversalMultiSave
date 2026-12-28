@@ -7,8 +7,8 @@ pub mod locals;
 use crate::{
     calls::arguments,
     codecs,
-    frames::entry::ScalarText,
     liveness::locals::indices,
+    source::ScalarText,
     statements::{canonical, parse},
     Kind,
 };

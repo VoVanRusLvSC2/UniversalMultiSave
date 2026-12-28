@@ -126,8 +126,8 @@ pub fn nested_call(code: &str, helpers: &HelpersIndex) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frames::entry::ScalarText;
     use crate::inline::{Helpers, Names};
+    use crate::source::ScalarText;
     #[test]
     fn only_a_proven_permutation_preserves_owners() {
         let src = r#"trigger gt_A;

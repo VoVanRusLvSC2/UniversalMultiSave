@@ -1,5 +1,7 @@
 //! Streaming Galaxy lexer. Offsets exposed to the compiler count Unicode
 //! scalars, while slices into the source use byte positions.
+#[macro_use]
+mod templates;
 pub mod audit;
 pub mod calls;
 pub mod codecs;
@@ -24,6 +26,7 @@ pub mod schema;
 pub mod source;
 pub mod statements;
 pub mod storage;
+pub mod transfer;
 pub mod triggers;
 pub mod widgets;
 use std::fmt;

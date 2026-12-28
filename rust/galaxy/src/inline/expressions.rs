@@ -1,7 +1,7 @@
 //! Hoist a suspension only across a prefix that does not read mutable state.
 //! This protects short-circuit evaluation, loop tests and target subscripts.
 use super::{generic, Names};
-use crate::{frames::entry::ScalarText, tokens, Kind, Token};
+use crate::{source::ScalarText, tokens, Kind, Token};
 
 pub(super) fn stream(line: &str) -> Result<Vec<Token<'_>>, String> {
     tokens(line)

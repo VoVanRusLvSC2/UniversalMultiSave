@@ -1,11 +1,9 @@
 //! NativeLib timer wait lowering. A global handle is safe to reread only if
 //! its identity is constant. Evaluate mutable thresholds and modes once.
 mod countdown;
-use super::{
-    entry::{fill, ScalarText},
-    sections,
-};
+use super::sections;
 use crate::{calls::Syntax, tokens, Kind};
+use crate::{source::ScalarText, templates::fill};
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 const WAIT: &str = "libNtve_gf_WaitForTimer";

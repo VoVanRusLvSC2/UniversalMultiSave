@@ -64,7 +64,8 @@ flowchart TD
     Axes --> Plan["Field layout, UI, world and event bindings"]
     Plan --> Order["Transfer phases and Rust dependency ordering"]
     Plan --> Keys["Rust field and journal keys"]
-    Keys --> Emit
+    Keys --> Codecs["Rust field codecs, sparse arrays and handle checks"]
+    Codecs --> Emit
     Order --> Emit["Field and widget transfer"]
     Calls --> Statements["Rust structured statements"]
     Statements --> Flow["Rust control flow and live references"]

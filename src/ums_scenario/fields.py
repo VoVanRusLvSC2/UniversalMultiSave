@@ -381,8 +381,7 @@ def generate(
         signature=(signature,"event-token",sorted(click_ids))
     if aliases:
         signature=(signature,"control-alias-presence47",sorted(aliases.items()))
-    sparse_defaults = {"text": "null", "int": "0", "bool": "false", "unit": "null",
-                       "unitgroup": "UnitGroupEmpty()", "point": "null", "color": "umsPreviousColor47"}
+    sparse_defaults = dict(core.FIELD_DEFAULTS)
     sparse = {path for path, kind, dims in rows if expanded and kind in sparse_defaults
               and slots(dims) >= 512 and path not in absent}
     color_runs = any(t=="color" and path in sparse for path,t,_ in rows)
@@ -947,7 +946,7 @@ def generate(
         emit.FieldLayout(
             rows=rows, expanded=expanded, revision=revision, schema=schema,
             index_controls=index_controls, color_runs=color_runs, sparse=sparse,
-            sparse_defaults=sparse_defaults, absent=absent, derived=derived, conflicts=conflicts,
+            absent=absent, derived=derived, conflicts=conflicts,
             labels=labels, user_rows=user_rows, scripts=scripts, source=source, cursor_tree=cursor_tree,
         ),
         emit.UiBindings(

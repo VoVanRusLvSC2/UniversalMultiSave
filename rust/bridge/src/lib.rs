@@ -211,6 +211,7 @@ mod maps;
 mod models;
 mod positions;
 mod recovery;
+mod transfer;
 mod vm;
 
 #[pyfunction]
@@ -240,6 +241,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     catalog::register(module)?;
     declarations::register(module)?;
     frames::register(module)?;
+    transfer::register(module)?;
     entry::register(module)?;
     inline::register(module)?;
     locals::register(module)?;

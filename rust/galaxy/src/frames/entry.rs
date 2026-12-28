@@ -1,7 +1,10 @@
 //! Evaluate event responses and author initializers only on fresh entry.
 //! Restored workers must not read the loading player's current event.
-use super::sections;
 use crate::{calls::Syntax, codecs, effects::Effects, liveness::locals::indices, tokens, Kind};
+use crate::{
+    source::ScalarText,
+    templates::{fill, sections},
+};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -120,34 +123,6 @@ impl Catalog {
         }
         result.push_str(&source[text.byte(start)..]);
         Ok((result, fields))
-    }
-}
-
-/// A Galaxy token offset counts Unicode scalars. Avoid a full index for
-/// ASCII workers and avoid quadratic slicing of localized scripts.
-pub(crate) struct ScalarText<'a>(&'a str, Vec<usize>);
-impl<'a> ScalarText<'a> {
-    pub(crate) fn new(source: &'a str) -> Self {
-        let offsets = if source.is_ascii() {
-            vec![]
-        } else {
-            source
-                .char_indices()
-                .map(|(i, _)| i)
-                .chain([source.len()])
-                .collect()
-        };
-        Self(source, offsets)
-    }
-    pub(crate) fn byte(&self, i: usize) -> usize {
-        if self.1.is_empty() {
-            i
-        } else {
-            self.1[i]
-        }
-    }
-    pub(crate) fn slice(&self, a: usize, b: usize) -> &'a str {
-        &self.0[self.byte(a)..self.byte(b)]
     }
 }
 
@@ -304,22 +279,6 @@ pub fn flags(kind: &str, arguments: &str) -> Result<(String, String), String> {
         }
         _ => Err("unexpected callback parameters".into()),
     }
-}
-
-/// Expand only markers in the original template. User strings may contain
-/// words like "$run" and must never be treated as another template.
-pub(crate) fn fill(template: &str, values: &[(&str, &str)]) -> String {
-    let mut parts = template.split('$');
-    let mut out = String::from(parts.next().unwrap());
-    for tail in parts {
-        let (value, rest) = values
-            .iter()
-            .find_map(|(key, value)| tail.strip_prefix(key).map(|rest| (*value, rest)))
-            .expect("missing entry marker");
-        out.push_str(value);
-        out.push_str(rest);
-    }
-    out
 }
 
 pub fn guard(raw: &str, check: String, run: String) -> Result<(String, Prologue), String> {

@@ -1,0 +1,192 @@
+//! Value codecs for scalar fields, object handles and arrays. Specialized
+//! owners take precedence over a native type's fallback representation.
+use super::{fill, record, Plan, Row, Statement, PARTS};
+use crate::codecs::{LIVE, TYPES};
+
+fn lookup(table: &[(&str, &'static str)], kind: &str) -> Option<&'static str> {
+    table.iter().find(|(t, _)| *t == kind).map(|p| p.1)
+}
+
+impl Plan {
+    pub fn statement(&self, row: &Row) -> Result<Statement, String> {
+        let mut out = Statement::default();
+        let path = &row.path;
+        let v = &row.field;
+        let t = row.kind.as_str();
+        let family = &row.family;
+        let save = row.save();
+        let render = |capture: &str, restore: &str| {
+            fill(PARTS[if save { capture } else { restore }], &[("v", v)])
+        };
+        out.code = if t == "Cutscene" {
+            if save {
+                format!("UMS_SaveInt(k,UMS_FilmSlot({v}));")
+            } else {
+                fill(PARTS["filmLoad"], &[("v", v)])
+            }
+        } else if self.expanded && t == "TimerWindow" {
+            self.window(row)?
+        } else if self.expanded && t == "actor" && self.visual_paths.contains(family) {
+            if save {
+                format!("UMSV47_Save(k,{v});")
+            } else {
+                format!("{v}=UMSV47_Load(k);")
+            }
+        } else if self.expanded && t == "sound" {
+            if save {
+                row.check(
+                    &mut out.checks,
+                    [record("UMSF50_SoundRecord(k)", "Invalid sound record")],
+                );
+                let sizes = if row.axes.is_empty() {
+                    "-".to_owned()
+                } else {
+                    row.axes
+                        .iter()
+                        .map(|(_, s)| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                };
+                out.report
+                    .push(format!("SoundRecord50\tsound\t{path}\t{sizes}"));
+                format!("UMS_SaveInt(k,UMSX_SoundSlot({v}));")
+            } else {
+                format!("{v}=UMSX_ReplayedSound(UMS_LoadInt(k));")
+            }
+        } else if t == "bitmask" {
+            if save {
+                format!("UMSA47_SaveMask(k,{v});")
+            } else {
+                format!("{v}=UMSA47_LoadMask(k);")
+            }
+        } else if let Some(stmt) = self.region(row, &mut out)? {
+            stmt
+        } else if self.bindings.contains(t) {
+            if save {
+                format!("UMS47_{t}Save(k,{v});")
+            } else {
+                format!("{v}=UMS47_{t}Load(k,{v});")
+            }
+        } else if self.absent.contains(path) {
+            fill(PARTS["absent"], &[("v", v), ("path", path)])
+        } else if let Some(codec) = lookup(LIVE, t) {
+            format!("UMS_{codec}(k,{v},{save});")
+        } else if t == "timer" {
+            self.timer(row)
+        } else if matches!(t, "point" | "unitgroup") {
+            fill(
+                PARTS[if save { "pointSave" } else { "pointLoad" }],
+                &[("v", v), ("codec", lookup(TYPES, t).unwrap())],
+            )
+        } else if self.empty_controls.contains(path) {
+            if save {
+                out.checks
+                    .extend([row.key_line.clone(), fill(PARTS["emptyCheck"], &[("v", v)])]);
+            }
+            render("emptySave", "emptyLoad")
+        } else if let Some(timer) = self.clock_ages.get(path).filter(|_| self.expanded) {
+            let args = [("v", v.as_str()), ("timer", timer.as_str())];
+            if save {
+                let [(index, size)] = row.axes.as_slice() else {
+                    return Err(format!("invalid clock dimension {path}"));
+                };
+                out.checks.extend([
+                    format!("    {index}=0; while ({index}<{size}) {{"),
+                    row.key_line.clone(),
+                    fill(PARTS["clockCheck"], &args),
+                    format!("        {index}+=1; }}"),
+                ]);
+            }
+            fill(PARTS[if save { "clockSave" } else { "clockLoad" }], &args)
+        } else if t == "datetime" {
+            galaxy!("DateValue")
+                .lines()
+                .nth(usize::from(!save))
+                .unwrap()
+                .replace("@value", v)
+        } else if let Some(codec) = lookup(TYPES, t) {
+            let mut stmt = if save {
+                format!("UMS_Save{codec}(k,{v});")
+            } else {
+                format!("{v}=UMS_Load{codec}(k);")
+            };
+            if t == "soundlink" && !save {
+                stmt = fill(PARTS["soundLinkLoad"], &[("v", v), ("stmt", &stmt)]);
+            }
+            if t == "int" && self.boards.contains(family) {
+                if save {
+                    stmt.push_str(&format!(" UMS_SaveInt(k+\"Board\",UMSX_BoardSlot({v}));"));
+                } else {
+                    stmt = fill(PARTS["boardLoad"], &[("v", v)]);
+                }
+                if self.checked_boards.contains(path) {
+                    stmt.push_str(&format!(" UMSX_PrivateBoard47(k,{v},{save});"));
+                }
+            }
+            stmt
+        } else if t == "Objective" && self.expanded {
+            if self.goals.contains(family) && !self.destroyed_all.contains(t) {
+                let mut stmt = format!("{v}=UMSX_Objective({v},k,{save});");
+                if !save && self.member_goals.contains(family) {
+                    stmt.push_str(&format!(" UMSF50_CheckObjective(k,{v});"));
+                }
+                stmt
+            } else {
+                if save {
+                    galaxy!("LiveObjectiveSave")
+                } else {
+                    galaxy!("LiveObjectiveRestore")
+                }
+                .trim()
+                .replace("@field", v)
+            }
+        } else if t == "Objective" {
+            render("objectiveSave", "objectiveLoad")
+        } else if t == "playergroup" {
+            render("groupSave", "groupLoad")
+        } else {
+            return Err(format!(
+                "missing field codec for {t} {path} in {:?}",
+                row.phase
+            ));
+        };
+        Ok(out)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::super::Phase;
+    use super::*;
+    #[test]
+    fn null_group_survives_default_elision() {
+        let mut p = Plan::default();
+        p.sparse.insert("groups[i0]".into());
+        for phase in [Phase::Save, Phase::Restore] {
+            let row = p
+                .row(
+                    "groups[i0]",
+                    "unitgroup",
+                    vec![("i0".into(), "513".into())],
+                    phase,
+                )
+                .unwrap();
+            let code = row
+                .finish(&p.statement(&row).unwrap().code)
+                .unwrap()
+                .join("\n");
+            if row.save() {
+                assert!(code.contains("groups[i0]==null || UnitGroupCount("));
+                assert!(code.contains("UMS_SaveBool(k,groups[i0]!=null);"));
+            } else {
+                assert!(code.contains("groups[i0]=null;"));
+                assert!(code.contains("groups[i0]=UnitGroupEmpty();"));
+            }
+        }
+    }
+    #[test]
+    fn missing_codec_is_never_an_adjacent_fields_write() {
+        let plan = Plan::default();
+        let row = plan.row("x", "unknown", vec![], Phase::Save).unwrap();
+        assert!(plan.statement(&row).is_err());
+    }
+}

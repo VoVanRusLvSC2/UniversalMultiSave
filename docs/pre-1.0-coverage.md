@@ -44,6 +44,8 @@ establish that a mission resumes after a checkpoint.
 | R1930–R1932 | Timer wait lowering | 134 Rust tests, Clippy and 26 integration scripts passed. Rust and Python produced identical code and counts for 32 Zombie World waits, one unchanged Zombie Fallen function and 17 synthetic cases |
 | R1933–R1934 | Timer context and residual helper reachability | 136 Rust tests, Clippy and 26 integration scripts passed |
 | R1935–R1936 | Recovery call sites and timer context | All 36 helper reachability comparisons matched across 204,003 calls in 12 scripts. One of 54 timer bodies differed from the old single-comparison pass |
+| R1937 | Timer and entry migration, expanded compiler | All 12 packed map and report hashes matched R1847 in 794.50 s |
+| R1943–R1944 | Rust field transfer, templates and alias checks | 143 Rust tests and Clippy passed. All 281 synthetic comparisons matched the earlier Galaxy output, preflight checks and reports |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

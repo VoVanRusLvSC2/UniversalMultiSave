@@ -3,7 +3,7 @@
 use super::{apply, fill, Edit, PARTS, WAIT};
 use crate::{
     calls::{Call, Syntax},
-    frames::entry::ScalarText,
+    source::ScalarText,
     Kind,
 };
 use std::collections::HashMap;

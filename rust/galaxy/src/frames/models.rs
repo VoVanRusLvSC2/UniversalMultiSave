@@ -1,6 +1,7 @@
 //! Store realized constructor arguments rather than invoking a map's
 //! selection or reward code again. Model order contributes to the schema.
-use super::{entry::ScalarText, sections, slots::storage_type};
+use super::{sections, slots::storage_type};
+use crate::source::ScalarText;
 use crate::{
     calls::Syntax,
     liveness::{

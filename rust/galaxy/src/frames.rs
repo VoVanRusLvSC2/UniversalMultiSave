@@ -3,17 +3,7 @@
 use crate::schema::Worker;
 use std::collections::{BTreeSet, HashMap};
 
-macro_rules! galaxy {
-    ($name:literal) => {
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/ums_scenario/galaxy/",
-            $name,
-            ".galaxy"
-        ))
-    };
-}
-
+use crate::templates::sections;
 pub mod allocation;
 pub mod bind;
 pub mod continuation;
@@ -50,18 +40,6 @@ pub fn any_of(values: impl IntoIterator<Item = String>) -> String {
             .collect();
     }
     groups.join(" || ")
-}
-
-pub(crate) fn sections(source: &'static str) -> HashMap<&'static str, &'static str> {
-    let mut parts = HashMap::new();
-    for section in source.split("\n// @").skip(1) {
-        let (key, body) = section.split_once('\n').expect("section without body");
-        assert!(
-            parts.insert(key, body.trim_end_matches('\n')).is_none(),
-            "duplicate section {key}"
-        );
-    }
-    parts
 }
 
 struct Family<'a> {

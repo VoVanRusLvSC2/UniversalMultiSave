@@ -1,5 +1,5 @@
 use super::expressions::stream;
-use crate::{frames::entry::ScalarText, Kind};
+use crate::{source::ScalarText, Kind};
 use std::collections::HashMap;
 
 pub struct Local<'s> {

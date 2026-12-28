@@ -1,15 +1,12 @@
 //! Match executable Galaxy statements to their editor nodes. The editor
 //! document stays with the caller. Edits use original Unicode coordinates.
-use super::{
-    entry::{fill, ScalarText},
-    recursive::HelpersIndex,
-    sections,
-};
+use super::{recursive::HelpersIndex, sections};
 use crate::{
     calls::Syntax,
     effects::{Effects, Function, Range},
     inline, Kind, Token,
 };
+use crate::{source::ScalarText, templates::fill};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 

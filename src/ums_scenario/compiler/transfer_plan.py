@@ -17,7 +17,6 @@ class FieldLayout:
     index_controls: bool
     color_runs: bool
     sparse: Collection
-    sparse_defaults: Mapping
     absent: Collection
     derived: Collection
     conflicts: Collection

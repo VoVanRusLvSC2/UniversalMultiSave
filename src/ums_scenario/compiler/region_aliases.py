@@ -1,6 +1,6 @@
 """Certify nullable external aliases only when all their consumers are readers."""
 import json
-from ..templates import galaxy
+from ..native import core
 
 
 def prove(state, sources):
@@ -23,13 +23,6 @@ def verdict(name, ids, report):
 
 
 def witness(name, ids, checks, key_line):
-    # The ordinal is schema-dependent. A second lookup by editor ID prevents
-    # a damaged ordinal from redirecting an offset to another valid target.
-    cases = []
-    matches = ['(mask==1 && UMS_LoadInt(k+"Origin")==1)']
-    for slot, i in enumerate(ids, 2):
-        cases.append(f'else if ({name}==RegionFromId({i})) {{ UMS_SaveInt(k+"Origin",{i+2}); }}')
-        matches.append(f'(mask=={slot} && UMS_LoadInt(k+"Origin")=={i+2})')
-    checks.extend([key_line, 'mask=UMS_LoadInt(k);',
-                   'if (!(' + " || ".join(matches) + ')) { DataTableSetString(true,"UMS.Block","Invalid region identity "+k); return false; }'])
-    return galaxy("AreaWitness50").strip().replace("@table", " ".join(cases)).replace("@field", name)
+    stmt, guards = core.area_witness(name, ids, key_line)
+    checks.extend(guards)
+    return stmt

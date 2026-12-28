@@ -1,0 +1,62 @@
+// UMS12 field codecs. The leading indentation is part of the packed script.
+// @record
+        if (!$test) { DataTableSetString(true,"UMS.Block","$message "+k); return false; }
+// @sparseSave
+$padif ($present) {
+    $keyline
+$pad    scanCost+=31; mask=mask|(1<<(p%30)); $stmt
+$pad}
+$padif (p%30==29 || p==$last) { if (mask!=0) { UMS_SaveInt("M$key"+IntToString(p/30),mask); } mask=0; }
+// @sparseLoad
+$padif (p%30==0) { mask=UMS_LoadInt("M$key"+IntToString(p/30)); }
+$padif ((mask&(1<<(p%30)))!=0) {
+    $keyline
+$pad    scanCost+=31; $stmt
+$pad} else { $field=$default; }
+// @budget
+$padp+=1; scanCost+=1;
+$padif (scanCost>=16384) { Wait(0.0625,c_timeReal); scanCost=0; }
+// @timerSave
+if ($v!=null) { UMS_SaveBool(k,TimerIsPaused($v)); UMS_SaveInt(k,1); }
+// @timerLoad
+if ($v!=null && UMS_LoadInt(k)==1) { TimerPause($v,UMS_LoadBool(k)); }
+// @timerSnapshot
+UMSX_Timer(k,$v,true); if ($v!=null) { UMS_SaveBool(k,UMSX_TimerPaused($v) || TimerGetDuration($v)<=0.0); UMS_SaveInt(k,1); }
+// @timerRestore
+if ($v!=null && UMS_LoadInt(k)==1 && !UMS_LoadBool(k+"Known")) { UMSX_SetTimerPause($v,UMS_LoadBool(k)); }
+// @windowSave
+UMS_SaveBool(k+"Live",$v>0); if ($v>0) { UMS_WindowState(k,$v,true); }
+// @windowLoad
+if ($v>0 && UMS_LoadBool(k+"Live")) { $skin UMS_WindowState(k,$v,false); $layers }
+// @groupSave
+mask=0; if ($v==null) { mask=-1; } else { p=0; while (p<=15) { if (PlayerGroupHasPlayer($v,p)) { mask=mask | (1<<p); } p+=1; } } UMS_SaveInt(k,mask);
+// @groupLoad
+mask=UMS_LoadInt(k); if (mask==-1) { $v=null; } else { $v=PlayerGroupEmpty(); p=0; while (p<=15) { if ((mask & (1<<p))!=0) { PlayerGroupAdd($v,UMS_GetMappedPlayer(p)); } p+=1; } }
+// @pointSave
+UMS_SaveBool(k,$v!=null); if ($v!=null) { UMS_Save$codec(k,$v); }
+// @pointLoad
+if (UMS_LoadBool(k)) { $v=UMS_Load$codec(k); } else { $v=null; }
+// @emptySave
+if (!UMSF50_EmptyControl(k,$v,0)) { return; }
+// @emptyCheck
+        if (!UMSF50_EmptyControl(k,$v,1)) { return false; }
+// @emptyLoad
+$v=UMSF50_EmptyValue(k); if (!UMSF50_EmptyControl(k,$v,2)) { return; }
+// @objectiveSave
+if ($v>0) { UMS_SaveInt(k,ObjectiveGetState($v)+1); }
+// @objectiveLoad
+if ($v>0 && UMS_LoadInt(k)>0) { ObjectiveSetState($v,UMS_LoadInt(k)-1); }
+// @clockSave
+if (!UMSF50_SaveAge(k,$timer,$v)) { return; }
+// @clockCheck
+        if (!UMSF50_CheckAge(k,$timer)) { return false; }
+// @clockLoad
+$v=UMSF50_LoadAge(k,$timer);
+// @boardLoad
+if (UMS_LoadInt("BoardSlots")>0) { $v=UMSX_BoardHandle(UMS_LoadInt(k+"Board")); }
+// @soundLinkLoad
+if (UMS_LoadString(k)!="") { $stmt } else { $v=umsEmptySound; }
+// @absent
+if ($v!=null) { DataTableSetString(true,"UMS.Block","Unknown vision handle $path"); return; }
+// @filmLoad
+if (UMS_LoadInt(k)!=0) { $v=UMS_FilmHandle(UMS_LoadInt(k)); }
