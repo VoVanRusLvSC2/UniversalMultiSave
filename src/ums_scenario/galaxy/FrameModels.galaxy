@@ -1,0 +1,30 @@
+// Isolate visual effects from gameplay and evaluate the original inputs once.
+// @choice
+        if ($slotSaved[uwSlot] && $key==$line) { $constructor; $var=$lookup; if ($var!=null && $color!="") { ActorSend($var,$color); } $slot[uwSlot]=$var; }
+// @model
+        if ($test) { $call $var=libNtve_gf_ActorLastCreated(); $slot[uwSlot]=$var; }
+// @timed
+$factory($args); if ($last!="") { ActorSend(libNtve_gf_ActorLastCreated(),$last); }
+// @capture
+$last="";
+$deadline=GameGetMissionTime()+$lifetime;
+// @clock
+($deadline-GameGetMissionTime())
+// @message
+$op(libNtve_gf_ActorLastCreated(),$value);
+// @cleanup
+$asset=uw47LastModel;
+$point=uw47LastPlacement;
+// @recreate
+libNtve_gf_CreateModelAtPoint($asset,$point);
+// @bind
+$target=libNtve_gf_ActorLastCreated();
+// @named
+$key=$line;
+$color="";
+// @borrow
+$name=null;
+if ($unit!=null && UnitIsValid($unit) && UnitIsAlive($unit)) {
+    $name=libNtve_gf_MainActorofUnit($unit);
+// @replay
+    if (($mask&$bit)!=0) { $message }

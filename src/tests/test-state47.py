@@ -743,7 +743,10 @@ ActorSend(model, "AnimPlay Stand");
 Wait(2.0,c_timeGame);
 ActorSend(model, libNtve_gf_SetOpacity(0.7,0.5));"""
 actor_defs="unit item;\nactor model;"
-body, models, resume = borrowed_actors(actor_steps,actor_defs)
+body, models, declarations, cells, resume = borrowed_actors(actor_steps,actor_defs)
+assert models == [("model", "item")]
+assert "int uwBorrowed47_0;" in declarations
+assert ("unit", "item") in cells and ("int", "uwBorrowed47_0") in cells
 assert len(models)==1 and body.count("uwBorrowed47_0=")==3
 assert "libNtve_gf_MainActorofUnit(item)" in "\n".join(resume)
 assert "Destroy" not in "\n".join(resume)

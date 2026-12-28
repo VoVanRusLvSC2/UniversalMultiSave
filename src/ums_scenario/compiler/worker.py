@@ -132,13 +132,11 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     from .visual_waits import pin_portrait_controls, transient_panel
     actions, panel_replay = transient_panel(actions,body,parked)
     actions, declarations = pin_portrait_controls(actions, declarations)
-    from .models import model_plans, model_locals, replay_models
-    actions, models = model_plans(actions,declarations+"\n"+"\n".join(inline))
-    from .models import borrowed_actors, cleanup_model
-    actions = cleanup_model(actions, models)
-    from .lifetimes import lifetime_models
-    actions = lifetime_models(actions,models)
-    actions, borrowed, actor_replay = borrowed_actors(actions, declarations+"\n"+"\n".join(inline))
+    from .models import model_plans, borrowed_actors
+    actions, visual_plan = model_plans(actions, declarations + "\n" + "\n".join(inline))
+    models = visual_plan.names()
+    actions, borrowed, actor_locals, actor_cells, actor_replay = borrowed_actors(
+        actions, declarations + "\n" + "\n".join(inline))
     sound_flags=[]
     actions, sounds = sound_references(actions,declarations+"\n"+"\n".join(inline),sound_flags)
     from .unit_register import pin_unit
@@ -172,7 +170,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     scalars = []
     audiences = []
     locals_, data = wait_locals(declarations, initial + "\n" + actions, reset, models, timers, sounds,
-                                group["owner"] if group else None, {a["name"] for a in borrowed}, scalars, audiences)
+                                group["owner"] if group else None, {name for name, _ in borrowed}, scalars, audiences)
     if series:
         locals_.extend(["int uwMarkerSerial=0;", "int uwMarkerRef;"])
         data.append(("int","uwMarkerSerial"))
@@ -188,21 +186,16 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
             data.append(("point",point))
             initial += f"\n{point}={fn}({var});"
         reset.append(f"{var}=RegionRect(PointGetX({low}),PointGetY({low}),PointGetX({high}),PointGetY({high}));")
-    for item in borrowed:
-        unit = item["unit"]
-        if item.get("synthetic"):
-            locals_.append(f"unit {unit};")
-        for field in item["values"]:
-            locals_.append(f"string {field};")
-            data.append(("string",field))
-        if ("unit",unit) not in data:
-            data.append(("unit",unit))
-        locals_.append(f'int {item["mask"]};')
-        data.append(("int",item["mask"]))
+    locals_.extend(actor_locals)
+    for cell in actor_cells:
+        if cell not in data:
+            data.append(cell)
     if group:
         data.extend((t, v) for t, v in group["inputs"] if (t, v) not in data)
         data.extend(("popup", path) for path in group["dialogs"])
-    model_locals(models,locals_,data)
+    visual_locals, visual_data = visual_plan.storage(data)
+    locals_.extend(visual_locals)
+    data.extend(visual_data)
     for flag in sound_flags:
         locals_.append(f"bool {flag};")
         data.append(("bool",flag))
@@ -308,9 +301,9 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
         live.update(required.get(pc, ()))
     refine_unit_cells(actions, fields, sleep_lines, live_units, required)
     for live in live_units.values():
-        for item in borrowed:
-            if item["name"] in live:
-                live.add(item["unit"])
+        for actor, unit in borrowed:
+            if actor in live:
+                live.add(unit)
     if staging is not None:
         staging.pop(owner,None)
         if handoffs:
@@ -331,7 +324,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
         marker=bool(marker_bound), profile=bool(profile_label), skip=bool(skip_fields),
         flags=flags, reset=reset,
         group=(group["recipe"], group["blend"], group["fade"], group["dialogs"]) if group else None,
-        actors=actor_replay, models=list(replay_models(models, fields)),
+        actors=actor_replay, models=visual_plan.replay(fields),
         motion=motion["replay"] if motion else None, panel=panel_replay,
         image=(image["recreate"], image["id"], bool(image.get("registered"))) if image else None,
     ))

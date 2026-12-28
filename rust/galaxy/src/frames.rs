@@ -19,6 +19,7 @@ pub mod bind;
 pub mod continuation;
 pub mod cursor;
 pub mod entry;
+pub mod models;
 pub mod players;
 pub mod resume;
 mod slots;
