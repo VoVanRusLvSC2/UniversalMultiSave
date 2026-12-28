@@ -203,6 +203,7 @@ class ScriptState:
     vision_recipes: dict = field(default_factory=dict)
     external_widgets: dict = field(default_factory=dict)
     external_clocks: set = field(default_factory=set)
+    clock_ages: dict = field(default_factory=dict)
     external_triggers: dict = field(default_factory=dict)
     session_modes: dict = field(default_factory=dict)
     library_waits: dict = field(default_factory=dict)
@@ -441,6 +442,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
             result.library_waits if not files else None,
             result.library_loops if not files else None,
             result.library_graph, result.transparent_layouts, result.passive_layouts,
+            result.clock_ages if not files else None,
         )
         from ..compiler.region_aliases import prove
         prove(result, sources)

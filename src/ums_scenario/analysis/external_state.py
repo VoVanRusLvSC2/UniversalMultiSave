@@ -156,7 +156,7 @@ def reference_targets(code, names, folder):
     return result
 
 
-def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None, clocks=None, startup=None, session_modes=None, waits=None, loops=None, library_graph=None, transparent=None, passive=None):
+def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None, clocks=None, startup=None, session_modes=None, waits=None, loops=None, library_graph=None, transparent=None, passive=None, clock_ages=None):
     doc = folder / "DocumentInfo"
     if not doc.is_file():
         return []
@@ -179,6 +179,7 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
     known = set()
     callbacks = {}
     providers = {}
+    stamps = {}
     for lib in sorted(set(re.findall(r'(?m)^\s*include\s+"(Lib\w+?)(?:_h)?(?:\.galaxy)?"', code))):
         prefix = "lib" + lib[3:] + "_gv_"
         handler_prefix = "lib" + lib[3:] + "_gt_"
@@ -209,6 +210,11 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 clock_sites = imported_clocks(header+"\n"+body, code, {
                     n for n in names if n.startswith(prefix) and source_types.get(n)=="timer"
                 })
+                if clock_ages is not None and clock_sites:
+                    from ..frontend.recovery_ast import clock_age_arrays
+                    for field, clock, reads, writes in clock_age_arrays(header+"\n"+body, code, clock_sites):
+                        if field.startswith(prefix) and field not in names:
+                            stamps[field] = (lib, clock, reads, writes)
                 imported = {}
                 requested = [n for n in names if n.startswith(handler_prefix) and source_types.get(n)=="trigger"]
                 if requested:
@@ -374,6 +380,19 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
             break
         else:
             warnings.append(f"ExternalSkipped\tlibrary\t{lib}\tSource unavailable")
+    if stamps:
+        # A second provider may also consume an absolute timestamp.
+        selected = {name for kind, name, *_ in result if kind == "timer"}
+        for field, (lib, clock, reads, writes) in sorted(stamps.items()):
+            if clock not in selected or any(field in text for other, pair in providers.items()
+                                            if other != lib for text in pair):
+                continue
+            decls = [entry for entry in declarations("\n".join(providers[lib]))
+                     if entry[1] == field and entry[0] == "fixed" and len(entry[2]) == 1]
+            if len(decls) == 1:
+                result.append(decls[0])
+                clock_ages[field+"[i0]"] = clock
+                warnings.append(f"ExternalClockAge50\tfixed\t{field}[i0]\t{clock}\t{reads}\t{writes}")
     if layouts and transparent is not None:
         from .layout_defaults import documents, transparent_routes
         try:

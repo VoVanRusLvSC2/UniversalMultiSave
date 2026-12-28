@@ -1,0 +1,34 @@
+// The provider reads TimerGetElapsed directly, outside the UMS timer adapter.
+// Save the elapsed difference so a new session can use its own native epoch.
+bool UMSF50_SaveAge(string k,timer clock,fixed stamp) {
+    fixed now;
+    if (clock==null) {
+        DataTableSetString(true,"UMS.Block","Missing provider clock "+k);
+        return false;
+    }
+    now=TimerGetElapsed(clock);
+    if (stamp>now || (stamp<0.0 && now>524287.0+stamp)) {
+        DataTableSetString(true,"UMS.Block","Provider age outside clock range "+k);
+        return false;
+    }
+    UMS_SaveReal(k,now-stamp);
+    return true;
+}
+
+bool UMSF50_CheckAge(string k,timer clock) {
+    if (clock==null || libA55E0401_gf_GuiGet("F"+k)=="" || UMS_LoadReal(k)<0.0) {
+        DataTableSetString(true,"UMS.Block","Invalid provider clock record "+k);
+        return false;
+    }
+    return true;
+}
+
+fixed UMSF50_LoadAge(string k,timer clock) {
+    fixed age=UMS_LoadReal(k);
+    fixed now=TimerGetElapsed(clock);
+    fixed stamp=now-age;
+    if (now-stamp!=age) {
+        DataTableSetString(true,"UMS.VerifyError","Provider age mismatch "+k);
+    }
+    return stamp;
+}

@@ -777,6 +777,18 @@ def transfer(lines: list[str], plan: FieldLayout,
                     output.checks.extend([lines[-1], f"        if (!UMSF50_EmptyControl(k,{v},1)) {{ return false; }}"])
                 else:
                     stmt = f"{v}=UMSF50_EmptyValue(k); if (!UMSF50_EmptyControl(k,{v},2)) {{ return; }}"
+            elif plan.expanded and path in plan.scripts.clock_ages:
+                timer = plan.scripts.clock_ages[path]
+                if save:
+                    stmt = f"if (!UMSF50_SaveAge(k,{timer},{v})) {{ return; }}"
+                    output.checks.extend([
+                        f"    i0=0; while (i0<{loops[0][1]}) {{",
+                        lines[-1],
+                        f"        if (!UMSF50_CheckAge(k,{timer})) {{ return false; }}",
+                        "        i0+=1; }",
+                    ])
+                else:
+                    stmt = f"{v}=UMSF50_LoadAge(k,{timer});"
             elif t == "datetime":
                 from .templates import datetime_io
                 stmt = datetime_io(v)[0 if save else 1]

@@ -788,6 +788,18 @@ def control_origins(source, controls, external=(), *, dialog=False, page_uses=No
         page_uses.update({field: uses for field, _, uses in links if uses is not None})
     return {entry[0]: entry[1] for entry in links}
 
+def clock_age_arrays(library, source, observed):
+    """Only native elapsed reads of a single-start clock can anchor a relative age."""
+    names = [name for name, calls in observed.items()
+             if sum(fn == "TimerStart" for fn, _ in calls) == 1
+             and all(fn in ("TimerStart", "TimerGetElapsed") for fn, _ in calls)]
+    if not names:
+        return []
+    vm, _ = _worker_parser()
+    return json.loads(vm.get("umsClockAges")(
+        _parser_input(library), _parser_input(source), json.dumps(sorted(names))))
+
+
 def imported_clocks(library, source, requested):
     """Return library clocks and native call sites outside map instrumentation."""
     if not requested:

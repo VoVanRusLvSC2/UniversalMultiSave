@@ -941,6 +941,8 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     copies=verify_control_copies(stream,ends,startup)
     if inventory is not None and copies:
         inventory["controlCopies"]=copies
+    from ums_scenario.verification.clock_ages import verify_clock_ages
+    verify_clock_ages(stream, ends, startup)
     verify_marker_state(stream,ends,startup,packed_script=True)
     if scalars:
         verify_scalar_widgets(stream, ends, scalars, startup)

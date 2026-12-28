@@ -575,6 +575,9 @@ def generate(
             reason = (
                 "Observed start, clock and period. Unobserved timers retain pause only."
             )
+        if expanded and t=="fixed" and path in scripts.clock_ages:
+            reason = "Relative timestamp restored against the provider's native clock"
+            report.append(f"ClockAge50\tfixed\t{path}\t{scripts.clock_ages[path]}\t{loops[0][1]}")
         if expanded and t=="timer" and path in startup_timers:
             mode, reason = "Supported", ("Startup timer array" if loops else "Single startup timer") + ". Observed interval, clock, remaining time and logical pause checked"
         if expanded and t=="timer" and path in timer_ui.retired:
@@ -908,6 +911,9 @@ def generate(
         signature=(signature,"staged-placement47",tuple(sorted(moving_children)))
     if scripts.named_inputs:
         signature=(signature,"startup-areas50",scripts.region_ids,sorted(scripts.named_inputs.items()))
+    ages = scripts.clock_ages if expanded else {}
+    if ages:
+        signature = (signature, "external-clock-age50", sorted(ages.items()))
     if scripts.marker_clocks:
         signature=(signature,"marker-clock50",sorted(scripts.marker_clocks.items()))
     if scripts.unit_inputs:
@@ -921,6 +927,8 @@ def generate(
     if player_events:
         signature=(signature,"registered-players47",sorted(player_events.items()))
     lines = [galaxy("LibraryLayout")] if grids else []
+    if ages:
+        lines.append(galaxy("ClockAge50"))
     if empty_controls:
         lines.append(galaxy("EmptyControl50"))
     if external_layouts:

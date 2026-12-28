@@ -537,3 +537,61 @@ function umsBoardCohort({file,creators,bindings,calls,rejected,resets,shadows,pu
     }
     return JSON.stringify([...owners]);
 }
+
+// A provider can retain its native time base if every reader of a timestamp
+// observes only its age. Reject whole arrays, aliases and foreign writers.
+function umsClockAges(library,map,requested) {
+    const source=library+"\n"+map;
+    const file=umsAnalysisFile("clock-ages.galaxy",source);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const text=n=>source.slice(n.pos,n.end).trim();
+    const clocks=new Set(JSON.parse(requested)), slots=new Map();
+    function elapsed(n) {
+        if(tag(n)!=="CallExpression" || tag(n.expression)!=="Identifier" ||
+           text(n.expression)!=="TimerGetElapsed" || n.arguments.length!==1) return null;
+        const name=text(n.arguments[0]);
+        return clocks.has(name)?name:null;
+    }
+    for(const n of file.statements) {
+        if(tag(n)!=="VariableDeclaration" || n.pos>=library.length || n.initializer) continue;
+        if(!/^fixed\s*\[[^\[\]]+\]$/.test(text(n.type))) continue;
+        slots.set(text(n.name),{decl:n,read:0,write:0,clock:null});
+    }
+    if(!slots.size) return "[]";
+    const stack=[file];
+    while(stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if(tag(node)!=="Identifier") continue;
+        const name=text(node);
+        if(clocks.has(name) && tag(node.parent)==="CallExpression") {
+            const call=node.parent, op=text(call.expression);
+            if(node.pos>=library.length && !["TimerGetElapsed","TimerGetDuration","TimerGetRemaining","TimerIsPaused"].includes(op))
+                clocks.delete(name);
+            if(op==="TimerStart" && (tag(call.arguments[2])!=="FalseKeyword" ||
+               tag(call.arguments[1])!=="NumericLiteral" || Number(text(call.arguments[1]))<=0))
+                clocks.delete(name);
+        }
+        const entry=slots.get(name);
+        if(!entry || entry.decl.name===node) continue;
+        const cell=node.parent, op=cell.parent;
+        if(node.pos>=library.length || tag(cell)!=="ElementAccessExpression" ||
+           cell.expression!==node || tag(op)!=="BinaryExpression") {
+            slots.delete(name);
+            continue;
+        }
+        let clock=null;
+        if(op.left===cell && text(op.operatorToken)==="=" && tag(op.parent)==="ExpressionStatement") {
+            clock=elapsed(op.right);
+            entry.write++;
+        } else if(op.right===cell && text(op.operatorToken)==="-") {
+            clock=elapsed(op.left);
+            entry.read++;
+        }
+        if(!clock || (entry.clock && clock!==entry.clock)) slots.delete(name);
+        else entry.clock=clock;
+    }
+    return JSON.stringify([...slots].filter(([,v])=>v.read && v.write && clocks.has(v.clock))
+        .map(([name,v])=>[name,v.clock,v.read,v.write]));
+}
