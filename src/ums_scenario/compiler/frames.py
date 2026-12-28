@@ -355,6 +355,9 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         io = io.replace("    uwEpoch+=1;",drop+"\n    uwEpoch+=1;")
     from .sequence_fades import stage_fades
     io = stage_fades(workers, io)
+    if parents:
+        from .sequence_vacancy import bind as bind_sequence_vacancy
+        io = bind_sequence_vacancy(workers,io)
     if overlays:
         lines.append("@overlayFactories")
     lines.extend([galaxy("WaitSafety"), io, *install])

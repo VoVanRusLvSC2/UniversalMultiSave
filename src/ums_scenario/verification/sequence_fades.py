@@ -2,12 +2,30 @@
 from ..compiler.sequence_fades import fixed_key
 from ..frontend.calls import calls
 from ..parser.lexer import tokens
-from ..presentation import index_table_names
+from ..presentation import binding_key, index_table_names
 from ..templates import galaxy
 
 
 def compact(text):
     return "".join(t.text for t in tokens(text))
+
+
+def slot_address(child):
+    """Derive the bank address independently from the destination lvalue."""
+    words = [token.text for token in tokens(child)]
+    path, suffix = [], []
+    i = 0
+    while i<len(words):
+        if words[i]=="[":
+            if i+2>=len(words) or words[i+2]!="]" or not words[i+1].isdecimal():
+                raise ValueError("Invalid sequence destination "+child)
+            path.append(f"[i{len(suffix)}]")
+            suffix.append('+"_"+IntToString('+words[i+1]+')')
+            i+=3
+        else:
+            path.append(words[i])
+            i+=1
+    return '"'+binding_key("".join(path),"Control")+'"'+"".join(suffix)
 
 
 def verify(stream, workers):
@@ -24,7 +42,7 @@ def verify(stream, workers):
             if call.name!="UMSW_ResumeFade50":
                 continue
             key, child, parent, phase = map(compact,call.args)
-            if not fixed_key(key) or not phase.isdecimal() or int(phase)<1:
+            if not fixed_key(key) or slot_address(child)!=key or not phase.isdecimal() or int(phase)<1:
                 raise ValueError("Invalid sequence capture address")
             assignment = f"{child}=UMSL47_Claim({key},true,UMSL47_DialogControlLastCreated());"
             replay = f"if(uwPc>={phase}){{UMSW_ResumeFade50({key},{child},{parent},{phase});}}"
@@ -49,4 +67,12 @@ def verify(stream, workers):
     load = "".join(expected)+"UMSW_Fields(i,k,false);"
     if packed.count(load)!=1:
         raise ValueError("Missing sequence fade snapshot at frame load")
+    from ..compiler.sequence_vacancy import project
+    save, drop = project(workers)
+    if save:
+        prefix = 'UMS_SaveInt("UWNext",uwNextId);'
+        completion = 'if(uwRestored!=n){DataTableSetString(true,"UMS.Block","Missing continuation reference");returnfalse;}'
+        if (packed.count(prefix+compact(save))!=1 or
+                packed.count(completion+compact(drop)+"returntrue;}")!=1):
+            raise ValueError("Incomplete sequence vacancy or retirement")
     return count

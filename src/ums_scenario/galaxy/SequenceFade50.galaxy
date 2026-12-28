@@ -1,3 +1,58 @@
+// The per-seat presence masks are overwritten on every load. Values left
+// in the scratch table by an older checkpoint must never become overrides.
+bool UMSW_StageAppearance50(string saved,string seat) {
+    int flags=UMS_LoadInt(saved+"Flags");
+    int kind=UMS_LoadInt(saved+"Type")-1;
+    int bits=UMS_LoadInt(saved+"Prop");
+    int present=0;
+    if ((kind!=c_triggerControlTypeImage && kind!=c_triggerControlTypeLabel) ||
+        flags<0 || flags>15 || (flags&10)!=10 ||
+        !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+saved+"Flags") ||
+        !UMSX_ControlPayload(saved)) { return false; }
+    DataTableSetInt(true,seat+"type",kind);
+    DataTableSetInt(true,seat+"flags",flags);
+    DataTableSetInt(true,seat+"bits",bits);
+    DataTableSetInt(true,seat+"gray",UMS_LoadInt(saved+"Gray"));
+    if ((bits&16)!=0) { DataTableSetText(true,seat+"text",UMS_LoadText(saved+"Prop16")); }
+    if ((bits&32)!=0) { DataTableSetInt(true,seat+"angle",UMS_LoadInt(saved+"Prop32")); }
+    if ((bits&32768)!=0) { DataTableSetColor(true,seat+"grayColor",UMS_LoadColor(saved+"Prop32768")); }
+    if (UMS_LoadBool(saved+"HasC")) {
+        DataTableSetColor(true,seat+"color",UMS_LoadColor(saved+"C"));
+        present=present|1;
+    }
+    if (UMS_LoadBool(saved+"HasW")) {
+        DataTableSetInt(true,seat+"width",UMS_LoadInt(saved+"W"));
+        DataTableSetInt(true,seat+"height",UMS_LoadInt(saved+"H"));
+        present=present|2;
+    }
+    if (UMS_LoadBool(saved+"HasImage")) {
+        DataTableSetString(true,seat+"image",UMS_LoadString(saved+"Image"));
+        present=present|4;
+    }
+    if (UMS_LoadBool(saved+"HasT")) {
+        DataTableSetText(true,seat+"tooltip",UMS_LoadText(saved+"T"));
+        present=present|8;
+    }
+    if (UMS_LoadBool(saved+"F")) { present=present|16; }
+    DataTableSetInt(true,seat+"present",present);
+    return true;
+}
+
+void UMSW_ApplyAppearance50(string key,string seat,int id,int q,playergroup pg) {
+    int present=DataTableGetInt(true,seat+"present");
+    int bits=DataTableGetInt(true,seat+"bits");
+    int gray=DataTableGetInt(true,seat+"gray");
+    if ((bits&16)!=0) { UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,DataTableGetText(true,seat+"text")); }
+    if ((bits&32)!=0) { UMSX_libNtve_gf_SetDialogItemRotation(id,DataTableGetInt(true,seat+"angle"),pg); }
+    if ((bits&32768)!=0) { UMSX_libNtve_gf_SetDialogItemDesaturationColor(id,DataTableGetColor(true,seat+"grayColor"),pg); }
+    if (gray>0) { UMSX_libNtve_gf_SetDialogItemDesaturated(id,gray==2,pg); }
+    if ((present&1)!=0) { UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyColor,pg,DataTableGetColor(true,seat+"color")); }
+    if ((present&2)!=0) { UMSX_DialogControlSetSize(id,pg,DataTableGetInt(true,seat+"width"),DataTableGetInt(true,seat+"height")); }
+    if ((present&4)!=0) { UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,DataTableGetString(true,seat+"image")); }
+    if ((present&8)!=0) { UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyTooltip,pg,DataTableGetText(true,seat+"tooltip")); }
+    UMSX_ApplyFlags(key,id,q,DataTableGetInt(true,seat+"flags"));
+}
+
 // The rollback bank may already be released when the UI workers resume.
 // Cache per-seat samples while loading the frame, never engine handles.
 bool UMSW_StageFade50(string key,int phase) {
@@ -8,6 +63,7 @@ bool UMSW_StageFade50(string key,int phase) {
     int p=1;
     int q;
     int seats;
+    int kind=0;
     fixed left;
     if (DataTableValueExists(true,root) && DataTableGetInt(true,root)==uwEpoch) {
         // Concurrent owners of the same global cannot share its last sample.
@@ -19,16 +75,25 @@ bool UMSW_StageFade50(string key,int phase) {
     DataTableSetInt(true,root+".mask",0);
     if (!UMS_LoadBool(key+"UILive")) { return true; }
     seats=UMS_LoadInt(key+"Seats48");
+    if (seats<1 || (seats&1)==0 || (seats>>c_maxPlayers)!=0) {
+        DataTableSetString(true,"UMS.Block","Invalid sequence roster "+key);
+        return false;
+    }
     while (p<c_maxPlayers) {
         saved=key+"u"+IntToString(p);
         if ((seats&(1<<p))!=0) {
-            if (!UMSX_FadePayload(saved,false)) {
+            if (kind==0) { kind=UMS_LoadInt(saved+"Type"); }
+            if (kind!=UMS_LoadInt(saved+"Type") || !UMSX_FadePayload(saved,false)) {
                 DataTableSetString(true,"UMS.Block","Invalid sequence fade "+saved);
                 return false;
             }
             q=UMS_GetMappedPlayer(p);
-            if (q>0 && q<c_maxPlayers && UMS_LoadBool(saved+"F")) {
+            if (q>0 && q<c_maxPlayers) {
                 seat=root+"."+IntToString(q);
+                if ((mask&(1<<q))!=0 || !UMSW_StageAppearance50(saved,seat)) {
+                    DataTableSetString(true,"UMS.Block","Invalid sequence seat "+saved);
+                    return false;
+                }
                 left=UMS_LoadReal(saved+"left");
                 DataTableSetFixed(true,seat+"D",left);
                 DataTableSetFixed(true,seat+"F",UMS_LoadReal(saved+"F"));
@@ -55,7 +120,13 @@ void UMSW_ResumeFade50(string key,int id,int parent,int phase) {
     while (q<c_maxPlayers) {
         if ((mask&(1<<q))!=0 && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
             seat=root+"."+IntToString(q);
+            if (DialogControlGetType(id)!=DataTableGetInt(true,seat+"type")) {
+                DataTableSetString(true,"UMS.VerifyError","Wrong sequence control type "+key);
+                return;
+            }
             group=PlayerGroupSingle(q);
+            UMSW_ApplyAppearance50(key,seat,id,q,group);
+            if ((DataTableGetInt(true,seat+"present")&16)==0) { q+=1; continue; }
             left=DataTableGetFixed(true,seat+"D");
             if (left>0.0) { UMSX_Fade(id,group,0.0,DataTableGetFixed(true,seat+"S")); }
             UMSX_Fade(id,group,left,DataTableGetFixed(true,seat+"F"));

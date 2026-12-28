@@ -1,0 +1,8 @@
+    if (UMS_LoadBool(@key+"SequenceEmpty50") && !UMS_LoadBool(@key+"UILive") &&
+        UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+@key+"UILive") &&
+        UMSL47_Owns(@key,false,@parent) && DataTableValueExists(true,"UMS47.D."+IntToString(@parent)) &&
+        DataTableGetBool(true,"UMS47.D."+IntToString(@parent))) {
+@clears
+        UMSL47_DialogDestroy(@parent);
+        @parent=c_invalidDialogId;
+    }
