@@ -1108,10 +1108,13 @@ def generate(
     forms, checked_profiles = {}, {}
     raw = {}
     live_links = {}
+    cursor_tree = None
     if expanded:
+        from .analysis.dialog_roots import linked_tree
+        cursor_tree = linked_tree(source, scripts.library_graph, scripts.include_names, report)
         live_links = live_owners.emit(source, live_fields, specialized, report, lines, rows,
                                       raw, builders, split_children, handoffs, aliases, scripts.wait_control_sites,
-                                      {path for path, bindings in routes if "[" not in path and len(bindings)==1}, scripts.include_names, scripts.library_graph)
+                                      {path for path, bindings in routes if "[" not in path and len(bindings)==1}, scripts.include_names, scripts.library_graph, cursor_tree)
         from .compiler.dialogs import emit_constructors, label_resets
         if children:
             lines.append(galaxy("ChildPresence48"))
@@ -1220,7 +1223,7 @@ def generate(
                                    if target in live_links and target in raw and target not in displaced}
         graph_controls.describe(source, report, graph, raw, displaced, scripts.include_names,
                                 {name: rules[0][2] for name, rules in routes if name in positioned
-                                 and len(rules)==1 and not rules[0][0] and rules[0][1]=="c_triggerControlTypePanel"})
+                                 and len(rules)==1 and not rules[0][0] and rules[0][1]=="c_triggerControlTypePanel"}, cursor_tree=cursor_tree)
         if graph.fixed_meters:
             # The same declaration can select another cell in a later map
             # revision. Reject the old layout before touching live controls.
@@ -1242,7 +1245,7 @@ def generate(
         from .analysis.scroll_labels import committed_labels
         scroll = committed_labels(scripts, children, builders)
         built_controls(source, report, graph, raw, children, scripts.include_names,
-                       scripts.staged_bindings, fixed_triggers, rows, ui_excluded=displaced, retained=retained, scroll=scroll)
+                       scripts.staged_bindings, fixed_triggers, rows, ui_excluded=displaced, retained=retained, scroll=scroll, cursor_tree=cursor_tree)
         certified_decorations = {r.split("\t")[2] for r in report if r.startswith("CursorStartup49\t")} & profiles.keys()
         for entry in tuple(report):
             if entry.startswith("CursorGuard49\t"):
@@ -1410,7 +1413,7 @@ def generate(
             rows=rows, expanded=expanded, revision=revision, schema=schema,
             index_controls=index_controls, color_runs=color_runs, sparse=sparse,
             sparse_defaults=sparse_defaults, absent=absent, derived=derived, conflicts=conflicts,
-            labels=labels, user_rows=user_rows, scripts=scripts, source=source,
+            labels=labels, user_rows=user_rows, scripts=scripts, source=source, cursor_tree=cursor_tree,
         ),
         emit.UiBindings(
             shared_recipes=shared_recipes, aliases=selections, isolated_io=isolated_io, hosts=hosts,

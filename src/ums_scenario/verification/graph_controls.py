@@ -25,10 +25,10 @@ def unresolved_uses(graph, path, escapes):
             any(shape(target)==shape(path) for target in graph.delayed_clicks.get(reason[9:], ())))]
 
 
-def describe(source, report, graph, raw, displaced, includes, panels=None):
+def describe(source, report, graph, raw, displaced, includes, panels=None, *, cursor_tree=None):
     if not graph.edges:
         return
-    widgets = linked_widgets(index(source)["widgets"], includes)
+    widgets = linked_widgets((cursor_tree or index(source))["widgets"], includes)
     graph.bind_layout(widgets)
     from ..compiler.layout_groups import candidates, bind
     groups = candidates(widgets, graph, displaced, includes)
@@ -177,7 +177,7 @@ def _project(widgets, report, graph, raw, displaced, includes, panels):
                      "Localized text verified by payload presence only." + fade)
 
 
-def built_controls(source, report, graph, raw, children, includes, staged=None, triggers=None, rows=(), ui_excluded=(), retained=None, scroll=None):
+def built_controls(source, report, graph, raw, children, includes, staged=None, triggers=None, rows=(), ui_excluded=(), retained=None, scroll=None, cursor_tree=None):
     """Reuse the stock journal for children allocated inside a parent builder.
 
     A scalar child uses a Child tag. Projected cells use the Raw48 codec and
@@ -193,7 +193,7 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
                  if r[0] in {"ProjectedChild48", "SplitChild48"}}
     if not children and not projected:
         return
-    facts = linked_widgets(index(source)["widgets"], includes,
+    facts = linked_widgets((cursor_tree or index(source))["widgets"], includes,
                            guarded={shape(path) for path in guarded if path in projected and path in raw})
     from ..analysis.object_registry import ObjectRegistry
     registry = ObjectRegistry(facts)

@@ -25,6 +25,7 @@ class FieldLayout:
     user_rows: Sequence
     scripts: ScriptState
     source: str
+    cursor_tree: Mapping | None = None
 
 
 @dataclass(frozen=True)

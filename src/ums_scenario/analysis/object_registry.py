@@ -289,7 +289,7 @@ def remember_private(state, path, facts, registry=None, source=None):
                 state.source_evidence[role,name] = dict(registry.describe(role,name,reads), source=str(path))
 
 
-def describe_partial(source, report, evidence=None, external=()):
+def describe_partial(source, report, evidence=None, external=(), *, cursor_tree=None):
     """Report AST evidence separately from bank and packed verification."""
     import json
     from ..frontend.recovery_ast import index
@@ -303,7 +303,7 @@ def describe_partial(source, report, evidence=None, external=()):
         data = (evidence or {}).get((kind, shape(path)))
         if data is None:
             if registry is None:
-                tree = index(source)
+                tree = cursor_tree or index(source)
                 from .cursor_flow import linked_widgets
                 from .ui_candidates import unresolved_reads
                 reads = unresolved_reads(tree.get("widgets") or {}, source)

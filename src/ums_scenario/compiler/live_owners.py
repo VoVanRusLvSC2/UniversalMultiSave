@@ -440,13 +440,13 @@ def _retained_labels(facts, owners, builders, includes, report):
 
 
 def emit(source, fields, exclude, report, lines, rows, raw, builders, alternatives,
-         handoffs=None, aliases=None, wait_sites=None, stock_anchors=(), include_names=(), library_graph=None):
+         handoffs=None, aliases=None, wait_sites=None, stock_anchors=(), include_names=(), library_graph=None, cursor_tree=None):
     """Never claim a field already handled by a specialized restore route."""
     if not fields or "DialogControl" not in source:
         return {}
     dimensions = {p: loops for p, _, loops in rows}
     from ..analysis.cursor_flow import linked_widgets
-    original = tree = index(source)
+    original = tree = cursor_tree or index(source)
     if tree.get("widgets") and not tree["errors"]:
         tree = dict(tree, widgets=linked_widgets(tree["widgets"], include_names))
     owners = resolve(tree, {p:t for p,t in fields.items() if p not in exclude}, dimensions, include_names)

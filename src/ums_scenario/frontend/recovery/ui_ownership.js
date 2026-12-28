@@ -151,7 +151,7 @@ function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, p
     };
 }
 
-function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Map()) {
+function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Map(),linked=new Map()) {
     // Constructor provenance is diagnostic only. A declared type at allocation
     // cannot prove which handle survives a later LastCreated publication.
     const factoryOrigins=[];
@@ -866,7 +866,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     // through unrelated statements until a real control replaces it.
     const dispatchTail=umsDispatchTail(file,{tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
     const dispatchProofs=new Map(), flowCandidates=[];
-    const cursorFlow=umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stockType,sdkUI,localNames,shadowedConstants});
+    const cursorFlow=umsCursorFlow(file,{linked,controlParent,tag,spell,call,defs,hiddenCalls,stockType,sdkUI,localNames,shadowedConstants});
     function deferFlow(list,end,n,kind,creator) {
         const axes=claimIndices(n.left);
         // The player iterator is read once by the original assignment.

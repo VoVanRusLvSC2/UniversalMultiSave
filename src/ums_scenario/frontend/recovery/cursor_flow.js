@@ -2,7 +2,7 @@
 // The analysis runs only on unresolved sites. An exit bit means the OLD
 // cursor may still be observable there. A checked unconditional allocation
 // removes that path. Nothing from this walk is a reconstruction recipe.
-function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stockType,sdkUI,localNames,shadowedConstants}) {
+function umsCursorFlow(file,{linked,controlParent,tag,spell,call,defs,hiddenCalls,stockType,sdkUI,localNames,shadowedConstants}) {
     const NEXT=1, RET=2, BREAK=4, AGAIN=8, BAD=16;
     // Keep diagnostics separate from the proof bits. Cache the original
     // failing callee so later fields report the same cause as the first.
@@ -265,6 +265,15 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
             if(name==="DialogControlLastCreated") return reject(n,"cursor-read");
             if(name==="TriggerExecute" || name==="Wait") return reject(n,"nested-dispatch-or-wait");
             if(defs.has(name)) return summarize(name,n.arguments.length,ctx,n)!==BAD || reject(n,"unproven-helper");
+            if(linked?.has(name)) {
+                const [arity, dependencies]=linked.get(name);
+                if(arity!==n.arguments.length) return reject(n,"import-arity");
+                for(const dep of dependencies) {
+                    if(hiddenCalls.has(dep) || defs.has(dep)) return reject(n,"shadowed-import");
+                    ctx.add(dep);
+                }
+                return true;
+            }
             if(umsCursorHelpers.has(name)) {
                 const [arity, dependencies]=umsCursorHelpers.get(name);
                 if(arity!==n.arguments.length) return reject(n,"helper-arity");

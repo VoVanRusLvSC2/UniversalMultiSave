@@ -1,11 +1,11 @@
-function umsTree(text, full) {
+function umsTree(text, full, linked="[]") {
     const file = new sdk_parser.Parser().parseFile('input.galaxy', text);
     const host = umsHost();
     if (!file.parseDiagnostics.length && text.includes("const") && text.includes("TriggerCreate")) host.add(file);
-    return JSON.stringify(umsIndex(file,text,full,host));
+    return JSON.stringify(umsIndex(file,text,full,host,new Map(JSON.parse(linked))));
 }
 
-function umsIndex(file,text,full,host) {
+function umsIndex(file,text,full,host,linked=new Map()) {
     const functions = [], calls = [], nodes = [], triggers = [], helperRefs = [];
     const spell = node => text.slice(node.pos, node.end).trim();
     const uses = new Map(), declarations = new Set(), candidates = [];
@@ -635,7 +635,7 @@ function umsIndex(file,text,full,host) {
             result.regionArguments=umsRegionArguments(file,text,result.startupRegions,
                 result.privateShapes,result.shapeArguments);
         }
-        if (text.includes("gv_") || text.includes("Dialog")) result.widgets = umsWidgets(file,text,lazy,new Map(result.stockRecipes),stockWriters);
+        if (text.includes("gv_") || text.includes("Dialog")) result.widgets = umsWidgets(file,text,lazy,new Map(result.stockRecipes),stockWriters,linked);
     }
     if (full && !errors.length) {
         result.flow = umsFlow(file);

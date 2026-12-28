@@ -53,3 +53,42 @@ def describe(source, facts, graph, report):
     report.append("DialogRoots49\t"+json.dumps(roots, separators=(",",":")))
     for child,(parent,deps) in sorted(candidates.items()):
         report.append(f"CursorStartup49\tControl\t{child}\t{parent}\t{','.join(deps)}")
+
+
+def linked_tree(source, graph, outside, report):
+    """Project external cursor facts onto this map only, never the cached tree."""
+    from ..frontend.recovery_ast import index, _vm, _ranges, _parser_input, _query, _signatures
+    providers = getattr(graph, "providers", {})
+    if not providers:
+        return None
+    original = index(source)
+    facts = original.get("widgets", {})
+    unresolved = {failure.get("operation") for _, failure in facts.get("cursorFailures", ())}
+    if not any(graph.get(name) for name in unresolved):
+        return None
+
+    text = _parser_input(source)
+    core = json.loads(_signatures())["core"]
+    arities = [[name, len(core[name])-1] for name in _LEAVES if core.get(name)]
+    raw = _query("umsDialogRoots", text,
+                 json.dumps({k:_parser_input(v) for k,v in providers.items()}),
+                 "[]", json.dumps(_LEAVES), json.dumps(arities))
+    if not raw:
+        return None
+    roots = json.loads(raw)
+    contracts = [(name, spec) for name, spec in roots.pop("contracts")
+                 if graph.get(name) and not set(spec[1]).intersection(outside)]
+    if not unresolved.intersection(name for name, _ in contracts):
+        return None
+    # Provider-dependent analysis has its own cache key. Reuse no positional
+    # information if the second pass changed even one publication or owner.
+    tree = _ranges(text, json.loads(_vm().get("umsTree")(text, False, json.dumps(contracts))))
+    fields = tree.get("widgets", {})
+    if tree.get("errors") or any(fields.get(k)!=facts.get(k) for k in ("widgetOwners","registrations")):
+        return None
+    used = {name for _, symbols in fields.get("flowControls", ()) for name in symbols}
+    paths = [[name,graph[name][0],arity] for name,(arity,_) in contracts if name in used]
+    if not paths:
+        return None
+    report.append("CursorImports50\t"+json.dumps(dict(roots,imports=paths),separators=(",",":")))
+    return tree

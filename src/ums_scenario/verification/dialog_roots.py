@@ -4,6 +4,17 @@ import json
 
 
 def verify(words, rows):
+    imported = [r.split("\t",1)[1] for r in rows if r.startswith("CursorImports50\t")]
+    if imported:
+        if len(imported)!=1:
+            raise ValueError("Duplicate imported control cursor proof")
+        data = json.loads(imported[0])
+        verify_bindings(words, data)
+        arities = {name: arity for name, provider, arity in data["imports"]
+                   if name and provider and type(arity) is int and arity >= 0}
+        if not arities or len(arities) != len(data["imports"]):
+            raise ValueError("Invalid imported control cursor proof")
+        verify_imports(words, arities)
     proofs = [r.split("\t", 1)[1] for r in rows if r.startswith("DialogRoots49\t")]
     entries = [r.split("\t") for r in rows if r.startswith("CursorStartup49\t")]
     if not proofs and not entries:
@@ -11,6 +22,25 @@ def verify(words, rows):
     if len(proofs)!=1 or not entries:
         raise ValueError("Incomplete dialog creation proof")
     data = json.loads(proofs[0])
+    verify_bindings(words,data)
+    guards = {r.split("\t")[2]:r.split("\t")[3] for r in rows if r.startswith("CursorGuard49\t")}
+    dependencies = defaultdict(set)
+    for row in rows:
+        if row.startswith("CursorDependency49\t"):
+            _, _, child, call, provider, _ = row.split("\t")
+            if provider not in {"ambiguous", "unresolved"}:
+                dependencies[child].add(call)
+    owners = {r.split("\t")[2] for r in rows if r.startswith("CursorOwner49\t")}
+    result = set()
+    for _, kind, child, parent, calls in entries:
+        if (kind!="Control" or guards.get(child)!=parent or not calls
+                or set(calls.split(",")) != dependencies[child] or child in result):
+            raise ValueError("Incomplete startup cursor dependencies "+child)
+        result.add(child)
+    return result & owners
+
+
+def verify_bindings(words, data):
     callbacks = set(data["callbacks"])
     bindings = dict(data["bindings"])
     events = set(data["events"])
@@ -49,18 +79,41 @@ def verify(words, rows):
             actual.add(word)
     if actual!=events or assignments!=bindings or definitions!=callbacks:
         raise ValueError("Missing startup listener or callback")
-    guards = {r.split("\t")[2]:r.split("\t")[3] for r in rows if r.startswith("CursorGuard49\t")}
-    dependencies = defaultdict(set)
-    for row in rows:
-        if row.startswith("CursorDependency49\t"):
-            _, _, child, call, provider, _ = row.split("\t")
-            if provider not in {"ambiguous", "unresolved"}:
-                dependencies[child].add(call)
-    owners = {r.split("\t")[2] for r in rows if r.startswith("CursorOwner49\t")}
-    result = set()
-    for _, kind, child, parent, calls in entries:
-        if (kind!="Control" or guards.get(child)!=parent or not calls
-                or set(calls.split(",")) != dependencies[child] or child in result):
-            raise ValueError("Incomplete startup cursor dependencies "+child)
-        result.add(child)
-    return result & owners
+
+
+def verify_imports(words, arities):
+    """Check all appearances, including nested calls inside worker arguments."""
+    seen = set()
+    for i, name in enumerate(words):
+        if name not in arities:
+            continue
+        if words[i+1:i+2] != ["("]:
+            raise ValueError("Escaped cursor dependency "+name)
+        count = 0
+        depth = 0
+        empty = True
+        for j in range(i+2, len(words)):
+            token = words[j]
+            if token == ")" and not depth:
+                if empty and j != i+2:
+                    raise ValueError("Empty cursor argument "+name)
+                count += int(not empty)
+                break
+            if token == "," and not depth:
+                if empty:
+                    raise ValueError("Empty cursor argument "+name)
+                count += 1
+                empty = True
+                continue
+            empty = False
+            if token in ("(", "["):
+                depth += 1
+            elif token in (")", "]"):
+                depth -= 1
+        else:
+            raise ValueError("Unclosed cursor dependency "+name)
+        if count != arities[name] or words[j+1:j+2] == ["{"]:
+            raise ValueError("Changed imported cursor signature "+name)
+        seen.add(name)
+    if seen != arities.keys():
+        raise ValueError("Missing imported control cursor call")

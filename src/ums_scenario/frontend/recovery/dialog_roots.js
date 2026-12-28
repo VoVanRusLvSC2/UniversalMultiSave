@@ -1,6 +1,6 @@
 // Track reverse call edges to the only events that can start a dialog creator.
 // This proves reachability inside one script. A library closure is still needed.
-function umsDialogRoots(text, sources="{}", required="[]", allowed="[]") {
+function umsDialogRoots(text, sources="{}", required="[]", allowed="[]", leafArities=null) {
     const file=umsAnalysisFile("dialog-roots.galaxy",text);
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -8,6 +8,8 @@ function umsDialogRoots(text, sources="{}", required="[]", allowed="[]") {
     const spell=n=>n ? source.slice(n.pos,n.end).trim() : "";
     const call=n=>tag(n)==="CallExpression" ? spell(n.expression) : "";
     const externalNames=new Set();
+    const leaves=leafArities && new Map(JSON.parse(leafArities));
+    const requested=new Set(), readers=new Set(), blocked=new Set();
     const refs=new Map(), literals=new Map(), bodies=new Set(), makers=new Set();
     function add(map,key,entry) {
         if(!map.has(key)) map.set(key,[]);
@@ -41,6 +43,14 @@ function umsDialogRoots(text, sources="{}", required="[]", allowed="[]") {
         if(!external && tag(n)==="Identifier" && !(tag(p)==="FunctionDeclaration" && p.name===n))
             add(refs,spell(n),[n,owner]);
         if(!external && tag(n)==="StringLiteral") add(literals,spell(n).slice(1,-1),n);
+        if(leaves && tag(n)==="Identifier") {
+            const id=spell(n);
+            if(id==="DialogControlLastCreated") {
+                if(external || call(p)!==id || p.arguments.length!==0) return null;
+                readers.add(owner);
+            }
+            if(p.name===n && tag(p)!=="FunctionDeclaration") blocked.add(id);
+        }
         if(tag(n)==="CallExpression") {
             if(tag(n.expression)!=="Identifier") return null;
             if(call(n)==="TriggerCreate" && tag(n.arguments[0])!=="StringLiteral") return null;
@@ -55,6 +65,7 @@ function umsDialogRoots(text, sources="{}", required="[]", allowed="[]") {
                 makers.add(owner);
             }
             if(external) add(edges,owner,[id,n.arguments.length]);
+            else if(leaves) requested.add(id);
         }
         sdk_utils.forEachChild(n,c=>{stack.push([c,owner,external]);});
     }
@@ -114,6 +125,39 @@ function umsDialogRoots(text, sources="{}", required="[]", allowed="[]") {
         return true;
     }
     if(!makers.size || ![...makers].every(visit) || !events.size) return null;
+    if(leaves) {
+        // Bank operations can dispatch events. No such callback may read
+        // the cursor. Every author read must have an init-only call chain.
+        if(!readers.size || ![...readers].every(visit)) return null;
+        const safe=new Map(), activeCalls=new Set();
+        function closure(id) {
+            if(safe.has(id)) return safe.get(id);
+            if(blocked.has(id) || activeCalls.has(id) || activeCalls.size>=32) return null;
+            if(!foreign.has(id)) return !bodies.has(id) && leaves.has(id) ? [id] : null;
+            activeCalls.add(id);
+            const names=new Set([id]);
+            for(const [target,argc] of edges.get(id)||[]) {
+                const child=closure(target);
+                if(!child || (signatures.get(target)??leaves.get(target))!==argc) {
+                    activeCalls.delete(id);
+                    return null;
+                }
+                for(const name of child) names.add(name);
+            }
+            activeCalls.delete(id);
+            const result=[...names].sort();
+            safe.set(id,result);
+            return result;
+        }
+        const contracts=[];
+        for(const name of requested) {
+            if(!foreign.has(name)) continue;
+            const deps=closure(name);
+            if(deps) contracts.push([name,[signatures.get(name),deps]]);
+        }
+        return JSON.stringify({contracts,creators:[...readers].sort(),callbacks:[...verified].sort(),
+                               bindings:[...bindings].sort(),events:[...events].sort()});
+    }
     return JSON.stringify({creators:[...makers].sort(),callbacks:[...verified].sort(),
                            bindings:[...bindings].sort(),events:[...events].sort()});
 }
