@@ -20,7 +20,16 @@ bool UMSB49_IO@id(int phase) {
         else if (libA55E0401_gf_GuiGet("B@guardKey")!="@presentBit") { return false; }
 @records
     }
+    if (phase==3 && wanted!=absent) { return false; }
     if (!wanted) {
+        // Preflight reconstructs the immutable recipe in private locals.
+        // On prepare, validate the exact instances we are about to publish.
+        if (phase==1 || (phase==2 && absent)) {
+@create
+        }
+        else {
+@existing
+        }
 @bounds
     }
     if (phase==0) { return true; }
@@ -37,7 +46,6 @@ bool UMSB49_IO@id(int phase) {
 @clear
     }
     else {
-@create
 @publish
 @events
     }

@@ -115,12 +115,19 @@ function UMS_LoadInt(k){return corrupt?0:want?1:2147483647;}
 function io(phase){"""+body+"""}
 for(let i=0;i<100;i++){
     want=false;
+    const intact=bounds;
+    for(const broken of ["0 1 2 3", "x y z w", "-2.000000 -1.000000 6.000000 8.000000"]){
+        bounds=broken;
+        if(io(1)||io(2)||events.length||gv_stage.pad!==null||!gv_stage.first)
+            throw Error("wrong bounds published");
+    }
+    bounds=intact;
     if(!io(0)||!io(1)||!io(2)||!io(2)||!io(3))throw Error("create");
     if(events.length!==2||events[0][1]!==gv_stage.pad||events[1][1]!==gv_stage.pad||
        !events[0][2]||events[1][2]||gv_stage.pad.parts.length!==1)throw Error("alias");
     if(!io(0))throw Error("capture");
     gv_stage.pad.coords[0]=-9;
-    if(io(3))throw Error("bounds drift");
+    if(io(2)||io(3))throw Error("bounds drift");
     gv_stage.pad.coords[0]=-1;
     const saved=bounds; bounds="";
     if(io(1)||io(2))throw Error("missing bounds");
@@ -171,7 +178,8 @@ except ValueError:
 else:
     raise AssertionError("Missing packed destruction hook")
 assert "Supported\tregion\tgv_stage.pad\tOrdered shared registration" in report
-for old,new in (("RegionGetBoundsMin(gv_stage.pad)","RegionGetBoundsMax(gv_stage.pad)"),
+for old,new in (("RegionGetBoundsMin(umsbArea0)","RegionGetBoundsMax(umsbArea0)"),
+                ("umsbArea0=gv_stage.pad;","umsbArea0=null;"),
                 ("gt_Left,null,gv_stage.pad,true","gt_Left,null,gv_stage.pad,false"),
                 ("UMSB49_IO1(2)","UMSB49_IO1(0)"),
                 ("RegionAddRegion(umsbArea0,umsbPart)","RegionAddRegion(umsbArea0,umsbArea0)")):

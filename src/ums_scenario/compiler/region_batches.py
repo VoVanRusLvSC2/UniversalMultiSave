@@ -78,7 +78,7 @@ def _constructor(form, *values):
 def render(idx, plan, keys):
     guard, ops, handlers = plan
     slots = {op[1]:f"umsbArea{i}" for i,op in enumerate(ops) if op[0]=="create"}
-    blocks = {name:[] for name in "locals owners live records bounds inactive fresh swap clear create publish events".split()}
+    blocks = {name:[] for name in "locals owners live records existing bounds inactive fresh swap clear create publish events".split()}
     def add(block, code):
         blocks[block].append("    "+code)
     staged=[]
@@ -102,7 +102,8 @@ def render(idx, plan, keys):
         add("records",f'    if (wanted) {{ if (UMS_LoadInt("{key}")!=1) {{ return false; }} }} '
                       f'else if (UMS_LoadInt("{key}")!={keys[name]}) {{ return false; }}')
         # Immutable recipe proves shape, readback checks engine placement.
-        blocks["bounds"].append(galaxy("RegionBounds49").replace("@area",name)
+        add("existing",f"{local}={name};")
+        blocks["bounds"].append(galaxy("RegionBounds49").replace("@area",local)
                                 .replace("@key","RB49"+key))
         add("clear",f"{name}=null;")
         add("publish",f"{name}={local};")
