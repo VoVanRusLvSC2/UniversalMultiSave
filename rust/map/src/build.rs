@@ -153,7 +153,7 @@ fn publish_components(
     Ok(project.target.clone())
 }
 
-fn move_new(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn move_new(from: &Path, to: &Path) -> io::Result<()> {
     match fs::symlink_metadata(to) {
         Ok(_) => {
             return Err(io::Error::new(

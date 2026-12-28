@@ -34,7 +34,7 @@ pub fn escape(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
-fn tag(out: &mut String, node: Node<'_, '_>, depth: usize) -> io::Result<()> {
+pub(crate) fn tag(out: &mut String, node: Node<'_, '_>, depth: usize) -> io::Result<()> {
     if depth > 256 || node.tag_name().namespace().is_some() || node.namespaces().next().is_some() {
         return Err(invalid("Unsupported XML depth or namespace"));
     }

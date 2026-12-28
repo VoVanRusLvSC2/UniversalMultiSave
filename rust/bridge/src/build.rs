@@ -194,12 +194,51 @@ fn expose_script(py: Python<'_>, folder: PathBuf) -> PyResult<()> {
         .map_err(error)
 }
 
+#[pyfunction]
+fn bank_document(py: Python<'_>, text: &str, id: &str, slots: Vec<u8>) -> PyResult<String> {
+    py.allow_threads(|| ums_map::publication::bank_document(text, id, &slots))
+        .map_err(error)
+}
+
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+fn write_scenario(
+    py: Python<'_>,
+    source: PathBuf,
+    target: PathBuf,
+    id: &str,
+    slots: Vec<u8>,
+    triggers: &str,
+    code: &str,
+    review: &str,
+    locals: BTreeMap<String, String>,
+    helper: bool,
+    adapter: bool,
+) -> PyResult<()> {
+    py.allow_threads(|| {
+        ums_map::publication::Scenario {
+            id,
+            slots: &slots,
+            triggers,
+            code,
+            review,
+            locals: &locals,
+            helper,
+            adapter,
+        }
+        .publish(&source, &target)
+    })
+    .map_err(error)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(startup_actions, module)?)?;
     module.add_function(wrap_pyfunction!(preload_actions, module)?)?;
     module.add("LIBRARY_WAITS", ums_galaxy::effects::LIBRARY_WAITS)?;
     module.add("NATIVE_WAITS", ums_galaxy::effects::NATIVE_WAITS)?;
     module.add_function(wrap_pyfunction!(expose_script, module)?)?;
+    module.add_function(wrap_pyfunction!(bank_document, module)?)?;
+    module.add_function(wrap_pyfunction!(write_scenario, module)?)?;
     module.add_function(wrap_pyfunction!(prepare_map, module)?)?;
     module.add_function(wrap_pyfunction!(author_folder, module)?)?;
     module.add_function(wrap_pyfunction!(prepared_folder, module)?)?;

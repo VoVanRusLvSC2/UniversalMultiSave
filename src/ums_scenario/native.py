@@ -13,6 +13,7 @@ except ModuleNotFoundError as error:
 
 required = (
     "LIBRARY_WAITS", "NATIVE_WAITS", "expose_script",
+    "write_scenario", "bank_document",
     "startup_actions", "preload_actions",
     "prepare_map", "edit_manifest", "author_folder", "prepared_folder",
     "script_snapshot", "script_record",

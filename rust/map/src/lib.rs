@@ -10,6 +10,7 @@ pub mod map_info;
 pub mod mods;
 pub mod pack;
 pub mod project;
+pub mod publication;
 pub mod publish;
 pub mod recovery;
 pub mod script;

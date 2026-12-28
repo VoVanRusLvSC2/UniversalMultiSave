@@ -3,10 +3,10 @@
 use crate::build::Compiler;
 use crate::components::invalid;
 use crate::project::Project;
-use crate::{archive, bank_names, map_info, startup, xml};
+use crate::{map_info, publication::Scenario, startup, xml};
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::Path;
 
 pub struct Basic;
@@ -92,47 +92,6 @@ fn triggers(text: &str, project: &Project, slots: &[u8]) -> io::Result<(String, 
     Ok((result, preloads.review))
 }
 
-fn banks(path: &Path, id: &str, slots: &[u8]) -> io::Result<()> {
-    let names = bank_names(id).ok_or_else(|| invalid("Invalid bank ID"))?;
-    let mut own = BTreeSet::from([
-        "UniversalMultiSave".to_owned(),
-        "UniversalMultiSaveB".to_owned(),
-    ]);
-    for n in &names {
-        own.insert(n.clone());
-        own.insert(format!("UMS{}", &n[5..]));
-    }
-    let mut text = if path.try_exists()? {
-        xml::read(path)?
-    } else {
-        format!("{}<BankList/>", xml::HEADER)
-    };
-    let doc = xml::parse(&text, "BankList")?;
-    let root = doc.root_element();
-    if !root.has_tag_name("BankList") {
-        return Err(invalid("Expected BankList."));
-    }
-    let old: Vec<_> = root
-        .children()
-        .filter(|n| n.has_tag_name("Bank") && n.attribute("Name").is_some_and(|s| own.contains(s)))
-        .map(|n| n.range())
-        .collect();
-    for range in old.into_iter().rev() {
-        text.replace_range(range, "");
-    }
-    let mut add = String::new();
-    for slot in slots {
-        for name in &names {
-            add += &format!("\n    <Bank Name=\"{name}\" Player=\"{slot}\" />");
-        }
-    }
-    add.push('\n');
-    let doc = xml::parse(&text, "Author bank list")?;
-    let text = xml::insert(&text, doc.root_element(), &add)?;
-    xml::parse(&text, "Prepared bank list")?;
-    xml::write(path, &text)
-}
-
 pub fn compile(project: &Project, input: &Path, output: &Path) -> io::Result<()> {
     if crate::script::needs_gui(input)? {
         crate::script::expose(input)?;
@@ -154,42 +113,15 @@ pub fn compile(project: &Project, input: &Path, output: &Path) -> io::Result<()>
     let slots = slots(project, input)?;
     let (xml, review) = triggers(&original, project, &slots)?;
     let code = startup::install(&code, &project.id, &project.title)?;
-    // Input is always a validated, private component tree.
-    archive::copy_tree(input, output)?;
-    xml::write(&output.join("MapScript.galaxy"), &code)?;
-    xml::write(&output.join("Triggers"), &xml)?;
-    banks(&output.join("BankList.xml"), &project.id, &slots)?;
-    for item in fs::read_dir(output)? {
-        let dir = item?.path();
-        if !dir
-            .extension()
-            .is_some_and(|s| s.eq_ignore_ascii_case("SC2Data"))
-        {
-            continue;
-        }
-        let loc = dir.join("LocalizedData/TriggerStrings.txt");
-        if loc.is_file() {
-            let mut file = fs::OpenOptions::new().append(true).open(loc)?;
-            write!(file,"\r\nFunctionDef/Name/AB220000=UMS - Preload map banks\r\nFunctionDef/Grammar/AB220000=Preload banks for {}\r\n",project.id)?;
-        }
+    Scenario {
+        id: &project.id,
+        slots: &slots,
+        triggers: &xml,
+        code: &code,
+        review: &review,
+        locals: &Default::default(),
+        helper: true,
+        adapter: false,
     }
-    xml::write(&output.with_extension("tsv"), &format!("\u{feff}{review}"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn unrelated_campaign_banks_survive_repeated_installation() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("BankList.xml");
-        fs::write(&file,r#"<BankList><!--keep--><Bank Name="Campaign"/><Bank Name="UMS12DemoA" Player="2"/></BankList>"#).unwrap();
-        for _ in 0..2 {
-            banks(&file, "Demo", &[1, 3]).unwrap();
-            let result = xml::read(&file).unwrap();
-            assert!(result.contains("<!--keep-->") && result.contains("Campaign"));
-            assert_eq!(result.matches("<Bank ").count(), 129);
-            assert!(!result.contains("Player=\"2\""));
-        }
-    }
+    .publish(input, output)
 }

@@ -11,18 +11,9 @@ from .metadata import PLAYER_SLOTS, bank_names, player_slots
 
 def register_banks(root, map_id, slots=PLAYER_SLOTS):
     """Replace only UMS-owned preloads. Preserve campaign-specific banks."""
-    names = bank_names(map_id)
-    for entry in list(root.findall("Bank")):
-        if entry.get("Name") in (
-            *names,
-            *("UMS" + n[5:] for n in names),
-            "UniversalMultiSave",
-            "UniversalMultiSaveB",
-        ):
-            root.remove(entry)
-    for slot in slots:
-        for name in names:
-            ET.SubElement(root, "Bank", Name=name, Player=str(slot))
+    updated = map_core().bank_document(ET.tostring(root, encoding="unicode"), map_id, list(slots))
+    tree = ET.fromstring(updated, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
+    root[:] = tree[:]
 
 
 def literal_preloads(root, trigger, load, map_id, slots=PLAYER_SLOTS):
