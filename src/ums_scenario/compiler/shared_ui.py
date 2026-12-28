@@ -1,5 +1,5 @@
 """Fold proven group-wide UI references into one per-player property record."""
-from textwrap import indent
+from ..native import core
 
 from ..frontend.recovery_ast import index
 from ..presentation import binding_key
@@ -438,91 +438,8 @@ def close_scalar_windows(tree, recipes, startup, source, excluded, report):
 
 
 def transfer(path, kind, loops, action, track, factories=None):
-    window=bool(factories and path in factories.windows)
-    if action == "Restore" and not window:
-        return ""
-    size = int(loops[0][1]) if loops else 1
-    handle = path.removesuffix("[i0]")
-    template = "" if action in ("Refresh", "Readback", "Restore") else galaxy("SharedUI" + action)
-    if factories and path in factories:
-        if action == "Check":
-            template = galaxy("SharedUIFactoryCheck").replace("@dependency", factories[path][1])
-        if action == "Prepare":
-            head, tail = template.split("\n", 1)
-            before = galaxy("SharedUIDecorate") if factories[path][2] else ""
-            bind = galaxy("SharedUIWindow" if kind == "Dialog" else "SharedUIBind")
-            if path in factories.retired:
-                head+=f"\n    if (mask==0 && p>0) {{ {factories.retired[path]}=p; }}"
-            if path in factories.broadcast_buttons or path in factories.artwork or path in factories.raw_buttons or path in factories.native_labels or path in factories.seat_captions or path in factories.edits or path in factories.lists:
-                bind += galaxy("SharedArtworkRelease49")
-            template = head + "\n" + before + bind + tail
-    if window and action in ("Save","Check","Prepare","Restore"):
-        phase=("Save","Check","Prepare","Restore").index(action)
-        template+=f"\n    if (!UMSF49_SharedWindow@key({phase},p,mask)) {{ return; }}"
-    if factories and path in factories.stock:
-        if action == "Save":
-            template = template.replace("@capture", "if (p>0) { UMSX_StockPosition47(p); }\n    @capture")
-        elif action == "Check":
-            template += galaxy("SharedLabelCheck49")
-        elif action == "Readback":
-            template = galaxy("SharedLabelRead49")
-        if path in factories.lists:
-            kind_name, count = factories.lists[path]
-            if action == "Save":
-                template = template.replace("@capture", f"if (p>0) {{ UMSF50_ListCapture(k,p,{kind_name}); }}\n    @capture")
-            template = template.replace("UMSF49_SharedLabel(", "UMSF50_List@key(").replace("Shared label", "Shared list")
-        if path in factories.artwork:
-            template = template.replace("UMSF49_SharedLabel(", "UMSF49_Artwork"+factories.artwork[path]+"(")
-        if path in factories.seat_captions:
-            template = template.replace("UMSF49_SharedLabel(", "UMSF50_SeatCaption(")
-            template = template.replace("UMSX_StockPosition47(p);", "UMSF50_CaptureSeatCaption(k,p); UMSX_StockPosition47(p);")
-        if path in factories.active_captions:
-            mapped = 'UMSF50_CaptionMask(UMS_LoadInt(k+"Slots47")-1,UMS_LoadInt(k+"Seats48"),@size)'
-            if action == "Prepare":
-                template = template.replace('mask=UMS_LoadInt(k+"Slots47")-1;', 'mask='+mapped+';')
-            elif action == "Readback":
-                template = template.replace('mask+1!=UMS_LoadInt(k+"Slots47")','mask!='+mapped)
-            elif action == "Check":
-                template = template.replace('mask>=@limit', 'mask>=@limit || '+mapped+'<0')
-        if path in factories.derived_art:
-            template = template.replace("UMSF49_ArtworkImage(", "UMSF50_OverlayImage(")
-        if path in factories.native_labels:
-            template = template.replace("UMSF49_SharedLabel(", "UMSF49_ArtworkLabel(")
-        if path in factories.edits:
-            template = template.replace("UMSF49_SharedLabel(", "UMSF49_SharedEdit(")
-        if path in factories.buttons:
-            template = template.replace("UMSF49_SharedLabel(", "UMSF49_SharedButton(").replace("Shared label", "Shared button")
-        if path in factories.checkboxes:
-            template = template.replace("UMSF49_SharedLabel(", "UMSF49_SharedCheck(").replace("Shared label", "Shared checkbox")
-    if action == "Refresh":
-        template = galaxy("RefreshUI").replace("@field", "p").replace(
-            "@track", " UMSW_Track(k,p);" if track and kind == "Control" else "")
-        template = indent(template, "    ")
-    scan = galaxy("SharedUIScan")
-    if factories and path in factories.hosts:
-        assign = "" if action == "Check" else f"    {handle}[0]=p;"
-        scan = galaxy("SharedUIBindHost").replace("@assign", assign) + scan
-        if action == "Check":
-            scan = galaxy("SharedUIBindHost").replace("@assign", "") + '    k="@key";'
-    if factories and path in factories.owner_checks and action in ("Save", "Check"):
-        scan += "\n" + galaxy("SharedUIOwnerCheck")
-    if not loops:
-        scan = scan.replace("@root[i0]", handle)
-        template = template.replace("@root[i0]", handle)
-    body = (scan + "\n" + template).replace(
-        "@key", binding_key(path, kind)).replace("@root", handle).replace(
-        "@size", str(size)).replace("@limit", str(1 << size)).replace(
-        "@kind", kind).replace("@prefix", "Control" if kind == "Control" else "").replace(
-        "@error", "UMS.VerifyError" if action in ("Prepare", "Readback", "Restore") else "UMS.Block").replace(
-        "@capture", "if (p>0) { UMSX_Control(k,p,true); }" if kind == "Control" else "").replace(
-        "@apply", "UMSX_Control(k,p,false);" if kind == "Control" else "").rstrip()
-    return body.replace("return;", "return false;") if action in ("Check", "Readback") else body
+    width = int(loops[0][1]) if loops else None
+    return core.shared_transfer(path, kind, width, action, track, factories)
 
 
-def window_validator(path, width):
-    template = galaxy("SharedWindow49")
-    if width == 1 and not path.endswith("[i0]"):
-        template = template.replace("@root[slot]", "@root")
-    return (template.replace("@key", binding_key(path, "Dialog"))
-            .replace("@width", str(width)).replace("@limit", str(1 << width))
-            .replace("@root", path.removesuffix("[i0]")))
+window_validator = core.shared_window

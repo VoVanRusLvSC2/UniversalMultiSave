@@ -8,6 +8,7 @@ pub mod order;
 pub mod owners;
 pub mod phases;
 pub mod router;
+pub mod shared;
 pub mod validation;
 pub use arrays::DEFAULTS;
 pub mod references;

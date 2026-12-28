@@ -1,6 +1,7 @@
 //! Copy routing data once per map. Python retains the specialized UI
 //! branches and appends their statements to the same checked array envelope.
 mod events;
+mod shared;
 mod widgets;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use ums_galaxy::transfer::{
@@ -173,6 +174,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(area_witness, module)?)?;
     module.add_function(wrap_pyfunction!(null_statement, module)?)?;
     widgets::register(module)?;
+    shared::register(module)?;
     module.add_class::<TransferPlan>()?;
     module.add_class::<TransferStep>()?;
     module.add("FIELD_DEFAULTS", DEFAULTS.to_vec())
