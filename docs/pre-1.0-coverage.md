@@ -1,5 +1,59 @@
 # Pre-1.0 coverage check
 
+## R1778 + R1779 | Cross-map diagnostics
+
+R1778 failed the region dispatcher check on Star Party. The table uses the
+eleven successful archives from R1778 and the corrected R1779 Star Party.
+Both sets passed a second packed-script inspection. The eleven archives
+took 54 seconds to recheck without rebuilding. These results cover two
+revisions and cannot serve as a release manifest. Both sets were compared
+by field identity against R1710 and R1118. Of the original 429 Partial
+fields, 165 now have supported transfers. All 8,811 originally Supported
+fields remain Supported. There are also 13 additional fields since R1118.
+
+| Map | Partial R1710 | Partial now | Fields | Matching components after removal |
+| --- | ---: | ---: | ---: | ---: |
+| Star Party | 67 | 65 | 1,387 | 132 |
+| Ultimate Boss Battles | 59 | 57 | 1,423 | 391 |
+| Roleplaying | 7 | 7 | 1,645 | 224 |
+| Mercs | 27 | 26 | 889 | 161 |
+| Zombie Fallen | 19 | 18 | 750 | 67 |
+| Unitazophobia | 31 | 28 | 677 | 118 |
+| KSP 3 | 20 | 20 | 311 | 152 |
+| Ice Baneling Escape 2 | 22 | 21 | 575 | 90 |
+| Zombie World | 0 | 0 | 303 | 74 |
+| Mining Station | 0 | 0 | 145 | 69 |
+| StarCraft Fortress | 0 | 0 | 182 | 102 |
+| Probes vs Zealot 2 | 22 | 22 | 966 | 467 |
+| **Total** | **274** | **264** | **9,253** | **2,047** |
+
+The 264 remaining fields include 100 controls, 80 dialogs, 22 sounds,
+17 triggers, 14 actors and 31 other fields. These counts describe field
+coverage. They do not measure gameplay success or event delivery in SC2.
+
+R1778 took 1,143 seconds with the isolated repair build running concurrently.
+R1710 took 972 seconds. End-to-end acceleration remains unproven.
+
+## R1779 | Region listeners
+
+Star Party has 1,322 Supported and 65 Partial fields. All 1,387 keys remain.
+The extended rectangle now keeps its original numeric slot in the shared
+region table. An earlier build dropped the slot when transferring geometry
+ownership and shifted every following key in the field dispatcher relative
+to the wait dispatcher. Archive verification caught this mismatch.
+
+The corrected archive passed an independent second verification of 42 ordered
+registrations and two shape listeners. Removal reproduced all 132 original
+components, including the script. This source has no Triggers component.
+The two new simulations each exercised 100 repeated rollbacks, including
+changes in registration count, absent bounds and new sessions. Event delivery
+order in SC2 still requires a gameplay test. The trigger fields remain Partial.
+
+On the same large source, four warm local-listener queries averaged 0.88 s
+before reference filtering and 0.72 s after. Both returned the same handler,
+guard, direction and source range. These measurements exclude the cold parse
+and do not estimate whole-map build speed.
+
 ## R1768 | Mercs
 
 The new assignment proof covers four distinct objective indices created by
