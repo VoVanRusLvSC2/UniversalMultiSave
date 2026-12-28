@@ -40,6 +40,8 @@ def verify(stream, ends, rows, *, packed_script=False):
     image_pairs = [r.split("\t")[1:3] for r in rows if r.startswith("ImagePair\t")]
     if sequences and not image_pairs:
         raise ValueError("Missing pair history owners")
+    from . import parked_windows
+    parked, parked_owners = parked_windows.inventory(rows, entries, promoted | pending)
     if not entries and not image_pairs:
         if any(t.text=="UMSF50_BuilderSurface" for t in stream):
             raise ValueError("Unreported UI builder surface")
@@ -63,6 +65,7 @@ def verify(stream, ends, rows, *, packed_script=False):
                 if word in phases:
                     raise ValueError("Duplicate UI phase "+word)
                 phases[word]="".join(words[begin+1:ends[begin]])
+    parked_windows.verify(parked, rows, words, ends, packed, phases, packed_script)
     seen=set()
     if image_pairs:
         from .image_pairs import verify_surfaces
@@ -71,7 +74,7 @@ def verify(stream, ends, rows, *, packed_script=False):
         raise ValueError("Incomplete UI builder surface inventory")
     for _,kind,field,key in entries:
         if (kind!="Dialog" or key in seen or binding_key(field,kind)!=key or
-                field not in promoted | pending and f"Partial\tDialog\t{field}\tUI-only builder and live controls" not in rows):
+                field not in promoted | pending | parked_owners and f"Partial\tDialog\t{field}\tUI-only builder and live controls" not in rows):
             raise ValueError("Invalid UI builder surface "+field)
         seen.add(key)
         prefix = f'k="{key}";'

@@ -1345,6 +1345,11 @@ def generate(
     if expanded and builders:
         from .compiler.builder_surfaces import bind as bind_builder_surfaces
         bind_builder_surfaces(graph, rows, builders, report, lines, checks)
+        from .compiler.parked_windows import bind as bind_parked_windows
+        parked = bind_parked_windows(source, graph, builders, private, scripts.include_names,
+                                     fixed_triggers, handoffs, report, lines, checks)
+        if parked:
+            signature = (signature, "parked-window50", parked)
         if conditional or retained:
             from .compiler.builder_surfaces import bind_conditional
             certified = bind_conditional(conditional, graph, private, children, scripts.include_names,

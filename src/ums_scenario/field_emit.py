@@ -565,6 +565,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                 stmt = f'if (!UMSF48_PlayerPanel(k,{modal},{v},true)) {{ return; }}'
             elif action == "Restore" and t == "Dialog" and path in ui.graph.builder_surfaces:
                 stmt = f'if (!UMSF50_BuilderSurface(k,{v},false)) {{ return; }}'
+                if path in ui.graph.parked_windows:
+                    stmt += (f' if (!UMS_LoadBool(k+"Live") && {v}!=c_invalidDialogId) {{ '
+                             'DataTableSetString(true,"UMS.VerifyError","Future parked window "+k); return; }')
                 for member in ui.graph.conditional_children.get(path, ()):
                     stmt += f' if (!UMSF50_ConditionalPair(k,{v},{member},false)) {{ return; }}'
             elif action == "Restore" and t == "Dialog" and path in ui.graph.private_windows:

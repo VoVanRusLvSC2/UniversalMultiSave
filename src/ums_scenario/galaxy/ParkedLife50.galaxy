@@ -1,0 +1,8 @@
+// Before publication the worker owns the pending handle, not the global slot.
+bool UMSF50_ParkedLife(string key) {
+    string life=libA55E0401_gf_GuiGet("I"+key+"Life");
+    if (life=="1" && !UMS_LoadBool(key+"Live")) { return true; }
+    if (life=="2" && UMS_LoadBool(key+"Live")) { return true; }
+    DataTableSetString(true,"UMS.Block","Inconsistent parked dialog "+key);
+    return false;
+}

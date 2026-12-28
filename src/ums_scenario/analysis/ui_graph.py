@@ -60,6 +60,7 @@ class UIGraph:
     grid_kinds: dict[str, str] = field(default_factory=dict)
     conditional_children: dict[str, tuple[str, ...]] = field(default_factory=dict)
     builder_surfaces: set[str] = field(default_factory=set)
+    parked_windows: set[str] = field(default_factory=set)
     private_windows: dict[str, tuple[str, ...]] = field(default_factory=dict)
     cursor_owners: dict[str, str] = field(default_factory=dict)
     inherited_labels: set[str] = field(default_factory=set)

@@ -1,5 +1,24 @@
 # Pre-1.0 coverage check
 
+## R1697 | Dialog ownership across a yield
+
+A startup worker can yield between allocation and publication. While parked,
+the wait slot owns the handle. After publication the global owns it. Rolling
+back before publication must release a later global instance and restore the
+invalid ID. Only a single startup writer with visibility-only consumers and
+a matching staged constructor qualifies. The schema signature includes that
+plan. The packed audit checks the worker, routing, presence, disposal and
+postcondition.
+
+Roleplaying retained all 1,645 keys from R1692. Only the character creation
+background changed status, from Partial to Supported (8 to 7 remaining).
+Build time was 279.04 seconds. The packed check and 224-component round trip
+passed. The focused suite covered 18 scripts, including a 100-cycle registry
+simulation. After the build the worker index was shared across candidates
+and repeated initialization excluded. The real source AST, focused fixture
+and packed verifier were checked again. This is a single-map result.
+No native compilation, gameplay or multiplayer claim is made.
+
 ## R1692 | Marker preflight and external clock ages
 
 The compiler snapshot at 89fe1d1 produced twelve archives. Its offline
