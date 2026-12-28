@@ -44,7 +44,7 @@ def bind(graph, source, grids, includes, report, lines, signature, handoffs=None
     signature = signature, "startup-grid50", sorted(plans.items())
     if history:
         graph.grid_history.update(history)
-        signature = signature, "grid-history50", sorted(history.items())
+        signature = signature, "grid-history50-groups", sorted(history.items())
     return signature
 
 

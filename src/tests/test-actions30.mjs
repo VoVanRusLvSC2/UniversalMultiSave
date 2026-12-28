@@ -200,8 +200,25 @@ console.log("PASS startup grid slots distinguish missing, zero, sentinel and wro
    assert.equal(a.UMSF50_GridHistory('column_2',6052,1,1),false);
    map.set(key,old);
  }
- table.delete('UMS.Block');
+ // The same declared owner can point to more than one live dialog.
+ // Each new game gets unrelated engine IDs. A split or merge must fail
+ // preflight even if each control still belongs to its local parent.
+ const grouped=(base,split)=>{
+   for(const key of [...table.keys()])if(key.startsWith('UMS.grid.'))table.delete(key);
+   const other=split?base+100:base;
+   a.UMSF50_GridClaim('left','Dshared',base/100,false,base+2);
+   a.UMSF50_GridClaim('right','Dshared',other/100,false,other+3);
+   return other+3;
+ };
  assert.equal(a.UMSF50_GridCount('column_2'),6);
+ for(const split of [true,false]){
+   const current=grouped(7000,split);
+   assert.ok(a.UMSF50_GridHistory('right',current,1,0));
+   a.UMSL_Grid('right',current,true);
+   assert.ok(a.UMSF50_GridHistory('right',grouped(8000,split),1,1));
+   assert.equal(a.UMSF50_GridHistory('right',grouped(9000,!split),1,1),false);
+ }
+ table.delete('UMS.Block');
  a.DialogControlGetType=originalType;
  a.DialogControlGetDialog=originalParent;
  placements.length=0;

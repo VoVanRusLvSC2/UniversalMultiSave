@@ -10,7 +10,14 @@ int UMSF50_GridClaim(string key,string owner,int parent,bool panel,int id) {
     int index=UMSF50_GridCount(key)+1;
     string slot=key+"G"+IntToString(index);
     string address="UMS.grid."+slot;
+    string group="UMS.grid.dialog."+IntToString(parent);
     if (panel) { owner+="G"+IntToString(UMSF50_GridCount(owner)); }
+    else {
+        // Several creations may overwrite a single dialog variable. Name
+        // each live group by the first grid slot in that actual window.
+        if (!DataTableValueExists(true,group)) { DataTableSetString(true,group,slot); }
+        owner+=":"+DataTableGetString(true,group);
+    }
     DataTableSetInt(true,"UMS.grid."+key,index);
     DataTableSetInt(true,address+"C",id);
     DataTableSetInt(true,address+"P",parent);
