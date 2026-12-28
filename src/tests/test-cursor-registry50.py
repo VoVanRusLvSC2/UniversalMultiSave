@@ -115,6 +115,9 @@ def failure(text):
 missing=failure(source.replace("15.0","Opaque()"))
 assert missing["cursor_failures"][0]["owner"]=="Update"
 assert missing["cursor_failures"][0]["operation"]=="Opaque"
+assert source.splitlines()[missing["cursor_failures"][0]["line"]-1].strip().startswith("ActorSend(")
+multiline=source.replace("15.0", "\r\n    Opaque()\r\n")
+assert failure(multiline)["cursor_failures"][0]["line"] == multiline.splitlines().index("    Opaque()")+1
 assert missing["cursor_failures"][0]["reason"]=="unproven-expression"
 for arg, reason, operation in (
     ("CameraInfoFromId()", "native-arity", "CameraInfoFromId"),

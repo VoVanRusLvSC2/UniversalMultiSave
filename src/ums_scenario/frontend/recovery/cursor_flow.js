@@ -11,7 +11,11 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
         if(failure) return;
         let fn=node;
         while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
-        failure={reason, owner:fn?spell(fn.name):"", operation:call(node)||tag(node)};
+        // Keep the callee location with the cached failure. The publication
+        // site may belong to a different function hundreds of lines away.
+        const token=call(node) ? node.expression : node;
+        failure={reason, owner:fn?spell(fn.name):"", operation:call(node)||tag(node),
+                 line:token.line+1};
     }
     const calls=new Map([...umsControlArguments,...umsControlTail,...umsDialogNeutral,
         ...umsUnitCursorTail,...umsDispatchCursorTail,...umsDimensionReads,
