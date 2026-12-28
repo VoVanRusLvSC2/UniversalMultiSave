@@ -232,3 +232,25 @@ for escape in ("Other(lv_overlay);","lv_overlay=123;"):
         "UMSL47_DialogDestroy(gv_hud);","UMSL47_DialogDestroy(gv_hud);\n"+escape)
     assert "UMSW_ResumeLocal50" not in wait_worker("gt_T",altered,7)[0]
 print("PASS direct local ownership and packed continuation routing")
+
+# Repeated anonymous constructors have identical source text. Bind by AST
+# operation, never by a text search or the implicit cursor at resume time.
+make = next(l for l in sequence.splitlines() if '"glow.dds"' in l)
+make = make.replace("DialogLastCreated()", "gv_hud")
+phase = make+"\nDialogControlFadeTransparency(DialogControlLastCreated(),PlayerGroupAll(),1.0,90.0);\nWait(0.5,c_timeGame);\n"
+worker_source = """
+// Actions
+if (!runActions) {return true;}
+""" + phase*3 + make + "\n" + claim.split("uwPinnedChild50_0")[0] + """
+Wait(0.5,c_timeGame);
+while (true) { Wait(0.5,c_timeGame); }
+return true;
+"""
+body,count,types = wait_worker("gt_T",worker_source,7)
+assert body.count("UMSW_ResumeLocal50(")==3, body
+assert body.count("UMSW_ResumeFade50(")==1
+assert body.count("=UMSL47_DialogControlLastCreated();")==6
+runtime = stage_fades({7:("gt_T",body,count,types)},io)
+assert check(body,runtime)==4
+assert not types.get("int")
+print("PASS anonymous cursor controls remain distinct in companion wait frames")

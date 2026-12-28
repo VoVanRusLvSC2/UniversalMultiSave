@@ -433,6 +433,7 @@ function umsPanelSequence(text, frameGroups="[]") {
     const refs=new Set(), ops=[], locals=[], pins=[];
     let binding=null, claim="", last=null;
     const cursorReads=[], claimedItems=[], localSites=[];
+    const anonymous=new Map(), published=new Set();
     for(let i=0;i<nodes.length;i++) {
         const node=nodes[i], fn=call(node), expr=node.expression;
         if(fn==="Wait") {
@@ -478,6 +479,7 @@ function umsPanelSequence(text, frameGroups="[]") {
             created=true;
         } else if(assign(expr) && (control(expr.right) || umsClaimedLastCreated(expr,true,tag,spell)) && created) {
             const ref=spell(expr.left);
+            if(last) published.add(last[2]);
             refs.add(ref);
             if(ref.startsWith("lv_")) {
                 locals.push(ref);
@@ -513,6 +515,9 @@ function umsPanelSequence(text, frameGroups="[]") {
             // The resumed stack has a different implicit cursor. Associate
             // each post-wait read with its own last literal constructor.
             const item=expr.arguments[0];
+            // Capture the anonymous control at creation, before another
+            // worker can replace the last-created cursor during a wait.
+            if(last && phase===last[0] && control(item)) anonymous.set(last[2],last);
             if(owns && last && phase>last[0] && spell(item)==="DialogControlLastCreated()") {
                 const replacement=(text.slice(node.pos,item.pos)+"uwSequenceItem50"+
                                    text.slice(item.end,node.end)).trim();
@@ -551,7 +556,8 @@ function umsPanelSequence(text, frameGroups="[]") {
         }
         return uses.size>1 && umsEveryNode(file,n=>tag(n)!=="Identifier" || spell(n)!==id || uses.has(n));
     });
-    return JSON.stringify({key,ops,owns,locals,audiences:[...audiences],binding,pins,claim,cursorReads,claimedItems,localItems});
+    const anonymousItems=[...anonymous.values()].filter(([step,,op])=>step<phase && !published.has(op));
+    return JSON.stringify({key,ops,owns,locals,audiences:[...audiences],binding,pins,claim,cursorReads,claimedItems,localItems,anonymousItems});
 }
 
 // Only re-run deterministic batches of actor constructors. Identify the

@@ -129,7 +129,7 @@ def bind_sequence_locals(info, data, tree):
     """Replace temporary handles with frame-scoped property samples."""
     from ..presentation import binding_key
 
-    if not info.get("localItems"):
+    if not info.get("localItems") and not info.get("anonymousItems"):
         return
     selected = set()
     claims = info["claimedItems"]
@@ -146,7 +146,18 @@ def bind_sequence_locals(info, data, tree):
         info["ops"][op][1] = capture
         claims.append([phase,child,address,index,capture,op])
         selected.add(child)
-    info["frameItems"] = selected
+    anonymous = set()
+    for phase, index, op, stmt in info.get("anonymousItems",()):
+        if tree[index]!=stmt or info["ops"][op][0]!=phase:
+            raise ValueError("Anonymous sequence child moved after analysis")
+        child = f"lv_umsSequence50_{op}"
+        address = '"'+binding_key(child,"Control")+'"'
+        if any(c[2]==address for c in claims):
+            raise ValueError("Duplicate anonymous sequence key")
+        claims.append([phase,child,address,index,stmt,op])
+        anonymous.add(child)
+    info["anonymousNames"] = anonymous
+    info["frameItems"] = selected | anonymous
     data[:] = [(kind,v) for kind,v in data if v not in selected]
 
 
@@ -183,7 +194,11 @@ def bind_sequence_parent(info, tree, locals_, source):
         if i >= len(tree) or tree[i] != stmt or i in additions:
             raise ValueError("sequence child changed after ownership analysis")
         locals_.extend([f"int uwPinnedChild50_{n}=0;", f'string uwPinnedChild50_{n}Stamp="";'])
-        additions[i] = _pin_child(n, child)
+        if child in info.get("anonymousNames", ()):
+            if child in source:
+                raise ValueError("Reserved anonymous sequence local already in use")
+            locals_.append(f"int {child}=0;")
+        additions[i] = _pin_child(n, child, info)
     if pins:
         if "uwSequenceOwner48" in source:
             raise ValueError("reserved panel local already in use")
@@ -194,16 +209,17 @@ def bind_sequence_parent(info, tree, locals_, source):
             raise ValueError("reserved control local already in use")
         locals_.append("int uwSequenceItem50;")
         for i in captures:
-            additions[i] = _capture_item()
+            additions[i] = additions.get(i, "") + _capture_item()
     for i, _, replacement in edits:
         tree[i] = replacement
     for i in sorted(additions, reverse=True):
         tree.insert(i+1, additions[i])
 
 
-def _pin_child(n, child):
+def _pin_child(n, child, info):
     local = f"uwPinnedChild50_{n}"
-    return f"{local}={child}; {local}Stamp=UMSW_ChildStamp50({local});"
+    capture = child+"=UMSL47_DialogControlLastCreated(); " if child in info.get("anonymousNames",()) else ""
+    return capture+f"{local}={child}; {local}Stamp=UMSW_ChildStamp50({local});"
 
 
 def park_children(claims, phase):
@@ -235,7 +251,7 @@ def panel_sequence(info, fields):
     captures = {creator[2] for creator, *_ in reads}
     replacements = {op: replacement for _, _, op, _, replacement in reads}
     claims = info.get("claimedItems", ())
-    pins = {op: _pin_child(n, child) for n, (_, child, _, _, _, op) in enumerate(claims)}
+    pins = {op: _pin_child(n, child, info) for n, (_, child, _, _, _, op) in enumerate(claims)}
     for op, (step, stmt) in enumerate(info["ops"]):
         if step != phase:
             if phase:
