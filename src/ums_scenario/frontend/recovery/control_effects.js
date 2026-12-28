@@ -632,7 +632,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         }
         return false;
     }
-    const fixedBorrows=[];
+    const fixedBorrows=[], fixedHides=[];
     // Match actual call nodes, not just factory names. A second call to
     // the same SDK helper in another trigger would add an unowned child.
     function closedNamed(preset) {
@@ -657,7 +657,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
             const writes=new Set(), escapes=new Set(), children=new Set();
             let origins=0;
             const borrows=[];
-            let invalidBorrow=false;
+            let invalidBorrow=false, hides=0, invalidHide=false;
             for(const ref of uses.get(id)||[]) {
                 const p=ref.parent, name=call(p);
                 if(tag(p)==="BinaryExpression") {
@@ -696,6 +696,14 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
                     else writes.add(name);
                     continue;
                 }
+                // Keep escapes visible to every other lifetime analysis. Only the
+                // fixed-window pass checks the exact generated helper body.
+                if(candidates.has(id) && name==="UMSL47_HideDialog") {
+                    if(p.arguments.length===1 && p.arguments[0]===ref &&
+                       tag(p.parent)==="ExpressionStatement" && p.parent.expression===p &&
+                       !hiddenCalls.has(name)) hides++;
+                    else invalidHide=true;
+                }
                 if(candidates.has(id)) {
                     const context={tag,spell,call,defs,sdkUI,hiddenCalls};
                     const helpers=tag(p)==="BinaryExpression" ? umsWindowBorrow(ref,context) :
@@ -706,6 +714,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
                 escapes.add(name||tag(p));
             }
             if(!invalidBorrow) fixedBorrows.push(...borrows);
+            if(hides && !invalidHide) fixedHides.push(id);
             result.push([id,origins,...[writes,children,escapes].map(items=>[...items].sort())]);
         }
         return result;
@@ -771,5 +780,5 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
     function listWriters(name) {
         return umsListWriters(uses.get(name)||[], {call,spell,tag,sdkUI,defs,hiddenCalls});
     }
-    return {listWriters,pairedConstructors,conditionalWrites,selected,closedNamed,broadcastClicks,slotEffects,slotWrites,gridAnchors,fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
+    return {listWriters,pairedConstructors,conditionalWrites,selected,closedNamed,broadcastClicks,slotEffects,slotWrites,gridAnchors,fixedBorrows,fixedHides,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
 }

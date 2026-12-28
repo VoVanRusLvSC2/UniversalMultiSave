@@ -159,3 +159,36 @@ for bad in (named + "void Later(){" + extra + "}",
             named.replace("gv_window,200", "Other(gv_window),200")):
     assert "FixedBuilder50" not in generate(bad, (), (), expanded=True)[1]
 print("PASS named startup parent ties every direct constructor to its exact AST site")
+
+from ums_scenario.templates import galaxy
+
+retained = galaxy("RetainDialog") + "\n" + source.replace(
+    "    if (!runIt)", "    const int upper=3;\n    if (!runIt)").replace(
+    "    DialogCreate", "    UISetCursorVisible(PlayerGroupAll(),true);\n    DialogCreate")
+retained += "\nvoid Close(){UMSL47_HideDialog(gv_window);}"
+script, inventory = generate(retained, (), (), expanded=True)
+marker = "FixedHide50\tDialog\tgv_window"
+assert claim in inventory and marker in inventory
+assert "UISetCursorVisible" not in script
+verify(retained + script, inventory)
+for invalid in (
+    retained.replace("handleId>0", "handleId>1"),
+    retained.replace("upper=3","upper=Unknown()"),
+    retained.replace("PlayerGroupAll(),true);\n    DialogCreate", "OtherGroup(),true);\n    DialogCreate"),
+    retained.replace("HideDialog(gv_window)", "HideDialog(gv_window,0)"),
+    retained.replace("HideDialog(gv_window)", "HideDialog(gv_window); Other(gv_window)"),
+    retained.replace("HideDialog(gv_window)", "HideDialog(gv_window); DialogDestroy(gv_window)"),
+):
+    assert invalid!=retained and claim not in generate(invalid, (), (), expanded=True)[1]
+for invalid, log in (
+    (retained.replace("handleId>0","handleId>1"),inventory),
+    (retained,inventory.replace(marker,"")),
+    (retained.replace("HideDialog(gv_window)", "HideDialog(gv_other)"),inventory),
+):
+    try:
+        verify(invalid + script, log)
+    except ValueError as exc:
+        assert "retained startup" in str(exc)
+    else:
+        raise AssertionError("Corrupt retention proof accepted")
+print("PASS retained startup window requires an exact helper, direct calls and closed ownership")

@@ -4,6 +4,28 @@ from ..presentation import binding_key
 from ..templates import galaxy
 
 
+def _verify_retained(words, ends, rows, paths):
+    # A same-named replacement that destroys the owner invalidates the
+    # startup guarantee even when the new control IDs look plausible.
+    claims = [line.split("\t") for line in rows if line.startswith("FixedHide50\t")]
+    helper = "UMSL47_HideDialog"
+    if not claims and helper not in words:
+        return
+    origins = []
+    observed = set()
+    for i, word in enumerate(words):
+        if word!=helper or words[i+1:i+2]!=["("]:
+            continue
+        close = ends[i+1]
+        if words[close+1:close+2]==["{"]:
+            origins.append(words[i-1:ends[close+1]+1])
+        elif words[i-1]!="void":
+            observed.add("".join(words[i+2:close]))
+    expected = sorted([["FixedHide50","Dialog",name] for name in paths & observed])
+    if sorted(claims)!=expected or (claims and origins!=[[t.text for t in tokens(galaxy("RetainDialog"))]]):
+        raise ValueError("Invalid retained startup dialog helper or owner")
+
+
 def verify(words, ends, rows, roots):
     from .live_owners import _join
     eager = {}
@@ -71,6 +93,7 @@ def verify(words, ends, rows, roots):
     records = [row.split("\t") for row in rows if row.startswith("FixedWindow49\t")]
     paths = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
              and "\tFixed startup window." in r}
+    _verify_retained(words, ends, rows, paths)
     families = [row.split("\t") for row in rows if row.startswith("AtomicWindow50\t")]
     atomic = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
               and "\tAtomic startup family." in r}

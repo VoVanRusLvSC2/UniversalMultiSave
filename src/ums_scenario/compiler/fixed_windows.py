@@ -35,7 +35,13 @@ def _builder_roots(facts, graph, builders, supported):
 
 
 def bind(source, graph, report, triggers, includes, rows=(), lines=None, builders=(), clocks=None):
-    facts = index(source)["widgets"]
+    from .dialogs import retains_dialog
+    tree = index(source)
+    facts = tree["widgets"]
+    hides = set(facts.get("fixedHides", ()))
+    if hides and (includes.intersection({"UMSL47_HideDialog","DialogSetVisible","PlayerGroupAll"})
+                  or not retains_dialog(source, tree)):
+        hides.clear()
     if (facts.get("all") or facts.get("unknownRetirement") or facts.get("opaqueRetirement")
             or any(method=="DialogDestroy" and field=="?"
                    for field,method,*_ in facts.get("widgetRetirements", ()))):
@@ -84,7 +90,8 @@ def bind(source, graph, report, triggers, includes, rows=(), lines=None, builder
         # and all helper parameters are consumed by a native constructor.
         if escapes and set(escapes)<=borrowed | {"BinaryExpression"} and borrowed and not includes.intersection(borrowed):
             escapes=[]
-        if count!=1 or escapes or not set(writes)<=allowed:
+        retained = escapes==["UMSL47_HideDialog"] and path in hides
+        if count!=1 or (escapes and not retained) or not set(writes)<=allowed:
             continue
         row = f"Partial\tDialog\t{path}\tExisting window"
         if path in eager:
@@ -100,6 +107,8 @@ def bind(source, graph, report, triggers, includes, rows=(), lines=None, builder
             report.append(f"FixedBuilder50\tDialog\t{path}\t{','.join(children)}")
         if path in projections:
             report.append("\t".join(("FixedProjection50","Dialog",path,*projections[path][1:])))
+        if retained:
+            report.append(f"FixedHide50\tDialog\t{path}")
         result[path] = (chain,helper)
         report[report.index(row)] = (f"Supported\tDialog\t{path}\tFixed startup window. "
             "Constructor, child ownership, mapped visibility, flags and layout checked.")

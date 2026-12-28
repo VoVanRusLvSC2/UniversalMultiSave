@@ -24,7 +24,8 @@ function umsFixedWindows(body,chain,output,eagerChildren,projectedRosters,preset
         let stable=true;
         for(let k=0;k<j;k++) {
             const step=body[k];
-            if(tag(step)==="VariableDeclaration" && !step.initializer) continue;
+            if(tag(step)==="VariableDeclaration" && (!step.initializer ||
+               (spell(step.type)==="int" && /^\d+$/.test(spell(step.initializer))))) continue;
             if(tag(step)==="IfStatement" && !step.elseStatement &&
                tag(step.expression)==="PrefixUnaryExpression" && spell(step.expression.operator)==="!" &&
                tag(step.expression.operand)==="Identifier" && spell(step.expression.operand)===spell(actions) &&
@@ -33,6 +34,10 @@ function umsFixedWindows(body,chain,output,eagerChildren,projectedRosters,preset
                tag(step.thenStatement.statements[0].expression)==="TrueKeyword") continue;
             if(tag(step)!=="ExpressionStatement") {stable=false;break;}
             const e=step.expression;
+            // Presentation only. Never copy this unrelated action into a builder.
+            if(call(e)==="UISetCursorVisible" && preset.available(call(e)) &&
+               !localNames.has(call(e)) && e.arguments.length===2 && preset.all(e.arguments[0]) &&
+               ["TrueKeyword","FalseKeyword"].includes(tag(e.arguments[1]))) continue;
             if(setter(e) || preset.get(e) || (preset.api(e,"DialogCreate") && e.arguments.every(preset.literal))) continue;
             if(tag(e)!=="BinaryExpression" || spell(e.operatorToken)!=="=" ||
                !(preset.api(e.right,"DialogLastCreated") ||
