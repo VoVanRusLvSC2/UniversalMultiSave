@@ -124,7 +124,8 @@ void Dispatch(){
 nested = source.replace("bool Boot",lazy+"bool Boot").replace("Work(5);","Dispatch();")
 assert accepted(nested)
 names=facts(nested)["flowControls"][0][1]
-assert set(names)=={"Boot","Dispatch","DoWork","gt_work","Work"}, names
+assert set(names)=={"Boot","Dispatch","DoWork","gt_work","Work","TriggerExecute"}, names
+assert not linked_widgets(facts(nested), {"TriggerExecute"})["rawControls"]
 for old,bad in [
     ("Dispatch();", "Dispatch(); Other(DialogControlLastCreated());"),
     ("Work(3);", "Work(3);return DialogControlLastCreated()>0;"),
