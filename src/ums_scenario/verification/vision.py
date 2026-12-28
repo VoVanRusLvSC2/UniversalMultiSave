@@ -39,6 +39,9 @@ def verify(stream, ends, rows):
             not exactly_once("UMSR47_ValidateVision",'int cursor=UMS_LoadInt("SightCursor50")-1;')):
         raise ValueError("Incomplete vision cursor capture")
     source = galaxy("VisionState")
+    capture = source.split('    if (umsr47Lost)',1)[1].split('@saveFields',1)[0]
+    if stages["UMSR47_SaveVision"].count(_compact('if (umsr47Lost)' + capture)) != 1:
+        raise ValueError("Unverified vision records or region links")
     validate = stages["UMSR47_ValidateVision"]
     load = stages["UMSR47_LoadVision"]
     table = "UMSR47_CheckSightTable" in validate.split()
@@ -61,7 +64,7 @@ def verify(stream, ends, rows):
 def verify_cursor(sources):
     """The owner registry may be in an editable include, separate from IO."""
     template = galaxy("VisionOwners")
-    start = template.index("bool umsr47Override;")
+    start = template.index("int[4097] umsr47Previous;")
     end = template.index("void UMSR47_VisRevealerEnable(", start)
     # Library adoption is inserted just before Enable. Search the complete
     # cursor and allocator block independently of any such insertion.

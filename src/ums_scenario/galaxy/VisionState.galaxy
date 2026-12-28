@@ -1,6 +1,7 @@
 // Persistent identities include anonymous emitters, not just reachable fields.
 void UMSR47_SaveVision() {
     int i=1;
+    int links=0;
     int recipe;
     string key;
     if (umsr47Lost) { DataTableSetString(true,"UMS.Block","Vision registry overflow"); return; }
@@ -15,12 +16,17 @@ void UMSR47_SaveVision() {
             UMS_SaveInt(key+"P",umsr47Player[i]+1);
             UMS_SaveBool(key,umsr47Active[i]);
             if (recipe==2 || recipe==3) {
+                if (umsr47Previous[i]>0) {
+                    UMS_SaveInt(key+"A",umsr47Previous[i]);
+                    links+=1;
+                }
                 UMS_SavePoint(key+"L",RegionGetBoundsMin(umsr47Area[i]));
                 UMS_SavePoint(key+"H",RegionGetBoundsMax(umsr47Area[i]));
             }
         }
         i+=1;
     }
+    UMS_SaveInt("SightLinks50",links+1);
 @saveFields
 }
 revealer umsr47PriorCursor;
@@ -38,11 +44,16 @@ void UMSR47_AbortVision(int i,string reason) {
     DataTableSetString(true,"UMS.Block",reason);
 }
 
+bool[4097] umsr47HasSuccessor;
 bool UMSR47_ValidateVision() {
     int i=1;
     int total=UMS_LoadInt("Sight47")-1;
     int position;
     int previous;
+    int links=0;
+    int peer;
+    string other;
+    point bound;
     int cursor=UMS_LoadInt("SightCursor50")-1;
     int recipe;
     int owner;
@@ -60,6 +71,16 @@ bool UMSR47_ValidateVision() {
     while (i<=total) {
         key="Sight47_"+IntToString(i);
         recipe=UMS_LoadInt(key);
+        umsr47HasSuccessor[i]=false;
+        peer=UMS_LoadInt(key+"A");
+        if (libA55E0401_gf_GuiGet("I"+key+"A")!="") {
+            if (peer<=0 || peer>=i || umsr47HasSuccessor[peer] || (recipe!=2 && recipe!=3) ||
+                libA55E0401_gf_GuiGet("I"+key+"A")!=IntToString(peer)) {
+                DataTableSetString(true,"UMS.Block","Invalid vision link "+key); return false;
+            }
+            umsr47HasSuccessor[peer]=true;
+            links+=1;
+        }
         // An absent boolean also decodes as false. Reject incomplete
         // emitters before retiring any live sources, including anonymous ones.
         flag=libA55E0401_gf_GuiGet("B"+key);
@@ -82,12 +103,29 @@ bool UMSR47_ValidateVision() {
                     (recipe==3 && PointGetX(high)-PointGetX(low)!=PointGetY(high)-PointGetY(low))) {
                     DataTableSetString(true,"UMS.Block","Invalid vision bounds "+key); return false;
                 }
+                if (peer>0) {
+                    other="Sight47_"+IntToString(peer);
+                    if (UMS_LoadInt(other)!=recipe) { DataTableSetString(true,"UMS.Block","Vision link type "+key); return false; }
+                    bound=UMS_LoadPoint(other+"L");
+                    if (bound==null || PointGetX(bound)!=PointGetX(low) || PointGetY(bound)!=PointGetY(low)) {
+                        DataTableSetString(true,"UMS.Block","Vision link minimum "+key); return false;
+                    }
+                    bound=UMS_LoadPoint(other+"H");
+                    if (bound==null || PointGetX(bound)!=PointGetX(high) || PointGetY(bound)!=PointGetY(high)) {
+                        DataTableSetString(true,"UMS.Block","Vision link maximum "+key); return false;
+                    }
+                }
             }
             else if (recipe!=1 && UMSR47_Placed(recipe)==null) {
                 DataTableSetString(true,"UMS.Block","Missing vision area "+key); return false;
             }
         }
         i+=1;
+    }
+    // Old UMS12 banks have neither link rows nor the optional count.
+    if ((links>0 || libA55E0401_gf_GuiGet("ISightLinks50")!="") &&
+        libA55E0401_gf_GuiGet("ISightLinks50")!=IntToString(links+1)) {
+        DataTableSetString(true,"UMS.Block","Incomplete vision links"); return false;
     }
 @checkTable
     return true;
@@ -99,6 +137,7 @@ void UMSR47_LoadVision() {
     int recipe;
     int owner;
     int player;
+    int peer;
     string key;
     region area;
     revealer h;
@@ -119,12 +158,14 @@ void UMSR47_LoadVision() {
             // Reuse stable map regions. A dynamic shape can have changed
             // underneath the same recipe, so always rebuild it from bounds.
             if (i<=umsr47Top && umsr47Live[i]!=null && umsr47Player[i]==player &&
-                umsr47Recipe[i]==recipe && (recipe==1 || recipe>=4)) {
+                umsr47Recipe[i]==recipe && (recipe==1 || (recipe>=4 && umsr47Area[i]==UMSR47_Placed(recipe)))) {
                 i+=1;
                 continue;
             }
             area=null;
-            if (recipe==1) { area=RegionEntireMap(); }
+            peer=UMS_LoadInt(key+"A");
+            if (peer>0) { area=umsr47PendingArea[peer]; }
+            else if (recipe==1) { area=RegionEntireMap(); }
             else if (recipe==2 || recipe==3) {
                 low=UMS_LoadPoint(key+"L");
                 high=UMS_LoadPoint(key+"H");
@@ -148,6 +189,8 @@ void UMSR47_LoadVision() {
         key="Sight47_"+IntToString(i);
         recipe=0;
         if (i<=total) { recipe=UMS_LoadInt(key); }
+        umsr47Previous[i]=0;
+        if (recipe==2 || recipe==3) { umsr47Previous[i]=UMS_LoadInt(key+"A"); }
         if (recipe==0 || umsr47Pending[i]!=null) {
             if (umsr47Live[i]!=null) { VisRevealerDestroy(umsr47Live[i]); }
             umsr47Live[i]=umsr47Pending[i];

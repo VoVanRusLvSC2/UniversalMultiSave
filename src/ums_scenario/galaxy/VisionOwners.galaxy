@@ -38,6 +38,13 @@ int UMSR47_Recipe(region area) {
         if (umsr47Recent[j]==area) { return umsr47Kind[j]; }
         i+=1;
     }
+    // A live source outlasts the short constructor cache, including
+    // shapes rebuilt during a previous load.
+    i=umsr47Top;
+    while (i>0) {
+        if (umsr47Area[i]==area && umsr47Live[i]!=null && umsr47Recipe[i]>0) { return umsr47Recipe[i]; }
+        i-=1;
+    }
 @placedKeys
     return 0;
 }
@@ -61,6 +68,37 @@ void UMSR47_Assign(int slot, revealer h, int player, region area, int recipe, bo
     umsr47Player[slot]=player;
     umsr47Active[slot]=enabled;
     if (slot>umsr47Top) { umsr47Top=slot; }
+}
+// Link each dynamic source to the preceding live slot for the SAME
+// region handle. Equal geometry is insufficient. Maintaining the links at
+// allocation and retirement keeps both checkpoint passes linear.
+int[4097] umsr47Previous;
+void UMSR47_LinkArea(int slot) {
+    int i=1;
+    int previous=0;
+    umsr47Previous[slot]=0;
+    if (umsr47Recipe[slot]!=2 && umsr47Recipe[slot]!=3) { return; }
+    while (i<=umsr47Top) {
+        if (umsr47Live[i]!=null && umsr47Area[i]==umsr47Area[slot]) {
+            if (i<slot) { previous=i; }
+            else if (i==slot) { umsr47Previous[i]=previous; }
+            else { umsr47Previous[i]=slot; return; }
+        }
+        i+=1;
+    }
+}
+void UMSR47_UnlinkArea(int slot) {
+    int i=slot+1;
+    if (umsr47Recipe[slot]==2 || umsr47Recipe[slot]==3) {
+        while (i<=umsr47Top) {
+            if (umsr47Previous[i]==slot && umsr47Live[i]!=null) {
+                umsr47Previous[i]=umsr47Previous[slot];
+                break;
+            }
+            i+=1;
+        }
+    }
+    umsr47Previous[slot]=0;
 }
 // An internal allocation changes the native cursor, even when staging fails.
 // Keep the script's last handle until the map or another library creates one.
@@ -86,6 +124,7 @@ revealer UMSR47_VisRevealerCreate(int player,region area) {
     while (slot<=umsr47Top && umsr47Live[slot]!=null) { slot+=1; }
     if (slot>4096) { umsr47Lost=true; return h; }
     UMSR47_Assign(slot,h,player,area,UMSR47_Recipe(area),true);
+    UMSR47_LinkArea(slot);
     return h;
 }
 void UMSR47_VisRevealerEnable(revealer h,bool enabled) {
@@ -99,5 +138,5 @@ void UMSR47_VisRevealerDestroy(revealer h) {
         if (umsr47Override && h==umsr47MapLast) { umsr47MapLast=null; }
         VisRevealerDestroy(h);
     }
-    if (slot!=0) { umsr47Live[slot]=null; umsr47Area[slot]=null; }
+    if (slot!=0) { UMSR47_UnlinkArea(slot); umsr47Live[slot]=null; umsr47Area[slot]=null; }
 }

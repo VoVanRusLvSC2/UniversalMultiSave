@@ -231,3 +231,83 @@ for(let cycle=0;cycle<100;cycle++){
     assert.equal(live.size,3);
 }
 console.log("PASS anonymous playable area x100 after expansion and repeated destruction");
+
+// Preserve handle identity even when a constructor has aged out of the
+// short recipe cache. Identical bounds must never merge distinct areas.
+for(const shape of [()=>ctx.UMSR47_RegionRect(2,3,10,11),
+                    ()=>ctx.UMSR47_RegionCircle({x:6,y:7},4)]){
+    for(const h of [...live])ctx.UMSR47_VisRevealerDestroy(h);
+    table.clear();
+    ctx.gv_view.forEach(row=>row.fill(null));
+    const area=shape(), other=shape();
+    const first=create(3,area);
+    for(let n=0;n<300;n++)ctx.UMSR47_RegionRect(n,0,n+1,1);
+    const second=create(4,area), third=create(5,area);
+    const distinct=create(6,other);
+    // 'other' was never retained by a live source before eviction.
+    ctx.UMSR47_VisRevealerDestroy(distinct);
+    const independent=create(6,shape());
+    ctx.UMSR47_VisRevealerDestroy(first);
+    const head=create(7,area);
+    ctx.UMSR47_VisRevealerDestroy(second);
+    const middle=create(8,area);
+    ctx.gv_view[0]=[head,middle,third,independent];
+    ctx.UMSR47_VisRevealerEnable(middle,false);
+    bag.clear();
+    ctx.UMSR47_SaveVision();
+    ctx.UMSR47_SaveTableSight();
+    assert.equal(bag.get("IntSightLinks50"),3);
+    assert.equal(bag.get("IntSight47_2A"),1);
+    assert.equal(bag.get("IntSight47_3A"),2);
+    assert(!bag.has("IntSight47_4A"));
+    for(const [key,value] of [["IntSight47_2A",2],["IntSight47_2A",3],["IntSight47_2A","01"],
+            ["IntSight47_3A",1],["IntSight47_2A",null],["IntSightLinks50",null],
+            ["IntSightLinks50",4],["PointSight47_2L",{x:1,y:2}]]){
+        const old=bag.get(key);
+        bag.set(key,value);
+        ctx.UMSR47_LoadVision();
+        assert.match(ctx["UMS.Block"],/vision|Vision/);
+        assert.deepEqual([...live],[third,independent,head,middle]);
+        ctx["UMS.Block"]="";
+        bag.set(key,old);
+    }
+    for(let n=0;n<100;n++){
+        ctx.UMSR47_LoadVision();
+        ctx.UMSR47_LoadTableSight();
+        assert(!ctx["UMS.Block"] && !ctx["UMS.VerifyError"]);
+        const [a,b,c,d]=ctx.gv_view[0];
+        assert.equal(a.area,b.area);
+        assert.equal(c.area,b.area);
+        assert.notEqual(a.area,d.area);
+        assert.deepEqual(a.area,d.area);
+        assert(!b.on && a.on && c.on);
+        assert.equal(live.size,4);
+        const extra=create(9,c.area);
+        assert.equal(ctx.umsr47Previous[ctx.UMSR47_Find(extra)],3);
+        ctx.UMSR47_VisRevealerDestroy(extra);
+        ctx.UMSR47_VisRevealerDestroy(b);
+        assert.equal(ctx.umsr47Previous[3],1);
+    }
+    bag.delete("IntSightLinks50");
+    bag.delete("IntSight47_2A");
+    bag.delete("IntSight47_3A");
+    ctx.UMSR47_LoadVision();
+    assert(!ctx["UMS.Block"]);
+    assert.equal(live.size,4);
+    assert.notEqual(ctx.gv_view[0][0].area,ctx.gv_view[0][1].area);
+}
+console.log("PASS dynamic vision identity x100 per shape, cache eviction, link corruption and legacy banks");
+
+// A placed ID alone cannot certify reuse if the engine handle was replaced.
+const replacement={id:7};
+const oldPlaced=create(3,placed);
+const slot=ctx.UMSR47_Find(oldPlaced);
+bag.clear();
+ctx.UMSR47_SaveVision();
+ctx.UMSR47_SaveTableSight();
+ctx.RegionFromId=id=>id===7?replacement:null;
+ctx.UMSR47_LoadVision();
+assert(!ctx["UMS.Block"]);
+assert(!live.has(oldPlaced));
+assert.equal(ctx.umsr47Live[slot].area,replacement);
+console.log("PASS stale placed identity is replaced before continuing");

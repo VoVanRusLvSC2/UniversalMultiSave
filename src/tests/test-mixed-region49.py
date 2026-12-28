@@ -89,6 +89,7 @@ verify_worker(hooks+"\n"+worker)
 vm=quickjs.Context()
 vm.eval("""
 let gv_grid={},placed={},umsr47Cursor=0,umsr47Recent=[],umsr47Kind=[];
+let active={},umsr47Top=1,umsr47Area=[null,active],umsr47Live=[null,{}],umsr47Recipe=[0,3];
 function RegionFromId(i){return i===1?placed:null}
 """)
 for name,src in (("UMSR47_Tag",hooks),("UMSR47_Recipe",hooks),("UMSR49_MixedRecipe",worker)):
@@ -99,6 +100,9 @@ vm.eval("""
 UMSR47_Tag(gv_grid,2);
 for(let n=0;n<300;n++)UMSR47_Tag({},3);
 if(UMSR47_Recipe(gv_grid)!==2||UMSR47_Recipe({})!==0)throw Error('expired region');
+if(UMSR47_Recipe(active)!==3)throw Error('missing live region');
+umsr47Live[1]=null;
+if(UMSR47_Recipe(active)!==0)throw Error('retired region');
 gv_grid=placed;
 if(UMSR47_Recipe(gv_grid)!==4)throw Error('placed region shadowed');
 """)

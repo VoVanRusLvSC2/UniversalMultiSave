@@ -6,6 +6,7 @@ void UMSR47_Adopt(revealer h,int player,region area) {
     while (slot<=umsr47Top && umsr47Live[slot]!=null) { slot+=1; }
     if (slot>4096) { umsr47Lost=true; return; }
     UMSR47_Assign(slot,h,player,area,UMSR47_Recipe(area),true);
+    UMSR47_LinkArea(slot);
 }
 void UMSR47_ExternalVision() {
     int p;

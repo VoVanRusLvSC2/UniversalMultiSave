@@ -29,6 +29,9 @@ bool gt_Setup_Func(bool testConds,bool runActions){
     assert verify_cursor([code, runtime])==1
     for bad in (runtime.replace("umsr47MapLast=h;", "umsr47MapLast=null;"),
                 runtime.replace("umsr47Override=false;", ""),
+                runtime.replace("UMSR47_LinkArea(slot);", ""),
+                runtime.replace("UMSR47_UnlinkArea(slot);", ""),
+                runtime.replace("umsr47Previous[i]=previous;", ""),
                 runtime+"void Delayed(){VisRevealerDestroy(VisRevealerLastCreated());}"):
         try:
             verify_cursor([code, bad])
@@ -38,7 +41,9 @@ bool gt_Setup_Func(bool testConds,bool runActions){
     for target in ("UMSR47_ValidateVision())", "UMSR47_LoadVision();",
                    "VisRevealerDestroy(umsr47Pending[i])", "umsr47Pending[i]=h;",
                    'UMS_SaveInt("SightCursor50"', 'UMSR47_RestoreCursor(umsr47PriorCursor)',
-                   'UMSR47_RestoreCursor(umsr47Live[', 'cursor>total', 'flag!="0"', "UMSR47_AbortVision(i-1,"):
+                   'UMSR47_RestoreCursor(umsr47Live[',
+                   'UMS_SaveInt("SightLinks50"', 'umsr47HasSuccessor[peer]=true',
+                   'area=umsr47PendingArea[peer]', 'cursor>total', 'flag!="0"', "UMSR47_AbortVision(i-1,"):
         assert target in bundle
         try:
             audit(bundle.replace(target,"Lost"+target),report)
