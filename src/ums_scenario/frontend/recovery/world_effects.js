@@ -1,26 +1,43 @@
 
 // Collect the complete set of simple scalar reference assignments, including
 // assignments in library initialization. An opaque expression voids the proof.
-function umsStaticReferences(text, names) {
+function umsReadOnlyAreas(text, names) {
+    return umsStaticReferences(text, names, true);
+}
+
+function umsStaticReferences(text, names, areasOnly=false) {
     const file = umsAnalysisFile("refs.galaxy",text);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>text.slice(n.pos,n.end).trim();
     const out=Object.create(null),stack=[file];
+    const declarations=new Set();
+    const readers=new Set(["RegionRandomPoint","RegionGetCenter","RegionContainsPoint",
+        "RegionGetBoundsMin","RegionGetBoundsMax","RegionGetOffset","RegionGetAttachUnit"]);
     for (const name of JSON.parse(names)) out[name]=[];
     while(stack.length) {
         const node=stack.pop();
         sdk_utils.forEachChild(node,c=>{stack.push(c);});
         if(tag(node)!=="Identifier") continue;
         const id=spell(node), p=node.parent;
+        if(areasOnly) {
+            // Changing the geometry through another alias also breaks identity-only replay.
+            if(["RegionAddRegion","RegionAddRect","RegionAddCircle"].includes(id)) return null;
+            if((id==="RegionFromId" || readers.has(id)) && p.name===node) return null;
+        }
         if(!out[id]) continue;
         let rhs;
         if (tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) {
+            if(areasOnly && declarations.has(id)) {out[id]=null;continue;}
+            declarations.add(id);
             rhs=p.initializer;
             if (!rhs) continue;
         } else if (tag(p)==="BinaryExpression" && p.left===node) {
             if (tag(p.operatorToken)==="EqualsToken") rhs=p.right;
             else if (!["EqualsEqualsToken","ExclamationEqualsToken"].includes(tag(p.operatorToken)))
+                out[id]=null;
+        } else if (areasOnly) {
+            if(tag(p)!=="CallExpression" || p.arguments[0]!==node || !readers.has(spell(p.expression)))
                 out[id]=null;
         } else if (p.name===node) out[id]=null;
         if(!rhs || tag(rhs)==="NullKeyword") continue;
@@ -30,6 +47,7 @@ function umsStaticReferences(text, names) {
                 /^\d+$/.test(spell(rhs.arguments[0]))) out[id].push(Number(spell(rhs.arguments[0])));
         else out[id]=null;
     }
+    if(areasOnly) for(const id of Object.keys(out)) if(!declarations.has(id)) delete out[id];
     return JSON.stringify(out);
 }
 

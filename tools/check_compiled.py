@@ -898,6 +898,8 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
         inventory["stagedUI"]=staged
     from ums_scenario.verification.mixed_regions import verify as verify_mixed_regions
     verify_mixed_regions(stream,ends,startup,region_manifest)
+    from ums_scenario.verification.area_aliases import verify as verify_area_aliases
+    verify_area_aliases(stream,startup,region_manifest)
     motion=verify_region_motion(stream,ends,startup,region_manifest)
     if inventory is not None and motion:
         inventory["placedMotion"]=motion

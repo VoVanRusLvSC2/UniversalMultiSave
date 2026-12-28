@@ -329,7 +329,11 @@ def generate(
             rows.append((path,t,loops))
             continue
         if expanded and path in scripts.static_refs and t in ("trigger","region") and not loops:
-            report.append(f"Partial\t{t}\t{path}\tAST reference from {len(scripts.static_refs[path])} validated targets, null preserved")
+            if t=="region" and path in scripts.area_aliases:
+                from .compiler.region_aliases import verdict
+                verdict(path,scripts.static_refs[path],report)
+            else:
+                report.append(f"Partial\t{t}\t{path}\tAST reference from {len(scripts.static_refs[path])} validated targets, null preserved")
             rows.append((path,t,loops))
             continue
         if expanded and t=="trigger" and not loops and path in scripts.worker_triggers:
@@ -735,6 +739,8 @@ def generate(
         signature=(signature,"literal-handles47",sorted(scripts.literal_handles.items()))
     if scripts.external_triggers:
         signature=(signature,"library-startup47",sorted(scripts.external_triggers.items()),sorted(scripts.session_modes.items()))
+    if scripts.area_aliases:
+        signature=(signature,"region-alias50",sorted(scripts.area_aliases))
     if scripts.static_refs:
         signature=(signature,"reference-targets47",sorted(scripts.static_refs.items()))
     if bindings:

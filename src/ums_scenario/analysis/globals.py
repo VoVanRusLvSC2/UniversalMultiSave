@@ -194,6 +194,7 @@ class ScriptState:
     conditional_actors: set = field(default_factory=set)
     private_phases: set = field(default_factory=set)
     static_refs: dict = field(default_factory=dict)
+    area_aliases: set = field(default_factory=set)
     literal_handles: dict = field(default_factory=dict)
     unit_handles: dict = field(default_factory=dict)
     stock_members: dict = field(default_factory=dict)
@@ -441,6 +442,9 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
             result.library_loops if not files else None,
             result.library_graph, result.transparent_layouts, result.passive_layouts,
         )
+        from ..compiler.region_aliases import prove
+        prove(result, sources)
+        result.area_aliases.difference_update(local)
         items.extend(d for d in external if d[1] not in local)
         for row in projected:
             if row[0].split(".", 1)[0] not in local:

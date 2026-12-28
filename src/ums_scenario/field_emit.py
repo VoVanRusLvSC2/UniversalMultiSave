@@ -305,6 +305,9 @@ def transfer(lines: list[str], plan: FieldLayout,
             elif path in plan.scripts.static_refs:
                 from .compiler.static_refs import checkpoint_ref
                 stmt=checkpoint_ref(t,v,plan.scripts.static_refs[path],save,output.checks,lines[-1])
+                if save and path in plan.scripts.area_aliases:
+                    from .compiler.region_aliases import witness
+                    stmt += " " + witness(v,plan.scripts.static_refs[path],output.checks,lines[-1])
             elif path in ui.click_ids:
                 if action == "Save":
                     stmt = f"UMS_SaveInt(k,{v});"
