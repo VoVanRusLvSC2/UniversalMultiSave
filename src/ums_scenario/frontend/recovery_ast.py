@@ -294,12 +294,11 @@ def _worker_parser():
 
 def _query(name, text, *args):
     """Retry a resource failure once in isolation, preserving syntax results."""
-    import quickjs
     if len(text) < 4 * 1024 * 1024:
         vm, worker = _worker_parser()
         try:
             return vm.get(name)(text, *args)
-        except quickjs.JSException as exc:
+        except core.RecoveryError as exc:
             # QuickJS can return a bare null exception under memory pressure.
             # A normal JS null result (syntax diagnostics) must not be retried.
             message = str(exc).strip().lower()

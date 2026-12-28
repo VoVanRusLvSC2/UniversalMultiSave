@@ -5,7 +5,6 @@ from unittest.mock import patch
 import os
 import json
 import threading
-import quickjs
 
 from ums_scenario.frontend import query_cache as cache
 from ums_scenario.frontend.recovery_ast import _vm, analyze_project
@@ -129,7 +128,7 @@ with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder
     cache.reset()
     original = threading.stack_size()
     vm = cache.RecoveryQueries("function umsProbe(x){return x.length;}",False)
-    with patch.object(vm, "_invoke",side_effect=quickjs.StackOverflow("deep")) as invoke:
+    with patch.object(vm, "_invoke",side_effect=cache.core.RecoveryStackError("deep")) as invoke:
         assert vm.get("umsProbe")("x"*20_000)==20_000
         cache.reset()
         assert vm.get("umsProbe")("x"*20_000)==20_000
@@ -137,10 +136,22 @@ with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder
     assert threading.stack_size()==original
 print("PASS cross-chunk shadowing, syntax rejection and isolated native stack retry")
 
-# Keep a finite cap and restore the small-query limit after a large input.
-assert cache._query_seconds(False, "umsTree", ("x", False)) == 35
-assert cache._query_seconds(False, "umsTree", ("x" * (3 << 20), False)) == 105
-assert cache._query_seconds(False, "umsTree", ("x" * (8 << 20), False)) == 180
-assert cache._query_seconds(False, "umsBindingOrder", ("x" * (2 << 20),)) == 35
-assert cache._query_seconds(True, "umsProject", ("{}",)) == 90
-print("PASS bounded whole-tree deadlines")
+# The native module tests cover deadline selection. The host must also
+# distinguish a valid null result, a thrown null and an interrupted call.
+vm = cache.RecoveryQueries("function umsNull(x){if(x)throw null;return null;}",False)
+assert vm.get("umsNull")(False) is None
+try:
+    vm.get("umsNull")(True)
+except cache.core.RecoveryError as exc:
+    assert str(exc) == "null"
+else:
+    raise AssertionError("A JS exception became a valid syntax result")
+print("PASS native VM distinguishes diagnostics and exceptions")
+
+from concurrent.futures import ThreadPoolExecutor
+
+engine = cache.core.RecoveryEngine("function f(x) { return x; }", False, 32 << 20, 1 << 20)
+with ThreadPoolExecutor(max_workers=4) as pool:
+    values = list(pool.map(lambda i: engine.invoke("f", (i,)), range(256)))
+assert values == list(range(256))
+print("PASS shared Recovery VM serializes concurrent host queries")

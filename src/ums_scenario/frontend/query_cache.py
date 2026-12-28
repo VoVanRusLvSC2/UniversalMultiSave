@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 
+from ..native import core
 from .tree_cache import cached_result
 
 _LIMIT = 32 * 1024 * 1024
@@ -32,15 +33,10 @@ def statistics():
 
 @lru_cache(maxsize=1)
 def _engine():
-    import _quickjs
-    from ..native import core
-    # Invalidate across engine changes, including a locally rebuilt extension.
+    # The extension statically links the VM. Either a Rust rule change or a
+    # QuickJS update now invalidates both project and query caches together.
     try:
-        # Either engine can change the input or interpretation of a cached query.
-        digest = sha256()
-        for module in (_quickjs, core):
-            digest.update(bytes.fromhex(core.digest(Path(module.__file__))))
-        return digest.digest()
+        return bytes.fromhex(core.digest(Path(core.__file__)))
     except (OSError, TypeError, AttributeError):
         return None
 
@@ -71,51 +67,6 @@ def _remember(key, value):
         _size += size
 
 
-_stack_guard = threading.Lock()
-
-
-def _query_seconds(full, name, args):
-    """Bound large, whole-tree passes separately from small lookups.
-
-    On Windows the QuickJS deadline includes time spent descheduled
-    behind parallel builds. Scale with the source, never with retries.
-    """
-    base = 90 if full else 35
-    if name not in ("umsTree", "umsProject") or not args or not isinstance(args[0], str):
-        return base
-    mib = (len(args[0]) + (1 << 20) - 1) >> 20
-    return max(base, min(180, 35 * mib))
-
-
-def _deep_query(bundle, memory, full, name, args):
-    """Retry a pure export on a larger native stack, never a modified context."""
-    from concurrent.futures import Future
-    result = Future()
-
-    def run():
-        try:
-            vm = RecoveryQueries(bundle, full)
-            vm.memory = memory
-            vm.stack = 4 * 1024 * 1024
-            result.set_result(vm._invoke(name, args))
-        except BaseException as exc:
-            result.set_exception(exc)
-
-    # Changing the JS ceiling on the original Windows thread can exhaust
-    # its native stack. Reserve a separate stack and restore the default
-    # immediately after launch, before waiting for the result.
-    with _stack_guard:
-        prior = threading.stack_size()
-        try:
-            threading.stack_size(max(prior, 8 * 1024 * 1024))
-            thread = threading.Thread(target=run, name="ums-deep-ast")
-            thread.start()
-        finally:
-            threading.stack_size(prior)
-    thread.join()
-    return result.result()
-
-
 class RecoveryQueries:
     """All inputs to the pure Recovery exports are the bundle and positional values.
 
@@ -139,33 +90,24 @@ class RecoveryQueries:
 
     def _context(self):
         if self.context is None:
-            import quickjs
-            vm = quickjs.Context()
-            vm.set_memory_limit(self.memory)
-            vm.set_max_stack_size(self.stack)
-            vm.set_time_limit(90 if self.full else 35)
-            vm.eval(self.bundle)
-            self.context = vm
+            self.context = core.RecoveryEngine(self.bundle, self.full, self.memory, self.stack)
         return self.context
 
     def eval(self, code):
-        # Developer probes may alter JS globals. Never share results from
-        # an instrumented context with the compiler or with another probe.
+        # Developer probes may alter JS globals. Never share their results.
         self.modified = True
-        return self._context().eval(code)
+        key, value = self._context().probe(code)
+        return self.get(key) if key else value
 
     def _invoke(self, name, args):
-        context = self._context()
-        context.set_time_limit(_query_seconds(self.full, name, args))
-        return context.get(name)(*args)
+        return self._context().invoke(name, args)
 
     def _pure(self, name, args):
-        import quickjs
         try:
             return self._invoke(name, args)
-        except quickjs.StackOverflow:
+        except core.RecoveryStackError:
             self.context = None
-            return _deep_query(self.bundle, self.memory, self.full, name, args)
+            return core.deep_query(self.bundle, self.full, self.memory, name, args)
 
     def get(self, name):
         return lambda *args: self.query(name, args)
