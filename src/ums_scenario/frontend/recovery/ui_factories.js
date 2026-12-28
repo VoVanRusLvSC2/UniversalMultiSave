@@ -178,7 +178,7 @@ function umsGuardDialogRecipe(body, identity, names, releasePair=false) {
 // A saved selection references an array slot, never a later control ID.
 // Account for every writer including declaration initializers and nested
 // assignments. Unknown origins and shadowing invalidate the proof.
-function umsControlOrigins(source, dimensions, external, dialog=false) {
+function umsControlOrigins(source, dimensions, external, dialog=false, auditPages=false) {
     const sentinel=dialog?"c_invalidDialogId":"c_invalidDialogControlId";
     const file=umsAnalysisFile("MapScript.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
@@ -213,12 +213,39 @@ function umsControlOrigins(source, dimensions, external, dialog=false) {
         if (!src || src===dest || (origins.has(dest) && origins.get(dest)!==src)) mixed.add(dest);
         else origins.set(dest,src);
     }
+    // Audit reads separately from assignments. A page may be the target of
+    // visibility changes or a reference point for another dialog. An opaque
+    // consumer might store the transient engine ID beyond the restore pass.
+    const pageReads=new Map(), reserved=new Set(unsafe);
+    function pageUse(n) {
+        const name=text(n);
+        if(!rank.has(name) || n.parent.name===n) return;
+        let item=n;
+        while(tag(item.parent)==="ElementAccessExpression" && item.parent.expression===item)
+            item=item.parent;
+        if(!slot(item)) return;
+        while(tag(item.parent)==="ParenthesizedExpression") item=item.parent;
+        const p=item.parent;
+        if(tag(p)==="BinaryExpression" && p.left===item && text(p.operatorToken)==="=") return;
+        const fn=tag(p)==="CallExpression" && tag(p.expression)==="Identifier" && text(p.expression);
+        let consumer="?";
+        if(fn) {
+            const pos=p.arguments.indexOf(item), count=p.arguments.length;
+            if((pos===0 && ((fn==="DialogSetVisible" && count===3) ||
+                (fn==="DialogIsVisible" && count===2))) ||
+               (pos===2 && fn==="DialogSetPositionRelative" && count===6)) consumer=fn;
+        }
+        if(!pageReads.has(name)) pageReads.set(name,new Set());
+        pageReads.get(name).add(consumer);
+    }
     const todo=[file];
     while (todo.length) {
         const node=todo.pop(), kind=tag(node);
         sdk_utils.forEachChild(node,c=>{todo.push(c);});
+        if (auditPages && kind==="Identifier") pageUse(node);
         if (["VariableDeclaration","Parameter","ParameterDeclaration","FunctionDeclaration"].includes(kind) && node.name) {
             const name=text(node.name);
+            if(auditPages) reserved.add(name);
             if (name==="EventDialogControl" || name===sentinel) unsafe.add(name);
             if (!rank.has(name)) continue;
             if (kind!=="VariableDeclaration" || node.parent!==file || declared.has(name)) unsafe.add(name);
@@ -239,9 +266,14 @@ function umsControlOrigins(source, dimensions, external, dialog=false) {
             node.operator && ["++","--"].includes(text(node.operator))) unsafe.add(slot(node.operand));
     }
     if (unsafe.has(sentinel)) return "[]";
-    return JSON.stringify([...origins].filter(([dest,src])=>
+    const links=[...origins].filter(([dest,src])=>
         declared.has(dest) && !mixed.has(dest) && !unsafe.has(dest) && !unsafe.has(src) &&
-        (src==="EventDialogControl" || (declared.has(src) && rank.get(src)>0 && !origins.has(src)))));
+        (src==="EventDialogControl" || (declared.has(src) && rank.get(src)>0 && !origins.has(src))));
+    if(!auditPages) return JSON.stringify(links);
+    return JSON.stringify(links.map(([dest,src])=>{
+        const uses=[...(pageReads.get(dest)||[])].sort();
+        return [dest,src,uses.some(fn=>fn==="?" || reserved.has(fn)) ? null : uses];
+    }));
 }
 
 // Specialize a UI-only helper at a literal call site. Only direct statements

@@ -769,14 +769,17 @@ def private_countdowns(source, *, retire=False):
     return dict(json.loads(vm.get("umsPrivateCountdown")(_parser_input(source), retire)))
 
 
-def control_origins(source, controls, external=(), *, dialog=False):
+def control_origins(source, controls, external=(), *, dialog=False, page_uses=None):
     if not controls:
         return {}
     vm, _ = _worker_parser()
     dimensions = [(name,len(dims)) for name, (_,dims) in controls.items()]
-    return dict(json.loads(vm.get("umsControlOrigins")(
-        _parser_input(source), json.dumps(dimensions), json.dumps(sorted(external)), dialog
-    )))
+    links = json.loads(vm.get("umsControlOrigins")(
+        _parser_input(source), json.dumps(dimensions), json.dumps(sorted(external)), dialog, page_uses is not None
+    ))
+    if page_uses is not None:
+        page_uses.update({field: uses for field, _, uses in links if uses is not None})
+    return {entry[0]: entry[1] for entry in links}
 
 def imported_clocks(library, source, requested):
     """Return library clocks and native call sites outside map instrumentation."""

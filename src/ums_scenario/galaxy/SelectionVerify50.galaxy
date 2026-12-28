@@ -12,7 +12,7 @@ bool UMSF50_Selection@name() {
     selectedItem=@field;
     expectedSlot=UMS_LoadInt(savedKey+"Alias")-1;
     if (expectedSlot==0) {
-        if (selectedItem!=c_invalidDialogControlId) { return false; }
+        if (@vacancy) { return false; }
     }
     else {
         if (expectedSlot<1 || selectedItem<=0) { return false; }
@@ -21,7 +21,7 @@ bool UMSF50_Selection@name() {
             p=scanSlot-1;
             @decode
             if (scanSlot==expectedSlot) {
-                if (@cell!=selectedItem || !UMSF48_SelectionOwner(@address,selectedItem,@parent)) { return false; }
+                if (@cell!=selectedItem || @invalid) { return false; }
                 expectedSlot=UMS_LoadInt(savedKey+"Peer"+IntToString(scanSlot));
             }
             else if (@cell==selectedItem) { return false; }

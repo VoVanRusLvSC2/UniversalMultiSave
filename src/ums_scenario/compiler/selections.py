@@ -190,7 +190,7 @@ def linked_constructors(tree, owners, dimensions, raw, aliases, builders):
                 del raw[child]
 
 
-def dialog_pages(source, rows, windows, excluded, report):
+def dialog_pages(source, rows, windows, excluded, report, reserved=()):
     """Snapshot a reference to a page only when the owner has a Live slot scan."""
     from ..frontend.recovery_ast import control_origins
     dialogs = {path.split("[")[0]: (path, dims) for path, kind, dims in rows
@@ -198,16 +198,32 @@ def dialog_pages(source, rows, windows, excluded, report):
     if not any(path in windows and dims for path, dims in dialogs.values()):
         return {}
     result = {}
-    for dest, src in control_origins(source, dialogs, excluded, dialog=True).items():
-        path = dialogs[dest][0]
+    # GUI exports can erase the type of the selected slot. Derive it from
+    # the proven dialog array, never from the destination's spelling.
+    candidates = dict(dialogs)
+    ints = {path: i for i,(path,kind,_) in enumerate(rows)
+            if kind=="int" and "." not in path and path not in reserved}
+    for path,i in ints.items():
+        candidates[path.split("[")[0]] = path, rows[i][2]
+    uses = {}
+    links = control_origins(source, candidates, excluded, dialog=True, page_uses=uses)
+    for dest, src in sorted(links.items()):
+        if src not in dialogs or (dest not in dialogs and dest not in uses):
+            continue
+        path = candidates[dest][0]
         target, dims = dialogs[src]
-        old = f"Partial\tDialog\t{path}\tExisting window"
+        old = (f"Supported\tint\t{path}\tTyped checkpoint value" if path in ints else
+               f"Partial\tDialog\t{path}\tExisting window")
         if target not in windows or path in windows or old not in report:
             continue
         if not dims or any(not str(size).isdecimal() or int(size)<=0 for _, size in dims):
             continue
         if prod(int(size) for _, size in dims) >= 2147483647:
             continue
+        if path in ints:
+            rows[ints[path]] = path, "Dialog", candidates[dest][1]
+        if dest in uses:
+            report.append(f"PageUses50\t{path}\t{target}\t{','.join(uses[dest]) or '-'}")
         result[path] = target, dims
         report[report.index(old)] = (f"Partial\tDialog\t{path}\tPage reference into {target}. "
                                      "Slot and presence checked. Requires restored owner.")
@@ -219,7 +235,50 @@ def certify_selections(plans, rows, report, lines, stock_checks):
     from ..parser.lexer import tokens
     from ..verification.window_art import _fingerprint
 
-    dims = {field: axes for field, kind, axes in rows if kind=="Control"}
+    dims = {field: axes for field, kind, axes in rows if kind in ("Control", "Dialog")}
+
+    def readback(field, plan, owner, dialog, role):
+        axes = dims[field]
+        if plan.size * prod(int(size) for _,size in axes)>4096:
+            return False
+        key = binding_key(field,role)
+        locals_ = [axis for axis,_ in axes] + [f"slot{i}" for i in range(len(plan.dimensions))]
+        names = set(locals_) | {"savedKey","selectedItem","expectedSlot","scanSlot","p"}
+        if any(path.split("[")[0].split(".")[0] in names for path in (field,owner,dialog)):
+            return False
+        if plan.dialog:
+            vacancy = 'selectedItem>0 || selectedItem!=UMS_LoadInt(savedKey+"Empty50")'
+            invalid = f'!UMS_LoadBool({plan.address}+"Live")'
+        else:
+            vacancy = "selectedItem!=c_invalidDialogControlId"
+            invalid = f'!UMSF48_SelectionOwner({plan.address},selectedItem,{dialog.replace("[i","[slot")})'
+        helper = render("SelectionVerify50", name=key,
+                        locals="\n    ".join(f"int {x};" for x in locals_),
+                        begin=" ".join(f"{i}=0; while ({i}<{n}) {{" for i,n in axes),
+                        end=" ".join(f"{i}+=1; }}" for i,_ in reversed(axes)),
+                        key='"'+key+'"'+"".join(f'+"_"+IntToString({i})' for i,_ in axes),
+                        field=field, size=str(plan.size), decode=plan.decode, vacancy=vacancy,
+                        cell=owner.replace("[i","[slot"), invalid=invalid)
+        lines.append(helper)
+        digest = _fingerprint([t.text for t in tokens(helper)])
+        stock_checks.append(f'    if (!UMSF50_Selection{key}()) {{ DataTableSetString(true,"UMS.VerifyError","Selection mismatch "+"{key}"); return false; }}')
+        report.append(f"SelectionReadback50\t{role}\t{field}\t{owner}\t{digest}")
+        return True
+
+    pages = {(r[1], r[2]) for r in (line.split("\t") for line in report) if r[0]=="PageUses50"}
+    for field, plan in plans.items():
+        if not plan.dialog or field not in dims:
+            continue
+        if not all(str(n).isdecimal() and int(n)>0 for _,n in dims[field]):
+            continue
+        if not readback(field, plan, plan.target, "-", "Dialog"):
+            continue
+        old = next((r for r in report if r.startswith(f"Partial\tDialog\t{field}\tPage reference ")), None)
+        if old and (field, plan.target) in pages:
+            report[report.index(old)] = (f"Supported\tDialog\t{field}\tPage reference into {plan.target}. "
+                                          "Exact vacancy and full slot identity checked after layout. "
+                                          "Window properties audited separately.")
+
     pending = {line.split("\t")[2]: i for i,line in enumerate(report)
                if line.startswith("Partial\tControl\t")}
     for row in report.copy():
@@ -230,24 +289,7 @@ def certify_selections(plans, rows, report, lines, stock_checks):
         if (not plan or plan.dialog or not plan.native or plan.target!=owner or plan.parent!=dialog
                 or field not in pending or field not in dims):
             raise ValueError(f"Incomplete selection binding for {field}")
-        axes = dims[field]
-        if plan.size * prod(int(size) for _,size in axes)>4096:
+        if not readback(field, plan, owner, dialog, "Control"):
             continue
-        key = binding_key(field,"Control")
-        locals_ = [axis for axis,_ in axes] + [f"slot{i}" for i in range(len(plan.dimensions))]
-        names = set(locals_) | {"savedKey","selectedItem","expectedSlot","scanSlot","p"}
-        if any(path.split("[")[0].split(".")[0] in names for path in (field,owner,dialog)):
-            continue
-        helper = render("SelectionVerify50", name=key,
-                        locals="\n    ".join(f"int {x};" for x in locals_),
-                        begin=" ".join(f"{i}=0; while ({i}<{n}) {{" for i,n in axes),
-                        end=" ".join(f"{i}+=1; }}" for i,_ in reversed(axes)),
-                        key='"'+key+'"'+"".join(f'+"_"+IntToString({i})' for i,_ in axes),
-                        field=field, size=str(plan.size), decode=plan.decode, address=plan.address,
-                        cell=owner.replace("[i","[slot"), parent=dialog.replace("[i","[slot"))
-        lines.append(helper)
-        digest = _fingerprint([t.text for t in tokens(helper)])
-        stock_checks.append(f'    if (!UMSF50_Selection{key}()) {{ DataTableSetString(true,"UMS.VerifyError","Selection mismatch "+"{key}"); return false; }}')
-        report.append(f"SelectionReadback50\tControl\t{field}\t{owner}\t{digest}")
         report[pending[field]] = (f"Supported\tControl\t{field}\tSelection into {owner}. "
                                   "Vacancy, complete peer set, type and dialog checked after refresh.")

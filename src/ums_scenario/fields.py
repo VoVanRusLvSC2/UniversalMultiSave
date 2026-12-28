@@ -1373,7 +1373,8 @@ def generate(
     pages = {}
     if expanded and graph.windows:
         from .compiler.selections import dialog_pages
-        pages = dialog_pages(source, rows, graph.windows, scripts.include_names, report)
+        reserved = set(sparse) | set(derived) | absent | set(scripts.static_refs) | set(scripts.literal_handles)
+        pages = dialog_pages(source, rows, graph.windows, scripts.include_names, report, reserved)
     if pages:
         signature = (signature, "dialog-selections50", sorted(pages.items()))
     selections = compile_selections(aliases, live_links, lines, report, raw, pages)

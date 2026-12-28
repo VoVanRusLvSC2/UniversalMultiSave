@@ -37,6 +37,10 @@ def verify_selections(stream, ends, rows):
                     or (owner not in profiles and (owner,dialog) not in (split & builders))
                     or dialog=="-"):
                 raise ValueError(f"Unverified selection effects for {field}")
+    for row in rows:
+        if row.startswith("Supported\tDialog\t") and "\tPage reference into " in row:
+            if row.split("\t")[2] not in pages:
+                raise ValueError("Missing selected page binding")
     if not claims:
         return 0
     phases = ("UMS_AutoSave", "UMS_AutoCheckFields", "UMS_AutoPrepareFields")
@@ -105,12 +109,33 @@ def verify_selections(stream, ends, rows):
             if replay.count(guard) != 1 or replay.index(guard) > replay.index(f"{field}={target};"):
                 raise ValueError(f"Missing selection owner guard for {field}")
     expected = {row.split("\t")[2] for row in rows if row.startswith("SelectionUse50\t")} & certified
+    # A packed helper cannot quietly disappear by dropping its report row.
+    uses = {}
+    for row in rows:
+        if not row.startswith("PageUses50\t"):
+            continue
+        _, field, owner, actions = row.split("\t")
+        key = binding_key(field, "Dialog")
+        allowed = {"DialogSetVisible", "DialogIsVisible", "DialogSetPositionRelative"}
+        if (field in uses or field not in pages or claims['"'+key+'"'][1]!=owner
+                or (actions!="-" and not set(actions.split(",")) <= allowed)):
+            raise ValueError("Invalid page usage proof " + field)
+        uses[field] = owner
+    for field in pages:
+        key = binding_key(field, "Dialog")
+        supported = any(r.startswith(f"Supported\tDialog\t{field}\t") for r in rows)
+        if supported and field not in uses:
+            raise ValueError("Missing page usage proof " + field)
+        if "UMSF50_Selection" + key in words or supported:
+            expected.add(field)
     for row in rows:
         if not row.startswith("SelectionReadback50\t"):
             continue
         from .window_art import _fingerprint
-        _, _, field, owner, digest = row.split("\t")
-        key = binding_key(field, "Control")
+        _, role, field, owner, digest = row.split("\t")
+        if role != ("Dialog" if field in pages else "Control"):
+            raise ValueError("Wrong selection readback type " + field)
+        key = binding_key(field, role)
         name = "UMSF50_Selection" + key
         sites = [i for i,w in enumerate(words) if w==name]
         if (field not in expected or claims.get('"'+key+'"', ("",""))[1]!=owner or len(sites)!=2):

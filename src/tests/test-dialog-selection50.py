@@ -101,3 +101,87 @@ for(let n=0;n<100;n++){
 }
 """.replace("OWNER",ownerkey).replace("PAGE",binding_key(page,"Dialog")))
 print("PASS page selection x100 with new handles, live slots, missing vacancy and repeated rollback")
+
+# Apply the generated readback to a page array whose selected handle was
+# exported as int. No UI setter is required to infer the source type.
+from ums_scenario.fields import generate
+from ums_scenario.frontend.recovery_ast import index
+
+factory = """
+int[2][3] gv_pages;
+int[9] gv_page;
+int[2][3] gv_art;
+void Build(int i,int j){
+    DialogCreate(1,1,c_anchorCenter,0,0,false);
+    gv_pages[i][j]=DialogLastCreated();
+    DialogControlCreate(gv_pages[i][j],c_triggerControlTypeImage);
+    gv_art[i][j]=DialogControlLastCreated();
+}
+void Pick(int p){gv_page[p]=gv_pages[0][1];}
+"""
+
+def packed(code, report):
+    stream = list(tokens(code))
+    return verify_selections(stream, pairs(stream), report.splitlines())
+
+code, details = generate(factory, [], [], expanded=True)
+assert "Supported\tDialog\tgv_page[i0]\tPage reference" in details
+assert "Partial\tDialog\tgv_pages[i0][i1]" in details
+assert not index(code)["errors"]
+assert packed(code, details) == 1
+for bad, inventory in (
+        (code, details.replace("PageUses50", "Lost")),
+        (code, details.replace("DialogSelection50", "Lost")),
+        (code, details.replace("SelectionReadback50", "Lost")),
+        (code.replace("scanSlot<=6","scanSlot<6"), details),
+        (code.replace('selectedItem!=UMS_LoadInt(savedKey+"Empty50")','selectedItem!=0'), details),
+        (code.replace("if (!UMSF50_Selection","if (UMSF50_Selection"), details)):
+    assert (bad, inventory) != (code, details)
+    try:
+        packed(bad, inventory)
+    except ValueError:
+        continue
+    raise AssertionError("Invalid dialog selection accepted")
+explicit = factory + "void Show(){DialogSetVisible(gv_page[1],PlayerGroupAll(),true);}"
+assert "Supported\tDialog\tgv_page[i0]" in generate(explicit,[],[],expanded=True)[1]
+for extra in ("Unknown(gv_page[2]);", "DialogDestroy(gv_page[1]);",
+              "gv_page[0]=Other();", "DialogSetPositionRelative(gv_page[1],0,1,0,0,0);"):
+    _, review = generate(explicit + "void Change(){"+extra+"}",[],[],expanded=True)
+    assert "Supported\tDialog\tgv_page[i0]" not in review,extra
+
+name = "UMSF50_Selection"+binding_key(page,"Dialog")
+start = code.index("bool "+name)
+helper = code[start:code.index("\n}",start)+2]
+vm.eval(convert(helper).replace("string savedKey;", "let savedKey;"))
+vm.eval("""
+for(let n=0;n<100;n++){
+    error="";
+    gv_pages=[[11,12,16],[14,15,16]];
+    gv_page=[0,-1,16,16,0,16,0,-1,16];
+    saveAll();
+    bank.set("OWNER_0_2Live",true);
+    bank.set("OWNER_1_2Live",true);
+    assert(UMS_AutoCheckFields());
+    gv_pages=[[201,202,206+n],[204,205,206+n]];
+    gv_page.fill(201);
+    loadAll();
+    assert(CHECK());
+    gv_page[1]=0;
+    assert(!CHECK());
+    loadAll();
+    gv_pages[1][0]=206+n;
+    assert(!CHECK());
+    gv_pages[1][0]=204;
+    gv_pages[1][2]=777;
+    assert(!CHECK());
+    gv_pages[1][2]=206+n;
+    bank.set("OWNER_1_2Live",false);
+    assert(!CHECK());
+    bank.set("OWNER_1_2Live",true);
+    gv_page[2]=205;
+    assert(!CHECK());
+    loadAll();
+    assert(CHECK());
+}
+""".replace("CHECK",name).replace("OWNER",ownerkey))
+print("PASS page readback x100, inferred handles, duplicate peers, empty values and escaped uses")
