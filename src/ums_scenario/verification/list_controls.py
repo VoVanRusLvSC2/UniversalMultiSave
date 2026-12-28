@@ -102,9 +102,20 @@ def verify_rows(words, rows, fields, children=()):
     # should populate it; the restore pass gets the labels from the bank.
     claims = {}
     direct = []
+    owners = {r.split("\t")[2]:r.split("\t")[3] for r in rows if r.startswith("BuilderControl49\tControl\t")}
+    host = {}
+    depth = 0
+    function = ""
     for i, word in enumerate(words):
+        if word=="{":
+            if depth==0:
+                function = words[i-3] if i>=4 and words[i-4]=="void" and words[i-2:i]==["(",")"] else ""
+            depth+=1
+        elif word=="}":
+            depth-=1
         if children and word=="DialogControlLastCreated" and i and words[i-1]=="=":
             direct.append(i)
+            host[i] = function
         if word=="UMSL47_Claim" and words[i+1:i+2]==["("] and i+2<len(words):
             claims.setdefault(words[i+2], []).append(i)
     for row in rows:
@@ -145,9 +156,28 @@ def verify_rows(words, rows, fields, children=()):
         if position and field in layouts:
             raise ValueError("Layout splits localized rows "+field)
         sequence = prior + claim + layouts.get(field, []) + after
+        # A family factory can repeat the initial layout. Require the
+        # original assignment independently, even if the replay is identical.
+        parent = owners.get(field)
+        factory = "UMSX_UI"+binding_key(parent, "Dialog") if parent else None
+        child = "UMSX_Child"+binding_key(field, "Control")
         hits = 0
+        replayed = 0
         for anchor in (direct if local else claims.get(key, ())):
             start = anchor-len(prefix)-len(prior)
+            if local and words[anchor-len(prefix):anchor]==prefix:
+                if host[anchor]==child:
+                    continue
+                if host[anchor]==factory:
+                    if field in writers:
+                        actual = words[start:start+len(sequence)]
+                        # Before the presentation pass the replay factory may
+                        # still contain the native spelling of these setters.
+                        raw = claim + [w.removeprefix("UMSX_") for w in layouts[field]]
+                        if actual!=sequence and actual!=raw:
+                            raise ValueError("Changed empty list factory "+field)
+                        replayed+=1
+                    continue
             if start<0 or words[start:start+len(sequence)]!=sequence:
                 continue
             following = words[start+len(sequence):start+len(sequence)+1]
@@ -161,6 +191,8 @@ def verify_rows(words, rows, fields, children=()):
                        ("UMSX_AddItem", "DialogControlAddItem", "DialogControlSelectItem")):
                     raise ValueError("Extra row before list publication "+field)
             hits += 1
+        if local and field in writers and replayed!=1:
+            raise ValueError("Missing or repeated empty list factory "+field)
         if hits!=1:
             raise ValueError("Missing or changed registered list rows "+field)
         pending.remove(field)

@@ -58,6 +58,16 @@ for kind in ("ListBox", "Pulldown"):
         packed = observe_actions(files.get("ui",base), {}, Counter(), {})+"\n"+code
         rows = report.splitlines()
         check(packed, rows)
+        if not private:
+            # Final assembly wraps the family constructor too. Matching replay
+            # code cannot serve as evidence of a missing map-side writer.
+            final = observe_actions(base, {}, Counter(), {})+"\n"+observe_actions(code, {}, Counter(), {})
+            check(final, rows)
+            marker = "UMSX_DialogControlSetSize(DialogControlLastCreated(),PlayerGroupAll(),240,330)"
+            assert final.count(marker)==2
+            rejected(final.replace(marker, "Discard()", 1), rows)
+            last = final.rindex(marker)
+            rejected(final[:last]+final[last:].replace(marker,"Discard()",1), rows)
         proof = next(row for row in rows if row.startswith("ListWriters50\t"))
         rejected(packed, rows+[proof])
         rejected(packed, [row for row in rows if row!=proof])
