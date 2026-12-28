@@ -5,7 +5,7 @@ import re
 
 from .analysis.ownership import ownership
 from .analysis.globals import ScriptState
-from .analysis.field_names import named_variables
+from .analysis.field_names import library_credential, named_variables
 from .compiler import live_owners, image_pairs, startup_slots, local_panels, player_images
 from .compiler.dialogs import project_families as dialog_families, dialog_templates, dialog_projection
 from .compiler.window_templates import window_templates

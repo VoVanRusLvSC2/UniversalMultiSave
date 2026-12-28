@@ -270,7 +270,7 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                     continue
                 gui = typed.get(name[len(prefix):].casefold())
                 if private is not None and kind=="string" and name in names and not decl[2]:
-                    from ..fields import library_credential
+                    from .field_names import library_credential
                     if library_credential(name,kind):
                         from ..frontend.recovery_ast import _worker_parser, _parser_input
                         vm,_=_worker_parser()
