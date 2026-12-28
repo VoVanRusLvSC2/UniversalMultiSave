@@ -33,6 +33,8 @@ flowchart TD
     Sectors --> Metadata["Rust MapInfo reader and UMS12 bank names"]
     Metadata --> Preload["Rust startup actions and bank declarations"]
     Sectors --> Src["MapScript, Triggers and local libraries"]
+    Src --> GUI["Rust editor tree and external library order"]
+    GUI --> Analysis
     Src --> Lexer["Rust source views, lexer and delimiter matcher"]
     Lexer --> Preload
     Preload --> Build
@@ -42,7 +44,11 @@ flowchart TD
     AST --> Positions["Rust source positions and declaration checks"]
     Positions --> Calls
     Lexer --> Calls["Rust call sites and statement boundaries"]
-    AST --> Storage["Rust record and alias expansion"]
+    AST --> Storage["Rust globals, record and alias expansion"]
+    AST --> Types["Rust type inventory and initialization diagnostics"]
+    Types --> Check
+    AST --> Lifetime["Rust control and parent lifetime checks"]
+    Lifetime --> Registry
     Calls --> Effects["Rust callback resolution and wait propagation"]
     Effects --> Analysis["State changes and object lifetime"]
     Storage --> Analysis
@@ -55,7 +61,8 @@ flowchart TD
     Order --> Emit["Field and widget transfer"]
     Analysis --> Workers["Wait workers and execution frames"]
     Emit --> Build["Rust library insertion and localized assets"]
-    Workers --> Build
+    Workers --> Schema["Rust UMS12 frame signatures"]
+    Schema --> Build
     Build --> Verify["Rust recovery ZIP, packing and byte verification"]
     Verify --> Check["Independent packed-script checks"]
     Lexer --> Check
@@ -79,6 +86,8 @@ flowchart TD
 | Call graph and waits | [call syntax](rust/galaxy/src/calls.rs), [callbacks](rust/galaxy/src/triggers.rs), [wait propagation](rust/galaxy/src/effects.rs) |
 | Storage and layout | [declaration index](rust/galaxy/src/declarations.rs), [record expansion](rust/galaxy/src/storage.rs), [bank keys](rust/galaxy/src/keys.rs), [anchors](rust/galaxy/src/layout.rs), [ordering](rust/galaxy/src/schedule.rs) |
 | Syntax and semantics | [Recovery queries](src/ums_scenario/frontend/recovery), [symbol analysis](src/ums_scenario/semantics) |
+| Editor and libraries | [trigger graph](rust/map/src/gui.rs), [library order](rust/galaxy/src/libraries.rs), [handle inference](rust/galaxy/src/handles.rs) |
+| State analysis | [type audit](rust/galaxy/src/audit.rs), [field codecs](rust/galaxy/src/codecs.rs), [UI lifetimes](rust/galaxy/src/widgets.rs), [frame signatures](rust/galaxy/src/schema.rs), [map references](rust/map/src/references.rs) |
 | Ownership and planning | [object evidence](src/ums_scenario/analysis/object_registry.py), [transfer plan](src/ums_scenario/compiler/transfer_plan.py) |
 | Code generation | [phase scheduling](src/ums_scenario/compiler/transfer_phases.py), [widget reconstruction](src/ums_scenario/compiler/transfer_widgets.py), [field transfer](src/ums_scenario/field_emit.py) |
 | Execution and storage | [wait workers](src/ums_scenario/compiler/worker.py), [Galaxy templates](src/ums_scenario/galaxy), [runtime](src/mod) |

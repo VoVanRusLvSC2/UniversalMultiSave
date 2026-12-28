@@ -14,8 +14,19 @@ establish that a mission resumes after a checkpoint.
 | R1864 | Packaged expanded compiler with the Rust declaration index | 12 maps in 266.17 s |
 | R1866 | Source positions and widget ownership | 54 Rust tests and 17 integration scripts passed |
 | R1868 | Cross-chunk call and binding validation | 57 Rust tests and 19 integration scripts passed |
+| R1869 | Packaged expanded compiler, cold cache | All 12 archives and reports matched R1847 in 1,492.82 s |
 | R1870 | Rust QuickJS host against the previous Python binding | 204,003 direct call records matched across 12 original scripts |
 | R1871 | VM limits, stack retry and parallel host access | 60 Rust tests, Clippy and 256 queries across four threads passed |
+| R1872 | First packaged Rust QuickJS host | 11 maps passed. Star Party hit the worker stack limit |
+| R1875–R1877 | Field expansion and handle evidence on original scripts | 9,478 field rows matched. GUI and root script projections matched 1,587 and 1,596 hints respectively |
+| R1880 | Stack exhaustion and fallback | A deep query completed via an isolated worker with a larger stack |
+| R1881 | Packaged expanded compiler at `6963ecc` | All 12 archives and reports matched R1847, including Star Party. Mining Station passed startup, prepare and clean export |
+| R1882 | Editor tree traversal | 3,403 nodes matched across the 11 inputs with Triggers |
+| R1883 | Fragment and UI lifetime analysis | 33 integration scripts passed |
+| R1885 | Type reports and widget lifetime decisions | All 1,624 report lines and widget decisions matched across 12 root scripts |
+| R1886 | UMS12 ordered frame layout | 288 cases matched the original signature algorithm including prior unit spills and cursor variants |
+| R1889 | Project reference discovery and Galaxy templates | 104 bank entries and 145 placed doodad references matched the previous implementation across 12 maps |
+| R1890 | External library selection and global references | 12 original scripts matched. 88 Rust tests and four targeted integration scripts passed |
 
 R1860 used the standalone basic build at `41d6bf8`. Eleven inputs had
 editable Triggers. Star Party had only MapScript. The test checked recovery
@@ -26,6 +37,12 @@ R1862, R1863 and R1864 matched every archive and TSV report digest from
 R1847 with populated caches. R1864 also passed startup, map preparation and
 clean export on Mining Station. A separate differential test compared 7,945
 global declaration rows against the previous implementation.
+
+R1872 exposed a stack exhaustion message specific to the packaged worker.
+R1881 recognized both stack diagnostics, retried in an isolated worker, and
+completed Star Party in 685.94 seconds. The 65 partial fields on that map
+remained visible. R1882 and later component tests cover newer changes
+than the executable used for R1881.
 
 R1870 compared the complete JSON replies for each chunk, including local
 function definitions, names and UTF-16 offsets. The Rust host embeds QuickJS.
