@@ -1,0 +1,9 @@
+key="Sight47_"+IntToString(slot);
+        recipe=UMS_LoadInt(key);
+        owner=UMS_LoadInt(key+"P")-1;
+        if (owner>0) { owner=UMS_GetMappedPlayer(owner); }
+        if (recipe<4 || umsr47Recipe[slot]!=recipe || umsr47Area[slot]!=UMSR47_Placed(recipe) ||
+            umsr47Player[slot]!=owner || umsr47Active[slot]!=UMS_LoadBool(key)) {
+            DataTableSetString(true,"UMS.VerifyError","Placed vision mismatch "+key);
+            return;
+        }

@@ -1,0 +1,4 @@
+        if (UMS_LoadInt("Sight47_"+IntToString(slot))<4) {
+            DataTableSetString(true,"UMS.Block","Invalid placed vision source "+key);
+            return false;
+        }

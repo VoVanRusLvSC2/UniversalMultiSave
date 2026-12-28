@@ -295,8 +295,8 @@ def generate(
             report.append(f"{evidence[1]}\t{t}\t{path}\t{evidence[2]}")
             continue
         if expanded and shape(path) in owners and t in ("Ping", "actor", "revealer"):
-            reason=owners[shape(path)]
-            status="Supported" if t=="Ping" and reason.startswith(("Checked permanent marker ", "Checked marker generations.")) else "Partial"
+            from .analysis.vision_grids import owner_status
+            status, reason = owner_status(t, path, owners[shape(path)], scripts)
             report.append(f"{status}\t{t}\t{path}\t{reason}")
             continue
         managed = (
@@ -770,6 +770,8 @@ def generate(
     if motion:
         signature=(signature,"placed-motion47",motion)
     if expanded and lifecycle and "UMSR47_LoadVision();" in lifecycle.restore:
+        from .analysis.vision_grids import describe as describe_vision
+        describe_vision(scripts.vision_grids, report)
         signature=(signature,"vision-cursor50")
         if "UMSR50_SaveDurations();" in lifecycle.capture:
             signature=(signature,"vision-durations50")

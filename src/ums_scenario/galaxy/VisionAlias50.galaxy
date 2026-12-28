@@ -1,0 +1,18 @@
+    n=0;
+    count=UMS_LoadInt("SightRef@ordinal_");
+    @begin
+    if (@field!=null) {
+        key="SightRef@ordinal_"+IntToString(n);
+        slot=UMS_LoadInt(key);
+        if (n>=count || slot<1 || slot>umsr47Top || @field!=umsr47Live[slot]@indices) {
+            DataTableSetString(true,"UMS.VerifyError","Vision reference mismatch "+key);
+            return;
+        }
+        @placed
+        n+=1;
+    }
+    @end
+    if (n!=count) {
+        DataTableSetString(true,"UMS.VerifyError","Missing vision reference SightRef@ordinal_");
+        return;
+    }

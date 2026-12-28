@@ -7,6 +7,44 @@ def _compact(source):
     return " ".join(t.text for t in tokens(source))
 
 
+def _verify_grids(stages, rows):
+    """Match the ordered registry to actual field transfers in the packed script."""
+    import re
+    from ..analysis.vision_grids import readback
+    from ..analysis.vision_registry import _fields, _preflight
+
+    entries = []
+    strict = set()
+    for line in rows:
+        if not line.startswith("VisionGrid50\t"):
+            continue
+        _, path, ordinal, layout, sites = line.split("\t")
+        widths = [] if layout=="-" else layout.split(",")
+        if (ordinal!=str(len(entries)) or not sites.isdecimal() or
+                not all(n.isdecimal() and int(n)>0 for n in widths) or
+                re.findall(r"\[(\w+)\]", path)!=[f"i{i}" for i in range(len(widths))]):
+            raise ValueError(f"Invalid vision grid {path}")
+        axes = tuple((f"i{i}", int(n)) for i,n in enumerate(widths))
+        entries.append((path, axes, int(sites)))
+        if int(sites):
+            strict.add(path)
+    supported = {row.split("\t")[2] for row in rows
+                 if row.startswith("Supported\trevealer\t") and "\tNamed region source." in row}
+    if strict != supported:
+        raise ValueError("Missing or duplicate placed vision proof")
+    save = stages["UMSR47_SaveVision"]
+    if not entries:
+        if '"SightRef0_"' in save:
+            raise ValueError("Missing vision grid inventory")
+        return
+    fields = [(name,"revealer",axes) for name,axes,_ in entries]
+    if (len(set(item[0] for item in entries))!=len(entries)
+            or not save.endswith(_compact(_fields(fields,True,strict)))
+            or stages["UMSR47_ValidateVision"].count(_compact(_preflight(fields,strict)))!=1
+            or stages["UMSR47_LoadVision"].count(_compact(_fields(fields,False)+"\n"+readback(entries)))!=1):
+        raise ValueError("Altered sparse vision bindings or readback")
+
+
 def verify(stream, ends, rows):
     proofs = sum(row.startswith("VisionPreflight50\t") for row in rows)
     names = {"UMS_AutoCheckFields", "UMS_AutoCapture", "UMS_AutoApply",
@@ -38,6 +76,7 @@ def verify(stream, ends, rows):
             not exactly_once("UMSR47_SaveVision",'UMS_SaveInt("SightCursor50",UMSR47_Find(UMSR47_VisRevealerLastCreated())+1);') or
             not exactly_once("UMSR47_ValidateVision",'int cursor=UMS_LoadInt("SightCursor50")-1;')):
         raise ValueError("Incomplete vision cursor capture")
+    _verify_grids(stages, rows)
     source = galaxy("VisionState")
     capture = source.split('    if (umsr47Lost)',1)[1].split('@saveFields',1)[0]
     if stages["UMSR47_SaveVision"].count(_compact('if (umsr47Lost)' + capture)) != 1:

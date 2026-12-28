@@ -39,7 +39,7 @@ def _observe(source, playable=(), durations=()):
     return "".join(out)
 
 
-def _fields(rows, save):
+def _fields(rows, save, strict=()):
     # The bank contains only nonempty bindings, even for large sparse grids.
     lines = []
     for ordinal, (path, _, loops) in enumerate(rows):
@@ -50,6 +50,8 @@ def _fields(rows, save):
                 lines.append(f"    {var}=0; while ({var}<{count}) {{")
             lines.append(f"    if ({path}!=null) {{")
             lines.append(f"        slot=UMSR47_Find({path});")
+            if path in strict:
+                lines.append(galaxy("VisionRequired50").replace("@field", path))
             lines.append("        if (slot>0) {")
             lines.append(f"            key={prefix}+IntToString(n);")
             lines.append("            UMS_SaveInt(key,slot);")
@@ -84,10 +86,10 @@ def _fields(rows, save):
     return "\n".join(lines)
 
 
-def _preflight(rows):
+def _preflight(rows, strict=()):
     """The writer traverses each grid in strict lexicographic order."""
     lines=[]
-    for ordinal, (_, _, loops) in enumerate(rows):
+    for ordinal, (path, _, loops) in enumerate(rows):
         size=1
         for _, extent in loops:
             size*=int(extent)
@@ -103,6 +105,8 @@ def _preflight(rows):
             '        if (slot<1 || slot>total || libA55E0401_gf_GuiGet("I"+key)!=IntToString(slot) || UMS_LoadInt("Sight47_"+IntToString(slot))<=0) { DataTableSetString(true,"UMS.Block","Invalid vision slot "+key); return false; }',
             "        position=0;",
         ])
+        if path in strict:
+            lines.append(galaxy("VisionPlacedCheck50"))
         for var, extent in loops:
             lines.extend([
                 f'        {var}=UMS_LoadInt(key+"{var}");',
@@ -118,7 +122,7 @@ def _preflight(rows):
     return "\n".join(lines)
 
 
-def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=None):
+def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=None, proofs=None):
     """Use one registration point for a local script and its lifted callbacks."""
     rows=[row for row in scripts.rows if row[1]=="revealer"]
     if declarations is not None:
@@ -223,8 +227,13 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
         {"n","slot","count"} | {v for _,_,loops in rows for v,_ in loops}
     ))
     state=galaxy("VisionState").replace("    string key;",declarations+"    string key;")
-    state=state.replace("@saveFields",_fields(rows,True)).replace("@loadFields",_fields(rows,False))
-    state=state.replace("@preflight",_preflight(rows))
+    from .vision_grids import inventory, readback
+    entries = inventory(rows, proofs or {})
+    scripts.vision_grids = entries
+    strict = {field for field,_,sites in entries if sites}
+    state=state.replace("@saveFields",_fields(rows,True,strict))
+    state=state.replace("@loadFields",_fields(rows,False)+"\n"+readback(entries))
+    state=state.replace("@preflight",_preflight(rows,strict))
     if timed:
         state=state.replace("@checkTable", '@checkTable\n    if (!UMSR50_CheckDurations(total)) { DataTableSetString(true,"UMS.Block","Invalid vision deadlines"); return false; }')
         state=state.replace("@tableReady","    UMSR50_LoadDurations();\n@tableReady")
@@ -271,7 +280,9 @@ def observe_map(files,runtime,code,scripts,ids,lifecycle):
         if "VisRevealer" in prefix[:split]:
             return code,runtime,{}
     scripts_view={"main":code[split:]}
-    runtime,owners=observe_vision(scripts_view,runtime,"",scripts,ids,lifecycle,declarations=prefix)
+    from .vision_grids import named_grids
+    proofs = named_grids(code, scripts) if not files else {}
+    runtime,owners=observe_vision(scripts_view,runtime,"",scripts,ids,lifecycle,declarations=prefix,proofs=proofs)
     if not owners and "UMSR47_SaveVision();" not in lifecycle.capture:
         return code,runtime,{}
     headers=galaxy("VisionHeader") if split<boundary.start() else ""

@@ -195,6 +195,7 @@ class ScriptState:
     unit_handles: dict = field(default_factory=dict)
     stock_members: dict = field(default_factory=dict)
     external_vision: dict = field(default_factory=dict)
+    vision_grids: tuple = ()
     external_widgets: dict = field(default_factory=dict)
     external_clocks: set = field(default_factory=set)
     external_triggers: dict = field(default_factory=dict)
