@@ -1,0 +1,15 @@
+// A destroyed sequence leaves its final handles in Galaxy variables.
+// Match the actual last generation. Never query a destroyed SC2 object.
+bool UMSW_ExpiredSlot50(string key,int id,int parent,bool child) {
+    string owner=IntToString(parent);
+    string slot="UMS47.slot."+key;
+    if (parent<=0 || id<=0 || (!child && id!=parent)) { return false; }
+    if (!DataTableValueExists(true,"UMS47.D."+owner) || DataTableGetBool(true,"UMS47.D."+owner)) { return false; }
+    if (UMSL47_Epoch(slot)!=id || UMSL47_Epoch(slot+".p")!=parent) { return false; }
+    if (!DataTableValueExists(true,slot+".d") || UMSL47_Epoch(slot+".d")+1!=UMSL47_Epoch("UMS47.DG."+owner)) { return false; }
+    if (child) {
+        if (!DataTableValueExists(true,slot+".c") || UMSL47_Epoch(slot+".c")!=UMSL47_Epoch("UMS47.G."+IntToString(id))) { return false; }
+        if (UMSL47_Epoch("UMS47.C."+IntToString(id))!=parent) { return false; }
+    }
+    return true;
+}

@@ -62,7 +62,13 @@ def project(workers):
     for parent, key, members in families(workers):
         absent = [f"{parent}==c_invalidDialogId"]
         absent.extend(f"{child}==c_invalidDialogControlId" for child,_ in members)
-        save = galaxy("SequenceAbsent50").replace("@empty"," && ".join(absent))
+        # Closing the dialog does not clear Galaxy variables. A nonzero
+        # stale handle alone proves nothing about the previous owner.
+        expired = [f"UMSW_ExpiredSlot50({key},{parent},{parent},false)"]
+        expired.extend(f"({child}==c_invalidDialogControlId || UMSW_ExpiredSlot50({slot},{child},{parent},true))"
+                       for child,slot in members)
+        empty = "("+" && ".join(absent)+") || ("+" && ".join(expired)+")"
+        save = galaxy("SequenceAbsent50").replace("@empty",empty)
         clears = [galaxy("SequenceDetach50").replace("@child",child).replace("@slot",slot)
                   for child,slot in members]
         drop = galaxy("SequenceDrop50").replace("@clears","\n".join(clears))
@@ -79,4 +85,4 @@ def bind(workers, io):
     end = '    if (uwRestored!=n) { DataTableSetString(true,"UMS.Block","Missing continuation reference"); return false; }'
     if io.count(start)!=1 or io.count(end)!=1:
         raise ValueError("Missing sequence vacancy hooks")
-    return io.replace(start,start+"\n"+save).replace(end,end+"\n"+drop)
+    return galaxy("SequenceRetired50")+"\n"+io.replace(start,start+"\n"+save).replace(end,end+"\n"+drop)

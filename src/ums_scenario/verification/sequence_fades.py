@@ -89,6 +89,10 @@ def verify(stream, workers):
     from ..compiler.sequence_vacancy import project
     save, drop = project(workers)
     if save:
+        helper = galaxy("SequenceRetired50")
+        variants = {compact(helper),compact(index_table_names(helper))}
+        if sum(packed.count(b) for b in variants)!=1:
+            raise ValueError("Invalid retired sequence generation proof")
         prefix = 'UMS_SaveInt("UWNext",uwNextId);'
         completion = 'if(uwRestored!=n){DataTableSetString(true,"UMS.Block","Missing continuation reference");returnfalse;}'
         if (packed.count(prefix+compact(save))!=1 or
