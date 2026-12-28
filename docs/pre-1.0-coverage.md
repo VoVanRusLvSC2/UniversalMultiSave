@@ -1,5 +1,26 @@
 # Pre-1.0 coverage check
 
+## R1575 NativeLib screen buttons and R1576 offline tests
+
+Commit `75035e6` closes one KSP 3 trigger (22 to 21 Partial).
+The other eleven counts are unchanged. NativeLib can reuse a cached
+button without updating the last-created handle. For a single statically
+owned slot, the compiler now records logical presence and seat-specific
+fade data. A rewind before creation hides the cached window. A later
+checkpoint reinstalls its constructor and callback before workers resume.
+The archive verifier checks registration, both callback guards and the
+emitted save, preflight and restore hooks. Ambiguous owners remain outside
+this proof. Fade interpolation is approximate.
+
+All 348 offline suites passed, including 100 simulated rollbacks with
+replacement handles, seat changes and damaged records. All twelve maps
+built, passed independent archive inspection and round-tripped their
+original sources. No previously listed fields or UI bindings disappeared.
+Of 9,250 fields, 8,958 are Supported and 292 remain Partial (115 controls,
+88 dialogs and 89 others). Three external fields remain excluded. The
+full coverage gate still fails. No native map compilation or in-game
+playthrough is claimed for this batch.
+
 ## R1571 delayed shop lists and R1572 offline tests
 
 Commit `304979b` closes two Unitazophobia controls (36 to 34 Partial).
