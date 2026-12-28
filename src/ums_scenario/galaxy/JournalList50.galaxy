@@ -1,0 +1,33 @@
+// The only child is published in the same non-yielding builder as the
+// window. A checkpoint cannot contain one without the other.
+bool UMSF50_JournalList(string owner,string key,int parent,int child,int kind,int phase) {
+    string error="UMS.Block";
+    int state;
+    bool live=parent>0;
+    if (phase==2) { error="UMS.VerifyError"; }
+    if (phase!=1 && ((live!=(child>0)) ||
+        (live && (DialogControlGetDialog(child)!=parent || DialogControlGetType(child)!=kind)) ||
+        (!live && (parent!=c_invalidDialogId || child!=c_invalidDialogControlId)))) {
+        DataTableSetString(true,error,"Unexpected list owner "+key);
+        return false;
+    }
+    if (phase==0) {
+        if (live) {
+            UMSF50_ListCapture(key,child,kind);
+            UMSX_StockPosition47(child);
+            UMS_SaveInt(key+"Child",2);
+        }
+        else { UMS_SaveInt(key+"Child",1); }
+        return true;
+    }
+    state=UMS_LoadInt(key+"Child");
+    if ((state!=1 && state!=2) || UMS_LoadInt(owner+"Life")!=state ||
+        UMS_LoadBool(owner+"Live")!=(state==2) || (phase==2 && live!=(state==2))) {
+        DataTableSetString(true,error,"Incomplete list family "+key);
+        return false;
+    }
+    if (state==1) { return true; }
+    if (!UMSF49_SeatRecord(key,child,parent,kind,phase==1,kind+2)) { return false; }
+    if (phase==2) { UMSX_CheckStock47(key,child); }
+    return true;
+}

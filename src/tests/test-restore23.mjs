@@ -405,6 +405,39 @@ console.log('PASS two viewers, list deletion and fade restored on a new control 
  assert(!built(false),'a future list must disappear');
  store.ChoiceChild=2;
  assert(built(true),registry['UMS.Block']);
+ // A pre-start checkpoint has no list. A later one has per-seat rows
+ // and a different engine handle after recreation. Test both directions.
+ runFunctions(fs.readFileSync('ums_scenario/galaxy/JournalList50.galaxy','utf8'),['UMSF50_JournalList']);
+ api.c_invalidDialogId=-1;
+ api.c_invalidDialogControlId=-1;
+ let captured=0,readback=0;
+ api.UMSX_StockPosition47=id=>{assert.equal(id,71);captured++};
+ api.UMSX_CheckStock47=(name,id)=>{assert.equal(name,key);assert.equal(id,72);readback++};
+ const journal=(phase,parent,child)=>api.UMSF50_JournalList("Owner",key,parent,child,3,phase);
+ for(let pass=0;pass<100;pass++){
+  store.OwnerLife=1;store.OwnerLive=false;
+  assert(journal(0,-1,-1));
+  assert(journal(1,100,72));
+  assert(!journal(2,100,72),"a hidden future window must be retired");
+  assert(journal(2,-1,-1));
+  registry['UMS.VerifyError']='';
+  store.OwnerLife=2;store.OwnerLive=true;
+  assert(journal(0,100,71));
+  assert(journal(1,-1,-1));
+  assert(!journal(2,101,72),"unexpected parent accepted");
+  registry['UMS.VerifyError']='';
+  api.UMSX_AddItem(72,[1,2],'later');
+  api.UMSX_Control(key,72,false);
+  assert(journal(2,100,72),registry['UMS.VerifyError']);
+  assert.deepEqual(list(72,1),['first','second']);
+  assert.equal(api.DialogControlGetSelectedItem(72,2),2);
+  store.OwnerLife=1;
+  assert(!journal(1,100,72),"inconsistent lifetime accepted");
+  registry["UMS.Block"]='';
+ }
+ assert.equal(captured,100);
+ assert.equal(readback,100);
+ console.log('PASS journal list before startup, remapped seats, parent rejection and 100 rewinds');
  const fixed=fs.readFileSync('ums_scenario/galaxy/SharedList50.galaxy','utf8')
   .replaceAll('@key','Choice').replaceAll('@kind','3').replaceAll('@rows','2');
  runFunctions(fixed,['UMSF50_ListChoice']);

@@ -427,6 +427,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 # List contents must exist before the ordinary selection pass.
                 # Prepare has already replayed the writes. Do not clear the selection again.
                 stmt = f"if ({v}>0) {{ UMSX_Control(k,{v},true); }}" if save else ""
+                if save and path in ui.graph.journal_lists:
+                    stmt = f'if (!{ui.graph.journal_lists[path]}0)) {{ return; }} ' + stmt
                 if save and path in ui.external_layouts:
                     _, kind, layout = next(iter(ui.frames[path]))
                     stmt = f"if (!UMSF49_SaveLayout(k,{v},{kind},{layout})) {{ return; }}"

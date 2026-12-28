@@ -4,20 +4,47 @@ from ..presentation import binding_key, index_table_names
 from ..templates import galaxy
 
 
-def isolated_owners(rows, entries, words, ends, occupied):
+class BuilderIndex:
+    """Scan once per script. Keep duplicate definitions visible to every check."""
+
+    def __init__(self, words):
+        from collections import Counter, defaultdict
+        self.factories = defaultdict(list)
+        self.presence = Counter()
+        self.list_calls = defaultdict(set)
+        for i, word in enumerate(words):
+            if word.startswith("UMSX_UI"):
+                if words[i+1:i+4] == ["(", ")", "{"]:
+                    self.factories[word, False].append(i+3)
+                elif words[i+1:i+6] == ["(", "int", "i0", ")", "{"]:
+                    self.factories[word, True].append(i+5)
+            elif word in ("==", "!=") and 0 < i < len(words)-1:
+                if words[i-1] == "c_invalidDialogId":
+                    self.presence[words[i+1]] += 1
+                elif words[i+1] == "c_invalidDialogId":
+                    self.presence[words[i-1]] += 1
+            elif word == "(" and i and words[i-1].endswith(("Item", "Items", "ItemCount")):
+                # The AST accepts only scalar identifiers and member paths.
+                j = i+2
+                while j < len(words) and words[j] == ".":
+                    j += 2
+                if j < len(words) and words[j] == ",":
+                    self.list_calls["".join(words[i+1:j])].add(words[i-1])
+
+    def starts(self, key, indexed=False):
+        return self.factories.get(("UMSX_UI"+key, indexed), ())
+
+
+def isolated_owners(rows, entries, words, ends, occupied, index):
     """An isolated slot must have an emitted factory publishing its own ID."""
     records = [r.split("\t") for r in rows if r.startswith("IsolatedBuilder50\t")]
     if not records:
         return set()
     surfaces = {tuple(r[1:]) for r in entries}
-    factories = {}
-    for i, word in enumerate(words):
-        if word.startswith("UMSX_UI") and words[i+1:i+4] == ["(", ")", "{"]:
-            factories.setdefault(word, []).append(words[i+4:ends[i+3]])
     seen = set()
     for _, kind, path, key in records:
         row = f"Partial\tDialog\t{path}\tAST isolated UI lifetime, live properties only"
-        bodies = factories.get("UMSX_UI"+key, [])
+        bodies = [words[start+1:ends[start]] for start in index.starts(key)]
         assignment = [t.text for t in tokens(path+"=DialogLastCreated();")]
         if (kind != "Dialog" or path in seen or path in occupied or rows.count(row) != 1
                 or (kind, path, key) not in surfaces or len(bodies) != 1
@@ -89,11 +116,17 @@ def verify(stream, ends, rows, *, packed_script=False):
     from . import parked_windows
     parked, parked_owners = parked_windows.inventory(rows, entries, promoted | pending)
     if not entries and not image_pairs:
-        if any(t.text=="UMSF50_BuilderSurface" for t in stream) or any(r.startswith("IsolatedBuilder50\t") for r in rows):
+        if (any(t.text in ("UMSF50_BuilderSurface", "UMSF50_JournalList") for t in stream)
+                or any(r.startswith(("IsolatedBuilder50\t", "JournalList50\t")) for r in rows)):
             raise ValueError("Unreported UI builder surface")
         return
     words = [t.text for t in stream]
-    packed = "".join(words)
+    # Maps with only simple surfaces need no positional index.
+    indexed = (conditional or retained or sequences or
+               any(r.startswith(("IsolatedBuilder50\t", "JournalList50\t")) for r in rows))
+    index = BuilderIndex(words if indexed else ())
+    from .packed_tokens import compact_script
+    packed = compact_script(stream)
     verify_scroll_windows(rows, conditional, words, ends, packed_script=packed_script)
     for helper in ("WindowGraph49","BuilderSurface50"):
         source = galaxy(helper)
@@ -105,8 +138,10 @@ def verify(stream, ends, rows, *, packed_script=False):
             raise ValueError("Changed builder validation "+helper)
     from .packed_tokens import phase_bodies
     phases = phase_bodies(stream, ends, ("UMS_AutoPrepareFields", "UMSX_Prepare"))
+    from . import journal_lists
+    journal_owners = journal_lists.verify(rows, words, ends, packed, phases, packed_script, index)
     parked_windows.verify(parked, rows, words, ends, packed, phases, packed_script)
-    isolated = isolated_owners(rows, entries, words, ends, promoted | pending | parked_owners)
+    isolated = isolated_owners(rows, entries, words, ends, promoted | pending | parked_owners, index)
     seen=set()
     if image_pairs:
         from .image_pairs import verify_surfaces
@@ -115,7 +150,7 @@ def verify(stream, ends, rows, *, packed_script=False):
         raise ValueError("Incomplete UI builder surface inventory")
     for _,kind,field,key in entries:
         if (kind!="Dialog" or key in seen or binding_key(field,kind)!=key or
-                field not in promoted | pending | parked_owners | isolated and f"Partial\tDialog\t{field}\tUI-only builder and live controls" not in rows):
+                field not in promoted | pending | parked_owners | isolated | journal_owners and f"Partial\tDialog\t{field}\tUI-only builder and live controls" not in rows):
             raise ValueError("Invalid UI builder surface "+field)
         seen.add(key)
         prefix = f'k="{key}";'
@@ -130,14 +165,14 @@ def verify(stream, ends, rows, *, packed_script=False):
                 raise ValueError(f"Missing UI builder check {field} in {phase}")
 
     if sequences:
-        verify_pair_history(sequences, image_pairs, packed, phases, words, ends, packed_script)
+        verify_pair_history(sequences, image_pairs, packed, phases, words, ends, packed_script, index)
     if histories:
-        verify_history(histories, retained, rows, packed, phases, words, ends, packed_script)
+        verify_history(histories, retained, rows, packed, phases, words, ends, packed_script, index)
     if conditional or retained:
         if packed.count("".join(t.text for t in tokens(galaxy("ConditionalChild50"))))!=1:
             raise ValueError("Damaged conditional family validator")
         for record in conditional+retained:
-            verify_family(record,rows,words,ends,phases,packed,packed_script)
+            verify_family(record,rows,words,ends,phases,packed,packed_script, index)
 
 
 def verify_scroll_windows(rows, conditional, words, ends, *, packed_script):
@@ -173,7 +208,7 @@ def verify_scroll_windows(rows, conditional, words, ends, *, packed_script):
         raise ValueError("Missing scroll window evidence")
 
 
-def verify_family(record,rows,words,ends,phases,packed,packed_script):
+def verify_family(record,rows,words,ends,phases,packed,packed_script, index):
     from ..compiler.dialogs import retirement
     _,kind,parent,callback,trigger,roster = record
     children = roster.split(",")
@@ -183,9 +218,7 @@ def verify_family(record,rows,words,ends,phases,packed,packed_script):
                 and r.split("\t")[3]==parent and r.split("\t")[5]=="Child"]
     recurring=record[0] in ("RetainedWindow50","PresenceWindow50")
     if record[0]=="PresenceWindow50" and packed_script:
-        tests = sum(1 for i in range(1,len(words)-1)
-                    if words[i] in ("==","!=") and
-                    (words[i-1],words[i+1]) in ((parent,"c_invalidDialogId"),("c_invalidDialogId",parent)))
+        tests = index.presence[parent]
         if not tests or str(tests)!=trigger:
             raise ValueError("Missing or changed dialog presence tests "+parent)
     if recurring and (not trigger.isdecimal() or int(trigger)<1 or not callback):
@@ -193,7 +226,7 @@ def verify_family(record,rows,words,ends,phases,packed,packed_script):
     if (kind!="Dialog" or len(set(children))!=len(children) or sorted(children)!=sorted(bindings)
             or (not recurring and not any(r.startswith(startup) for r in rows))):
         raise ValueError("Invalid conditional ownership "+parent)
-    definitions = [i+3 for i,w in enumerate(words) if w=="UMSX_UI"+key and words[i+1:i+4]==["(",")","{"]]
+    definitions = index.starts(key)
     if len(definitions)!=1:
         raise ValueError("Missing conditional builder "+parent)
     start=definitions[0]
@@ -248,7 +281,7 @@ def _recipe_matches(body, digest, packed_script):
     return _fingerprint(original) == digest
 
 
-def verify_history(histories, retained, rows, packed, phases, words, ends, packed_script):
+def verify_history(histories, retained, rows, packed, phases, words, ends, packed_script, index):
     """Match the actual allocation, older child slots and the four I/O phases."""
     from ..compiler.family_history import HISTORY_KINDS, render
     owners = {r[2]:r[5] for r in retained}
@@ -259,7 +292,7 @@ def verify_history(histories, retained, rows, packed, phases, words, ends, packe
         if path in plans or kind!="Dialog" or owners.get(path)!=children:
             raise ValueError("Invalid history family "+path)
         key=binding_key(path,kind)
-        calls = [i+3 for i,w in enumerate(words) if w=="UMSX_UI"+key and words[i+1:i+4]==["(",")","{"]]
+        calls = index.starts(key)
         if len(calls)!=1 or not _recipe_matches(words[calls[0]+1:ends[calls[0]]], digest, packed_script):
             raise ValueError("Changed retained constructor "+path)
         if packed.count(f'{path}=UMSF50_Publish("{key}",{path},DialogLastCreated());')!=1:
@@ -270,7 +303,7 @@ def verify_history(histories, retained, rows, packed, phases, words, ends, packe
     _history_runtime(render(plans),packed,phases)
 
 
-def verify_pair_history(records, pairs, packed, phases, words, ends, packed_script):
+def verify_pair_history(records, pairs, packed, phases, words, ends, packed_script, index):
     from ..compiler.pair_history import publication, render
 
     plans = {}
@@ -288,9 +321,7 @@ def verify_pair_history(records, pairs, packed, phases, words, ends, packed_scri
                 loop = f'i0=0;while(i0<{size}){{k="{field}"+"_"+IntToString(i0);'
                 if phases.get(phase,"").count(loop)!=1:
                     raise ValueError("Wrong pair history extent in "+phase+" for "+path)
-        signature=["(","int","i0",")","{"] if axis else ["(",")","{"]
-        starts=[i+len(signature) for i,w in enumerate(words) if w=="UMSX_UI"+key
-                and words[i+1:i+1+len(signature)]==signature]
+        starts = index.starts(key, bool(axis))
         from .window_art import _fingerprint
         body = words[starts[0]+1:ends[starts[0]]] if len(starts)==1 else []
         # Pair cleanup is already instrumented in the source adapter.

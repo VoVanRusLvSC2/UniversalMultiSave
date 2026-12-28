@@ -146,7 +146,7 @@ def _assemble(worker):
         """.split())
         # Listener rules are independent worker queries. Keep changes to
         # these proofs out of the project-wide binding and AST cache keys.
-        queries = tuple(q for q in queries if q in modules) + ("union_listeners", "local_listeners")
+        queries = tuple(q for q in queries if q in modules) + ("union_listeners", "local_listeners", "journal_lists")
     return "\n".join(chunks) + "\n".join(
         (SDK / f"{name}.js").read_text(encoding="utf-8") for name in queries
     )

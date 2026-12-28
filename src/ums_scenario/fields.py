@@ -1397,6 +1397,11 @@ def generate(
     if expanded and builders:
         from .compiler.builder_surfaces import bind as bind_builder_surfaces
         bind_builder_surfaces(graph, rows, builders, report, lines, checks)
+        from .compiler import journal_lists
+        journals = journal_lists.bind(source, graph, private, live_links, children, raw, scripts.include_names,
+                                      startup_callbacks, report, lines, checks, stock_checks)
+        if journals:
+            signature = (signature, "journal-list50", journals)
         from .compiler.parked_windows import bind as bind_parked_windows
         parked = bind_parked_windows(source, graph, builders, private, scripts.include_names,
                                      fixed_triggers, handoffs, report, lines, checks)

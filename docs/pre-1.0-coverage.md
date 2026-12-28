@@ -1,5 +1,27 @@
 # Pre-1.0 coverage check
 
+## R1796 | Startup list windows
+
+Roleplaying dropped from 7 to 5 Partial fields. Its chat window and list
+now share a lifetime check. The compiler requires one non-yielding builder,
+a single startup invocation and a known set of list operations. The packed
+check accepts the original handler and continuation wrappers that both
+forward to the row journal. It rejects direct native writes even when a
+second call to the same list goes through the journal.
+
+The initial archive check rejected a wrapper because its name contained
+the native name. The corrected token check passed on the same archive.
+All 1,645 field identities were retained and all 224 original components
+matched after UMS removal. Replacing only Roleplaying in the table below
+gives 8,991 Supported and 262 Partial fields on mixed revisions.
+The simulated lifecycle test covers 100 reversals. In-game chat delivery
+and a single-revision build of the full set remain unverified.
+
+The packed UI builder check now indexes factory definitions, presence tests
+and list operations once. On the R1778 Probes vs Zealot 2 script (666,786
+tokens), the median of three calls to the verifier went from 1.62 s to
+0.49 s with tokenization excluded. This measures only that verifier.
+
 ## R1778 + R1779 | Cross-map diagnostics
 
 R1778 failed the region dispatcher check on Star Party. The table uses the
