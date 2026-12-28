@@ -1,5 +1,39 @@
 # Pre-1.0 coverage check
 
+## R1736–R1752 | Targeted archive checks
+
+The comparison uses R1710 as a common baseline. These are individual builds.
+The other eight maps still use their R1710 results in the working inventory.
+
+| Map | Build | Fields | Partial before | Partial after | Components matched on removal |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Ice Baneling Escape 2 | R1736 | 575 | 22 | 21 | 90 |
+| Star Party | R1743 | 1,387 | 67 | 66 | 132 |
+| Zombie Fallen | R1747 | 750 | 19 | 18 | 67 |
+| Ultimate Boss Battles | R1752 | 1,423 | 59 | 57 | 391 |
+
+The four updated inventories and eight baseline inventories contain 8,984
+Supported and 269 Partial fields. SHA-256 checks matched all twelve reports
+and archives to their individual manifests. The three excluded records in
+R1710 remain outside this total. A single-revision batch is still required.
+
+Escape uses a closed set of placed regions. Star Party preserves a whole-map
+revealer across extracted workers. The stricter per-function ordering check
+was exercised against the captured compiler inputs after the R1743 build.
+
+Zombie Fallen uses a CampaignLib grid allocation after publishing a button.
+Its first native allocation replaces the control cursor. A shadowed function,
+a conditional call or a read of the previous control in the arguments cannot
+serve as evidence of replacement on every path.
+
+The intermediate Boss build R1750 closed the indexed decline button after
+the compiler verified the intervening gameplay calls. R1752 also tracks the
+border image's per-player tooltip writes inside a loop. A conditional write
+cannot establish the initial value for every player. The restore simulation
+exercised 100 changes of handle and seat, including blank and absent tooltips.
+All 23 targeted suites passed. These checks cover generated archives and
+simulation. Native gameplay and multiplayer remain unverified.
+
 ## R1716 | Five-map archive check
 
 The d68a169 build ran in 473 seconds. All 4,927 fields on Roleplaying,
