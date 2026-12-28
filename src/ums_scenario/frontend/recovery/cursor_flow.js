@@ -163,6 +163,38 @@ function umsCursorFlow(file,{linked,controlParent,tag,spell,call,defs,hiddenCall
         ctx.add(name);
         return results.size ? results : null;
     }
+    // A caller can still reach the original callback or none after a
+    // guarded retirement. Neither outcome proves a replacement cursor.
+    function idleRetirement(id,node,ctx) {
+        const op=node.parent, stmt=op.parent, block=stmt.parent, test=block?.parent;
+        if(!["TriggerDestroy","TriggerActiveCount"].includes(call(op)) ||
+           op.arguments.length!==1 || op.arguments[0]!==node) return false;
+        let condition=test;
+        if(call(op)==="TriggerActiveCount") {
+            condition=stmt;
+            while(tag(condition.parent)==="ParenthesizedExpression") condition=condition.parent;
+            condition=condition.parent;
+        }
+        if(tag(condition)!=="IfStatement") return false;
+        // The active branch can do unrelated work but cannot touch this
+        // handle. All other references are checked separately by target().
+        if(condition.elseStatement && !umsEveryNode(condition.elseStatement,
+           n=>tag(n)!=="Identifier" || spell(n)!==id)) return false;
+        let check=condition.expression;
+        while(tag(check)==="ParenthesizedExpression") check=check.expression;
+        if(tag(check)!=="BinaryExpression" || spell(check.operatorToken)!=="==" ||
+           spell(check.right)!=="0") return false;
+        const steps=condition.thenStatement.statements;
+        const disable=steps?.[0]?.expression, drop=steps?.[1]?.expression;
+        const same=(n,name,k)=>call(n)===name && n.arguments.length===k &&
+            idOf(n.arguments[0])===id && !defs.has(name) && !hiddenCalls.has(name) &&
+            !localNames.has(name) && (reviewed.get(name)??calls.get(name))===k;
+        if(!same(check.left,"TriggerActiveCount",1) || !same(disable,"TriggerEnable",2) ||
+           tag(disable.arguments[1])!=="FalseKeyword" || !same(drop,"TriggerDestroy",1) ||
+           (op!==drop && op!==check.left)) return false;
+        for(const name of ["TriggerEnable","TriggerActiveCount","TriggerDestroy"]) ctx.add(name);
+        return true;
+    }
     function target(id,ctx,forwarded=null) {
         const d=globals.get(id);
         if(!d || localNames.has(id)) return null;
@@ -198,7 +230,7 @@ function umsCursorFlow(file,{linked,controlParent,tag,spell,call,defs,hiddenCall
                 continue;
             }
             if(forwarded?.has(node)) { uses.push(p); continue; }
-            if(toggleRegistry(p,node,ctx) || directToggle(p,node,ctx)) continue;
+            if(toggleRegistry(p,node,ctx) || directToggle(p,node,ctx) || idleRetirement(id,node,ctx)) continue;
             if(call(p)==="TriggerStop" && p.arguments.length===1 && p.arguments[0]===node &&
                reviewed.get("TriggerStop")===1 && !defs.has("TriggerStop") && !hiddenCalls.has("TriggerStop")) {
                 ctx.add("TriggerStop");

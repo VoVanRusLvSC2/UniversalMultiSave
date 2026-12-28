@@ -79,3 +79,42 @@ for broken in (source.replace("Imported(null)","Other(null)"),
         continue
     raise AssertionError("Packed dependency drift accepted")
 print("PASS external call closure, concurrent cursor readers, shadowing and cache isolation")
+
+# Inventory creation can raise unit events, so the signature alone does not
+# authorize a cursor proof when runtime readers exist.
+inventory = source.replace('include "LibX"', '').replace("result=Imported(null);",
+    'UnitInventoryCreate(null,"Item");')
+receipt = []
+assert linked_tree(inventory, LibraryGraph(), set(), receipt)
+verify(words(inventory),receipt)
+for bad in (inventory+'void Other(){DialogControlLastCreated();}',
+            inventory.replace('null,"Item"','null'),
+            inventory.replace('TriggerAddEventMapInit','TriggerAddEventUnitCreated')):
+    assert linked_tree(bad, LibraryGraph(), set(), []) is None
+print("PASS startup inventory call, signature and asynchronous reader exclusions")
+
+from ums_scenario.catalog.cursor_natives import cursor_helpers, startup_actions
+from ums_scenario.frontend.recovery_ast import _signatures
+import json
+
+core=json.loads(_signatures())["core"]
+for helper, dep in (("ShowHideUnit","UnitSetState"),
+                    ("ShowHideDoodadsInRegion","ActorScopeKill"),
+                    ("CreatePingFacingAngle","PointSetHeight"),
+                    ("CreateUnitsAtPoint2","PointGetFacing"),
+                    ("CreateUnitsWithDefaultFacing","RandomFixed")):
+    full="libNtve_gf_"+helper
+    helpers=dict(cursor_helpers(core))
+    assert dep in helpers[full][1],helper
+    changed={**core,dep:["void"]}
+    assert full not in dict(cursor_helpers(changed)),helper
+
+operation="UnitGroupIssueOrder"
+metadata={"sdk":core[operation], "editor97563":core[operation], "sources":["natives.galaxy"]}
+assert dict(startup_actions({operation:metadata},core))=={operation:3}
+assert not dict(startup_actions({operation:dict(metadata,editor97563=["void"])},core))
+assert not dict(startup_actions({operation:dict(metadata,sources=[])},core))
+order=inventory.replace('UnitInventoryCreate(null,"Item")','UnitGroupIssueOrder(null,null,0)')
+assert linked_tree(order, LibraryGraph(), set(), [])
+assert not linked_tree(order, LibraryGraph(), {operation}, [])
+print("PASS imported helper dependencies, group orders and mismatched native signatures")

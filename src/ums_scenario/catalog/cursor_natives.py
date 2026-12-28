@@ -17,14 +17,14 @@ _FAMILIES = {
     "UI": "SetCursorVisible SetFrameVisible SetGameMenuItemVisible MessageLogPanelSetVisible FlyerHelperOverride FlyerHelperClearOverride SetDragSelectEnabled DisplayMessage ClearMessages",
     "BankValueSetFrom": "Fixed Flag Int Point String Text Unit",
     "Bank": "Save ValueGetAsFixed ValueGetAsFlag ValueGetAsInt ValueGetAsPoint ValueGetAsString ValueGetAsText",
-    "Sound": "PlayAtPointForPlayer SetVolume PlayForPlayer PlayAtPoint Link Play Stop StopAllTriggerSounds",
+    "Sound": "ChannelMute ChannelSetVolume SetReverbForPlayers PlayOnUnitForPlayer PlayAtPointForPlayer SetVolume PlayForPlayer PlayAtPoint Link Play Stop StopAllTriggerSounds",
     "Camera": "Shake SetMouseRotates SetVerticalFieldOfView ApplyInfo InfoFromId Save FollowUnitGroup GetTarget ShakeStart ShakeStop LockInput Pan SetData SetValue Restore SetBounds InfoGetValue InfoDefault",
     "VisRevealer": "Create LastCreated Destroy Enable Update",
     "Water": "SetState",
-    "Trigger": "IsEnabled Stop ActiveCount",
-    "Player": "OptionOverride Status Type Name GetColorIndex ScoreValueGetAsInt",
+    "Trigger": "IsEnabled Stop ActiveCount Destroy",
+    "Player": "StartLocation OptionOverride Status Type Name GetColorIndex ScoreValueGetAsInt",
     "Environment": "Show",
-    "Game": "SetSeed AttributeGameValue SetBackground SetLighting",
+    "Game": "SetSpeedLocked SetSpeedValue SetMissionTimePaused SetSeed AttributeGameValue SetBackground SetLighting",
     "Soundtrack": "Play Pause",
     "RegionPlayableMap": "Set",
     "Terrain": "ShowRegion",
@@ -32,6 +32,10 @@ _FAMILIES = {
         "Pow Pow2 Pow2I PowI Round RoundI Tan Trunc TruncI Order OrderTargetingUnit OrderTargetingPoint AbilityCommand Sin Cos SquareRoot AngleBetweenPoints DistanceBetweenPoints",
     "TextTag": "AttachToUnit Create Destroy LastCreated SetColor SetFadedTransparency SetTextAlignment SetTime SetVelocity Show",
     "UnitAbility": "Show Reset AddChargeUsed",
+    "Objective": "CreateForPlayers",
+    "TimerWindow": "Create LastCreated ShowBorder Show",
+    "Ping": "LastCreated SetTooltip",
+    "UnitOrder": "Count",
     "UnitWeapon": "Count Get Add Remove",
     "AbilityCommandGet": "Ability",
     "EventUnit": "Ability Behavior TargetUnit TargetPoint DamageSourcePlayer Cargo CreatedUnit "
@@ -132,6 +136,10 @@ _SIGNATURES = {
     "ActorFromScope": "actor actorscope string",
     "ActorScopeFromUnit": "actorscope unit",
     "ColorFromIndex": "color int int",
+    "Point": "point fixed fixed",
+    "PointSetHeight": "void point fixed",
+    "PointSetFacing": "void point fixed",
+    "PingCreate": "int playergroup string point color fixed",
     "PointGetX": "fixed point",
     "PointGetY": "fixed point",
     "PointGetHeight": "fixed point",
@@ -154,6 +162,12 @@ _SIGNATURES = {
     "Cos": "fixed fixed",
     "Sin": "fixed fixed",
     "PointGetFacing": "fixed point",
+    "ActorRegionCreate": "actor actorscope string region",
+    "ActorScopeKill": "void actorscope",
+    "ActorScopeFromActor": "actorscope actor",
+    "ActorRegionSend": "void actor int string string string",
+    "StringToFixed": "fixed string",
+    "CatalogFieldValueGet": "string int string string int",
     "StringLength": "int string",
     "MakeMsgTextureSelectBySlot": "string string int string",
     "StringReplaceWord": "string string string string int bool",
@@ -179,6 +193,16 @@ _BODIES = {
     "ConvertUnitToUnitGroup": ("unitgroup unit", "UnitGroupEmpty UnitGroupAdd"),
     "MakeUnitInvulnerable": ("void unit bool", "UnitSetState"),
     "RandomAngle": ("fixed", "RandomFixed"),
+    "ShowHideDoodadsInRegion": ("void bool region string",
+        "ActorRegionCreate ActorLastCreated ActorRegionSend ActorScopeKill ActorScopeFromActor"),
+    "ShowHideUnit": ("void unit bool", "UnitSetState"),
+    "RandomAngle": ("fixed", "RandomFixed"),
+    "CreateUnitsWithDefaultFacing": ("void int string int int point",
+        "CatalogFieldValueGet RandomAngle StringToFixed UnitCreate"),
+    "PointFromXYZ": ("point fixed fixed fixed", "Point PointSetHeight"),
+    "PointFacingAngle": ("point point fixed", "PointFromXYZ PointGetX PointGetY PointGetHeight PointSetFacing"),
+    "CreatePingFacingAngle": ("void playergroup string point color fixed fixed", "PointFacingAngle PingCreate"),
+    "CreateUnitsAtPoint2": ("void int string int int point", "UnitCreate PointGetFacing"),
     "UnitCreateFacingPoint": ("unitgroup int string int int point point", "UnitCreate AngleBetweenPoints UnitLastCreatedGroup"),
     "WidthOfRegion": ("fixed region", "AbsF PointGetX RegionGetBoundsMax RegionGetBoundsMin"),
     "HeightOfRegion": ("fixed region", "AbsF PointGetY RegionGetBoundsMax RegionGetBoundsMin"),
@@ -271,6 +295,18 @@ _SWARM_ACTIONS = {
     "PlaySoundLinkasMusic": (3, "EventUnit UnitGetOwner PlayerGroupAll SoundtrackPause "
                                "SoundLastPlayed SoundWait SoundPlay SoundStop"),
 }
+
+
+def startup_actions(catalog, core):
+    """Inventory changes and group orders can dispatch gameplay events."""
+    for name in ("UnitInventoryContainer", "UnitInventoryContainerOpen", "UnitInventoryCreate",
+                 "UnitInventoryLastCreated", "UnitInventoryMove", "UnitInventoryRemove",
+                 "UnitInventorySlot", "UnitGroupIssueOrder"):
+        row = catalog.get(name, {})
+        signature = row.get("sdk")
+        if (signature and "natives.galaxy" in row.get("sources", ())
+                and signature == row.get("editor97563") == core.get(name)):
+            yield name, len(signature)-1
 
 
 def cursor_factories(catalog, core):

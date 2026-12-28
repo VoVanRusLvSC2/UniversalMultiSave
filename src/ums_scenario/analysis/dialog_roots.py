@@ -57,18 +57,23 @@ def describe(source, facts, graph, report):
 
 def linked_tree(source, graph, outside, report):
     """Project external cursor facts onto this map only, never the cached tree."""
-    from ..frontend.recovery_ast import index, _vm, _ranges, _parser_input, _query, _signatures
+    from ..frontend.recovery_ast import index, _vm, _ranges, _parser_input, _query, _signatures, SDK
+    from ..catalog.cursor_natives import startup_actions
     providers = getattr(graph, "providers", {})
-    if not providers:
+    if not providers and "UnitInventory" not in source and "UnitGroupIssueOrder" not in source:
         return None
     original = index(source)
     facts = original.get("widgets", {})
     unresolved = {failure.get("operation") for _, failure in facts.get("cursorFailures", ())}
-    if not any(graph.get(name) for name in unresolved):
+    if not unresolved:
+        return None
+    core = json.loads(_signatures())["core"]
+    catalog = json.loads((SDK.parents[1] / "catalog/signatures.json").read_text(encoding="utf8"))
+    actions = dict(startup_actions(catalog,core))
+    if not any((graph or {}).get(name) or name in actions for name in unresolved):
         return None
 
     text = _parser_input(source)
-    core = json.loads(_signatures())["core"]
     arities = [[name, len(core[name])-1] for name in _LEAVES if core.get(name)]
     raw = _query("umsDialogRoots", text,
                  json.dumps({k:_parser_input(v) for k,v in providers.items()}),
@@ -77,7 +82,9 @@ def linked_tree(source, graph, outside, report):
         return None
     roots = json.loads(raw)
     contracts = [(name, spec) for name, spec in roots.pop("contracts")
-                 if graph.get(name) and not set(spec[1]).intersection(outside)]
+                 if name not in actions and (graph or {}).get(name) and not set(spec[1]).intersection(outside)]
+    contracts.extend((name, (arity,[name])) for name, arity in actions.items()
+                     if name not in outside and name not in (graph or {}) and name in source)
     if not unresolved.intersection(name for name, _ in contracts):
         return None
     # Provider-dependent analysis has its own cache key. Reuse no positional
@@ -87,7 +94,8 @@ def linked_tree(source, graph, outside, report):
     if tree.get("errors") or any(fields.get(k)!=facts.get(k) for k in ("widgetOwners","registrations")):
         return None
     used = {name for _, symbols in fields.get("flowControls", ()) for name in symbols}
-    paths = [[name,graph[name][0],arity] for name,(arity,_) in contracts if name in used]
+    paths = [[name, "natives.galaxy" if name in actions else graph[name][0], arity]
+             for name,(arity,_) in contracts if name in used]
     if not paths:
         return None
     report.append("CursorImports50\t"+json.dumps(dict(roots,imports=paths),separators=(",",":")))

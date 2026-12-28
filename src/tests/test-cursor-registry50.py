@@ -147,3 +147,28 @@ for unsafe in ("TriggerExecute(gv_list[1][2],true,false);", "Escape(gv_list[2]);
                "gv_list[1][2]=null;", "TriggerDestroy(gv_list[3][0]);", "Escape(gv_list);"):
     assert not linked(grid+"void Leak(){"+unsafe+"}"), unsafe
 assert not linked(grid.replace("TriggerStop(gt_update)", "TriggerDestroy(gt_update)"))
+
+# Zero active instances, immediate disable and release preserve the set of
+# possible callbacks. Destruction alone cannot certify this.
+retire = """
+void Retire(){
+    if ((TriggerActiveCount(gt_update)==0)) {
+        TriggerEnable(gt_update,false);
+        TriggerDestroy(gt_update);
+    }
+}
+"""
+assert linked(source+retire)
+alternate=retire.replace("    }","    } else { DoOtherWork(); }")
+assert linked(source+alternate)
+assert not linked(source+alternate.replace("DoOtherWork()","TriggerEnable(gt_update,true)"))
+for op in ("TriggerEnable", "TriggerDestroy", "TriggerActiveCount"):
+    assert not linked(source+retire,[op]),op
+for malformed in ("==1","!=0","==2"):
+    assert not linked(source+retire.replace("==0",malformed))
+for changed in (retire.replace(",false",",true"),retire.replace("TriggerEnable(gt_update,false);",""),
+                retire.replace("TriggerDestroy","Wait(1,c_timeGame);TriggerDestroy"),
+                retire.replace("TriggerDestroy(gt_update)","TriggerDestroy(gt_init)"),
+                retire+"void Escape(){TriggerDestroy(gt_update);}"):
+    assert not linked(source+changed),changed
+print("PASS guarded idle retirement, handler identity and unchecked releases")
