@@ -132,3 +132,61 @@ for broken in (code.replace("UMSF50_Meter(k,0,0", "UMSF49_GraphControl(k,0,0"),
         continue
     raise AssertionError("Skipped range check")
 print("PASS indexed progress bars reject incomplete or misdirected writes and missing range checks")
+
+meter_source="""int gv_win;
+int[9] gv_item;
+int gv_meter;
+int gv_label;
+void Build(int i){
+    DialogCreate(200,20,c_anchorCenter,0,0,false);
+    gv_win=DialogLastCreated();
+    libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),100,20,c_anchorCenter,0,0,StringToText("Shop"),Color(100,100,100),false,0.0);
+    gv_item[i]=DialogControlLastCreated();
+    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeProgressBar);
+    DialogControlSetSize(DialogControlLastCreated(),PlayerGroupAll(),300,25);
+    DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupAll(),c_anchorBottomLeft,200,50);
+    libNtve_gf_SetDialogItemMinimumValue(DialogControlLastCreated(),0.0,PlayerGroupAll());
+    libNtve_gf_SetDialogItemMaximumValue(DialogControlLastCreated(),100.0,PlayerGroupAll());
+    libNtve_gf_SetDialogItemCurrentValue(DialogControlLastCreated(),0.0,PlayerGroupAll());
+    DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),false);
+    gv_meter=DialogControlLastCreated();
+    libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),100,20,c_anchorCenter,0,0,StringToText("Name"),Color(100,100,100),false,0.0);
+    gv_label=DialogControlLastCreated();
+}
+void Show(int p,fixed value){
+    DialogControlSetVisible(gv_meter,PlayerGroupSingle(p),true);
+    libNtve_gf_SetDialogItemCurrentValue(gv_meter,value,PlayerGroupSingle(p));
+}
+"""
+
+def verify_projection(code,report):
+    stream=list(tokens(code))
+    verify_live_owners(stream,pairs(stream),report.splitlines())
+
+
+for flag in ("true","false"):
+    text=meter_source.replace("PlayerGroupAll(),false", "PlayerGroupAll(),"+flag)
+    code,report=generate(text,[],[],expanded=True)
+    verify_worker(code)
+    verify_projection(code,report)
+    assert "Supported\tControl\tgv_meter" in report
+    assert "SplitChild48\tControl\tgv_meter\tgv_win" in report
+    assert "BuilderControl49\tControl\tgv_meter\tgv_win\tc_triggerControlTypeProgressBar\tRaw48" in report
+for bad in (text.replace("PlayerGroupAll(),false","PlayerGroupSingle(2),false"),
+            text.replace("PlayerGroupAll(),false","PlayerGroupAll(),Opaque()"),
+            text.replace("libNtve_gf_SetDialogItemMaximumValue","Opaque"),
+            text.replace("gv_meter=DialogControlLastCreated();","Wait(1,c_timeGame);gv_meter=DialogControlLastCreated();"),
+            text+"void Change(){Unknown(gv_meter);}"):
+    assert bad!=text
+    assert "Supported\tControl\tgv_meter" not in generate(bad,[],[],expanded=True)[1]
+for script,review in (
+        (code,report.replace("libNtve_gf_SetDialogItemMaximumValue","Other")),
+        (code.replace("UMSF49_Built(k,0,0,c_triggerControlTypeProgressBar,true,true)","true"),report),
+        (code.replace("UMSF49_Built(k,gv_meter,gv_win","UMSF49_Built(k,gv_label,gv_win"),report)):
+    assert script!=code or review!=report
+    try:
+        verify_projection(script,review)
+    except ValueError:
+        continue
+    raise AssertionError("Undetected projected meter tampering")
+print("PASS projected scalar meter, initial visibility, later seat writes and mandatory packed checks")

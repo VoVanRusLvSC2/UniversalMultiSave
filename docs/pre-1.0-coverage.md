@@ -1,5 +1,24 @@
 # Pre-1.0 coverage check
 
+## R1527 scalar progress bars and R1528 offline tests
+
+Probes vs Zealot 2 went from 23 to 22 Partial. Only
+`gv_progressBarAchievements` changed status. The new scalar route requires
+an identified window builder, one native constructor, complete range
+initialization for all seats, known geometry and no unresolved calls or
+events. The verifier checks the packed binding, range validation and
+readback. An explicit visibility setter before publication no longer
+breaks this proof.
+
+Independent inspection passed. Removal recovered all 467 original
+components including Triggers and MapScript.galaxy. The runtime simulation
+changed the control ID and swapped seats for 100 restores in each
+visibility direction, including zero progress. All 339 offline suites
+passed in 223.74 seconds. No in-game result is claimed.
+
+The latest individual builds give 308 Partial when substituting R1527
+for Zealot in R1518. The last single-revision batch remains R1518 at 309.
+
 ## R1521 and R1523 focused Star Party checks
 
 At `3776bd1`, shared region preflight builds temporary region shapes and

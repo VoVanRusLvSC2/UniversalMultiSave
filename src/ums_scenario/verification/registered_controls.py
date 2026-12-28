@@ -208,7 +208,12 @@ def verify(stream, ends, rows):
             from .graph_controls import covered_operations
             writes=set(effects.split(","))
             allowed=covered_operations("ProgressBar",["DialogControlCreate"],{"libNtve_gf_SetDialogItemFillColor"})
-            if codec!="Child" or not {"DialogControlSetPosition","DialogControlSetSize"}<=writes<=allowed:
+            from ..analysis.control_plan import METER_SETUP, METER_ALLOWED
+            if codec=="Raw48":
+                if ("[" in child or not METER_SETUP <= writes <= METER_ALLOWED or
+                        any(line.startswith(f"BuilderEvent49\tControl\t{child}\t") for line in rows)):
+                    raise ValueError(f"Unverified projected progress properties for {child}")
+            elif codec!="Child" or not {"DialogControlSetPosition","DialogControlSetSize"}<=writes<=allowed:
                 raise ValueError(f"Unverified progress properties for {child}")
         if (role != "Control" or codec not in {"Child","Raw48"} or not effects or child not in built_supported
                 or owner!=parent or route not in routes

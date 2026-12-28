@@ -686,6 +686,43 @@ assert.match(registry["UMS.VerifyError"],/Missing control payload FSlideru1Prop8
 assert.equal(mirror["121prop"+api.c_triggerControlPropertyValue],5);
 store.Slideru1Prop8=0;
 registry["UMS.VerifyError"]="";
+{
+ load('Tracked','UMSX_libNtve_gf_SetDialogItemMinimumValue');
+ const oldKind=api.DialogControlGetType, oldWrite=api.DialogControlSetPropertyAsFixed;
+ const oldRead=api.DialogControlGetPropertyAsFixed;
+ const range=new Map();
+ api.DialogControlGetType=()=>api.c_triggerControlTypeProgressBar;
+ api.DialogControlSetPropertyAsFixed=(id,k,group,value)=>{
+  for(const seat of group)range.set([id,k,seat].join(),value);
+ };
+ api.DialogControlGetPropertyAsFixed=(id,k,p)=>range.get([id,k,p].join())??0;
+ function setMeter(id,p,shown,value){
+  api.UMSX_libNtve_gf_SetDialogItemMinimumValue(id,-p,[p]);
+  api.UMSX_libNtve_gf_SetDialogItemMaximumValue(id,100*p,[p]);
+  api.UMSX_libNtve_gf_SetDialogItemCurrentValue(id,value,[p]);
+  api.UMSX_DialogControlSetVisible(id,[p],shown);
+ }
+ for(const initial of [false,true]){
+  setMeter(140,1,initial,0);
+  setMeter(140,2,!initial,75);
+  api.UMSX_Control("ProjectedMeter",140,true);
+  for(let n=0;n<100;n++){
+   setMeter(141,1,initial,25);
+   setMeter(141,2,!initial,40);
+   api.UMSX_Control("ProjectedMeter",141,false);
+   assert.equal(registry["UMS.VerifyError"],"");
+   for(const p of [1,2]){
+    const read=prop=>api.DialogControlGetPropertyAsFixed(141,api["c_triggerControlProperty"+prop],3-p);
+    assert.equal(api.DialogControlIsVisible(141,3-p),p===1?initial:!initial);
+    assert.equal(read("MinValue"),-p);
+    assert.equal(read("MaxValue"),100*p);
+    assert.equal(read("Value"),p===1?0:75);
+   }
+  }
+ }
+ Object.assign(api,{DialogControlGetType:oldKind,DialogControlSetPropertyAsFixed:oldWrite,DialogControlGetPropertyAsFixed:oldRead});
+ console.log("PASS progress bar visibility and zero values across remapped IDs and seats x100 both ways");
+}
 // Derive the expected bank prefix from each actual writer. All values
 // are deliberately zero-like. Test absence separately from those values.
 const propertyWrites=new Map();

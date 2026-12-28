@@ -142,3 +142,17 @@ def retained_meter(plan):
     return (plan.kind == "ProgressBar" and plan.makers == ("DialogControlCreate",)
             and not plan.events and not plan.escapes and seeded <= plan.baseline
             and seeded | geometry <= plan.writes <= seeded | geometry | {prefix + "Tooltip"})
+
+
+# A raw progress bar has no implicit range contract. Every seat must
+# receive all three numeric values before publishing the control.
+METER_RANGE = frozenset("libNtve_gf_SetDialogItem"+op for op in (
+    "MinimumValue", "MaximumValue", "CurrentValue"))
+METER_SETUP = METER_RANGE | {"DialogControlSetPosition", "DialogControlSetSize"}
+METER_ALLOWED = METER_SETUP | {"DialogControlSetVisible", "DialogControlSetEnabled"}
+
+
+def projected_meter(plan):
+    return (plan.kind=="ProgressBar" and "[" not in plan.path
+            and plan.makers==("DialogControlCreate",) and not plan.events and not plan.escapes
+            and METER_RANGE <= plan.baseline and METER_SETUP <= plan.writes <= METER_ALLOWED)

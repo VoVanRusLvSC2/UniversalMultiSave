@@ -306,7 +306,10 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
         plan = ControlPlan.from_effects(path, native, (makers, writes, events, escapes, baseline))
         archived = (parent in (retained or {}) and path in retained[parent][2] and
                     path not in guarded and path not in staged_routes and codec=="Child" and retained_meter(plan))
-        progress = archived or (kind=="ProgressBar" and codec=="Child" and makers==["DialogControlCreate"]
+        from ..analysis.control_plan import projected_meter
+        split_meter = (codec=="Raw48" and path not in guarded and path not in staged_routes
+                       and path not in branches and projected_meter(plan))
+        progress = archived or split_meter or (kind=="ProgressBar" and codec=="Child" and makers==["DialogControlCreate"]
                     and not events and path not in staged_routes and parent in single
                     and {"DialogControlSetPosition","DialogControlSetSize"} <= set(writes))
         journal = (codec=="Child" and path in lists and native==lists[path][0]

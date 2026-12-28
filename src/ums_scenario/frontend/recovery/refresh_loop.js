@@ -70,7 +70,8 @@ function umsMeterSetup(list,start,stop,{tag,spell,call,available,value}) {
     for(let i=start+1;i<stop;i++) {
         const e=list[i].expression, name=call(e);
         if(tag(list[i])!=="ExpressionStatement" || seen.has(name) ||
-           !(required.has(name) || name==="libNtve_gf_SetDialogItemTintColor") ||
+           !(required.has(name) || name==="libNtve_gf_SetDialogItemTintColor" ||
+             name==="DialogControlSetVisible" && ["TrueKeyword","FalseKeyword"].includes(tag(e.arguments[2]))) ||
            !native(e,name,umsUIArities.get(name)) ||
            !native(e.arguments[0],"DialogControlLastCreated",0)) return false;
         const pg=name.startsWith("libNtve_") ? e.arguments.length-1 : 1;

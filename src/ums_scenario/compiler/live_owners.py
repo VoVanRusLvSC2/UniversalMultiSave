@@ -244,6 +244,12 @@ def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=N
             slots[name].append(indices)
     for name, family in kinds.items():
         path = paths[name]
+        if family[0]=="c_triggerControlTypeProgressBar" and not dimensions.get(path):
+            from ..analysis.control_plan import ControlPlan, projected_meter
+            effects = [row[1:] for row in facts.get("controlEffects", ()) if row[0]==name]
+            if (len(family)!=1 or owners[path] not in builders or "[" in owners[path]
+                    or len(effects)!=1 or not projected_meter(ControlPlan.from_effects(path,family[0],effects[0]))):
+                continue
         if family[0]=="c_triggerControlTypeProgressBar" and dimensions.get(path):
             from ..verification.graph_controls import seat_meter
             facts_for_name = [entry for entry in facts["controlEffects"] if entry[0]==name]

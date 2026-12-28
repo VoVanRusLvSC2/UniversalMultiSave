@@ -82,6 +82,11 @@ def verify_live_owners(stream, ends, rows):
             meter = (native=="c_triggerControlTypeProgressBar"
                      and (fixed or (child.endswith("[i0]") and parent.endswith("[i0]")))
                      and any(r.startswith(f"GraphControl49\tControl\t{child}\t{parent}\tProgressBar\t") for r in rows))
+            # Scalar bars use the split builder's range codec. The registered
+            # verifier below checks the owner, writes and both Built calls.
+            if native=="c_triggerControlTypeProgressBar" and "[" not in child and "[" not in parent:
+                route = f"BuilderControl49\tControl\t{child}\t{parent}\t{native}\tRaw48\t"
+                meter = sum(r.startswith(route) for r in rows)==1
             if kind != "Control" or key in raw or not (meter or re.fullmatch("c_triggerControlType(Button|Label|CheckBox|Image)", native) or (child in ranges and native==selector(child)+"(i0)")):
                 raise ValueError(f"Bad native control entry {child}")
             raw[key] = child, parent, native
