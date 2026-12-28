@@ -1,0 +1,7 @@
+uwScreenPublished50=libNtve_gf_ScreenButton(@slot)!=c_invalidDialogControlId;
+uwScreenResume=uwEpoch>0;
+if (uwScreenResume) {
+    if (uwScreenPublished50) { @initial; }
+} else {
+    @original
+}

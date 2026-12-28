@@ -430,12 +430,14 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         // A callback passed to a screen button normally escapes. A generated
         // action without any invocation cannot publish it. Keep assignments,
         // event registration, destroy and every other use under normal checks.
-        if (stable && ids.get("unusedActions")?.size && tag(p)==="CallExpression" &&
+        if (stable && (ids.get("unusedActions")?.size || ids.get("screenCallbacks")?.has(key)) && tag(p)==="CallExpression" &&
             spell(p.expression)==="libNtve_gf_DisplayScreenButton" &&
             p.arguments.length===8 && p.arguments[7]===node) {
             let owner=p.parent;
             while(owner && tag(owner)!=="FunctionDeclaration") owner=owner.parent;
-            if(owner && ids.get("unusedActions").has(spell(owner.name))) continue;
+            if(owner && ids.get("unusedActions")?.has(spell(owner.name))) continue;
+            // Only the wait compiler can attest a unique replayable slot.
+            if(owner && ids.get("screenCallbacks")?.has(key)) continue;
         }
         if (borrowed.has(node) || (borrows && tag(p)==="CallExpression" && borrows(p,node))) continue;
         // The skip scope is serialized in the caller frame. Its callback is

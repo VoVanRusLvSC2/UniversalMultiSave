@@ -46,5 +46,59 @@ function umsScreenWait(text) {
     const start=n=>n.pos+text.slice(n.pos,n.end).search(/\S/);
     const create=list.slice(at,i).map(s=>spell(s)).join("\n");
     return JSON.stringify([slot,spell(args[7]),constants,list[at].end,start(last),
-        list[i+2].end,create,render(expr(i)),render(last),spell(list[i+2])]);
+        list[i+2].end,create,render(expr(i)),render(last),spell(list[i+2]),start(expr(i)),list[i].end]);
+}
+
+// A NativeLib screen slot may be read by the click handler for its fade.
+// Reject borrowers, dynamic slot numbers, bulk retirement and unfiltered
+// event destruction. References to other named dialogs remain independent.
+function umsScreenAccess(text,slot) {
+    const file=umsAnalysisFile("slot.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return false;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const call=n=>tag(n)==="CallExpression"?spell(n.expression):"";
+    function named(n) {
+        while(tag(n)==="PropertyAccessExpression" || tag(n)==="ElementAccessExpression") n=n.expression;
+        return tag(n)==="Identifier";
+    }
+    function otherChoice(test) {
+        if(tag(test)==="ParenthesizedExpression") return otherChoice(test.expression);
+        if(tag(test)!=="BinaryExpression") return false;
+        if(spell(test.operatorToken)==="||") return otherChoice(test.left) && otherChoice(test.right);
+        return spell(test.operatorToken)==="==" && call(test.left)==="EventDialogControl" && named(test.right);
+    }
+    function guarded(node) {
+        let fn=node;
+        while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+        if(!fn || fn.parameters.length!==2) return false;
+        const test=spell(fn.parameters[0].name);
+        for(const s of fn.body.statements) {
+            if(s.pos>=node.pos) break;
+            if(tag(s)!=="IfStatement" || spell(s.expression)!==test || s.elseStatement) continue;
+            for(const check of s.thenStatement.statements||[]) {
+                const negate=check.expression, body=check.thenStatement?.statements;
+                if(tag(check)==="IfStatement" && tag(negate)==="PrefixUnaryExpression" &&
+                   spell(negate).startsWith("!") && otherChoice(negate.operand) &&
+                   body?.length===1 && tag(body[0])==="ReturnStatement" && spell(body[0].expression)==="false")
+                    return true;
+            }
+        }
+        return false;
+    }
+    const todo=[file];
+    while(todo.length) {
+        const node=todo.pop();
+        sdk_utils.forEachChild(node,c=>{todo.push(c);});
+        const op=call(node);
+        if(op==="libNtve_gf_ScreenButton") {
+            if(node.arguments.length!==1 || spell(node.arguments[0])!==slot ||
+               call(node.parent)!=="DialogControlFadeTransparency" || node.parent.arguments[0]!==node) return false;
+        }
+        if(op==="DialogControlDestroy" || op==="DialogDestroy") {
+            const id=node.arguments[0];
+            if(!named(id) && !(op==="DialogControlDestroy" && call(id)==="EventDialogControl" && guarded(node))) return false;
+        }
+    }
+    return true;
 }

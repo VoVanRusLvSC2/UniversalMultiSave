@@ -1,0 +1,3 @@
+if (!UMSW_Screen50(0)) { return false; }
+if (!UMSW_Screen50(1)) { return false; }
+if (!UMSW_Screen50(2)) { return false; }

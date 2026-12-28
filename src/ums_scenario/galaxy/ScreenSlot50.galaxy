@@ -1,0 +1,86 @@
+// NativeLib keeps both handles on hide. A rewind needs its own logical
+// presence bit, even when the game still owns a reusable button.
+bool uwScreenPublished50;
+bool UMSW_Screen50(int mode) {
+    string key="UW.Screen50.";
+    int id=libNtve_gf_ScreenButton(@slot);
+    int status;
+    int seats=0;
+    int fades=1;
+    int p=1;
+    int q;
+    string k;
+    string fade;
+    if (mode!=1) { status=UMS_LoadInt(key+"state"); }
+    if (mode==1) {
+        status=1;
+        if (uwScreenPublished50) {
+            if (id<=0 || @callback==null || DialogControlGetType(id)!=c_triggerControlTypeButton ||
+                DialogControlGetDialog(id)!=libNtve_gf_ScreenButtonDialog(@slot)) {
+                DataTableSetString(true,"UMS.Block","Missing screen button @slot");
+                return false;
+            }
+            status=2;
+        }
+        UMS_SaveInt(key+"state",status);
+        UMS_SaveInt(key+"seal",3-status);
+        UMS_SaveInt(key+"slot",@slot);
+    }
+    else if ((status!=1 && status!=2) || UMS_LoadInt(key+"seal")!=3-status || UMS_LoadInt(key+"slot")!=@slot || (status==2 && @callback==null)) {
+        DataTableSetString(true,"UMS.Block","Invalid screen button @slot");
+        return false;
+    }
+    if (mode==2) {
+        uwScreenPublished50=false;
+        if (status==1) {
+            if (id>0) { libNtve_gf_HideScreenButton(false,@slot); }
+            return true;
+        }
+        @create
+        id=libNtve_gf_ScreenButton(@slot);
+        if (id<=0 || DialogControlGetType(id)!=c_triggerControlTypeButton ||
+            DialogControlGetDialog(id)!=libNtve_gf_ScreenButtonDialog(@slot)) {
+            DataTableSetString(true,"UMS.VerifyError","Screen button owner @slot");
+            return false;
+        }
+        uwScreenPublished50=true;
+    }
+    if (status==1) { return true; }
+    if (mode!=1) {
+        seats=UMS_LoadInt(key+"seats");
+        fades=UMS_LoadInt(key+"fades");
+        if (seats<1 || (seats&1)==0 || (seats>>c_maxPlayers)!=0 ||
+            (fades&1)==0 || (fades&seats)!=fades) {
+            DataTableSetString(true,"UMS.Block","Invalid screen button seats @slot");
+            return false;
+        }
+    }
+    else { seats=1; }
+    while (p<c_maxPlayers) {
+        k=key+IntToString(p);
+        if (mode==1 && PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+            seats=seats|(1<<p);
+            fade="UMS.fade."+IntToString(id)+"."+IntToString(p);
+            if (DataTableValueExists(true,fade)) { fades=fades|(1<<p); }
+            UMSX_FadeIO(k,fade,id,PlayerGroupSingle(p),true);
+        }
+        if (mode==0 && (seats&(1<<p))!=0 &&
+            (((fades&(1<<p))!=0)!=UMS_LoadBool(k+"F") || !UMSX_FadePayload(k,false))) {
+            DataTableSetString(true,"UMS.Block","Invalid screen button fade @slot");
+            return false;
+        }
+        if (mode==2 && (seats&(1<<p))!=0) {
+            q=UMS_GetMappedPlayer(p);
+            if (q>0 && q<c_maxPlayers) {
+                fade="UMS.fade."+IntToString(id)+"."+IntToString(q);
+                UMSX_FadeIO(k,fade,id,PlayerGroupSingle(q),false);
+            }
+        }
+        p+=1;
+    }
+    if (mode==1) {
+        UMS_SaveInt(key+"seats",seats);
+        UMS_SaveInt(key+"fades",fades);
+    }
+    return true;
+}

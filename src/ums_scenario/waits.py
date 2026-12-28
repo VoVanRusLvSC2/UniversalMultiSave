@@ -573,7 +573,7 @@ def extra_entries(workers, entries, report):
     return install, callbacks
 
 
-def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None, library_loops=None, control_locals=None, frame_controls=None, wait_control_sites=None, shape_inputs=None, scroll_labels=None):
+def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None, library_loops=None, control_locals=None, frame_controls=None, wait_control_sites=None, shape_inputs=None, scroll_labels=None, screen_callbacks=None):
     """Replace supported trigger actions only in the generated components copy."""
     overlays={}
     staging={}
@@ -581,6 +581,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     inferred_slots = FrameBindings()
     scroll_checks = []
     timed_markers = set()
+    screens = {}
     def bound_worker(*args,**kwargs):
         result=wait_worker(*args, readers=helpers.region_readers, shape_inputs=shape_inputs, markers=markers, timed_markers=timed_markers, staging=staging, overlays=overlays, staged_bindings=staged_bindings, frame_controls=frame_controls, inferred_slots=inferred_slots, **kwargs)
         if result[2].get("doodad") and not doodads:
@@ -746,7 +747,9 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
 
             expanded, converted = lower_timer_waits(expanded, code)
             count += converted
-            worker, num, counts = bound_worker(name, expanded, owner, code, cinema)
+            from .compiler.screen_wait import eligible_include
+            plans = screens if screen_callbacks is not None and eligible_include(local_code, expanded) else None
+            worker, num, counts = bound_worker(name, expanded, owner, code, cinema, screen_plans=plans)
             if converted:
                 report.append(f"TimerCondition\t{converted}\t{name}")
             joins = worker.count("UMSW_Call(uwSlot,")
@@ -909,8 +912,10 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
                             for src in (code,local_code) if src)
     from .compiler.overlay import active_overlays
     overlays = active_overlays(workers, overlays, report)
+    from .compiler.screen_wait import finalize
+    screen = finalize(screens, workers, screen_callbacks, report)
     runtime = frame_io(workers, skipped, unsafe, install_lazy(install,mirrors,custom,private),
-                       refresh, observed, regions, independent_clock,doodads,startup_regions,staging,live_controls,overlays,window_report=report,scroll_checks=scroll_checks)
+                       refresh, observed, regions, independent_clock,doodads,startup_regions,staging,live_controls,overlays,window_report=report,scroll_checks=scroll_checks,screen=screen)
     if declarations:
         runtime = "\n".join(declarations) + "\n" + runtime
     if guarded:

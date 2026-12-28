@@ -46,7 +46,7 @@ def timer_context(actions, code):
     ], init
 
 
-def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inputs=None, markers=(), timed_markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None, frame_controls=None, inferred_slots=None):
+def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inputs=None, markers=(), timed_markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None, frame_controls=None, inferred_slots=None, screen_plans=None):
     """Build a trigger worker without reevaluating original GUI conditions."""
     if "// Actions" not in body:
         raise ValueError("blocking call or custom prologue")
@@ -61,7 +61,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     series = marker_bound and "uwMarkerSerial" in actions and bool(timed_markers)
     marker_bound = marker_bound and not series
     from .screen_wait import bind as bind_screen_wait
-    actions, screen_bound = bind_screen_wait(actions, code)
+    actions, screen_bound = bind_screen_wait(actions, code, screen_plans, owner)
     actions, _ = lower_timer_waits(actions, code)
     from .parked_parent import pin as pin_shared_parent
     actions, shared_parent = pin_shared_parent(actions, code, owner)

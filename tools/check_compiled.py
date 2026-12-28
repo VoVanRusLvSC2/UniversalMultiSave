@@ -193,7 +193,7 @@ def verify_startup_bindings(stream, ends, rows):
     from ums_scenario.verification.named_inputs import verify as verify_named_inputs
     verify_named_inputs(stream, ends, rows)
     from ums_scenario.verification.screen_wait import verify as verify_screen_wait
-    verify_screen_wait(stream, ends, rows)
+    verify_screen_wait(stream, ends, rows, packed=True)
     from ums_scenario.verification.builder_surfaces import verify as verify_builder_surfaces
     verify_builder_surfaces(stream, ends, rows, packed_script=True)
     required = Counter()

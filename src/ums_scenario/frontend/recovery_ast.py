@@ -684,7 +684,7 @@ def startup_key_inputs(source):
         _parser_input(source), "[]", _constant_events(), '{"keyInputs":[1]}'))
 
 
-def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False, timer_fields=(), placed_listeners=(), startup_timers=None, unit_ids=(), range_points=None, player_events=None, region_events=None, library_startup=False, session_modes=None, dynamic_circles=False, replacement_owners=False, timer_filters=None, unused_actions=()):
+def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False, timer_fields=(), placed_listeners=(), startup_timers=None, unit_ids=(), range_points=None, player_events=None, region_events=None, library_startup=False, session_modes=None, dynamic_circles=False, replacement_owners=False, timer_filters=None, unused_actions=(), screen_callbacks=()):
     if "TriggerCreate" not in source and not (startup_timers is not None and timer_fields and "TimerCreate" in source):
         return {}
     vm, _ = _worker_parser()
@@ -702,7 +702,7 @@ def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), regio
                     **({"modeGates":[1]} if session_modes is not None else {}),
                     **({"dynamicCircles":[1]} if dynamic_circles else {}),
                     **({"replacementOwners":[1]} if replacement_owners else {}),
-                    "unusedActions":sorted(unused_actions),
+                    "unusedActions":sorted(unused_actions), "screenCallbacks":sorted(screen_callbacks),
                     "RegionFromId":region_ids, "PointFromId":point_ids, "RegionFromName":region_names,
                     "observeBounds":[1] if region_events is not None else [], "observePlayers":[1] if player_events is not None else [],
                     **({"timerFilters":[1]} if timer_filters is not None and startup_timers is not None else {}),

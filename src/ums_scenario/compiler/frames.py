@@ -73,7 +73,7 @@ def bind_scroll_checks(runtime, wait_report, review):
     return runtime.replace(SCROLL_CHECKS, "\n".join(checks))
 
 
-def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=(),startup_regions=(),staging=None,live_controls=None,overlays=None,window_report=None,scroll_checks=()):
+def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=(),startup_regions=(),staging=None,live_controls=None,overlays=None,window_report=None,scroll_checks=(),screen=None):
     """Emit storage sized by the largest set of live variables, not the whole map."""
     widths = {}
     by_kind = {}
@@ -360,7 +360,12 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         io = bind_sequence_vacancy(workers,io)
     if overlays:
         lines.append("@overlayFactories")
-    lines.extend([galaxy("WaitSafety"), io, *install])
+    safety = galaxy("WaitSafety")
+    if screen:
+        from .screen_wait import attach
+        safety, io = attach(safety, io)
+        lines.append("@screenFactory")
+    lines.extend([safety, io, *install])
     for owner, (name, worker, count, counts) in workers.items():
         init = "" if name == f"uwMap[{owner}]" else f"uwMap[{owner}]={name}; "
         lines.append(f"    {init}uwLimit[{owner}]={count};")
@@ -533,6 +538,8 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         values["joinValidate"] += "\n".join(checks) + "\n"
     values["windowFactories"]="\n".join(window_factories.values())
     values["handoffFactories"]=stage
+    if screen:
+        values["screenFactory"]=screen
     runtime = re.sub(r"@(\w+)", lambda m: values[m[1]], template)
     from ..frontend.recovery_ast import verify_worker
     verify_worker(runtime)
