@@ -178,6 +178,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         if(!uses.has(id)) uses.set(id,[]);
         uses.get(id).push(node);
     }
+    const conditionalWrites=new Map();
     function factory(site,creator,assign,end=0,scratch=null) { factories.set(site,[creator,assign,end,scratch]); }
     function helper(name) {
         if(helpers.has(name)) return helpers.get(name);
@@ -445,6 +446,12 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
                    spell(e.arguments[0])!==spell(assign.left))) break;
                 initial(e);
             }
+            // Conditional writes belong only to this publication site.
+            // Neither arm is evidence of a constructor default.
+            for(const op of conditionalWrites.get(site)||[]) {
+                group.writes.add(op);
+                initialWrites.add(op);
+            }
             if(!staging && !copies && id.endsWith("[]")) {
                 slotEffects.push([site,name,[...initialWrites].sort(),[...baseline].sort()]);
             }
@@ -700,5 +707,5 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         }
         return output;
     }
-    return {selected,closedNamed,broadcastClicks,slotEffects,slotWrites,gridAnchors,fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
+    return {conditionalWrites,selected,closedNamed,broadcastClicks,slotEffects,slotWrites,gridAnchors,fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
 }

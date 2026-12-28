@@ -226,7 +226,7 @@ function umsPublicationDispatch(file,runs,{tag,spell,call,defs}) {
 
 // A property-only branch between creation and publication is transparent
 // to the control cursor. Its decisions and edits are never replay recipes.
-function umsDecoratesControl(branch,{tag,spell,call,defs,hiddenCalls,keepsControlAxis}) {
+function umsDecoratesControl(branch,{tag,spell,call,defs,hiddenCalls,keepsControlAxis,predicate}) {
     const statements=[branch], conditions=[], writes=[];
     while(statements.length) {
         const node=statements.pop();
@@ -261,8 +261,10 @@ function umsDecoratesControl(branch,{tag,spell,call,defs,hiddenCalls,keepsContro
             break;
         case "CallExpression": {
             const name=call(node);
-            if(defs.has(name) || hiddenCalls.has(name) || umsControlArguments.get(name)!==node.arguments.length)
-                return false;
+            if(predicate) {
+                if(!predicate(node)) return false;
+            } else if(defs.has(name) || hiddenCalls.has(name) ||
+                      umsControlArguments.get(name)!==node.arguments.length) return false;
             conditions.push(...node.arguments);
             break;
         }

@@ -233,15 +233,52 @@ function umsCursorFlow(file,{tag,spell,call,defs,hiddenCalls,stockType,sdkUI,loc
         active.delete(name);
         return true;
     }
-    function proof(list,start) {
-        if(start>=list.length || defs.has("DialogControlLastCreated") || hiddenCalls.has("DialogControlLastCreated")) return null;
-        const ctx=new Set();
-        const scope=list[start].parent;
+    // A branch that edits LastCreated must preserve the *same* cursor.
+    // The usual flow summary also accepts replacements and is too weak here.
+    function decorations(branch,keepsControlAxis,ctx) {
+        const active=new Set(), proven=new Set();
+        function predicate(node) {
+            const name=call(node);
+            if(!name || hiddenCalls.has(name) || active.has(name)) return false;
+            const fn=defs.get(name);
+            if(!fn) {
+                if(!["PlayerHandle","PlayerStatus","PlayerType","PlayerRace","PlayerGetColorIndex"].includes(name) ||
+                   calls.get(name)!==node.arguments.length) return false;
+                ctx.add(name);
+                return true;
+            }
+            if(!fn.body || active.size>=24 || calls.has(name) || umsUIArities.has(name) ||
+               umsControlArities.has(name) || fn.parameters.length!==node.arguments.length) return false;
+            if(proven.has(name)) return true;
+            active.add(name);
+            const ok=umsEveryNode(fn.body,n=>{
+                switch(tag(n)) {
+                    case "CallExpression": return predicate(n);
+                    case "BinaryExpression":
+                        return ["==","!=",">","<",">=","<=","&&","||","+","-","*"].includes(spell(n.operatorToken));
+                    case "Block": case "IfStatement": case "ReturnStatement":
+                    case "ParenthesizedExpression": case "PropertyAccessExpression":
+                    case "ElementAccessExpression": case "NumericLiteral": case "StringLiteral":
+                    case "TrueKeyword": case "FalseKeyword": case "Identifier": return true;
+                    default: return tag(n.parent)==="BinaryExpression" && n.parent.operatorToken===n;
+                }
+            });
+            active.delete(name);
+            if(ok) { proven.add(name); ctx.add(name); }
+            return ok;
+        }
+        const writes=umsDecoratesControl(branch,{tag,spell,call,defs,hiddenCalls,keepsControlAxis,predicate});
+        return writes && writes.length &&
+            writes.every(op=>op==="DialogControlSetEnabled" || op==="DialogControlSetVisible") ? writes : null;
+    }
+    function proof(list,start,ctx=new Set()) {
+        if(!list.length || start>list.length || defs.has("DialogControlLastCreated") || hiddenCalls.has("DialogControlLastCreated")) return null;
+        const scope=list[Math.min(start,list.length-1)].parent;
         if(!onward(scope,start,ctx,new Set(),0)) return null;
         // A suspension must originate in an identifiable trigger. A
         // standalone builder cannot prove the identity of its resumed frame.
         if(ctx.delete("Wait") && !triggerEntry(scope,ctx,new Set())) return null;
         return [...ctx].sort();
     }
-    return {reference,literal,proof};
+    return {reference,literal,proof,decorations};
 }

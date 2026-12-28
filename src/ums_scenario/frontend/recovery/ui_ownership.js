@@ -1707,8 +1707,17 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         for(const [row,list,end] of flowCandidates) {
             const field=widgetOwners[row[0]][0];
             if(unsafeNative.has(field) || selectionUses.has(field) || shadowedConstants.has(row[1])) continue;
-            const symbols=cursorFlow.proof(list,end);
+            const context=new Set(), branches=[];
+            let next=end;
+            while(tag(list[next])==="IfStatement") {
+                const writes=cursorFlow.decorations(list[next],keepsControlAxis,context);
+                if(!writes) break;
+                branches.push(...writes);
+                next++;
+            }
+            const symbols=cursorFlow.proof(list,next,context);
             if(!symbols) continue;
+            if(branches.length) effects49.conditionalWrites.set(row[0],branches);
             // Editors require the registered value codec even when the
             // cursor lifetime is proved across helpers and suspensions.
             // Keep their external dependencies out of the raw allocation pass.
