@@ -1,7 +1,9 @@
 """Validate interleaved repair in the delivered prepare pass."""
 from collections import defaultdict
 
-from ..compiler.branch_factories import ordered_repair
+from types import SimpleNamespace
+
+from ..native import core
 from ..parser.lexer import tokens
 
 
@@ -43,7 +45,12 @@ def verify_runs(words, ends, rows, built):
                 or len({slots[p][1:] for p in members})!=1
                 or any(slots[p][2]!="Raw48" for p in members)):
             raise ValueError("Incomplete ordered branch family")
-        expected = [t.text for t in tokens("\n".join(ordered_repair(runs, slots)))]
+        # Derive the expected block from the delivered manifest, independent
+        # of the ordering used by the compiler to choose the insertion site.
+        first_cell = runs[0][3][0]
+        manifest = SimpleNamespace(branch_runs={helper: runs}, built=slots)
+        block = core.branch_repairs([first_cell], manifest)[first_cell]
+        expected = [t.text for t in tokens("\n".join(block))]
         matches = [i for i,w in enumerate(body) if w==expected[0] and body[i:i+len(expected)]==expected]
         if len(matches)!=1:
             raise ValueError("Missing or reordered branch replay")

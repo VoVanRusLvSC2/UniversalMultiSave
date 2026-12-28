@@ -357,17 +357,6 @@ def bind_presets(rows, presets, builders, children, blocked, report):
     return sites
 
 
-def order_presets(rows, sites):
-    """Replace only the slots of related siblings, keeping unrelated phases in place."""
-    result = list(rows)
-    indices = {field[0]: i for i, field in enumerate(rows)}
-    for _, _, _, members, _ in sites:
-        slots = [indices[name] for name, _ in members]
-        for dst, src in zip(sorted(slots), slots):
-            result[dst] = rows[src]
-    return result
-
-
 def inherited_labels(scripts, scalar, checks, report):
     labels = {}
     for field, owner in sorted(scripts.inherited_labels.items()):

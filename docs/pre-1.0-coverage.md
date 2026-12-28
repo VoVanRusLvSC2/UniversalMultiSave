@@ -51,6 +51,9 @@ establish that a mission resumes after a checkpoint.
 | R1955–R1960 | Native validation and trigger subscriptions | 149 Rust tests passed, one ignored. Clippy and 65 integration scripts passed. A standalone conditional library trigger reproduced an undeclared mask write before the fix and passed afterward |
 | R1961 | Preview 2 packaged compiler | All 12 packed copies verified in 845.17 s. The [report](preview-2.md) describes the one script change in Ice Baneling Escape 2 |
 | R1962 | [Preview 2](preview-2.md) Windows smoke test and removal | All 69 original components matched after removal on Mining Station |
+| R1963–R1966 | Native field routing | 88 integration scripts passed. 134,400 phase decisions over 38,400 synthetic fields matched the reference with specialized emitters substituted |
+| R1967–R1970 | Live owners and branch repair | Fixed a stale verifier import found by 10 integration scripts, then reran all 10 successfully. All 2,048 owner envelopes and 32 branch groups matched |
+| R1971–R1976 | Transfer ordering and overlapping sibling groups | 106 integration scripts passed before merging overlapping constraints. Afterward 156 Rust tests passed, one ignored, Clippy passed, 1,024 permutation and bounds checks matched and nine focused integration scripts passed |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

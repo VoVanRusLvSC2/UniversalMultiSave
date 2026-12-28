@@ -6,7 +6,7 @@ import json
 from ..frontend.recovery_ast import _parser_input, _worker_parser
 from ..frontend.calls import calls
 from ..presentation import binding_key
-from ..templates import galaxy
+from ..native import core
 
 
 def candidates(staged, triggers, builders):
@@ -112,30 +112,13 @@ def closed_arrays(source, graph, scripts, triggers, callbacks, rows, report):
     return result
 
 
-def idle_guard(cells, path, value, empty, save):
-    return (galaxy("ImageUnused50").strip()
-            .replace("@unused"," && ".join(f"i0!={i}" for i,_ in cells))
-            .replace("@image",value).replace("@empty",empty)
-            .replace("@error","UMS.Block" if save else "UMS.VerifyError")
-            .replace("@key",binding_key(path,"Control")).replace("@result","" if save else " false"))
+idle_guard = core.image_unused
 
 
 def emit(cells, path, value, save, stmt, output, defaults=None):
-    if defaults and save:
-        size, empty = defaults
-        check = idle_guard(cells, path, value, empty, False)
-        output.stock_checks.append(f"    i0=0; while (i0<{size}) {{ {check} i0+=1; }}")
-    for cell, parent in cells:
-        key = binding_key(path, "Control") + "_" + str(cell)
-        actual = path.replace("[i0]", f"[{cell}]")
-        if save:
-            output.checks.append(f'        if (!UMSF50_CellRecord("{key}","{binding_key(parent, "Dialog")}")) {{ return false; }}')
-            output.stock_checks.append(f'    if (!UMSF50_CellCheck("{key}",{actual},{parent})) {{ return false; }}')
-        action = galaxy("ImageCellAction50").splitlines()[0 if save else 1]
-        stmt = (action.replace("@cell",str(cell)).replace("@image",value)
-                .replace("@window",parent) + " " + stmt)
-    if defaults and save:
-        stmt = idle_guard(cells, path, value, defaults[1], True)+" "+stmt
+    stmt, checks, stock = core.image_cells(cells, path, value, save, stmt, defaults)
+    output.checks.extend(checks)
+    output.stock_checks.extend(stock)
     return stmt
 
 

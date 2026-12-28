@@ -38,20 +38,6 @@ def bind(groups, graph, report):
         report.append(f"LayoutGroup50\tControl\t{host}\t{','.join(items)}")
 
 
-def ordered(rows, graph):
-    by_name = {row[0]:row for row in rows}
-    positions = {row[0]:i for i,row in enumerate(rows)}
-    result = list(rows)
-    windows = defaultdict(list)
-    for host, items in graph.layout_groups.items():
-        windows[graph.edges[host].expression].extend((*items,host))
-    # Keep unrelated rows and earlier parent passes in place.
-    for members in windows.values():
-        for pos, name in zip(sorted(positions[m] for m in members),members):
-            result[pos] = by_name[name]
-    return result
-
-
 def emit_checks(output, item, host, conflicts):
     key = binding_key(item,"Control")
     target = binding_key(host,"Control")

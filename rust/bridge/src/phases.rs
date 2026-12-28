@@ -1,4 +1,5 @@
 //! Project resolved field and widget plans onto the native phase barriers.
+mod order;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use ums_galaxy::transfer::{names as locals, phases::Setup, Names, Phase, Routes};
 
@@ -145,6 +146,7 @@ fn prune_fields(mut lines: Vec<String>) -> PyResult<Vec<String>> {
     Ok(lines)
 }
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_class::<order::FieldOrder>()?;
     module.add_class::<TransferSetup>()?;
     module.add_function(wrap_pyfunction!(prune_fields, module)?)?;
     module.add_function(wrap_pyfunction!(field_labels, module)?)?;

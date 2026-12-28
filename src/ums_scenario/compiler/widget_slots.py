@@ -126,20 +126,6 @@ def bind_panels(rows, scripts, slots, conflicts, report):
     return plans
 
 
-def order_panel_children(rows, slots):
-    """Preserve unrelated transfer positions and order missing siblings by creation."""
-    result=list(rows)
-    groups={}
-    for i,(path,_,_) in enumerate(rows):
-        slot=slots.get(path)
-        if slot and slot.ordinal>=0:
-            groups.setdefault(slot.panel[0],[]).append((i,slot.ordinal))
-    for group in groups.values():
-        for (target,_), (source,_) in zip(group,sorted(group,key=lambda entry:entry[1])):
-            result[target]=rows[source]
-    return result
-
-
 def panel_checks(rows, slots, checks, stock_checks, position_links):
     """Use the same coordinate loop for validation and live identity checks."""
     from ..analysis.ui_graph import grid_key

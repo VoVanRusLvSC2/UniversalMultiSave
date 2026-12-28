@@ -8,17 +8,11 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from .ui_order import reorder
 from ..native import core
-import re
 
-from ..keys import binding_key
 from ..source import shape
 
 
-def grid_key(path):
-    axes = re.findall(r"\[(i\d+)\]",path)
-    if not axes or axes!=[f"i{i}" for i in range(path.count("["))]:
-        raise ValueError(f"Unverified grid axes {path}")
-    return '"'+binding_key(path,"Control")+'"' + "".join('+"_"+IntToString('+axis+')' for axis in axes)
+grid_key = core.grid_key
 
 
 @dataclass(frozen=True)
@@ -28,8 +22,7 @@ class OwnerEdge:
     axes: tuple[str, ...]
 
     def bank_key(self):
-        prefix = '"' + binding_key(self.declaration, "Dialog") + '"'
-        return prefix + "".join('+"_"+IntToString(' + axis + ')' for axis in self.axes)
+        return core.owner_key(self.declaration, self.axes)
 
 
 @dataclass

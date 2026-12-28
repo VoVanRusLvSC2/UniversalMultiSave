@@ -1,0 +1,7 @@
+// A missing parent is valid in a fresh session only when the saved
+// window is reconstructible and no current history needs displacement.
+// @history
+            if ($parent<=0 && UMS_LoadInt(k+"Old48")>1 && UMSF48_DisplacedCount(k)==0) {
+                if (!UMS_LoadBool($ref+"Live") || !UMSF49_WindowRecord($ref)) { return false; }
+            } else if (!UMSF48_CheckDisplaced(k,$parent,$kind,true)) { return false; }
+            if (!UMSF49_GraphHistory(k,$parent,$kind,true)) { return false; }

@@ -66,18 +66,3 @@ def bind_order(facts, graph, report, rows, excluded):
                              +" Ordered sibling suffix reconstruction.")
         for callback, start, count, members in graph.branch_runs[helper]:
             report.append("\t".join(("BranchRun49",helper,callback,str(start),str(count),*members)))
-
-
-def ordered_repair(runs, built):
-    """Append missing cells in publication order before the ordinary value pass."""
-    from ..templates import galaxy
-    from ..presentation import binding_key
-    lines = ["    umsBranchRepair49=false;"]
-    for callback, start, count, members in runs:
-        lines.extend([f"    i0={start};", f"    while (i0<{start+count}) {{"])
-        for path in members:
-            kind, parent, _ = built[path]
-            lines.append(galaxy("BranchCell49").replace("@field", path).replace("@kind", kind)
-                         .replace("@parent", parent).replace("@key", binding_key(path, "Control")).rstrip())
-        lines.extend(["        i0+=1;", "    }"])
-    return lines

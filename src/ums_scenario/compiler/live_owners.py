@@ -3,7 +3,6 @@ from collections import Counter, defaultdict
 
 from ..frontend.recovery_ast import index
 from ..source import shape
-from ..presentation import binding_key
 from ..templates import galaxy
 
 
@@ -481,76 +480,3 @@ def emit(source, fields, exclude, report, lines, rows, raw, builders, alternativ
         for path, kind in sorted(raw.items()):
             report.append(f"LiveControl48\tControl\t{path}\t{owners[path]}\t{kind}")
     return owners
-
-
-def guard(stmt, field, parent, save, kind, displaced=False, cursor=False):
-    flag = "true" if save else "false"
-    prefix = f"if (!UMSF48_LiveOwner(k,{field},{parent},{flag})) {{ return; }} "
-    if kind:
-        args = f"k,{field},{parent},{kind}"
-        if displaced:
-            prefix += f"if (!UMSF48_DisplacedIO(k,{parent},{kind},{flag})) {{ return; }} "
-        if save:
-            prefix += f"if (!UMSF48_SaveRaw({args})) {{ return; }} "
-            if cursor:
-                owner=binding_key(parent, "Dialog")
-                prefix += f'if (!UMSF49_CursorOwner(k,"{owner}",{field},{parent},0)) {{ return; }} '
-        else:
-            prefix += f'if (!UMSF48_CheckRaw({args},false,"")) {{ return; }} '
-            prefix += f"{field}=UMSF48_PrepareRaw({args}); "
-    return prefix + stmt
-
-
-def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displaced=False, edge=None, profile=False, built=False, sample=0, panel=None, cursor=False, sibling=None, named=None, fixed_meter=None):
-    """Check current indexed slots before rollback, then recheck on use.
-
-    Global symbols here start with gv_ or a library prefix, so the generated
-    preflight locals k and i0..iN cannot shadow an owner.
-    """
-    for index, size in loops:
-        checks.append(f"        {index}=0; while ({index}<{size}) {{")
-    # Large grids often have many vacant cells. Keep even the diagnostic
-    # key construction off the empty path, as well as native owner reads.
-    if not kind:
-        checks.append(f"        if ({path}>0) {{")
-    checks.extend((key_line, f"            if (!UMSF48_LiveOwner(k,{path},{parent},true)) {{ return false; }}"))
-    if kind:
-        if displaced:
-            check = f"!UMSF48_CheckDisplaced(k,{parent},{kind},true)"
-            if profile:
-                # A missing parent is valid only for a new session with no
-                # current history and a fully recoverable saved window.
-                ref = edge.bank_key()
-                checks.append(f'            if ({parent}<=0 && UMS_LoadInt(k+"Old48")>1 && UMSF48_DisplacedCount(k)==0) {{')
-                checks.append(f'                if (!UMS_LoadBool({ref}+"Live") || !UMSF49_WindowRecord({ref})) {{ return false; }}')
-                checks.append(f"            }} else if ({check}) {{ return false; }}")
-                checks.append(f"            if (!UMSF49_GraphHistory(k,{parent},{kind},true)) {{ return false; }}")
-            else:
-                checks.append(f"            if ({check}) {{ return false; }}")
-        owner_key = binding_key(parent, "Dialog") if rebuild_parent else ""
-        ref = edge.bank_key() if edge else f'"{owner_key}"'
-        checks.append(f'            if (!UMSF48_CheckRaw(k,{path},{parent},{kind},true,{ref})) {{ return false; }}')
-        if cursor:
-            checks.append(f'            if (!UMSF49_CursorOwner(k,{ref},0,0,1)) {{ return false; }}')
-        if built:
-            checks.append(f"            if (!UMSF49_Built(k,0,0,{kind},true,true)) {{ return false; }}")
-        if named:
-            from ..analysis.ui_graph import grid_key
-            checks.append(f"            if (!UMSF49_NamedAnchor(k,{grid_key(named[0])},0,true,i0<{named[1]})) {{ return false; }}")
-        if sibling:
-            from ..analysis.ui_graph import grid_key
-            checks.append(f"            if (!UMSF49_GridAnchor(k,{grid_key(sibling)},0,true)) {{ return false; }}")
-        if profile and fixed_meter is not None:
-            checks.append(f"            if (!UMSF50_FixedMeter(k,{path},i0,{fixed_meter},true)) {{ return false; }}")
-        if profile:
-            guard = "UMSF50_Meter" if kind=="c_triggerControlTypeProgressBar" else "UMSF49_GraphControl"
-            checks.append(f"            if (!{guard}(k,0,0,{kind},true)) {{ return false; }}")
-        if panel:
-            target = binding_key(panel[0], "Control")
-            checks.append(f'            if (!UMSF49_PanelAnchor(k,"{target}",0,{panel[1]},true)) {{ return false; }}')
-        if sample:
-            checks.append(f"            if (!UMSF49_SampleRecord(k,0,{kind},{sample},true)) {{ return false; }}")
-    else:
-        checks.append("        }")
-    for index, _ in reversed(loops):
-        checks.append(f"        {index}+=1; }}")

@@ -1,5 +1,4 @@
 """Plan generation-checked indexed families from Recovery constructor sites."""
-from collections import defaultdict
 
 from ..source import shape
 
@@ -43,20 +42,6 @@ def manifest(rebuild):
             sorted(rebuild.items(), key=lambda entry: (entry[1][0], entry[1][1][2]))]
 
 
-def order_families(rows, rebuild):
-    """Keep other fields in place. Order sibling slots by construction site."""
-    result = list(rows)
-    positions = defaultdict(list)
-    for i, (path, _, _) in enumerate(result):
-        if path in rebuild and rebuild[path][0]:
-            positions[rebuild[path][0]].append(i)
-    for group in positions.values():
-        siblings = sorted((result[i] for i in group), key=lambda row: rebuild[row[0]][1][2])
-        for i, sibling in zip(group, siblings):
-            result[i] = sibling
-    return result
-
-
 def needs_artwork(rebuild):
     return any("@artwork" in args for _, (_, args, _) in rebuild.values())
 
@@ -86,30 +71,6 @@ def validate_snapshot(recipe, *, require_image=False):
         return ""
     return ('if (UMS_LoadInt(k+"Slot47")==2 && (' + " || ".join(tests) +
             ')) { DataTableSetString(true,"UMS.Block","Missing UI constructor data "+k); return false; }')
-
-
-def order_delayed(rows, factories, groups):
-    """Permute only participating slots, leaving other UI dependencies in place."""
-    result = list(rows)
-    positions = {path: i for i, (path, kind, _) in enumerate(rows)
-                 if kind == "Control" and path in factories}
-    for group in groups:
-        if not all(path in positions for path in group):
-            continue
-        indices = [positions[path] for path in group]
-        for dst, src in zip(sorted(indices), indices):
-            result[dst] = rows[src]
-    return result
-
-
-def indexed_siblings(rows, rebuild):
-    """Mark the first and last passes over each multi-child window array."""
-    groups = defaultdict(list)
-    for path, kind, _ in rows:
-        if kind == "Control" and path in rebuild:
-            groups[rebuild[path][0]].append(path)
-    return {path: (path == group[0], path == group[-1])
-            for group in groups.values() if len(group) > 1 for path in group}
 
 
 def repair_indexed(bounds, owner_slot, recipe, create):

@@ -60,3 +60,9 @@ if (UMS_LoadString(k)!="") { $stmt } else { $v=umsEmptySound; }
 if ($v!=null) { DataTableSetString(true,"UMS.Block","Unknown vision handle $path"); return; }
 // @filmLoad
 if (UMS_LoadInt(k)!=0) { $v=UMS_FilmHandle(UMS_LoadInt(k)); }
+// @click
+if (libA55E0401_gv_ums_sameSession) { $v=UMS_LoadInt(k); } else { $v=c_invalidDialogControlId; }
+// @dormant
+if ($v!=$sentinel) { DataTableSetString(true,"UMS.Block","Unexpected library widget $path"); return; }
+// @dormantCheck
+        if (UMS_LoadInt(k)!=$sentinel || $v!=$sentinel) { DataTableSetString(true,"UMS.Block","Unexpected library widget $path"); return false; }
