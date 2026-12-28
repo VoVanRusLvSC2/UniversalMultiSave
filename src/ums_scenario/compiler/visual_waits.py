@@ -136,13 +136,19 @@ def bind_sequence_parent(info, tree, locals_, source):
     claims = info.get("claimedItems", ())
     if not pins and not reads and not claims:
         return
-    at, assignment = info["binding"]
+    # A companion creates children under a panel published by another
+    # worker. Only the owner has a local constructor statement to check.
+    binding = info["binding"]
+    if not binding and (pins or info["owns"]):
+        raise ValueError("missing sequence owner publication")
     edits = list(pins)
     captures = {}
     for (_, make, _, original), use, _, old, replacement in reads:
         captures[make] = original
         edits.append((use, old, replacement))
-    expected = [(at, assignment), *captures.items(), *((i, old) for i, old, _ in edits)]
+    expected = [*captures.items(), *((i, old) for i, old, _ in edits)]
+    if binding:
+        expected.append(binding)
     if any(i >= len(tree) or tree[i] != original for i, original in expected):
         raise ValueError("panel statements changed after ownership analysis")
     additions = {}
@@ -157,7 +163,7 @@ def bind_sequence_parent(info, tree, locals_, source):
         if "uwSequenceOwner48" in source:
             raise ValueError("reserved panel local already in use")
         locals_.append("int uwSequenceOwner48;")
-        additions[at] = "uwSequenceOwner48="+info["key"]+";"
+        additions[binding[0]] = "uwSequenceOwner48="+info["key"]+";"
     if reads:
         if "uwSequenceItem50" in source:
             raise ValueError("reserved control local already in use")

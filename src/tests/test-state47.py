@@ -915,6 +915,13 @@ assert rebuilt.count("uwSequenceOwner48=gv_hud;")==2
 assert rebuilt.count("UMSL47_Claim(")==4
 assert rebuilt.count('UMSW_ResumeFade50("Aabcdef0123456789"+"_"+IntToString(2),gv_icons[2],gv_hud,1,uwSlot);')==1
 assert 'UMSL47_Owns("A0123456789abcdef",false,gv_hud) &&' in rebuilt
+companion = "\n".join(stamped.splitlines()[3:5]).replace("DialogLastCreated()", "gv_hud")
+companion += "\nWait(0.5,c_timeGame);\nwhile (true) { Wait(0.5,c_timeGame); }"
+paint, _, _ = compile_actions(companion, "")
+assert "uwSequenceOwner48" not in paint
+assert paint.count("uwPinnedChild50_0=gv_icons[2];")==2
+assert paint.count("UMSW_PinChild50(")>=2
+assert paint.count("UMSW_ResumeFade50(")==1
 for broken in (stamped.replace("IntToString(2)", "IntToString(1)"),
                stamped.replace("IntToString(2)", "IntToString(Next())"),
                stamped.replace('"A0123456789abcdef"', 'Other()')):
