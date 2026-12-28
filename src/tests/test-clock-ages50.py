@@ -86,8 +86,12 @@ def check_packed(text, evidence):
     verify_clock_ages(stream, pairs(stream), evidence.splitlines())
 
 
+from ums_scenario.presentation import observed_calls
+
+code = observed_calls(code)
 check_packed(code, report)
-for damaged in (code.replace("UMSF50_SaveAge(k,libA_gv_watch", "UMSF50_SaveAge(k,other"),
+for damaged in (code.replace("UMSX_TimerGetElapsed(clock)", "TimerGetElapsed(clock)", 1),
+                code.replace("UMSF50_SaveAge(k,libA_gv_watch", "UMSF50_SaveAge(k,other"),
                 code.replace("UMSF50_LoadAge(k,libA_gv_watch", "UMSF50_LoadAge(k,other"),
                 code.replace("UMSF50_CheckAge(k,libA_gv_watch", "UMSF50_CheckAge(k,other"),
                 code.replace("while (i0<3)", "while (i0<2)"),

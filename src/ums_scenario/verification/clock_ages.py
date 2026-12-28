@@ -1,6 +1,6 @@
 """Cross-check age-only library arrays against the packed save, preflight and load loops."""
 from ..parser.lexer import tokens
-from ..presentation import binding_key
+from ..presentation import binding_key, observed_calls
 from ..templates import galaxy
 from .packed_tokens import compact_script, matching_names
 
@@ -10,7 +10,10 @@ def verify_clock_ages(stream, ends, rows):
     names = ("UMSF50_SaveAge", "UMSF50_CheckAge", "UMSF50_LoadAge")
     if not entries and not matching_names(stream, names):
         return
-    if not entries or compact_script(stream).count(compact_script(tokens(galaxy("ClockAge50")))) != 1:
+    # Packing instruments reads even inside generated functions. Require
+    # the complete transformed helper, including both elapsed adapters.
+    expected = observed_calls(galaxy("ClockAge50"))
+    if not entries or compact_script(stream).count(compact_script(tokens(expected))) != 1:
         raise ValueError("Missing or altered clock age helpers")
     phases = {}
     counts = dict.fromkeys(names, 0)
