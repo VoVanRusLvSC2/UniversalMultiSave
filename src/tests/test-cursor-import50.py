@@ -53,3 +53,18 @@ assert cursor_factories(catalog,{create:signature})
 assert not cursor_factories(catalog,{create:["void","int","int"]})
 assert not cursor_factories({},{create:signature})
 print("PASS imported creator, shadowed symbols, conditional paths, argument cursor reads and signature drift")
+
+# Gameplay actions can intervene between publication and the next allocation.
+# They do not consume the old UI cursor, but all four imports remain dependencies.
+actions = {
+    "CatalogEntryScope": 'CatalogEntryScope(1,"Marine")',
+    "UnitWeaponAdd": 'UnitWeaponAdd(null,"A","B")',
+    "UnitWeaponRemove": 'UnitWeaponRemove(null,"A")',
+    "UnitBehaviorRemovePlayer": 'UnitBehaviorRemovePlayer(null,"Buff",1,2)',
+}
+for name, action in actions.items():
+    text = source.replace("@create", action+";"+call)
+    assert typed(text), name
+    assert not typed(text, [name]), name
+    assert not typed(text.replace(action, action[:-1]+",0)")), name
+print("PASS gameplay dependencies and native arity checks")

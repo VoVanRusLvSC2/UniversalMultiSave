@@ -32,7 +32,7 @@ _FAMILIES = {
         "Pow Pow2 Pow2I PowI Round RoundI Tan Trunc TruncI Order OrderTargetingUnit OrderTargetingPoint AbilityCommand Sin Cos SquareRoot AngleBetweenPoints DistanceBetweenPoints",
     "TextTag": "AttachToUnit Create Destroy LastCreated SetColor SetFadedTransparency SetTextAlignment SetTime SetVelocity Show",
     "UnitAbility": "Show Reset AddChargeUsed",
-    "UnitWeapon": "Count Get",
+    "UnitWeapon": "Count Get Add Remove",
     "AbilityCommandGet": "Ability",
     "EventUnit": "Ability Behavior TargetUnit TargetPoint DamageSourcePlayer Cargo CreatedUnit "
                  "DamageSourceUnit DamageAbsorbed DamageAmount RangeUnit PropertyChangeFixed "
@@ -40,7 +40,7 @@ _FAMILIES = {
     "EventPlayerEffectUsed": "Unit UnitOwner Point AmountInt AmountFixed",
     "UnitBehavior": "CountAll Get Enabled DurationTotal EffectUnit GetChargeRegen GetChargeRegenFull "
                     "GetChargeUsed GetCooldown HasFlag DamageModifyLimit DamageModifyRemaining",
-    "Unit": "FromId Create ControlGroupAddUnit AbilityCheck BehaviorDuration BehaviorEffectPlayer FlashSelection AbilityAddCooldown Count Filter GetType GetOwner GetFacing GetHeight GetPosition GetCustomValue HasBehavior2 "
+    "Unit": "BehaviorRemovePlayer FromId Create ControlGroupAddUnit AbilityCheck BehaviorDuration BehaviorEffectPlayer FlashSelection AbilityAddCooldown Count Filter GetType GetOwner GetFacing GetHeight GetPosition GetCustomValue HasBehavior2 "
             "IsSelected LastCreatedGroup TypeTestAttribute SetTeamColorIndex StatusBarClearOverride IsAlive GetPropertyFixed SetPropertyFixed Kill Remove SetHeight LastCreated SetCustomValue "
             "BehaviorAdd BehaviorRemove BehaviorCount HasBehavior IssueOrder SetFacing AbilityEnable Select SetCursor SetPosition SetScale SetState",
     "String": "Case Compare Contains Equal External ExternalAsset ExternalHotkey Find Length Replace ReplaceWord Sub ToAbilCmd ToDateTime ToFixed ToInt ToText Word",
@@ -53,6 +53,7 @@ _FAMILIES = {
     "Region": "AttachToUnit Circle ContainsPoint Empty EntireMap PlayableMap FromId FromName GetAttachUnit GetBoundsMax GetBoundsMin GetCenter GetOffset RandomPoint Rect",
     "PlayerGroup": "Active Add All Alliance Clear Copy Count Empty HasPlayer NextPlayer Player Remove Single",
     "UnitGroup": "Select Add AddUnitGroup Alliance CenterOfGroup Clear ClosestToPoint Copy Count Empty Filter FilterAlliance FilterPlane FilterPlayer FilterRegion FilterThreat FromId HasUnit Idle NearestUnit RandomUnit Remove RemoveUnitGroup Search Selected TestPlane Unit UnitFromEnd",
+    "Catalog": "EntryScope",
     "CatalogField": "ValueSet ValueGet ValueGetAsInt ValueGetAsFixed ValueGetAsText ValueGetAsBool",
     "TimerGet": "Duration Elapsed Remaining",
 }
