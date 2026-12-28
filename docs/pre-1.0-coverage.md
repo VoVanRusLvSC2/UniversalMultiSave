@@ -1,5 +1,56 @@
 # Pre-1.0 coverage check
 
+## R1716 | Five-map archive check
+
+The d68a169 build ran in 473 seconds. All 4,927 fields on Roleplaying,
+Mercs, Probes vs Zealot 2, Unitazophobia and Zombie Fallen retained their
+R1710 verdicts. Verification found six isolated builder checks and one
+literal input recipe. Removal restored all 1,037 components in 30.5 seconds.
+This snapshot predates the frame sound guard and the frontend changes below.
+
+## R1719–R1727 | Recovery frontend measurements
+
+The binding pass now resolves handle dimensions once per projection.
+Across 780 candidate names in twelve original map scripts, the scalar,
+fixed-slot and delayed-child inventories matched. Thirty iterations per
+script (best of three) took 211.85 ms before and 79.83 ms after in aggregate.
+This microbenchmark covers only those lookups.
+
+Caller cursor reads must preserve the live owner route when a helper creates
+a window and the caller attaches the controls. The startup anchor test caught
+a regression here. The corrected route passed 100 rebuilds with seat swaps,
+including a duplicate preparation pass.
+
+Three successive comparisons checked the entire serialized `umsTree` output
+on each of the twelve original scripts. The reference for the first comparison
+already includes the cursor correction. Outputs matched exactly across the
+reference index change, the placement index and the shared region traversal.
+The latter preserves reverse sibling order and visits calls before their
+destinations. Indexes are scoped to one tree.
+
+| Source | Before (s) | After (s) |
+| --- | ---: | ---: |
+| Boss | 17.569 | 14.916 |
+| Escape | 6.747 | 6.187 |
+| Fallen | 4.510 | 4.188 |
+| Fortress | 3.731 | 3.331 |
+| KSP | 2.859 | 2.928 |
+| Mercs | 9.822 | 8.984 |
+| Party | 15.845 | 14.552 |
+| Roleplay | 10.028 | 9.130 |
+| Station | 0.988 | 0.856 |
+| Unitazo | 11.405 | 10.751 |
+| World | 1.925 | 1.989 |
+| Zealot | 10.088 | 10.165 |
+| Total | 95.517 | 87.977 |
+
+These are single uncached query timings on a shared machine, excluding
+cache hits on reference results and excluding packaging. Small differences
+can reflect scheduling noise. The targeted runs passed 101 distinct
+Python test scripts across the revisions. The last full packaged baseline
+remains R1710 with 274 Partial fields. No gameplay or multiplayer claim
+follows from these comparisons.
+
 ## R1710 | Playback preflight and integrated parked window
 
 The batch snapshot included the parked window and audio preflight. It
