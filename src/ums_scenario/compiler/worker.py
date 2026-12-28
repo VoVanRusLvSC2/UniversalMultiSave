@@ -357,6 +357,9 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
         ),
     ]
     lines += [f"        {v}={a}[uwSlot];" for v, a in fields]
+    if "UMSL48_OwnsChild(" in actions:
+        from ..analysis.variant_panels import resume_flags
+        lines.extend(f"        {flag}=true;" for flag in resume_flags(locals_, actions))
     if shared_parent:
         lines.extend([f"        uwHost50=UMSW50_Parent{owner}();",
                       '        if (uwHost50<=0) { uwOwner[uwSlot]=0; DataTableSetString(true,"UMS.VerifyError","Missing shared dialog"); return true; }'])

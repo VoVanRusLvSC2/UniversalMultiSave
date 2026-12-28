@@ -78,6 +78,8 @@ def describe_windows(report, profiles):
 
 
 def verify(stream, ends, rows):
+    from .variant_panels import verify as verify_variants
+    verify_variants(stream, ends, rows)
     windows = {}
     from ..parser.lexer import tokens
     empty = {}

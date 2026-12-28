@@ -181,6 +181,11 @@ def observe_widgets(exported, files, state):
     other_files = [exported, *(v for k,v in files.items() if k != path)]
     source, countdowns, handles = ((source, {}, []) if any("TriggerAddEventDialogControl" in s for s in other_files)
                                     else retain_labels(source, other_files))
+    from .variant_panels import retain_variants
+    variants = []
+    if not any("TriggerAddEventDialogControl" in s for s in other_files):
+        source, panels, variants = retain_variants(source, facts, other_files)
+        countdowns.update(panels)
     if countdowns:
         updated = index(source)
         if updated["errors"]:
@@ -218,6 +223,15 @@ def observe_widgets(exported, files, state):
     for _, _, _, child, effects in handles:
         style = "libNtve_gf_SetDialogItemStyle"
         state.registered_effects[child] = ("c_triggerControlTypeLabel", sorted(set(effects)|{style}), [style])
+    for parent, handler, flag, variants_, profile in variants:
+        # The synthetic generation check borrows the parent. The closed
+        # source profile predates this private reference.
+        state.registered_windows[parent] = profile + ",DialogSetPosition"
+        state.variant_panels[parent] = variants_
+        state.warnings.append(f"VariantPanel50\t{parent}\t{handler}\t{flag}\t{','.join(variants_)}")
+        for child in variants_:
+            state.warnings.append(f"DelayedFactory48\tControl\t{child}\t{parent}")
+            state.registered_effects[child] = ("c_triggerControlTypeImage", ["DialogControlSetSize"], [])
     factories = set()
     for field, end in facts.get("factorySites", []):
         if (field in facts["invalidWrites"] or field in state.guarded_widgets
@@ -278,7 +292,7 @@ def observe_widgets(exported, files, state):
                                              if n in state.loop_children and n in profiles})
         for name, recipe in countdowns.items():
             if name not in available:
-                raise ValueError(f"Missing label ownership for {name}")
+                raise ValueError(f"Missing generated UI ownership for {name}")
             families[name] = recipe
         # Each fixed cell owns its own constructor. Require the number of
         # distinct recipes to match both publications and AST creation sites.

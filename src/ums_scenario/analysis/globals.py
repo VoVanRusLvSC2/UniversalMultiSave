@@ -163,6 +163,7 @@ class ScriptState:
     loop_children: dict = field(default_factory=dict)
     loop_payloads: dict = field(default_factory=dict)
     delayed_siblings: list = field(default_factory=list)
+    variant_panels: dict = field(default_factory=dict)
     observed_cells: set = field(default_factory=set)
     inherited_labels: dict = field(default_factory=dict)
     startup_regions: tuple = ()

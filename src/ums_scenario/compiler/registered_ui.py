@@ -3,6 +3,13 @@ from ..presentation import binding_key
 from ..templates import galaxy
 
 
+def variant_guard(children):
+    # A branch may fall through, so allow zero or one published image.
+    # Slots use 1 for empty and 2 for live. WidgetRecord checks each value.
+    terms = [f'(UMS_LoadInt("{binding_key(child,"Control")}Slot47")-1)' for child in children]
+    return galaxy("VariantGuard50").strip().replace("@count", "+".join(terms))
+
+
 def emit_registered(plan, ui, output, path, t, v, loops, key, key_line, *,
                     save, repairs, indexed_repairs, grid_index):
     """Return one transfer statement and emit the matching preflight and readback."""
@@ -34,6 +41,8 @@ def emit_registered(plan, ui, output, path, t, v, loops, key, key_line, *,
                 if path in ui.graph.registered:
                     native = ui.graph.registered[path][0]
                     extra += f" if (!UMSF49_Registered(k,0,0,{native},true)) {{ return false; }}"
+                if path in plan.scripts.variant_panels:
+                    extra += variant_guard(plan.scripts.variant_panels[path])
                 if path in ui.graph.registered_windows:
                     extra += " if (!UMSF49_WindowSurface(k,0,true)) { return false; }"
                     output.stock_checks.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)

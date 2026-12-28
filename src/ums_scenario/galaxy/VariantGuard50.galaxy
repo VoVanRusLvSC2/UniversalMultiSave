@@ -1,0 +1,4 @@
+if (@count>1) {
+    DataTableSetString(true,"UMS.Block","Conflicting dialog variants "+k);
+    return false;
+}
