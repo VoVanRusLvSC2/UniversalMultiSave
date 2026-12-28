@@ -43,3 +43,25 @@ for action in ("Foreign(gv_banner[1]);", "libNtve_gf_SetDialogItemStyle(gv_banne
     assert "StockSample49" not in review
     assert "Supported\tControl\tgv_banner[i0]" not in review
 print("PASS projected tint proof, packed runtime, three phases and unknown effects")
+
+# Stock buttons can change their image mode after the checkpoint. The
+# constructor-provided mode is not necessarily the enum's zero member.
+button = source.replace(
+    next(line for line in source.splitlines() if 'CreateDialogItemImage' in line),
+    '    libNtve_gf_CreateDialogItemButton(DialogLastCreated(),100,20,c_anchorCenter,0,0,StringToText(""),StringToText(""),"");'
+).replace('SetDialogItemTintColor(gv_banner[1],Color(100,0,0)', 'SetDialogItemImageType(gv_banner[1],c_triggerImageTypeEndCap')
+code,report=generate(button,[],[],expanded=True)
+assert "StockSample49\tControl\tgv_banner[i0]\tButton\t1024" in report
+verify(code)
+for stage in ("p","q"):
+    operation="DialogControlGetPropertyAsInt(id,c_triggerControlPropertyImageType,"+stage+")"
+    assert operation in code
+    try:
+        verify(code.replace(operation,"0"))
+    except ValueError:
+        continue
+    raise AssertionError("Missing image mode read "+stage)
+raw=button.replace(next(line for line in button.splitlines() if 'CreateDialogItemButton' in line),
+                   '    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeButton);')
+assert "StockSample49" not in generate(raw,[],[],expanded=True)[1]
+print("PASS stock button mode capture and remapped reads, raw factory excluded")

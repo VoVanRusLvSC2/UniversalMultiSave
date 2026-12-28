@@ -10,7 +10,7 @@ vm.eval("""
 let kind=1,standard=true,reads=0;
 const bank=new Map(),live=new Map();
 const c_triggerControlTypeLabel=3,c_triggerControlPropertyColor=6,c_triggerControlTypeImage=2,c_triggerControlTypeButton=1,c_maxPlayers=3;
-const c_triggerControlPropertyTintColor=524288,c_triggerControlPropertyDesaturationColor=32768,c_triggerControlPropertyAcceptMouseTarget=262144,
+const c_triggerControlPropertyImageType=1024,c_triggerControlPropertyTintColor=524288,c_triggerControlPropertyDesaturationColor=32768,c_triggerControlPropertyAcceptMouseTarget=262144,
       c_triggerControlPropertyAllowedButtons=8388608,c_triggerControlPropertyClickOnDown=16384;
 const UMS_LoadInt=k=>bank.get(k)||0, UMS_LoadColor=UMS_LoadInt, UMS_LoadBool=k=>!!bank.get(k);
 const DialogControlGetType=()=>kind,UMSX_StandardControl=()=>standard,IntToString=String;
@@ -47,13 +47,13 @@ for(let i=0;i<100;i++){
     bank.delete("ku2HasC");
     if(UMSF49_SampleRecord("k",0,3,1,true))throw Error("missing label");
 }
-for(let i=0;i<100;i++)for(const props of [[262144,8388608,16384],[32768],[524288],[524288,32768]]){
+for(let i=0;i<100;i++)for(const props of [[1024],[1024,262144,8388608,16384],[262144,8388608,16384],[32768],[524288],[524288,32768]]){
     bank.clear();live.clear();
-    kind=props[0]===262144?1:2;
+    kind=props[0]===262144||props[0]===1024?1:2;
     const mask=props.reduce((v,p)=>v|p,0);
     bank.set("kRaw48",kind+2);bank.set("kSeats48",7);
     for(let p=1;p<3;p++)for(let prop of props){
-        live.set("1:"+prop+":"+p,prop===32768||prop===524288||prop===8388608?p-1:p===2);
+        live.set("1:"+prop+":"+p,prop===1024||prop===32768||prop===524288||prop===8388608?p-1:p===2);
     }
     if(!UMSF49_SampleLive("k",1,kind,mask))throw Error("capture");
     live.clear();
@@ -64,6 +64,11 @@ for(let i=0;i<100;i++)for(const props of [[262144,8388608,16384],[32768],[524288
     if(!UMSF49_SampleRecord("k",2,kind,mask,false))throw Error("remap");
     live.set("2:"+props[0]+":2",1);
     if(UMSF49_SampleRecord("k",2,kind,mask,false))throw Error("stale property");
+    if(props.includes(1024)){
+        live.set("2:1024:2",0);
+        live.set("2:1024:1",0);
+        if(UMSF49_SampleRecord("k",2,kind,mask,false))throw Error("lost second seat image mode");
+    }
     bank.delete("ku2Prop");
     if(UMSF49_SampleRecord("k",0,kind,mask,true))throw Error("missing flags");
     standard=false;

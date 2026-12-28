@@ -42,6 +42,11 @@ class ControlPlan:
         if ("libNtve_gf_SetDialogItemTintColor" in missing and
                 self.makers != ("libNtve_gf_CreateDialogItemImage",)):
             return 0
+        # Only the stock button factory guarantees a standard image surface.
+        # XML buttons and raw frame hooks can reject even a typed getter.
+        if ("libNtve_gf_SetDialogItemImageType" in missing and
+                self.makers != ("libNtve_gf_CreateDialogItemButton",)):
+            return 0
         table = _SAMPLES.get(self.kind, {})
         if missing and missing <= table.keys():
             return sum(table[op] for op in missing)
@@ -80,7 +85,8 @@ _SAMPLES = {
     "Label": {"libNtve_gf_SetDialogItemColor": 1},
     "Image": {"libNtve_gf_SetDialogItemDesaturationColor": 32768,
               "libNtve_gf_SetDialogItemTintColor": 524288},
-    "Button": {"libNtve_gf_SetDialogItemAcceptMouse": 262144,
+    "Button": {"libNtve_gf_SetDialogItemImageType": 1024,
+               "libNtve_gf_SetDialogItemAcceptMouse": 262144,
                "libNtve_gf_SetDialogItemAllowedMouseButtons": 8388608,
                "libNtve_gf_SetDialogItemClickOnDown": 16384},
 }

@@ -3,7 +3,7 @@
 bool UMSF49_SampleType(int kind,int flags) {
     if (kind==c_triggerControlTypeLabel) { return flags==1; }
     if (kind==c_triggerControlTypeImage) { return flags>0 && (flags&(32768|524288))==flags; }
-    return kind==c_triggerControlTypeButton && flags>0 && (flags&(262144|8388608|16384))==flags;
+    return kind==c_triggerControlTypeButton && flags>0 && (flags&(1024|262144|8388608|16384))==flags;
 }
 
 bool UMSF49_SampleLive(string key,int id,int kind,int flags) {
@@ -25,6 +25,9 @@ bool UMSF49_SampleLive(string key,int id,int kind,int flags) {
             }
             if ((flags&524288)!=0) {
                 UMSX_ObserveColor(id,c_triggerControlPropertyTintColor,group,DialogControlGetPropertyAsColor(id,c_triggerControlPropertyTintColor,p));
+            }
+            if ((flags&1024)!=0) {
+                UMSX_ObserveInt(id,c_triggerControlPropertyImageType,group,DialogControlGetPropertyAsInt(id,c_triggerControlPropertyImageType,p));
             }
             if ((flags&262144)!=0) {
                 UMSX_ObserveBool(id,c_triggerControlPropertyAcceptMouseTarget,group,DialogControlGetPropertyAsBool(id,c_triggerControlPropertyAcceptMouseTarget,p));
@@ -64,6 +67,7 @@ bool UMSF49_SampleRecord(string key,int id,int kind,int flags,bool before) {
                     if (kind==c_triggerControlTypeLabel && DialogControlGetPropertyAsColor(id,c_triggerControlPropertyColor,q)!=UMS_LoadColor(seatKey+"C")) { issue="label tint"; }
                     if ((flags&32768)!=0 && DialogControlGetPropertyAsColor(id,c_triggerControlPropertyDesaturationColor,q)!=UMS_LoadColor(k+"32768")) { issue="desaturation color"; }
                     if ((flags&524288)!=0 && DialogControlGetPropertyAsColor(id,c_triggerControlPropertyTintColor,q)!=UMS_LoadColor(k+"524288")) { issue="image tint"; }
+                    if ((flags&1024)!=0 && DialogControlGetPropertyAsInt(id,c_triggerControlPropertyImageType,q)!=UMS_LoadInt(k+"1024")) { issue="button image type"; }
                     if ((flags&262144)!=0 && DialogControlGetPropertyAsBool(id,c_triggerControlPropertyAcceptMouseTarget,q)!=UMS_LoadBool(k+"262144")) { issue="mouse target"; }
                     if ((flags&8388608)!=0 && DialogControlGetPropertyAsInt(id,c_triggerControlPropertyAllowedButtons,q)!=UMS_LoadInt(k+"8388608")) { issue="mouse buttons"; }
                     if ((flags&16384)!=0 && DialogControlGetPropertyAsBool(id,c_triggerControlPropertyClickOnDown,q)!=UMS_LoadBool(k+"16384")) { issue="click on down"; }
