@@ -138,6 +138,14 @@ def investigation_keys(groups):
                 key = ("flow", tuple(sorted({(r["reason"],r["operation"]) for r in evidence["cursor_failures"]})))
             elif evidence.get("untyped_sites") and all(r for _,r in evidence["untyped_sites"]):
                 key = ("candidate", tuple(sorted({tuple(routes) for _,routes in evidence["untyped_sites"]})))
+            elif (evidence.get("factory_origins") and
+                  len(evidence["factory_origins"]) == len(evidence.get("untyped_sites", ()))):
+                # Source locations stay on each field. Sharing a codec does
+                # not require two maps to invoke it on the same line.
+                key = ("constructor", tuple(sorted({
+                    (origin["factory"], origin["declared"] or origin["inferred"])
+                    for origin in evidence["factory_origins"]
+                })))
             else:
                 key = ("route", i)
             grouped[group["kind"],branch,key].append((i,item))

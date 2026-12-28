@@ -83,6 +83,7 @@ class ObjectRegistry:
         from .ui_candidates import unclaimed_sites
         self.candidates = unclaimed_sites(facts)
         self.cursor_failures = dict(facts.get("cursorFailures", ()))
+        self.factory_origins = dict(facts.get("factoryOrigins", ()))
         self.list_values = {}
         self.controls = defaultdict(ObjectEvidence)
         self.dialogs = defaultdict(ObjectEvidence)
@@ -251,6 +252,10 @@ class ObjectRegistry:
                        if len(obj.native.get(i, ()))!=1]
             if pending:
                 detail["untyped_sites"] = pending
+                origins = [dict(self.factory_origins[i], site=i) for i, _ in pending
+                           if i in self.factory_origins]
+                if origins:
+                    detail["factory_origins"] = origins
                 failures = [dict(self.cursor_failures[i], site=i) for i, _ in pending
                             if i in self.cursor_failures]
                 if failures:

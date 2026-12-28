@@ -14,7 +14,7 @@ function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, p
         if (tag(expr)!=="Identifier") return;
         const id=spell(expr);
         if (origins.has(id)) return origins.get(id)>=0 ? origins.get(id) : undefined;
-        return umsRawControlType(id);
+        return umsUIConstants.has(id) ? id : undefined;
     }
     const pure=new Map([["PlayerGroupAll",0],["FixedToInt",1],["IntToFixed",1],
         ["DialogControlLastCreated",0],["DialogLastCreated",0]]);
@@ -144,12 +144,17 @@ function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, p
             for(let at=name;at;at=targets.get(at)) dependencies.add(at);
         }
         const kind=types.get(name);
-        return {arg:unwrap(expr.arguments[id]),slot:id+1,
-            kind:typeof kind==="number" ? kindOf(expr.arguments[kind],new Map()) : kind};
+        const declared=typeof kind==="number" ? kindOf(expr.arguments[kind],new Map()) : kind;
+        // A known frame class is evidence for diagnostics, not permission
+        // to use a stock control codec on e.g. a model, portrait or panel.
+        return {arg:unwrap(expr.arguments[id]),slot:id+1,declared,kind:umsRawControlType(declared)};
     };
 }
 
 function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Map()) {
+    // Constructor provenance is diagnostic only. A declared type at allocation
+    // cannot prove which handle survives a later LastCreated publication.
+    const factoryOrigins=[];
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>text.slice(n.pos,n.end).trim();
     const call=n=>tag(n)==="CallExpression" ? spell(n.expression) : "";
@@ -1413,6 +1418,13 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                         if(foreign.size && !foreign.has("")) cursorRequirements.push([widgetOwners.length,[...foreign].sort()]);
                     }
                 }
+                if(c) {
+                    const kindArg=factory==="DialogControlCreate" ? expr.arguments[1] : null;
+                    const declared=kindArg && tag(kindArg)==="Identifier" &&
+                        umsUIConstants.has(spell(kindArg)) ? spell(kindArg) : "";
+                    factoryOrigins.push([widgetOwners.length,{factory,declared:declared||origin?.declared||"",
+                        inferred:nativeType||"",line:expr.expression.line+1,publication:n.left.line+1}]);
+                }
                 widgetOwners.push([id,c?"Control":"Dialog",parent]);
                 literalSlot();
                 if (c) panelSite(list,i,expr,n,id);
@@ -1804,7 +1816,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         const rows=umsPanelRows(file,create,assignment,{tag,spell,call,path,defs,hiddenCalls,sdkUI,shadowedConstants,accepted,localNames});
         if(rows) panelRows.push(rows);
     }
-    return {workerEffects,panelRows,loopPublications,cursorFailures,flowControls,stockParts,stockSlots,retainedLabels,selectionEffects,closedNamed:effects49.closedNamed(preset),broadcasts,callerOwners:dynamicCallback?[]:callerOwners,registeredEdits,registeredLists,selectionChanged:clicks.selectionChanged,gridAnchors,panelRoots,panelShells,panelSites,parameterOwners,fixedWindows,eagerChildren,projectedRosters,atomicWindows,borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,priorPositions:effects49.priorPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners,fixedWindows),fixedBorrows:effects49.fixedBorrows,clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,subscriptionCounts:[...clicks.subscriptions],excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,slotEffects:effects49.slotEffects,slotWrites:effects49.slotWrites(),stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,layoutGroups,layoutRuns,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,exclusiveSeats:exclusiveSeats.pairs,dispatchControls,waitBorrows,linkedControls,relativeControls,namedAnchors,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,dialogPublications,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {workerEffects,panelRows,loopPublications,cursorFailures,factoryOrigins,flowControls,stockParts,stockSlots,retainedLabels,selectionEffects,closedNamed:effects49.closedNamed(preset),broadcasts,callerOwners:dynamicCallback?[]:callerOwners,registeredEdits,registeredLists,selectionChanged:clicks.selectionChanged,gridAnchors,panelRoots,panelShells,panelSites,parameterOwners,fixedWindows,eagerChildren,projectedRosters,atomicWindows,borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,priorPositions:effects49.priorPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners,fixedWindows),fixedBorrows:effects49.fixedBorrows,clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,subscriptionCounts:[...clicks.subscriptions],excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,slotEffects:effects49.slotEffects,slotWrites:effects49.slotWrites(),stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,layoutGroups,layoutRuns,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,exclusiveSeats:exclusiveSeats.pairs,dispatchControls,waitBorrows,linkedControls,relativeControls,namedAnchors,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,dialogPublications,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         fixedLinks,seatMeters,constructors,directWidgets,placements,helperControls,unprovenGetters,pendingControlSlots,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,sentinelReads,unusedActions:[...unusedActions],literalSlots,opaqueRetirement,widgetRetirements,localRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
