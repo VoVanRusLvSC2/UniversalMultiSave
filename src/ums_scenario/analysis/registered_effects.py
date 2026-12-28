@@ -80,6 +80,7 @@ class ListFamily:
     selected: int
     publication: int = 0
     placement: list | None = None
+    writers: list | None = None
 
 
 def isolated_effects(facts, others, clicks=None, *, remember=None):
@@ -101,13 +102,16 @@ def isolated_effects(facts, others, clicks=None, *, remember=None):
         native, = obj.kinds
         kind = native.removeprefix("c_triggerControlType")
         if kind in {"Pulldown","ListBox"} and makers==["DialogControlCreate"] and "[" not in name:
-            if not events or clicks is None or name in clicks:
+            if (clicks is None or name in clicks or len(obj.sites)!=1 or name not in lists
+                    or name in facts.get("invalidWrites", ())):
+                continue
+            # Immediate choices require a selection listener. Empty lists use
+            # the explicit named writer proof and must not hide an event.
+            if bool(events) != bool(lists[name][0]):
                 continue
             routes = {fn:tests[fn,name,""] for fn in events}
             listeners_for_list = Counter(facts.get("selectionChanged", ()))
-            if not all(routes.values()) or not listeners_for_list:
-                continue
-            if len(obj.sites)!=1 or name not in lists or name in facts.get("invalidWrites", ()):
+            if events and (not all(routes.values()) or not listeners_for_list):
                 continue
             clicks[name]=ListFamily(routes,listeners_for_list,*lists[name])
             result[name]=(native,writes,baseline)
@@ -184,6 +188,9 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
         control = native.removeprefix("c_triggerControlType")
         operations = registered_operations(control, writes, baseline, allowed)
         if control in {"Pulldown","ListBox"}:
+            family = getattr(scripts, "registered_clicks", {}).get(shape(path))
+            if isinstance(family,ListFamily) and family.writers:
+                operations = operations | {"DialogControlRemoveAllItems"}
             if "DialogControlAddItem" not in writes or not getattr(scripts, "registered_clicks", {}).get(shape(path)):
                 continue
         if not set(writes) <= operations:
@@ -210,7 +217,7 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
             continue
         evidence = getattr(scripts, "registered_clicks", {}).get(shape(path))
         if evidence:
-            if not triggers or report is None:
+            if (not triggers and not (isinstance(evidence,ListFamily) and evidence.writers)) or report is None:
                 continue
             if isinstance(evidence,PointerFamily):
                 indexed = path in rebuild and path.endswith("[i0]") and parent.endswith("[i0]")
@@ -235,9 +242,8 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
             if isinstance(evidence,ListFamily):
                 route = "RegisteredSelection50"
                 labels = json.dumps(evidence.labels,ensure_ascii=True,separators=(",",":"))
-                if evidence.placement:
-                    layout = json.dumps(evidence.placement,separators=(",",":"))
-                    report.append(f"ListLayout50\tControl\t{path}\t{layout}")
+                from .list_plan import write_list_proof
+                write_list_proof(report, path, evidence.placement, evidence.writers)
                 position = f"\t{evidence.publication}" if evidence.publication else ""
                 report.append(f"RegisteredRows50\tControl\t{path}\t{evidence.selected}\t{labels}{position}")
             for fn, count in sorted(routes.items()):

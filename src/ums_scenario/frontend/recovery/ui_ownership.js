@@ -1739,8 +1739,23 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     const delayedClicks=effects49.delayedClicks(shadows);
     const registeredEdits=editControls.filter(([site])=>genericEvents &&
         !unsafeNative.has(widgetOwners[site][0]) && !selectionUses.has(widgetOwners[site][0]));
-    const registeredLists=listControls.filter(([site])=>genericEvents &&
-        !unsafeNative.has(widgetOwners[site][0]) && !selectionUses.has(widgetOwners[site][0]));
+    const registeredLists=[];
+    for(const entry of listControls) {
+        const name=widgetOwners[entry[0]][0];
+        if(!genericEvents || unsafeNative.has(name)) continue;
+        if(!entry[3].length) {
+            const rows=effects49.listWriters(name);
+            // Row operations are named consumers, never handle aliases.
+            if(!rows || (selectionUses.get(name)||[]).some(ref=>
+                !["DialogControlAddItem","DialogControlRemoveAllItems"].includes(call(ref.parent)))) continue;
+            if(!/^[a-zA-Z_]\w*$/.test(name) || shadows.has(name) || relativeReads.has(name) ||
+               invalidWrites.has(name) || directWidgets.some(([id])=>id===name) ||
+               scalarEscapes.some(([id,n])=>id===name &&
+                   !["DialogControlAddItem","DialogControlRemoveAllItems"].includes(call(n.parent)))) continue;
+            entry.push(rows);
+        } else if(selectionUses.has(name)) continue;
+        registeredLists.push(entry);
+    }
     // Resolve only the sites that the local passes did not prove. Keep
     // these separate until the linker has checked external declarations.
     const flowControls=[];

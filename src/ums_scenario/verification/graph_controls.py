@@ -378,10 +378,9 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
         if journal:
             graph.builder_lists[path] = lists[path]
             _, offset, selected, labels, *placement = lists[path]
+            from ..analysis.list_plan import write_list_proof
             if placement:
-                import json
-                layout = json.dumps(placement[0],separators=(",",":"))
-                report.append(f"ListLayout50\tControl\t{path}\t{layout}")
+                write_list_proof(report, path, *placement)
             report.append(f"BuilderRows50\tControl\t{path}\t{selected}\t{labels}\t{offset}")
         if sample:
             graph.samples[path] = sample

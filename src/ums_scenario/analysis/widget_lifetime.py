@@ -282,7 +282,15 @@ def observe_widgets(exported, files, state):
         equivalent = {}
         from .anonymous_slots import borrowed_claims
         borrowed = borrowed_claims(tree, state, other_sources, {}, preview=True)
-        families = scalar_families(source, tree, available, other_sources, state.inherited_labels,
+        # A journaled list writer consumes the current handle without exporting
+        # it. Narrow this exception to proven private scalar factory candidates.
+        from .registered_effects import ListFamily
+        journaled = {name for name, family in state.registered_clicks.items()
+                     if isinstance(family, ListFamily) and family.writers and name in available}
+        factory_tree = tree
+        if journaled:
+            factory_tree = dict(tree, widgets=dict(facts, unsafeScalar=set(facts["unsafeScalar"])-journaled))
+        families = scalar_families(source, factory_tree, available, other_sources, state.inherited_labels,
                                    delayed, links, equivalent, borrowed=borrowed, loop_children=state.loop_children,
                                    loop_payloads=state.loop_payloads)
         if borrowed:

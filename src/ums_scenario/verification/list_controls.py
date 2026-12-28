@@ -37,12 +37,58 @@ def _layout_tokens(payload):
     return words
 
 
+def _verify_writers(words, field, payload):
+    """Match the named edits outside construction with their seat and text."""
+    edits = json.loads(payload)
+    if not isinstance(edits, list) or not edits:
+        raise ValueError("Missing list edits "+field)
+    target = [t.text for t in tokens(field)]
+    expected = []
+    for edit in edits:
+        if not isinstance(edit, list) or len(edit)!=2 or edit[0] not in ("all","event"):
+            raise ValueError("Invalid list edit "+field)
+        audience, label = edit
+        scope = ["PlayerGroupAll", "(", ")"] if audience=="all" else [
+            "PlayerGroupSingle", "(", "EventPlayer", "(", ")", ")"]
+        action = ["UMSX_RemoveAllItems" if label is None else "UMSX_AddItem", "(", *target, ",", *scope]
+        if isinstance(label,dict):
+            if (set(label)!={"lookup","field"} or
+                    not all(isinstance(s,str) and re.fullmatch(r"[a-zA-Z_]\w*",s) for s in label.values())):
+                raise ValueError("Invalid named list lookup "+field)
+            action.extend([",",label["lookup"],"(",label["field"],"[","EventPlayer","(",")","]",")"])
+        elif label is not None:
+            if not isinstance(label,str) or not label.startswith('"') or not label.endswith('"'):
+                raise ValueError("Invalid named list label "+field)
+            action.extend([",", "StringExternal", "(", label, ")"])
+        expected.append(action+[")",";"])
+    if not any(row[0]=="UMSX_AddItem" for row in expected):
+        raise ValueError("No insertion for "+field)
+    writers = {"UMSX_AddItem", "UMSX_RemoveAllItems", "DialogControlAddItem", "DialogControlRemoveAllItems"}
+    prefix = ["(", *target, ","]
+    seen = 0
+    for i, word in enumerate(words):
+        if word not in writers or words[i+1:i+1+len(prefix)]!=prefix:
+            continue
+        if seen>=len(expected) or words[i:i+len(expected[seen])]!=expected[seen]:
+            raise ValueError("Changed named list edit "+field)
+        seen+=1
+    if seen!=len(expected):
+        raise ValueError("Missing named list edit "+field)
+
+
 def verify_rows(words, rows, fields, children=()):
     if set(fields).intersection(children):
         raise ValueError("Duplicate list owner")
     pending = set(fields).union(children)
     layouts = {}
+    writers = set()
     for row in rows:
+        if row.startswith("ListWriters50\t"):
+            _, role, field, payload = row.split("\t")
+            if role!="Control" or field not in pending or field in writers:
+                raise ValueError("Invalid list writer "+field)
+            _verify_writers(words, field, payload)
+            writers.add(field)
         if row.startswith("ListLayout50\t"):
             _, role, field, layout = row.split("\t")
             if role!="Control" or field not in pending or field in layouts:
@@ -72,7 +118,8 @@ def verify_rows(words, rows, fields, children=()):
             raise ValueError("Invalid list publication "+field)
         position = int(offset[0]) if offset else 0
         labels = json.loads(packed)
-        if (role!="Control" or field not in pending or not isinstance(labels,list) or not labels
+        if (role!="Control" or field not in pending or not isinstance(labels,list)
+                or (not labels)!=(field in writers) or (not labels and field not in layouts)
                 or not _decimal(selected) or int(selected)>len(labels)):
             raise ValueError("Invalid list constructor "+field)
         key = '"'+binding_key(field,role)+'"'

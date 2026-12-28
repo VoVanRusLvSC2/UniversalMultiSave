@@ -139,6 +139,10 @@ def verify(stream, ends, rows):
     pointer=Counter(r.split("\t")[2] for r in rows if r.startswith("RegisteredPointer49\tControl\t"))
     checked={r.split("\t")[2] for r in rows if r.startswith("RegisteredChecked49\tControl\t")}
     selections = {r.split("\t")[2] for r in rows if r.startswith("RegisteredSelection50\tControl\t")}
+    writers = {r.split("\t")[2] for r in rows if r.startswith("ListWriters50\tControl\t")}
+    if selections & writers:
+        raise ValueError("Ambiguous list binding")
+    selections |= writers & {r[2] for r in entries}
     if selections != {r[2] for r in entries if r[4] in {"c_triggerControlTypePulldown","c_triggerControlTypeListBox"}}:
         raise ValueError("Missing or mismatched registered list route")
     for _, role, child, parent, native, effects in entries:
@@ -193,7 +197,7 @@ def verify(stream, ends, rows):
             if field in claims:
                 raise ValueError(f"Duplicate parent route for {field}")
             claims[field] = (route, owner)
-    from ..analysis.list_plan import TYPES, REQUIRED, ALLOWED
+    from ..analysis.list_plan import TYPES, REQUIRED, ALLOWED, DYNAMIC
     child_lists = {}
     for _, role, child, parent, native, codec, effects in built:
         route, owner = claims.get(child, (None, None))
@@ -202,7 +206,8 @@ def verify(stream, ends, rows):
             raise ValueError(f"Branch factory mismatch for {child}")
         routes = {"ChildPresence48"} if codec=="Child" else {"ProjectedChild48","SplitChild48"}
         if native in TYPES:
-            if (codec!="Child" or "[" in child or not REQUIRED <= set(effects.split(",")) <= ALLOWED
+            allowed_list = DYNAMIC if child in writers else ALLOWED
+            if (codec!="Child" or "[" in child or not REQUIRED <= set(effects.split(",")) <= allowed_list
                     or any(line.startswith(f"BuilderEvent49\tControl\t{child}\t") for line in rows)):
                 raise ValueError(f"Unverified stock list properties for {child}")
             child_lists[child] = native
@@ -268,7 +273,7 @@ def verify(stream, ends, rows):
         if key in list_guards or key in shared_lists:
             raise ValueError(f"Duplicate list capture {field}")
         shared_lists[key] = "k," + field + "," + kind
-    if selections or child_lists or any(r.startswith("BuilderRows50\t") for r in rows):
+    if selections or child_lists or writers or any(r.startswith(("BuilderRows50\t","ListLayout50\t")) for r in rows):
         from ..templates import galaxy
         guard = "".join(t.text for t in tokens(galaxy("RegisteredList50")))
         if "".join(words).count(guard)!=1:
