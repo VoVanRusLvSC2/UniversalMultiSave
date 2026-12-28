@@ -75,6 +75,12 @@ fn refine_cells(
     py.allow_threads(|| allocation::refine(analysis, &roots, &cells, &lines, &mut live, &required));
     live
 }
+use ums_galaxy::frames::continuation::{
+    emit::{self, Handoffs, Worker},
+    Row,
+};
+type Controls = (Handoffs, Vec<(usize, String)>);
+type Storage = (Vec<Pair>, Active, Live);
 #[pyclass]
 struct FrameStores(Stores);
 
@@ -87,6 +93,29 @@ impl FrameStores {
     #[getter]
     fn helpers(&self) -> Vec<String> {
         self.0.helpers.clone()
+    }
+    fn render(
+        &self,
+        py: Python<'_>,
+        rows: Vec<Row>,
+        entry: (u32, String, String, bool),
+        storage: Storage,
+        controls: Controls,
+    ) -> PyResult<Vec<String>> {
+        let (owner, trigger, indent, in_loop) = entry;
+        let (fields, active, live) = storage;
+        let (handoffs, claims) = controls;
+        let worker = Worker {
+            owner,
+            trigger,
+            fields,
+            active,
+            live,
+            handoffs,
+            claims,
+        };
+        py.allow_threads(|| emit::render(&rows, &worker, &self.0, indent, in_loop))
+            .map_err(PyValueError::new_err)
     }
     fn writes(&self, values: Vec<Pair>) -> PyResult<Vec<String>> {
         self.0.writes(values).map_err(PyValueError::new_err)

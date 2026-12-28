@@ -1,0 +1,71 @@
+// Named fragments for the native suspension emitter.
+// @open
+if (uwPc==0) {
+// @close
+}
+// @epoch
+if (uwEntry!=uwEpoch) { return true; }
+// @staged
+uwHandoff[uwSlot]; uwHandoff[uwSlot]=0;
+// @barrier
+if (uwPc==$pc) {
+    uwGeneration=uwEpoch;
+    $replay
+    if (!UMSW_EndBlock(uwSlot,uwGeneration)) { return true; }
+    uwPc=0;
+}
+// @resume
+if (uwPc==$pc) { uwPc=0; }
+// @begin
+else if (uwPc==0) {
+// @audio
+    uwDelay=SoundLengthSync($link)-$offset$start;
+    if (uwDelay<0.0) { uwDelay=0.0; }
+// @delay
+    uwDelay=$duration;
+// @movie
+    uwMovieId=$id;
+// @park
+    uwSlot=UMSW_Park($owner,$pc,uwDelay,$trigger);
+    if (uwSlot>0) {
+// @child
+        UMSW_PinChild50(uwSlot,$address,uwPinnedChild50_$n,uwPinnedChild50_$nStamp);
+// @handoff
+        uwHandoff[uwSlot]=uwHandoffNew;
+        uwHandoffChild[uwSlot]=$child;
+// @loop
+        uwLoop[uwSlot]=IntLoopCurrent(); // cursor $pc
+// @ai
+        uwAI[uwSlot]=true; uwDeadline[uwSlot]=AIGetTime()+uwDelay;
+// @real
+        uwReal[uwSlot]=true; uwDeadline[uwSlot]=TimerGetElapsed(uwClock)+uwDelay;
+// @film
+        uwFilm[uwSlot]=$film;
+// @filmSlot
+UMS_FilmSlot(uwMovieId)
+// @parkEnd
+    }
+// @block
+    uwGeneration=uwEpoch;
+    $call
+    if (!UMSW_EndBlock(uwSlot,uwGeneration)) { return true; }
+// @sound
+SoundWait(SoundLastPlayed(),$offset,c_soundOffsetEnd);
+// @movieWait
+if (uwMovieId!=c_cutsceneNone) { WaitForCutsceneToEnd(uwMovieId); }
+// @join
+    if (!UMSW_Call(uwSlot,$args)) { return true; }
+// @sleep
+    if (!UMSW_Sleep(uwSlot,uwDelay)) { return true; }
+// @clear
+    if (uwSlot>0) { uwHandoff[uwSlot]=0; }
+// @range
+(uwPc>=$first && uwPc<=$last)
+// @chain
+if (uwPc==0 || $range) {
+// @cursor
+if (uwPc>0) { IntLoopBegin(uwLoop[uwSlot],$end); } // cursor resume
+// @for
+for (; $range || (uwPc==0 && ($test)); $update) {
+// @condition
+$head($range || (uwPc==0 && ($test))) {

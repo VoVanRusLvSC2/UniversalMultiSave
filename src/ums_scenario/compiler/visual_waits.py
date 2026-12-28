@@ -222,13 +222,6 @@ def _pin_child(n, child, info):
     return capture+f"{local}={child}; {local}Stamp=UMSW_ChildStamp50({local});"
 
 
-def park_children(claims, phase):
-    for n, (step, _, address, *_) in enumerate(claims):
-        if phase >= step:
-            local = f"uwPinnedChild50_{n}"
-            yield f"UMSW_PinChild50(uwSlot,{address},{local},{local}Stamp);"
-
-
 def _capture_item():
     # Always derive the ID from the freshly allocated child, never the bank.
     return "uwSequenceItem50=DialogControlLastCreated();"

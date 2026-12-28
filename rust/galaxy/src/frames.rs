@@ -15,6 +15,7 @@ macro_rules! galaxy {
 }
 
 pub mod allocation;
+pub mod continuation;
 pub mod cursor;
 pub mod players;
 mod slots;

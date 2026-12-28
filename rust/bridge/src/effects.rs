@@ -3,6 +3,11 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use ums_galaxy::effects::{self, Declaration, OwnedCall, Range, Site, Summary};
 
+use ums_galaxy::frames::{
+    allocation::Lines,
+    continuation::{self, Banks, Row},
+};
+type Program = (Vec<Row>, usize, Lines, Lines, Vec<(usize, String)>);
 type Input = (Vec<Declaration>, Vec<OwnedCall>);
 type Output = (
     String,
@@ -23,6 +28,13 @@ impl Effects {
     #[new]
     fn new(waits: Vec<String>) -> Self {
         Self(effects::Effects::new(waits))
+    }
+
+    fn wait_tree(&self, py: Python<'_>, source: &str, banks: Banks) -> PyResult<Program> {
+        let p = py
+            .allow_threads(|| continuation::lower(source, &banks, &self.0))
+            .map_err(PyValueError::new_err)?;
+        Ok((p.rows, p.count, p.sleeps, p.banks, p.movies))
     }
 
     fn player_loops(

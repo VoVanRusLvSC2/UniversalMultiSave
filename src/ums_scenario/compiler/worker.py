@@ -6,7 +6,7 @@ from ..analysis.liveness import live_after_wait
 from ..films import instrument
 from ..parser.statements import canonical, parse
 from ..source import PATH, clean, fields
-from .continuations import wait_tree, rebound_movies, special_sites, render_waits
+from .continuations import wait_tree, special_sites, render_waits
 from .custom import action_locals
 from .entry import entry_values, event_values, is_player_response
 from .locals import FrameStores, shared_slots, wait_locals
@@ -417,7 +417,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
             "            if (UMS_FilmHandle(uwFilm[uwSlot])==c_cutsceneNone) { uwOwner[uwSlot]=0; uwOverflow+=1; return true; }",
             *[
                 f"            if (uwPc=={step}) {{ {identifier}=UMS_FilmHandle(uwFilm[uwSlot]); }}"
-                for step, identifier in rebound_movies(tree)
+                for step, identifier in tree.movies
             ],
             "            WaitForCutsceneToEnd(UMS_FilmHandle(uwFilm[uwSlot]));",
             "            if (!UMSW_EndBlock(uwSlot,uwGeneration)) { return true; }",

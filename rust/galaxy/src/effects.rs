@@ -43,7 +43,7 @@ impl Effects {
         }
     }
 
-    fn suspends(&self, syntax: &Syntax<'_>, i: usize) -> bool {
+    pub(crate) fn suspends(&self, syntax: &Syntax<'_>, i: usize) -> bool {
         let ts = &syntax.items;
         let name = ts[i].text;
         // Only a literal false, possibly parenthesized, proves non-blocking.
