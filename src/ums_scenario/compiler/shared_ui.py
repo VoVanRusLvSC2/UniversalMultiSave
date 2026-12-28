@@ -12,17 +12,11 @@ def bindings(source, rows, scripts, excluded, report):
     tree = index(source)
     if tree["errors"]:
         return {}
-    seen = dict(tree["sharedUI"])
     shared = {}
-    for path, kind, loops in rows:
-        root = path.removesuffix("[i0]")
-        if (root not in seen or root in scripts.include_names or path in excluded
-                or len(loops) != 1 or kind != seen[root][0] or not str(loops[0][1]).isdigit()
-                or not 2 <= int(loops[0][1]) <= 30):
-            continue
+    for path, kind, evidence in core.shared_bindings(
+            rows, tree["sharedUI"], set(scripts.include_names), set(excluded)):
         shared[path] = kind
-        report.append(f"SharedUI\t{kind}\t{path}\tOne property record, slot mask and per-seat flags. "
-                      f"Single group assignment at line {seen[root][1]}. Requires live handle.")
+        report.append(evidence)
     return shared
 
 
@@ -54,51 +48,32 @@ class Families(dict):
 
 def project(source, shared, rows, report, recipes, excluded):
     entries = index(source)["sharedFactories"]
-    fields = {path: (kind, loops) for path, kind, loops in rows}
-    for name, info in entries:
+    families = core.shared_families(source, rows, entries, shared, set(excluded))
+    # Apply validated families in declaration order. Keep the Recovery tree
+    # immutable because other compiler passes reuse the same descriptors.
+    for i, (name, info) in enumerate(entries):
         if info["parent"].startswith("#"):
             continue
         if not name.startswith("#"):
             yield name, info
             continue
-        members = [(n, v) for n, v in entries if v["parent"] == name]
-        named = info.get("field")
-        host = named or "umsHost47" + binding_key(name[1:]+"[i0]", "Control")
-        path = host if named else host+"[i0]"
-        if host in excluded or not members or (not named and host in source):
+        if i not in families:
             continue
-        if named and (host not in fields or fields[host][0] != "Dialog" or fields[host][1]):
-            continue
-        probes, flags, children = [], [], []
-        for n, v in members:
-            field = n if v.get("single") else n+"[i0]"
-            if v.get("single"):
-                if n in excluded or n not in fields or fields[n][0] != "Control" or fields[n][1]:
-                    break
-            elif shared.get(field) != "Control":
-                break
-            count = fields[field][1][0][1] if fields[field][1] else 1
-            probes.append(galaxy("SharedUIProbeChild").replace("@count", str(count))
-                          .replace("@child", field.replace("[i0]", "[slot]")))
-            flags.append(f'UMS_LoadInt("{binding_key(field, "Control")}Slots47")>1')
-            children.append((n, dict(v, parent=host)))
+        host, path, children, probe = families[i]
+        shared[path] = "Dialog"
+        if probe is None:
+            report.append(f"SharedUI\tDialog\t{path}\tNamed parent")
         else:
-            shared[path] = "Dialog"
-            if named:
-                report.append(f"SharedUI\tDialog\t{path}\tNamed parent")
-            else:
-                rows.append((path, "Dialog", [("i0", 1)]))
-                report.append(f"SharedUI\tDialog\t{path}\tDerived parent")
-                recipes.hosts[path] = (galaxy("SharedUIProbe").replace("@host", host)
-                                        .replace("@children", "".join(probes).rstrip())
-                                        .replace("@key", binding_key(path, "Dialog")),
-                                        " || ((mask>0)!=(" + " || ".join(flags) + "))")
-            yield host, info
-            for n, v in children:
-                if v.get("single"):
-                    shared[n] = "Control"
-                    report.append(f"SharedUI\tControl\t{n}\tSingle sibling")
-                yield n, v
+            rows.append((path, "Dialog", [("i0", 1)]))
+            report.append(f"SharedUI\tDialog\t{path}\tDerived parent")
+            recipes.hosts[path] = probe
+        yield host, info
+        for child in children:
+            field, descriptor = entries[child]
+            if descriptor.get("single"):
+                shared[field] = "Control"
+                report.append(f"SharedUI\tControl\t{field}\tSingle sibling")
+            yield field, dict(descriptor, parent=host)
 
 
 # Global handles are substituted directly into the shared window validator.

@@ -20,7 +20,7 @@ required = (
     "flatten_calls", "first_result", "action_locals", "MAX_EXPANDED_BYTES", "HelperIndex", "helper_effects",
     "borrowed_actors", "worker_models", "worker_layout", "worker_code", "MAX_WORKER_BYTES",
     "checkpoint_ref", "area_witness", "null_statement",
-    "SharedRoutes", "shared_transfer", "shared_window", "FieldOrder", "image_cells", "image_unused", "owner_key", "grid_key", "live_control", "branch_repairs",
+    "shared_bindings", "shared_families", "SharedRoutes", "shared_transfer", "shared_window", "FieldOrder", "image_cells", "image_unused", "owner_key", "grid_key", "live_control", "branch_repairs",
     "TransferStep", "prune_fields", "TransferSetup", "field_labels", "rename_fields",
     "TransferPlan", "FIELD_DEFAULTS",
     "live_after_wait", "empty_handle", "statement_tree", "canonical_statements", "FRAME_CAPACITY", "FRAME_OWNERS", "SCROLL_CHECKS", "frame_runtime",
