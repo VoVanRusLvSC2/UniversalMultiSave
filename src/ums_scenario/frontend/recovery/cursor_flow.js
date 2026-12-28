@@ -183,6 +183,16 @@ function umsCursorFlow(file,{controlParent,tag,spell,call,defs,hiddenCalls,stock
                 guard=guard.parent;
                 continue;
             }
+            // A native subscription retains the same handle. It is not a
+            // dispatch, and its own expression is still checked by safe().
+            const registration=call(p);
+            if(umsTriggerSubscriptions.has(registration) && p.arguments[0]===node &&
+               tag(p.parent)==="ExpressionStatement" && !defs.has(registration) &&
+               !hiddenCalls.has(registration) && !localNames.has(registration) &&
+               p.arguments.length===umsTriggerSubscriptions.get(registration)) {
+                ctx.add(registration);
+                continue;
+            }
             if(forwarded?.has(node)) { uses.push(p); continue; }
             if(toggleRegistry(p,node,ctx) || directToggle(p,node,ctx)) continue;
             if(call(p)==="TriggerStop" && p.arguments.length===1 && p.arguments[0]===node &&

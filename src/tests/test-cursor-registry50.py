@@ -6,7 +6,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
 from build_cursor_messages import messages
 from ums_scenario.frontend.recovery_ast import index, _signatures
 from ums_scenario.analysis.cursor_flow import linked_widgets
-from ums_scenario.catalog.cursor_natives import cursor_helpers
+from ums_scenario.catalog.cursor_natives import cursor_helpers, trigger_subscriptions
 from ums_scenario.catalog.cursor_messages import MESSAGES
 
 core=json.loads(_signatures())["core"]
@@ -69,6 +69,29 @@ def linked(text,external=()):
     return any(facts["widgetOwners"][row[0]][0]=="gv_item" for row in facts["rawControls"])
 
 assert linked(source)
+periodic="TriggerAddEventTimePeriodic"
+signature=core[periodic]
+metadata=dict(sdk=signature,editor97563=signature,sources=["natives.galaxy"],guiFlags=["Native","Event"])
+assert dict(trigger_subscriptions({periodic:metadata},core))=={periodic:3}
+for delta in (dict(editor97563=signature[:-1]),dict(sources=[]),dict(guiFlags=["Native"])):
+    assert not list(trigger_subscriptions({periodic:{**metadata,**delta}},core))
+for event, args in (
+    ("TriggerAddEventMapInit",""),
+    ("TriggerAddEventTimePeriodic",",0.2,c_timeGame"),
+    ("TriggerAddEventTimeElapsed",",1.0,c_timeGame"),
+    ("TriggerAddEventTimer",",null"),
+):
+    registered=source.replace("Remember(gt_update);", f"{event}(gt_update{args});")
+    registered=registered.replace("ActorSend(", 'if(DataTableValueExists(true, "visible")) { UnitAbilityShow(EventUnitTargetUnit(),"Move",false); } ActorSend(')
+    assert not linked(registered,["UnitAbilityShow"]),event
+    counted=registered.replace("15.0","UnitBehaviorCount(null,UnitBehaviorGet(null,UnitBehaviorCountAll(null)))")
+    assert linked(counted),event
+    assert not linked(counted,["UnitBehaviorGet"]),event
+    assert linked(registered),event
+    assert not linked(registered,[event]),event
+    assert not linked(registered.replace(event+"(gt_update",event+"(gt_update,0")),event
+    assert not linked(registered.replace(event+"(gt_update","TriggerAddEventUnknown(gt_update")),event
+    assert not linked(registered.replace("15.0","DialogControlLastCreated()")),event
 for name in ("gv_list","Remember","TriggerEnable","Update","FixedToString","libNtve_gf_ActorMsg1"):
     assert not linked(source,[name]),name
 for statement in ("TriggerExecute(gv_list[1],true,false);","TriggerDestroy(gv_list[1]);",

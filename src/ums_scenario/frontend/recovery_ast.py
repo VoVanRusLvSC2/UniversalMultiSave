@@ -90,8 +90,10 @@ def _assemble(worker):
         from ..catalog.dialog_effects import handoff_read_arities
         chunks.append("const umsHandoffReads = new Map(" + json.dumps(handoff_read_arities(core)) + ");")
         from ..catalog.dialog_effects import dispatch_tail_arities, unit_tail_arities, flow_arities
-        from ..catalog.cursor_natives import cursor_native_arities, cursor_helpers, swarm_cursor_actions
+        from ..catalog.cursor_natives import cursor_native_arities, cursor_helpers, swarm_cursor_actions, trigger_subscriptions
         catalog = json.loads((SDK.parents[1] / "catalog/signatures.json").read_text(encoding="utf8"))
+        subscriptions = list(trigger_subscriptions(catalog, core))
+        chunks.append("const umsTriggerSubscriptions = new Map(" + json.dumps(subscriptions) + ");")
         checked = cursor_native_arities(catalog, core)
         sound_wait = catalog.get("SoundWait", {})
         sound_ok = (sound_wait.get("sdk") == sound_wait.get("editor97563")

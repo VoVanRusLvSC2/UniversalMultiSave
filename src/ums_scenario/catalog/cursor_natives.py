@@ -10,6 +10,7 @@ _FAMILIES = {
     "Actor": "Send From FromActor FromScope ScopeFromUnit",
     # Primitive reads do not implicitly select a control. Handle lookups
     # require a separate alias proof and are deliberately outside this set.
+    "DataTable": "ValueExists",
     "DataTableGet": "Bool Byte Fixed Int String Text",
     "Preload": "Sound",
     "HelpPanel": "AddTip",
@@ -30,6 +31,15 @@ _FAMILIES = {
     "": "RandomFixed AbsF AbsI Ceiling CeilingI Floor FloorI MaxF MaxI MinF MinI ModF ModI "
         "Pow Pow2 Pow2I PowI Round RoundI Tan Trunc TruncI Order OrderTargetingUnit OrderTargetingPoint AbilityCommand Sin Cos SquareRoot AngleBetweenPoints DistanceBetweenPoints",
     "TextTag": "AttachToUnit Create Destroy LastCreated SetColor SetFadedTransparency SetTextAlignment SetTime SetVelocity Show",
+    "UnitAbility": "Show Reset AddChargeUsed",
+    "UnitWeapon": "Count Get",
+    "AbilityCommandGet": "Ability",
+    "EventUnit": "Ability Behavior TargetUnit TargetPoint DamageSourcePlayer Cargo CreatedUnit "
+                 "DamageSourceUnit DamageAbsorbed DamageAmount RangeUnit PropertyChangeFixed "
+                 "DamageEffect PropertyChangeInt",
+    "EventPlayerEffectUsed": "Unit UnitOwner Point AmountInt AmountFixed",
+    "UnitBehavior": "CountAll Get Enabled DurationTotal EffectUnit GetChargeRegen GetChargeRegenFull "
+                    "GetChargeUsed GetCooldown HasFlag DamageModifyLimit DamageModifyRemaining",
     "Unit": "FromId Create ControlGroupAddUnit AbilityCheck BehaviorDuration BehaviorEffectPlayer FlashSelection AbilityAddCooldown Count Filter GetType GetOwner GetFacing GetHeight GetPosition GetCustomValue HasBehavior2 "
             "IsSelected LastCreatedGroup TypeTestAttribute SetTeamColorIndex StatusBarClearOverride IsAlive GetPropertyFixed SetPropertyFixed Kill Remove SetHeight LastCreated SetCustomValue "
             "BehaviorAdd BehaviorRemove BehaviorCount HasBehavior IssueOrder SetFacing AbilityEnable Select SetCursor SetPosition SetScale SetState",
@@ -46,6 +56,22 @@ _FAMILIES = {
     "CatalogField": "ValueSet ValueGet ValueGetAsInt ValueGetAsFixed ValueGetAsText ValueGetAsBool",
     "TimerGet": "Duration Elapsed Remaining",
 }
+
+
+def trigger_subscriptions(catalog, core):
+    """Native event registrations borrow the callback without replacing it.
+
+    This registry proves handle identity only. It never schedules a callback
+    or authorizes replay of the subscription or its other arguments.
+    """
+    for name, row in sorted(catalog.items()):
+        signature = row.get("sdk")
+        if (signature and signature[:2] == ["void", "trigger"] and "trigger" not in signature[2:]
+                and name.startswith("TriggerAddEvent")
+                and {"Native", "Event"} <= set(row.get("guiFlags", ()))
+                and "natives.galaxy" in row.get("sources", ())
+                and signature == row.get("editor97563") == core.get(name)):
+            yield [name, len(signature) - 1]
 
 
 def cursor_native_arities(catalog, core):
