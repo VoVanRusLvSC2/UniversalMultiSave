@@ -46,6 +46,10 @@ establish that a mission resumes after a checkpoint.
 | R1935–R1936 | Recovery call sites and timer context | All 36 helper reachability comparisons matched across 204,003 calls in 12 scripts. One of 54 timer bodies differed from the old single-comparison pass |
 | R1937 | Timer and entry migration, expanded compiler | All 12 packed map and report hashes matched R1847 in 794.50 s |
 | R1943–R1944 | Rust field transfer, templates and alias checks | 143 Rust tests and Clippy passed. All 281 synthetic comparisons matched the earlier Galaxy output, preflight checks and reports |
+| R1945–R1946 | Rust field transfer on packed maps | All 44 integration scripts passed. All 12 archives and reports matched R1847 in 854.95 s |
+| R1947–R1949 | Native phase entry and exit | All 4,096 header and footer comparisons matched, including sibling repair order and registration barriers |
+| R1955–R1960 | Native validation and trigger subscriptions | 149 Rust tests passed, one ignored. Clippy and 65 integration scripts passed. A standalone conditional library trigger reproduced an undeclared mask write before the fix and passed afterward |
+| R1962 | [Preview 2](preview-2.md) Windows smoke test and removal | All 69 original components matched after removal on Mining Station |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

@@ -2,7 +2,7 @@
 
 **1.0 Preview 2** is an interim Windows build for offline testing. The wizard
 prepares a separate playable map. The expanded compiler uses Rust, Python
-and the Recovery syntax tree. The game runs Galaxy. See the [Preview 1 baseline](docs/preview-1.md) and
+and the Recovery syntax tree. The game runs Galaxy. See the [Preview 2 notes](docs/preview-2.md) and
 [migration checks](docs/pre-1.0-coverage.md) for coverage and known gaps.
 
 ## Public build 0.49
