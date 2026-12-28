@@ -83,3 +83,19 @@ unsafe=source.replace("i=2;", "i=1;")
 code,report=generate(unsafe,(),(),expanded=True)
 assert "UMSF50_CheckObjective" not in code and "Live objective text" in report
 print("PASS record ownership, single startup chain, bounded slots and live fallback")
+
+# A record's objective constructors must never replace the independent
+# trigger factory table, irrespective of the declaration order.
+private = """
+bool gt_Private_Func(bool testConds,bool runActions) {return true;}
+void gt_Private_Init() {gt_Private=TriggerCreate("gt_Private_Func");}
+void Retire() {TriggerDestroy(gt_Private);}
+"""
+for before in (False, True):
+    pos = "const int gv_limit" if before else "trigger gt_start;"
+    combined = source.replace(pos, "trigger gt_Private;\n"+pos).replace(
+        "void InitMap(){", private+"void InitMap(){gt_Private_Init();")
+    code, report = generate(combined, (), (), expanded=True)
+    assert "ObjectiveMember50\tObjective" in report
+    assert "TriggerFactory\ttrigger\tgt_Private\t" in report
+    assert 'UMSX_OwnTrigger(k,gt_Private,"gt_Private_Func")' in code

@@ -548,8 +548,8 @@ def generate(
             continue
         if managed:
             if shape(path) in member_goals:
-                slots, factories, chain = member_goals[shape(path)]
-                report.append(f"ObjectiveMember50\tObjective\t{path}\t{','.join(map(str,slots))}\t{','.join(factories)}\t{','.join(chain)}")
+                slots, objective_factories, chain = member_goals[shape(path)]
+                report.append(f"ObjectiveMember50\tObjective\t{path}\t{','.join(map(str,slots))}\t{','.join(objective_factories)}\t{','.join(chain)}")
             mode, reason = (
                 "Supported",
                 "Managed objective with text, state, visibility and lifetime",
