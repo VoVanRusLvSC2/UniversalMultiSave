@@ -4,30 +4,7 @@ from collections import Counter
 from ..analysis.object_registry import ObjectRegistry
 from ..presentation import binding_key
 from ..templates import galaxy
-from .shared_ui import wildcard_route
-
-
-def _click(tree, name, uses):
-    allowed = {"initialize", "DialogControlSetVisible", "DialogControlSetEnabled",
-               "DialogControlFadeTransparency", "libNtve_gf_SetDialogItemText",
-               "libNtve_gf_SetDialogItemTooltip", "checkedRoute", "comparison"}
-    if set(uses) - allowed or "checkedRoute" not in uses:
-        return
-    route = wildcard_route(tree, name, "Click")
-    if not route:
-        return
-    callback, handle = route
-    tests = [row[1:] for row in tree.get("sharedComparisons", ()) if row[0]==name]
-    if not tests:
-        return None if "comparison" in uses else (callback, handle, "")
-    if len(tests)!=1:
-        return
-    fn, local, op, seat = tests[0]
-    target = name+"[EventPlayer()]"
-    aliases = [alias for owner, ref, alias in tree["widgets"]["localClicks"]
-               if owner==callback and ref==target]
-    if fn==callback and op=="==" and seat=="EventPlayer()" and aliases==[local]:
-        return callback, handle, local
+from ..native import core
 
 
 def _emit(path, parent, args):
@@ -51,6 +28,7 @@ def bind(tree, shared, recipes, graph, builders, startup, excluded, report, line
     if facts.get("unknownRetirement",facts["all"]) or facts.get("opaqueRetirement"):
         return
     registry = ObjectRegistry(facts)
+    routes = core.SharedRoutes(tree, attached=True)
     counts = Counter(name for _,items in groups for name,_ in items)
     uses = dict(tree["sharedUses"])
     dimensions = {name: str(loops[0][1]) for name,kind,loops in rows
@@ -78,7 +56,7 @@ def bind(tree, shared, recipes, graph, builders, startup, excluded, report, line
                     path not in dimensions or dimensions[path]!=dimensions.get(anchor) or
                     not registry.broadcast_owner(name,parent,"c_triggerControlTypeButton",startup,excluded)):
                 break
-            route = _click(tree, name, uses.get(name, ()))
+            route = routes.attached(name, uses.get(name, []))
             if not route:
                 break
             entries.append((path,args,route))

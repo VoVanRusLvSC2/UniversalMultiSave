@@ -26,75 +26,6 @@ def bindings(source, rows, scripts, excluded, report):
     return shared
 
 
-def closed_label(setters, effects, parent_effects, startup):
-    """Only stock labels with explicit all-player defaults and no escaping handle."""
-    initialization = {"initialize"} if startup else set()
-    if set(parent_effects) - initialization - {"DialogSetVisible"}:
-        return False
-    style = "libNtve_gf_SetDialogItemStyle"
-    tint = "libNtve_gf_SetDialogItemColor"
-    caption = "libNtve_gf_SetDialogItemText"
-    methods = {name for name, _ in setters}
-    required = {style, tint, caption, "DialogControlSetPosition", "DialogControlSetSize"}
-    allowed = required | {"libNtve_gf_SetDialogItemTooltip", "DialogControlSetEnabled", "DialogControlSetVisible"}
-    return required <= methods <= allowed and set(effects) <= (initialization | {tint, caption, "DialogControlSetVisible", "DialogControlSetEnabled"})
-
-
-def checked_route(tree, name, info, effects, parent_effects):
-    """A wildcard listener survives recreation because it compares the live seat alias."""
-    startup = {"initialize"} if tree.get("sharedStartup") else set()
-    allowed = startup | {"checkedRoute", "DialogControlSetEnabled", "DialogControlSetVisible",
-                         "libNtve_gf_SetDialogItemChecked"}
-    if (set(effects) - allowed or set(parent_effects) - startup - {"DialogSetVisible"}
-            or sorted(method for method, _ in info["setters"]) != ["DialogControlSetPosition", "DialogControlSetSize"]):
-        return
-    return wildcard_route(tree, name, "Checked")
-
-
-def button_route(tree, name, info, effects, parent_effects):
-    startup = {"initialize"} if tree.get("sharedStartup") else set()
-    allowed = {"DialogControlSetVisible", "DialogControlSetEnabled",
-               "libNtve_gf_SetDialogItemText", "libNtve_gf_SetDialogItemTooltip"}
-    if info["create"]=="DialogControlCreate":
-        # Raw buttons have no NativeLib geometry or caption defaults.
-        # Require explicit all-seat setters before resolving click routes.
-        if list(info["arguments"])!=["c_triggerControlTypeButton"]:
-            return None
-        required={"DialogControlSetPosition","DialogControlSetSize","libNtve_gf_SetDialogItemText"}
-        if {method for method,_ in info["setters"]}!=required or len(info["setters"])!=3:
-            return None
-        for method,args in info["setters"]:
-            group=args[-1] if method=="libNtve_gf_SetDialogItemText" else args[0]
-            if group!="PlayerGroupAll()":
-                return None
-        setters=()
-    else:
-        setters=info["setters"]
-    if (set(parent_effects) - startup - {"DialogSetVisible", "DialogIsVisible"}
-            or set(effects) - allowed - startup - {"checkedRoute"}
-            or any(method not in allowed for method, _ in setters)):
-        return None
-    if "checkedRoute" not in effects:
-        return ("-", "-")
-    return wildcard_route(tree, name, "Click")
-
-
-def wildcard_route(tree, name, event):
-    callbacks = [fn for field, fn in tree.get("sharedChecks", ()) if field == name]
-    if len(callbacks) != 1:
-        return
-    registrations = tree["triggers"]
-    creation = [r for r in registrations if r["name"] == "TriggerCreate" and r["callback"] == callbacks[0]]
-    if len(creation) != 1 or not creation[0]["handle"]:
-        return
-    handle = creation[0]["handle"]
-    events = [r for r in registrations if r["handle"] == handle and r != creation[0]]
-    if (len(events) == 1 and events[0]["name"] == "TriggerAddEventDialogControl"
-            and events[0]["owner"] == creation[0]["owner"] >= 0
-            and events[0]["args"] == [handle, "c_playerAny", "c_invalidDialogControlId", "c_triggerControlEventType"+event]):
-        return callbacks[0], handle
-
-
 class Families(dict):
     def __init__(self):
         super().__init__()
@@ -170,30 +101,6 @@ def project(source, shared, rows, report, recipes, excluded):
                 yield n, v
 
 
-def fixed_list(info, effects):
-    """Count immutable constructor rows. Selection can change without a script write."""
-    if info["create"] != "DialogControlCreate" or info["arguments"] not in (
-            ["c_triggerControlTypePulldown"], ["c_triggerControlTypeListBox"]):
-        return None
-    if set(effects) - {"DialogControlGetSelectedItem", "DialogControlSelectItem",
-                       "DialogControlSetVisible", "DialogControlSetEnabled", "initialize"}:
-        return None
-    rows = 0
-    geometry = []
-    for method, args in info["setters"]:
-        if not args or args[0] != "PlayerGroupAll()":
-            return None
-        if method == "DialogControlAddItem":
-            rows += 1
-        elif method == "DialogControlSelectItem":
-            if not args[1].isdigit() or not 1 <= int(args[1]) <= rows:
-                return None
-        else:
-            geometry.append(method)
-    if rows and sorted(geometry) == ["DialogControlSetPosition", "DialogControlSetSize"]:
-        return info["arguments"][0], rows
-
-
 # Global handles are substituted directly into the shared window validator.
 WINDOW_LOCALS = {"slot","bit","key","value","issue","layout","phase","row","membership","id","empty","channel"}
 
@@ -204,6 +111,7 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
     dimensions = {path: int(loops[0][1]) for path, _, loops in rows if path in shared}
     recipes = Families()
     tree = index(source)
+    routes = core.SharedRoutes(tree)
     uses = dict(tree.get("sharedUses", ()))
     widgets = tree["widgets"]
     from ..analysis.object_registry import ObjectRegistry
@@ -287,18 +195,18 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
                 report.append(f"SharedNativeLabel49\tControl\t{path}\t{parent_path}")
             if (info["create"] == "DialogControlCreate" and args[1:] == ["c_triggerControlTypeLabel"]
                     and name in uses and parent in uses and not info.get("before")
-                    and closed_label(info["setters"], uses[name], uses[parent], tree.get("sharedStartup"))):
+                    and routes.label(info, uses[name], uses[parent])):
                 recipes.labels.add(path)
                 report.append(f"SharedLabel49\tControl\t{path}\t{parent_path}")
             if (info["create"] == "DialogControlCreate" and args[1:] == ["c_triggerControlTypeCheckBox"]
                     and name in uses and parent in uses and not info.get("before")):
-                route = checked_route(tree, name, info, uses[name], uses[parent])
+                route = routes.checkbox(name, info, uses[name], uses[parent])
                 if route:
                     recipes.checkboxes.add(path)
                     report.append(f"SharedCheck49\tControl\t{path}\t{parent_path}\t{route[0]}\t{route[1]}")
             if (info["create"] in ("libNtve_gf_CreateDialogItemButton","DialogControlCreate") and name in uses
                     and parent in uses and not info.get("before")):
-                route = button_route(tree, name, info, uses[name], uses[parent])
+                route = routes.button(name, info, uses[name], uses[parent])
                 if route:
                     if info["create"]=="DialogControlCreate":
                         recipes.raw_buttons.add(path)
@@ -331,7 +239,7 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
                 and not widgets.get("opaqueRetirement")
                 and registry.broadcast_owner(name,parent,"c_triggerControlTypeButton",startup,excluded,
                                              derived=derived)):
-            route = button_route(tree,name,info,uses[name],[] if derived else windows[parent][1])
+            route = routes.button(name,info,uses[name],[] if derived else windows[parent][1])
             if route:
                 if derived:
                     body += galaxy("SharedUIOwner").replace("@key",key).replace("@count","1").replace(
@@ -384,11 +292,11 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
             if (descriptor.get("before") and descriptor["create"] == "DialogControlCreate"
                     and descriptor["arguments"] == ["c_triggerControlTypeCheckBox"]
                     and all(params[0] == "PlayerGroupAll()" for _, params in descriptor["setters"])):
-                route = checked_route(tree, child, descriptor, uses[child], uses[name])
+                route = routes.checkbox(child, descriptor, uses[child], uses[name])
                 if route:
                     recipes.checkboxes.add(field)
                     report.append(f"SharedCheck49\tControl\t{field}\t{path}\t{route[0]}\t{route[1]}")
-            spec = fixed_list(descriptor, uses[child])
+            spec = routes.fixed_list(descriptor, uses[child])
             if spec or field in recipes.checkboxes:
                 # These controls are published unconditionally in the parent
                 # construction block. Reject an orphaned parent in preflight.

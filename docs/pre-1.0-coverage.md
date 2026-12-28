@@ -55,6 +55,7 @@ establish that a mission resumes after a checkpoint.
 | R1967–R1970 | Live owners and branch repair | Fixed a stale verifier import found by 10 integration scripts, then reran all 10 successfully. All 2,048 owner envelopes and 32 branch groups matched |
 | R1971–R1976 | Transfer ordering and overlapping sibling groups | 106 integration scripts passed before merging overlapping constraints. Afterward 156 Rust tests passed, one ignored, Clippy passed, 1,024 permutation and bounds checks matched and nine focused integration scripts passed |
 | R1979–R1981 | Shared widget projection and seat masks | 158 Rust tests passed, one ignored, Clippy passed. All 3,600 synthetic phase emissions and 600 validators matched the Preview 2 reference. 12 integration scripts passed |
+| R1982–R1989 | Shared callback and immutable list evidence | Fixed list decoding at the Recovery boundary and a stale import exposed by three integration scripts. All 14 scripts passed on rerun. 162 Rust tests passed, one ignored, Clippy passed. Matched 12,320 button, label and checkbox cases, 192 attached routes and 450 list recipes |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies
