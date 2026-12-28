@@ -1,5 +1,29 @@
 # Pre-1.0 coverage check
 
+## R1542 sparse vision references and R1543 offline tests
+
+Commit `1dda527` checks the ordered sparse reference set against the
+restored handles. All 14 generated field transfers in six packed scripts
+include the extra scan. A stronger route requires direct creation from
+unique editor region names, no lending of those lookups to other functions,
+a matching cursor assignment and immediate clearing after destruction.
+
+StarCraft Fortress qualified with 30 creation sites in one 12 × 1,700
+array. The compiler now rejects an unregistered live reference during
+capture and a whole-map recipe in a placed-only slot before mutation.
+The simulation ran 100 rounds of slot reuse, owner remapping and repeated
+loading. It also injected a foreign recipe and an untracked handle.
+The enabled flag is checked against the UMS journal. The SDK has no
+revealer enabled getter. Terrain exploration remains estimated and
+requires separate in-game verification.
+
+The 12-map rebuild took 359 seconds. All 343 offline suites, archive
+inspections and source round trips passed. Fortress went from one Partial
+to zero. No other field changed status and no UI binding was lost.
+The gate still reports 300 Partial and three external exclusions.
+8,946 of 9,246 fields are Supported. 129 of the original 429 Partial
+fields have been resolved. No new gameplay evidence was collected.
+
 ## R1540 full rebuild and R1539 offline tests
 
 Commit `075778b` adds post-layout identity checks for selected dialog
