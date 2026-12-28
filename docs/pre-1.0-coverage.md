@@ -1,5 +1,26 @@
 # Pre-1.0 coverage check
 
+## R1507 private worker bindings at `17e9d3b`, inspected with `0361253`
+
+All 12 maps built in 875 seconds. Independent archive verification and
+source round trips passed for all 12. The 338 offline suites passed.
+The strengthened worker receipt test also passed separately.
+
+Star Party moved from 75 to 74 Partial fields. Its
+`gv_minigamePicker.lv_minigameFlash[i0]` family now carries the private
+worker's fade operation into the typed registry. If a saved cell is
+missing or belongs to another generation, the parent replays its
+constructor in original layer order before worker references are rebound.
+Fade interpolation remains approximate. A generated-loop simulation
+exercised 100 stale or missing cells and repeated loads. The verifier
+rejected missing receipts and a shortened parent scan.
+
+The other 11 maps retained their counts. Of 9,246 fields, 8,936 are
+Supported and 310 are Partial, including 123 controls and 92 dialogs.
+No fields were lost, blocked or classified Unsupported. Three external
+omissions remain separate. Full coverage still fails. These checks do
+not establish in-game behavior or multiplayer synchronization.
+
 ## R1503 UI batch at `43cdc58`, inspected with `cd8e4b3`
 
 All 12 archives passed independent packed-script and source round-trip
