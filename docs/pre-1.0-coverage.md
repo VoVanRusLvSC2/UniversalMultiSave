@@ -1,5 +1,79 @@
 # Pre-1.0 coverage check
 
+## Packaged compiler | R1847
+
+The Windows wizard built from `4ade7b0` prepared all 12 maps in 241.36 seconds
+with three workers and a populated cache. The test runner removed the Python
+search paths from each build process. A separate process verified each packed
+script. All 12 archive hashes and all 12 report hashes matched R1842 below.
+The wizard also passed startup and clean export on Mining Station.
+
+The wizard still bundles Python and QuickJS. This is an internal migration
+build. The native modules passed 28 Rust unit tests and Clippy with warnings
+treated as errors. No SC2 game or multiplayer session ran in this batch.
+
+| Remaining family | Partial |
+| --- | ---: |
+| Controls and dialogs | 99 + 79 |
+| Sounds, actors and cutscenes | 22 + 14 + 7 |
+| Triggers and timers | 17 + 1 |
+| External banks | 8 |
+| Doodads, revealers, regions and pings | 6 + 4 + 2 + 2 |
+| Strings | 1 |
+
+## Rust compiler migration | R1842
+
+R1842 was compiled from a single source snapshot at `9eb73d3`. All 12
+packed maps and their TSV reports matched the SHA-256 digests of R1835.
+The earlier mixed-revision baseline retained the same field identities
+and statuses. No Partial field was promoted by changing the classifier.
+
+| Map | Supported | Partial | Components after removal |
+| --- | ---: | ---: | ---: |
+| Star Party | 1,322 | 65 | 132 |
+| Ultimate Boss Battles | 1,366 | 57 | 391 |
+| Roleplaying | 1,640 | 5 | 224 |
+| Mercs | 863 | 26 | 161 |
+| Zombie Fallen | 732 | 18 | 67 |
+| Unitazophobia | 649 | 28 | 118 |
+| KSP 3 | 291 | 20 | 152 |
+| Ice Baneling Escape 2 | 554 | 21 | 90 |
+| Zombie World | 303 | 0 | 74 |
+| Mining Station | 145 | 0 | 69 |
+| StarCraft Fortress | 182 | 0 | 102 |
+| Probes vs Zealot 2 | 944 | 22 | 467 |
+| **Total** | **8,991** | **262** | **2,047** |
+
+The packed checks reported zero Blocked and zero Unsupported rows. Three
+ExternalSkipped entries remain outside the field total. R1842 took 243.45 seconds
+with three workers and a populated cache. Rechecking the same archives with
+the Rust sector reader took 83.27 seconds. Reversing the maps and comparing
+every component took 120.55 seconds with two workers. These are local build
+measurements. They do not measure checkpoint latency during play.
+
+### Native checks
+
+- Compared 2,108,600 tokens and 243,249 call sites on the original Galaxy
+  scripts, including argument text, offsets and delimiter pairs.
+- Compared 8,655 expanded declaration rows, 8,972 functions and 6,972
+  potential wait sites with the reference implementation. A potential
+  wait includes calls that may return without suspending.
+- Compared 4,487 MPQ entries from the editable inputs and gameplay copies.
+  The two decoders produced identical bytes for all 1,795,709,653 bytes
+  examined. Encrypted entries are still rejected.
+- The packaged wizard launched, prepared Mining Station and exported a
+  separate clean copy. Its 69 components matched the original.
+- Compiler fixtures matched 200 generated script and report pairs against
+  the pre-migration baseline. Rust unit tests also cover bounded reads,
+  alias cycles, ambiguous ownership, missing anchors and transitive waits.
+
+These checks do not start SC2. They cannot establish that an arbitrary map
+resumes correctly during a cutscene, purchase or wave. The remaining fields
+include 99 controls and 79 dialogs. For example, two builders may replace
+the same window and its per-player labels. Restoring those fields requires
+the correct live instance, its anonymous siblings, constructor values,
+and bindings at the checkpoint. Preserving only the last handle is insufficient.
+
 ## R1796 | Startup list windows
 
 Roleplaying dropped from 7 to 5 Partial fields. Its chat window and list

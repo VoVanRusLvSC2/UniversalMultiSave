@@ -6,7 +6,7 @@
 
 **Inspect Galaxy** with **Advanced settings → choose original → Analyze map → Explore Galaxy tree**. The private HTML report includes the source. It links syntax, types, declarations, event bindings and control flow. Unsupported syntax, unknown symbols and uncertain types remain visible.
 
-[12-map results](docs/status-049.md) · [Project structure](docs/architecture-043.md) · [0.49 checks](docs/verification-049.md) · [Russian guide](docs/ru.md)
+[12-map results](docs/status-049.md) · [Project structure](#project-architecture) · [0.49 checks](docs/verification-049.md) · [Russian guide](docs/ru.md)
 
 Rebuild gameplay copies from the editable original for multipart saves. Each A/B generation can use up to 32 files per player. Keep all files with the same bank prefix together. [Map checks](docs/maps.md) · [0.42 validation](docs/verification-042.md)
 
@@ -26,15 +26,26 @@ Rust runs during map preparation. The game runs Galaxy.
 flowchart TD
     Map["Editable SC2Map"] --> Host["Windows wizard / CLI"]
     Host --> IO["Component reader and archive adapter"]
-    IO --> Src["MapScript, Triggers and local libraries"]
+    IO --> Sectors["Rust raw, zlib and bzip2 sector decoding"]
+    Sectors --> Metadata["Rust MapInfo reader and UMS12 bank names"]
+    Metadata --> Preload["GUI startup and preload validation"]
+    Sectors --> Src["MapScript, Triggers and local libraries"]
     Src --> Lexer["Rust source views, lexer and delimiter matcher"]
+    Lexer --> Preload
+    Preload --> Build
     Src --> AST["Recovery AST and symbol resolution"]
-    Lexer --> Analysis["Call sites, effects and object lifetime"]
-    AST --> Analysis
+    Lexer --> Calls["Rust call sites and statement boundaries"]
+    AST --> Storage["Rust record and alias expansion"]
+    AST --> Calls
+    Calls --> Effects["Rust callback resolution and wait propagation"]
+    Effects --> Analysis["State changes and object lifetime"]
+    Storage --> Analysis
     Analysis --> Registry["ObjectRegistry and UIGraph"]
-    Registry --> Axes["Rust parent index resolution"]
+    Registry --> Axes["Rust UI ownership and relative anchors"]
     Axes --> Plan["Field layout, UI, world and event bindings"]
     Plan --> Order["Transfer phases and Rust dependency ordering"]
+    Plan --> Keys["Rust field and journal keys"]
+    Keys --> Emit
     Order --> Emit["Field and widget transfer"]
     Analysis --> Workers["Wait workers and execution frames"]
     Emit --> Build["Generated Galaxy and map packaging"]
@@ -51,12 +62,27 @@ flowchart TD
 | Responsibility | Entry points |
 | --- | --- |
 | Source and archive handling | [CLI](src/scenario_bind.py), [wizard](src/wizard), [map I/O](src/map_io) |
+| Component metadata | [archive sectors](rust/map/src/sectors.rs), [MapInfo and bank names](rust/map/src/lib.rs), [startup validation](src/map_io/preloads.py), [publication](src/map_io/publication.py) |
 | Native compiler code | [Rust core](rust/galaxy/src/lib.rs), [temporary host adapter](rust/bridge/src/lib.rs) |
+| Call graph and waits | [call syntax](rust/galaxy/src/calls.rs), [callbacks](rust/galaxy/src/triggers.rs), [wait propagation](rust/galaxy/src/effects.rs) |
+| Storage and layout | [declaration expansion](rust/galaxy/src/storage.rs), [bank keys](rust/galaxy/src/keys.rs), [anchors](rust/galaxy/src/layout.rs), [ordering](rust/galaxy/src/schedule.rs) |
 | Syntax and semantics | [Recovery queries](src/ums_scenario/frontend/recovery), [symbol analysis](src/ums_scenario/semantics) |
 | Ownership and planning | [object evidence](src/ums_scenario/analysis/object_registry.py), [transfer plan](src/ums_scenario/compiler/transfer_plan.py) |
 | Code generation | [phase scheduling](src/ums_scenario/compiler/transfer_phases.py), [widget reconstruction](src/ums_scenario/compiler/transfer_widgets.py), [field transfer](src/ums_scenario/field_emit.py) |
 | Execution and storage | [wait workers](src/ums_scenario/compiler/worker.py), [Galaxy templates](src/ums_scenario/galaxy), [runtime](src/mod) |
 | Validation | [packed checks](src/ums_scenario/verification), [archive recheck](tools/recheck_archives.py), [reverse conversion](tools/check_roundtrip.py) |
+
+The Rust crates for Galaxy analysis and map metadata have no interpreter
+dependency. The PyO3 adapter translates offsets, tuples and errors for the
+current host. Recovery still parses declarations and resolves symbols in
+QuickJS. Python still drives archive I/O, the wizard, parts of analysis,
+Galaxy generation, verification and distribution. The installer remains a
+hybrid build.
+
+**Migration contract.** Keep original source coordinates, field identities,
+UMS12 keys and ordering stable. Compare packed maps and reports across
+revisions, then remove UMS from temporary copies and compare components.
+A matching report alone cannot prove that a checkpoint resumes correctly.
 
 ### Building the native compiler components
 
@@ -71,6 +97,10 @@ Push-Location src
 try {
     $env:PYTHONPATH = (Get-Location).Path
     python -B tests/test-native-lexer.py
+    python -B tests/test-native-calls.py
+    python -B tests/test-native-effects.py
+    python -B tests/test-native-metadata.py
+    python -B tests/test-native-sectors.py
     python -B tests/test-ui-order.py
     python -B tests/test-build-cache50.py
 } finally {
@@ -79,12 +109,29 @@ try {
 ```
 
 The Python adapter imports the local native module when available.
-Source checkouts can still use the reference scanner. Set
+Source checkouts without a native extension can use reference implementations. Set
 `UMS_REQUIRE_RUST=1` in migration checks to fail if the extension is missing.
-Rebuild the extension after changing Rust code or Python interpreters.
+Close processes using the local extension before rebuilding it on Windows.
+Rebuild after changing Rust code or Python interpreters. An incompatible
+extension fails at import so a batch cannot mix old and new compiler APIs.
 The installer build invokes the native build before freezing the wizard.
 
-See [development coverage](docs/pre-1.0-coverage.md) for the scope of the
+To compare the packaged wizard with a reference build, pass the same editable
+inputs and the original QA manifest. Use fresh output directories for the two build runs.
+Use an absolute path for the cache. Private QA maps stay outside the repository.
+
+```powershell
+python tools/batch_recovery.py @maps --out $sourceRun --cache $cache --jobs 3
+python tools/batch_recovery.py @maps --out $exeRun --cache $cache --jobs 3 --baseline "$sourceRun/manifest.csv" --executable "$PWD/src/dist/UMS-Setup.exe"
+python tools/check_roundtrip.py "$exeRun/manifest.csv" $originals --jobs 2
+```
+
+Here `$maps` is an array of map paths in `$originals`. The loader starts the
+EXE with its own local app data and no `PYTHONPATH` or `PYTHONHOME`. A separate
+source process inspects the packed Galaxy. Compare the report and archive
+digests in both manifests when testing a behavior-preserving port.
+
+See [12-map source and packaged build results](docs/pre-1.0-coverage.md) for the scope of the
 archive checks. Mixed-revision results and offline simulations cannot certify
 an in-game restore or a release candidate.
 
