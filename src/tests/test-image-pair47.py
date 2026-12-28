@@ -191,3 +191,44 @@ for broken in (code.replace("UMSF50_PairSurface(k,","Wrong(k,"),
         continue
     raise AssertionError("Accepted incomplete image pair")
 print("PASS packed image pairs require exact keys, preflight, release order and reconstruction")
+
+
+from ums_scenario.compiler.displaced import Handoffs
+from ums_scenario.verification.builder_surfaces import verify
+
+handoffs = Handoffs(source)
+adapter, review = generate(source,[],[],expanded=True,handoffs=handoffs)
+archive = handoffs.apply()+adapter
+key = binding_key(parent,"Dialog")
+assert review.count("\tPaired image history.")==2
+assert report.count("Displaced instances unverified.")==2
+
+
+def check_history(body, evidence):
+    seq=list(tokens(body))
+    verify(seq,token_pairs(seq),evidence.splitlines())
+
+
+check_history(archive,review)
+for broken,evidence in (
+    (archive.replace("UMSF50_FamilyHistory(3)","true"),review),
+    (archive.replace(f"UMSX_UI{key}(1);",f"UMSX_UI{key}(2);"),review),
+    (archive.replace("IntToString(slot)","IntToString(0)"),review),
+    (archive.replace("while (i0<3)","while (i0<2)"),review),
+    (archive, review.replace("PairHistory50\t","Missing\t")),
+    (archive, review.replace("Paired image history.","Missing.",1)),
+    (archive, review.replace("\t3\tslot\t","\t2\tslot\t")),
+):
+    assert (broken,evidence)!=(archive,review)
+    try:
+        check_history(broken,evidence)
+    except ValueError:
+        continue
+    raise AssertionError("Accepted invalid pair history")
+
+for unsafe in (source.replace("[slot].art=","[0].art="),
+               source.replace("Reward();","Unknown(gv_windows[slot].art);"),
+               source.replace("Window[3]","Window[65]")):
+    _, evidence = generate(unsafe,[],[],expanded=True,handoffs=Handoffs(unsafe))
+    assert "PairHistory50\t" not in evidence and "Paired image history." not in evidence
+print("PASS indexed history rejects missing steps, mismatched slots, unknown consumers and incomplete claims")

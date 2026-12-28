@@ -10,7 +10,7 @@ def history(paths, *, families=False):
     return body
 
 
-def order(paths, *, families=False):
+def order(paths, *, families=False, key_for=binding_key, constructors=None):
     sections = {}
     for line in galaxy("ArtOrderMember49").splitlines():
         if line.startswith("@"):
@@ -21,7 +21,10 @@ def order(paths, *, families=False):
     for marker, lines in sections.items():
         branches = []
         for path in sorted(paths):
-            member = "\n".join(lines).replace("@key", binding_key(path, "Dialog")).replace("@owner", path)
+            key = key_for(path, "Dialog")
+            member = "\n".join(lines).replace("@key", key).replace("@owner", path)
+            if constructors and marker == "@push":
+                member = member.replace(f"UMSX_UI{key}()", constructors[path])
             if families and marker=="@push":
                 member=member.replace("old="+path+";", "old="+path+"; if (old>0) { UMSF50_Keep(key); }")
             if branches and marker in ("@count", "@pop", "@push"):

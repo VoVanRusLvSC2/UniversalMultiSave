@@ -1428,6 +1428,10 @@ def generate(
             for path, slot in widget_slots.items() if slot.panel or slot.root_dialog))
     if paired:
         image_pairs.surfaces(lines)
+        from .compiler import pair_history
+        history = pair_history.bind(paired,rows,handoffs,graph,builders,report,lines,checks)
+        if history:
+            signature=(signature,"pair-history50",history)
     if surface_plans:
         panel_surfaces.runtime(lines)
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]

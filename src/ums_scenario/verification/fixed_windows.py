@@ -105,7 +105,7 @@ def verify(words, ends, rows, roots):
     # Both history modes use the same head and slot checks. The emitter
     # never installs both journals, even with multiple retained windows.
     histories = {row.split("\t",1)[0] for row in rows
-                 if row.startswith(("ArtHistory49\t", "FamilyHistory50\t"))}
+                 if row.startswith(("ArtHistory49\t", "FamilyHistory50\t", "PairHistory50\t"))}
     if len(histories)>1:
         raise ValueError("Conflicting window history modes")
     if histories:

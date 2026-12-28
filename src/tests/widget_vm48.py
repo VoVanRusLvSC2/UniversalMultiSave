@@ -129,3 +129,43 @@ def install_meter_range(vm):
     module = galaxy("GraphControl49")
     start = module.index("bool UMSF50_MeterRange(")
     install(vm, module[start:module.index("\n}",start)+2])
+
+
+def history_vm():
+    """Host doubles shared by scalar and indexed generation journals."""
+    vm=quickjs.Context()
+    vm.eval("""
+let table={},bank={},live=new Map(),buttons=new Map(),seq=0,error='';
+const IntToString=String,c_invalidDialogId=-1,c_triggerControlTypeButton=6,c_triggerControlTypeProgressBar=8;
+function DataTableValueExists(_,k){return k in table}
+function DataTableValueRemove(_,k){delete table[k]}
+function DataTableGetInt(_,k){return table[k]||0}
+function DataTableGetString(_,k){return table[k]||''}
+function DataTableSetInt(_,k,v){table[k]=v}
+function DataTableSetString(_,k,v){table[k]=v;if(k==='UMS.Block'||k==='UMS.VerifyError')error=v}
+function UMS_SaveInt(k,v){bank[k]=v}
+function UMS_SaveString(k,v){bank[k]=v}
+function UMS_SaveBool(k,v){bank[k]=v}
+function UMS_LoadInt(k){return bank[k]||0}
+function UMS_LoadString(k){return bank[k]||''}
+function UMS_LoadBool(k){return !!bank[k]}
+function UMS_RegisterDialog(k,v){table['dialog.'+k]=v}
+function UMS_RegisterControl(k,v){UMSX_Key(k,0,v)}
+function UMSX_Key(k,_,v){if(v)table['UMS.key.'+k]=v;else delete table['UMS.key.'+k]}
+function UMSF49_WindowRecord(k){return !!bank[k+'Live']}
+function UMSF49_FixedSurface(k,id,before){return before||live.has(id)}
+function UMSF49_VerifyWindow(k,id){return table['dialog.'+k]===id}
+function DialogControlGetDialog(id){return buttons.get(id)?.parent}
+function DialogControlGetType(id){return buttons.get(id)?.kind}
+function UMSX_StockPosition47(id){if(!buttons.has(id))throw Error('missing child')}
+function UMSX_Control(k,id,save){
+  if(save)bank[k]=buttons.get(id).text;
+  else buttons.get(id).text=bank[k]
+}
+function UMSX_CheckStock47(k,id){if(bank[k+'Raw48']!==buttons.get(id).kind+2||buttons.get(id).text!==bank[k])throw Error('lost text')}
+function UMSF49_SeatRecord(k,id,parent,kind,before){
+    return k in bank && (before||buttons.get(id).parent===parent&&buttons.get(id).kind===kind)
+}
+""")
+    install_meter_range(vm)
+    return vm

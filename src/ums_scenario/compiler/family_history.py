@@ -8,7 +8,7 @@ HISTORY_KINDS = frozenset({"c_triggerControlTypeButton", "c_triggerControlTypeLa
                            "c_triggerControlTypeCheckBox", "c_triggerControlTypeProgressBar"})
 
 
-def render(plans):
+def render(plans, *, key_for=binding_key, constructors=None):
     """Reuse the chronological journal, including interleaved equal-priority peers."""
     sections = {}
     for line in galaxy("FamilyMember50").splitlines():
@@ -18,14 +18,14 @@ def render(plans):
             part.append(line)
     keep, records, trims = [], [], []
     for path, members in sorted(plans.items()):
-        key = binding_key(path, "Dialog")
+        key = key_for(path, "Dialog")
         def section(name):
             return "\n".join(sections[name]).replace("@key",key).replace("@owner",path)
         pop, reads, seeds = [], [], []
         for i,(child,kind) in enumerate(members):
             def expand(name):
                 return (section(name).replace("@field", child).replace("@kind", kind)
-                        .replace("@child", binding_key(child, "Control")).replace("@suffix", "_C"+str(i)))
+                        .replace("@child", key_for(child, "Control")).replace("@suffix", "_C"+str(i)))
             keep.append(expand("@keep"))
             pop.append(expand("@pop"))
             reads.append(expand("@check"))
@@ -39,7 +39,7 @@ def render(plans):
         trims.append(trim.replace("@key",key).replace("@owner",path)+"    return count==target;\n}")
     before, after = galaxy("FamilyHistory50").split("bool UMSF50_FamilyHistory(",1)
     return [art_order.history(plans,families=True),before.replace("    // @keep","\n".join(keep)),
-            *trims,art_order.order(plans,families=True),
+            *trims,art_order.order(plans,families=True,key_for=key_for,constructors=constructors),
             "bool UMSF50_FamilyHistory("+after.replace("    // @families","\n".join(records))]
 
 

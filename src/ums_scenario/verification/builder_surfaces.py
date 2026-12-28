@@ -27,9 +27,19 @@ def verify(stream, ends, rows, *, packed_script=False):
         raise ValueError("Missing or unexpected history proof")
     if histories and not retained:
         raise ValueError("Missing retained family")
-    if not histories and any(t.text=="UMSF50_Publish" for t in stream):
+    sequences = [r.split("\t") for r in rows if r.startswith("PairHistory50\t")]
+    claims = [tuple(r.split("\t")[1:3]) for r in rows
+              if r.startswith("Supported\t") and "\tPaired image history." in r]
+    expected = [(kind,r[i]) for r in sequences for kind,i in (("Dialog",1),("Control",2)) if len(r)==6]
+    if sorted(claims)!=sorted(expected):
+        raise ValueError("Inconsistent pair history coverage")
+    if sequences and histories:
+        raise ValueError("Conflicting history dispatchers")
+    if not sequences and not histories and any(t.text=="UMSF50_Publish" for t in stream):
         raise ValueError("Unreported family history")
     image_pairs = [r.split("\t")[1:3] for r in rows if r.startswith("ImagePair\t")]
+    if sequences and not image_pairs:
+        raise ValueError("Missing pair history owners")
     if not entries and not image_pairs:
         if any(t.text=="UMSF50_BuilderSurface" for t in stream):
             raise ValueError("Unreported UI builder surface")
@@ -74,6 +84,8 @@ def verify(stream, ends, rows, *, packed_script=False):
             if phases.get(phase,"").count(guard)!=1:
                 raise ValueError(f"Missing UI builder check {field} in {phase}")
 
+    if sequences:
+        verify_pair_history(sequences, image_pairs, packed, phases, words, ends, packed_script)
     if histories:
         verify_history(histories, retained, rows, packed, phases, words, ends, packed_script)
     if conditional or retained:
@@ -177,7 +189,51 @@ def verify_history(histories, retained, rows, packed, phases, words, ends, packe
         plans[path]=[(c,kinds.get((path,c))) for c in children.split(",")]
         if any(t not in HISTORY_KINDS for _,t in plans[path]):
             raise ValueError("Invalid history member type "+path)
-    for code in [galaxy("FixedWindow49"),*render(plans)]:
+    _history_runtime(render(plans),packed,phases)
+
+
+def verify_pair_history(records, pairs, packed, phases, words, ends, packed_script):
+    from ..compiler.pair_history import publication, render
+
+    plans = {}
+    for _, path, child, size, selector, digest in records:
+        axis = "" if selector=="-" else selector
+        if ([path,child] not in pairs or path in plans or not size.isdecimal()
+                or not 1<=int(size)<=64 or (axis and not axis.isidentifier())
+                or bool(axis)!=("[i0]" in path) or (not axis and size!="1")):
+            raise ValueError("Invalid pair history "+path)
+        plans[path]=(child,int(size))
+        key=binding_key(path,"Dialog")
+        if axis:
+            for phase in ("UMS_AutoSave","UMS_AutoCheckFields","UMS_AutoRestore","UMS_AutoPrepareFields","UMSX_Prepare"):
+                field = binding_key(child,"Control") if phase=="UMSX_Prepare" else key
+                loop = f'i0=0;while(i0<{size}){{k="{field}"+"_"+IntToString(i0);'
+                if phases.get(phase,"").count(loop)!=1:
+                    raise ValueError("Wrong pair history extent in "+phase+" for "+path)
+        signature=["(","int","i0",")","{"] if axis else ["(",")","{"]
+        starts=[i+len(signature) for i,w in enumerate(words) if w=="UMSX_UI"+key
+                and words[i+1:i+1+len(signature)]==signature]
+        from .window_art import _fingerprint
+        body = words[starts[0]+1:ends[starts[0]]] if len(starts)==1 else []
+        # Pair cleanup is already instrumented in the source adapter.
+        # Only the image creation target changes during packing.
+        if (_fingerprint(body)!=digest or
+                (packed_script and body.count("UMSX_libNtve_gf_CreateDialogItemImage")!=1)):
+            raise ValueError("Changed image pair constructor "+path)
+        owner = path.replace("[i0]",f"[{axis}]")
+        image = child.replace("[i0]",f"[{axis}]")
+        expected = f"{owner}={publication(path,axis)}DialogLastCreated());{image}=DialogControlLastCreated();"
+        if packed.count(expected)!=1:
+            raise ValueError("Missing or repeated image pair publication "+path)
+    if packed.count("UMSF50_Publish(")!=2+len(plans):
+        raise ValueError("Unexpected pair publication")
+    if len(plans)!=len(pairs) or sum(n for _,n in plans.values())>64:
+        raise ValueError("Incomplete image pair sequence")
+    _history_runtime(render(plans),packed,phases)
+
+
+def _history_runtime(bodies,packed,phases):
+    for code in [galaxy("FixedWindow49"),*bodies]:
         variants={"".join(t.text for t in tokens(s)) for s in (code,index_table_names(code))}
         if sum(packed.count(body) for body in variants)!=1:
             raise ValueError("Invalid retained history implementation "+code[:45])

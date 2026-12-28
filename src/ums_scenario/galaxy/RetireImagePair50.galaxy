@@ -1,0 +1,8 @@
+void UMSX_Retire@key() {
+    UMS_RegisterControl("@image",0);
+    UMSL47_ForgetControl(@child);
+    UMS_RegisterDialog("@key",0);
+    UMSX_DialogDestroy(@owner);
+    @owner=c_invalidDialogId;
+    @child=c_invalidDialogControlId;
+}

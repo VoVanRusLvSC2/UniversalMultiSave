@@ -4,6 +4,9 @@ from ..presentation import binding_key
 from ..templates import galaxy
 
 
+PAIR_PENDING = "Paired image. Vacancy, layout and mapped seat properties checked. Displaced instances unverified."
+
+
 def extend_builders(source, builders):
     pairs={}
     for path, recipe in image_builders(source,pairs).items():
@@ -47,7 +50,7 @@ def bind(pairs, rows, blocked, includes, report, checks):
         for i,row in enumerate(report):
             parts=row.split("\t",3)
             if len(parts)==4 and parts[0]=="Partial" and parts[2] in members and parts[1] in ("Dialog","Control"):
-                report[i]="\t".join((*parts[:3],"Paired image. Vacancy, layout and mapped seat properties checked. Displaced instances unverified."))
+                report[i]="\t".join((*parts[:3],PAIR_PENDING))
     return active
 
 
