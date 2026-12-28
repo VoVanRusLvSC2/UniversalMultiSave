@@ -249,7 +249,45 @@ Object.assign(api,{
 });
 load('Tracked','UMSX_FadePayload','UMSX_ControlPayload','UMSX_ApplyRange','UMSX_Properties','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_StandardControl','UMSX_Mismatch',
  'UMSX_DialogControlSetVisible','UMSX_DialogControlSetEnabled');
-load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Appearance','UMSX_State','UMSX_SeatFlags','UMSX_DeferLayout','UMSX_ListValid','UMSX_ListPayload','UMSX_ApplyListRows','UMSX_ListRows','UMSX_Control');
+load('Tracked','UMSX_ListKey','UMSX_CheckListPrefix','UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Appearance','UMSX_State','UMSX_SeatFlags','UMSX_DeferLayout','UMSX_ListValid','UMSX_ListPayload','UMSX_ApplyListRows','UMSX_ListRows','UMSX_Control');
+// An external row followed by an observed removal can return the list to
+// the old length. Length equality alone cannot recover the missing labels.
+{
+ const id=420, key=api.UMSX_ListKey(id,1);
+ for(let i=0;i<100;i++){
+  api.UMSX_RemoveAllItems(id,[1,2]);
+  api.UMSX_AddItem(id,[1,2],"A");
+  api.UMSX_AddItem(id,[1,2],"B");
+  api.DialogControlAddItem(id,[1],"outside");
+  api.UMSX_RemoveItem(id,[1],1);
+  assert.deepEqual(list(id,1),["B","outside"]);
+  assert.notEqual(registry[key],2,"stale mirror accepted after a hidden append");
+  assert.equal(registry[api.UMSX_ListKey(id,2)],2);
+  api.UMSX_RemoveAllItems(id,[1]);
+  api.UMSX_AddItem(id,[1],"A");
+  api.UMSX_AddItem(id,[1],"B");
+  api.UMSX_AddItem(id,[1],"C");
+  api.DialogControlRemoveItem(id,[1],1);
+  api.UMSX_AddItem(id,[1],"outside");
+  assert.notEqual(registry[key],3,"stale mirror accepted after a hidden removal");
+  api.UMSX_RemoveAllItems(id,[1]);
+  for(const text of ["A","B","C"])api.UMSX_AddItem(id,[1],text);
+  delete registry[key+"2"];
+  api.UMSX_RemoveItem(id,[1],1);
+  assert.notEqual(registry[key],2,"missing label was turned into an empty row");
+  api.UMSX_RemoveAllItems(id,[1]);
+  api.UMSX_AddItem(id,[1],"");
+  api.UMSX_AddItem(id,[1],"A");
+  api.UMSX_RemoveItem(id,[1],2);
+  assert.equal(registry[key],1);
+  assert.equal(registry[key+"1"],"");
+  api.UMSX_ListRows("Mirror",id,1,[1],true);
+  api.UMSX_AddItem(id,[1],"B");
+  api.UMSX_ListRows("Mirror",id,1,[1],false);
+  assert.deepEqual(list(id,1),[""]);
+ }
+ console.log("PASS list mirror gaps, independent seats and empty labels x100");
+}
 // The real bank distinguishes a B marker from an F target even at zero.
 const boolKey=k=>k.endsWith('F')?'B'+k:k;
 api.UMS_SaveBool=(k,v)=>store[boolKey(k)]=v;

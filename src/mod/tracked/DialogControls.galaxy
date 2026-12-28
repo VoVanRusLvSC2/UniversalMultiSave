@@ -13,12 +13,29 @@ void UMSX_RemoveAllItems(int id,playergroup audience) {
         p+=1;
     }
 }
+// A hidden addition followed by a removal (or the reverse) can bring the
+// length back to its old value with different labels. Invalidate before
+// changing it. The next clear or first observed row starts a fresh prefix.
+void UMSX_CheckListPrefix(int id,playergroup audience) {
+    int p=1;
+    string k;
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(audience,p)) {
+            k=UMSX_ListKey(id,p);
+            if (DataTableValueExists(true,k) && DataTableGetInt(true,k)!=DialogControlGetItemCount(id,p)) {
+                DataTableSetInt(true,k,-1);
+            }
+        }
+        p+=1;
+    }
+}
 // Record an inserted label only if no earlier label is unknown.
 void UMSX_AddItem(int id,playergroup audience,text value) {
     int p=1;
     int count;
     string k;
     if (id<=0) { return; }
+    UMSX_CheckListPrefix(id,audience);
     DialogControlAddItem(id,audience,value);
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(audience,p)) {
@@ -39,6 +56,7 @@ void UMSX_RemoveItem(int id,playergroup audience,int index) {
     int j;
     string k;
     if (id<=0) { return; }
+    UMSX_CheckListPrefix(id,audience);
     DialogControlRemoveItem(id,audience,index);
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(audience,p)) {
@@ -46,11 +64,12 @@ void UMSX_RemoveItem(int id,playergroup audience,int index) {
             count=DialogControlGetItemCount(id,p);
             if (DataTableValueExists(true,k) && DataTableGetInt(true,k)==count+1 && index>0 && index<=count+1) {
                 j=index;
-                while (j<=count) {
+                while (j<=count && DataTableValueExists(true,k+IntToString(j+1))) {
                     DataTableSetText(true,k+IntToString(j),DataTableGetText(true,k+IntToString(j+1)));
                     j+=1;
                 }
-                DataTableSetInt(true,k,count);
+                if (j>count) { DataTableSetInt(true,k,count); }
+                else { DataTableSetInt(true,k,-1); }
             }
         }
         p+=1;

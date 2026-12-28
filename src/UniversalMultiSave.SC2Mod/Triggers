@@ -17693,12 +17693,29 @@
                         p+=1;
                     }
                 }
+                // A hidden addition followed by a removal (or the reverse) can bring the
+                // length back to its old value with different labels. Invalidate before
+                // changing it. The next clear or first observed row starts a fresh prefix.
+                void UMSX_CheckListPrefix(int id,playergroup audience) {
+                    int p=1;
+                    string k;
+                    while (p&lt;c_maxPlayers) {
+                        if (PlayerType(p)==c_playerTypeUser &amp;&amp; PlayerStatus(p)==c_playerStatusActive &amp;&amp; PlayerGroupHasPlayer(audience,p)) {
+                            k=UMSX_ListKey(id,p);
+                            if (DataTableValueExists(true,k) &amp;&amp; DataTableGetInt(true,k)!=DialogControlGetItemCount(id,p)) {
+                                DataTableSetInt(true,k,-1);
+                            }
+                        }
+                        p+=1;
+                    }
+                }
                 // Record an inserted label only if no earlier label is unknown.
                 void UMSX_AddItem(int id,playergroup audience,text value) {
                     int p=1;
                     int count;
                     string k;
                     if (id&lt;=0) { return; }
+                    UMSX_CheckListPrefix(id,audience);
                     DialogControlAddItem(id,audience,value);
                     while (p&lt;c_maxPlayers) {
                         if (PlayerType(p)==c_playerTypeUser &amp;&amp; PlayerStatus(p)==c_playerStatusActive &amp;&amp; PlayerGroupHasPlayer(audience,p)) {
@@ -17719,6 +17736,7 @@
                     int j;
                     string k;
                     if (id&lt;=0) { return; }
+                    UMSX_CheckListPrefix(id,audience);
                     DialogControlRemoveItem(id,audience,index);
                     while (p&lt;c_maxPlayers) {
                         if (PlayerType(p)==c_playerTypeUser &amp;&amp; PlayerStatus(p)==c_playerStatusActive &amp;&amp; PlayerGroupHasPlayer(audience,p)) {
@@ -17726,11 +17744,12 @@
                             count=DialogControlGetItemCount(id,p);
                             if (DataTableValueExists(true,k) &amp;&amp; DataTableGetInt(true,k)==count+1 &amp;&amp; index&gt;0 &amp;&amp; index&lt;=count+1) {
                                 j=index;
-                                while (j&lt;=count) {
+                                while (j&lt;=count &amp;&amp; DataTableValueExists(true,k+IntToString(j+1))) {
                                     DataTableSetText(true,k+IntToString(j),DataTableGetText(true,k+IntToString(j+1)));
                                     j+=1;
                                 }
-                                DataTableSetInt(true,k,count);
+                                if (j&gt;count) { DataTableSetInt(true,k,count); }
+                                else { DataTableSetInt(true,k,-1); }
                             }
                         }
                         p+=1;
