@@ -1,14 +1,15 @@
 //! Match the editor's external TriggerLibs header to direct InitLibs calls.
 //! If those inventories disagree no positional association is safe.
 use crate::{calls::Syntax, Kind};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 
 pub fn campaign(
     code: &str,
     local: &HashSet<String>,
     used: &HashSet<String>,
-) -> Result<BTreeMap<String, String>, String> {
-    let mut result = BTreeMap::new();
+) -> Result<Vec<(String, String)>, String> {
+    // Preserve InitLibs order for XML includes and worker initialization.
+    let mut result = Vec::new();
     if used.is_empty() || !code.contains("InitLibs") || !code.contains("TriggerLibs/") {
         return Ok(result);
     }
@@ -75,7 +76,7 @@ pub fn campaign(
     if paths.len() == calls.len() {
         for (id, path) in calls.into_iter().zip(paths) {
             if id != "Ntve" && used.contains(id) {
-                result.insert(id.into(), path.into());
+                result.push((id.into(), path.into()));
             }
         }
     }
@@ -85,6 +86,21 @@ pub fn campaign(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn keeps_dependency_order() {
+        let src = r#"include "TriggerLibs/Later"
+include "TriggerLibs/Earlier"
+void InitLibs(){libZ_InitLib();libA_InitLib();}"#;
+        let used = HashSet::from(["Z".into(), "A".into()]);
+        let order = campaign(src, &HashSet::new(), &used).unwrap();
+        assert_eq!(
+            order,
+            vec![
+                ("Z".into(), "TriggerLibs/Later".into()),
+                ("A".into(), "TriggerLibs/Earlier".into())
+            ]
+        );
+    }
     #[test]
     fn ignores_local_inits_and_library_owned_includes() {
         let src = r#"include "TriggerLibs/NativeLib"
@@ -99,7 +115,7 @@ void InitLibs() {
         let local = HashSet::from(["Local".into()]);
         assert_eq!(
             campaign(src, &local, &used).unwrap(),
-            BTreeMap::from([("Camp".into(), "TriggerLibs/CampaignLib".into())])
+            vec![("Camp".into(), "TriggerLibs/CampaignLib".into())]
         );
         assert!(campaign(src, &HashSet::new(), &used).unwrap().is_empty());
     }

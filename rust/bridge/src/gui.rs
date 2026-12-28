@@ -1,6 +1,6 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use ums_map::gui;
 
 type GuiProjection = (Vec<usize>, usize, Vec<(String, usize)>);
@@ -29,7 +29,7 @@ fn campaign_includes(
     code: &str,
     local: HashSet<String>,
     used: HashSet<String>,
-) -> PyResult<BTreeMap<String, String>> {
+) -> PyResult<Vec<(String, String)>> {
     ums_galaxy::libraries::campaign(code, &local, &used).map_err(PyValueError::new_err)
 }
 

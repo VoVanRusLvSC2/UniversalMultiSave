@@ -92,7 +92,7 @@ def campaign_includes(root, code):
     """Match external includes while the original GUI still has its references."""
     local = {item.get("Id") for item in root.findall("Library") if item.get("Id")}
     used = {item.get("Library") for item in root.iter() if item.get("Library")}
-    return core.campaign_includes(code, local, used)
+    return dict(core.campaign_includes(code, local, used))
 
 
 def trigger_nodes(names, root, prefix=""):
