@@ -1,106 +1,20 @@
 """Recognize compatible timer window constructors across map restarts."""
 
-import re
-
-from ..source import PATH, arguments, clean, shape
-
-
-def _window_layout(recipe):
-    create, tail = recipe.split("); ", 1)
-    args = arguments(create[len("TimerWindowCreate("):])
-    if len(args) != 4 or not re.fullmatch(r'StringExternal\("[^"]*"\)',args[1]):
-        return recipe
-    tail=re.sub(r"\s*TimerWindowShowBorder\(TimerWindowLastCreated\(\),\s*(?:true|false)\);","",tail)
-    return args[0], args[2], args[3], tail
-
-
-def _recipes(code):
-    """Extract timer-window builders whose arguments are stable across map restarts."""
-    origins = {}
-    if "TimerWindowCreate" in code and "TimerLastStarted" in code:
-        import json
-        from ..frontend.recovery_ast import _worker_parser, _parser_input
-        vm, _ = _worker_parser()
-        pairs = vm.get("umsWindowOrigins")(_parser_input(code))
-        for i,timer,field,recipe in json.loads(pairs or "[]"):
-            if recipe:
-                yield field, recipe
-            else:
-                origins[i]=(timer,field)
-    lines = code.splitlines()
-    for i, line in enumerate(lines[:-1]):
-        if not line.strip().startswith("TimerWindowCreate("):
-            continue
-        field = re.fullmatch(
-            r"\s*(" + PATH + r")\s*=\s*TimerWindowLastCreated\(\);", lines[i + 1]
-        )
-        if not field:
-            continue
-        path = field[1]
-        assignment = lines[i+1].strip()
-        if i in origins and shape(origins[i][1])==shape(path):
-            timer, path = origins[i]
-            line = line.replace("TimerLastStarted()",timer,1)
-            assignment = path+" = TimerWindowLastCreated();"
-        args = arguments(line.strip()[18:-2])
-        if len(args) != 4 or not re.fullmatch(PATH, args[0]):
-            continue
-        body = [line.strip(), assignment]
-        for x in lines[i + 2 : i + 16]:
-            if x.strip() in ("}", "return true;") or "TimerWindowCreate(" in x:
-                break
-            if re.match(
-                r"\s*TimerWindow(?:Set\w+|ShowBorder|ShowProgressBar)\(", x
-            ) and (path in x or "TimerWindowLastCreated()" in x):
-                body.append(x.strip())
-        template = " ".join(body).replace(
-            path + "=TimerWindowLastCreated()", path + " = TimerWindowLastCreated()"
-        )
-        for j, index in enumerate(re.findall(r"\[(\w+)\]", path)):
-            template = re.sub(r"\b" + index + r"\b", "i" + str(j), template)
-        if re.search(
-            r"\b(?:lv_|auto|Event|Trigger|Random|gf_)\w+",
-            re.sub(r"gv_\w+(?:\.\w+|\[\w+\])*", "", clean(template)),
-        ):
-            continue
-        yield path, template
+from ..native import core
+from ..source import shape
 
 
 def window_templates(code):
-    """Merge matching constructor shapes, rejecting conflicting clock or layout choices."""
-    table = {}
-    for path, template in _recipes(code):
-        if shape(path) in table and table[shape(path)] != template:
-            previous = table[shape(path)]
-            # Multiple localized titles are recoverable from the per-instance
-            # journal. The timer, flags and every style call must still agree.
-            if previous is not None:
-                if _window_layout(previous) != _window_layout(template):
-                    table[shape(path)] = None
-                else:
-                    table[shape(path)] = re.sub(
-                        r"\s*TimerWindowShowBorder\(TimerWindowLastCreated\(\),\s*(?:true|false)\);","",previous)
-        else:
-            table[shape(path)] = template
-    return table
+    """Match complete AST siblings, including indexed and pre-styled windows."""
+    if "TimerWindowCreate" not in code:
+        return {}
+    from ..frontend.recovery_ast import _query, _parser_input
+
+    origins = _query("umsWindowOrigins", _parser_input(code), core.window_styles())
+    return core.window_templates(origins or "[]")
 
 
-def guarded_constructor(recipe, target):
-    """Use the returned ID. LastCreated may still refer to an unrelated window on failure."""
-    from ..parser.lexer import tokens, pairs
-    stream=list(tokens(recipe))
-    end=pairs(stream)[1]
-    create=recipe[:stream[end].end]
-    owner=arguments(recipe[stream[1].end:stream[end].start])[0]
-    bind=next(i for i in range(end+2,len(stream)) if stream[i].text==";")
-    tail=recipe[stream[bind].end:]
-    for i in range(len(stream)-3,bind,-1):
-        if stream[i].text=="TimerWindowLastCreated" and stream[i+1].text=="(" and stream[i+2].text==")":
-            base=stream[bind].end
-            tail=tail[:stream[i].start-base]+target+tail[stream[i+2].end-base:]
-    return (f'if ({owner}!=null) {{ {target}={create}; }} '
-            f'if ({target}>0) {{ {tail} }} else {{ '
-            'DataTableSetString(true,"UMS.VerifyError","Window creation failed "+k); }')
+guarded_constructor = core.guarded_constructor
 
 
 def owned_windows(source, windows, excluded=(), *, origins=None, records=None):
@@ -199,63 +113,6 @@ def _release_body(body, paths, destroy="TimerWindowDestroy"):
     return code[len(header):]
 
 
-def startup_window_clocks(origins, templates, startup, layouts=None):
-    """Match fixed, per-seat and global timer references to startup contracts."""
-    from ..parser.lexer import tokens, pairs
-    clocks = {}
-    for family, origin in origins.items():
-        recipe = templates[family]
-        stream = list(tokens(recipe))
-        end = pairs(stream)[1]
-        args = arguments(recipe[stream[1].end:stream[end].start])
-        if len(args)!=4 or args[0]!=origin or origin not in startup:
-            continue
-        if not all(x in {"true","false"} for x in args[2:]):
-            continue
-        title = list(tokens(args[1]))
-        if len(title)!=4 or title[0].text!="StringExternal" or not title[2].text.startswith('"'):
-            continue
-        path = family.replace("[]","[i0]")
-        if path.endswith("[i0]") != args[0].endswith("[i0]"):
-            continue
-        assignment = "; "+path+" = TimerWindowLastCreated();"
-        suffix = recipe[stream[end].end:].strip()
-        borders = {assignment + f" TimerWindowShowBorder(TimerWindowLastCreated(), {flag});"
-                   for flag in ("true", "false")}
-        if suffix != assignment and suffix not in borders:
-            if not suffix.startswith(assignment):
-                continue
-            # Recovery has proved the paired layout. Independently validate the
-            # serialized calls and save their arguments for package verification.
-            tail = list(tokens(suffix[len(assignment):]))
-            ends = pairs(tail)
-            parts = []
-            offset = 0
-            for name in ("TimerWindowSetStyle", "TimerWindowSetAnchor"):
-                if offset+1 >= len(tail) or tail[offset].text != name or tail[offset+1].text != "(":
-                    break
-                stop = ends[offset+1]
-                if stop+1 >= len(tail) or tail[stop+1].text != ";":
-                    break
-                values = arguments(suffix[len(assignment):][tail[offset+1].end:tail[stop].start])
-                if not values or values[0] != "TimerWindowLastCreated()":
-                    break
-                parts.append(values[1:])
-                offset = stop+2
-            if len(parts)!=2 or offset!=len(tail):
-                continue
-            style, anchor = parts
-            if (len(style)!=2 or len(anchor)!=3 or not style[0].startswith("c_timerWindowStyle")
-                    or not style[0].isidentifier() or style[1] not in {"true","false"}
-                    or not anchor[0].startswith("c_anchor") or not anchor[0].isidentifier()
-                    or not all(v.removeprefix("-").isdecimal() for v in anchor[1:])):
-                continue
-            if layouts is not None:
-                layouts[path] = ",".join(style+anchor)
-        clocks[path] = args[0]
-    return clocks
-
-
 class WindowPlan:
     """Resolve competing ownership claims before assigning a window codec."""
 
@@ -280,7 +137,7 @@ class WindowPlan:
         self.clocks = {}
 
     def bind(self, startup_timers):
-        self.clocks = startup_window_clocks(self.origins, self.recipes, startup_timers, self.layouts)
+        self.clocks, self.layouts = core.window_startup(self.origins, self.recipes, set(startup_timers))
         for family in self.records:
             if self.origins[family] in startup_timers:
                 self.clocks[family.replace("[]","[i0]")] = self.origins[family]
@@ -290,6 +147,8 @@ class WindowPlan:
             reason = "AST guarded window, timer binding, existence and per-player visibility"
         if path in self.checked:
             mode, reason = "Supported", "Private countdown window. Presence and per-player visibility checked against "+self.checked[path]
+        if shape(path) in self.recipes and self.recipes[shape(path)] is None and path not in self.direct:
+            reason = "Conflicting timer window constructors. Cannot choose a clock or layout for recreation."
         if self.recipes.get(shape(path)):
             reason = "Generated builder and per-player visibility"
             if shape(path) in self.owned:

@@ -83,3 +83,50 @@ for unsafe in ("TimerStart(other,2.0,false,c_timeReal);", "Wait(1,c_timeGame);",
                gap.replace("EventPlayer()", "NextPlayer()")):
     assert not window_templates(with_gap(unsafe)),unsafe
 print("PASS indexed clock through disjoint numeric branches without replay")
+
+# The array selector is a syntax node. The same text in a title is authored
+# data and must never be replaced with the generated loop counter.
+direct = """void Open(int seat) {
+    TimerWindowCreate(
+        gv_clock[seat],
+        StringExternal("seat); TimerWindowLastCreated()"), true, false);
+    // Keep this binding separate in the editor.
+    gv_window[seat] = TimerWindowLastCreated();
+    TimerWindowShow(gv_window[seat], PlayerGroupAll(), false);
+    DialogSetVisible(gv_hud[seat], PlayerGroupAll(), true);
+    TimerWindowSetAnchor(gv_window[seat], c_anchorCenter, 0, 0);
+}"""
+template = window_templates(direct)["gv_window[]"]
+assert 'StringExternal("seat); TimerWindowLastCreated()")' in template
+assert "TimerWindowSetAnchor(gv_window[i0]" in template
+assert "TimerWindowShow(" not in template and "DialogSetVisible" not in template
+assert window_templates(direct.replace("    // Keep this binding separate in the editor.", "").replace("\n"," "))["gv_window[]"] == template
+assert not window_templates(direct.replace("gv_clock[seat]","gv_clock[other]"))
+assert not window_templates(direct.replace("StringExternal", "GrantReward"))
+assert not window_templates(direct.replace("c_anchorCenter", "Invoke()"))
+assert not window_templates(direct.replace("gv_window[seat] =", "Wait(1,c_timeGame); gv_window[seat] ="))
+assert not window_templates("void TimerWindowLastCreated(){}"+direct)
+for gap in ("Wait(1,c_timeGame);", "if (true) { }", "Foreign();", "DialogSetVisible(gv_hud[seat],Players(),true);"):
+    split=direct.replace("TimerWindowSetAnchor(",gap+" TimerWindowSetAnchor(")
+    assert "TimerWindowSetAnchor" not in window_templates(split)["gv_window[]"]
+print("PASS AST timer window grouping, literal preservation and statement barriers")
+
+for name in ("TimerWindowSetReward", "TimerWindowSetTimer", "TimerWindowSetStyle"):
+    assert not window_templates(direct.replace("TimerWindowSetAnchor",name))
+assert not window_templates("void TimerWindowSetAnchor(){}"+direct)
+src="""timer gv_count;
+timer gv_other;
+int gv_clock;
+void ShowA(){
+    TimerWindowCreate(gv_count, StringExternal("First"), true, false);
+    gv_clock = TimerWindowLastCreated();
+    TimerWindowSetAnchor(gv_clock, c_anchorCenter, 0, 0);
+}
+"""
+src+=src[src.index("void ShowA"):].replace("ShowA","ShowB").replace("gv_count","gv_other")
+
+assert window_templates(src)=={"gv_clock":None}
+code,report=generate(src,(),(),expanded=True)
+assert 'Partial\tTimerWindow\tgv_clock\tConflicting timer window constructors' in report
+assert 'gv_clock=TimerWindowCreate(' not in code
+print("PASS ambiguous clocks retain their field without replaying either constructor")

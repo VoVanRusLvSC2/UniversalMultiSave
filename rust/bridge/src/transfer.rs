@@ -6,6 +6,7 @@ mod shared;
 mod shared_hosts;
 mod shared_routes;
 mod widgets;
+mod windows;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use ums_galaxy::transfer::{
     references,
@@ -49,7 +50,14 @@ impl TransferPlan {
             visual_paths: names(world, "visual_paths")?,
             retire_timers: names(world, "retire_timers")?,
             startup_timers: names(world, "startup_timers")?,
-            windows: world.getattr("windows")?.extract()?,
+            // Conflicting recipes are explicit None entries in the inventory.
+            // Keep their rows and bank checks, but never replay either creator.
+            windows: world
+                .getattr("windows")?
+                .extract::<ums_galaxy::transfer::window_recipes::Templates>()?
+                .into_iter()
+                .filter_map(|(family, body)| body.map(|source| (family, source)))
+                .collect(),
             owned_windows: names(world, "owned_windows")?,
             window_clocks: world.getattr("window_clocks")?.extract()?,
             checked_windows: world.getattr("checked_windows")?.extract()?,
@@ -177,6 +185,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(area_witness, module)?)?;
     module.add_function(wrap_pyfunction!(null_statement, module)?)?;
     registered::register(module)?;
+    windows::register(module)?;
     widgets::register(module)?;
     shared::register(module)?;
     shared_hosts::register(module)?;

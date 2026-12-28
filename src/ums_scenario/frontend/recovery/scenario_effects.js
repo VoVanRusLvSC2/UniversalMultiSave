@@ -425,8 +425,14 @@ function umsBankBarriers(text) {
 
 // Bind a last-started timer only inside the same basic block. Reconstruct
 // indexed fields with the registry cursor, never a new event's player.
-function umsWindowOrigins(text) {
-    const file=umsAnalysisFile("windows.galaxy",text);
+function umsWindowOrigins(text,styles) {
+    const presentation=new Map(JSON.parse(styles));
+    let file=umsAnalysisFile("windows.galaxy",text);
+    if((file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) && !text.includes("{")) {
+        // The compiler also checks isolated editor action lists.
+        text="void umsWindowFragment() {\n"+text+"\n}";
+        file=umsAnalysisFile("windows.galaxy",text);
+    }
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>text.slice(n.pos,n.end).trim();
@@ -460,16 +466,93 @@ function umsWindowOrigins(text) {
         (tag(n)==="Identifier" && /^c_(?:timerWindowStyle|anchor)\w+$/.test(spell(n))) ||
         (tag(n)==="PrefixUnaryExpression" && /^-\d+$/.test(spell(n)));
     const style=n=>["TimerWindowSetStyle","TimerWindowSetAnchor","TimerWindowShowBorder"].includes(call(n)) &&
-        !shadow.has(call(n)) && call(n.arguments[0])==="TimerWindowLastCreated" &&
+        presentation.get(call(n))===n.arguments.length && !shadow.has(call(n)) && call(n.arguments[0])==="TimerWindowLastCreated" &&
         n.arguments[0].arguments.length===0 && n.arguments.slice(1).every(constant);
+    // Only collect sibling statements from the same basic block. In particular,
+    // a style on a second window, a Wait or a branch must end this recipe.
+    const globalPath=(ref,axes,bind)=>{
+        const kind=tag(ref);
+        if(kind==="Identifier") return /^gv_\w+$/.test(spell(ref)) ? spell(ref) : null;
+        if(kind==="PropertyAccessExpression") {
+            const parent=globalPath(ref.expression,axes,bind);
+            return parent && parent+"."+spell(ref.name);
+        }
+        if(kind!=="ElementAccessExpression") return null;
+        const parent=globalPath(ref.expression,axes,bind);
+        if(!parent || tag(ref.argumentExpression)!=="Identifier") return null;
+        const key=spell(ref.argumentExpression);
+        if(bind) {
+            if(axes.has(key)) return null;
+            axes.set(key,axes.size);
+        }
+        return axes.has(key) ? parent+"[i"+axes.get(key)+"]" : null;
+    };
+    const literal=n=>{
+        if(["TrueKeyword","FalseKeyword","NumericLiteral","StringLiteral"].includes(tag(n))) return true;
+        if(tag(n)==="Identifier") return /^c_\w+$/.test(spell(n)) || spell(n)==="null";
+        if(tag(n)==="PrefixUnaryExpression") return /^-\d+(?:\.\d+)?$/.test(spell(n));
+        if(["StringExternal","StringToText"].includes(call(n)) && !shadow.has(call(n)))
+            return n.arguments.length===1 && tag(n.arguments[0])==="StringLiteral";
+        return call(n)==="Color" && !shadow.has("Color") && n.arguments.length===3 && n.arguments.every(literal);
+    };
+    // Visibility is captured independently for every viewer. It may sit
+    // between setup calls, but never skip an expression with unknown effects.
+    function visibility(item,axes) {
+        const name=call(item);
+        if(!["TimerWindowShow","DialogSetVisible","DialogControlSetVisible"].includes(name) ||
+           shadow.has(name) || item.arguments.length!==3) return false;
+        const [handle,group,flag]=item.arguments;
+        if(!globalPath(handle,axes,false) && !(call(handle)==="TimerWindowLastCreated" &&
+           !handle.arguments.length)) return false;
+        if(!["TrueKeyword","FalseKeyword"].includes(tag(flag))) return false;
+        if(globalPath(group,axes,false)) return true;
+        if(shadow.has(call(group))) return false;
+        if(call(group)==="PlayerGroupAll") return group.arguments.length===0;
+        return call(group)==="PlayerGroupSingle" && group.arguments.length===1 &&
+            ["Identifier","NumericLiteral"].includes(tag(group.arguments[0]));
+    }
+    function direct(node,list,i,clock=null,field=null) {
+        const bind=list[i+1]?.expression;
+        if(tag(list[i+1])!=="ExpressionStatement" || tag(bind)!=="BinaryExpression" ||
+            spell(bind.operatorToken)!=="=" || call(bind.right)!=="TimerWindowLastCreated" || bind.right.arguments.length!==0 ||
+            shadow.has("TimerWindowLastCreated") || shadow.has("TimerWindowCreate")) return;
+        const axes=new Map();
+        const target=field || globalPath(bind.left,axes,true);
+        const owner=clock || globalPath(node.arguments[0],axes,false);
+        if(!target || !owner || !node.arguments.slice(1).every(literal)) return;
+        const pieces=["TimerWindowCreate("+[owner,...node.arguments.slice(1).map(spell)].join(", ")+");",
+                      target+" = TimerWindowLastCreated();"];
+        for(let j=i+2;j<list.length;j++){
+            const item=list[j].expression, name=call(item);
+            if(tag(list[j])==="ExpressionStatement" && visibility(item,axes)) continue;
+            if(!/^TimerWindow(?:Set\w+|ShowBorder|ShowProgressBar)$/.test(name) ||
+               tag(list[j])!=="ExpressionStatement" || !item.arguments.length) break;
+            const arg=item.arguments[0];
+            const last=call(arg)==="TimerWindowLastCreated" && !arg.arguments.length;
+            if(!last && spell(arg)!==spell(bind.left)) break;
+            if(presentation.get(name)!==item.arguments.length || shadow.has(name) ||
+               !item.arguments.slice(1).every(literal)) return;
+            // Substitute only the handle operand. An index name may occur
+            // inside a localization key or a text formatting expression.
+            const args=[last?"TimerWindowLastCreated()":target,...item.arguments.slice(1).map(spell)];
+            pieces.push(name+"("+args.join(", ")+");");
+        }
+        matches.push([node.pos,target,pieces.join(" ")]);
+    }
     while(pending.length) {
         const node=pending.pop();
         sdk_utils.forEachChild(node,c=>{pending.push(c);});
-        if(call(node)!=="TimerWindowCreate" || node.arguments.length!==4 ||
-           call(node.arguments[0])!=="TimerLastStarted") continue;
+        if(call(node)!=="TimerWindowCreate" || node.arguments.length!==4) continue;
         const stmt=node.parent,list=stmt.parent?.statements;
         const i=list?.indexOf(stmt) ?? -1;
-        if(i<1 || stmt.expression!==node) continue;
+        if(i<0 || stmt.expression!==node || tag(stmt)!=="ExpressionStatement") continue;
+        if(call(node.arguments[0])!=="TimerLastStarted"){
+            direct(node,list,i);
+            continue;
+        }
+        if(i<1 || node.arguments[0].arguments.length || shadow.has("TimerLastStarted") ||
+           shadow.has("TimerStart") || shadow.has("TimerWindowCreate") ||
+           shadow.has("TimerWindowLastCreated") || shadow.has("EventPlayer")) continue;
         let j=i+1;
         const setup=[];
         while(style(list[j]?.expression)) { setup.push(spell(list[j++].expression)+";"); }
@@ -483,20 +566,21 @@ function umsWindowOrigins(text) {
             node.arguments[0].arguments.length || call(node.arguments[1])!=="StringExternal" ||
             node.arguments[1].arguments.length!==1 || tag(node.arguments[1].arguments[0])!=="StringLiteral" ||
             !node.arguments.slice(2).every(arg=>["TrueKeyword","FalseKeyword"].includes(tag(arg))))) continue;
-        if(call(start)!=="TimerStart" || start.arguments.length!==4 ||
-           !bind || call(bind.right)!=="TimerWindowLastCreated" || !bind.left) continue;
+        if(tag(list[before])!=="ExpressionStatement" || call(start)!=="TimerStart" || start.arguments.length!==4 ||
+           tag(list[j])!=="ExpressionStatement" || !bind || call(bind.right)!=="TimerWindowLastCreated" ||
+           bind.right.arguments.length || !bind.left) continue;
         if(before!==i-1 && (!setup.length || !numericCell(start.arguments[0]) || !numericCell(bind.left) ||
             writes.has(spell(start.arguments[0].expression)) || writes.has(spell(bind.left.expression)))) continue;
         const timer=spell(start.arguments[0]), field=spell(bind.left);
         function origin(owner,target) {
-            if(!setup.length) { matches.push([node.line,owner,target,null]); return; }
+            if(!setup.length) { direct(node,list,i,owner,target); return; }
             const tail=setup.slice();
             let k=j+1;
             while(style(list[k]?.expression)) { tail.push(spell(list[k++].expression)+";"); }
             // Only literal presentation commands may run again. Never copy a
             // callback, event lookup or expression used to compute a delay.
             const args=[owner,...node.arguments.slice(1).map(spell)];
-            matches.push([node.line,owner,target,"TimerWindowCreate("+args.join(", ")+"); "+
+            matches.push([node.pos,target,"TimerWindowCreate("+args.join(", ")+"); "+
                 target+" = TimerWindowLastCreated(); "+tail.join(" ")]);
         }
         const fieldPath=/^gv_\w+(?:\.\w+)*$/;
@@ -512,7 +596,7 @@ function umsWindowOrigins(text) {
            !/^(?:EventPlayer\(\)|EventPlayerEffectUsedUnitOwner\(c_effectPlayer\w+\)|(?:lp_|lv_|auto)\w+)$/.test(sub)) continue;
         origin(spell(ref.expression)+"[i0]",spell(dest.expression)+"[i0]");
     }
-    return JSON.stringify(matches);
+    return JSON.stringify(matches.sort((a,b)=>a[0]-b[0]).map(([,target,body])=>[target,body]));
 }
 
 // Only accept direct siblings in the same block. Moving the end evaluation

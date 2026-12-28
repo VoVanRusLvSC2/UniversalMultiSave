@@ -18,6 +18,7 @@ pub use arrays::DEFAULTS;
 pub mod references;
 mod regions;
 mod values;
+pub mod window_recipes;
 mod windows;
 
 use crate::{

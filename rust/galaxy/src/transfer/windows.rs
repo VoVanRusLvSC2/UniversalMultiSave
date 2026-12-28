@@ -4,47 +4,13 @@ use super::{fill, Phase, Plan, Row, PARTS};
 use crate::{calls::Syntax, source::ScalarText};
 
 fn decorations(recipe: &str, v: &str, tracked: bool) -> Result<(String, String), String> {
-    let syntax = Syntax::parse(recipe)?;
-    let tokens = &syntax.items;
-    let text = ScalarText::new(recipe);
-    let mut calls = syntax.calls("");
-    let Some(create) = calls.next().filter(|c| {
-        c.index == 0
-            && c.name == "TimerWindowCreate"
-            && c.spans.len() == 4
-            && tokens.get(c.after).is_some_and(|t| t.text == ";")
-    }) else {
-        return Ok(Default::default());
-    };
-    let Some(assignment) = calls.find(|c| {
-        c.index > create.after
-            && c.name == "TimerWindowLastCreated"
-            && c.spans.is_empty()
-            && tokens[c.index - 1].text == "="
-            && tokens.get(c.after).is_some_and(|t| t.text == ";")
-    }) else {
-        return Ok(Default::default());
-    };
-    let arg = |i: usize| {
-        let (a, b) = create.spans[i];
-        text.slice(a, b)
-    };
-    let owner = arg(0);
+    let (owner, title, style) = super::window_recipes::styling(recipe, v)?;
     let mut layout = if tracked {
         format!("UMSF49_WindowClock(k,{v},{owner},false);")
     } else {
         format!("TimerWindowSetTimer({v},{owner});")
     };
-    layout.push_str(&format!(" TimerWindowSetTitle({v},{});", arg(1)));
-    let start = tokens[assignment.after].end;
-    let mut style = String::new();
-    let mut cursor = start;
-    for c in calls.filter(|c| c.name == "TimerWindowLastCreated" && c.spans.is_empty()) {
-        style.push_str(text.slice(cursor, c.start));
-        style.push_str(v);
-        cursor = c.end;
-    }
-    style.push_str(&recipe[text.byte(cursor)..]);
+    layout.push_str(&format!(" TimerWindowSetTitle({v},{title});"));
     let parsed = Syntax::parse(&style)?;
     let t = &parsed.items;
     let source = ScalarText::new(&style);
@@ -54,7 +20,7 @@ fn decorations(recipe: &str, v: &str, tracked: bool) -> Result<(String, String),
     {
         layers.push(format!("TimerWindowSetImageType({v},c_timerWindowImageBackground,c_triggerImageTypeNineSlice);"));
     }
-    cursor = 0;
+    let mut cursor = 0;
     for c in parsed.calls("TimerWindowSet") {
         if matches!(
             c.name,
@@ -157,15 +123,14 @@ mod tests {
     use super::*;
     #[test]
     fn rebind_calls_without_rewriting_localized_literals() {
-        let recipe = r#"TimerWindowCreate(a[i0], StringExternal("夜; TimerWindowLastCreated()"), true, false); w = TimerWindowLastCreated(); TimerWindowShowBorder(TimerWindowLastCreated(),true); TimerWindowSetColor(w,c_timerWindowColorBackground,Color(1,2,3));"#;
+        let recipe = r#"TimerWindowCreate(a[i0], StringExternal("夜; TimerWindowLastCreated()"), true, false); w = TimerWindowLastCreated(); TimerWindowShowBorder(TimerWindowLastCreated(),true); TimerWindowSetColor(w,c_timerWindowColorBackground,Color(1,2,3),0.0);"#;
         let (before, after) = decorations(recipe, "w", true).unwrap();
         assert!(before.contains("WindowClock(k,w,a[i0],false)"));
         assert!(before.contains("夜; TimerWindowLastCreated()"));
         assert!(before.contains("TimerWindowShowBorder(w,true);"));
         assert!(!before.contains("SetColor"));
         assert!(after.starts_with("TimerWindowSetImageType(w,"));
-        assert!(
-            after.ends_with("TimerWindowSetColor(w,c_timerWindowColorBackground,Color(1,2,3));")
-        );
+        assert!(after
+            .ends_with("TimerWindowSetColor(w,c_timerWindowColorBackground,Color(1,2,3),0.0);"));
     }
 }
