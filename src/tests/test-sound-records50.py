@@ -61,7 +61,8 @@ const IntToString=String, StringToInt=s=>parseInt(s,10);
 const StringFind=(s,v)=>s.indexOf(v)+1, StringWord=(s,n)=>s.split(" ")[n-1]??"";
 """)
 js = re.sub(r"bool (\w+)\(string (\w+)\)", r"function \1(\2)", sound_records())
-vm.eval(re.sub(r"(?m)^    (string|int) ", "    let ", js))
+js = re.sub(r"(?m)^    (string|int) ", "    let ", js)
+vm.eval(js)
 
 
 def accepts(data):
@@ -93,3 +94,28 @@ for i in range(100):
     record["BFx25_127paused"]=str(i%2)
     assert accepts(record)
     assert not accepts({**record,"BFx25_127":"0"})
+
+# The same payload must be validated on the correct owner only. A retired
+# stop-only handle can be dropped, but an active wait must have a valid slot.
+from ums_scenario.compiler.frames import frame_io
+
+workers = {1:("gt_A","",1,{"sound":2}), 2:("gt_B","",1,{"waitsound":1}),
+           3:("gt_C","",1,{})}
+runtime = frame_io(workers,0)
+guards = [line for line in runtime.splitlines() if "Invalid frame sound" in line]
+assert len(guards)==3
+vm.eval(js.replace("UMSF50_Sound","UMSW50_Sound"))
+vm.eval("function DataTableSetString(){} function preflight(owner,k){\n" +
+        "\n".join(guards) + "\nreturn true;}")
+
+def validate(owner, values):
+    return vm.eval('bank='+json.dumps(values)+f';preflight({owner},"frame_")')
+
+assert validate(3,{})
+assert not validate(1,{"Iframe_sound1":"0"})
+assert validate(1,{"Iframe_sound1":"-1","Iframe_sound2":"0"})
+assert not validate(2,{"Iframe_waitsound1":"-1"})
+assert validate(2,{"Iframe_waitsound1":"0"})
+assert validate(2,{**record,"Iframe_waitsound1":"128"})
+assert not validate(2,{**record,"Iframe_waitsound1":"127"})
+assert not validate(2,{**record,"Iframe_waitsound1":"128","FFx25_127t":""})

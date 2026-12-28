@@ -17,8 +17,9 @@ def bank_numbers(prefix):
     return galaxy("BankNumbers50").replace("@prefix", prefix)
 
 
-def sound_records():
-    return bank_numbers("UMSF50_Sound") + "\n" + galaxy("SoundRecord50")
+def sound_records(prefix="UMSF50_Sound"):
+    # The wait runtime and the field adapter can each be emitted alone.
+    return bank_numbers(prefix) + "\n" + galaxy("SoundRecord50").replace("UMSF50_Sound",prefix)
 
 
 @dataclass

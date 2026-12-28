@@ -165,6 +165,9 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             )
     if "motion" in widths:
         lines.append(galaxy("WaitMotion48"))
+    if "sound" in widths or "waitsound" in widths:
+        from ..templates import sound_records
+        lines.append(sound_records("UMSW50_Sound"))
     if any("UMSW_StopSound(" in item[1] for item in workers.values()):
         lines.append(galaxy("WaitSounds"))
     if "timer" in widths:
@@ -196,6 +199,15 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
                 "uwOwner[i]==" + str(o) for o, m in by_kind[kind] if m >= j
             )
             lines += [f"    if ({cond}) {{", f'        k=key+"{kind}{j}";']
+            if kind in ("sound","waitsound"):
+                owners = any_of(f"owner=={o}" for o,m in by_kind[kind] if m>=j)
+                ref = f'k+"{kind}{j}"'
+                # An expired stop-only handle is allowed. A required sound
+                # may never have been saved with the untracked sentinel.
+                invalid = f"!UMSW50_SoundRecord({ref})"
+                if kind=="waitsound":
+                    invalid += f" || UMS_LoadInt({ref})<0"
+                checks.append(f'        if (({owners}) && ({invalid})) {{ DataTableSetString(true,"UMS.Block","Invalid frame sound "+{ref}); return false; }}')
             if kind == "playergroup":
                 save = f"UMS_SaveBool(k,{v}!=null); mask=0; p=0; while (p<c_maxPlayers) {{ if ({v}!=null && PlayerGroupHasPlayer({v},p)) {{ mask=mask | (1<<p); }} p+=1; }} UMS_SaveInt(k,mask);"
                 load = f"if (!UMS_LoadBool(k)) {{ {v}=null; }} else {{ mask=UMS_LoadInt(k); {v}=PlayerGroupEmpty(); p=0; while (p<c_maxPlayers) {{ if ((mask & (1<<p))!=0) {{ PlayerGroupAdd({v},UMS_GetMappedPlayer(p)); }} p+=1; }} }}"
