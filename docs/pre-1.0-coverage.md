@@ -1,5 +1,44 @@
 # Pre-1.0 coverage check
 
+## R1493 visibility batch at `8b5a36b`, inspected with `6ffb3f0`
+
+The Recovery AST selects direct [area reveals](https://mapster.talv.space/galaxy/reference/vis-reveal-area)
+with a literal false cliff flag and identifiable geometry. The runtime
+uses private [revealers](https://mapster.talv.space/galaxy/reference/vis-revealer-create)
+and keeps the map's last-created handle separate. Zero duration is
+permanent. Positive durations use a shared 1/16-second game clock.
+Stored deadlines are relative and pause during checkpoint operations.
+Maps using this route change their scenario signature under UMS12.
+
+| Packed map | Managed calls | Native cliff checks |
+| --- | ---: | ---: |
+| Boss | 1 | 0 |
+| Escape | 1 | 0 |
+| Fallen | 5 | 0 |
+| Mercs | 7 | 0 |
+| Unitazo | 4 | 0 |
+| World | 23 | 2 |
+| Zealot | 10 | 1 |
+| Total | 51 | 3 |
+
+All 334 offline suites passed. The scheduler simulation ran 100 restores
+with seat remapping, future source removal, timer expiry and slot reuse.
+Damaged deadlines were rejected before replacing the current sources.
+The isolated Editor1496 test mod passed save/reopen and native library
+generation with the emitted scheduler present exactly once. Editor1495
+failed due to incomplete generated output before XML indentation was fixed.
+
+The 12-map build took 897.54 seconds. Independent inspection took 58.01
+seconds, including a separate audit of managed and native calls. Source
+round trips passed in 82.79 seconds. Field statuses are unchanged from
+R1491 (8,928 Supported, 318 Partial and three external exclusions).
+
+These checks do not prove in-game visibility equivalence. The new route
+does not reconstruct native cliff-aware reveals, and playable bounds are
+rectangular approximations. The engine's explored terrain history is
+sampled separately. All eleven partially supported revealer fields remain
+open until that behavior can be verified.
+
 ## R1491 full batch at `597ee61`
 
 The Recovery cursor pass now follows typed constructor wrappers through
