@@ -1,5 +1,33 @@
 # Pre-1.0 coverage check
 
+## R1521 and R1523 focused Star Party checks
+
+At `3776bd1`, shared region preflight builds temporary region shapes and
+compares their exact engine bounds with saved values before publishing
+references or registering listeners. A failing reproduction previously
+accepted four arbitrary words or a different valid-looking coordinate.
+The corrected simulation rejected both before publication and passed
+100 cycles including failed allocation and sparse arrays. The packed
+R1521 map contains three batches covering seven handlers. Engine callback
+delivery order remains unverified.
+
+Star Party requests a placed ID absent from its Regions manifest, but
+also assigns three constructed rectangles to the same field. R1523
+preserved all three assignments in the executable include, alongside
+the three known placed IDs. The new route records realized rectangles,
+rebuilds them by value and renews the witness on restore. A foreign
+non-null handle with identical bounds failed the simulation. A missing
+lookup that returns null retains ordinary null handling. UMS never calls
+the missing lookup to infer its result. Camera bounds, exploration and
+revealer side effects still require independent verification.
+
+Both focused archives passed independent inspection. Reverse conversion
+matched all 132 components, including MapScript.galaxy. The original has
+no separate Triggers component. Star Party remains at 74 Partial.
+The R1523 build preceded a helper extraction and tighter collision
+check. At `0b1fcf1`, all 339 offline suites passed in 216.59 seconds.
+No new full map batch or in-game run is included in these results.
+
 ## R1518 full batch at `08ab235` and R1520 focused follow-up at `4e7d47e`
 
 All 12 maps built in 955 seconds with three workers. Independent
