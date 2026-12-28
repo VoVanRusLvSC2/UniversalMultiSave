@@ -6,7 +6,6 @@ from .compiler.registered_ui import emit_registered
 from .keys import binding_key
 from .native import core
 from .source import LIVE, TYPES, UI, shape
-from .templates import galaxy
 
 
 def slots(loops):
@@ -24,12 +23,17 @@ def transfer(lines: list[str], plan: FieldLayout,
              output: FieldOutput):
     """Register handles, capture, restore values and prepare dependent objects."""
     backend = core.TransferPlan(plan, ui, world)
+    triggers = core.TriggerTransfer(events, plan.scripts)
+    setup = core.TransferSetup(plan, ui, world, events)
     for action in (
         ["Refresh", "Save", "Restore", "Prepare"]
         if plan.expanded
         else ["Refresh", "Save", "Restore"]
     ):
-        first_line, link_start, repairs = transfer_phases.begin(lines, action, plan, ui, world, events)
+        first_line = len(lines)
+        header, links, repairs = setup.header(action)
+        lines.extend(header)
+        link_start = first_line + links
         ordered, indexed_repairs = transfer_phases.schedule(action, plan, ui)
         save = action == "Save"
         pending_runs = dict(ui.graph.branch_runs) if action=="Prepare" else {}
@@ -144,40 +148,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                 stmt = transfer_widgets.control(lines, plan, ui, output, path, loops, key, v, save)
             elif t in UI:
                 stmt = transfer_widgets.window(plan, ui, output, path, t, loops, key, v, pad, action)
-            elif path in events.fixed_triggers and action in ("Save","Restore"):
-                error="UMS.Block" if save else "UMS.VerifyError"
-                stmt=(galaxy("CheckPermanentTrigger").strip().replace("@error",error)
-                      .replace("@field",v).replace("@callback",events.fixed_triggers[path]))
-                if save:
-                    from .compiler.subscriptions import checkpoint
-                    if path in plan.scripts.named_inputs:
-                        from .compiler.named_inputs import template as named_template
-                        number,_,size,_ = plan.scripts.named_inputs[path]
-                        output.checks.extend([lines[-1],named_template("NamedInputCheck50",number,v,size)])
-                        stmt += "\n"+named_template("NamedInputSave50",number,v,size)
-                    if path in plan.scripts.unit_inputs:
-                        from .compiler.key_inputs import template as unit_template
-                        number = plan.scripts.unit_inputs[path][0]
-                        output.checks.extend([lines[-1],unit_template("UnitInputCheck50",number,v)])
-                        stmt += "\n"+unit_template("UnitInputSave50",number,v)
-                    if path in plan.scripts.key_inputs:
-                        from .compiler.key_inputs import template as key_template
-                        number = plan.scripts.key_inputs[path][0]
-                        output.checks.extend([lines[-1],key_template("KeyInputCheck50",number,v)])
-                        stmt += "\n"+key_template("KeyInputSave50",number,v)
-                    stmt += checkpoint(path,v,events.fixed_triggers[path],lines[-1],output.checks,events.range_points,events.player_events,events.region_events)
-            elif path in events.immediate and action=="Refresh":
-                stmt=galaxy("ImmediateTrigger").strip().replace("@field",v).replace("@callback",events.immediate[path])
-            elif t=="trigger" and path in events.managed_triggers:
-                if action=="Restore":
-                    stmt=f"{v}=UMS_GetTrigger(k);"
-                    if path in events.reconnect:
-                        stmt=f'if ({v}!=UMS_GetTrigger(k)) {{ {stmt} UMSR47_ConnectTimer({v},"{events.reconnect[path]}"); }}'
-                else:
-                    stmt=f'if ({v}!=null) {{ UMS_RegisterTrigger(k,{v}); UMSX_OwnTrigger(k,{v},"{events.managed_triggers[path]}"); }}'
             elif t == "trigger":
-                register = "UMS_RegisterTick" if path in events.tick_triggers else "UMS_RegisterTrigger"
-                stmt = f"if ({v}!=null) {{ {register}(k,{v}); }}"
+                stmt, checks = triggers.emit(row)
+                output.checks.extend(checks)
             else:
                 stmt, checks, report = backend.statement(row)
                 output.checks.extend(checks)
@@ -200,11 +173,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                 from .compiler.image_cells import emit as emit_cells
                 stmt = emit_cells(ui.graph.image_cells[path], path, v, save, stmt, output,
                                   ui.graph.image_defaults.get(path))
-            if path in plan.scripts.session_modes and path in events.fixed_triggers:
-                from .compiler.static_refs import mode_guard
-                stmt=mode_guard(stmt,plan.scripts.session_modes[path],action,output.checks,lines[-1])
             if row.compact:
                 # The sparse branch emits the key only for present cells.
                 lines.pop()
             lines.extend(row.finish(stmt))
-        transfer_phases.finish(lines, action, plan, ui, events, output, first_line, link_start)
+        transfer_phases.finish(lines, action, plan, ui, events, output, first_line, link_start, setup.footer(action))
+    return setup

@@ -20,6 +20,7 @@ required = (
     "flatten_calls", "first_result", "action_locals", "MAX_EXPANDED_BYTES", "HelperIndex", "helper_effects",
     "borrowed_actors", "worker_models", "worker_layout", "worker_code", "MAX_WORKER_BYTES",
     "checkpoint_ref", "area_witness", "null_statement",
+    "TriggerTransfer", "prune_fields", "TransferSetup", "field_labels", "rename_fields",
     "TransferPlan", "FIELD_DEFAULTS",
     "live_after_wait", "empty_handle", "statement_tree", "canonical_statements", "FRAME_CAPACITY", "FRAME_OWNERS", "SCROLL_CHECKS", "frame_runtime",
     "frame_scroll", "frame_any", "loop_end", "pin_bounds",

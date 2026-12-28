@@ -31,14 +31,3 @@ def verified_callbacks(scripts, fixed, report, checks):
         if targets and proven.keys() >= set(targets):
             report[i] = (f"Supported\ttrigger\t{key}\tNullable callback reference with "
                          f"{len(targets)} startup owners checked before load and after rebinding")
-
-
-def mode_guard(stmt, predicate, action, checks, key_line):
-    """Record both lifetime states and never probe a handle retired at startup."""
-    if action == "Save":
-        checks.extend([key_line,"        mask=UMS_LoadInt(k);",
-            f'    if (({predicate} && UMS_LoadInt(k)!=2) || (!({predicate}) && UMS_LoadInt(k)!=1)) {{ '
-            'DataTableSetString(true,"UMS.Block","Different trigger environment "+k); return false; }'])
-        return (f'if ({predicate}) {{ {stmt} UMS_SaveInt(k,2); }} '
-                'else { UMS_SaveInt(k,1); }')
-    return f'if ({predicate}) {{ {stmt} }}'

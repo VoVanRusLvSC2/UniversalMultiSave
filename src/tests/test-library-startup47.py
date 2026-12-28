@@ -167,6 +167,8 @@ state = ScriptState(external_triggers=discovered, session_modes=predicates)
 optional, audit = generate(MODE, [], [], expanded=True, scripts=state)
 assert "Supported\ttrigger\tgt_Only\t" in audit
 assert "Different trigger environment" in optional
+guard = optional.split("bool UMS_AutoCheckFields(", 1)[1].split("\n}", 1)[0]
+assert "mask=UMS_LoadInt(k);" not in guard or "int mask;" in guard, guard
 assert "if (GameIsTestMap(false)) { if (gt_Only!=null) { UMS_RegisterTrigger" in optional
 assert "GameIsTestMap(false) && (gt_Only==null" in optional
 assert "UMS_SaveInt(k,1);" in optional and "UMS_SaveInt(k,2);" in optional

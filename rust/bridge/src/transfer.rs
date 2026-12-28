@@ -1,5 +1,6 @@
 //! Copy routing data once per map. Python retains only unresolved UI and event
 //! branches and appends their statements to the same checked array envelope.
+mod events;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use ums_galaxy::transfer::{references, Axes, Names, Phase, Plan, Row, DEFAULTS};
 
@@ -91,6 +92,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(checkpoint_ref, module)?)?;
     module.add_function(wrap_pyfunction!(area_witness, module)?)?;
     module.add_function(wrap_pyfunction!(null_statement, module)?)?;
+    module.add_class::<events::TriggerTransfer>()?;
     module.add_class::<TransferPlan>()?;
     module.add_class::<TransferRow>()?;
     module.add("FIELD_DEFAULTS", DEFAULTS.to_vec())

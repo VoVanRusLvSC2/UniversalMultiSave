@@ -3,6 +3,7 @@
 use super::{Plan, Row, Statement};
 
 pub fn reference(kind: &str, v: &str, keys: &[String], save: bool, key_line: &str) -> Statement {
+    let label = v.strip_prefix("@global@").unwrap_or(v);
     let mut out = Statement::default();
     let mut code = vec![];
     let targets = keys
@@ -25,12 +26,12 @@ pub fn reference(kind: &str, v: &str, keys: &[String], save: bool, key_line: &st
         for (n, _, target) in &targets {
             code.push(format!("else if ({v}=={target}) {{ UMS_SaveInt(k,{n}); }}"));
         }
-        code.push(format!(r#"else {{ DataTableSetString(true,"UMS.Block","Unexpected {kind} target {v}"); return; }}"#));
-        out.checks.extend([key_line.into(),"        mask=UMS_LoadInt(k);".into(),format!(r#"        if (mask<1 || mask>{}) {{ DataTableSetString(true,"UMS.Block","Invalid {kind} target {v}"); return false; }}"#,keys.len()+1)]);
+        code.push(format!(r#"else {{ DataTableSetString(true,"UMS.Block","Unexpected {kind} target {label}"); return; }}"#));
+        out.checks.extend([key_line.into(),"        mask=UMS_LoadInt(k);".into(),format!(r#"        if (mask<1 || mask>{}) {{ DataTableSetString(true,"UMS.Block","Invalid {kind} target {label}"); return false; }}"#,keys.len()+1)]);
         if kind == "region" {
             out.checks.push(r#"        if (mask>1 && libA55E0401_gf_GuiGet("P"+k+"Area")=="") { DataTableSetString(true,"UMS.Block","Missing region coordinates "+k); return false; }"#.into());
             for (n, id, target) in &targets {
-                out.checks.push(format!(r#"        if (mask=={n} && {target}==null) {{ DataTableSetString(true,"UMS.Block","Missing placed region {id} for {v}"); return false; }}"#));
+                out.checks.push(format!(r#"        if (mask=={n} && {target}==null) {{ DataTableSetString(true,"UMS.Block","Missing placed region {id} for {label}"); return false; }}"#));
             }
         }
     } else {
@@ -40,7 +41,7 @@ pub fn reference(kind: &str, v: &str, keys: &[String], save: bool, key_line: &st
         }
         if matches!(kind, "region" | "trigger") {
             for (n, _, target) in &targets {
-                code.push(format!(r#"if (mask=={n} && ({v}==null || {v}!={target})) {{ DataTableSetString(true,"UMS.VerifyError","Invalid {kind} alias {v}"); return; }}"#));
+                code.push(format!(r#"if (mask=={n} && ({v}==null || {v}!={target})) {{ DataTableSetString(true,"UMS.VerifyError","Invalid {kind} alias {label}"); return; }}"#));
             }
         }
     }

@@ -42,14 +42,6 @@ def certify(scripts, rows, persistent, fixed, report, checks, lines, producers):
     return tuple(scripts.local_panels)
 
 
-def bind(action, panels):
-    if action not in ("Refresh","Save"):
-        return []
-    if action=="Refresh":
-        return [f"    UMSF47_Panel{key}(true);" for *_,key in panels]
-    return [f"    if (!UMSF47_Panel{key}(false)) {{ return; }}" for *_,key in panels]
-
-
 def rebind(runtime, panels):
     """Edit only a unique compiler-generated spill reload in the confirmed owner."""
     if not panels:

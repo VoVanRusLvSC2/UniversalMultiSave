@@ -209,6 +209,7 @@ mod inline;
 mod locals;
 mod maps;
 mod models;
+mod phases;
 mod positions;
 mod recovery;
 mod transfer;
@@ -242,6 +243,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     declarations::register(module)?;
     frames::register(module)?;
     transfer::register(module)?;
+    phases::register(module)?;
     entry::register(module)?;
     inline::register(module)?;
     locals::register(module)?;

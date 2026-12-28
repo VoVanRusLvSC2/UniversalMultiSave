@@ -1,8 +1,8 @@
 # Universal Multi Save
 
-**1.0 Preview 1** is an interim Windows build for offline testing. The wizard
+**1.0 Preview 2** is an interim Windows build for offline testing. The wizard
 prepares a separate playable map. The expanded compiler uses Rust, Python
-and the Recovery syntax tree. The game runs Galaxy. See the [12-map preview report](docs/preview-1.md) and
+and the Recovery syntax tree. The game runs Galaxy. See the [Preview 1 baseline](docs/preview-1.md) and
 [migration checks](docs/pre-1.0-coverage.md) for coverage and known gaps.
 
 ## Public build 0.49
@@ -62,10 +62,12 @@ flowchart TD
     Analysis --> Registry["ObjectRegistry and UIGraph"]
     Registry --> Axes["Rust UI ownership and relative anchors"]
     Axes --> Plan["Field layout, UI, world and event bindings"]
-    Plan --> Order["Transfer phases and Rust dependency ordering"]
+    Plan --> Order["Rust phase barriers and dependency ordering"]
     Plan --> Keys["Rust field and journal keys"]
     Keys --> Codecs["Rust field codecs, sparse arrays and handle checks"]
     Codecs --> Emit
+    Plan --> Triggers["Rust trigger registration, subscriptions and preflight"]
+    Triggers --> Emit
     Order --> Emit["Field and widget transfer"]
     Calls --> Statements["Rust structured statements"]
     Statements --> Flow["Rust control flow and live references"]

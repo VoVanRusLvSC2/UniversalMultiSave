@@ -408,15 +408,6 @@ def dialog_projection(code):
 
 
 def field_names(scripts, code):
-    import re
-    # Reserve distinct names if the map itself owns a variable called k,
-    # mask, p or i0. Mark the root of each conflicting expression until the
-    # local identifiers have been renamed, including array subscripts.
-    conflicts = {n for n in scripts.roots if re.fullmatch(r"k|mask|p|i\d+|slot\d+|umsSiblingRepair49_\d+", n)}
-    labels = {}
-    for name in sorted(conflicts):
-        fresh = "umsLocal_" + name
-        while fresh in scripts.roots or re.search(r"\b"+fresh+r"\b",code):
-            fresh += "_"
-        labels[name]=fresh
-    return conflicts, labels
+    from ..native import core
+    labels = core.field_labels(scripts.roots, code)
+    return set(labels), labels

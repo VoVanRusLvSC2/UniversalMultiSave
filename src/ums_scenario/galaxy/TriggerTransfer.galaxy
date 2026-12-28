@@ -1,0 +1,9 @@
+// Restored registrations must target the current session's timer.
+// @reconnect
+if ($v!=UMS_GetTrigger(k)) { $v=UMS_GetTrigger(k); UMSR47_ConnectTimer($v,"$clock"); }
+// @own
+if ($v!=null) { UMS_RegisterTrigger(k,$v); UMSX_OwnTrigger(k,$v,"$callback"); }
+// @modeSave
+if ($mode) { $stmt UMS_SaveInt(k,2); } else { UMS_SaveInt(k,1); }
+// @modeCheck
+    if (($mode && UMS_LoadInt(k)!=2) || (!($mode) && UMS_LoadInt(k)!=1)) { DataTableSetString(true,"UMS.Block","Different trigger environment "+k); return false; }

@@ -1,6 +1,10 @@
 //! Emit UMS12 field transfers in schedule order. The same row owns its key,
 //! bank preflight, nested loops and read/write statement.
 mod arrays;
+pub mod events;
+pub mod names;
+pub mod phases;
+pub mod validation;
 pub use arrays::DEFAULTS;
 pub mod references;
 mod regions;
