@@ -1,4 +1,11 @@
-# Universal Multi Save 0.49
+# Universal Multi Save
+
+**1.0 Preview 1** is an interim Windows build for offline testing. The wizard
+prepares a separate playable map. The expanded compiler uses Rust, Python
+and the Recovery syntax tree. The game runs Galaxy. See the [migration checks](docs/pre-1.0-coverage.md)
+for coverage and known gaps.
+
+## Public build 0.49
 
 **Offline test build.** Map preparation and automated checks do not certify a full playthrough. Multiplayer is unverified. [Stable 0.43](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.43) remains available. Rebuild from the original map. Version 0.49 uses separate UMS12 banks. Keep your 0.43 map for previous UMS11 checkpoints. [Testing status](https://github.com/VoVanRusLvSC2/UniversalMultiSave/blob/v0.49/docs/verification-049.md)
 
@@ -61,7 +68,8 @@ flowchart TD
     Order --> Emit["Field and widget transfer"]
     Calls --> Statements["Rust structured statements"]
     Statements --> Flow["Rust control flow and live references"]
-    Effects --> Flow
+    Effects --> Split["Rust helper expansion and recursive entry planning"]
+    Split --> Flow
     Flow --> Slots["Typed frame slots and array cells"]
     AST --> Entry["Rust event capture and fresh entry"]
     Entry --> Workers
@@ -98,6 +106,7 @@ flowchart TD
 | State analysis | [type audit](rust/galaxy/src/audit.rs), [field codecs](rust/galaxy/src/codecs.rs), [UI lifetimes](rust/galaxy/src/widgets.rs), [frame signatures](rust/galaxy/src/schema.rs), [map references](rust/map/src/references.rs) |
 | Ownership and planning | [object evidence](src/ums_scenario/analysis/object_registry.py), [transfer plan](src/ums_scenario/compiler/transfer_plan.py) |
 | Code generation | [phase scheduling](src/ums_scenario/compiler/transfer_phases.py), [widget reconstruction](src/ums_scenario/compiler/transfer_widgets.py), [field transfer](src/ums_scenario/field_emit.py) |
+| Helper calls | [expression lowering](rust/galaxy/src/inline.rs), [recursive entry planning](rust/galaxy/src/frames/recursive.rs), [worker generation](rust/galaxy/src/frames/resume.rs) |
 | Suspended locals | [statement tree](rust/galaxy/src/statements.rs), [control flow](rust/galaxy/src/liveness.rs), [locals](rust/galaxy/src/liveness/locals.rs), [slot sharing](rust/galaxy/src/frames/allocation.rs) |
 | Continuations | [event capture](rust/galaxy/src/frames/entry.rs), [suspension sites](rust/galaxy/src/frames/continuation.rs), [guarded branches](rust/galaxy/src/frames/continuation/emit.rs), [frame transfers](rust/galaxy/src/frames/slots.rs) |
 | Execution and storage | [wait workers](src/ums_scenario/compiler/worker.py), [Galaxy templates](src/ums_scenario/galaxy), [runtime](src/mod) |
@@ -448,7 +457,7 @@ python run-tests.py
 
 For GUI regeneration use pycparser, set NATIVE to NativeLib.TriggerLib and NAT to natives.galaxy from your SC2 installation or development data. Run layout.py and build.py from src. Compile the resulting components in the SC2 Editor, set UMS_GENERATED to the editor-generated library script, and run build.py again to compare bodies. Save as a packed mod or use SC2EditorMCP map.export. Always regenerate and verify the Galaxy script after changing the GUI.
 
-To build the Windows wizard from this checkout, install Rust with MSVC, Python 3.11+ with Tk, tkinterdnd2, mpyq and PyInstaller. From src run **pwsh -File build_setup.ps1**. The output folder contains UMS-Setup.exe, the [mpyq notice](docs/mpyq-license.txt) and the [QuickJS notices](docs/quickjs-licenses.txt).
+To build the Windows wizard from this checkout, install Rust with MSVC, Python 3.11+ with Tk, tkinterdnd2, mpyq and PyInstaller. From src run **pwsh -File build_setup.ps1**. The output folder contains UMS-Setup.exe, the [UMS license](LICENSE), the [mpyq notice](docs/mpyq-license.txt) and the [QuickJS notices](docs/quickjs-licenses.txt).
 
 ## Archive adapter
 
@@ -457,3 +466,14 @@ https://github.com/VoVanRusLvSC2/SC2Editor-MCP-Codex
 The adapter uses StormLib by Ladislav Zezula. See the accompanying licenses.
 
 The Windows build embeds the adapter and its notices from `src/packer`. For component output with the Python CLI use `setup_ums.py --prepare MyMap.SC2Map --components`.
+
+## License
+
+Original Universal Multi Save code is available under the [MIT License](LICENSE).
+You may use, modify and distribute it, including in commercial projects.
+Keep the copyright and permission notice in copies or substantial portions.
+
+Third-party components retain their own terms. See the [Recovery notices](src/ums_scenario/frontend/recovery/README.md),
+[MPQ adapter](src/packer/mcp-license.txt), [StormLib](src/packer/stormlib-license.txt),
+[mpyq](docs/mpyq-license.txt) and [QuickJS](docs/quickjs-licenses.txt).
+The license does not grant rights to StarCraft II assets or other authors' maps.

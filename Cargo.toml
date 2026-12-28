@@ -1,3 +1,6 @@
 [workspace]
 members = ["rust/galaxy", "rust/bridge", "rust/map", "rust/recovery"]
 resolver = "2"
+
+[workspace.package]
+license = "MIT"
