@@ -104,6 +104,7 @@ class WorldBindings:
     checked_boards: Collection
     goals: Collection
     destroyed_all: Collection
+    member_goals: Collection = ()
 
 
 @dataclass(frozen=True)

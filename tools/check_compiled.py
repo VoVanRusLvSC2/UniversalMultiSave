@@ -198,6 +198,8 @@ def verify_startup_bindings(stream, ends, rows):
     verify_screen_wait(stream, ends, rows, packed=True)
     from ums_scenario.verification.builder_surfaces import verify as verify_builder_surfaces
     verify_builder_surfaces(stream, ends, rows, packed_script=True)
+    from ums_scenario.verification.objective_members import verify as verify_objectives
+    verify_objectives(stream, rows)
     required = Counter()
     for row in rows:
         if not row.startswith("Supported\t"):

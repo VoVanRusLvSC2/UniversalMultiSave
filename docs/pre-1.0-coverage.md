@@ -1,5 +1,22 @@
 # Pre-1.0 coverage check
 
+## R1768 | Mercs
+
+The new assignment proof covers four distinct objective indices created by
+a text factory through a single startup chain. The archive has 863 Supported
+and 26 Partial fields, down from 27 Partial. All 889 field identities were
+preserved. The updated packed-script verifier checked both transfers and
+the readback helper. Removal matched 161 components, script and triggers.
+
+The serializer simulation ran 100 restore cycles with swapped seats, missing
+and newly created objects, and injected state and audience mismatches. This
+uses simulated engine calls. In-game localization and event delivery still
+require an SC2 run.
+
+The working inventory now combines six individual builds and six R1710
+archives (8,988 Supported, 265 Partial). All twelve archives and reports
+matched their recorded hashes. This is a mixed-revision inventory.
+
 ## R1762 | Unitazophobia
 
 The archive check found 649 Supported and 28 Partial fields out of 677.

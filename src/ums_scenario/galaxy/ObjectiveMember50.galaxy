@@ -1,0 +1,26 @@
+// The existing owned-goal serializer handles localized text and emergency
+// snapshots. Check the actual reference and mapped audience after replay.
+void UMSF50_CheckObjective(string key,int id) {
+    string row=libA55E0401_gf_GuiGet("AutoGoal"+key);
+    int seat=1;
+    int target;
+    playergroup group;
+    if (row=="gone" && id<=0) { return; }
+    if (id<=0 || row=="gone" || row=="" ||
+        ObjectiveGetState(id)!=libA55E0401_gf_GuiI(row,1) ||
+        ObjectiveGetPrimary(id)!=(libA55E0401_gf_GuiI(row,2)==1) ||
+        ObjectiveGetPriority(id)!=libA55E0401_gf_GuiI(row,3)) {
+        DataTableSetString(true,"UMS.VerifyError","Objective state "+key);
+        return;
+    }
+    group=ObjectiveGetPlayerGroup(id);
+    while (seat<c_maxPlayers) {
+        target=UMS_GetMappedPlayer(seat);
+        if (target>0 && (PlayerGroupHasPlayer(group,target)!=((libA55E0401_gf_GuiI(row,4)&(1<<seat))!=0) ||
+            ObjectiveVisible(id,target)!=((libA55E0401_gf_GuiI(row,5)&(1<<seat))!=0))) {
+            DataTableSetString(true,"UMS.VerifyError","Objective audience "+key+" P"+IntToString(target));
+            return;
+        }
+        seat+=1;
+    }
+}

@@ -125,9 +125,12 @@ def generate(
             r"(?m)^\s*(" + PATH + r")\s*=\s*ObjectiveLastCreated\(\);", code
         )
     }
+    member_goals = {}
     if expanded:
-        from .frontend.recovery_ast import owned_objectives
+        from .frontend.recovery_ast import owned_objectives, objective_members
         goals.update(owned_objectives(source))
+        member_goals = {name: proof for name, *proof in objective_members(source, scripts.include_names)}
+        goals.update(member_goals)
     destroyed_all = set(
         re.findall(r"\b(TimerWindow|Ping|Objective)DestroyAll\s*\(", code)
     )
@@ -534,6 +537,9 @@ def generate(
             rows.append((path,t,loops))
             continue
         if managed:
+            if shape(path) in member_goals:
+                slots, factories, chain = member_goals[shape(path)]
+                report.append(f"ObjectiveMember50\tObjective\t{path}\t{','.join(map(str,slots))}\t{','.join(factories)}\t{','.join(chain)}")
             mode, reason = (
                 "Supported",
                 "Managed objective with text, state, visibility and lifetime",
@@ -1406,6 +1412,9 @@ def generate(
             signature=(signature,"pair-history50",history)
     if surface_plans:
         panel_surfaces.runtime(lines)
+    if member_goals:
+        lines.append(galaxy("ObjectiveMember50"))
+        signature = (signature, "owned-objective-members50", sorted(member_goals.items()))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     from .compiler.adapter import render
     return render(lines,
@@ -1435,7 +1444,7 @@ def generate(
             startup_fields=startup_fields, region_args=region_args, private_timers=timer_ui.timers,
             retire_timers=timer_ui.retired, direct_windows=timer_ui.direct, windows=timer_ui.recipes, owned_windows=timer_ui.owned, window_clocks=timer_ui.clocks,
             checked_windows=timer_ui.checked, startup_timers=startup_timers, boards=boards,
-            checked_boards=checked_boards, goals=goals, destroyed_all=destroyed_all,
+            checked_boards=checked_boards, goals=goals, destroyed_all=destroyed_all, member_goals=member_goals,
         ),
         emit.EventBindings(
             tables=tables, fixed_triggers=fixed_triggers, managed_triggers=managed_triggers,

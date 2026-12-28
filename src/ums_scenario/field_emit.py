@@ -820,6 +820,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 and t not in world.destroyed_all
             ):
                 stmt = f"{v}=UMSX_Objective({v},k,{str(save).lower()});"
+                if not save and shape(path) in world.member_goals:
+                    stmt += f" UMSF50_CheckObjective(k,{v});"
             elif plan.expanded and t=="Objective":
                 stmt = (galaxy("LiveObjectiveSave" if save else "LiveObjectiveRestore")
                         .strip().replace("@field",v))
