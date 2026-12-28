@@ -233,6 +233,37 @@ def dispatch_tail_arities(core):
 def flow_arities(core):
     """Effects independent of the UI cursor. Never eligible for replay."""
     signatures = {
+        # Floating text uses a separate last-created handle. These calls
+        # can preserve a dialog cursor, but never replace it or prove that
+        # text tags themselves are restorable.
+        "CinematicFade": "void bool fixed int color fixed bool",
+        "TextTagAttachToUnit": "void int unit fixed",
+        "TextTagAttachToUnitPoint": "void int unit string int int",
+        "TextTagCreate": "int text int point fixed bool bool playergroup",
+        "TextTagDestroy": "void int",
+        "TextTagFogofWar": "void int bool",
+        "TextTagLastCreated": "int",
+        "TextTagPause": "void int bool",
+        "TextTagSetAlignment": "void int int int",
+        "TextTagSetBackgroundBorderSize": "void int fixed fixed",
+        "TextTagSetBackgroundImage": "void int string bool",
+        "TextTagSetBackgroundOffset": "void int fixed fixed",
+        "TextTagSetColor": "void int int color",
+        "TextTagSetEdgeImage": "void int int string int int",
+        "TextTagSetFadedTransparency": "void int int fixed",
+        "TextTagSetFogVisibility": "void int int",
+        "TextTagSetFontSize": "void int int",
+        "TextTagSetGravity": "void int fixed",
+        "TextTagSetMaxSize": "void int fixed fixed",
+        "TextTagSetPosition": "void int point fixed",
+        "TextTagSetText": "void int text",
+        "TextTagSetTextAlignment": "void int int int",
+        "TextTagSetTextShadow": "void int bool",
+        "TextTagSetTime": "void int int fixed",
+        "TextTagSetVelocity": "void int fixed fixed",
+        "TextTagShow": "void int playergroup bool",
+        "TextTagShowBackground": "void int bool",
+        "TextTagVisible": "bool int int",
         "TriggerCreate": "trigger string",
         "TriggerExecute": "void trigger bool bool",
         "PlayerGroupLoopBegin": "void playergroup",

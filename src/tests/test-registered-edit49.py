@@ -90,3 +90,22 @@ for mutation in (delayed.replace("PlayerGroupAll()", "PlayerGroupSingle(2)"),
                  delayed.replace("Pause();", "Pause(); Forward(DialogControlLastCreated());")):
     assert "Supported\tControl\tgv_edit" not in compile_edit(mutation)[1]
 print("PASS suspended editor handoff, external dependencies and value baseline")
+
+# Text tags have their own cursor. Check nested arguments, receiver identity
+# and the resumed suffix independently from the SDK arity table.
+floating = delayed.replace("Pause();", """
+    Pause();
+    TextTagSetTime(TextTagLastCreated(),1,2.0);
+    TextTagDestroy(TextTagLastCreated());
+    CinematicFade(false,1.0,0,Color(0,0,0),0.0,false);
+""")
+facts = index(floating)["widgets"]
+assert "gv_edit" in isolated_effects(facts, [])
+assert "gv_edit" not in isolated_effects(facts, ["void TextTagDestroy(int id);"])
+for bad in (floating.replace("TextTagLastCreated()", "DialogControlLastCreated()"),
+            floating.replace("1,2.0", "1,2.0,3.0"),
+            floating.replace("Pause();", "Pause(); TextTagUnknown(0);"),
+            floating.replace("return true;", "Forward(DialogControlLastCreated()); return true;"),
+            floating + "void TextTagDestroy(int id){Forward(DialogControlLastCreated());}"):
+    assert "gv_edit" not in isolated_effects(index(bad)["widgets"], [])
+print("PASS independent floating text cursor, nested reads and shadowed natives")
