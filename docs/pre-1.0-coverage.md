@@ -1,5 +1,28 @@
 # Pre-1.0 coverage check
 
+## R1571 delayed shop lists and R1572 offline tests
+
+Commit `304979b` closes two Unitazophobia controls (36 to 34 Partial).
+The other eleven counts are unchanged. The two shop lists are created
+empty and updated later. Their packed writers cover 28 localized literal
+inserts, one player-specific text lookup and two clears. The compiler
+records placement even when the map publishes the ID before setting its
+dimensions. The verifier checks the original publication independently
+of the replay factory, including when both contain identical setters.
+
+The existing per-seat bank stores the observed rows. The lookup is not
+called again during rollback. The simulation used 100 replacement IDs,
+swapped seats, an empty list for one viewer, a selected row for the other
+and subsequent clear and insertion. Native text readback is unavailable.
+The archive check compares writer operands and audience. Neither this
+comparison nor simulated text equality proves the rendered text in SC2.
+
+All 347 offline suites passed. Twelve packaged scripts passed independent
+inspection and source round trips with no missing fields or lost UI
+bindings. Of 9,250 inventoried fields, 8,957 are Supported and 293 remain
+Partial (115 controls, 88 dialogs and 90 other fields). Three excluded
+external fields remain outside that total. The full coverage gate fails.
+
 ## R1563 conditional images and R1564 offline tests
 
 Commit `3cb1dfd` brings Star Party from 74 to 73 Partial. The other
