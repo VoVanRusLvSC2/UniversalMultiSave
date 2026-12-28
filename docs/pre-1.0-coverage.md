@@ -35,18 +35,29 @@ establish that a mission resumes after a checkpoint.
 | R1902–R1903 | Continuation lowering | 15 integration scripts passed. Of 2,187 candidate functions, both implementations lowered the same 1,710 in isolation with matching branches and site metadata |
 | R1904–R1905 | Event capture and fresh entry | 114 Rust tests, Clippy and 16 integration scripts passed. 2,888 response fields matched across 4,533 bodies containing Event |
 | R1907 | Whitespace regression | Native emission matched the reference for nested join indentation and the countdown-only guard |
+| R1912 | Packaged expanded compiler at `15b42f9` | All 12 archives and reports matched R1847 in 985.94 s |
+| R1914 | Nested helpers in the 12 original scripts | 8,972 functions inspected. Both engines expanded 224 bodies identically and declined the same 16 for direct expansion |
+| R1917–R1918 | Rust recursion and worker entry planning | 126 Rust tests, Clippy and 19 integration scripts passed |
+| R1920 | [Windows Preview 1](preview-1.md) at `a94d42d` | All 12 archives and reports matched R1847 in 979.10 s |
+| R1922–R1924 | Editor worker and delay plans | Matched script, worker and trigger XML results on 11 editable inputs with 3,389 triggers and 919 GUI function definitions. Five standalone action workers and two startup delays were exercised |
+| R1925–R1927 | Native handler scanning | All 3,699 handler spans, declaration sequences and direct wait counts matched on 12 scripts. 131 Rust tests, Clippy and 22 integration scripts passed |
+| R1930–R1932 | Timer wait lowering | 134 Rust tests, Clippy and 26 integration scripts passed. Rust and Python produced identical code and counts for 32 Zombie World waits, one unchanged Zombie Fallen function and 17 synthetic cases |
 
 All R1899 reports matched R1847 except the ScriptSnapshot row on 11 maps.
 The corresponding MapScript output differed only in leading indentation
 of parent assignments and one blank line in Zombie World. This is a source
 comparison. Runtime execution, game saves and Battle.net require separate tests.
 
-The R1906 expanded EXE contains 233 project Python modules. Matching the
-PyInstaller table of contents against the source snapshot gives 31,690
-lines including comments and blank lines. Compiler and analysis account
-for 20,336 lines, verification for 4,003 and the wizard for 417. This
-excludes third-party packages, standalone tools and the test suite. A
-module count or line ratio does not measure feature parity.
+The Windows preview at `a94d42d` contains 231 project Python modules.
+Matching the PyInstaller table of contents against its source snapshot gives
+30,787 lines including comments and blank lines, down from 31,690 in R1906.
+Compiler and analysis account for 19,658 lines, verification for 4,003 and
+the wizard for 417. This excludes third-party packages, standalone tools
+and the test suite. A module count or line ratio does not measure feature parity.
+
+In Star Party, 14 helpers that cannot be expanded directly have separate
+recursive entries. The main board loop has nine custom wait sites.
+These figures describe the output of the full compiler. Gameplay still needs testing.
 
 R1860 used the standalone basic build at `41d6bf8`. Eleven inputs had
 editable Triggers. Star Party had only MapScript. The test checked recovery

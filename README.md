@@ -2,8 +2,8 @@
 
 **1.0 Preview 1** is an interim Windows build for offline testing. The wizard
 prepares a separate playable map. The expanded compiler uses Rust, Python
-and the Recovery syntax tree. The game runs Galaxy. See the [migration checks](docs/pre-1.0-coverage.md)
-for coverage and known gaps.
+and the Recovery syntax tree. The game runs Galaxy. See the [12-map preview report](docs/preview-1.md) and
+[migration checks](docs/pre-1.0-coverage.md) for coverage and known gaps.
 
 ## Public build 0.49
 
@@ -108,6 +108,7 @@ flowchart TD
 | Code generation | [phase scheduling](src/ums_scenario/compiler/transfer_phases.py), [widget reconstruction](src/ums_scenario/compiler/transfer_widgets.py), [field transfer](src/ums_scenario/field_emit.py) |
 | Helper calls | [expression lowering](rust/galaxy/src/inline.rs), [recursive entry planning](rust/galaxy/src/frames/recursive.rs), [worker generation](rust/galaxy/src/frames/resume.rs) |
 | Suspended locals | [statement tree](rust/galaxy/src/statements.rs), [control flow](rust/galaxy/src/liveness.rs), [locals](rust/galaxy/src/liveness/locals.rs), [slot sharing](rust/galaxy/src/frames/allocation.rs) |
+| Editor workers | [GUI actions](rust/galaxy/src/frames/gui.rs), [handler identity](rust/galaxy/src/frames/handlers.rs), [timer waits](rust/galaxy/src/frames/timers.rs), [countdown windows](rust/galaxy/src/frames/timers/countdown.rs) |
 | Continuations | [event capture](rust/galaxy/src/frames/entry.rs), [suspension sites](rust/galaxy/src/frames/continuation.rs), [guarded branches](rust/galaxy/src/frames/continuation/emit.rs), [frame transfers](rust/galaxy/src/frames/slots.rs) |
 | Execution and storage | [wait workers](src/ums_scenario/compiler/worker.py), [Galaxy templates](src/ums_scenario/galaxy), [runtime](src/mod) |
 | Validation | [packed checks](src/ums_scenario/verification), [archive recheck](tools/recheck_archives.py), [reverse conversion](tools/check_roundtrip.py) |
