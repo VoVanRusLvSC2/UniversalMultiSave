@@ -1,5 +1,25 @@
 # Pre-1.0 coverage check
 
+## R1514 startup grid integrity at `404c4dd`
+
+The R1511 reports identified six library array fields using the compact
+grid route, all in KSP 3. The focused KSP rebuild emitted all six
+typed startup records. Independent archive inspection passed and the
+152-component round trip preserved the script and triggers. All 339
+offline suites passed. No other map was rebuilt in this focused run.
+
+The grid now records zero, invalid, live standard and live nonstandard
+slots separately. Preflight checks the live type, occupancy, seat mask
+and compact rows. Standard compact controls also compare restored flags
+for mapped seats. The KSP binding signature changed from
+`60b148ad6b5e19be` to `ba058b504366be2e`. Prior snapshots require
+the corresponding older map build.
+
+The six fields remain Partial. A type match cannot establish that a
+reused handle belongs to the right panel. Rebuilding missing panels,
+including cells overwritten in nested loops, still requires constructor
+and ownership evidence. No in-game testing was performed in this run.
+
 ## R1511 startup scroll windows at `d1e322d`
 
 All 12 maps built in 829 seconds. The independent archive checks and
