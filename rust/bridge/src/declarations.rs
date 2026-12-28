@@ -97,7 +97,18 @@ fn fragment_fields(source: &str, sizes: HashMap<String, i32>) -> PyResult<Vec<st
     ums_galaxy::fragment::fields(source, sizes).map_err(PyValueError::new_err)
 }
 
+#[pyfunction]
+fn wait_schemas(
+    py: Python<'_>,
+    workers: Vec<ums_galaxy::schema::Worker>,
+    joins: bool,
+    doodads: Vec<u32>,
+) -> Vec<String> {
+    py.allow_threads(|| ums_galaxy::schema::signatures(&workers, joins, &doodads))
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(wait_schemas, module)?)?;
     module.add_function(wrap_pyfunction!(fragment_fields, module)?)?;
     module.add_function(wrap_pyfunction!(handle_hints, module)?)?;
     module.add_function(wrap_pyfunction!(script_fields, module)?)?;

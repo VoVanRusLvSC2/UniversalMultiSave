@@ -1,9 +1,9 @@
 """Allocate typed slots for simultaneously parked handlers."""
 
-import hashlib
 import re
 
 from .loop_cursor import any_of, cursor_fields
+from ..native import core
 from ..source import TYPES
 from ..templates import galaxy
 
@@ -13,39 +13,15 @@ MAX_OWNERS = 1024
 CONTROL_INDEX = galaxy("ControlIndex")
 
 
+def wait_schemas(workers, joins, doodads=()):
+    """Preserve both worker and slot order in the existing UMS12 schema."""
+    rows = [(owner, name, body, steps, list(widths.items()))
+            for owner, (name, body, steps, widths) in workers.items()]
+    return core.wait_schemas(rows, bool(joins), list(doodads))
+
+
 def wait_schema(workers, joins, doodads=()):
-    layout = "groups2:" if any(
-        set(item[3]) & {"unitgroup", "playergroup"} for item in workers.values()
-    ) else ""
-    # Doodad frame values are ordinals into the generated manifest.
-    # An added or removed literal can otherwise redirect an old frame.
-    if any(item[3].get("doodad") for item in workers.values()):
-        layout += "doodad47:" + repr(tuple(doodads)) + ":"
-    digest = hashlib.sha256((layout + repr(workers)).encode()).hexdigest()[:16]
-    if joins:
-        digest = hashlib.sha256(("join2:" + digest).encode()).hexdigest()[:16]
-    return digest
-
-
-def prior_workers(workers):
-    """Reconstruct only the pre-0.41.3 spill instructions for schema comparison."""
-    prior = workers.copy()
-    for owner, (name, code, count, widths) in workers.items():
-        if not widths.get("unit"):
-            continue
-        # The prologue restores each typed slot to the same local at every PC.
-        slots = {slot: var for var, slot in re.findall(
-            r"(?m)^        (\w+(?:\[\d+\])*)=(uwDataunit\d+\[uwSlot\]);$", code
-        )}
-        def spill(match):
-            slot = match[2]
-            if slot not in slots:
-                return match[0]
-            return f"{match[1]}{slot}={slots[slot]};"
-        old = re.sub(r"(?m)^( +)(uwDataunit\d+\[uwSlot\])=null;$", spill, code)
-        if old != code:
-            prior[owner] = (name, old, count, widths)
-    return prior
+    return wait_schemas(workers, joins, doodads)[0]
 
 
 SCROLL_CHECKS = "        /* UMSF50: pending scroll checks */"
@@ -101,15 +77,8 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         lines.append(galaxy("WaitWindow49"))
     if window_factories:
         lines.append("@windowFactories")
-    digest = wait_schema(workers, joins, doodads)
-    compatible = {digest: None, wait_schema(prior_workers(workers), joins, doodads): None}
-    # 0.41 stored no native loop cursor. Accept its other frames, but never
-    # resume a loop that cannot provide a saved iteration.
-    if any(" // cursor " in w[1] for w in workers.values()):
-        old = {o: (name, re.sub(r"(?m)^ +(?:uwLoop\[uwSlot\]=IntLoopCurrent\(\);|if \(uwPc>0\) \{ IntLoopBegin\(uwLoop\[uwSlot\],-?\d+\); \}) // cursor (?:\d+|resume)\n", "", code), n, widths)
-               for o, (name, code, n, widths) in workers.items()}
-        compatible[wait_schema(old, joins, doodads)] = None
-        compatible[wait_schema(prior_workers(old), joins, doodads)] = None
+    compatible = wait_schemas(workers, joins, doodads)
+    digest = compatible[0]
     # Recursive handoff cells must precede callers in every worker order.
     entries = {}
     for owner,(name,body,n,widths_) in workers.items():

@@ -17,6 +17,7 @@ pub mod ownership;
 pub mod positions;
 pub mod recovery;
 pub mod schedule;
+pub mod schema;
 pub mod source;
 pub mod storage;
 pub mod triggers;
