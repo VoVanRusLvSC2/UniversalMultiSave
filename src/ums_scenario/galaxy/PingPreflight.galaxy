@@ -1,3 +1,37 @@
+// Match ums_fix without parsing and reprinting a fixed value. The latter
+// can lose a fractional tick on engines which truncate decimal input.
+bool UMSR_MarkerNumber(string value) {
+    int index=1;
+    int first=1;
+    int decimal=0;
+    int size=StringLength(value);
+    string digit;
+    if (size<1 || size>13) { return false; }
+    if (StringSub(value,1,1)=="-") { first=2; index=2; }
+    if (first>size) { return false; }
+    while (index<=size) {
+        digit=StringSub(value,index,index);
+        if (digit==".") {
+            if (decimal>0 || index==first || index==size || size-index>5) { return false; }
+            decimal=index;
+        } else if (StringFind("0123456789",digit,true)<1) { return false; }
+        index+=1;
+    }
+    if (value=="-524288") { return true; }
+    if (decimal==0) { decimal=index; }
+    return decimal-first<=6 && StringToInt(StringSub(value,first,decimal-1))<=524287;
+}
+
+// Both UMS_SavePoint and UMS_SaveColor write four space-separated fixed values.
+bool UMSR_MarkerTuple(string value) {
+    string a=StringWord(value,1);
+    string b=StringWord(value,2);
+    string c=StringWord(value,3);
+    string d=StringWord(value,4);
+    return value==a+" "+b+" "+c+" "+d && UMSR_MarkerNumber(a) && UMSR_MarkerNumber(b)
+        && UMSR_MarkerNumber(c) && UMSR_MarkerNumber(d);
+}
+
 // Do not construct a marker before all required payloads are available.
 bool UMSR_MarkerRecord(string k) {
     string live=libA55E0401_gf_GuiGet("B"+k+"Live");
@@ -10,8 +44,7 @@ bool UMSR_MarkerRecord(string k) {
     string dead;
     unit host;
     int index;
-    int decimal=0;
-    string digit;
+    string audience;
     // A legacy adapter had no timing contract. New snapshots must have
     // an explicit duration for each live marker, including permanent zero.
     if (timing!="" && timing!="1") { return false; }
@@ -21,23 +54,7 @@ bool UMSR_MarkerRecord(string k) {
     if (duration=="") {
         if (timing=="1" || UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"Duration")) { return false; }
     }
-    else {
-        // Validate the wire format directly. Reprinting a parsed fixed value
-        // can lose a fractional tick on engines which truncate decimal input.
-        if (StringLength(duration)>12) { return false; }
-        index=1;
-        while (index<=StringLength(duration)) {
-            digit=StringSub(duration,index,index);
-            if (digit==".") {
-                if (decimal>0 || index==1 || index==StringLength(duration) ||
-                    StringLength(duration)-index>5) { return false; }
-                decimal=index;
-            } else if (StringFind("0123456789",digit,true)<1) { return false; }
-            index+=1;
-        }
-        if (decimal==0) { decimal=index; }
-        if (decimal>7 || StringToInt(StringSub(duration,1,decimal-1))>524287) { return false; }
-    }
+    else if (!UMSR_MarkerNumber(duration) || StringSub(duration,1,1)=="-") { return false; }
     attached=libA55E0401_gf_GuiGet("B"+k+"Attached");
     target=libA55E0401_gf_GuiGet("R"+k);
     visible=libA55E0401_gf_GuiGet("B"+k);
@@ -55,9 +72,13 @@ bool UMSR_MarkerRecord(string k) {
         index=StringToInt(target);
         if (index<0 || index>libA55E0401_gf_GuiInt("count") || IntToString(index)!=target) { return false; }
     }
-    if (libA55E0401_gf_GuiGet("P"+k)=="" || libA55E0401_gf_GuiGet("I"+k)=="" ||
-        libA55E0401_gf_GuiGet("C"+k)=="" || libA55E0401_gf_GuiGet("F"+k+"D")=="" ||
-        libA55E0401_gf_GuiGet("F"+k+"S")=="" || libA55E0401_gf_GuiGet("F"+k+"R")=="") { return false; }
+    audience=libA55E0401_gf_GuiGet("I"+k);
+    if (audience=="" || IntToString(StringToInt(audience))!=audience) { return false; }
+    if (!UMSR_MarkerTuple(libA55E0401_gf_GuiGet("P"+k)) ||
+        !UMSR_MarkerTuple(libA55E0401_gf_GuiGet("C"+k)) ||
+        !UMSR_MarkerNumber(libA55E0401_gf_GuiGet("F"+k+"D")) ||
+        !UMSR_MarkerNumber(libA55E0401_gf_GuiGet("F"+k+"S")) ||
+        !UMSR_MarkerNumber(libA55E0401_gf_GuiGet("F"+k+"R"))) { return false; }
     return UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k);
 }
 

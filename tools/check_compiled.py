@@ -253,7 +253,7 @@ def verify_startup_bindings(stream, ends, rows):
         raise ValueError(f"Missing startup binding verification {next(iter(missing))}")
 
 
-def verify_marker_state(stream, ends, rows):
+def verify_marker_state(stream, ends, rows, *, packed_script=False):
     """Match both generated lifecycle functions to the same stable marker IDs."""
     import hashlib
     fields=[r.split("\t")[2] for r in rows if r.startswith("PersistentMarker\tPing\t")]
@@ -291,6 +291,9 @@ def verify_marker_state(stream, ends, rows):
         return
     if len(set(fields))!=len(fields):
         raise ValueError("Duplicate persistent marker")
+    if packed_script:
+        from ums_scenario.verification.marker_series import verify_preflight
+        verify_preflight(stream, fields, {**clocks, **histories})
     phases={"UMSR_SavePings":"true","UMSR_LoadPings":"false"}
     seen=Counter()
     for i,t in enumerate(stream[:-4]):
@@ -938,7 +941,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     copies=verify_control_copies(stream,ends,startup)
     if inventory is not None and copies:
         inventory["controlCopies"]=copies
-    verify_marker_state(stream,ends,startup)
+    verify_marker_state(stream,ends,startup,packed_script=True)
     if scalars:
         verify_scalar_widgets(stream, ends, scalars, startup)
     if scalars or factories:

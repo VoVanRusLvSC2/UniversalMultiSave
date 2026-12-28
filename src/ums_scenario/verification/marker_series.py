@@ -67,3 +67,17 @@ def series(rows, clocks, stream, ends):
             if packed.count(text)!=1:
                 raise ValueError(f"Missing marker transfer {field}")
     return families
+
+
+def verify_preflight(stream, fields, clocks):
+    """Require the actual validation body and the pre-world callback binding."""
+    from ..rewind import marker_preflight
+
+    if not fields:
+        return
+    expected = marker_preflight(fields, None, clocks)
+    packed = compact_script(stream)
+    if packed.count(compact_script(tokens(expected))) != 1:
+        raise ValueError("Missing or modified marker preflight")
+    if packed.count('UMSX_Bind(24,TriggerCreate("UMSR_CheckMarkers"));') != 1:
+        raise ValueError("Missing or duplicate marker preflight registration")

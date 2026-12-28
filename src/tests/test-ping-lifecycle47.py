@@ -177,6 +177,17 @@ assert marker_preflight([],events)=="" and not events.install
 projection=marker_preflight(["gv_marker","gv_ping[1]"],events)
 assert events.install==['UMSX_Bind(24,TriggerCreate("UMSR_CheckMarkers"));']
 verify_worker(projection)
+from ums_scenario.verification.marker_series import verify_preflight
+binding = events.install[0]
+document = projection + "\n" + binding
+verify_preflight(list(tokens(document)), ["gv_marker", "gv_ping[1]"], {})
+for broken in (projection, document + binding, document.replace("UMSR_MarkerTuple(", "SkipTuple(", 1),
+               document.replace("UMSR_MarkerNumber(d)", "true"), document.replace("UMSX_Bind(24", "UMSX_Bind(25")):
+    try:
+        verify_preflight(list(tokens(broken)), ["gv_marker", "gv_ping[1]"], {})
+    except ValueError:
+        continue
+    raise AssertionError("Corrupt marker preflight accepted")
 test=quickjs.Context()
 test.eval("""
 let rows=new Map(),reason="",libA55E0401_gv_ums_src=1,libA55E0401_gv_ums_sec="selected";
@@ -190,7 +201,7 @@ const DataTableValueExists=(_,k)=>rows.has(k),DataTableGetUnit=(_,k)=>rows.get(k
 const UnitIsValid=u=>u.valid,UnitIsAlive=u=>u.live,UnitGetTag=u=>u.tag;
 function UMSX_BankKeyExists(b,section,k){return b===1 && section==="selected" && rows.has(k);}
 function DataTableSetString(_,k,msg){if(k!=="UMS.Block")throw Error("wrong channel");reason=msg;}
-"""+projection.replace("bool UMSR_", "function UMSR_").replace("string k)", "k)").replace(
+"""+projection.replace("bool UMSR_", "function UMSR_").replace("string k)", "k)").replace("string value)", "value)").replace(
     "bool testConds,bool runActions", "testConds,runActions").replace("    string ","    let ").replace("    unit ","    let ").replace("    int ","    let "))
 key="Marker"+hashlib.sha256(b"gv_marker").hexdigest()[:16]
 other="Marker"+hashlib.sha256(b"gv_ping[1]").hexdigest()[:16]
@@ -203,10 +214,24 @@ rows.set("B"+key+"Live","0");
 rows.set("B"+other+"Live","0");
 if(!valid())throw Error("absent markers");
 rows.set("B"+key+"Live","1");
-for(const p of ["B","I","P","C","R"]) rows.set(p+key,"0");
+for(const p of ["B","I","R"]) rows.set(p+key,"0");
+rows.set("P"+key,"-3.12500 0 -0.5 270");
+rows.set("C"+key,"100 0 15.00024 100");
 for(const suffix of ["D","S","R"])rows.set("F"+key+suffix,"0");
 rows.set("NameT"+key,"");rows.set("B"+key+"Attached","0");
 if(!valid())throw Error("legacy record without duration");
+for (const name of ["P"+key,"C"+key,"F"+key+"S","F"+key+"R","F"+key+"D","I"+key]) {
+    const original=rows.get(name);
+    const tuple=["P","C"].includes(name[0]);
+    const invalid=tuple ? ["0","0 1 2","0 1 2 3 4","0 - 0 1","1  2 3 4","1.2.3 0 0 0"]
+                        : ["broken","--1","1 0","1.2.3","1.000001","1e4"];
+    for(const value of invalid) {
+        rows.set(name,value);
+        if(valid())throw Error("accepted damaged "+name+" "+value);
+    }
+    rows.set(name,original);
+    if(!valid())throw Error("rejecting repaired "+name);
+}
 rows.set("BMarkerTiming50","1");
 if(valid())throw Error("missing duration");
 for(const v of ["","-2","3..1","abc","0x20","524288","1.234567",".1","2."]) {
