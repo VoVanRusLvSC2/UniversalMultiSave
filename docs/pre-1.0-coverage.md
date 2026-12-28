@@ -1,5 +1,29 @@
 # Pre-1.0 coverage check
 
+## R1652 | Startup panel identity
+
+Compiler `25ae5ec` rebuilt all twelve maps in 700 seconds. All 359 offline
+suites passed. Independent inspection verified twelve archives in 70 seconds.
+Reverse conversion matched the original components in 72 seconds.
+
+Boss retained all 1,422 fields. The recent weapons panel now has a proven
+parent and a nonempty startup loop that replaces the implicit creation
+cursor before the next observation. This closes one original field.
+Across the twelve reports, 8,973 of 9,250 fields are Supported. The 277
+Partial fields include 106 controls and 83 dialogs. No keys or UI bindings
+were lost. Three external exclusions remain. The full-coverage gate failed.
+152 of the original 429 Partial fields changed to Supported.
+
+### R1655 | Separate Boss check
+
+Compiler `b67ee3b` passed 21 targeted suites. A separate Boss rebuild
+restored the attack dialog with a trailing anonymous caption. All 1,422
+keys survived. The dialog changed to Supported and the new caption key
+receives no credit. Boss has 59 Partial fields in this build. Archive
+inspection passed and all 391 original components matched after removal.
+This result is outside the twelve-map totals above. Neither check covers
+in-game playback or multiplayer.
+
 ## R1638 | Early publication of decorated dialogs
 
 Compiler `2a4fb8a` rebuilt twelve maps in 1,055 seconds. The independent
