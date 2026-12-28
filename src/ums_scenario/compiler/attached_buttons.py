@@ -2,22 +2,7 @@
 from collections import Counter
 
 from ..analysis.object_registry import ObjectRegistry
-from ..presentation import binding_key
-from ..templates import galaxy
 from ..native import core
-
-
-def _emit(path, parent, args):
-    key = binding_key(path, "Control")
-    owner = binding_key(parent, "Dialog")
-    scan = galaxy("SharedUIParent").replace("@count","1").replace("@handle[slot]",parent)
-    make = "UMSX_libNtve_gf_CreateDialogItemButton(owner,"+",".join(args)+")"
-    body = (galaxy("SharedUIFactory").replace("@key",key).replace("@parent",scan.rstrip())
-            .replace("@verify",galaxy("SharedUIVerify").rstrip()).replace("@setters","")
-            .replace("@create",make))
-    body += galaxy("SharedUIOwner").replace("@key",key).replace("@count","1").replace("@handle",parent)
-    # A parent created on another path would make a nonempty mask ambiguous.
-    return body, f' || ((mask>0)!=UMS_LoadBool("{owner}Live"))', 0
 
 
 def bind(tree, shared, recipes, graph, builders, startup, excluded, report, lines, rows):
@@ -62,14 +47,7 @@ def bind(tree, shared, recipes, graph, builders, startup, excluded, report, line
             entries.append((path,args,route))
         else:
             for path,args,(fn,trigger,local) in entries:
-                body, check, before = _emit(path,parent,args)
-                first = entries[0][0]
-                if path!=first:
-                    # All arrays are filled by PlayerGroupAll in the same turn.
-                    # Reject a damaged seat bit even when the mask is nonempty.
-                    first_key = binding_key(first, "Control")
-                    check += f' || mask+1!=UMS_LoadInt("{first_key}Slots47")'
-                recipes[path] = body, check, before
+                recipes[path] = core.attached_button(path, parent, entries[0][0], args)
                 recipes.attached[path] = (parent,anchor)
                 recipes.buttons.add(path)
                 recipes.broadcast_buttons.add(path)

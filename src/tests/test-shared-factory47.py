@@ -43,6 +43,13 @@ void Click() {
 code, report = generate(source, (), (), expanded=True)
 assert "Requires live handle." not in report and report.count("SharedFactory") == 2
 assert "DialogLastCreated" not in code and "DialogControlLastCreated" not in code
+
+# The factory template uses @create internally. It is also a legal string key.
+literal_code, literal_report = generate(source.replace("Button/Text", "@create"), (), (), expanded=True)
+assert literal_report.count("SharedFactory") == 2
+assert 'StringExternal("@create")' in literal_code
+assert not index(literal_code)["errors"]
+
 for old, new in [
     ("-10,0,true", "GetX(),0,true"),
     ("DialogSetFullscreen", "Other"),

@@ -1,5 +1,6 @@
 //! Borrow the Recovery call records once for each shared UI family pass.
 use pyo3::prelude::*;
+use ums_galaxy::transfer::shared_factory::{emit, Constructor, Parent};
 use ums_galaxy::transfer::shared_routes::{Evidence, Listener, Registration, Routes};
 
 fn evidence(
@@ -122,6 +123,53 @@ impl SharedRoutes {
     }
 }
 
+#[pyfunction]
+fn shared_factory(
+    path: &str,
+    kind: &str,
+    info: &Bound<'_, PyAny>,
+    parent: Option<(String, usize, bool)>,
+) -> PyResult<(String, String, String)> {
+    let data = evidence(info, vec![], vec![])?;
+    let ctor = Constructor {
+        name: info.get_item("create")?.extract()?,
+        args: data.args,
+        setters: data.setters,
+    };
+    let owner = parent.as_ref().map(|(path, width, derived)| Parent::Seats {
+        path,
+        width: *width,
+        derived: *derived,
+    });
+    let recipe = emit(path, kind, ctor, owner);
+    Ok((recipe.body, recipe.guard, recipe.function))
+}
+#[pyfunction]
+fn attached_button(
+    path: &str,
+    parent: &str,
+    first: &str,
+    args: Vec<String>,
+) -> (String, String, usize) {
+    let ctor = Constructor {
+        name: "libNtve_gf_CreateDialogItemButton".into(),
+        args,
+        setters: vec![],
+    };
+    let recipe = emit(
+        path,
+        "Control",
+        ctor,
+        Some(Parent::Attached {
+            path: parent,
+            first,
+        }),
+    );
+    (recipe.body, recipe.guard, 0)
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(shared_factory, module)?)?;
+    module.add_function(wrap_pyfunction!(attached_button, module)?)?;
     module.add_class::<SharedRoutes>()
 }

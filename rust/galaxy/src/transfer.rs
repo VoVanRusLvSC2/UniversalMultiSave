@@ -9,6 +9,7 @@ pub mod owners;
 pub mod phases;
 pub mod router;
 pub mod shared;
+pub mod shared_factory;
 pub mod shared_hosts;
 pub mod shared_routes;
 pub mod validation;

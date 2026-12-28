@@ -58,6 +58,8 @@ establish that a mission resumes after a checkpoint.
 | R1979–R1981 | Shared widget projection and seat masks | 158 Rust tests passed, one ignored, Clippy passed. All 3,600 synthetic phase emissions and 600 validators matched the Preview 2 reference. 12 integration scripts passed |
 | R1982–R1989 | Shared callback and immutable list evidence | Fixed list decoding at the Recovery boundary and a stale import exposed by three integration scripts. All 14 scripts passed on rerun. 162 Rust tests passed, one ignored, Clippy passed. Matched 12,320 button, label and checkbox cases, 192 attached routes and 450 list recipes |
 | R1990–R1995 | Shared parent projection | 164 Rust tests passed, one ignored, Clippy passed. Matched 360 family plans and 96 assignment cases. 20 integration scripts passed. Original scripts for 12 maps parsed without Recovery errors. Only Unitazophobia contributed shared projections to that comparison (64 descriptors with synthetic seat widths) |
+| R1996 | Unitazophobia after shared parent migration at `26e81df` | Matched R1961 packed archive and report in 208.23 s. All 72 SharedUI rows retained, 28 partial fields |
+| R1997–R2003 | Native dialog and attached button constructors | 165 Rust tests passed, one ignored, Clippy passed. Matched 72 factories and 144 attachment guards. 14 integration scripts passed. Reproduced a literal localization key `@create` being rewritten as a constructor in Preview 2. The new emitter and permanent regression test preserve the original string |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

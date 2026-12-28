@@ -114,31 +114,16 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
                         for method,_ in info["setters"])):
             recipes.windows.add(path)
             report.append(f"SharedWindow49\tDialog\t{path}\t{dimensions[path]}")
-        scan = verify = dependency = ""
+        owner = None
         if parent:
             parent_key = binding_key(parent_path, "Dialog")
-            scan = galaxy("SharedUIParent").replace("@count", str(dimensions[parent_path])).replace("@handle", parent)
-            if parent_path == parent:
-                scan = scan.replace(parent+"[slot]", parent)
-            verify = galaxy("SharedUIVerify")
-            dependency = f' || (mask>0 && UMS_LoadInt("{parent_key}Slots47")<=1)'
-            ctor = "UMSX_" + ctor
-            args.insert(0, "owner")
-        setters = []
-        for method, params in info["setters"]:
-            method = ("UMSX_" if parent and method != "DialogControlSelectItem" else "") + method
-            setters.append(f"        {method}(id,{','.join(params)});")
-        body = (galaxy("SharedUIFactory").replace("@key", key).replace("@parent", scan.rstrip())
-                .replace("@verify", verify.rstrip()).replace("@setters", "\n".join(setters))
-                .replace("@create", f"{ctor}({','.join(args)})"))
+            owner = (parent_path, dimensions[parent_path], parent_path in recipes.hosts)
+        body, dependency, ctor = core.shared_factory(path, shared[path], info, owner)
         if parent and parent_path not in recipes.hosts:
-            handle = parent if parent_path == parent else parent+"[slot]"
-            body += (galaxy("SharedUIOwner").replace("@key",key).replace("@handle",handle)
-                     .replace("@count",str(dimensions[parent_path])))
             recipes.owner_checks.add(path)
             # Keyboard input changes without a setter. Only native edit boxes
             # with known placement are safe for live string readback.
-            if (info["create"] == "DialogControlCreate" and args[1:] == ["c_triggerControlTypeEditBox"]
+            if (info["create"] == "DialogControlCreate" and args == ["c_triggerControlTypeEditBox"]
                     and not info.get("before") and name in uses and parent in uses
                     and set(uses[name]) <= {"initialize", "DialogControlSetVisible", "DialogControlSetEnabled"}
                     and set(uses[parent]) <= {"initialize", "DialogIsVisible", "DialogSetVisible"}
@@ -150,7 +135,7 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
             # The loop publishes one label to all seats. Its text is evaluated
             # only by the author script and restored from the per-seat journal.
             if (info.get("captionStyle") and parent_path in recipes.windows
-                    and info["create"] == "DialogControlCreate" and args[1:] == ["c_triggerControlTypeLabel"]
+                    and info["create"] == "DialogControlCreate" and args == ["c_triggerControlTypeLabel"]
                     and not info.get("before") and path.endswith("[i0]") and name in uses
                     and set(uses[name]) <= ({"libNtve_gf_SetDialogItemText", "DialogControlSetVisible",
                                               "DialogControlSetEnabled"} |
@@ -168,12 +153,12 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
                     and tree.get("sharedStartup") and path.endswith("[i0]")):
                 recipes.native_labels.add(path)
                 report.append(f"SharedNativeLabel49\tControl\t{path}\t{parent_path}")
-            if (info["create"] == "DialogControlCreate" and args[1:] == ["c_triggerControlTypeLabel"]
+            if (info["create"] == "DialogControlCreate" and args == ["c_triggerControlTypeLabel"]
                     and name in uses and parent in uses and not info.get("before")
                     and routes.label(info, uses[name], uses[parent])):
                 recipes.labels.add(path)
                 report.append(f"SharedLabel49\tControl\t{path}\t{parent_path}")
-            if (info["create"] == "DialogControlCreate" and args[1:] == ["c_triggerControlTypeCheckBox"]
+            if (info["create"] == "DialogControlCreate" and args == ["c_triggerControlTypeCheckBox"]
                     and name in uses and parent in uses and not info.get("before")):
                 route = routes.checkbox(name, info, uses[name], uses[parent])
                 if route:
