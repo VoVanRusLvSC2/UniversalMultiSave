@@ -80,3 +80,18 @@ for altered in (nested.replace("libUI_gv_panels[2],", "libUI_gv_panels[1],"),
     assert "GridPublication50\t"+path not in report
     assert hands.apply().count("Next()")==altered.count("Next()")
 print("PASS grid history owner, scope, mixed indices and UTF-16 offsets")
+
+# Setters can still address the implicit cursor across a direct field write.
+def observed(middle):
+    script = source.replace("    return true;", middle+"""
+    DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupAll(),1,2,3);
+    return true;""")
+    return discover(script,{path},set())[path][2]
+
+
+assert "DialogControlSetPosition" in observed("")
+for boundary in ("Other();","DialogControlCreate(3,c_triggerControlTypeButton);",
+                 "if (act) { Other(); }",
+                 "DialogControlSetSize(libUI_gv_cells[1],PlayerGroupAll(),SideEffect(),10);"):
+    assert "DialogControlSetPosition" not in observed(boundary)
+print("PASS grid cursor effects stop at control flow, constructors and opaque calls")

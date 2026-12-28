@@ -29,6 +29,35 @@ function umsStartupGrids(source, requested) {
         if(["DialogDestroyAll","DialogControlDestroyAll"].includes(call(n))) return "{}";
         sdk_utils.forEachChild(n,c=>{nodes.push(c);});
     }
+    const setters=new Set([
+            "DialogControlSetVisible","DialogControlSetEnabled","DialogControlSetSize",
+            "DialogControlSetPosition","libNtve_gf_SetDialogItemImage",
+            "libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemColor","libNtve_gf_SetDialogItemText"
+        ]);
+    function record(path,op) {
+        if(!effects.has(path)) effects.set(path,new Set());
+        effects.get(path).add(op);
+    }
+    // A direct setter may use the implicit handle instead of reading the
+    // newly assigned array. Never carry it across a branch or an opaque call.
+    function observeTail(path,list,stmt) {
+        for(let i=list.indexOf(stmt)+1;i<list.length;i++) {
+            const expr=list[i].expression, op=call(expr);
+            if(!setters.has(op) || shadow.has(op)) break;
+            const first=expr.arguments[0];
+            if(call(first)==="DialogControlLastCreated" && !first.arguments.length) {
+                if(shadow.has("DialogControlLastCreated")) bad.add(path);
+                else record(path,op);
+            }
+            const pending=[...expr.arguments];
+            while(pending.length) {
+                const child=pending.pop();
+                if(tag(child)==="CallExpression" && (!["PlayerGroupAll","DialogControlLastCreated",
+                    "StringExternal","StringToText"].includes(call(child)) || shadow.has(call(child)))) return;
+                sdk_utils.forEachChild(child,c=>{pending.push(c);});
+            }
+        }
+    }
     const starts=new Map(), callbacks=new Set();
     for(const id of globals) {
         const uses=refs.get(id)||[];
@@ -81,6 +110,7 @@ function umsStartupGrids(source, requested) {
                 bad.add(path);
                 continue;
             }
+            observeTail(path,list,stmt);
             types.set(path,kind);
             if(!claims.has(path)) claims.set(path,[]);
             claims.get(path).push([fn,starts.get(fn),maker]);
@@ -88,15 +118,8 @@ function umsStartupGrids(source, requested) {
         }
         const op=call(use);
         if(tag(use)==="BinaryExpression" && ["==","!="].includes(text(use.operatorToken))) continue;
-        if(!op || shadow.has(op) || use.arguments[0]!==x || ![
-            "DialogControlSetVisible","DialogControlSetEnabled","DialogControlSetSize",
-            "DialogControlSetPosition","DialogControlCreateInPanel","libNtve_gf_SetDialogItemImage",
-            "libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemColor","libNtve_gf_SetDialogItemText"
-        ].includes(op)) bad.add(path);
-        else {
-            if(!effects.has(path)) effects.set(path,new Set());
-            effects.get(path).add(op);
-        }
+        if(!op || shadow.has(op) || use.arguments[0]!==x || (!setters.has(op) && op!=="DialogControlCreateInPanel")) bad.add(path);
+        else record(path,op);
     }
     const result={};
     for(const [path,kind] of types) if(!bad.has(path))
