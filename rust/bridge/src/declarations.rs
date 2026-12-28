@@ -92,7 +92,13 @@ fn handle_hints(sources: Vec<String>, roots: Option<HashSet<String>>) -> PyResul
     Ok((facts.hints, facts.boards, facts.creates_board))
 }
 
+#[pyfunction]
+fn fragment_fields(source: &str, sizes: HashMap<String, i32>) -> PyResult<Vec<storage::Field>> {
+    ums_galaxy::fragment::fields(source, sizes).map_err(PyValueError::new_err)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(fragment_fields, module)?)?;
     module.add_function(wrap_pyfunction!(handle_hints, module)?)?;
     module.add_function(wrap_pyfunction!(script_fields, module)?)?;
     module.add_function(wrap_pyfunction!(global_declarations, module)?)?;

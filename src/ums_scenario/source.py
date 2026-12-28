@@ -6,47 +6,10 @@ import argparse
 import re
 
 PATH = r"gv_\w+(?:\.\w+|\[[^\n;\]]*\])*"
-TYPES = {
-    "int": "Int",
-    "fixed": "Real",
-    "datetime": "Int",
-    "string": "String",
-    "bool": "Bool",
-    "unit": "Unit",
-    "unitgroup": "Group",
-    "point": "Point",
-    "soundlink": "SoundLink",
-    "unitfilter": "Filter",
-    "camerainfo": "CameraInfo",
-    "byte": "Byte",
-    "color": "Color",
-    "text": "Text",
-    "unitref": "Reference",
-    "abilcmd": "Command",
-    "order": "Order",
-}
-LIVE = {
-    "marker": "MarkerState",
-    "TimerWindow": "WindowState",
-    "region": "RegionState",
-    "Ping": "PingState",
-}
-PARTIAL = {
-    "marker": "Existing marker caster and flags",
-    "timer": "Pause state only. Use RegisterTimerEx for a known period.",
-    "TimerWindow": "Visibility on an existing window",
-    "region": "Placed region identity, offset and host. Dynamic identities are session-local. Shape edits are not rewound.",
-    "Ping": "Readable properties on a live ping",
-    "unitref": "Resolved target only",
-    "order": "Command, player and directly readable targets",
-    "Objective": "Existing objective state",
-    "Dialog": "Existing window",
-    "Control": "Existing control",
-    "trigger": "Live registered trigger. Enabled state and logical run/evaluation counts. No reconstruction of destroyed handlers.",
-    "revealer": "Keep current handle. Galaxy has no enabled-state getter.",
-}
-UI = {"Dialog", "Control"}
-
+TYPES = dict(core.FIELD_TYPES)
+LIVE = dict(core.FIELD_LIVE)
+PARTIAL = dict(core.FIELD_LIMITS)
+UI = set(core.FIELD_UI)
 
 def clean(code):
     """Mask comments and literals without moving source offsets."""
@@ -68,46 +31,12 @@ def shape(path):
 def fields(code, external_sizes=None):
     """Walk map declarations only. Exclude locals and imported library internals."""
     from .frontend.storage import storage
-    rows=storage(code,tuple(sorted(external_sizes.items()))) if external_sizes else storage(code)
-    if rows is not None:
-        for path,kind,loops in rows:
-            yield path,kind,list(loops)
-        return
-    # Incomplete editor fragments do not necessarily form a compilation unit.
-    decl = r"^[ \t]*(\w+)((?:\[\w+\])*)[ \t]+(%s)\s*(?:=[^;\n]*)?;"
-    structs = {
-        k: re.findall(decl % r"lv_\w+", body, re.MULTILINE)
-        for k, body in re.findall(r"^struct\s+(\w+)\s*\{(.*?)^\};", code, re.MULTILINE | re.DOTALL)
-    }
-    # Whitespace does not identify a global. A script can declare gv_* inside
-    # a function, while a genuine top-level variable may be indented.
-    def roots():
-        depth = 0
-        start = 0
-        for match in re.finditer(decl % r"(?:gv|gt)_\w+", code, re.MULTILINE):
-            depth += code.count("{", start, match.start()) - code.count("}", start, match.start())
-            start = match.start()
-            if depth == 0:
-                yield match.groups()
-
-    def visit(t, dims, name, path, loops, parents):
-        path += name
-        loops = list(loops)
-        for size in re.findall(r"\[(\w+)\]", dims):
-            if not size.isdecimal():
-                yield path, "DynamicArray", loops
-                return
-            i = "i" + str(len(loops))
-            loops.append((i, size))
-            path += "[" + i + "]"
-        if t in structs and t not in parents:
-            for field in structs[t]:
-                yield from visit(*field, path + ".", loops, parents + [t])
-        else:
-            yield path, t, loops
-
-    for root in roots():
-        yield from visit(*root, "", [], [])
+    sizes = tuple(sorted((external_sizes or {}).items()))
+    rows = storage(code, sizes)
+    if rows is None:
+        rows = core.fragment_fields(code, dict(sizes))
+    for path, kind, loops in rows:
+        yield path, kind, list(loops)
 
 
 def discover(code):

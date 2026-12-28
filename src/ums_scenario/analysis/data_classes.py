@@ -3,7 +3,7 @@ from collections import Counter, defaultdict
 from functools import lru_cache
 import json
 from pathlib import Path
-import re
+from ..native import core
 
 from ..frontend.recovery_ast import index
 from ..source import TYPES, LIVE, PARTIAL
@@ -142,38 +142,22 @@ def durable_widgets(sources, guards=None):
     Array elements share one lifetime proof. An escape of the containing record
     invalidates its descendants, including all indexed variants.
     """
-    factories = defaultdict(list)
-    unsafe = set()
-    for file_id,source in enumerate(sources):
+    sites = []
+    for file_id, source in enumerate(sources):
         tree = index(source)
         if tree["errors"]:
             return {}
         facts = tree.get("widgets")
         if not facts:
             continue
-        if facts["all"]:
+        if facts["all"] or (facts["late"] and (guards is None or file_id == 0)):
             return {}
-        if facts["late"]:
-            if guards is None or file_id == 0:
-                return {}
-            guards[file_id] = facts["late"]
-        unsafe.update(facts["destroyed"])
-        unsafe.update(facts["escaped"])
-        for path, kind, parent in facts["made"]:
-            factories[path].append((kind,parent))
-    def safe(path):
-        return ("?" not in path and len(factories[path]) == 1 and
-                not any(path[:m.start()] in unsafe for m in re.finditer(r"\.|\[|$", path)))
-    dialogs = {path:"Dialog" for path, items in factories.items()
-               if safe(path) and items[0][0]=="Dialog"}
-    controls = {path:"Control" for path, items in factories.items()
-                if safe(path) and items[0][0]=="Control" and items[0][1] in dialogs}
-    if guards:
-        # A late destruction can target the current value of any dialog.
-        # Only scalar parents can be checked unambiguously at read time.
-        return {**{k:k for k in dialogs if "[]" not in k},
-                **{k:factories[k][0][1] for k in controls if "[]" not in factories[k][0][1]}}
-    return {**dialogs, **controls}
+        sites.append((file_id, list(map(tuple, facts["made"])),
+                      [*facts["destroyed"], *facts["escaped"]], facts["late"]))
+    rows, late = core.widget_bindings(sites)
+    if guards is not None:
+        guards.update(late)
+    return dict(rows)
 
 
 def guard_widgets(exported, files, state):
@@ -189,12 +173,9 @@ def guard_widgets(exported, files, state):
     # Add a tombstone only at a complete statement in an owned local script.
     # Neither a condition nor the user-supplied argument is executed twice.
     marker = galaxy("DialogTombstone").strip()
-    for i, offsets in guards.items():
-        key = paths[i-1]
-        source = files[key]
-        for pos in sorted(offsets, reverse=True):
-            if not source.startswith("DialogDestroy", pos):
-                raise ValueError("Unexpected dialog lifetime AST span")
-            source = source[:pos] + marker + " " + source[pos:]
-        files[key] = source
+    replacements = {
+        paths[i - 1]: core.guard_dialogs(files[paths[i - 1]], offsets, marker)
+        for i, offsets in guards.items()
+    }
+    files.update(replacements)
     state.guarded_widgets = widgets

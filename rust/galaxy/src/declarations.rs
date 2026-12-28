@@ -28,6 +28,13 @@ fn words<'a>(tokens: &[Token<'a>]) -> Vec<&'a str> {
 }
 
 pub fn declarations(source: &str) -> Result<Vec<Declaration<'_>>, String> {
+    with_aliases(source, &mut Vec::new())
+}
+
+pub(crate) fn with_aliases<'a>(
+    source: &'a str,
+    aliases: &mut Vec<Declaration<'a>>,
+) -> Result<Vec<Declaration<'a>>, String> {
     let syntax = Syntax::parse(source)?;
     let ts = &syntax.items;
     let skip = |i: usize| syntax.closes[i].max(i) + 1;
@@ -79,10 +86,16 @@ pub fn declarations(source: &str) -> Result<Vec<Declaration<'_>>, String> {
             }
             continue;
         }
-        if matches!(kind, "native" | "typedef" | "return") {
+        if matches!(kind, "native" | "return") {
             continue;
         }
-        let mut j = start + 1;
+        let alias = kind == "typedef";
+        let base = start + usize::from(alias);
+        if base >= end {
+            continue;
+        }
+        let kind = ts[base].text;
+        let mut j = base + 1;
         // Handle reference types as explicit fields. Never confuse the
         // pointed-to type with a global variable.
         if matches!(kind, "funcref" | "structref" | "arrayref") && j < end && ts[j].text == "<" {
@@ -100,7 +113,8 @@ pub fn declarations(source: &str) -> Result<Vec<Declaration<'_>>, String> {
             continue;
         }
         while j < end && ts[j].kind == Kind::Name {
-            result.push(Declaration {
+            let target = if alias { &mut *aliases } else { &mut result };
+            target.push(Declaration {
                 name: ts[j].text,
                 line: ts[j].line,
                 detail: Detail::Variable {

@@ -1,9 +1,11 @@
 //! Streaming Galaxy lexer. Offsets exposed to the compiler count Unicode
 //! scalars, while slices into the source use byte positions.
 pub mod calls;
+pub mod codecs;
 pub mod declarations;
 pub mod delimiters;
 pub mod effects;
+pub mod fragment;
 pub mod handles;
 pub mod integer;
 pub mod inventory;
@@ -17,6 +19,7 @@ pub mod schedule;
 pub mod source;
 pub mod storage;
 pub mod triggers;
+pub mod widgets;
 use std::fmt;
 use unicode_general_category::{get_general_category, GeneralCategory::*};
 
