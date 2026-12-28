@@ -432,7 +432,7 @@ function umsPanelSequence(text, frameGroups="[]") {
     let key="", created=false, ended=false, phase=1;
     const refs=new Set(), ops=[], locals=[], pins=[];
     let binding=null, claim="", last=null;
-    const cursorReads=[];
+    const cursorReads=[], claimedItems=[];
     for(let i=0;i<nodes.length;i++) {
         const node=nodes[i], fn=call(node), expr=node.expression;
         if(fn==="Wait") {
@@ -480,6 +480,11 @@ function umsPanelSequence(text, frameGroups="[]") {
             const ref=spell(expr.left);
             refs.add(ref);
             if(ref.startsWith("lv_")) locals.push(ref);
+            else if(fn==="" && tag(expr.right)==="CallExpression" &&
+                    spell(expr.right.expression)==="UMSL47_Claim" &&
+                    umsClaimedLastCreated(expr,true,tag,spell)) {
+                claimedItems.push([phase,ref,spell(expr.right.arguments[0])]);
+            }
         } else if(["DialogSetVisible","DialogSetImageVisible"].includes(fn) && owns) {
             if(spell(expr.arguments[0])!==key || !expr.arguments.slice(1).every((arg,index)=>
                 literal(arg) || (fn==="DialogSetVisible" && index===0 && groups.has(spell(arg))))) return null;
@@ -514,7 +519,7 @@ function umsPanelSequence(text, frameGroups="[]") {
         ops.push([phase,spell(node)]);
     }
     if(!ended || !created || !refs.size || phase<2) return null;
-    return JSON.stringify({key,ops,owns,locals,audiences:[...audiences],binding,pins,claim,cursorReads});
+    return JSON.stringify({key,ops,owns,locals,audiences:[...audiences],binding,pins,claim,cursorReads,claimedItems});
 }
 
 // Only re-run deterministic batches of actor constructors. Identify the

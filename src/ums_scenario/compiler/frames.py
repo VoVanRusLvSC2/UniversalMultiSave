@@ -353,6 +353,8 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             owners=f"({owners}) && (!({tracked}) || UMSL47_ImageLive(uwDataimage1[i]))"
         drop = galaxy("WaitImages").replace("@imageOwners",owners)
         io = io.replace("    uwEpoch+=1;",drop+"\n    uwEpoch+=1;")
+    from .sequence_fades import stage_fades
+    io = stage_fades(workers, io)
     if overlays:
         lines.append("@overlayFactories")
     lines.extend([galaxy("WaitSafety"), io, *install])

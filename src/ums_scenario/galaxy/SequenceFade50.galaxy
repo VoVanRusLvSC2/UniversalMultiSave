@@ -1,0 +1,66 @@
+// The rollback bank may already be released when the UI workers resume.
+// Cache per-seat samples while loading the frame, never engine handles.
+bool UMSW_StageFade50(string key,int phase) {
+    string root="UMS.sequence.fade."+key;
+    string seat;
+    string saved;
+    int mask=0;
+    int p=1;
+    int q;
+    int seats;
+    fixed left;
+    if (DataTableValueExists(true,root) && DataTableGetInt(true,root)==uwEpoch) {
+        // Concurrent owners of the same global cannot share its last sample.
+        DataTableSetInt(true,root+".mask",0);
+        return true;
+    }
+    DataTableSetInt(true,root,uwEpoch);
+    DataTableSetInt(true,root+".phase",phase);
+    DataTableSetInt(true,root+".mask",0);
+    if (!UMS_LoadBool(key+"UILive")) { return true; }
+    seats=UMS_LoadInt(key+"Seats48");
+    while (p<c_maxPlayers) {
+        saved=key+"u"+IntToString(p);
+        if ((seats&(1<<p))!=0) {
+            if (!UMSX_FadePayload(saved,false)) {
+                DataTableSetString(true,"UMS.Block","Invalid sequence fade "+saved);
+                return false;
+            }
+            q=UMS_GetMappedPlayer(p);
+            if (q>0 && q<c_maxPlayers && UMS_LoadBool(saved+"F")) {
+                seat=root+"."+IntToString(q);
+                left=UMS_LoadReal(saved+"left");
+                DataTableSetFixed(true,seat+"D",left);
+                DataTableSetFixed(true,seat+"F",UMS_LoadReal(saved+"F"));
+                if (left>0.0) { DataTableSetFixed(true,seat+"S",UMS_LoadReal(saved+"now")); }
+                mask=mask|(1<<q);
+            }
+        }
+        p+=1;
+    }
+    DataTableSetInt(true,root+".mask",mask);
+    return true;
+}
+
+void UMSW_ResumeFade50(string key,int id,int parent,int phase) {
+    string root="UMS.sequence.fade."+key;
+    string seat;
+    int mask;
+    int q=1;
+    fixed left;
+    playergroup group;
+    if (!DataTableValueExists(true,root) || DataTableGetInt(true,root)!=uwEpoch || DataTableGetInt(true,root+".phase")!=phase) { return; }
+    mask=DataTableGetInt(true,root+".mask");
+    if (mask==0 || !UMSL48_OwnsChild(key,id,parent)) { return; }
+    while (q<c_maxPlayers) {
+        if ((mask&(1<<q))!=0 && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+            seat=root+"."+IntToString(q);
+            group=PlayerGroupSingle(q);
+            left=DataTableGetFixed(true,seat+"D");
+            if (left>0.0) { UMSX_Fade(id,group,0.0,DataTableGetFixed(true,seat+"S")); }
+            UMSX_Fade(id,group,left,DataTableGetFixed(true,seat+"F"));
+        }
+        q+=1;
+    }
+    DataTableSetInt(true,root+".mask",0);
+}

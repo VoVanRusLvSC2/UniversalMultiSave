@@ -971,6 +971,10 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
             raise ValueError(f"{name}, line {t.line}: {exc}") from exc
         workers.add(name)
     verify_panels(panels, launches)
+    from ums_scenario.verification.sequence_fades import verify as verify_sequence_fades
+    fades = verify_sequence_fades(stream,panels)
+    if fades and inventory is not None:
+        inventory["sequenceFadeSlots"] = fades
     return workers
 
 

@@ -193,6 +193,10 @@ def panel_sequence(info, fields):
         if op in captures:
             lines.append("    "+_capture_item())
     lines.append("}")
+    # Apply the saved fade after the final projected setter. A constructor
+    # later than the parked instruction has no live child to restore.
+    for step, child, address in info.get("claimedItems", ()):
+        lines.append(f"if (uwPc>={step}) {{ UMSW_ResumeFade50({address},{child},{key},{step}); }}")
     for local in sorted(set(info["locals"])):
         if local in fields:
             lines.append(f"{fields[local]}[uwSlot]={local};")
