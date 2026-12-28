@@ -49,6 +49,14 @@ def run():
     script = 'x.items[lookup(y[1])].owner = UMSL47_DialogControlLastCreated();'
     hints, _, _ = core.handle_hints([script, 'DialogDestroy(x.items[0].owner);'], {"x"})
     assert hints == {"x.items[].owner": "Ambiguous"}
+    state = ScriptState()
+    state.add_storage(list(declarations("""
+        const int base = 0x10;
+        const int stride = (base >> 2) * 3;
+        int[stride + 1] items;
+        int[base / 0] unknown;
+    """)))
+    assert state.rows == [("items[i0]", "int", [("i0", "13")]), ("unknown", "DynamicArray", [])]
     if len(sys.argv)>1:
         print(sum(compare(Path(p).read_text("utf-8-sig")) for p in sys.argv[1:]),"matching declarations")
     print("PASS globals, records, initializers, checked dimensions and references")

@@ -145,25 +145,7 @@ def gui_order(root):
     return list(walk(root.find("Root")))
 
 
-def arguments(text):
-    """Split only on outer commas. Strings can contain commas or parentheses."""
-    if not text.strip():
-        return []
-    start = depth = 0
-    values = []
-    for i, c in enumerate(clean(text)):
-        if c in "([":
-            depth += 1
-        if c in ")]":
-            depth -= 1
-        if depth < 0:
-            raise ValueError("invalid call expression")
-        if c == "," and not depth:
-            values.append(text[start:i].strip())
-            start = i + 1
-    if depth:
-        raise ValueError("unbalanced arguments")
-    return values + [text[start:].strip()]
+arguments = core.arguments
 
 
 def campaign_includes(root, code):

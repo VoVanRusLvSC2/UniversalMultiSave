@@ -44,6 +44,10 @@ impl Delimiters {
         Ok(None)
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.stack.is_empty()
+    }
+
     pub fn finish(self) -> Result<(), DelimiterError> {
         if let Some((_, _, line)) = self.stack.last() {
             return Err(DelimiterError::Unclosed(*line));

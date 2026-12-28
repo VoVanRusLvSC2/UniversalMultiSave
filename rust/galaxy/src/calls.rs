@@ -111,6 +111,43 @@ pub fn statements<'s>(source: &'s str, name: &str) -> Result<Vec<Statement<'s>>,
     Ok(result)
 }
 
+/// Preserve the original argument text, including comments and whitespace
+/// inside expressions. A quoted comma is never a separator.
+pub fn arguments(text: &str) -> Result<Vec<&str>, String> {
+    let mut args = Vec::new();
+    if text.trim().is_empty() {
+        return Ok(args);
+    }
+    let mut cursor = crate::Cursor::default();
+    let mut delimiters = Delimiters::default();
+    let mut start = 0;
+    while let Some(t) = cursor.next_token(text).map_err(|e| e.to_string())? {
+        if t.text == "," && delimiters.is_empty() {
+            args.push(text[start..cursor.byte - 1].trim());
+            start = cursor.byte;
+        }
+        delimiters
+            .push(t.text, t.line, 0)
+            .map_err(|e| e.to_string())?;
+    }
+    delimiters.finish().map_err(|e| e.to_string())?;
+    args.push(text[start..].trim());
+    Ok(args)
+}
+
+#[cfg(test)]
+mod argument_tests {
+    #[test]
+    fn nested_and_quoted() {
+        assert_eq!(
+            super::arguments("x[a(1,2)], \"😄,\", /*,*/ f(x, y)").unwrap(),
+            ["x[a(1,2)]", "\"😄,\"", "/*,*/ f(x, y)"]
+        );
+        assert!(super::arguments("(a], x").is_err());
+        assert!(super::arguments("f(a, b").is_err());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

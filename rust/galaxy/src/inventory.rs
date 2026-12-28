@@ -21,7 +21,7 @@ struct Sizes(HashMap<String, i32>);
 
 impl Sizes {
     fn resolve<T: AsRef<str>>(&self, expr: &[T]) -> Option<i64> {
-        declarations::extent(expr, |key| self.0.get(key).copied().map(i64::from)).map(i64::from)
+        crate::integer::fold(expr, |key| self.0.get(key).copied()).map(i64::from)
     }
 
     fn from_constants(constants: &[Constant]) -> Self {
@@ -100,7 +100,7 @@ pub fn inventory(
     let external_sizes = sizes
         .0
         .into_iter()
-        .filter(|(name, _)| name.starts_with("lib"))
+        .filter(|(name, size)| name.starts_with("lib") && *size > 0)
         .collect();
     Ok(Inventory {
         fields,

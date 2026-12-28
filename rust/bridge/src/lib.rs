@@ -221,6 +221,11 @@ fn decode_entry<'py>(
     Ok(pyo3::types::PyBytes::new(py, &bytes))
 }
 
+#[pyfunction]
+fn arguments(text: &str) -> PyResult<Vec<&str>> {
+    ums_galaxy::calls::arguments(text).map_err(PyValueError::new_err)
+}
+
 #[pymodule]
 fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     maps::register(module)?;
@@ -230,6 +235,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     declarations::register(module)?;
     recovery::register(module)?;
     vm::register(module)?;
+    module.add_function(wrap_pyfunction!(arguments, module)?)?;
     module.add_class::<Token>()?;
     module.add_class::<positions::SourcePositions>()?;
     module.add_function(wrap_pyfunction!(decode_entry, module)?)?;
