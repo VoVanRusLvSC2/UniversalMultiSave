@@ -181,3 +181,36 @@ with TemporaryDirectory() as work:
     (clean/"Extra").touch()
     rejects(ValueError, lambda: compare_components(source,clean))
 print("PASS rollback export rejects changed, extra and missing components")
+
+
+with TemporaryDirectory() as work:
+    root = Path(work)
+    source = root / "Original.SC2Map"
+    source.write_bytes(b"untouched")
+    executable = root / "Packaged wizard.exe"
+    executable.touch()
+
+    def prepare_packaged(argv, *, cwd, env, **kwargs):
+        assert argv[:2] == [executable, "--prepare"]
+        assert argv[2] == cwd / source.name
+        assert cwd == root / "Output" / "Original"
+        assert "PYTHONHOME" not in env and "PYTHONPATH" not in env
+        assert argv[2].read_bytes() == b"untouched"
+        local = Path(env["LOCALAPPDATA"])
+        local.mkdir()
+        (local / "report.tsv").write_text("Supported\tint\tgv_score\tSaved\n", encoding="utf-8")
+        (cwd / "Original_UMS.SC2Map").write_bytes(b"packed")
+
+    def verify_packaged(archive, report, env, previous):
+        assert env["PYTHONPATH"] == "verifier"
+        assert archive.read_bytes() == b"packed"
+        assert report.name == "report.tsv"
+        return {"Partial": 0}
+
+    with patch.dict(runner.os.environ, {"PYTHONPATH": "verifier", "PYTHONHOME": "dev"}), \
+         patch.object(runner.subprocess, "run", side_effect=prepare_packaged), \
+         patch.object(runner, "verify", side_effect=verify_packaged):
+        runner.batch([source], root / "Output", root / "Cache", executable=executable)
+    assert source.read_bytes() == b"untouched"
+    assert (root / "Output" / "manifest.csv").is_file()
+print("PASS packaged wizard runs in isolation from the source verifier")

@@ -1,6 +1,7 @@
 """Prepare and verify isolated QA copies, publishing a manifest only for a complete batch."""
 import argparse
 import csv
+from functools import partial
 from hashlib import sha256
 import json
 import os
@@ -31,7 +32,7 @@ def plan(inputs, prefix):
     return list(jobs.values())
 
 
-def run(job, root, cache, previous=None):
+def run(job, root, cache, previous=None, *, executable=None):
     source, key, ident = job
     folder = root / key
     folder.mkdir()
@@ -39,10 +40,20 @@ def run(job, root, cache, previous=None):
     local = folder / "local"
     (shutil.copytree if source.is_dir() else shutil.copyfile)(source, target)
     env = dict(os.environ, UMS_AST_CACHE=str(cache), LOCALAPPDATA=str(local), PYTHONUTF8="1")
+    # A frozen build must find its own extension and data files. Keep the
+    # development environment for the independent verifier only.
+    compiler_env = env.copy()
+    command = [sys.executable, SRC / "setup_ums.py"]
+    cwd = SRC
+    if executable is not None:
+        compiler_env.pop("PYTHONPATH", None)
+        compiler_env.pop("PYTHONHOME", None)
+        command = [executable]
+        cwd = folder
     start = perf_counter()
     with (folder / "build.log").open("wb") as log:
-        subprocess.run([sys.executable, SRC / "setup_ums.py", "--prepare", target, "--id", ident],
-                       cwd=SRC, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+        subprocess.run([*command, "--prepare", target, "--id", ident],
+                       cwd=cwd, env=compiler_env, stdout=log, stderr=subprocess.STDOUT, check=True)
     built = perf_counter()
     report, = local.rglob("report.tsv")
     archive = folder / (key + "_UMS.SC2Map")
@@ -75,7 +86,13 @@ def write_receipts(root, rows):
     return manifest
 
 
-def batch(inputs, root, cache, jobs=3, prefix="QA", *, baseline=None):
+def batch(inputs, root, cache, jobs=3, prefix="QA", *, baseline=None, executable=None):
+    worker = run
+    if executable is not None:
+        executable = executable.resolve(strict=True)
+        if not executable.is_file():
+            raise ValueError("Expected the packaged UMS executable")
+        worker = partial(run, executable=executable)
     tasks = plan(inputs, prefix)
     if not tasks or not 1<=jobs<=3:
         raise ValueError("Choose maps and one to three workers")
@@ -90,7 +107,7 @@ def batch(inputs, root, cache, jobs=3, prefix="QA", *, baseline=None):
     root.mkdir(parents=True, exist_ok=False)
     # Keep both stages on one worker to bound peak memory.
     try:
-        rows = checked_jobs(queue, run, jobs)
+        rows = checked_jobs(queue, worker, jobs)
     except BatchError as exc:
         # A diagnostic subset is never a release manifest. A full baseline
         # comparison still requires the missing maps and their receipts.
@@ -116,5 +133,7 @@ if __name__=="__main__":
     cli.add_argument("--cache", type=Path, required=True)
     cli.add_argument("--jobs", type=int, default=3)
     cli.add_argument("--baseline", type=Path, help="Check all previous fields and schedule slow maps first")
+    cli.add_argument("--executable", type=Path, help="Build with a packaged wizard and verify independently from source")
     args = cli.parse_args()
-    batch(args.maps, args.out.resolve(), args.cache.resolve(), args.jobs, baseline=args.baseline)
+    batch(args.maps, args.out.resolve(), args.cache.resolve(), args.jobs, baseline=args.baseline,
+          executable=args.executable)
