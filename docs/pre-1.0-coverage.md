@@ -1,5 +1,33 @@
 # Pre-1.0 coverage check
 
+## R1503 UI batch at `43cdc58`, inspected with `cd8e4b3`
+
+All 12 archives passed independent packed-script and source round-trip
+checks. Of 9,246 inventoried fields, 8,935 are Supported and 311 are
+Partial. Three external omissions remain separate. The full coverage
+gate still fails. No field was lost, blocked or classified Unsupported.
+
+| Map | Partial R1493 | Partial R1503 | New checks |
+| --- | ---: | ---: | --- |
+| Ultimate Boss Battles | 64 | 63 | Projected image slots and anonymous label order |
+| Zombie Fallen | 26 | 24 | Event-local tint and post-layout selection readback |
+| Probes vs Zealot 2 | 25 | 23 | Stock button image mode for each remapped seat |
+| Star Party | 77 | 75 | Independent background and row caption construction |
+| Other eight maps | 126 | 126 | No field status changes |
+
+The first comparison stopped on a missing DirectClaim48 report row. The
+Star Party background gained a scalar factory. Its original keyed writer
+remained in the archive. The comparison now records this transition
+separately and both archive gates require the old writer check to pass.
+An independent inspection against R1499 verified that assignment before
+promotion of the pending manifest. There were no unexplained UI losses.
+
+The app and compiler passed 337 offline suites. The subsequent comparison
+change passed targeted migration, report and batch tests. These checks do
+not establish in-game behavior. In particular, the Star Party flash
+worker still depends on parent reconstruction. The independent child
+repair remains open.
+
 ## R1493 visibility batch at `8b5a36b`, inspected with `6ffb3f0`
 
 The Recovery AST selects direct [area reveals](https://mapster.talv.space/galaxy/reference/vis-reveal-area)
