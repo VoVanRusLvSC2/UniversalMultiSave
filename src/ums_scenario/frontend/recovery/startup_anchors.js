@@ -111,6 +111,8 @@ function umsStartupAnchors(file,{preservesLast,stockParts,stockSlots,stockRecipe
                 hiddenCalls,stockType,localNames,preset});
         }
         umsFixedWindows(body,chain,fixedWindows,eagerChildren,projectedRosters,preset,fn.parameters[1].name,{tag,spell,call,localNames,safeArguments});
+        umsFixedDecoration(body,chain,decl.parent.end,startupCaptions,fixedWindows,
+            {tag,spell,call,sdkUI,stockType,hiddenCalls,defs,shadowedConstants});
         umsStartupPositions(file,body,chain,startupPositions,
             {tag,spell,call,sdkUI,defs,hiddenCalls,refs,localNames,shadowedConstants,strings});
         umsStartupWindows(file,body,chain,refs,startupWindows,
@@ -418,4 +420,40 @@ function umsStockForms(file,{tag,spell,call,argument,sdkUI,defs,hiddenCalls,loca
         if(valid && checks.length && children.at(-1)?.[2]) forms.push({owner,args,children,checks,listeners});
     }
     return forms;
+}
+
+// A trailing decoration under a fixed array cell has no field of its own.
+// Publish only after the final setter. This preserves the implicit cursor
+// and lets the ordinary stock codec verify both child and parent.
+function umsFixedDecoration(body,chain,decl,output,sites,{tag,spell,call,sdkUI,stockType,hiddenCalls,defs,shadowedConstants}) {
+    const end=body.length-1;
+    if(!sites || end<3 || tag(body[end])!=="ReturnStatement" || tag(body[end].expression)!=="TrueKeyword") return;
+    const setter=body[end-1].expression, make=body[end-2].expression, bind=body[end-3].expression;
+    if(!body.slice(end-3,end).every(s=>tag(s)==="ExpressionStatement")) return;
+    if(tag(bind)!=="BinaryExpression" || tag(bind.left)!=="ElementAccessExpression" ||
+       !sites.some(([path,route,,pos])=>route===chain && pos===bind.pos && path===spell(bind.left))) return;
+    if(tag(make)!=="CallExpression" || !["c_triggerControlTypeLabel","c_triggerControlTypeImage"].includes(stockType(make)) ||
+       !["libNtve_gf_CreateDialogItemLabel","libNtve_gf_CreateDialogItemImage"].includes(call(make)) ||
+       call(make.arguments[0])!=="DialogLastCreated" || !sdkUI(make.arguments[0])) return;
+    if(call(setter)!=="DialogControlSetVisible" || !sdkUI(setter)) return;
+    const [handle,group,value]=setter.arguments;
+    if(call(handle)!=="DialogControlLastCreated" || !sdkUI(handle) ||
+       call(group)!=="PlayerGroupAll" || group.arguments.length ||
+       !["TrueKeyword","FalseKeyword"].includes(tag(value))) return;
+    const deps=new Set(["DialogLastCreated","DialogControlLastCreated","PlayerGroupAll",call(setter),call(make)]);
+    const pure=new Map([["StringExternal",1],["StringToText",1],["Color",3],["ColorWithAlpha",4]]);
+    const literal=n=>{
+        if(tag(n)==="Identifier" && spell(n).startsWith("c_") && !shadowedConstants.has(spell(n))) {
+            deps.add(spell(n));
+            return true;
+        }
+        if(tag(n)==="CallExpression" && pure.get(call(n))===n.arguments.length) {
+            deps.add(call(n));
+            return n.arguments.every(literal);
+        }
+        return ["NumericLiteral","StringLiteral","TrueKeyword","FalseKeyword"].includes(tag(n));
+    };
+    if(!make.arguments.slice(1).every(literal) || [...deps].some(n=>defs.has(n)||hiddenCalls.has(n))) return;
+    if(decl<body[end-1].end) output.push({chain,ordinal:"fixed-decoration",decl,stop:body[end-1].end,
+        dependencies:[...deps].sort()});
 }

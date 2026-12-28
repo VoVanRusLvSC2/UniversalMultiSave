@@ -23,7 +23,8 @@ def anchor_edits(tree, sources, path):
         identity = f'{chain[0]}#{site["ordinal"]}'
         prefix = "gv_umsOverlay49_" if site.get("image") else "gv_umsCaption48_"
         key = prefix + sha256(identity.encode()).hexdigest()[:16]
-        if any(key in src or (other != path and any(name in src for name in chain))
+        dependencies = (*chain, *site.get("dependencies", ()))
+        if any(key in src or (other != path and any(name in src for name in dependencies))
                for other, src in sources.items()):
             continue
         if not (0 < decl < stop <= len(text) and text[decl-1] == text[stop-1] == ";"):
@@ -114,6 +115,7 @@ def retain_controls(files, main):
     sources = {None: main, **files}
     for path, text in sources.items():
         if (text.count("DialogControlLastCreated") < 2 and "DialogControlSetPositionRelative" not in text
+                and not ("DialogControlSetVisible" in text and "libNtve_gf_CreateDialogItem" in text)
                 and not ("DialogControlCreate" in text and "DialogSetImageVisible" in text and "Wait" in text)):
             continue
         tree = index(text)
