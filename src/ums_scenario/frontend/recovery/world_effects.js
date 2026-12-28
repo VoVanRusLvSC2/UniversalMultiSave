@@ -199,9 +199,27 @@ function umsPeriodicSite(source,owner,eventName="TriggerAddEventTimePeriodic") {
     return JSON.stringify([call.parent.pos,call.parent.end,spell(interval),computed,spell(clock)]);
 }
 
+// Region ownership depends on visiting a call before its destination.
+// Keep the original reverse sibling order and node identity in all views.
+// Retain references only for this file, never across worker invocations.
+function umsWorldNodes(file,shapes=false) {
+    const symbols=[], allocations=[], declarations=[], pending=[file];
+    while(pending.length) {
+        const node=pending.pop(), kind=sdk_utils.getKindName(node.kind);
+        if(kind==="Identifier" || kind==="StringLiteral") symbols.push(node);
+        if(shapes) {
+            if(kind==="Identifier" || kind==="CallExpression") allocations.push(node);
+            if(kind==="Identifier" || kind==="VariableDeclaration" ||
+               kind==="ParameterDeclaration") declarations.push(node);
+        }
+        sdk_utils.forEachChild(node,child=>{pending.push(child);});
+    }
+    return {symbols,allocations,declarations};
+}
+
 // Direct, one-time startup calls in the editor wrapper for a source-only map.
 // Any indirect reference, second call, or branch on the path is ambiguous.
-function umsStartupChain(source,entry,parsed,order,guarded=false) {
+function umsStartupChain(source,entry,parsed,order,guarded=false,views=null) {
     const file=parsed || umsAnalysisFile("source.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -222,9 +240,7 @@ function umsStartupChain(source,entry,parsed,order,guarded=false) {
     }
     // Parser trees can be thousands of nodes deep for generated expressions.
     // Avoid recursive descent through the host VM for startup ownership.
-    const frontier=[file];
-    while (frontier.length) {
-        const n=frontier.pop();
+    for(const n of (views || umsWorldNodes(file)).symbols) {
         if (tag(n)==="Identifier") {
             const name=spell(n), p=n.parent;
             if (flags.has(name)) reads.set(name,(reads.get(name)||0)+1);
@@ -240,7 +256,6 @@ function umsStartupChain(source,entry,parsed,order,guarded=false) {
             const name=spell(n).slice(1,-1);
             if (bodies.has(name)) unsafe.add(name);
         }
-        sdk_utils.forEachChild(n,c=>{ frontier.push(c); });
     }
 
     const visited=new Set(), pending=[entry];
@@ -302,9 +317,9 @@ function umsStartupChain(source,entry,parsed,order,guarded=false) {
 // shadowed declarations and any mutation, including writes through aliases.
 // A startup handle can escape into a waiting callback. Rebind it to the
 // existing object in the new match, preserving identity across all aliases.
-function umsStartupRegions(file,source) {
+function umsStartupRegions(file,source,views) {
     const order=new Map();
-    umsStartupChain(source,"InitMap",file,order);
+    umsStartupChain(source,"InitMap",file,order,false,views);
     if (!order.size) return [];
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>source.slice(n.pos,n.end).trim();
@@ -331,10 +346,7 @@ function umsStartupRegions(file,source) {
     }
     const owned=new Set(), targets=new Set(), calls=new Set();
     const writers=new Set(["RegionAddRect","RegionAddCircle","RegionAddRegion"]);
-    const todo=[file];
-    while (todo.length) {
-        let n=todo.pop();
-        sdk_utils.forEachChild(n,c=>{todo.push(c);});
+    for(let n of views.allocations) {
         if (tag(n)==="CallExpression" && writers.has(spell(n.expression))) calls.add(n);
         if (tag(n)==="Identifier" && writers.has(spell(n)) &&
             !(tag(n.parent)==="CallExpression" && n.parent.expression===n)) calls.add(n);
@@ -402,7 +414,7 @@ function umsUnionOperand(node,tag,spell) {
     return null;
 }
 
-function umsGlobalShapes(file,source) {
+function umsGlobalShapes(file,source,views) {
     const bases=new Map(), extras=new Map(), opaque=new Set(), shadows=new Set();
     function unique(records,key,value) {
         if(!value || records.has(key)) opaque.add(key);
@@ -416,10 +428,7 @@ function umsGlobalShapes(file,source) {
         if (tag(n)==="FunctionDeclaration") overrides.add(spell(n.name));
         if (tag(n)==="VariableDeclaration" && !n.initializer) roots.add(spell(n.name));
     }
-    const todo=[file];
-    while (todo.length) {
-        let n=todo.pop();
-        sdk_utils.forEachChild(n,c=>{todo.push(c);});
+    for(let n of views.declarations) {
         if (["VariableDeclaration","ParameterDeclaration"].includes(tag(n)) && n.parent!==file)
             shadows.add(spell(n.name));
         if (tag(n)!=="Identifier" || !roots.has(spell(n))) continue;
@@ -622,7 +631,7 @@ function umsPlacedLocal(decl,{tag,spell,local,roots}) {
 // Prove the origin of a region field independently of its runtime handle.
 // Whole-record operations, indirect writes and unresolved callers invalidate
 // the proof. A numeric index is always checked against the archive manifest.
-function umsPlacedRegionOrigins(file,text) {
+function umsPlacedRegionOrigins(file,text,views) {
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>text.slice(n.pos,n.end).trim();
     const roots=new Set(), local=new Map(), calls=new Map(), escapes=new Set();
@@ -635,10 +644,8 @@ function umsPlacedRegionOrigins(file,text) {
     // consumer reads geometry and cannot retain, compare or mutate identity.
     const scopeUses=text.includes('RegionEntireMap') ? new Map() : null;
     const borrowers=new Map(), slots=new Map(), destinations=new Map();
-    const writes=new Map(), uses=new Set(), invalid=new Set(), stack=[file];
-    while (stack.length) {
-        let n=stack.pop();
-        sdk_utils.forEachChild(n,c=>{stack.push(c);});
+    const writes=new Map(), uses=new Set(), invalid=new Set();
+    for(let n of views.symbols) {
         if (tag(n)==="StringLiteral") {
             escapes.add(spell(n).slice(1,-1));
             continue;

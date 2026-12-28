@@ -6,6 +6,7 @@ import quickjs
 from ums_scenario.analysis.globals import scan_scripts
 from ums_scenario.compiler.regions import _region_keys, field_regions, region_runtime
 from ums_scenario.fields import generate
+from ums_scenario.frontend.recovery_ast import index
 
 sample="""
 struct Slot { region area; };
@@ -95,3 +96,22 @@ for bad in (packed.replace("key==2147483646","key==7",1),
         continue
     raise AssertionError("accepted inconsistent startup region table")
 print("PASS packed startup identity tables reject altered field and wait routes")
+
+# The shared traversal must retain string references, repeated calls and
+# the order of writes through a placed region and a constructed shape.
+mixed = """
+region gv_a;
+region gv_b;
+void Setup(){gv_a=RegionRect(1,2,3,4);gv_b=RegionFromId(7);}
+void InitMap(){Setup();}
+"""
+initial = index(mixed)
+assert initial["startupRegions"] == [["gv_a", "RegionRect(1,2,3,4)", True]]
+assert initial["placedOrigins"][0][:2] == ["gv_b", [7]]
+for extra in ('void Unknown(){Use("Setup");}', 'void Other(){Setup();}'):
+    assert not index(mixed + extra)["startupRegions"]
+mutated = index(mixed + "void Mutate(){RegionAddRegion(gv_a,gv_b);}")
+assert mutated["startupRegions"] == [["gv_a", "RegionRect(1,2,3,4)", False]]
+assert not mutated["placedOrigins"]
+assert mutated["privateShapes"] == [["gv_a", "RegionRect", ["RegionAddRegion/2/0"]]]
+print("PASS shared region index preserves callback escapes, writer order and placed IDs")

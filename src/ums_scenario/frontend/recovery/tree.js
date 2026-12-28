@@ -623,11 +623,13 @@ function umsIndex(file,text,full,host) {
         result.state = umsState(file,text);
         if(text.includes("null") && (text.includes("region") || text.includes("sound")))
             result.resetOnlyMembers=umsResetOnlyMembers(file,text);
-        if (text.includes("RegionFromId") || text.includes("RegionFromName"))
-            result.placedOrigins=umsPlacedRegionOrigins(file,text);
-        if (text.includes("RegionRect") || text.includes("RegionCircle")) {
-            result.privateShapes=umsGlobalShapes(file,text);
-            result.startupRegions=umsStartupRegions(file,text);
+        const placed=text.includes("RegionFromId") || text.includes("RegionFromName");
+        const shapes=text.includes("RegionRect") || text.includes("RegionCircle");
+        const world=placed || shapes ? umsWorldNodes(file,shapes) : null;
+        if (placed) result.placedOrigins=umsPlacedRegionOrigins(file,text,world);
+        if (shapes) {
+            result.privateShapes=umsGlobalShapes(file,text,world);
+            result.startupRegions=umsStartupRegions(file,text,world);
             result.shapeFamilies=umsShapeFamilies(file,text);
             result.shapeArguments=[];
             result.regionArguments=umsRegionArguments(file,text,result.startupRegions,
