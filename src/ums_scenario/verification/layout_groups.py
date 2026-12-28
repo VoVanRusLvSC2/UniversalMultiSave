@@ -1,4 +1,5 @@
 """Audit scalar sibling order, bank references and post-layout identity."""
+from .packed_tokens import compact_script
 from collections import defaultdict
 
 from ..presentation import binding_key
@@ -29,7 +30,7 @@ def verify(stream, ends, rows):
         raise ValueError("Incomplete layout group lifecycle")
     helper = galaxy("GraphControl49").split("bool "+check,1)[1].split("bool UMSF49_BuilderAnchor",1)[0]
     expected = "".join(t.text for t in tokens("bool "+check+helper))
-    if "".join(t.text for t in stream).count(expected)!=1:
+    if compact_script(stream).count(expected)!=1:
         raise ValueError("Modified sibling readback")
     before = code["UMS_AutoCheckFields"]
     after = code["UMSX_Prepare"].partition("UMSX_EndLayout();")[2]

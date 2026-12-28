@@ -1,4 +1,5 @@
 """Verify the array index, worker and both object identities in a packed map."""
+from ums_scenario.verification.packed_tokens import matching_names
 from ums_scenario.compiler.player_images import emit, placement
 from ums_scenario.compiler import player_history as history
 from ums_scenario.parser.lexer import tokens
@@ -27,7 +28,7 @@ def verify_player_images(stream, ends, rows):
     positions = {a[2] for row in rows if (a:=row.split("\t"))[0]=="PlayerImageWrites"
                  and "DialogControlSetPosition" in a[3].split(",")}
     funcs = {"UMSF50_PlayerPlacement"+binding_key(image,"Control") for image in positions}
-    if funcs != {t.text for t in stream if t.text.startswith("UMSF50_PlayerPlacement")}:
+    if funcs != matching_names(stream, "UMSF50_PlayerPlacement"):
         raise ValueError("Missing or orphan player placement")
     if not positions <= {entry[1] for entry in entries}:
         raise ValueError("Unbound player placement")

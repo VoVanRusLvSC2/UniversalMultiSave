@@ -9,6 +9,8 @@ import tempfile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1] / "src"))
 from map_io.archive import stage_map
+from ums_scenario.verification.archive_scripts import ArchiveScripts, component_tokens
+from ums_scenario.verification.packed_tokens import PackedTokens, compact_script, matching_names
 from ums_scenario.verification.doodad_actions import verify_doodad_actions
 from ums_scenario.frontend.recovery_ast import verify_worker
 from ums_scenario.parser.lexer import tokens, pairs
@@ -270,9 +272,9 @@ def verify_marker_state(stream, ends, rows):
         clocks[field]=(int(number),span)
     from ums_scenario.verification.marker_series import series
     histories=series(rows,clocks,stream,ends)
-    if clocks or any(t.text.startswith("UMSP50_Arm") for t in stream):
+    if clocks or matching_names(stream, "UMSP50_Arm"):
         from ums_scenario.compiler.marker_clocks import render
-        packed="".join(t.text for t in stream)
+        packed=compact_script(stream)
         if sum(t.text.startswith("UMSP50_Arm") for t in stream)!=3*len(clocks):
             raise ValueError("Unreported marker clock")
         for field,spec in clocks.items():
@@ -764,7 +766,11 @@ def verify_capture_routes(stream, ends, rows):
 
 
 def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=(), startup=(), region_manifest=None):
-    stream = list(tokens(script))
+    if isinstance(script, ArchiveScripts):
+        stream = script.tokens_for(script.game)
+        script = script.game
+    else:
+        stream = PackedTokens(tokens(script))
     ends = pairs(stream)
     # Check delivered definitions independently of the pre-pack AST. Forward
     # prototypes and calls have no top-level body and are legal repetitions.
@@ -988,7 +994,7 @@ def verify_vision_table(sources, declared):
     for source in sources:
         if "DataTableSetRevealer" not in source and "UMSR47_" not in source:
             continue
-        stream=list(tokens(source))
+        stream=component_tokens(sources, source)
         for i in range(1,len(stream)-1):
             fn=stream[i].text
             if fn in names and stream[i+1].text=="(" and stream[i-1].text!="void":
@@ -1015,44 +1021,37 @@ def inspect(archive, tsv, previous=None):
     with tempfile.TemporaryDirectory() as work:
         root = Path(work) / "components"
         stage_map(archive,root)
+        from ums_scenario.compiler.regions import placed_regions
+        # Checks for external registrations inspect the assembled game code.
+        combined = ("CameraBounds49", "RegisteredPointer49", "RegisteredClick49",
+                    "RegisteredSelection50", "RegisteredChecked49", "WindowPreset",
+                    "PlayerBinding", "RangePointBinding", "EventRegionBinding", "CircleEvents")
+        source = (game_source(root) if any(counts[key] for key in combined)
+                  else (root / "MapScript.galaxy").read_text(encoding="utf-8-sig"))
+        sources = ArchiveScripts(root, source)
         if factories or counts["BorrowedControl48"]:
-            verify_claims((p.read_text(encoding="utf-8-sig",errors="replace") for p in root.rglob("*")
-                           if p.is_file() and p.suffix.lower()==".galaxy"),factories,rows)
+            verify_claims(sources, factories, rows)
         scalars = scalar_widgets(rows)
         if scalars:
-            verify_source_claims((p.read_text(encoding="utf-8-sig",errors="replace") for p in root.rglob("*")
-                                  if p.is_file() and p.suffix.lower()==".galaxy"), scalars, rows)
+            verify_source_claims(sources, scalars, rows)
         private = [line.split("\t")[1:] for line in rows if line.startswith("WorkerTrigger\t")]
         private.extend([*line.split("\t")[1:],None] for line in rows if line.startswith("ImmediateTrigger\t"))
         inventory = {"scalarFactories":len(scalars)}
         migrated = migrated_claims(previous.read_text(encoding="utf-8-sig").splitlines(), rows, scalars) if previous else []
         if migrated or counts["DirectClaim48"] or counts["GuardedClaim48"] or counts["BranchClaim48"]:
             from ums_scenario.verification.widget_claims import verify_observed_claims
-            sources = (p.read_text(encoding="utf-8-sig", errors="replace")
-                       for p in root.rglob("*") if p.is_file() and p.suffix.lower() == ".galaxy")
             inventory["observedClaims"] = verify_observed_claims(sources, rows + migrated) - len(migrated)
             if migrated:
                 inventory["verifiedPriorClaims"] = [line.split("\t")[2] for line in migrated]
         if counts["VisionCursor50"]:
             from ums_scenario.verification.vision import verify_cursor
-            inventory["visionCursor"] = verify_cursor(
-                (p.read_text("utf-8-sig", errors="replace") for p in root.rglob("*")
-                 if p.is_file() and p.suffix.lower()==".galaxy"), counts["VisionDuration50"])
+            inventory["visionCursor"] = verify_cursor(sources, counts["VisionDuration50"])
         if counts["VisionDuration50"]:
             from ums_scenario.verification.vision import duration_routes
-            inventory["areaReveals"] = duration_routes(
-                (p.read_text("utf-8-sig", errors="replace") for p in root.rglob("*")
-                 if p.is_file() and p.suffix.lower()==".galaxy"), counts["VisionDuration50"])
+            inventory["areaReveals"] = duration_routes(sources, counts["VisionDuration50"])
         if counts["VisionTable"] or any("DataTableSetRevealer" in r for r in rows):
-            inventory["visionTableWrites"]=verify_vision_table(
-                (p.read_text("utf-8-sig",errors="replace") for p in root.rglob("*")
-                 if p.is_file() and p.suffix.lower()==".galaxy"),counts["VisionTable"])
-        from ums_scenario.compiler.regions import placed_regions
-        # On script-only maps the creator and event calls live in a real
-        # include, while the bank bindings remain in the main script.
-        source = (game_source(root) if counts["CameraBounds49"] or counts["RegisteredPointer49"] or counts["RegisteredClick49"] or counts["RegisteredSelection50"] or counts["RegisteredChecked49"] or counts["WindowPreset"] or counts["PlayerBinding"] or counts["RangePointBinding"] or counts["EventRegionBinding"] or counts["CircleEvents"]
-                  else (root / "MapScript.galaxy").read_text(encoding="utf-8-sig"))
-        workers = verify(source, callbacks, factories, inventory, scalars, private, rows, placed_regions(root))
+            inventory["visionTableWrites"] = verify_vision_table(sources, counts["VisionTable"])
+        workers = verify(sources, callbacks, factories, inventory, scalars, private, rows, placed_regions(root))
     if len(workers) < counts["ResumableWait"] + counts["CustomWait"]:
         raise ValueError("Missing compiled callbacks")
     return dict(**inventory, workers=len(workers), dialogCallbacks=len(callbacks), widgetFactories=len(factories), **{key:counts[key] for key in

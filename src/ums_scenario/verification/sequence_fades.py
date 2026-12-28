@@ -1,4 +1,5 @@
 """Audit the bank-to-continuation boundary of transient UI workers."""
+from .packed_tokens import compact_script
 from ..compiler.sequence_fades import fixed_key
 from ..frontend.calls import calls
 from ..parser.lexer import tokens
@@ -32,7 +33,7 @@ def verify(stream, workers):
     resumptions = ("UMSW_ResumeFade50","UMSW_ResumeLocal50")
     if not workers and not any(t.text in resumptions for t in stream):
         return 0
-    packed = "".join(t.text for t in stream)
+    packed = compact_script(stream)
     count = 0
     expected = []
     captures = []

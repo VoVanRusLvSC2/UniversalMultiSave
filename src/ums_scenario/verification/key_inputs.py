@@ -1,4 +1,5 @@
 """Cross-check startup key observers and bank phases in the packed script."""
+from .packed_tokens import matching_names
 from ..compiler.key_inputs import template
 from ..parser.lexer import tokens
 from ..presentation import binding_key
@@ -29,7 +30,7 @@ def _verify(stream,ends,rows,recipe,prefix,event,description):
     claimed = {r.split("\t")[2] for r in rows if r.startswith("Supported\ttrigger\t")
                and description in r}
     if not entries and not claimed:
-        if any(t.text.startswith(prefix+"_Listen") and t.text.removeprefix(prefix+"_Listen").isdigit() for t in stream):
+        if any(name.removeprefix(prefix+"_Listen").isdigit() for name in matching_names(stream, prefix+"_Listen")):
             raise ValueError("Unreported key observer")
         return
     words = [t.text for t in stream]

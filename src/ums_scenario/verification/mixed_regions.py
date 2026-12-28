@@ -1,4 +1,5 @@
 """Bind each mixed geometry codec to its bank key and the map's region IDs."""
+from .packed_tokens import matching_names
 from ..parser.lexer import tokens
 from ..presentation import binding_key
 from ..compiler.rectangle_sites import render
@@ -15,7 +16,7 @@ def verify(stream, ends, rows, manifest=None):
                 raise ValueError("Invalid rectangle witness "+field)
             witnesses[field] = int(count)
     entries = [row.split("\t") for row in rows if row.startswith("MixedRect49\t")]
-    present = {t.text for t in stream if t.text.startswith("UMSF49_MixedAllowed")}
+    present = matching_names(stream, "UMSF49_MixedAllowed")
     if not present and not entries and not witnesses:
         return
     phases = {}

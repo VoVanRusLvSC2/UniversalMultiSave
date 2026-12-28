@@ -2,6 +2,7 @@
 import json
 from collections import Counter
 
+from ums_scenario.verification.packed_tokens import matching_names
 from ums_scenario.compiler.circles import _emit
 from ums_scenario.parser.lexer import tokens
 from ums_scenario.templates import galaxy
@@ -16,7 +17,7 @@ def verify_circles(stream, ends, rows, wrappers=()):
                 raise ValueError(f"Duplicate circle owner {key}")
             plans[key] = json.loads(raw)
     if not plans:
-        if any(t.text.startswith("UMSC47_Circle") for t in stream):
+        if matching_names(stream, "UMSC47_Circle"):
             raise ValueError("Missing circle event report")
         return 0
     values = [t.text for t in stream]

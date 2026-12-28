@@ -1,4 +1,5 @@
 """Validate each whole-map domain and each array dimension in the actual script."""
+from .packed_tokens import matching_names
 from collections import Counter
 import re
 
@@ -14,7 +15,7 @@ def verify_scopes(stream, ends, rows):
     if claimed != Counter(r[2] for r in plans) or any(v!=1 for v in claimed.values()):
         raise ValueError("Missing or repeated scope entries")
     if not plans:
-        if any(t.text.startswith("UMSF50_ScopeSave") for t in stream):
+        if matching_names(stream, "UMSF50_ScopeSave"):
             raise ValueError("Orphan scope transfer")
         return
     local = re.compile(r"^umsLocal_(k|i\d+)_*$")

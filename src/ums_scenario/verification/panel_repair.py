@@ -1,4 +1,5 @@
 """Verify matching parent and child coordinates in both checkpoint phases."""
+from .packed_tokens import compact_script, has_word, matching_positions
 import re
 
 from ..presentation import binding_key
@@ -8,12 +9,11 @@ from ..parser.lexer import tokens
 
 def verify_panel_repairs(stream, ends, rows):
     shells = [r.split("\t") for r in rows if r.startswith("PanelShell50\t")]
-    if len(shells) != sum(t.text.startswith("UMSP50_New") and stream[i-1].text=="bool"
-                          for i,t in enumerate(stream)):
+    if len(shells) != sum(stream[i-1].text=="bool" for i in matching_positions(stream, "UMSP50_New")):
         raise ValueError("Panel shell inventory mismatch")
     entries = [r.split("\t") for r in rows if r.startswith("PanelRepair49\t")]
     if not entries:
-        if (any(t.text=="UMSP49_Transfer" for t in stream)
+        if (has_word(stream, "UMSP49_Transfer")
                 or any(r.startswith("PanelRows50\t") or "\tClosed template row." in r for r in rows)):
             raise ValueError("Unreported panel repair")
         return 0
@@ -30,7 +30,7 @@ def verify_panel_repairs(stream, ends, rows):
     if len(phases)!=2 or any(body.count("UMSP49_Transfer(")!=len(entries) for body in phases.values()):
         raise ValueError("Incomplete panel repair phases")
     helper = "".join(t.text for t in tokens(galaxy("PanelRepair49")+galaxy("PanelAudit50")+galaxy("PanelSeats50")))
-    packed = "".join(t.text for t in stream)
+    packed = compact_script(stream)
     routed = helper
     for name in ("UMS.VerifyError", "UMS.Block"):
         routed = routed.replace(f'true,"{name}"', f'true,UMSX_TableKey("{name}")')

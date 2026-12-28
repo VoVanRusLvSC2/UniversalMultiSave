@@ -1,4 +1,5 @@
 """Verify the exact XML roster in packed Galaxy, including empty array cells."""
+from .packed_tokens import PackedTokens, matching_positions
 import re
 from collections import Counter, defaultdict
 
@@ -92,20 +93,16 @@ def verify_stock_slots(stream, ends, rows):
     native = native_panels.plans(rows)
     remaining = int(bool(native)) + 3*len(native)
     surfaces = panel_surfaces.plans(rows)
-    checks = 0
     plans = _plans(rows)
     parts = _parts(rows, plans)
     expected_parts = int(bool(parts)) + sum(4 if p.width else 2 for p in parts)
     positions = defaultdict(list)
-    for i, t in enumerate(stream):
-        if t.text=="UMSF50_NativePanel":
-            remaining -= 1
-        if t.text=="UMSF50_PanelSurface":
-            checks += 1
-        if t.text=="UMSF50_StockPart":
-            expected_parts -= 1
-        if t.text.startswith("UMSF50_LayoutA"):
-            positions[t.text].append(i)
+    counts = stream.counts if isinstance(stream, PackedTokens) else Counter(t.text for t in stream)
+    remaining -= counts.get("UMSF50_NativePanel",0)
+    checks = counts.get("UMSF50_PanelSurface",0)
+    expected_parts -= counts.get("UMSF50_StockPart",0)
+    for i in matching_positions(stream, "UMSF50_LayoutA"):
+        positions[stream[i].text].append(i)
     if expected_parts:
         raise ValueError("Missing or repeated stock attachment checks")
     if {plan.symbol(f): 4 for f, plan in plans.items()} != {k: len(v) for k, v in positions.items()}:

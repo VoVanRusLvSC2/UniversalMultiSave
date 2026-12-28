@@ -1,4 +1,5 @@
 """Cross-check the packed prepare/preflight routes against indexed UI plans."""
+from .packed_tokens import compact_script
 from collections import defaultdict
 
 from ..presentation import binding_key
@@ -228,7 +229,7 @@ def _verify_scroll_frames(stream, ends, rows, entries, bodies, scroll):
         factories.add("UMSX_UI"+binding_key(parent, "Dialog"))
         factories.add("UMSX_Child"+binding_key(field, "Control"))
     plans = _wait_bodies(stream, ends, factories)
-    packed = "".join(t.text for t in stream)
+    packed = compact_script(stream)
     for field, parent, fn, local, count in scroll:
         key = binding_key(field,"Control")
         slots = [(owner, cell) for owner, name, var, cell in entries

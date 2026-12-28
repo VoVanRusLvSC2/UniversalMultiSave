@@ -1,4 +1,5 @@
 """Audit shared window aliases independently of the shared child codecs."""
+from .packed_tokens import compact_script, matching_names
 import re
 
 from ..parser.lexer import tokens
@@ -17,7 +18,7 @@ def verify(stream, ends, rows, factories):
         body = "".join(t.text for t in tokens(galaxy("OverlayImage50")))
         indexed = body.replace("DataTableSetString(true,channel,",
                                "DataTableSetString(true,UMSX_TableKey(channel),")
-        script = "".join(t.text for t in stream)
+        script = compact_script(stream)
         if sum(script.count(form) for form in {body, indexed}) != 1:
             raise ValueError("Altered overlay validation")
     for host in derived:
@@ -56,7 +57,7 @@ def verify(stream, ends, rows, factories):
     if retired.keys()!=certificates or not certificates <= {path for path,_ in windows.values()}:
         raise ValueError("Missing shared retirement proof")
     if not windows:
-        if any(t.text.startswith("UMSF49_SharedWindow") for t in stream):
+        if matching_names(stream, "UMSF49_SharedWindow"):
             raise ValueError("Missing shared window claims")
         return
 

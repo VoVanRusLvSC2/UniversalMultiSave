@@ -1,4 +1,5 @@
 """Cross-check each chronological marker journal against its compiled wait frame."""
+from .packed_tokens import compact_script, matching_positions
 import re
 
 from ..compiler.marker_clocks import key, render
@@ -19,7 +20,7 @@ def series(rows, clocks, stream, ends):
               and "\tChecked marker generations." in r}
     if not proved<=families.keys():
         raise ValueError("Missing marker history for supported field")
-    refs = [i for i,tok in enumerate(stream) if tok.text.startswith("UMSM50_Resolve")]
+    refs = list(matching_positions(stream, "UMSM50_Resolve"))
     if len(refs)!=2*len(families):
         raise ValueError("Unreported marker history")
     if not families:
@@ -31,7 +32,7 @@ def series(rows, clocks, stream, ends):
         start = ends[i+1]+1
         if stream[start].text=="{" and any(start<ref<ends[start] for ref in refs):
             workers[i] = "".join(t.text for t in stream[start:ends[start]+1])
-    packed = "".join(t.text for t in stream)
+    packed = compact_script(stream)
     for field,spec in families.items():
         name = key(field)
         for template in ("MarkerSeries50","MarkerSeriesIO50","MarkerSeriesCheck50"):

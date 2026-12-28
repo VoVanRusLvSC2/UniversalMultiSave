@@ -2,6 +2,7 @@
 import re
 from collections import Counter
 
+from ums_scenario.verification.packed_tokens import compact_script
 from ums_scenario.parser.lexer import tokens
 from ums_scenario.presentation import binding_key
 from ums_scenario.templates import galaxy
@@ -198,7 +199,7 @@ def verify_borrowed_replay(stream, rows):
     if not entries:
         return
     from ums_scenario.compiler.widget_slots import WidgetSlot
-    compact = "".join(t.text for t in stream)
+    compact = compact_script(stream)
     for _,kind,path,parent in entries:
         key = binding_key(path,kind)
         slot = WidgetSlot(kind,borrowed=True,replay_parent=parent)

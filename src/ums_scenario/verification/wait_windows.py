@@ -1,4 +1,5 @@
 """Cross-check worker identity and both halves of local dialog frame I/O."""
+from .packed_tokens import compact_script
 from .widget_factory import _wait_bodies
 
 
@@ -39,7 +40,7 @@ def verify_wait_windows(stream, ends, rows):
 
 def verify_window_factories(stream, ends, recipes, entries, bodies):
     """The bank must restore the owning surface before its child property pass."""
-    compact = "".join(t.text for t in stream)
+    compact = compact_script(stream)
     prepare = 'UMSX_Bind(18,TriggerCreate("UMSX_Prepare"));'
     fields = bodies["UMSW_Fields"]
     if compact.count(prepare) != 1:

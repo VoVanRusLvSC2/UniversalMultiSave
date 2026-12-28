@@ -64,12 +64,19 @@ def tokens(source):
 
 def _scan(source):
     line = 1
-    for m in TOKEN.finditer(source):
-        if m.lastgroup not in ("space", "comment"):
-            if m[0] == '"' or (m[0] == "/" and source.startswith("/*", m.start())):
-                raise ValueError(f"Unterminated literal or comment on line {line}")
-            yield Token(m.lastgroup, m[0], m.start(), m.end(), line)
-        line += m[0].count("\n")
+    for match in TOKEN.finditer(source):
+        kind = match.lastgroup
+        text = match[0]
+        if kind == "space" or kind == "comment":
+            line += text.count("\n")
+            continue
+        start = match.start()
+        if text == '"' or (text == "/" and source.startswith("/*", start)):
+            raise ValueError(f"Unterminated literal or comment on line {line}")
+        yield Token(kind, text, start, match.end(), line)
+        # Names, numbers and operators cannot contain newlines.
+        if kind == "string":
+            line += text.count("\n")
 
 
 def pairs(items):

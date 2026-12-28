@@ -1,4 +1,5 @@
 """Check the packed save, validation and restore paths against the placed manifest."""
+from .packed_tokens import compact_script
 from ..parser.lexer import tokens
 from ..presentation import binding_key
 from ..compiler.static_refs import checkpoint_ref
@@ -11,7 +12,7 @@ def verify(stream, rows, manifest):
              and "\tNullable placed alias," in r]
     if not entries and not names:
         return
-    packed = "".join(t.text for t in stream)
+    packed = compact_script(stream)
     for row in entries:
         _, kind, name, values = row.split("\t")
         ids = tuple(map(int, values.split(",")))

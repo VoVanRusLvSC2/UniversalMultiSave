@@ -2,6 +2,7 @@
 from ..parser.lexer import tokens
 from ..templates import galaxy
 from ..analysis.vision_release import release_worker, hook_release
+from .archive_scripts import component_tokens
 
 
 def _compact(source):
@@ -151,7 +152,7 @@ def verify_cursor(sources, durations=None):
     for source in sources:
         if "VisRevealerLastCreated" not in source and "UMSR47_VisRevealerDestroy" not in source:
             continue
-        text = _compact(source)
+        text = " ".join(t.text for t in component_tokens(sources, source))
         if "UMSR50_SaveDurations" in source:
             deadlines += text.count(_compact(galaxy("VisionDuration50")))
         owners += text.count(expected)
@@ -177,7 +178,7 @@ def duration_routes(sources, declared):
     for source in sources:
         if "VisRevealArea" not in source and "UMSR50_Reveal" not in source:
             continue
-        stream = list(tokens(source))
+        stream = component_tokens(sources, source)
         links = pairs(stream)
         end = -1
         for i, t in enumerate(stream[:-1]):

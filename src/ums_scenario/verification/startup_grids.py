@@ -1,4 +1,5 @@
 """Cross-check typed array transfers against the compiled bank keys."""
+from .packed_tokens import compact_script
 import json
 import re
 
@@ -19,7 +20,7 @@ def _history(stream, ends, rows, records):
         return set()
     helper = galaxy("GridHistory50")
     forms = {"".join(t.text for t in tokens(s)) for s in (helper, index_table_names(helper))}
-    packed = "".join(t.text for t in stream)
+    packed = compact_script(stream)
     if sum(packed.count(form) for form in forms)!=1 or callers!=len(publications)+2:
         raise ValueError("Invalid grid history helper or publication count")
     kinds = {path:kind for _,_,path,kind,_ in records}
@@ -89,7 +90,7 @@ def verify(stream, ends, rows, grids):
         raise ValueError("Incomplete startup grid inventory")
     helper = galaxy("StartupGrid50")
     forms = {"".join(t.text for t in tokens(s)) for s in (helper, index_table_names(helper))}
-    packed = "".join(t.text for t in stream)
+    packed = compact_script(stream)
     if sum(packed.count(form) for form in forms)!=1:
         raise ValueError("Changed startup grid validator")
     phases = ("UMS_AutoSave","UMS_AutoCheckFields","UMSX_Prepare","UMS_AutoPrepareFields")
