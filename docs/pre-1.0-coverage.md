@@ -1,5 +1,24 @@
 # Pre-1.0 coverage check
 
+## R1465 full batch at `1201272`
+
+Multiple revealers can share a dynamic area. The vision registry now
+preserves that identity across slot reuse and reload. Distinct shapes with
+identical bounds remain distinct. A placed ID with a changed region handle
+requires a new emitter. Older UMS12 banks without link data keep their
+independent shapes. Link counts, backward references, geometry and types
+are validated before committing replacements.
+
+All 328 offline suites passed, including 100 simulated cycles for each
+dynamic shape. All 12 maps built in 346.47 seconds. Independent archive
+inspection took 52.81 seconds and source round trips took 81.92 seconds.
+The link writer, preflight and staged reader were present in all nine
+archives with vision tracking. No field status changed from R1462.
+
+Exploration sampling and actual engine visibility still need in-game
+validation. All 11 revealer fields remain Partial. The full coverage
+gate fails with 325 Partial fields and three external exclusions.
+
 ## R1462 full batch at `f8557f0`
 
 The stock image sampler captures tint before the first scripted change.
