@@ -36,10 +36,13 @@ flowchart TD
     Src --> Lexer["Rust source views, lexer and delimiter matcher"]
     Lexer --> Preload
     Preload --> Build
-    Src --> AST["Recovery AST and symbol resolution"]
+    Src --> VM["Rust QuickJS host and isolated worker"]
+    VM --> AST["Recovery AST and symbol resolution"]
+    VM --> Cache["Query cache keyed by engine, rules and input"]
+    AST --> Positions["Rust source positions and declaration checks"]
+    Positions --> Calls
     Lexer --> Calls["Rust call sites and statement boundaries"]
     AST --> Storage["Rust record and alias expansion"]
-    AST --> Calls
     Calls --> Effects["Rust callback resolution and wait propagation"]
     Effects --> Analysis["State changes and object lifetime"]
     Storage --> Analysis
@@ -71,20 +74,26 @@ flowchart TD
 | Entry points | [GUI actions](rust/map/src/startup.rs), [script-only conversion](rust/map/src/script.rs), [local mods](rust/map/src/mods.rs) |
 | Recovery | [source evidence](rust/map/src/evidence.rs), [undo archive](rust/map/src/recovery.rs), [standalone export](rust/map/src/export.rs) |
 | Native compiler code | [Rust core](rust/galaxy/src/lib.rs), [temporary host adapter](rust/bridge/src/lib.rs) |
+| Recovery runtime | [VM and query limits](rust/recovery/src/lib.rs), [cache records](rust/map/src/cache.rs), [host adapter](rust/bridge/src/vm.rs) |
+| Syntax coordinates | [source views](rust/galaxy/src/source.rs), [UTF-16 conversion](rust/galaxy/src/positions.rs), [cross-chunk checks](rust/galaxy/src/recovery.rs) |
 | Call graph and waits | [call syntax](rust/galaxy/src/calls.rs), [callbacks](rust/galaxy/src/triggers.rs), [wait propagation](rust/galaxy/src/effects.rs) |
-| Storage and layout | [declaration expansion](rust/galaxy/src/storage.rs), [bank keys](rust/galaxy/src/keys.rs), [anchors](rust/galaxy/src/layout.rs), [ordering](rust/galaxy/src/schedule.rs) |
+| Storage and layout | [declaration index](rust/galaxy/src/declarations.rs), [record expansion](rust/galaxy/src/storage.rs), [bank keys](rust/galaxy/src/keys.rs), [anchors](rust/galaxy/src/layout.rs), [ordering](rust/galaxy/src/schedule.rs) |
 | Syntax and semantics | [Recovery queries](src/ums_scenario/frontend/recovery), [symbol analysis](src/ums_scenario/semantics) |
 | Ownership and planning | [object evidence](src/ums_scenario/analysis/object_registry.py), [transfer plan](src/ums_scenario/compiler/transfer_plan.py) |
 | Code generation | [phase scheduling](src/ums_scenario/compiler/transfer_phases.py), [widget reconstruction](src/ums_scenario/compiler/transfer_widgets.py), [field transfer](src/ums_scenario/field_emit.py) |
 | Execution and storage | [wait workers](src/ums_scenario/compiler/worker.py), [Galaxy templates](src/ums_scenario/galaxy), [runtime](src/mod) |
 | Validation | [packed checks](src/ums_scenario/verification), [archive recheck](tools/recheck_archives.py), [reverse conversion](tools/check_roundtrip.py) |
 
-The Rust crates for Galaxy analysis and map metadata have no interpreter
-dependency. The PyO3 adapter translates offsets, tuples and errors for the
-current host. Recovery still parses declarations and resolves symbols in
-QuickJS. Rust validates and stages archives and reverses prepared maps. Python still drives the wizard, parts of analysis,
-Galaxy generation, verification and distribution. The installer remains a
-hybrid build.
+The Rust map and Galaxy crates work independently of Python. The Recovery
+crate embeds QuickJS and runs the vendored JavaScript language tools.
+It passes Galaxy source to the parser as data. A fresh worker with a larger
+stack can retry a pure query. An instrumented VM never shares query results.
+Changes to the native binary invalidate cached queries, including changes to
+the embedded VM. [Migration checks](docs/pre-1.0-coverage.md)
+
+The Python wizard still uses PyO3 to call this code. Expanded builds also
+use Python for analysis, transfer planning, Galaxy generation and verification.
+The standalone CLI currently handles basic builds, repacking and recovery.
 
 **Migration contract.** Keep original source coordinates, field identities,
 UMS12 keys and ordering stable. Compare packed maps and reports across
@@ -104,6 +113,9 @@ Push-Location src
 try {
     $env:PYTHONPATH = (Get-Location).Path
     python -B tests/test-native-lexer.py
+    python -B tests/test-source-positions.py
+    python -B tests/test-query-cache50.py
+    python -B tests/test-generated-definitions49.py
     python -B tests/test-native-calls.py
     python -B tests/test-native-effects.py
     python -B tests/test-native-metadata.py
@@ -117,7 +129,6 @@ try {
 
 The wizard and source CLI require the local native extension for map operations.
 Differential tests compare native results with historical implementations under `src/tests`.
-Missing or stale native components fail at import.
 Close processes using the local extension before rebuilding it on Windows.
 Rebuild after changing Rust code or Python interpreters. An incompatible
 extension fails at import so a batch cannot mix old and new compiler APIs.
@@ -418,7 +429,7 @@ python run-tests.py
 
 For GUI regeneration use pycparser, set NATIVE to NativeLib.TriggerLib and NAT to natives.galaxy from your SC2 installation or development data. Run layout.py and build.py from src. Compile the resulting components in the SC2 Editor, set UMS_GENERATED to the editor-generated library script, and run build.py again to compare bodies. Save as a packed mod or use SC2EditorMCP map.export. Always regenerate and verify the Galaxy script after changing the GUI.
 
-To build the Windows wizard from this checkout, install Python 3.11 with Tk, mpyq 0.2.5 and PyInstaller 6.22.3. From src run **pwsh -File build_setup.ps1**. The output folder contains UMS-Setup.exe and the [mpyq notice](docs/mpyq-license.txt).
+To build the Windows wizard from this checkout, install Rust with MSVC, Python 3.11+ with Tk, tkinterdnd2, mpyq and PyInstaller. From src run **pwsh -File build_setup.ps1**. The output folder contains UMS-Setup.exe, the [mpyq notice](docs/mpyq-license.txt) and the [QuickJS notices](docs/quickjs-licenses.txt).
 
 ## Archive adapter
 

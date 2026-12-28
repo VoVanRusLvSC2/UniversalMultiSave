@@ -1,5 +1,37 @@
 # Pre-1.0 coverage check
 
+## Rust migration checks
+
+The reference set contains 8,991 supported fields and 262 partial fields.
+These checks measure compiler equivalence. They do not promote fields or
+establish that a mission resumes after a checkpoint.
+
+| Run | Scope | Result |
+| --- | --- | --- |
+| R1860 | Standalone Rust CLI, basic mode, prepare and remove | 12 maps, 2,047 original components matched |
+| R1862 | Packaged expanded compiler, three workers | 12 maps in 290.38 s |
+| R1863 | Source expanded compiler, three workers | 12 maps in 268.49 s |
+| R1864 | Packaged expanded compiler with the Rust declaration index | 12 maps in 266.17 s |
+| R1866 | Source positions and widget ownership | 54 Rust tests and 17 integration scripts passed |
+| R1868 | Cross-chunk call and binding validation | 57 Rust tests and 19 integration scripts passed |
+| R1870 | Rust QuickJS host against the previous Python binding | 204,003 direct call records matched across 12 original scripts |
+| R1871 | VM limits, stack retry and parallel host access | 60 Rust tests, Clippy and 256 queries across four threads passed |
+
+R1860 used the standalone basic build at `41d6bf8`. Eleven inputs had
+editable Triggers. Star Party had only MapScript. The test checked recovery
+against an independent archive reader and checked the UMS12 preloads.
+Basic mode does not generate expanded checkpoint logic.
+
+R1862, R1863 and R1864 matched every archive and TSV report digest from
+R1847 with populated caches. R1864 also passed startup, map preparation and
+clean export on Mining Station. A separate differential test compared 7,945
+global declaration rows against the previous implementation.
+
+R1870 compared the complete JSON replies for each chunk, including local
+function definitions, names and UTF-16 offsets. The Rust host embeds QuickJS.
+The Python QuickJS package is still useful as an independent test reference.
+No game client, editor compilation or Battle.net test is included here.
+
 ## Packaged compiler | R1847
 
 The Windows wizard built from `4ade7b0` prepared all 12 maps in 241.36 seconds
