@@ -21,6 +21,7 @@ pub mod cursor;
 pub mod entry;
 pub mod models;
 pub mod players;
+pub mod recursive;
 pub mod resume;
 mod slots;
 
@@ -47,7 +48,7 @@ pub fn any_of(values: impl IntoIterator<Item = String>) -> String {
     groups.join(" || ")
 }
 
-fn sections(source: &'static str) -> HashMap<&'static str, &'static str> {
+pub(crate) fn sections(source: &'static str) -> HashMap<&'static str, &'static str> {
     let mut parts = HashMap::new();
     for section in source.split("\n// @").skip(1) {
         let (key, body) = section.split_once('\n').expect("section without body");

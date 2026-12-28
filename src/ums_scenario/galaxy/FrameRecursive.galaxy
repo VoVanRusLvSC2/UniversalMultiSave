@@ -1,0 +1,22 @@
+// Arguments are copied before TriggerExecute can yield to another worker.
+// @invoke
+if (uwMap[$owner]==null) { uwMap[$owner]=TriggerCreate("UMSW_Entry$owner"); }
+TriggerExecute(uwMap[$owner],false,true);
+// @receive
+$dest = (uwReturnBool[uwSlot]==2);
+// @void
+// Actions
+if (!runActions) { return true; }
+$call;
+return true;
+// @bool
+bool uwReturned47;
+// Actions
+if (!runActions) { return true; }
+uwReturned47 = $call;
+UMSW_ReturnBool(uwParent,uwReturned47);
+return true;
+// @player
+// Variable Initialization
+uwEventPlayer=uwArg$owner_99;
+// Actions

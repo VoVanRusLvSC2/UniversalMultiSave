@@ -4,7 +4,7 @@ use ums_galaxy::frames::entry::{self, Prologue};
 type Capture = (String, Vec<(String, String, String)>);
 
 #[pyclass(frozen)]
-struct EventCatalog(entry::Catalog);
+pub(crate) struct EventCatalog(pub(crate) entry::Catalog);
 #[pymethods]
 impl EventCatalog {
     #[new]

@@ -1126,7 +1126,7 @@ assert widths["int"]==6 and "AIGetTime()" in worker
 ai_script=frame_io({1:("gt_Step",worker,n,widths)},0)
 assert "Wait(remaining,c_timeAI)" in ai_script and "else Wait(" not in ai_script
 cycle=helper_graph("void Outer(){ Wait(2,c_timeGame); if (again){ Inner(); } } void Inner(){ Outer(); }")
-pool=RecursiveEntries(2,"",False,flatten_calls,wait_worker)
+pool=RecursiveEntries(2,"",False,wait_worker)
 folded,_=pool.expand(body+"Outer(); return true;",cycle)
 assert "TriggerExecute(uwMap[1024]" in folded and len(pool.entries)==1
 assert "UMSW_Call" in pool.entries["Outer"][2]

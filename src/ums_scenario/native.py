@@ -17,7 +17,7 @@ required = (
     "SourcePositions", "cache_read", "cache_write", "cache_fingerprint",
     "EventCatalog", "is_player_response", "entry_bridge", "dispatch_entry", "entry_flags", "entry_guard", "entry_init",
     "array_indices", "wait_locals", "shared_slots", "cell_aliases", "refine_cells",
-    "flatten_calls", "first_result", "action_locals", "MAX_EXPANDED_BYTES",
+    "flatten_calls", "first_result", "action_locals", "MAX_EXPANDED_BYTES", "HelperIndex", "helper_effects",
     "borrowed_actors", "worker_models", "worker_layout", "worker_code", "MAX_WORKER_BYTES",
     "live_after_wait", "empty_handle", "statement_tree", "canonical_statements", "FRAME_CAPACITY", "FRAME_OWNERS", "SCROLL_CHECKS", "frame_runtime",
     "frame_scroll", "frame_any", "loop_end", "pin_bounds",

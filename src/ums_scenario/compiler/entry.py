@@ -5,7 +5,8 @@ from ..analysis.call_graph import current_effects
 from ..frontend.recovery_ast import _catalog, _parser_input, _worker_parser
 from ..native import core
 
-event_values = core.EventCatalog(_catalog()).capture
+event_catalog = core.EventCatalog(_catalog())
+event_values = event_catalog.capture
 is_player_response = core.is_player_response
 entry_bridge = core.entry_bridge
 dispatch_entry = core.dispatch_entry

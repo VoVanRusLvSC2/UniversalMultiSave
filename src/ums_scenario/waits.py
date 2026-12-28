@@ -4,7 +4,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from .parser.lexer import tokens
-from .analysis.call_graph import custom_entries, functions, suspending, wait_calls
+from .analysis.call_graph import custom_entries, functions, wait_calls
 from .analysis.dependencies import library_helpers
 from .compiler.worker import MAX_WORKER_BYTES, timer_context, wait_worker
 from .native import core
@@ -36,14 +36,13 @@ def helper_graph(code, local_code=""):
     ]
     # Local files may use the same prefixes as generated libraries or triggers.
     candidates.extend(functions(local_code))
-    blocked = suspending(candidates)
     source = code+"\n"+local_code
     from .compiler.recursive import HelperGraph
     helpers = HelperGraph(candidates)
     from .analysis.region_readers import map_readers
     helpers.region_readers = map_readers(candidates)
     for fn in candidates:
-        if fn.name not in blocked:
+        if fn.name not in helpers.blocked:
             continue
         if fn.name in helpers:
             raise ValueError(f"Ambiguous helper {fn.name} at line {fn.line}")
@@ -55,6 +54,7 @@ def helper_graph(code, local_code=""):
         # The timer adapter preserves stable timer identities without serializing handles.
         if name not in own and name != "libNtve_gf_WaitForTimer":
             helpers[name] = value
+    helpers.index = core.HelperIndex(helpers, helpers.contextual, helpers.player_helpers)
     return helpers
 
 
@@ -402,7 +402,6 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         len(names) + len(library) + len(standalone) + len(entries) + 1,
         source,
         cinema,
-        flatten_calls,
         bound_worker,
     )
     live_controls = {}

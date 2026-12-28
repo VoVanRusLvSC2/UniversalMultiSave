@@ -21,7 +21,7 @@ pub type Helpers = HashMap<String, Definition>;
 pub type Sites = Vec<(String, usize)>;
 pub const LIMIT: usize = 128 * 1024;
 
-fn generic(ty: &str) -> bool {
+pub(crate) fn generic(ty: &str) -> bool {
     codecs::TYPES.iter().any(|(t, _)| *t == ty)
 }
 
@@ -34,7 +34,7 @@ struct Expansion {
     temps: usize,
 }
 
-fn parameter(spec: &str) -> Option<(&str, &str)> {
+pub(crate) fn parameter(spec: &str) -> Option<(&str, &str)> {
     let mut parts = spec.split_whitespace();
     let ty = parts.next()?;
     let var = parts.next()?;

@@ -278,7 +278,7 @@ void Visit(int n, int stage) {
     Use(lv_index[2]);
 }"""
 graph=helper_graph(source)
-pool=RecursiveEntries(2,source,False,flatten_calls,wait_worker)
+pool=RecursiveEntries(2,source,False,wait_worker)
 flat,_=pool.expand("// Actions\nif (!runActions) {return true;}\nVisit(3,Initial()); return true;",graph)
 assert flat.count("Next(")==flat.count("Initial(")==1
 assert flat.index("uwArg1024_1=")<flat.index("TriggerExecute(uwMap[1024]")
@@ -859,7 +859,7 @@ bool_source="""bool Pick(int i) {
     return true;
 }"""
 bool_graph=helper_graph(bool_source)
-bool_pool=RecursiveEntries(2,bool_source,False,flatten_calls,wait_worker)
+bool_pool=RecursiveEntries(2,bool_source,False,wait_worker)
 split_bool,_=bool_pool._expand("bool chosen;\n// Actions\nif (!runActions) {return true;}\nchosen = Pick(Initial());\nApply(chosen);\nreturn true;",bool_graph,True)
 bool_workers={1:("gt_T",*wait_worker("gt_T",split_bool,1,bool_source))}
 bool_install,_=extra_entries(bool_workers,bool_pool.entries.values(),[])
@@ -877,7 +877,7 @@ bool SelectOption(int n) {
     return true;
 }"""
 ctx=helper_graph(contextual_source)
-ctx_pool=RecursiveEntries(2,contextual_source,False,flatten_calls,wait_worker)
+ctx_pool=RecursiveEntries(2,contextual_source,False,wait_worker)
 ctx_root,_=ctx_pool._expand("bool ok;\n// Actions\nif (!runActions) {return true;}\nok=SelectOption(2);\nreturn true;",ctx,True)
 assert ctx_root.count("EventPlayer()")==1
 ctx_worker=ctx_pool.entries["SelectOption"][2]
