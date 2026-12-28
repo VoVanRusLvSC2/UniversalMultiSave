@@ -1,0 +1,5 @@
+k=@address;
+if (UMS_LoadInt(k+"@marker")!=@expected) {
+    DataTableSetString(true,"UMS.Block","Startup control mismatch "+k);
+    return false;
+}

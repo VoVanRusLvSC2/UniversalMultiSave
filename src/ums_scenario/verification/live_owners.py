@@ -38,7 +38,7 @@ def _verify_destination(words, ends, call, child):
         raise ValueError(f"Wrong native property target for {child}")
 
 
-def verify_live_owners(stream, ends, rows):
+def verify_live_owners(stream, ends, rows, *, packed_script=False):
     from ..compiler.cell_ranges import selector, definition
     from ..parser.lexer import tokens
     ranges = {}
@@ -171,7 +171,7 @@ def verify_live_owners(stream, ends, rows):
     # World-restored verification must address the same indexed dialog
     # as the factory. A probe on a sibling slot is not evidence.
     from .fixed_windows import verify as verify_fixed
-    verify_fixed(words,ends,rows,roots)
+    verify_fixed(words,ends,rows,roots,packed_script=packed_script)
     pending = set(roots) | eager
     for i, fn in enumerate(words):
         if fn != "UMS_AutoRestore" or words[i+1:i+2] != ["("]:

@@ -26,11 +26,17 @@ def _verify_retained(words, ends, rows, paths):
         raise ValueError("Invalid retained startup dialog helper or owner")
 
 
-def verify(words, ends, rows, roots):
+def verify(words, ends, rows, roots, *, packed_script=False):
     from .live_owners import _join
     eager = {}
+    bounded = {}
     projections = {}
     for row in rows:
+        if row.startswith("FixedBounded50\t"):
+            parent = row.split("\t")[2]
+            if parent in bounded:
+                raise ValueError("Duplicate bounded family "+parent)
+            bounded[parent] = row
         if row.startswith("FixedProjection50\t"):
             parent = row.split("\t")[2]
             if parent in projections:
@@ -42,7 +48,7 @@ def verify(words, ends, rows, roots):
         if not item.startswith("FixedBuilder50\t"):
             continue
         _, kind, parent, csv = item.split("\t")
-        members = sorted(r[2] for r in bindings if r[3]==parent and r[5]==("Raw48" if parent in projections else "Child"))
+        members = sorted(r[2] for r in bindings if r[3]==parent and (parent in bounded or r[5]==("Raw48" if parent in projections else "Child")))
         if (not members or sorted(csv.split(","))!=members or not set(members)<=typed or
                 kind!="Dialog" or parent in eager or parent in roots or "[" in parent):
             raise ValueError("Invalid fixed builder family "+parent)
@@ -51,6 +57,12 @@ def verify(words, ends, rows, roots):
         if len(starts)!=1:
             raise ValueError("Missing or repeated startup constructor "+parent)
         start = starts[0]+3
+        if parent in bounded:
+            from .bounded_roster import verify as verify_bounded
+            verify_bounded(parent, bounded.pop(parent), csv, words[start+1:ends[start]], rows,
+                           packed_script)
+            eager[parent] = len(members)
+            continue
         if parent in projections:
             from .projected_roster import verify_projection
             verify_projection(parent, projections.pop(parent), csv, words[start+1:ends[start]], rows)
@@ -86,7 +98,7 @@ def verify(words, ends, rows, roots):
         if created!=csv.split(","):
             raise ValueError("Changed startup child order "+parent)
         eager[parent] = len(members)
-    if projections:
+    if projections or bounded:
         raise ValueError("Unbound projected family")
     roots = {**roots, **eager}
     verify_slots(words, ends, rows, roots)
@@ -159,6 +171,13 @@ def verify(words, ends, rows, roots):
     if families:
         from .atomic_windows import verify_atomic
         verify_atomic(words, bodies, rows, families)
+    from .bounded_roster import guards
+    for record in rows:
+        if record.startswith("FixedBounded50\t"):
+            for guard in guards(record,rows):
+                marker = "".join(t.text for t in tokens(guard))
+                if bodies.get("UMS_AutoCheckFields","").count(marker)!=1:
+                    raise ValueError("Missing startup control preflight "+record.split("\t")[2])
     for _,kind,path,creator,callback,handle,*chain in records:
         key=binding_key(path,"Dialog")
         before=f'if(!{helper}("{key}",0,true)){{returnfalse;}}'

@@ -1,6 +1,6 @@
 // An anchor created by a private map initializer may outlive its local
 // variable. Project only direct scalar handoffs and their layout consumers.
-function umsStartupAnchors(file,{preservesLast,stockParts,stockSlots,stockRecipes,stockWriters,layoutRuns,layoutGroups,tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions,fixedWindows,eagerChildren,projectedRosters,atomicWindows,preset,seatCursor,broadcasts,broadcastCursor}) {
+function umsStartupAnchors(file,{preservesLast,stockParts,stockSlots,stockRecipes,stockWriters,layoutRuns,layoutGroups,tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions,fixedWindows,eagerChildren,projectedRosters,boundedRosters,atomicWindows,preset,seatCursor,broadcasts,broadcastCursor}) {
     const result=[], slotOwners=new Map();
     if (["TriggerCreate","TriggerAddEventMapInit"].some(n=>defs.has(n)||hiddenCalls.has(n))) return result;
     const eq=n=>tag(n)==="BinaryExpression" && tag(n.operatorToken)==="EqualsToken";
@@ -110,7 +110,7 @@ function umsStartupAnchors(file,{preservesLast,stockParts,stockSlots,stockRecipe
             if(seat) umsSeatWindow(loop,seat,chain,atomicWindows,{tag,spell,call,sdkUI,defs,
                 hiddenCalls,stockType,localNames,preset});
         }
-        umsFixedWindows(body,chain,fixedWindows,eagerChildren,projectedRosters,preset,fn.parameters[1].name,{tag,spell,call,localNames,safeArguments});
+        umsFixedWindows(body,chain,fixedWindows,eagerChildren,projectedRosters,boundedRosters,preset,fn.parameters[1].name,{tag,spell,call,localNames,safeArguments,stockType,sdkUI});
         umsFixedDecoration(body,chain,decl.parent.end,startupCaptions,fixedWindows,
             {tag,spell,call,sdkUI,stockType,hiddenCalls,defs,shadowedConstants});
         umsStartupPositions(file,body,chain,startupPositions,

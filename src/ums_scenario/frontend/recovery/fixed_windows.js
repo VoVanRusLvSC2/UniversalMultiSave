@@ -1,6 +1,6 @@
 // A top-level map-init assignment can identify a persistent window slot.
 // Do not replay the surrounding trigger: siblings can include rewards and waits.
-function umsFixedWindows(body,chain,output,eagerChildren,projectedRosters,preset,actions,{tag,spell,call,localNames,safeArguments}) {
+function umsFixedWindows(body,chain,output,eagerChildren,projectedRosters,boundedRosters,preset,actions,{tag,spell,call,localNames,safeArguments,stockType,sdkUI}) {
     if(!output) return;
     const setter=e=>preset.setter(e);
     for(let i=0;i<body.length;i++) {
@@ -55,6 +55,10 @@ function umsFixedWindows(body,chain,output,eagerChildren,projectedRosters,preset
             else if(!helper && projectedRosters) {
                 const roster=umsProjectedRoster(body,j,i,preset,{tag,spell,call,localNames});
                 if(roster) projectedRosters.push(roster);
+                else {
+                    const bounded=umsBoundedRoster(body,j,i,preset,{tag,spell,call,localNames,stockType,sdkUI});
+                    if(bounded) boundedRosters.push(bounded);
+                }
             }
         }
         if(stable) output.push([spell(bind.left),chain,call(make),bind.pos]);
@@ -283,4 +287,73 @@ function umsProjectedRoster(body,first,start,preset,{tag,spell,call,localNames})
         pending="";
     }
     if(slots.length && !(pending && visible)) return [owner,slots,recipe];
+}
+
+// Prove one contiguous creation phase ending at the first suspension.
+// A loop contributes one AST publication but several physical control slots.
+// The compiler must also check this sequence against the actual replay body.
+function umsBoundedRoster(body,first,start,preset,{tag,spell,call,localNames,stockType,sdkUI}) {
+    const owner=spell(body[start].expression.left), named=[], slots=[], recipe=[];
+    const field=n=>tag(n)==="Identifier" ? !localNames.has(spell(n)) :
+        tag(n)==="PropertyAccessExpression" && field(n.expression);
+    const plain=(e,name)=>call(e)===name && preset.available(name) && !localNames.has(name);
+    const values=new Set(["DialogLastCreated","DialogControlLastCreated","DialogGetWidth",
+        "DialogGetHeight","PlayerGroupAll","Color","ColorWithAlpha","StringToText","StringExternal"]);
+    function argumentsSafe(e) {
+        return umsEveryNode(e,n=>tag(n)!=="CallExpression" || n===e ||
+            (values.has(call(n)) && plain(n,call(n))));
+    }
+    function scan(list,loop) {
+        const before=slots.length;
+        for(let i=0;i<list.length;i++) {
+            const stmt=list[i], e=stmt.expression;
+            if(!loop && tag(stmt)==="ReturnStatement" && tag(e)==="TrueKeyword") break;
+            if(!loop && tag(stmt)==="ExpressionStatement" && plain(e,"Wait") &&
+               e.arguments.length===2 && preset.literal(e.arguments[0]) &&
+               spell(e.arguments[1])==="c_timeGame") break;
+            if(!loop) recipe.push(spell(stmt));
+            if(!loop && tag(stmt)==="ForStatement" && tag(stmt.statement)==="Block") {
+                if(!scan(stmt.statement.statements,stmt)) return false;
+                continue;
+            }
+            if(tag(stmt)!=="ExpressionStatement" || !argumentsSafe(e)) return false;
+            if(tag(e)==="BinaryExpression" && tag(e.left)==="Identifier" &&
+               localNames.has(spell(e.left)) && ["=","+="].includes(spell(e.operatorToken)) &&
+               preset.literal(e.right)) continue;
+            const kind=stockType(e) || (preset.api(e,"DialogControlCreate") &&
+                spell(e.arguments[1])==="c_triggerControlTypeProgressBar" &&
+                preset.available(spell(e.arguments[1])) && spell(e.arguments[1]));
+            if(!kind) {
+                if(preset.setter(e)) continue;
+                if(!sdkUI(e) || !/^(?:DialogControl(?:FadeTransparency|Set\w+)|libNtve_gf_SetDialogItem\w+)$/.test(call(e))) return false;
+                continue;
+            }
+            if(!sdkUI(e) || !e.arguments.length) return false;
+            const host=e.arguments[0];
+            if(!preset.api(host,"DialogLastCreated")) {
+                if(!field(host) || spell(host)!==owner) return false;
+                named.push(e);
+            }
+            const stmt2=list[++i], bind=stmt2?.expression;
+            if(!stmt2 || tag(stmt2)!=="ExpressionStatement" || tag(bind)!=="BinaryExpression" ||
+               spell(bind.operatorToken)!=="=" || !preset.api(bind.right,"DialogControlLastCreated")) return false;
+            if(!loop) recipe.push(spell(stmt2));
+            const lhs=bind.left;
+            if(tag(lhs)==="ElementAccessExpression") {
+                if(!field(lhs.expression) || (loop && tag(lhs.argumentExpression)!=="Identifier")) return false;
+                const range=umsCellRange(lhs,{tag,spell});
+                if(!range || range[0]>range[1] || range[1]>=512) return false;
+                slots.push([spell(lhs.expression)+"[i0]",...range,kind]);
+            } else {
+                if(loop || !field(lhs)) return false;
+                slots.push([spell(lhs),0,0,kind]);
+            }
+        }
+        return slots.length>before;
+    }
+    if(!scan(body.slice(start+1),null) || !slots.some(s=>s[2]>s[1])) return;
+    if(named.length) preset.namedRosters.set(owner,new Set(named));
+    const locals=body.slice(0,first).filter(s=>tag(s)!=="IfStatement" &&
+        !(tag(s)==="ExpressionStatement" && call(s.expression)==="UISetCursorVisible"));
+    return [owner,slots,[...locals,...body.slice(first,start+1)].map(s=>spell(s)).concat(recipe)];
 }

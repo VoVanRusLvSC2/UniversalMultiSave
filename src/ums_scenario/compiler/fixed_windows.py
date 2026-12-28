@@ -66,7 +66,10 @@ def bind(source, graph, report, triggers, includes, rows=(), lines=None, builder
     eager = dict(_builder_roots(facts, graph, builders, supported))
     from ..verification.projected_roster import candidates
     projections = dict(candidates(facts, graph, builders, supported, report))
+    from ..verification.bounded_roster import candidates as bounded_candidates
+    bounded = dict(bounded_candidates(facts, graph, builders, supported, report, rows))
     eager.update({p:data[0] for p,data in projections.items()})
+    eager.update({p:data[0] for p,data in bounded.items()})
     for path, children in {**graph.windows, **eager}.items():
         name = slot = path
         if "[" in path:
@@ -105,6 +108,8 @@ def bind(source, graph, report, triggers, includes, rows=(), lines=None, builder
             report.append(f"FixedCell49\tDialog\t{path}\t{cell}\t{limits[path]}")
         if path in eager:
             report.append(f"FixedBuilder50\tDialog\t{path}\t{','.join(children)}")
+        if path in bounded:
+            report.append("\t".join(("FixedBounded50","Dialog",path,*bounded[path][1:])))
         if path in projections:
             report.append("\t".join(("FixedProjection50","Dialog",path,*projections[path][1:])))
         if retained:
@@ -124,6 +129,10 @@ def check_window_slots(rows, windows, checks, report):
     from ..analysis.ui_graph import OwnerEdge
     from ..templates import galaxy
 
+    from ..verification.bounded_roster import guards
+    for record in report:
+        if record.startswith("FixedBounded50\t"):
+            checks.extend(guards(record, report))
     guard = "\n".join("    "+s for s in galaxy("WindowSlot50").strip().splitlines())
     for path, kind, dims in rows:
         if path not in windows or kind!="Dialog":

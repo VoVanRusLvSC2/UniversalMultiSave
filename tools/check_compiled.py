@@ -833,7 +833,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     if inventory is not None and clicks:
         inventory['clickRoutes'] = clicks
         inventory['clickSelections'] = sum(row.startswith('ClickSelection48\t') for row in startup)
-    live = verify_live_owners(stream, ends, startup)
+    live = verify_live_owners(stream, ends, startup, packed_script=True)
     if inventory is not None and live:
         inventory["liveOwners"] = live
     shared = verify_shared_ui(stream, ends, startup)
