@@ -1,5 +1,26 @@
 # Pre-1.0 coverage check
 
+## R1511 startup scroll windows at `d1e322d`
+
+All 12 maps built in 829 seconds. The independent archive checks and
+source round trips passed on all 12 maps. All 338 offline suites passed
+after a comment-only change at `0a173c1` to avoid a spurious dependency
+in the worker bundle symbol test.
+
+Mercs moved from 31 to 30 Partial fields. The intro window has a single
+blocking dispatcher from a map initialization callback. Its generated
+label now starts with an invalid control ID. The compiler joins the
+window and label to the same lifetime checks, including retirement
+when loading a snapshot taken before the intro. The packed verifier
+matches the worker call, frame, initial sentinel and child binding.
+The ability-driven outro remains Partial because the dispatcher can
+run again. The other 11 maps retained their counts.
+
+Of 9,246 fields, 8,937 are Supported and 309 are Partial. No fields
+were lost, blocked or classified Unsupported. Three external omissions
+remain separate. Full coverage still fails. This batch did not include
+in-game or multiplayer testing.
+
 ## R1507 private worker bindings at `17e9d3b`, inspected with `0361253`
 
 All 12 maps built in 875 seconds. Independent archive verification and
