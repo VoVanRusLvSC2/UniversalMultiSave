@@ -254,3 +254,33 @@ function umsAnonymousVision(text, placed) {
     }
     return JSON.stringify(output);
 }
+
+// Only direct, non-cliff reveals with reconstructible geometry may be
+// replaced. Preserve every argument expression at its original call site.
+function umsRevealDurations(text, placed) {
+    const file=umsAnalysisFile("reveal-durations.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "null";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const allowed=new Set(JSON.parse(placed).map(String));
+    const shapes=new Map([["RegionEntireMap",0],["RegionPlayableMap",0],["RegionRect",4],["RegionCircle",2]]);
+    const stack=[file], out=[];
+    while(stack.length) {
+        const node=stack.pop();
+        if(tag(node)==="FunctionDeclaration" && node.body &&
+           (shapes.has(spell(node.name)) || ["RegionFromId","VisRevealArea"].includes(spell(node.name)))) return "null";
+        if(tag(node)==="CallExpression" && tag(node.expression)==="Identifier" &&
+           spell(node.expression)==="VisRevealArea" && node.arguments.length===4 &&
+           tag(node.parent)==="ExpressionStatement" && tag(node.arguments[3])==="FalseKeyword") {
+            const region=node.arguments[1];
+            if(tag(region)==="CallExpression" && tag(region.expression)==="Identifier") {
+                const name=spell(region.expression), args=region.arguments;
+                if(shapes.get(name)===args.length || (name==="RegionFromId" && args.length===1 &&
+                   tag(args[0])==="NumericLiteral" && allowed.has(spell(args[0]))))
+                    out.push([node.expression.pos,node.expression.end,name]);
+            }
+        }
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+    }
+    return JSON.stringify(out);
+}

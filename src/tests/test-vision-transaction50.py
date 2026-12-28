@@ -86,3 +86,45 @@ for source in (
 ):
     assert anonymous_vision(source,(7,)) is None
 print("PASS fieldless sources, playable bounds, placed IDs, shadowed and unknown constructors")
+
+from ums_scenario.frontend.recovery_ast import area_reveals
+
+# A helper can precede all map triggers. A cliff-sensitive reveal and an
+# arbitrary region must remain native even in the same function.
+original = """// Global Variables
+void Reveal() {
+    // 🔎 Unicode before the call
+    VisRevealArea(Next(),RegionFromId(7),Duration(),false);
+    VisRevealArea(1,RegionPlayableMap(),0.0,false);
+    VisRevealArea(1,RegionEntireMap(),1.0,true);
+    VisRevealArea(1,RegionFromId(12),5.0,false);
+    VisRevealArea(1,GetArea(),0.0,false);
+}
+bool gt_Start_Func(bool test,bool run){ Reveal(); return true; }
+"""
+assert len(area_reveals(original,(7,)))==2
+assert area_reveals("region RegionFromId(int i){return null;}"+original,(7,)) is None
+lifecycle = Lifecycle()
+scripts = ScriptState()
+code,runtime,owners=observe_map({},"",original,scripts,(7,),lifecycle)
+assert "UMSR50_Reveal(Next(),RegionFromId(7),Duration(),false)" in code
+assert "UMSR50_RevealPlayable(1,RegionPlayableMap(),0.0,false)" in code
+assert code.count("VisRevealArea(")==3
+assert code.count("Next()")==code.count("Duration()")==1
+adapter,report=generate(original,(),(),expanded=True,scripts=scripts,lifecycle=lifecycle,
+                        owners=owners,transformed=runtime)
+bundle=code+runtime+lifecycle.render(adapter)
+assert audit(bundle,report)==1 and verify_cursor([code,runtime],1)==1
+for action in ("UMSR50_LoadDurations();","UMSR50_SaveDurations();","UMSR50_CheckDurations(total)"):
+    try:
+        audit(bundle.replace(action,""),report)
+    except ValueError:
+        continue
+    raise AssertionError(action)
+try:
+    verify_cursor([code,runtime.replace("umsr50Tick+=1","umsr50Tick+=2")],1)
+except ValueError:
+    pass
+else:
+    raise AssertionError("altered visibility scheduler")
+print("PASS direct area lifetimes, cliff and dynamic exclusions, hook and deadline integrity")

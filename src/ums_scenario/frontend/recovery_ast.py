@@ -426,6 +426,16 @@ def call_sites(source, names, *, exclude_local=False):
     return _ranges(text, dict(functions=[], calls=sites, nodes=[], preambles=[]))["calls"]
 
 
+def area_reveals(source, placed):
+    if "VisRevealArea" not in source:
+        return []
+    text = _parser_input(source)
+    sites = json.loads(_query("umsRevealDurations", text, json.dumps(list(placed))))
+    if not sites:
+        return sites
+    return _ranges(text, dict(functions=[], calls=sites, nodes=[], preambles=[]))["calls"]
+
+
 def anonymous_vision(source, placed):
     """Return all standalone revealer constructors or None for opaque geometry."""
     if "VisRevealerCreate" not in source:

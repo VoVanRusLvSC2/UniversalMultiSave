@@ -1,7 +1,7 @@
 """Map-scoped revealer identities from Recovery call sites. Preserve sparse aliases."""
 import re
 
-from ..frontend.recovery_ast import call_sites, anonymous_vision
+from ..frontend.recovery_ast import call_sites, anonymous_vision, area_reveals
 from ..source import shape, fields
 from ..templates import galaxy
 
@@ -11,15 +11,22 @@ HOOKS = {
 }
 
 
-def _observe(source, playable=()):
-    if not any(fn in source for fn in HOOKS):
+def _observe(source, playable=(), durations=()):
+    if not durations and not any(fn in source for fn in HOOKS):
         return source
     sites = call_sites(source, HOOKS)
     if sites is None:
         return None
     out = []
     end = 0
-    for start, _, fn in sorted(sites):
+    for start, _, fn in sorted([*sites, *durations]):
+        if source.startswith("VisRevealArea",start):
+            if start < end:
+                return None
+            target = "UMSR50_RevealPlayable" if fn=="RegionPlayableMap" else "UMSR50_Reveal"
+            out.extend((source[end:start], target))
+            end = start + len("VisRevealArea")
+            continue
         if start < end or not source.startswith(fn, start):
             return None
         out.extend((source[end:start], "UMSR47_"))
@@ -128,11 +135,17 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
             rows.append((path,kind,loops))
         bindings.append(f"    p=0; while (p<{loops[0][1]}) {{ UMSR47_Adopt({root}[p],p,RegionFromId({external[root]})); p+=1; }}")
     paths=[path for path,s in files.items() if "VisRevealer" in s or declarations is not None]
+    if not paths:
+        paths=[path for path,s in files.items() if "VisRevealArea" in s]
     if len(paths)!=1 or "VisRevealer" in code:
         return runtime,{}
     path=paths[0]
     source=files[path]
     table=bool(call_sites(source+"\n"+runtime,{"DataTableSetRevealer"},exclude_local=True)) if "DataTableSetRevealer" in source+runtime else False
+    durations = [area_reveals(part, ids) for part in (source, runtime)]
+    if None in durations:
+        durations = [[], []]
+    timed = any(durations)
     playable = [set(), set()]
     if not rows and not table:
         found = False
@@ -142,7 +155,7 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
                 return runtime, {}
             found |= bool(sites)
             playable[index] = {pos for pos, _, name in sites if name=="RegionPlayableMap"}
-        if not found:
+        if not found and not timed:
             return runtime, {}
     if not table and "DataTableSetRevealer" in source+runtime:
         return runtime,{}
@@ -150,19 +163,21 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
     # Other adapters share the prefix (e.g. generated marker teardown).
     # Reserve only identifiers actually declared by this adapter.
     modules=["VisionOwners","VisionState"]
+    if timed:
+        modules.append("VisionDuration50")
     if any(playable):
         modules.append("VisionPlayable")
     if table:
         modules.append("VisionTable")
     if bindings:
         modules.append("VisionAdopt")
-    reserved=set(re.findall(r"\b(?:UMSR47_|umsr47)\w+", "\n".join(map(galaxy,modules))))
-    used=set(re.findall(r"\b(?:UMSR47_|umsr47)\w+", (declarations or "")+source+"\n"+runtime))
+    reserved=set(re.findall(r"\b(?:UMSR47_|umsr47|UMSR50_|umsr50)\w+", "\n".join(map(galaxy,modules))))
+    used=set(re.findall(r"\b(?:UMSR47_|umsr47|UMSR50_|umsr50)\w+", (declarations or "")+source+"\n"+runtime))
     if (not include and declarations is None) or reserved.intersection(used):
         return runtime,{}
-    original=_observe(source, playable[0])
-    workers=_observe(runtime, playable[1])
-    if original is None or workers is None or (not any(playable) and "UMSR47_VisRevealerCreate" not in original+workers):
+    original=_observe(source, playable[0], durations[0])
+    workers=_observe(runtime, playable[1], durations[1])
+    if original is None or workers is None or (not timed and not any(playable) and "UMSR47_VisRevealerCreate" not in original+workers):
         return runtime,{}
     if any(not str(size).isdecimal() for _,_,loops in rows for _,size in loops):
         return runtime,{}
@@ -185,6 +200,8 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
             "    if (h!=null && slot==0) { UMSR47_ExternalVision(); slot=UMSR47_Find(h); }\n    VisRevealerEnable(h,enabled);")
     if any(playable):
         hooks+="\n"+galaxy("VisionPlayable")
+    if timed:
+        hooks+="\n"+galaxy("VisionDuration50")
     if table:
         hooks+="\n"+galaxy("VisionTable")
     if fallbacks:
@@ -208,6 +225,9 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
     state=galaxy("VisionState").replace("    string key;",declarations+"    string key;")
     state=state.replace("@saveFields",_fields(rows,True)).replace("@loadFields",_fields(rows,False))
     state=state.replace("@preflight",_preflight(rows))
+    if timed:
+        state=state.replace("@checkTable", '@checkTable\n    if (!UMSR50_CheckDurations(total)) { DataTableSetString(true,"UMS.Block","Invalid vision deadlines"); return false; }')
+        state=state.replace("@tableReady","    UMSR50_LoadDurations();\n@tableReady")
     state=state.replace("@tableStart","    umsr47SightReady=false;" if table else "")
     state=state.replace("@tableReady","    umsr47SightReady=true;" if table else "")
     state=state.replace("@checkTable","    if (!UMSR47_CheckSightTable(total)) { return false; }" if table else "")
@@ -216,6 +236,8 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
         lifecycle.capture.append("UMSR47_ExternalVision();")
         lifecycle.restore.append("UMSR47_ExternalVision();")
     lifecycle.capture.append("UMSR47_SaveVision();")
+    if timed:
+        lifecycle.capture.append("UMSR50_SaveDurations();")
     if table:
         lifecycle.capture.append("UMSR47_SaveTableSight();")
     lifecycle.restore.append("UMSR47_LoadVision();")
@@ -228,10 +250,11 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
 
 
 def observe_map(files,runtime,code,scripts,ids,lifecycle):
-    if any("VisRevealer" in source for source in files.values()):
+    if (any("VisRevealer" in source for source in files.values()) or
+            ("VisRevealerCreate" not in runtime+code and any("VisRevealArea" in s for s in files.values()))):
         runtime,owners=observe_vision(files,runtime,code,scripts,ids,lifecycle)
         return code,runtime,owners
-    if "VisRevealerCreate" not in runtime+code:
+    if "VisRevealerCreate" not in runtime+code and "VisRevealArea" not in runtime+code:
         return code,runtime,{}
     boundary=re.search(r"(?m)^bool gt_\w+_Func\s*\([^;\n]*\)\s*\{",code)
     if not boundary:
@@ -241,7 +264,7 @@ def observe_map(files,runtime,code,scripts,ids,lifecycle):
     # prototypes before those functions and leave the actual registry in the
     # generated workers. Do not edit imported library bodies.
     split=boundary.start()
-    if "VisRevealer" in prefix:
+    if "VisRevealer" in prefix or "VisRevealArea" in prefix:
         start=max(0,prefix.find("void libA55E0401_InitLib ("))
         offsets=[prefix.find(mark,start) for mark in ("// Global Structures","// Global Variables")]
         split=min([pos for pos in offsets if pos>=0],default=split)
@@ -252,6 +275,9 @@ def observe_map(files,runtime,code,scripts,ids,lifecycle):
     if not owners and "UMSR47_SaveVision();" not in lifecycle.capture:
         return code,runtime,{}
     headers=galaxy("VisionHeader") if split<boundary.start() else ""
+    if headers and "void UMSR50_SaveDurations()" in runtime:
+        headers+="\nvoid UMSR50_Reveal(int player,region area,fixed duration,bool cliffs);\n"
+        headers+="void UMSR50_RevealPlayable(int player,region area,fixed duration,bool cliffs);\n"
     if headers and "revealer UMSR47_CreatePlayableVision(" in runtime:
         headers+="\nrevealer UMSR47_CreatePlayableVision(int player,region area);\n"
     if headers and "void UMSR47_SaveTableSight()" in runtime:

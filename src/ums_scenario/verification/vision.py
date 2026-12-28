@@ -44,6 +44,14 @@ def verify(stream, ends, rows):
         raise ValueError("Unverified vision records or region links")
     validate = stages["UMSR47_ValidateVision"]
     load = stages["UMSR47_LoadVision"]
+    timed = sum(row.startswith("VisionDuration50\t") for row in rows)
+    if timed or "UMSR50_CheckDurations" in validate.split():
+        validation = 'if (!UMSR50_CheckDurations(total)) { DataTableSetString(true,"UMS.Block","Invalid vision deadlines"); return false; }'
+        if (timed!=1 or not exactly_once("UMS_AutoCapture","UMSR47_SaveVision();UMSR50_SaveDurations();") or
+                not exactly_once("UMSR47_ValidateVision", validation) or
+                not exactly_once("UMSR47_LoadVision","UMSR50_LoadDurations();") or
+                load.index("UMSR50_LoadDurations") < load.index("UMSR47_RestoreCursor")):
+            raise ValueError("Incomplete timed vision transaction")
     table = "UMSR47_CheckSightTable" in validate.split()
     if table:
         if (not exactly_once("UMS_AutoCapture","UMSR47_SaveTableSight();") or
@@ -61,7 +69,7 @@ def verify(stream, ends, rows):
         raise ValueError("Altered vision validation, allocation or cleanup")
     return 1
 
-def verify_cursor(sources):
+def verify_cursor(sources, durations=None):
     """The owner registry may be in an editable include, separate from IO."""
     template = galaxy("VisionOwners")
     start = template.index("int[4097] umsr47Previous;")
@@ -70,14 +78,18 @@ def verify_cursor(sources):
     # cursor and allocator block independently of any such insertion.
     expected = _compact(template[start:end])
     cleanup = _compact(template[template.index("void UMSR47_VisRevealerDestroy("):])
-    owners = releases = native_reads = 0
+    owners = releases = native_reads = deadlines = 0
     for source in sources:
         if "VisRevealerLastCreated" not in source and "UMSR47_VisRevealerDestroy" not in source:
             continue
         text = _compact(source)
+        if "UMSR50_SaveDurations" in source:
+            deadlines += text.count(_compact(galaxy("VisionDuration50")))
         owners += text.count(expected)
         releases += text.count(cleanup)
         native_reads += (" "+text).count(" VisRevealerLastCreated (")
     if (owners, releases, native_reads)!=(1, 1, 2):
         raise ValueError("Untracked vision cursor or altered registry helper")
+    if durations is not None and deadlines!=durations:
+        raise ValueError("Altered timed vision scheduler")
     return owners

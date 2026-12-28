@@ -765,6 +765,10 @@ def generate(
         signature=(signature,"placed-motion47",motion)
     if expanded and lifecycle and "UMSR47_LoadVision();" in lifecycle.restore:
         signature=(signature,"vision-cursor50")
+        if "UMSR50_SaveDurations();" in lifecycle.capture:
+            signature=(signature,"vision-durations50")
+            report.append("VisionDuration50\trevealer\tPrivate revealers, permanent or timed, without cliff checks")
+            report.append("Estimated\tVisibility.Duration\tVisRevealArea\tSimulation tick resolution. Playable bounds use a rectangle.")
         if transformed and "revealer UMSR47_CreatePlayableVision(" in transformed:
             signature=(signature,"playable-vision50")
             report.append("Estimated\trevealer.Bounds\tRegionPlayableMap\tSnapshot uses rectangular playable bounds")

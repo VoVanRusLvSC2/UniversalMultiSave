@@ -1,0 +1,143 @@
+// Private emitters implement authored area reveals without changing the map's
+// last-created revealer. Countdown ticks stop while a checkpoint owns the world.
+int[4097] umsr50Deadline;
+int umsr50Tick;
+int umsr50Next;
+trigger umsr50Pulse;
+
+bool UMSR50_Pulse(bool testConds,bool runActions) {
+    int i=1;
+    revealer prior;
+    if (!runActions || UMSX_Held() || UMS_IsSaving() || UMS_IsLoading()) { return true; }
+    umsr50Tick+=1;
+    if (umsr50Tick<umsr50Next) { return true; }
+    prior=UMSR47_VisRevealerLastCreated();
+    umsr50Next=0;
+    while (i<=umsr47Top) {
+        if (umsr50Deadline[i]>0) {
+            if (umsr50Deadline[i]<=umsr50Tick) {
+                umsr50Deadline[i]=0;
+                UMSR47_VisRevealerDestroy(umsr47Live[i]);
+            }
+            else if (umsr50Next==0 || umsr50Deadline[i]<umsr50Next) {
+                umsr50Next=umsr50Deadline[i];
+            }
+        }
+        i+=1;
+    }
+    UMSR47_RestoreCursor(prior);
+    if (umsr50Next==0) { TriggerEnable(umsr50Pulse,false); }
+    return true;
+}
+
+void UMSR50_Arm(int slot,int ticks) {
+    if (umsr50Pulse==null) {
+        umsr50Pulse=TriggerCreate("UMSR50_Pulse");
+        TriggerAddEventTimePeriodic(umsr50Pulse,0.0625,c_timeGame);
+    }
+    if (umsr50Next==0) { TriggerEnable(umsr50Pulse,true); }
+    umsr50Deadline[slot]=umsr50Tick+ticks;
+    if (umsr50Next==0 || umsr50Deadline[slot]<umsr50Next) {
+        umsr50Next=umsr50Deadline[slot];
+    }
+}
+
+void UMSR50_Reveal(int player,region area,fixed duration,bool cliffs) {
+    revealer prior;
+    revealer h;
+    int slot;
+    int ticks;
+    int whole;
+    fixed fraction;
+    if (area==null || cliffs || duration<0.0 || UMSR47_Recipe(area)==0) {
+        VisRevealArea(player,area,duration,cliffs);
+        return;
+    }
+    prior=UMSR47_VisRevealerLastCreated();
+    h=UMSR47_VisRevealerCreate(player,area);
+    UMSR47_RestoreCursor(prior);
+    if (h==null) {
+        VisRevealArea(player,area,duration,cliffs);
+        umsr47Lost=true;
+        return;
+    }
+    slot=UMSR47_Find(h);
+    if (slot==0) {
+        VisRevealerDestroy(h);
+        UMSR47_RestoreCursor(prior);
+        VisRevealArea(player,area,duration,cliffs);
+        return;
+    }
+    umsr50Deadline[slot]=0;
+    // Zero is permanent. Positive durations round up to a simulation tick.
+    if (duration>0.0) {
+        whole=FixedToInt(duration);
+        fraction=(duration-IntToFixed(whole))*16.0;
+        ticks=whole*16+FixedToInt(fraction);
+        if (IntToFixed(FixedToInt(fraction))<fraction) { ticks+=1; }
+        UMSR50_Arm(slot,ticks);
+    }
+}
+
+void UMSR50_RevealPlayable(int player,region area,fixed duration,bool cliffs) {
+    point low=RegionGetBoundsMin(area);
+    point high=RegionGetBoundsMax(area);
+    UMSR50_Reveal(player,UMSR47_RegionRect(PointGetX(low),PointGetY(low),PointGetX(high),PointGetY(high)),duration,cliffs);
+}
+
+// A dense list avoids using the registry's high-water mark as a timer count.
+void UMSR50_SaveDurations() {
+    int i=1;
+    int n=0;
+    string key;
+    while (i<=umsr47Top) {
+        if (umsr50Deadline[i]>umsr50Tick && umsr47Live[i]!=null) {
+            key="SightTime50_"+IntToString(n);
+            UMS_SaveInt(key,i);
+            UMS_SaveInt(key+"T",umsr50Deadline[i]-umsr50Tick);
+            n+=1;
+        }
+        i+=1;
+    }
+    UMS_SaveInt("SightTime50",n+1);
+}
+
+bool UMSR50_CheckDurations(int total) {
+    int n=UMS_LoadInt("SightTime50")-1;
+    int i=0;
+    int previous=0;
+    int slot;
+    int ticks;
+    string key;
+    if (n<0 || n>total || libA55E0401_gf_GuiGet("ISightTime50")!=IntToString(n+1)) { return false; }
+    while (i<n) {
+        key="SightTime50_"+IntToString(i);
+        slot=UMS_LoadInt(key);
+        ticks=UMS_LoadInt(key+"T");
+        if (slot<=previous || slot>total || ticks<=0 || ticks>8388608 ||
+            libA55E0401_gf_GuiGet("I"+key)!=IntToString(slot) ||
+            libA55E0401_gf_GuiGet("I"+key+"T")!=IntToString(ticks) ||
+            UMS_LoadInt("Sight47_"+IntToString(slot))<=0 ||
+            !UMS_LoadBool("Sight47_"+IntToString(slot)) ||
+            UMS_LoadInt("SightCursor50")==slot+1) { return false; }
+        previous=slot;
+        i+=1;
+    }
+    return true;
+}
+
+void UMSR50_LoadDurations() {
+    int i=1;
+    int n=UMS_LoadInt("SightTime50")-1;
+    string key;
+    if (umsr50Pulse!=null) { TriggerEnable(umsr50Pulse,false); }
+    umsr50Next=0;
+    umsr50Tick=0;
+    while (i<=4096) { umsr50Deadline[i]=0; i+=1; }
+    i=0;
+    while (i<n) {
+        key="SightTime50_"+IntToString(i);
+        UMSR50_Arm(UMS_LoadInt(key),UMS_LoadInt(key+"T"));
+        i+=1;
+    }
+}

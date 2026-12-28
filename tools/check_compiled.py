@@ -1034,8 +1034,8 @@ def inspect(archive, tsv, previous=None):
         if counts["VisionCursor50"]:
             from ums_scenario.verification.vision import verify_cursor
             inventory["visionCursor"] = verify_cursor(
-                p.read_text("utf-8-sig", errors="replace") for p in root.rglob("*")
-                if p.is_file() and p.suffix.lower()==".galaxy")
+                (p.read_text("utf-8-sig", errors="replace") for p in root.rglob("*")
+                 if p.is_file() and p.suffix.lower()==".galaxy"), counts["VisionDuration50"])
         if counts["VisionTable"] or any("DataTableSetRevealer" in r for r in rows):
             inventory["visionTableWrites"]=verify_vision_table(
                 (p.read_text("utf-8-sig",errors="replace") for p in root.rglob("*")
