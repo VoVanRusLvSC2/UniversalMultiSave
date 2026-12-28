@@ -2,7 +2,7 @@
 use pyo3::{exceptions::PyValueError, prelude::*};
 use std::collections::HashSet;
 use ums_galaxy::{
-    frames::allocation::{self, Active, Counts, Lines, Stores},
+    frames::allocation::{self, Active, Counts, Lines},
     liveness::{
         locals::{self, Handles, Pair},
         Live,
@@ -75,54 +75,74 @@ fn refine_cells(
     py.allow_threads(|| allocation::refine(analysis, &roots, &cells, &lines, &mut live, &required));
     live
 }
-use ums_galaxy::frames::continuation::{
-    emit::{self, Handoffs, Worker},
-    Row,
+use ums_galaxy::frames::{
+    bind,
+    continuation::emit::Worker,
+    resume::{self, Input, Replay},
 };
-type Controls = (Handoffs, Vec<(usize, String)>);
-type Storage = (Vec<Pair>, Active, Live);
-#[pyclass]
-struct FrameStores(Stores);
+#[pyfunction]
+fn worker_layout(
+    actions: &str,
+    data: Vec<Pair>,
+    geometry: std::collections::HashMap<String, String>,
+    controls: Names,
+    handles: Names,
+) -> PyResult<(Vec<Pair>, Counts)> {
+    bind::layout(actions, data, &geometry, &controls, &handles).map_err(PyValueError::new_err)
+}
 
-#[pymethods]
-impl FrameStores {
-    #[new]
-    fn new(owner: u32, counts: Counts, steps: usize) -> Self {
-        Self(Stores::new(owner, &counts, steps))
-    }
-    #[getter]
-    fn helpers(&self) -> Vec<String> {
-        self.0.helpers.clone()
-    }
-    fn render(
-        &self,
-        py: Python<'_>,
-        rows: Vec<Row>,
-        entry: (u32, String, String, bool),
-        storage: Storage,
-        controls: Controls,
-    ) -> PyResult<Vec<String>> {
-        let (owner, trigger, indent, in_loop) = entry;
-        let (fields, active, live) = storage;
-        let (handoffs, claims) = controls;
-        let worker = Worker {
-            owner,
-            trigger,
-            fields,
-            active,
-            live,
-            handoffs,
-            claims,
+#[pyfunction]
+fn worker_code(py: Python<'_>, fields: &Bound<'_, pyo3::types::PyDict>) -> PyResult<String> {
+    macro_rules! field {
+        ($name:literal) => {
+            fields
+                .get_item($name)?
+                .ok_or_else(|| PyValueError::new_err(concat!("Missing worker property ", $name)))?
+                .extract()?
         };
-        py.allow_threads(|| emit::render(&rows, &worker, &self.0, indent, in_loop))
-            .map_err(PyValueError::new_err)
     }
-    fn writes(&self, values: Vec<Pair>) -> PyResult<Vec<String>> {
-        self.0.writes(values).map_err(PyValueError::new_err)
-    }
+    let input = Input {
+        worker: Worker {
+            owner: field!("owner"),
+            trigger: field!("trigger"),
+            fields: field!("fields"),
+            active: field!("active"),
+            live: field!("live"),
+            handoffs: field!("handoffs"),
+            claims: field!("claims"),
+        },
+        replay: Replay {
+            parent: field!("parent"),
+            screen: field!("screen"),
+            marker: field!("marker"),
+            profile: field!("profile"),
+            skip: field!("skip"),
+            flags: field!("flags"),
+            reset: field!("reset"),
+            group: field!("group"),
+            actors: field!("actors"),
+            models: field!("models"),
+            motion: field!("motion"),
+            panel: field!("panel"),
+            image: field!("image"),
+        },
+        rows: field!("rows"),
+        counts: field!("counts"),
+        movies: field!("movies"),
+        profiles: field!("profiles"),
+        declarations: field!("declarations"),
+        initial: field!("initial"),
+        events: field!("events"),
+        actions: field!("actions"),
+        bookmark: field!("bookmark"),
+    };
+    py.allow_threads(|| resume::compile(input))
+        .map_err(PyValueError::new_err)
 }
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_class::<FrameStores>()?;
+    module.add("MAX_WORKER_BYTES", resume::MAX_WORKER_BYTES)?;
+    module.add_function(wrap_pyfunction!(worker_layout, module)?)?;
+    module.add_function(wrap_pyfunction!(worker_code, module)?)?;
     module.add_function(wrap_pyfunction!(array_indices, module)?)?;
     module.add_function(wrap_pyfunction!(wait_locals, module)?)?;
     module.add_function(wrap_pyfunction!(shared_slots, module)?)?;

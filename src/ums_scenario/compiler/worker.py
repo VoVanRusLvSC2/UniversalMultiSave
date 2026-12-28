@@ -6,15 +6,17 @@ from ..analysis.liveness import live_after_wait
 from ..films import instrument
 from ..parser.statements import canonical, parse
 from ..source import PATH, clean, fields
-from .continuations import wait_tree, special_sites, render_waits
+from ..native import core
+from .continuations import wait_tree, special_sites, worker_rows
 from .custom import action_locals
-from .entry import entry_values, event_values, is_player_response
-from .locals import FrameStores, shared_slots, wait_locals
+from .entry import entry_values, event_values
+from .locals import shared_slots, wait_locals
 from .parked import IDLE, constant_extents, idle_calls, private_timers
 from .sound import sound_references, sound_waits
 from .visual_waits import pin_scroll_controls
 
-MAX_WORKER_BYTES = 256 * 1024
+
+MAX_WORKER_BYTES = core.MAX_WORKER_BYTES
 
 
 def timer_context(actions, code):
@@ -272,11 +274,6 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
             continue
         if field not in data and any(field[1] in names for names in required.values()):
             data.append(field)
-    counts = {}
-    fields = []
-    # A direct copy of EventPlayer is a slot, even when declared as an integer.
-    # Do not remap counters that are subsequently overwritten or incremented.
-    masked_actions = clean(actions)
     from .regions import local_shapes
     geometry = local_shapes(declarations, initial, actions, data, readers, shape_inputs)
     frame_handles = {}
@@ -284,164 +281,18 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
         eligible = {var for kind, var in data if kind == "int" and var.isidentifier()
                     and var not in initial and var not in control_locals}
         frame_handles = frame_controls.classify(actions, eligible, declarations)
-    for kind, var in data:
-        if kind == "region":
-            kind = geometry.get(var, kind)
-        writes = re.findall(
-            r"(?<!\.)\b" + re.escape(var) + r"\s*(?:=(?!=)|[+\-*/%]=|\+\+|--)",
-            masked_actions,
-        )
-        if is_player_response(var) or (
-            kind == "int"
-            and len(writes) == 1
-            and re.search(
-                r"(?<!\.)\b" + re.escape(var) + r"\s*=\s*uwEventPlayer\s*;",
-                masked_actions,
-            )
-        ):
-            kind = "player"
-        # A local array element and the parameter of its delayed updater
-        # both refer to the current control instance, never its raw handle.
-        if kind == "int" and (var.partition("[")[0] in control_locals or var in frame_handles):
-            kind = "control"
-        if var == "uwEventDialogControl" or (
-            kind == "int"
-            and re.search(
-                r"\b" + re.escape(var) + r"\s*=\s*uwEventDialogControl\s*;",
-                clean(actions),
-            )
-        ):
-            kind = "control"
-        counts[kind] = counts.get(kind, 0) + 1
-        fields.append((var, "uwData" + kind + str(counts[kind])))
-    fields, counts, active_slots = shared_slots(fields, counts, actions, sleep_lines, count, required)
-    lines = [
-        f"// Resume {name} without replaying prior actions.",
-        f"bool UMSW_Run{owner}() {{",
-        "    int uwSlot;",
-        "    int uwPc;",
-        "    fixed uwDelay;",
-    ]
-
-    if shared_parent:
-        lines.append("    int uwHost50=0;")
-    if screen_bound:
-        lines.append("    bool uwScreenResume=false;")
-    if marker_bound:
-        lines.append("    bool uwMarkerResume=false;")
-    if handoffs:
-        lines.extend(["    int uwHandoffNew;", "    bool uwHandoffResume=false;"])
-    if profile_label:
-        lines.append("    bool uwProfileResume=false;")
-    movies = list(special_sites(tree, {"film"}))
-    joins = list(special_sites(tree, {"join"}))
-    barriers = list(special_sites(tree, {"barrier"}))
-    ai_steps = list(special_sites(tree, {"ai"}))
-    audio_steps = list(special_sites(tree, {"audio"}))
-    if movies and "UMSW_EndFilm(" in actions:
-        lines += ["    int uwMovieId;"]
-    if movies or barriers or audio_steps or list(special_sites(tree, {"dialogue"})):
-        lines += ["    int uwGeneration;"]
-    if re.search(r"TriggerExecute\([^\n]+,\s*true\);", clean(actions)):
-        lines += ["    int uwEntry=uwEpoch;"]
-    lines += ["    " + line for line in locals_]
-    lines += ["    if (UMS_IsLoading() || UMSX_Held()) { return true; }"]
-    lines += [
-        f"    uwSlot=UMSW_Claim({owner});",
-        "    if (uwSlot>0) {",
-        *(["        uwScreenResume=true;"] if screen_bound else []),
-        *(["        uwMarkerResume=true;"] if marker_bound else []),
-        *(["        uwProfileResume=true;"] if profile_label else []),
-        "        uwPc=uwStep[uwSlot];",
-        "        uwDelay=uwDeadline[uwSlot];",
-        (
-            "        if (uwReal[uwSlot]) { uwDeadline[uwSlot]=TimerGetElapsed(uwClock)+uwDelay; } else { uwDeadline[uwSlot]=GameGetMissionTime()+uwDelay; }"
-            if "c_timeReal" in clean(actions) or audio_steps
-            else "        uwDeadline[uwSlot]=GameGetMissionTime()+uwDelay;"
-        ),
-    ]
-    lines += [f"        {v}={a}[uwSlot];" for v, a in fields]
+    fields, sizes = core.worker_layout(actions, data, geometry, set(control_locals), set(frame_handles))
+    fields, counts, active_slots = shared_slots(fields, dict(sizes), actions, sleep_lines, count, required)
+    flags = []
     if "UMSL48_OwnsChild(" in actions:
         from ..analysis.variant_panels import resume_flags
-        lines.extend(f"        {flag}=true;" for flag in resume_flags(locals_, actions))
-    if shared_parent:
-        lines.extend([f"        uwHost50=UMSW50_Parent{owner}();",
-                      '        if (uwHost50<=0) { uwOwner[uwSlot]=0; DataTableSetString(true,"UMS.VerifyError","Missing shared dialog"); return true; }'])
-    if skip_fields:
-        from ..templates import galaxy as skip_template
-        lines.append("        " + skip_template("SkipResume").strip())
-    lines += ["        " + item for item in reset]
-    if group:
-        lines.extend("        " + statement for statement in group["recipe"])
-        lines.append("        if (uwPc>=2) { " + group["blend"] + " }")
-        lines.append("        if (uwPc==3) { " + " ".join(group["fade"]) + " }")
-        for path in group["dialogs"]:
-            lines.append(f"        {dict(fields)[path]}[uwSlot]={path};")
-    lines.extend("        "+line for line in actor_replay)
-    lines.extend(replay_models(models,fields))
-    if motion:
-        lines.extend("        "+stmt for stmt in motion["replay"])
-        lines.append("        uwDatamotion1[uwSlot]=uwMotion48Panel;")
-        lines.append("        uwDatamotionepoch1[uwSlot]=uwMotion48Generation;")
+        flags = list(resume_flags(locals_, actions))
     if not panel_replay:
         from .visual_waits import panel_sequence
-        panel_replay=panel_sequence(panel,dict(fields))
-    lines.extend("        "+line for line in panel_replay)
-    if image:
-        lines += ["        " + line for line in image["recreate"]]
-        lines.append("        uwDataimage1[uwSlot]="+image["id"]+";")
-    if ai_steps:
-        lines.append(
-            "        if (uwAI[uwSlot]) { uwDeadline[uwSlot]=AIGetTime()+uwDelay; }"
-        )
-    if barriers:
-        lines.append(
-            "        if ("
-            + " || ".join(f"uwPc=={step}" for step in barriers)
-            + ") { uwDelay=0.0; }"
-        )
-    if joins:
-        join_test = " || ".join("uwPc==" + str(step) for step in joins)
-        lines.append(
-            ("        else if (" if barriers else "        if (")
-            + join_test
-            + ") { if (!UMSW_Rejoin(uwSlot)) { return true; } }"
-        )
-    if movies:
-        condition = " || ".join("uwPc==" + str(step) for step in movies)
-        lines += [
-            ("        else if (" if joins or barriers else "        if (")
-            + condition
-            + ") {",
-            "            uwGeneration=uwEpoch;",
-            "            if (UMS_FilmHandle(uwFilm[uwSlot])==c_cutsceneNone) { uwOwner[uwSlot]=0; uwOverflow+=1; return true; }",
-            *[
-                f"            if (uwPc=={step}) {{ {identifier}=UMS_FilmHandle(uwFilm[uwSlot]); }}"
-                for step, identifier in tree.movies
-            ],
-            "            WaitForCutsceneToEnd(UMS_FilmHandle(uwFilm[uwSlot]));",
-            "            if (!UMSW_EndBlock(uwSlot,uwGeneration)) { return true; }",
-            "        }",
-            "        else if (!UMSW_Sleep(uwSlot,uwDelay)) { return true; }",
-        ]
-    else:
-        lines += [
-            ("        else " if joins or barriers else "        ")
-            + "if (!UMSW_Sleep(uwSlot,uwDelay)) { return true; }"
-        ]
-    for pc, (key, player) in profiles.items():
-        lines.append(f"        if (uwPc=={pc}) {{ BankLoad({key},{player}); }}")
-    lines += ["    }", "    else {", "        uwPc=0;"]
-    lines += ["        " + line for line in initial.splitlines() + timer_init]
-    # Do this only on initial entry. A resumed worker has neither a live
-    # bookmark event nor a usable raw cutscene ID.
-    if film and "EventCutsceneBookmark" in body and re.search(
+        panel_replay = panel_sequence(panel, dict(fields))
+    bookmark = bool(film and "EventCutsceneBookmark" in body and re.search(
         rf"\bTriggerAddEventCutsceneBookmarkFired\(\s*{re.escape(name)}\s*,", clean(code)
-    ):
-        lines.append(
-            f"        if (!UMS_FilmEvent({owner-1},EventCutsceneId(),EventCutsceneBookmark(),EventPlayer())) {{ return true; }}"
-        )
-    lines += [f"        {v}={expr};" for _, v, expr in events]
+    ))
     live_units = {}
     if sleep_lines and (counts.get("unit") or models):
         by_line = {}
@@ -469,21 +320,21 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     if frame_handles and not active_slots:
         from ..analysis.frame_controls import control_stores
         active_slots = control_stores(fields, frame_handles, actions, count, sleep_lines | bank_lines)
-    stores = FrameStores(owner,counts,count)
-    lines = stores.helpers + lines
-    lines += (
-        ["    }"] + render_waits(tree, owner, name, active_slots or fields, live_units=live_units, stores=stores, handoffs=handoffs, claims=(panel or {}).get("claimedItems", ())) + ["    return true;", "}"]
-    )
     from ..frontend.recovery_ast import verify_worker
-    worker = (shared_parent if shared_parent else "") + "\n".join(lines)
-    if image and image.get("registered"):
-        from ..frontend.calls import calls as image_calls
-        for c in reversed(list(image_calls(worker))):
-            if c.name=="DialogControlLastCreated":
-                worker=worker[:c.start]+"UMSL47_"+worker[c.start:]
-    if len(worker.encode("utf8"))>MAX_WORKER_BYTES:
-        # Keep declaration/restore indentation used by the entry bridge.
-        worker = "\n".join(s if len(s)-len(s.lstrip())<=8 else s.lstrip() for s in worker.split("\n"))
+    worker = core.worker_code(dict(
+        trigger=name, owner=owner, actions=actions, rows=worker_rows(tree), movies=tree.movies,
+        fields=fields, counts=list(counts.items()), active=active_slots, live=live_units,
+        handoffs={pc: (entry[0], entry[1]) for pc, entry in handoffs.items()},
+        claims=[(item[0], item[2]) for item in (panel or {}).get("claimedItems", ())],
+        profiles=list(profiles.items()), declarations=locals_, initial=initial.splitlines()+timer_init,
+        events=events, bookmark=bookmark, parent=shared_parent or "", screen=bool(screen_bound),
+        marker=bool(marker_bound), profile=bool(profile_label), skip=bool(skip_fields),
+        flags=flags, reset=reset,
+        group=(group["recipe"], group["blend"], group["fade"], group["dialogs"]) if group else None,
+        actors=actor_replay, models=list(replay_models(models, fields)),
+        motion=motion["replay"] if motion else None, panel=panel_replay,
+        image=(image["recreate"], image["id"], bool(image.get("registered"))) if image else None,
+    ))
     verify_worker(worker)
     if staged_bindings is not None and staging is not None:
         edges = tuple(destinations.values())

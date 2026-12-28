@@ -2,7 +2,6 @@
 
 from ..analysis.call_graph import current_effects
 from .entry import bank_barriers
-from .locals import FrameStores
 
 
 class WaitTree(list):
@@ -43,7 +42,7 @@ def special_sites(nodes, kinds):
     return (pc for pc, tag in nodes.sites.items() if tag in kinds)
 
 
-def _rows(nodes):
+def worker_rows(nodes):
     """Recompute subtree boundaries after UI statement insertion."""
     rows = []
     stack = [(None, iter(nodes))]
@@ -66,13 +65,3 @@ def _rows(nodes):
             else:
                 rows.append((pc, body[0], body[1] if body[0] == "audio" else body[1:]))
     return rows
-
-
-def render_waits(nodes, owner, trigger, fields, indent="    ", live_units=None,
-                 loop=False, stores=None, handoffs=None, claims=()):
-    stores = stores or FrameStores(owner, {}, 0)
-    shared = isinstance(fields, dict)
-    storage = ([] if shared else fields, fields if shared else {}, live_units or {})
-    controls = ({pc: (entry[0], entry[1]) for pc, entry in (handoffs or {}).items()},
-                [(item[0], item[2]) for item in claims])
-    return stores.render(_rows(nodes), (owner, trigger, indent, loop), storage, controls)

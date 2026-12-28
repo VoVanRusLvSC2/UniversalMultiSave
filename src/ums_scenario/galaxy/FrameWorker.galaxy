@@ -1,0 +1,86 @@
+// First entry and resume share the same local declarations.
+// @header
+// Resume $name without replaying prior actions.
+bool UMSW_Run$owner() {
+    int uwSlot;
+    int uwPc;
+    fixed uwDelay;
+// @host
+    int uwHost50=0;
+// @screen
+    bool uwScreenResume=false;
+// @marker
+    bool uwMarkerResume=false;
+// @handoff
+    int uwHandoffNew;
+    bool uwHandoffResume=false;
+// @profile
+    bool uwProfileResume=false;
+// @movie
+    int uwMovieId;
+// @generation
+    int uwGeneration;
+// @epoch
+    int uwEntry=uwEpoch;
+// @claim
+    if (UMS_IsLoading() || UMSX_Held()) { return true; }
+    uwSlot=UMSW_Claim($owner);
+    if (uwSlot>0) {
+// @flag
+        $flag=true;
+// @step
+        uwPc=uwStep[uwSlot];
+        uwDelay=uwDeadline[uwSlot];
+// @clock
+        if (uwReal[uwSlot]) { uwDeadline[uwSlot]=TimerGetElapsed(uwClock)+uwDelay; } else { uwDeadline[uwSlot]=GameGetMissionTime()+uwDelay; }
+// @mission
+        uwDeadline[uwSlot]=GameGetMissionTime()+uwDelay;
+// @read
+        $name=$slot[uwSlot];
+// @parent
+        uwHost50=UMSW50_Parent$owner();
+        if (uwHost50<=0) { uwOwner[uwSlot]=0; DataTableSetString(true,"UMS.VerifyError","Missing shared dialog"); return true; }
+// @blend
+        if (uwPc>=2) { $blend }
+// @fade
+        if (uwPc==3) { $fade }
+// @write
+        $slot[uwSlot]=$name;
+// @motion
+        uwDatamotion1[uwSlot]=uwMotion48Panel;
+        uwDatamotionepoch1[uwSlot]=uwMotion48Generation;
+// @image
+        uwDataimage1[uwSlot]=$id;
+// @ai
+        if (uwAI[uwSlot]) { uwDeadline[uwSlot]=AIGetTime()+uwDelay; }
+// @barrier
+        if ($condition) { uwDelay=0.0; }
+// @join
+        $elseIf ($condition) { if (!UMSW_Rejoin(uwSlot)) { return true; } }
+// @film
+        $elseIf ($condition) {
+            uwGeneration=uwEpoch;
+            if (UMS_FilmHandle(uwFilm[uwSlot])==c_cutsceneNone) { uwOwner[uwSlot]=0; uwOverflow+=1; return true; }
+// @rebind
+            if (uwPc==$pc) { $var=UMS_FilmHandle(uwFilm[uwSlot]); }
+// @filmEnd
+            WaitForCutsceneToEnd(UMS_FilmHandle(uwFilm[uwSlot]));
+            if (!UMSW_EndBlock(uwSlot,uwGeneration)) { return true; }
+        }
+// @sleep
+        $elseIf (!UMSW_Sleep(uwSlot,uwDelay)) { return true; }
+// @bank
+        if (uwPc==$pc) { BankLoad($bank,$player); }
+// @fresh
+    }
+    else {
+        uwPc=0;
+// @bookmark
+        if (!UMS_FilmEvent($index,EventCutsceneId(),EventCutsceneBookmark(),EventPlayer())) { return true; }
+// @event
+        $name=$expr;
+// @endFresh
+    }
+// @footer
+    return true;
+}

@@ -25,10 +25,3 @@ def shared_slots(fields, counts, actions, sleep_lines, count, required=None):
         return fields, counts, {}
     variables, sizes, active = plan
     return variables, dict(sizes), active
-
-
-class FrameStores:
-    def __init__(self, owner, counts, steps):
-        native = core.FrameStores(owner, list(counts.items()), steps)
-        self.helpers = native.helpers
-        self.render = native.render

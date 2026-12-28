@@ -15,10 +15,12 @@ macro_rules! galaxy {
 }
 
 pub mod allocation;
+pub mod bind;
 pub mod continuation;
 pub mod cursor;
 pub mod entry;
 pub mod players;
+pub mod resume;
 mod slots;
 
 pub type Windows = HashMap<String, Vec<(u32, String, String)>>;
