@@ -2,7 +2,27 @@
 
 The working branch still uses Python for orchestration and parts of the analysis. The Rust bridge converts the results into typed inputs. Only the generated Galaxy runs in StarCraft II.
 
+## Native Windows preview
+
+Build the [Win32 wizard](../rust/map/src/bin/ums-wizard/desktop.rs) from the repository root in PowerShell. Use a new destination directory. Keep the executable, archive helper, mod, and Recovery assets together.
+
+```powershell
+.\tools\build-native-wizard.ps1 -Destination .\native-preview
+.\native-preview\ums-wizard.exe
+```
+
+Drop an editable map onto the window and choose **Analyze map** to inspect the source tree. **Build world checkpoints** prepares a basic copy and requires explicit confirmation. For scripted interfaces and trigger continuations, use the expanded compiler, which still needs the Python host. The preview also supports repacking and recovery from a matching backup.
+
+To check the packaged analyzer without displaying a window, run the following command on a test map. It writes analysis files and updates recent projects under the current user's local app data. Exit code zero requires both JSON and HTML output.
+
+```powershell
+$process = Start-Process .\native-preview\ums-wizard.exe -ArgumentList '--smoke', '"C:\Maps\Example Map.SC2Map"' -WindowStyle Hidden -Wait -PassThru
+$process.ExitCode
+```
+
 ### Registered interface controls
+
+The [fade planner](../rust/galaxy/src/transfer/registered/fades.rs) reuses the slot owner and parent checks during pause and resume. It skips unbound cells and resolves each handle again after reconstruction. The [packed verifier](../rust/galaxy/src/transfer/registry/packed/grids.rs) checks the loop bounds, guard conditions and slot order against the generated token fingerprint. This detects changes during packaging. The timing of rendered transitions still needs a game test.
 
 The Recovery query records constructors, indices and native types. [Panel discovery](../rust/galaxy/src/inventory/widget_sites/panels.rs) matches all assignments to an owner. The [slot planner](../rust/galaxy/src/transfer/registered/panels.rs) joins those facts with dimensions and publication order, then emits preflight, index and readback checks. A live numeric ID alone never establishes ownership. The [Galaxy helper](../src/ums_scenario/galaxy/PanelRepair49.galaxy) checks the parent generation and recreates missing children using the original raw or template constructor. An unmatched owner, unknown type or expression with side effects cannot authorize repair.
 
