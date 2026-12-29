@@ -221,6 +221,7 @@ mod presentation;
 mod queries;
 mod recovery;
 mod registrations;
+mod script_scope;
 mod transfer;
 mod vision;
 mod vm;
@@ -263,6 +264,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     locals::register(module)?;
     planning::register(module)?;
     cinema::register(module)?;
+    script_scope::register(module)?;
     registrations::register(module)?;
     models::register(module)?;
     gui::register(module)?;

@@ -11,6 +11,7 @@ pub mod projection;
 pub mod readers;
 pub mod region_keys;
 pub mod regions;
+pub mod scope;
 pub mod selection;
 pub mod shapes;
 pub mod slots;

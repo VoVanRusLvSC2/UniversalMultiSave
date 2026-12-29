@@ -5,7 +5,6 @@ from dataclasses import dataclass, field
 
 from ..native import core
 from ..source import after_scripts as after_scripts
-from ..parser.lexer import tokens
 from .dialog_roots import LibraryGraph
 
 
@@ -178,50 +177,17 @@ class ScriptState:
 
 def scan_scripts(root, exported, files, folder=None, dependencies=()):
     """Only bind reachable includes and GUI blocks present in the runnable export."""
-    from .data_classes import aliases_for, guard_widgets
+    from .data_classes import guard_widgets
+    from ..frontend.recovery_ast import index
     sources = [exported, *files.values()]
     paths = ["MapScript.galaxy", *files]
     from .identities import identities
-    result = ScriptState(aliases=aliases_for(sources), identities=identities(sources,folder))
-    # Every closed-world proof needs include references, including maps
-    # without any dialog or timer constructors.
-    # Geometry is checked against the combined AST. A private layout
-    # declared in one included source has no foreign writes unless another
-    # translation unit also references its identifier.
-    if files:
-        from .startup_scope import scope
-        scope(result, exported, files.values())
-    # A proof from an included record is valid only when its root is
-    # private to that translation unit, including references in the export.
-    for body in files.values():
-        if "null" in body and ("region" in body or "sound" in body):
-            from ..frontend.recovery_ast import index
-            for key, kind in index(body).get("resetOnlyMembers", ()):
-                root_name = key.split(".", 1)[0].split("[", 1)[0]
-                if root_name in result.private_include_names:
-                    result.reset_members[key] = kind
+    result = ScriptState(identities=identities(sources,folder))
+    core.script_scope(result, sources, index)
     if folder is not None:
         from ..compiler.regions import placed_manifest, region_motion_ids
         result.region_ids, result.region_names, result.point_ids, result.unit_ids = placed_manifest(folder)
         result.motion_ids = region_motion_ids(sources, result.region_ids)
-    if any(any(t in src for t in ("transmissionsource", "wavetarget", "aifilter", "waveinfo", "ActorScopeFromUnit", "AIUnitGetWave")) for src in sources):
-        from ..frontend.recovery_ast import index
-        # Never combine local proofs when another file mentions the same handle.
-        trees = [index(src) for src in sources]
-        if all(not tree["errors"] for tree in trees):
-            for i, tree in enumerate(trees):
-                recipes = dict(tree["state"].get("literalHandles", ()))
-                derived = dict(tree["state"].get("unitHandles", ()))
-                if not recipes and not derived:
-                    continue
-                other = {token.text for j, src in enumerate(sources) if i!=j
-                         for token in tokens(src) if token.kind=="name"}
-                for name, owner in derived.items():
-                    if name not in other and owner not in other:
-                        result.unit_handles[name] = owner
-                for name, recipe in recipes.items():
-                    if name not in other and recipe.partition("(")[0] not in other and not ("Point(" in recipe and "Point" in other):
-                        result.literal_handles[name] = recipe
     shape_definitions = None
     def shape_functions():
         nonlocal shape_definitions
@@ -241,7 +207,6 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     def proven_readers(needs):
         return not needs or known_readers().issuperset(needs)
 
-    from ..frontend.recovery_ast import index
     from .region_readers import scope_sources
     core.region_origins(
         result, sources, paths, index, proven_readers,
@@ -296,7 +261,6 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         items.extend(local_declarations)
         banks={name for kind,name,_,_ in local_declarations if kind=="bank"}
         if banks:
-            from ..frontend.recovery_ast import index
             unused=set(index(source).get("unreferenced",()))
             for name in banks & unused:
                 if name not in exported and all(name not in other for key,other in files.items() if key!=path):

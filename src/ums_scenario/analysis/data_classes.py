@@ -41,21 +41,6 @@ def data_inventory(sources):
     return core.type_audit(_catalog(), list(gui_catalog().items()), facts)
 
 
-def aliases_for(sources):
-    aliases = {}
-    for source in sources:
-        if "typedef" not in source:
-            continue
-        tree = index(source)
-        if tree["errors"]:
-            continue
-        for name, kind, dims, line in tree["state"]["aliases"]:
-            value = (kind, dims)
-            if aliases.setdefault(name, value) != value:
-                raise ValueError(f"Ambiguous type alias {name}")
-    return aliases
-
-
 def durable_widgets(sources, guards=None):
     """Allow only non-escaping paths with a single creation site and living parent.
 
