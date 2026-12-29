@@ -135,8 +135,10 @@ impl Frontend {
             serde_json::from_str(data).map_err(|e| e.to_string())
         }
         let records = parse(catalog)?;
-        let events = startup(&parse(sdk)?["core"], &records)?;
-        let symbols = parse(&catalog::merge(sdk, catalog)?)?;
+        let mut symbols = parse(sdk)?;
+        // Native signatures can replace entries. Observe SDK constants first.
+        let events = startup(&symbols["core"], &records)?;
+        catalog::merge(&mut symbols, &records)?;
         let core = symbols["core"].as_object().ok_or("missing core")?;
         // These are permitted in the original construction sequence only.
         // In particular BankSave must never be repeated by a restore.

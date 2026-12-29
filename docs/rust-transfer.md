@@ -23,6 +23,14 @@ flowchart TD
     K --> L["Packaged map and coverage report"]
 ```
 
+## Recovery input boundary
+
+The Rust frontend assembles the vendored JavaScript SDK and selects a fixed module set per query. Galaxy source is a data argument. The language tools run inside QuickJS. The host can reuse a syntax session for independent fragments. A linked project gets a fresh session and a separate offset table per file. A developer probe changes only its own session and disables shared result caching there.
+
+A query key covers the bundle, function and typed arguments. The on-disk namespace also identifies the native binary. The project cache includes ordered sources, settings, compiler rules and external libraries. Keep rule paths relative to the checkout and preserve external paths. If a dependency cannot be enumerated, parse without persistent project caching.
+
+Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exercise syntax and linking without the Python host. The full map builder still uses Python to orchestrate analysis, field generation and verification. The Rust test loads the vendored SDK from the repository.
+
 ## Navigation
 
 | Concern | Implementation |
@@ -53,6 +61,7 @@ flowchart TD
 | Delayed child repairs | [writer checks](../rust/galaxy/src/inventory/widget_sites/late.rs), [12-map verification](expanded-r2211.md) |
 | Isolated Recovery sessions and bounded caches | [query execution](../rust/recovery/src/query.rs) |
 | Bundles, event registrations, board actions and linked AST queries | [SDK inputs](../rust/recovery/src/frontend.rs), [project and syntax queries](../rust/recovery/src/parse.rs) |
+| Compiler rule discovery, dependency identities and atomic cache records | [map cache](../rust/map/src/cache.rs), [host scope](../src/ums_scenario/frontend/tree_cache.py) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

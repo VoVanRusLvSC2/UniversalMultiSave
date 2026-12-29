@@ -11,42 +11,28 @@ from ..native import core
 _scope = ContextVar("recovery_cache", default=None)
 
 
-def fingerprint(files, settings, rules, *, root=None, engine=b""):
-    def identity(path):
-        # A temporary QA snapshot changes the checkout prefix, not its
-        # analysis rules. Preserve external dependency paths verbatim.
-        if root is not None and path.is_relative_to(root):
-            return "rule/" + path.relative_to(root).as_posix()
-        return "external/" + path.as_posix()
+def _inputs(files, settings):
+    return json.dumps(settings, sort_keys=True).encode(), [(str(p), text) for p, text in files.items()]
 
-    return core.cache_fingerprint(
-        engine, json.dumps(settings, sort_keys=True).encode(),
-        [(str(path), text) for path, text in files.items()],
-        [(identity(path), path) for path in rules],
-    )
+
+def fingerprint(files, settings, rules, *, root=None, engine=b""):
+    return core.cache_fingerprint(engine, *_inputs(files, settings), list(rules), root)
 
 
 @contextmanager
 def project(files, settings, dependencies):
+    from .query_cache import _engine
     directory = os.getenv("UMS_AST_CACHE")
     scope = None
     if directory and directory != "off":
         root = Path(__file__).resolve().parents[1]
-        rules = [p for p in root.rglob("*") if p.suffix in {".js", ".json", ".py"}]
-        for path in map(Path, dependencies):
-            if path.is_file():
-                rules.append(path)
-            elif path.is_dir():
-                rules.extend(p for p in path.rglob("*") if p.is_file() and p.suffix.lower() in {".galaxy", ".triggerlib", ".sc2lib", ".sc2mod", ".xml"})
-            else:
-                break  # Unknown dependencies must not share a persistent entry.
-        else:
+        engine = _engine()
+        if engine and (root / "frontend" / "recovery_ast.py").is_file():
             try:
-                from .query_cache import _engine
-                engine = _engine()
-                if engine and (root / "frontend" / "recovery_ast.py").is_file():
-                    scope = Path(directory) / fingerprint(files, settings, rules, root=root, engine=engine)
-            except (OSError, TypeError):
+                key = core.project_fingerprint(engine, *_inputs(files, settings), root, list(dependencies))
+                if key:
+                    scope = Path(directory) / key
+            except (OSError, TypeError, ValueError):
                 pass
     token = _scope.set(scope)
     try:

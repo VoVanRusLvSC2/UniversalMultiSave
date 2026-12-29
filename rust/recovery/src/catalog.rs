@@ -1,7 +1,7 @@
 //! Evidence about the implicit last-created dialog/control cursors.
 //! A matching signature can prove that a call preserves an identity.
 //! It never grants permission to replay the call or its arguments.
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
@@ -320,9 +320,8 @@ impl<'a> Catalog<'a> {
 
 /// Prefer SDK declarations where the editor and SDK disagree. Evidence
 /// that requires agreement explicitly checks both observations again.
-pub fn merge(sdk: &str, catalog: &str) -> Result<String, String> {
-    let mut types: Value = serde_json::from_str(sdk).map_err(|e| e.to_string())?;
-    let records: Map<String, Value> = serde_json::from_str(catalog).map_err(|e| e.to_string())?;
+pub fn merge(types: &mut Value, records: &Value) -> Result<(), String> {
+    let records = records.as_object().ok_or("missing editor declarations")?;
     let core = types
         .get_mut("core")
         .and_then(Value::as_object_mut)
@@ -332,10 +331,10 @@ pub fn merge(sdk: &str, catalog: &str) -> Result<String, String> {
             .into_iter()
             .find(|s| s.as_array().is_some_and(|v| !v.is_empty()))
         {
-            core.insert(name, sig.clone());
+            core.insert(name.clone(), sig.clone());
         }
     }
-    Ok(types.to_string())
+    Ok(())
 }
 
 #[cfg(test)]
@@ -370,12 +369,10 @@ mod tests {
     }
     #[test]
     fn compiler_signatures_preserve_unrelated_symbols() {
-        let output = merge(
-            r#"{"core":{"X":"int"}}"#,
-            r#"{"Y":{"sdk":["bool"],"editor97563":["void"]},"Z":{"editor97563":["int"]}}"#,
-        )
-        .unwrap();
-        let data: Value = serde_json::from_str(&output).unwrap();
+        let mut data = json!({"core":{"X":"int"}});
+        let records =
+            json!({"Y":{"sdk":["bool"],"editor97563":["void"]},"Z":{"editor97563":["int"]}});
+        merge(&mut data, &records).unwrap();
         assert_eq!(data["core"], json!({"X":"int","Y":["bool"],"Z":["int"]}));
     }
 }

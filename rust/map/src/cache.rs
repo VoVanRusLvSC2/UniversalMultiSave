@@ -34,6 +34,59 @@ pub fn fingerprint(
     Ok(format!("{:x}", state.finalize()))
 }
 
+/// A checkout can move between builds. Keep its rules relative but keep
+/// external paths distinct, including two libraries with identical filenames.
+pub fn rule_paths(root: Option<&Path>, paths: Vec<PathBuf>) -> io::Result<Vec<(String, PathBuf)>> {
+    paths
+        .into_iter()
+        .map(|path| {
+            let name = if let Some(root) = root.filter(|root| path.starts_with(root)) {
+                format!("rule/{}", crate::components::relative(root, &path)?)
+            } else {
+                let text = path
+                    .to_str()
+                    .ok_or_else(|| invalid("Invalid cache input path"))?;
+                format!("external/{}", text.replace(std::path::MAIN_SEPARATOR, "/"))
+            };
+            Ok((name, path))
+        })
+        .collect()
+}
+
+/// Only a complete dependency set can have a persistent cache entry. A
+/// missing or linked subtree disables persistence for this project alone.
+pub fn project_rules(root: &Path, dependencies: &[PathBuf]) -> io::Result<Vec<(String, PathBuf)>> {
+    fn append(paths: &mut Vec<PathBuf>, folder: &Path, extensions: &[&str]) -> io::Result<()> {
+        for (_, path) in crate::components::index(folder)? {
+            if path
+                .extension()
+                .and_then(|v| v.to_str())
+                .is_some_and(|ext| extensions.iter().any(|e| ext.eq_ignore_ascii_case(e)))
+            {
+                paths.push(path);
+            }
+        }
+        Ok(())
+    }
+    let mut paths = Vec::new();
+    append(&mut paths, root, &["js", "json", "py"])?;
+    if paths.is_empty() {
+        return Err(invalid("Missing Recovery rules"));
+    }
+    for path in dependencies {
+        if path.is_file() {
+            paths.push(path.clone());
+        } else {
+            append(
+                &mut paths,
+                path,
+                &["galaxy", "triggerlib", "sc2lib", "sc2mod", "xml"],
+            )?;
+        }
+    }
+    rule_paths(Some(root), paths)
+}
+
 fn location(scope: &Path, key: &str) -> io::Result<PathBuf> {
     if key.contains('/') || key.len() > 128 {
         return Err(invalid("Invalid cache key"));
@@ -82,6 +135,37 @@ pub fn write(scope: &Path, key: &str, payload: &[u8]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_tracks_nested_libraries_and_external_locations() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("compiler");
+        let lib = dir.path().join("lib");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(lib.join("nested")).unwrap();
+        fs::write(root.join("parser.js"), "rules").unwrap();
+        fs::write(root.join("rules.json"), "catalog").unwrap();
+        fs::write(root.join("ignored.txt"), "log").unwrap();
+        let module = lib.join("nested/Library.TriggerLib");
+        fs::write(&module, "functions").unwrap();
+        let stamp = |dep: &Path| {
+            let mut paths = project_rules(&root, &[dep.to_owned()])?;
+            assert_eq!(paths.len(), 3);
+            assert!(paths.iter().any(|(label, _)| label == "rule/parser.js"));
+            fingerprint(b"v1", b"{}", &[], &mut paths)
+        };
+        let before = stamp(&lib).unwrap();
+        fs::write(lib.join("README.md"), "unrelated").unwrap();
+        assert_eq!(stamp(&lib).unwrap(), before);
+        fs::write(&module, "changed").unwrap();
+        let changed = stamp(&lib).unwrap();
+        assert_ne!(before, changed);
+        let other = dir.path().join("Library.TriggerLib");
+        fs::write(&other, "changed").unwrap();
+        assert_ne!(stamp(&other).unwrap(), changed);
+        fs::remove_file(&other).unwrap();
+        assert!(stamp(&other).is_err());
+    }
     #[test]
     fn integrity_scope_and_atomic_replacement() {
         let dir = tempfile::tempdir().unwrap();

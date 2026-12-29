@@ -77,3 +77,24 @@ with TemporaryDirectory() as folder:
         assert first and second and first != second
     _engine.cache_clear()
 print("PASS native rule changes invalidate Recovery cache scopes")
+
+# Native traversal and explicitly enumerated inputs must identify the same
+# project. In particular a dependency directory can hold mixed-case assets.
+with TemporaryDirectory() as folder, patch.dict("os.environ", UMS_AST_CACHE=folder):
+    from ums_scenario.frontend import tree_cache
+    root = Path(tree_cache.__file__).resolve().parents[1]
+    library = Path(folder) / "pkg.SC2Mod"
+    library.mkdir()
+    module = library / "Library.TriggerLib"
+    module.write_text("first")
+    rules = [p for p in root.rglob("*") if p.suffix in {".js", ".json", ".py"}]
+    config = {"strict": False}
+    expected = fingerprint(files, config, rules + [module], root=root, engine=_engine())
+    with project(files, config, [library]):
+        assert current() == Path(folder) / expected
+        module.write_text("second")
+        with project(files, config, [library]):
+            assert current() and current().name != expected
+        assert current().name == expected
+    assert current() is None
+print("PASS native rule traversal, nested dependency change and context isolation")
