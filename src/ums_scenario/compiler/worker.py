@@ -2,7 +2,7 @@
 import re
 
 from ..analysis.call_graph import TRANSMISSIONS, wait_calls
-from ..analysis.liveness import live_after_wait
+from ..analysis.liveness import unit_cells
 from ..films import instrument
 from ..parser.statements import canonical, parse
 from ..source import PATH, clean, fields
@@ -10,7 +10,6 @@ from ..native import core
 from .continuations import wait_tree, special_sites, worker_rows
 from .custom import action_locals
 from .entry import entry_values, event_values
-from .locals import shared_slots, wait_locals
 from .parked import IDLE, constant_extents, idle_calls, private_timers
 from .sound import sound_references, sound_waits
 from .visual_waits import pin_scroll_controls
@@ -114,7 +113,6 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     actions, declarations = pin_portrait_controls(actions, declarations)
     from .models import model_plans, borrowed_actors
     actions, visual_plan = model_plans(actions, declarations + "\n" + "\n".join(inline))
-    models = visual_plan.names()
     actions, borrowed, actor_locals, actor_cells, actor_replay = borrowed_actors(
         actions, declarations + "\n" + "\n".join(inline))
     sound_flags=[]
@@ -123,7 +121,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     actions, declarations = pin_unit(actions, declarations, code)
     from .skip_scope import skip_scope
     actions, skip_fields = skip_scope(actions, declarations + initial + code)
-    from .motion import motion_plan, motion_locals
+    from .motion import motion_plan
     motion = motion_plan(actions, declarations, code)
     if motion:
         actions = "\n".join(motion["code"])
@@ -144,45 +142,17 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     if native_points != sum(1 for _ in special_sites(tree, {"barrier", "join", "dialogue"})):
         raise ValueError("unbound BankWait" if "BankWait(" in actions else "unbound native wait or unstable portrait")
     declarations += "\n" + "\n".join(inline)
-    reset = []
     from ..frontend.recovery_ast import dialog_group
     group = dialog_group(declarations, actions) if count == 3 else None
-    scalars = []
-    audiences = []
-    locals_, data = wait_locals(declarations, initial + "\n" + actions, reset, models, timers, sounds,
-                                group["owner"] if group else None, {name for name, _ in borrowed}, scalars, audiences)
-    if series:
-        locals_.extend(["int uwMarkerSerial=0;", "int uwMarkerRef;"])
-        data.append(("int","uwMarkerSerial"))
-    if motion:
-        motion_locals(motion, locals_, data)
-    for j, var in enumerate(sorted(rectangles)):
-        if ("region",var) not in data:
-            continue
-        data.remove(("region",var))
-        low, high = f"uwRect47Min{j}",f"uwRect47Max{j}"
-        for point,fn in [(low,"RegionGetBoundsMin"),(high,"RegionGetBoundsMax")]:
-            locals_.append(f"point {point};")
-            data.append(("point",point))
-            initial += f"\n{point}={fn}({var});"
-        reset.append(f"{var}=RegionRect(PointGetX({low}),PointGetY({low}),PointGetX({high}),PointGetY({high}));")
-    locals_.extend(actor_locals)
-    for cell in actor_cells:
-        if cell not in data:
-            data.append(cell)
-    if group:
-        data.extend((t, v) for t, v in group["inputs"] if (t, v) not in data)
-        data.extend(("popup", path) for path in group["dialogs"])
-    visual_locals, visual_data = visual_plan.storage(data)
-    locals_.extend(visual_locals)
-    data.extend(visual_data)
-    for flag in sound_flags:
-        locals_.append(f"bool {flag};")
-        data.append(("bool",flag))
-    for kind, var in parked:
-        typ = "sound" if kind=="waitsound" else kind
-        locals_.append(f"{typ} {var};")
-        data.append((kind, var))
+    locals_, data, reset, scalars, audiences, initial = core.worker_prepare(
+        declarations, initial, actions, visual_plan, dict(
+            series=bool(series), rectangles=rectangles, timers=set(timers), sounds=set(sounds),
+            borrowed={actor for actor, _ in borrowed}, actor_locals=actor_locals, actor_cells=actor_cells,
+            motion=(motion["pose"], list(map(tuple, motion["inputs"]))) if motion else None,
+            group=(group["owner"], list(map(tuple, group["inputs"])), group["dialogs"]) if group else None,
+            sound_flags=sound_flags, parked=parked,
+        ),
+    )
     from ..frontend.recovery_ast import image_plan
     image = image_plan(locals_, actions)
     if image and re.search(r"\b(?:UMSL47_)?DialogDestroy(?:All\s*\(|\s*\(\s*"+re.escape(image["parent"])+r"\b)", clean(code)):
@@ -199,54 +169,32 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
             f"if ({parent}<=0 || !DataTableValueExists(true,{key}) || !DataTableGetBool(true,{key}){foreign}) {{",
             *build, "}",
         ]
-    if image and ("int", image["id"]) in data:
-        data = [("image" if var == image["id"] else kind,var) for kind,var in data]
-        data.extend(("int",v) for v in image["inputs"] if ("int",v) not in data)
-    else:
+    context, data, keep_image = core.worker_context(actions, data, dict(
+        image=(image["id"], image["inputs"]) if image else None, timer=bool(timer_init),
+        events=events, skip=list(skip_fields),
+    ))
+    locals_.extend(context)
+    if not keep_image:
         image = None
-    if timer_init:
-        locals_.append("int uwTimerMask;")
-        data.append(("int", "uwTimerMask"))
-    if any(kind=="unit" for kind,_,_ in events):
-        live_events = live_after_wait(actions)
-    for kind, var, expr in events:
-        locals_.append(kind + " " + var + ";")
-        # A killed event source used only before parking is not a live reference.
-        if kind != "unit" or var in live_events:
-            data.append((kind, var))
     # A constructor may be the last lexical use of a local before Wait.
     from .pending_ui import bind_profile_label, pending_ui, profile_reads
     destinations={}
     handoffs = pending_ui(tree, code, declarations, scalars, destinations) if "LastCreated" in actions and "Dialog" in actions else {}
-    required = {pc: info[2] for pc, info in handoffs.items()}
     profiles = profile_reads(tree, code, scalars) if "BankLastCreated" in actions else {}
     profile_label = bind_profile_label(tree, code, name, profiles, destinations)
-    for pc, (_, player) in profiles.items():
-        required[pc] = set(required.get(pc, ())) | {player}
-    for kind, var, default in skip_fields:
-        locals_.append(f"{kind} {var}={default};")
-        data.append((kind, var))
-        for pc in range(1, count+1):
-            required[pc] = set(required.get(pc, ())) | {var}
     from .visual_waits import bind_sequence_parent, panel_plan
     panel = None if panel_replay else panel_plan(actions,audiences)
     if panel:
         from .visual_waits import bind_sequence_locals
         bind_sequence_locals(panel, data, tree)
         bind_sequence_parent(panel, tree, locals_, body)
-        for name in panel["audiences"]:
-            if ("playergroup",name) not in data:
-                data.append(("playergroup",name))
-            for pc in range(1,count+1):
-                required[pc] = set(required.get(pc, ())) | {name}
-    if any("uwHandoffText" in names for names in required.values()):
-        locals_.append('text uwHandoffText=StringToText("");')
-        data.append(("text","uwHandoffText"))
-    for field in scalars:
-        if panel and field[1] in panel.get("frameItems", ()):
-            continue
-        if field not in data and any(field[1] in names for names in required.values()):
-            data.append(field)
+    extra, data, required = core.worker_reads(data, scalars, dict(
+        steps=count, handoffs={pc: info[2] for pc, info in handoffs.items()},
+        profiles=[(pc, player) for pc, (_, player) in profiles.items()],
+        skips=[var for _, var, _ in skip_fields], audiences=panel["audiences"] if panel else [],
+        samples=set(panel.get("frameItems", ())) if panel else set(),
+    ))
+    locals_.extend(extra)
     from .regions import local_shapes
     geometry = local_shapes(declarations, initial, actions, data, readers, shape_inputs)
     frame_handles = {}
@@ -254,8 +202,12 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
         eligible = {var for kind, var in data if kind == "int" and var.isidentifier()
                     and var not in initial and var not in control_locals}
         frame_handles = frame_controls.classify(actions, eligible, declarations)
-    fields, sizes = core.worker_layout(actions, data, geometry, set(control_locals), set(frame_handles))
-    fields, counts, active_slots = shared_slots(fields, dict(sizes), actions, sleep_lines, count, required)
+    fields, sizes, active_slots, live_units = core.worker_slots(actions, data, dict(
+        geometry=geometry, controls=set(control_locals), handles=set(frame_handles),
+        lines=sleep_lines, count=count, required=required, models=bool(visual_plan.names()),
+        borrowed=borrowed,
+    ), unit_cells)
+    counts = dict(sizes)
     flags = []
     if "UMSL48_OwnsChild(" in actions:
         from ..analysis.variant_panels import resume_flags
@@ -266,24 +218,6 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     bookmark = bool(film and "EventCutsceneBookmark" in body and re.search(
         rf"\bTriggerAddEventCutsceneBookmarkFired\(\s*{re.escape(name)}\s*,", clean(code)
     ))
-    live_units = {}
-    if sleep_lines and (counts.get("unit") or models):
-        by_line = {}
-        try:
-            live_after_wait(actions, by_line)
-        except ValueError:
-            # Unknown control flow must retain all original reference checks.
-            pass
-        else:
-            live_units = {pc: by_line[line] for pc, line in sleep_lines.items() if line in by_line}
-    from ..analysis.liveness import refine_unit_cells
-    for pc, live in live_units.items():
-        live.update(required.get(pc, ()))
-    refine_unit_cells(actions, fields, sleep_lines, live_units, required)
-    for live in live_units.values():
-        for actor, unit in borrowed:
-            if actor in live:
-                live.add(unit)
     if staging is not None:
         staging.pop(owner,None)
         if handoffs:

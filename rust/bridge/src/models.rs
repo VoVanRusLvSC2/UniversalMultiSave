@@ -5,7 +5,7 @@ use ums_galaxy::{
 };
 
 #[pyclass(frozen)]
-struct ModelPlan(Plan);
+pub(super) struct ModelPlan(pub(super) Plan);
 #[pymethods]
 impl ModelPlan {
     fn names(&self) -> Vec<String> {

@@ -1309,6 +1309,8 @@ gv_ready=true;
     "DialogSetImageVisible(gv_hud,false);\nDialogSetVisible(gv_hud,lv_viewers,true);")
 personal,count,types=compile_actions(audience_panel,"int lv_glow;\nplayergroup lv_viewers;")
 assert "// Restore literal panel owner" in personal
+# The audience is a player group. Suspension must keep the trigger as its owner.
+assert personal.count("uwDelay,gt_T);") == 2 and "uwDelay,lv_viewers);" not in personal
 assert personal.count("DialogSetVisible(gv_hud,lv_viewers,true)")==2
 assert personal.count("PlayerGroupAdd(")==1 and personal.count('SoundLink("Cue"')==1
 assert personal.index("lv_viewers=uwDataplayergroup")<personal.index("DialogSetVisible(gv_hud,lv_viewers,true)")

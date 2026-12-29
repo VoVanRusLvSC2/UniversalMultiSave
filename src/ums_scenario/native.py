@@ -18,6 +18,7 @@ required = (
     "EventCatalog", "is_player_response", "entry_bridge", "dispatch_entry", "entry_flags", "entry_guard", "entry_init",
     "array_indices", "wait_locals", "shared_slots", "cell_aliases", "refine_cells",
     "flatten_calls", "first_result", "action_locals", "MAX_EXPANDED_BYTES", "HelperIndex", "helper_effects",
+    "worker_prepare", "worker_context", "worker_reads", "worker_slots",
     "borrowed_actors", "worker_models", "worker_layout", "worker_code", "MAX_WORKER_BYTES",
     "checkpoint_ref", "area_witness", "null_statement",
     "project_widgets", "widget_dimensions", "fixed_widget_slots", "widget_loop_members",

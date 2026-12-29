@@ -211,6 +211,7 @@ mod maps;
 mod markers;
 mod models;
 mod phases;
+mod planning;
 mod positions;
 mod presentation;
 mod queries;
@@ -253,6 +254,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     entry::register(module)?;
     inline::register(module)?;
     locals::register(module)?;
+    planning::register(module)?;
     models::register(module)?;
     gui::register(module)?;
     recovery::register(module)?;
