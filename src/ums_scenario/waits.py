@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 
 from .analysis.call_graph import current_effects, custom_entries, functions, syntax
 from .analysis.dependencies import library_helpers
-from .compiler.worker import MAX_WORKER_BYTES, timer_context, wait_worker
+from .compiler.worker import wait_worker
 from .native import core
 from .compiler.parked import dimensions
 from .analysis.records import pin_fields
@@ -43,20 +43,21 @@ def _call_ids(node, owner):
             if ref.get("Type") == "FunctionCall" and ref.get("Library", "") in ("", owner)]
 
 
-def _calls(root):
+def _call_rows(root):
     calls = root.findall("Element[@Type='FunctionCall']")
     owner = root.get("Id", "")
-    return calls, core.GuiCalls([
+    return calls, [
         (e.get("Id", ""), e.find("Disabled") is not None,
          [d.get("Id", "") for d in e.findall("FunctionDef[@Library='Ntve']")],
          _call_ids(e, owner))
         for e in calls
-    ])
+    ]
 
 
 def _guard_graph(root):
     from collections import Counter
-    calls, graph = _calls(root)
+    calls, rows = _call_rows(root)
+    graph = core.GuiCalls(rows)
     owner = root.get("Id", "")
     uses = Counter(
         ref.get("Id", "") for definition in root.findall("Element")
@@ -88,91 +89,59 @@ def _references(elements, owner):
             for ref in elements]
 
 
-def delayed_library_entries(root, code, next_owner, readers=None, shape_inputs=None):
-    """Remove the startup registration only when the GUI and script agree."""
+def editor_entries(root, code, next_owner, helpers, shape_inputs):
+    """Project the GUI once. Only apply XML edits after all workers are compiled."""
+    from .frontend.recovery_ast import _analysis
+    from .compiler.entry import event_catalog
+    from .compiler.lifetimes import timed_models
+
     libraries = [
         lib for lib in root.findall("Library")
         if lib.find("Root") is not None and lib.get("Id") != "A55E0401"
     ]
-    if not libraries:
+    actions = gui_actions(root)
+    if not libraries and not actions:
         return code, []
-    plans = core.library_delays(code, ["lib" + lib.get("Id", "") + "_gt_" for lib in libraries])
-    changes, extra = [], []
-    for lib, rows in zip(libraries, plans, strict=True):
-        nodes = gui_order(lib)
-        if len(rows) != len(nodes):
-            continue
-        _, graph = _calls(lib)
-        owner_id = lib.get("Id", "")
-        moved = False
-        for node, plan in zip(nodes, rows):
-            if plan is None or node.find("InitiallyOff") is not None or node.find("Condition") is not None:
-                continue
-            events, actions = node.findall("Event"), node.findall("Action")
-            if not graph.delayed(_references(events, owner_id), _references(actions, owner_id)):
-                continue
-            owner = next_owner + len(extra)
-            if owner > MAX_OWNERS:
-                break
-            name, start, delay, text = plan
-            worker, num, counts = wait_worker(
-                f"uwMap[{owner}]", text, owner, readers=readers, shape_inputs=shape_inputs
-            )
-            changes.extend((start, delay))
-            node.remove(events[0])
-            node.remove(actions[0])
-            moved = True
-            extra.append((owner, name, worker, num, counts))
-        if moved:
-            prune_actions(lib)
-    for a, b in sorted(changes, reverse=True):
-        code = code[:a] + code[b:]
-    return code, extra
 
+    ordered = [gui_order(lib) for lib in libraries]
 
-def helper_entries(root, code, helpers, next_owner, shape_inputs=None):
-    """Replace standalone actions only after compiling their resume handlers."""
-    nodes = gui_actions(root)
-    if not nodes:
-        return code, []
-    _, graph = _calls(root)
-    shapes = [
-        (len(node.findall("Parameter")), graph.direct(_references(node.findall("FunctionCall"), root.get("Id", ""))) if node.find("FlagAction") is not None else 0)
-        for node in nodes
+    def describe(lib, nodes):
+        owner = lib.get("Id", "")
+        triggers = [
+            (n.find("InitiallyOff") is not None, n.find("Condition") is not None,
+             _references(n.findall("Event"), owner), _references(n.findall("Action"), owner))
+            for n in nodes
+        ]
+        return owner, triggers, _call_rows(lib)[1]
+
+    action_rows = [
+        (len(n.findall("Parameter")), n.find("FlagAction") is not None,
+         _references(n.findall("FunctionCall"), root.get("Id", "")))
+        for n in actions
     ]
-    if not any(waits for _, waits in shapes):
-        return code, []
-    extra, edits = [], []
-    plans = core.standalone_actions(code, shapes, helpers)
-    for i, name, start, flat, signature, args, defaults, bounds in plans:
-        owner = next_owner + len(extra)
-        if owner > MAX_OWNERS:
-            break
-        try:
-            worker, num, counts = wait_worker(
-                "TriggerGetCurrent()", flat, owner,
-                readers=helpers.region_readers, shape_inputs=shape_inputs,
-            )
-        except (ValueError, RecursionError):
-            continue
-        if num != shapes[i][1] or len(worker.encode("utf8")) > MAX_WORKER_BYTES:
-            continue
-        worker, declaration, invoke = core.bind_action(owner, worker, signature, args)
-        uid = f"{0xAB225000 + owner:08X}"
-        if root.find(f"Element[@Id='{uid}']") is not None:
-            raise ValueError("Helper ID collision")
-        node = nodes[i]
+    code, detached, bindings, workers = core.compile_extras(
+        _analysis(), current_effects(), event_catalog, helpers, code, next_owner, dict(
+            libraries=[describe(lib, nodes) for lib, nodes in zip(libraries, ordered)],
+            actions=action_rows, calls=_call_rows(root)[1] if actions else [],
+            ids={n.get("Id", "") for n in root.findall("Element")} if actions else set(),
+            shapes=shape_inputs or {}, timed=timed_models(),
+        )
+    )
+    for lib, index in detached:
+        node = ordered[lib][index]
+        node.remove(node.find("Event"))
+        node.remove(node.find("Action"))
+    for lib in sorted({lib for lib, _ in detached}):
+        prune_actions(libraries[lib])
+    for index, uid, invoke in bindings:
+        node = actions[index]
         for ref in node.findall("FunctionCall"):
             node.remove(ref)
         ET.SubElement(node, "FunctionCall", Type="FunctionCall", Id=uid)
         call = ET.SubElement(root, "Element", Type="FunctionCall", Id=uid)
         ET.SubElement(call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123")
         ET.SubElement(call, "ScriptCode").text = block(invoke)
-        edits.extend([(start, start, declaration + "\n"), (*bounds, "\n    " + invoke + "\n")])
-        extra.append((owner, name, worker, num, counts, defaults))
-    for a, b, text in sorted(edits, reverse=True):
-        code = code[:a] + text + code[b:]
-    return code, extra
+    return code, workers
 
 
 def extra_entries(workers, entries, report):
@@ -180,7 +149,7 @@ def extra_entries(workers, entries, report):
     install, callbacks = [], []
     for owner, name, worker, n, counts, *args in entries:
         setup, callback, notes = core.extra_entry(owner, name, args[0] if args else None, n, worker)
-        workers[owner] = (f"uwMap[{owner}]", worker, n, counts)
+        workers[owner] = (f"uwMap[{owner}]", worker, n, dict(counts))
         install.extend(setup)
         callbacks.append(callback)
         report.extend(notes)
@@ -241,10 +210,7 @@ def expand_waits(
         raise ValueError(f"Expanded supports {MAX_OWNERS} map triggers.")
     nodes = trigger_nodes(names, root)
     helpers = helper_graph(code, local_code)
-    code, library = delayed_library_entries(root, code, len(names) + 1, helpers.region_readers, shape_inputs)
-    code, standalone = helper_entries(
-        root, code, helpers, len(names) + len(library) + 1, shape_inputs
-    )
+    code, extra = editor_entries(root, code, len(names) + 1, helpers, shape_inputs)
     workers = {}
     specialized = set()
     guarded = 0
@@ -264,7 +230,7 @@ def expand_waits(
     from .compiler.recursive import RecursiveEntries
 
     recursion = RecursiveEntries(
-        len(names) + len(library) + len(standalone) + len(entries) + 1,
+        len(names) + len(extra) + len(entries) + 1,
         source,
         cinema,
         bound_worker,
@@ -276,7 +242,7 @@ def expand_waits(
         entries,
         helpers,
         workers,
-        len(names) + len(library) + len(standalone) + 1,
+        len(names) + len(extra) + 1,
         source,
         cinema,
         recursion,
@@ -373,7 +339,7 @@ def expand_waits(
     for target, entry in recursion.entries.items():
         report.append(f"RecursiveEntry\t{entry[0]}\t{target}")
     install, callbacks = extra_entries(
-        workers, library + standalone + list(recursion.entries.values()), report
+        workers, extra + list(recursion.entries.values()), report
     )
     declarations = []
     if library_loops:

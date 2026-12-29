@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 pub mod actions;
 pub mod placed;
 pub mod records;
+pub mod workers;
 pub type Item = (String, String);
 pub type Definition = (Item, bool, String, Vec<Item>);
 

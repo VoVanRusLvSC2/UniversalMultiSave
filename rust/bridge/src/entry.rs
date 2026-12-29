@@ -70,17 +70,9 @@ fn residual_waits(
     )
     .map_err(PyValueError::new_err)
 }
-#[pyfunction]
-fn timer_context(
-    actions: &str,
-    widths: std::collections::HashMap<String, usize>,
-) -> PyResult<(String, Vec<String>)> {
-    ums_galaxy::frames::timers::context(actions, &widths).map_err(PyValueError::new_err)
-}
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<EventCatalog>()?;
     module.add_function(wrap_pyfunction!(residual_waits, module)?)?;
-    module.add_function(wrap_pyfunction!(timer_context, module)?)?;
     module.add_function(wrap_pyfunction!(lower_timer_waits, module)?)?;
     module.add_function(wrap_pyfunction!(is_player_response, module)?)?;
     module.add_function(wrap_pyfunction!(entry_init, module)?)?;

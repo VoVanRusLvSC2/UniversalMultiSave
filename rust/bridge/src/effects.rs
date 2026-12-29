@@ -5,7 +5,7 @@ use ums_galaxy::effects::{self, Range, Recovery, Site, Summary};
 
 use crate::queries::analysis::RecoveryAnalysis;
 use ums_galaxy::frames::{accounting, editor, recursive::inventory};
-type Lowered = (Vec<String>, String, Vec<(String, String)>, bool);
+
 type Output = (
     String,
     String,
@@ -87,17 +87,6 @@ impl Effects {
             items.into_iter().map(crate::editor::EditorJob).collect(),
             libraries,
         ))
-    }
-    fn lower_worker(
-        &self,
-        py: Python<'_>,
-        ast: &RecoveryAnalysis,
-        actions: &str,
-        body: &str,
-        film: bool,
-    ) -> PyResult<Lowered> {
-        let out = ast.with(py, |a| a.lower_worker(&self.0, actions, body, film))?;
-        Ok((out.inline, out.actions, out.parked, out.direct_timer))
     }
     fn validate_suspensions(&self, actions: &str, film: bool) -> PyResult<()> {
         ums_galaxy::frames::barriers::validate(&self.0, actions, film)

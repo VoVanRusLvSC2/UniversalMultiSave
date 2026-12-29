@@ -115,12 +115,6 @@ impl GuiCalls {
     fn new(rows: Vec<Call>) -> Self {
         Self(Calls::new(rows))
     }
-    fn delayed(&self, events: Vec<String>, actions: Vec<String>) -> bool {
-        self.0.delayed(&events, &actions)
-    }
-    fn direct(&self, ids: Vec<String>) -> usize {
-        self.0.direct(&ids)
-    }
     fn guarded(
         &self,
         roots: Vec<String>,
@@ -141,21 +135,54 @@ impl GuiCalls {
         Ok(indices.into_iter().zip(edits).collect())
     }
 }
+use gui::workers::{Action, Binding, Editor, Inputs, Library, Trigger, Worker};
+use pyo3::types::PyDict;
+
+type ExtraPlan = (String, Vec<(usize, usize)>, Vec<Binding>, Vec<Worker>);
+type LibraryRow = (String, Vec<Trigger>, Vec<Call>);
+
 #[pyfunction]
-fn library_delays(source: &str, prefixes: Vec<String>) -> PyResult<Vec<workers::Library>> {
-    workers::libraries(source, &prefixes).map_err(PyValueError::new_err)
-}
-#[pyfunction]
-fn standalone_actions(
-    source: &str,
-    nodes: Vec<(usize, usize)>,
+fn compile_extras(
+    ast: &crate::queries::analysis::RecoveryAnalysis,
+    engine: &crate::effects::Effects,
+    catalog: &crate::entry::EventCatalog,
     helpers: &HelperIndex,
-) -> PyResult<Vec<workers::Action>> {
-    workers::actions(source, &nodes, &helpers.0).map_err(PyValueError::new_err)
-}
-#[pyfunction]
-fn bind_action(owner: u32, worker: &str, signature: &str, args: &str) -> (String, String, String) {
-    workers::bind_action(owner, worker, signature, args)
+    code: String,
+    owner: u32,
+    args: &Bound<'_, PyDict>,
+) -> PyResult<ExtraPlan> {
+    macro_rules! field {
+        ($name:literal) => {
+            args.get_item($name)?
+                .ok_or_else(|| PyValueError::new_err(concat!("Missing editor input ", $name)))?
+                .extract()?
+        };
+    }
+    let libs: Vec<LibraryRow> = field!("libraries");
+    let actions: Vec<Action> = field!("actions");
+    let editor = Editor {
+        libraries: libs
+            .into_iter()
+            .map(|(id, triggers, calls)| Library {
+                id,
+                triggers,
+                calls: Calls::new(calls),
+            })
+            .collect(),
+        actions,
+        calls: Calls::new(field!("calls")),
+        ids: field!("ids"),
+    };
+    let input = Inputs {
+        effects: &engine.0,
+        catalog: &catalog.0,
+        helpers: &helpers.0,
+        readers: &helpers.3,
+        shapes: field!("shapes"),
+        timed: field!("timed"),
+    };
+    let plan = ast.with(args.py(), move |a| editor.plan(a, input, code, owner))?;
+    Ok((plan.source, plan.detached, plan.bindings, plan.workers))
 }
 #[pyfunction]
 #[pyo3(signature=(owner,name,args,sites,worker))]
@@ -173,9 +200,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(trigger_names, module)?)?;
     module.add_class::<GuiCalls>()?;
     module.add_function(wrap_pyfunction!(detached_actions, module)?)?;
-    module.add_function(wrap_pyfunction!(library_delays, module)?)?;
-    module.add_function(wrap_pyfunction!(standalone_actions, module)?)?;
-    module.add_function(wrap_pyfunction!(bind_action, module)?)?;
+    module.add_function(wrap_pyfunction!(compile_extras, module)?)?;
     module.add_function(wrap_pyfunction!(extra_entry, module)?)?;
     module.add_function(wrap_pyfunction!(project_references, module)?)?;
     module.add_function(wrap_pyfunction!(reference_definition, module)?)?;

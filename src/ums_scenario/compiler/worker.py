@@ -2,22 +2,11 @@
 
 from ..analysis.call_graph import current_effects
 import json
-from ..source import fields
 from ..native import core
 from ..frontend.recovery_ast import _analysis
 
 
 MAX_WORKER_BYTES = core.MAX_WORKER_BYTES
-
-
-def timer_context(actions, code):
-    """Save matches for a timer array as bits, never the transient event handle."""
-    widths = {
-        path: int(dims[0][1])
-        for path, kind, dims in fields(code)
-        if kind == "timer" and len(dims) == 1
-    }
-    return core.timer_context(actions, widths)
 
 
 def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_inputs=None, markers=(), timed_markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None, frame_controls=None, inferred_slots=None, screen_plans=None):
