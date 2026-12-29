@@ -100,7 +100,46 @@ fn worker_imports(facts: &Bound<'_, PyAny>) -> PyResult<(Vec<usize>, Types)> {
     };
     Ok(workers.select(&triples(&rows(facts, "widgetOwners")?)?))
 }
+#[pyfunction]
+fn list_prefixes(
+    facts: &Bound<'_, PyAny>,
+    fields: &Bound<'_, PyAny>,
+    external: &Bound<'_, PyAny>,
+) -> PyResult<std::collections::HashMap<String, Vec<String>>> {
+    let mut lists = vec![];
+    for item in rows(facts, "registeredLists")?.try_iter()? {
+        let r = item?;
+        lists.push(cursor::Prefix {
+            source: candidate(&r, &r.get_item(2)?)?,
+            labels: r.get_item(3)?.extract()?,
+            selected: r.get_item(4)?.extract()?,
+            offset: if r.len()? > 5 {
+                r.get_item(5)?.extract()?
+            } else {
+                0
+            },
+        });
+    }
+    if lists.is_empty() {
+        return Ok(Default::default());
+    }
+    let owners = triples(&rows(facts, "widgetOwners")?)?;
+    let registrations = rows(facts, "registrations")?
+        .try_iter()?
+        .map(|r| r?.get_item(0)?.extract())
+        .collect::<PyResult<_>>()?;
+    cursor::prefixes(
+        &owners,
+        registrations,
+        &names(fields)?,
+        lists,
+        &scope(external)?,
+    )
+    .map_err(PyValueError::new_err)
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(list_prefixes, module)?)?;
     module.add_function(wrap_pyfunction!(cursor_claims, module)?)?;
     module.add_function(wrap_pyfunction!(registered_imports, module)?)?;
     module.add_function(wrap_pyfunction!(worker_imports, module)?)?;

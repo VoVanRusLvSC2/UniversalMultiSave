@@ -44,28 +44,12 @@ def observe_widgets(exported, files, state):
     if "c_invalidDialog" in exported:
         tree = index(exported)
         if not tree["errors"]:
-            if not files:
-                for key,kind,wrapper,callback in tree["widgets"].get("dormant", ()):
-                    if not key.startswith("libA55E0401_"):
-                        state.dormant_widgets[key] = (kind,wrapper)
-            # A second translation unit could publish the trigger itself,
-            # even if it never names the action containing the screen button.
-            shared_trigger = any(kind == "trigger" and name in state.include_names
-                                 for name, kind, *_ in tree["state"]["globals"])
-            if not shared_trigger:
-                for fn in tree["widgets"].get("unusedActions", ()):
-                    if not any(fn in src for src in files.values()):
-                        state.unused_actions.add(fn)
-            for key, readers in tree["widgets"].get("sentinelReads", ()):
-                if (not state.include_names.intersection({key, "c_invalidDialogControlId", *readers})
-                        and not any(fn in src for fn in readers for src in files.values())):
-                    state.sentinel_reads[key] = readers
-            for key,kind in tree["widgets"]["vacant"]:
-                base = key.split("[",1)[0].split(".",1)[0]
-                if ((base.startswith("gv_") or (base.startswith("lib") and "_gv_" in base))
-                        and not base.startswith("libA55E0401_")
-                        and not any(base in other for other in files.values())):
-                    state.vacant_widgets[key] = kind
+            dormant, unused, readers, vacant = core.dormant_handles(
+                tree, set(state.include_names), list(files.values()))
+            state.dormant_widgets.update(dormant)
+            state.unused_actions.update(unused)
+            state.sentinel_reads.update(readers)
+            state.vacant_widgets.update(vacant)
     if len(origins)!=1 or origins[0][0] is None:
         return
     path, source, facts, calls = origins[0]
@@ -73,12 +57,9 @@ def observe_widgets(exported, files, state):
         return
     # Sentinel-only slots carry no engine identity. Keep their verified
     # value in the checkpoint even when the owner is a structure member.
-    for field,kind in facts["vacant"]:
-        base=field.split(".")[0]
-        if base not in exported and all(base not in other for key,other in files.items() if key!=path):
-            state.vacant_widgets[field]=kind
     from .delayed_labels import retain_labels
     others = [exported, *(v for k,v in files.items() if k != path)]
+    state.vacant_widgets.update(core.private_vacant(facts, others))
     source, countdowns, handles = ((source, {}, []) if any("TriggerAddEventDialogControl" in s for s in others)
                                     else retain_labels(source, others))
     from .variant_panels import retain_variants

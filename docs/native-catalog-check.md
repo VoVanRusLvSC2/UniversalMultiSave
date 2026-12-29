@@ -26,3 +26,11 @@ Client build 96921, Git blob `234e10be74bcb68771475cc942c978a0179ff2f7`, compare
 Eight SDK entries declare a void return where both registration tables record a boolean. They are `UnitAbilityAdd`, `UnitAbilityRemove`, `UnitAbilityChangeCardId`, `UnitAbilityChangeLink`, `UnitInventoryAdd`, `UnitLootDropPoint`, `UnitLootDropUnit` and `BehaviorAddToSharedTrackedUnitList`. Both tables also include a leading trigger parameter for `TriggerAddEventGameTimeEvent` and `TriggerAddEventUnitSpendVital` that is absent from the SDK entries.
 
 Signature agreement establishes arity and types for these builds. It cannot establish property safety on an individual control, runtime side effects, or save/load equivalence. For example, [DialogControlGetDialog](https://mapster.talv.space/galaxy/reference/dialog-control-get-dialog) and [DialogControlGetType](https://mapster.talv.space/galaxy/reference/dialog-control-get-type) accept an integer handle. A recreated object must still belong to the correct parent and match the expected control type. [DialogControlIsEnabled](https://mapster.talv.space/galaxy/reference/dialog-control-is-enabled) also requires the player. A single shared boolean cannot represent per-player state.
+
+## Applying the comparison to a map
+
+Intersect the differing names with Recovery call sites. Exclude declarations and locally resolved symbols. Identify the caller, arity, use of the return value and the resulting state change. Compare the same call in the packed script before attributing an error to code generation.
+
+The R2618 scan of the twelve original map entry scripts found one use of a disputed name in 204,003 call records. The unit ability addition was a standalone statement with the same arguments in the existing R2594 output. This check covers the map entry scripts. Dependency implementations and live gameplay need separate checks.
+
+An ability list change is different from enabling an existing ability. [Combat](../src/mod/Combat.galaxy) and [Advanced](../src/mod/Advanced.galaxy) iterate abilities present on the unit. This does not establish that the saved set itself is restored. A regression test should compare the set of ability links before addition, after addition and after returning to either checkpoint, both with a surviving unit and with a recreated unit. Check command availability separately.

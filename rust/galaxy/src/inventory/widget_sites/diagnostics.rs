@@ -190,6 +190,69 @@ pub fn siblings(
     groups.retain(|group| group.len() > 1);
     groups
 }
+
+/// A pending getter is diagnostic evidence only. Resolve its source location
+/// without granting a constructor when several projections share a shape.
+pub fn pending_slots(
+    source: &str,
+    mut sites: Vec<Publication>,
+    report: &[String],
+) -> Result<Vec<String>, String> {
+    use crate::transfer::registry::layout::declaration;
+    if sites.is_empty() {
+        return Ok(vec![]);
+    }
+    let mut paths = HashMap::new();
+    for row in report {
+        let Some((path, _)) = row
+            .strip_prefix("Partial\tControl\t")
+            .and_then(|s| s.split_once('\t'))
+        else {
+            continue;
+        };
+        paths
+            .entry(declaration(path))
+            .and_modify(|previous| {
+                if *previous != Some(path) {
+                    *previous = None
+                }
+            })
+            .or_insert(Some(path));
+    }
+    let lines = breaks(source);
+    let len = source.chars().count();
+    let mut out = vec![];
+    sites.sort_by_key(|r| r.2);
+    for (name, cell, pos) in sites {
+        if pos >= len {
+            return Err(format!("Pending control outside source at {pos}"));
+        }
+        if let Some(Some(path)) = paths.get(&name) {
+            out.push(format!("PendingControlSlot50\tControl\t{path}\t{cell}\tMapScript.galaxy:{}\tFixed destination. Last-created handle requires a separate binding proof.",line(&lines,pos)));
+        }
+    }
+    Ok(out)
+}
+
+#[test]
+fn pending_cells_use_scalar_coordinates_and_reject_ambiguous_names() {
+    let source = "🔬 Ж\nX";
+    let inputs = vec![("x[]".into(), "4".into(), 4)];
+    let rows = [
+        "Partial\tControl\tx[i]\tExisting control",
+        "Partial\tControl\tx[j]\tExisting control",
+    ]
+    .map(String::from);
+    assert!(
+        pending_slots(source, inputs.clone(), &rows[..1]).unwrap()[0]
+            .contains("\tMapScript.galaxy:2\t")
+    );
+    assert!(pending_slots(source, inputs.clone(), &rows)
+        .unwrap()
+        .is_empty());
+    assert!(pending_slots("X", inputs, &rows).is_err());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

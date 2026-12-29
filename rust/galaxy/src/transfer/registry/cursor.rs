@@ -81,6 +81,106 @@ impl Flow {
     }
 }
 
+pub fn list_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "c_triggerControlTypeListBox" | "c_triggerControlTypePulldown"
+    )
+}
+
+pub struct Prefix {
+    pub source: Candidate,
+    pub labels: Vec<String>,
+    pub selected: i32,
+    pub offset: usize,
+}
+
+/// Only drop writes which a single private constructor will replay. If two
+/// sites can publish the same handle, neither supplies a reliable prefix.
+pub fn prefixes(
+    sites: &Sites,
+    registrations: Vec<String>,
+    candidates: &Names,
+    lists: Vec<Prefix>,
+    external: &External,
+) -> Result<HashMap<String, Vec<String>>, String> {
+    let mut counts = HashMap::new();
+    for field in registrations {
+        *counts.entry(field).or_insert(0usize) += 1;
+    }
+    let mut result = HashMap::new();
+    let mut seen = Names::new();
+    for Prefix {
+        source,
+        mut labels,
+        selected,
+        offset,
+    } in lists
+    {
+        let (field, role, _) = sites
+            .get(source.site)
+            .ok_or("Invalid list constructor site")?;
+        if !seen.insert(field.clone()) {
+            result.remove(field);
+            continue;
+        }
+        let base = field.split(['.', '[']).next().unwrap();
+        if role != "Control"
+            || offset == 0
+            || !list_kind(&source.kind)
+            || !candidates.contains(field)
+            || counts.get(field) != Some(&1)
+            || external.contains(base)
+            || !source.private(external)
+            || selected < 0
+            || selected as usize > labels.len()
+        {
+            continue;
+        }
+        if selected != 0 {
+            labels.push(selected.to_string());
+        }
+        if offset <= labels.len() {
+            labels.truncate(offset);
+            result.insert(field.clone(), labels);
+        }
+    }
+    Ok(result)
+}
+
+#[test]
+fn list_writes_require_private_unambiguous_constructors() {
+    let compute = |count: usize, limit: usize, other: &str| {
+        let sites = vec![("x.items".into(), "Control".into(), "d".into())];
+        let entries = (0..count)
+            .map(|_| Prefix {
+                source: Candidate {
+                    site: 0,
+                    kind: "c_triggerControlTypeListBox".into(),
+                    symbols: Names::from(["make".into()]),
+                },
+                labels: vec!["".into(), "two".into()],
+                selected: 2,
+                offset: limit,
+            })
+            .collect();
+        prefixes(
+            &sites,
+            vec!["x.items".into()],
+            &Names::from(["x.items".into()]),
+            entries,
+            &External::Source(other),
+        )
+        .unwrap()
+    };
+    assert_eq!(compute(1, 3, "")["x.items"], ["", "two", "2"]);
+    assert_eq!(compute(1, 1, "")["x.items"], [""]);
+    assert!(compute(2, 1, "").is_empty());
+    assert!(compute(1, 4, "").is_empty());
+    assert!(compute(1, 2, "make()").is_empty());
+    assert!(compute(1, 2, "escape(x)").is_empty());
+}
+
 pub type Types = Vec<(usize, String)>;
 #[derive(Default)]
 pub struct Additions {

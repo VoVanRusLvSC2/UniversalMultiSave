@@ -237,10 +237,7 @@ impl Source {
             if role != "Control"
                 || parent == "?"
                 || !facts.children.contains_key(name)
-                || !matches!(
-                    kind.as_str(),
-                    "c_triggerControlTypeListBox" | "c_triggerControlTypePulldown"
-                )
+                || !crate::transfer::registry::cursor::list_kind(kind)
                 || name.contains('[')
                 || counts[name] != 1
                 || registry.controls.get(name).is_none_or(|o| o.unknown_write)

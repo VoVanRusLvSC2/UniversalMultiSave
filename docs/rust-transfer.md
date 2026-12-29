@@ -115,6 +115,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Dialog surface claims, parked startup windows, controls and localized list mutations | [builder checks](../rust/galaxy/src/transfer/registry/packed/builders.rs), [worker matching](../rust/galaxy/src/transfer/registry/packed/parked.rs), [list publication](../rust/galaxy/src/transfer/registry/packed/lists.rs) |
 | Optional cross-build declaration check | [Method and results](native-catalog-check.md), [Rust example](../rust/galaxy/examples/check_api.rs) |
 | Builder children, grid peers, placement, selection and staged event bindings | [Evidence join](../rust/galaxy/src/transfer/builder/bind.rs), [transactional graph edits](../rust/galaxy/src/transfer/builder/bind/output.rs) |
+| Vacant handles, shared triggers and localized list replay | [Lifetime](../rust/galaxy/src/inventory/widget_sites/lifetime.rs), [constructor scope](../rust/galaxy/src/transfer/registry/cursor.rs), [pending slot diagnostics](../rust/galaxy/src/inventory/widget_sites/diagnostics.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

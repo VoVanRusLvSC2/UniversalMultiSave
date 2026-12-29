@@ -51,6 +51,7 @@ required = (
     "cell_selector", "cell_definition", "cell_candidates", "cell_emit", "verify_owners",
     "mixed_contracts", "bind_mixed", "verify_mixed",
     "normalized_owner", "verify_cursor_owner", "verify_branch_order",
+    "dormant_handles", "pending_slots", "private_vacant", "list_prefixes",
     "builder_guards", "builder_controls", "selection_bindings", "project_controls", "verified_routes", "unresolved_uses",
     "click_report", "indexed_path", "verify_click_routes", "resumed_local_hits",
     "placed_parameters", "placed_conditions", "marker_key", "marker_template", "marker_preflight",

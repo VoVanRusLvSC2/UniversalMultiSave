@@ -7,6 +7,7 @@ pub mod fragment;
 pub mod journals;
 pub mod late;
 pub mod layers;
+pub mod lifetime;
 pub mod panels;
 pub mod projection;
 pub mod rewrite;

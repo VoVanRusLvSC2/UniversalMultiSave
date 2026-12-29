@@ -526,7 +526,59 @@ impl WidgetSites {
         Ok(result)
     }
 }
+#[pyfunction]
+fn pending_slots(
+    source: &str,
+    facts: &Bound<'_, PyAny>,
+    report: Vec<String>,
+) -> PyResult<Vec<String>> {
+    diagnostics::pending_slots(source, rows(facts, "pendingControlSlots")?, &report)
+        .map_err(PyValueError::new_err)
+}
+
+type Handles = (
+    HashMap<String, (String, String)>,
+    Names,
+    HashMap<String, Vec<String>>,
+    Routes,
+);
+
+#[pyfunction]
+fn dormant_handles(
+    tree: &Bound<'_, PyAny>,
+    includes: Names,
+    others: Vec<String>,
+) -> PyResult<Handles> {
+    let facts = tree.get_item("widgets")?;
+    let mut globals = Names::new();
+    for row in tree.get_item("state")?.get_item("globals")?.try_iter()? {
+        let row = row?;
+        if row.get_item(1)?.eq("trigger")? {
+            globals.insert(row.get_item(0)?.extract()?);
+        }
+    }
+    let input = sites::lifetime::Candidates {
+        dormant: rows(&facts, "dormant")?,
+        unused: names(&records(&facts, "unusedActions")?)?,
+        globals,
+        readers: rows(&facts, "sentinelReads")?,
+        vacant: rows(&facts, "vacant")?,
+    };
+    let out = input.classify(&includes, &others);
+    Ok((out.dormant, out.unused, out.readers, out.vacant))
+}
+#[pyfunction]
+fn private_vacant(facts: &Bound<'_, PyAny>, others: Vec<String>) -> PyResult<Routes> {
+    Ok(sites::lifetime::private_vacant(
+        rows(facts, "vacant")?,
+        &others,
+    ))
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(dormant_handles, module)?)?;
+    module.add_function(wrap_pyfunction!(pending_slots, module)?)?;
+    module.add_function(wrap_pyfunction!(private_vacant, module)?)?;
     module.add_class::<WidgetSites>()?;
     module.add_function(wrap_pyfunction!(indexed_families, module)?)?;
     module.add_function(wrap_pyfunction!(delayed_siblings, module)?)?;
