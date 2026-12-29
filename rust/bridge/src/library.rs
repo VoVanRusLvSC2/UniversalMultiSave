@@ -111,10 +111,40 @@ fn library_plan<'py>(
     result.set_item("private", plan.private)?;
     Ok(result)
 }
+use ums_map::library::closure;
+#[pyfunction]
+fn library_scripts(
+    code: &str,
+    roots: Vec<PathBuf>,
+    mods: Vec<PathBuf>,
+    read: &Bound<'_, PyAny>,
+) -> PyResult<Vec<closure::Script>> {
+    closure::sources(code, &roots, &mods, |path, name| {
+        if path.is_dir() {
+            return library::read_component(path, name).map_err(|e| e.to_string());
+        }
+        read.call1((path, name))
+            .and_then(|v| v.extract())
+            .map_err(|e| e.to_string())
+    })
+    .map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn library_passive(sources: Vec<String>, providers: Names) -> PyResult<bool> {
+    closure::passive_imports(&sources, &providers).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn library_risks(rows: Vec<closure::Function>, callbacks: ByName) -> PyResult<ByName> {
+    closure::paths(rows, callbacks).map_err(PyValueError::new_err)
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(library_plan, module)?)?;
     module.add_function(wrap_pyfunction!(library_values, module)?)?;
     module.add_function(wrap_pyfunction!(library_mixed, module)?)?;
+    module.add_function(wrap_pyfunction!(library_scripts, module)?)?;
+    module.add_function(wrap_pyfunction!(library_risks, module)?)?;
+    module.add_function(wrap_pyfunction!(library_passive, module)?)?;
     module.add_function(wrap_pyfunction!(library_paths, module)?)?;
     module.add_function(wrap_pyfunction!(library_component, module)?)?;
     module.add_function(wrap_pyfunction!(library_types, module)?)?;

@@ -13,6 +13,7 @@ use std::{
 };
 use unicode_casefold::UnicodeCaseFold;
 
+pub mod closure;
 pub mod fields;
 pub mod widgets;
 pub type Types = BTreeMap<String, Option<String>>;

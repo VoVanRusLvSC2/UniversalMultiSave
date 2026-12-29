@@ -1,7 +1,6 @@
 """Resolve declared SC2Mod dependencies without copying or editing library code."""
 import os
 from pathlib import Path
-import re
 import xml.etree.ElementTree as ET
 
 from .globals import declarations
@@ -243,9 +242,7 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 from .layout_defaults import passive_routes
                 sources=[code,*(text for pair in providers.values() for text in pair)]
                 # Unresolved project includes could mutate or alias a stock hook.
-                imports={name.removesuffix("_h") for text in sources for name in
-                         re.findall(r'(?m)^\s*include\s+"([^"]+?)(?:\.galaxy)?"',text)}
-                if imports <= set(providers) | {"TriggerLibs/NativeLib","TriggerLibs/natives"}:
+                if core.library_passive(sources, set(providers)):
                     passive.update(passive_routes(layouts,docs,sources))
         except (ValueError, OSError, ET.ParseError) as exc:
             warnings.append(f"ExternalLayoutDeferred\tControl\tXML defaults\t{exc}")
