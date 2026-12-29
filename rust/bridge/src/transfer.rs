@@ -15,6 +15,7 @@ mod graph_controls;
 mod linked;
 mod live_owners;
 mod origins;
+mod owner_checks;
 mod pipeline;
 mod policy;
 mod profiles;
@@ -165,6 +166,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     subscriptions::register(module)?;
     clicks::register(module)?;
     cells::register(module)?;
+    owner_checks::register(module)?;
     windows::register(module)?;
     surface::register(module)?;
     widgets::register(module)?;

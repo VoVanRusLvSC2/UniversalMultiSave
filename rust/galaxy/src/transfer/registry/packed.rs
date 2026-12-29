@@ -9,6 +9,7 @@ use crate::{
 use std::collections::{HashMap, HashSet};
 
 pub mod calls;
+pub mod owners;
 
 pub(super) const PREP: &str = "UMSX_Prepare";
 pub(super) const CHECK: &str = "UMS_AutoCheckFields";

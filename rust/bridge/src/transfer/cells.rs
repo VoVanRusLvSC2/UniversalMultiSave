@@ -105,19 +105,6 @@ fn cell_emit(
         .collect::<PyResult<_>>()?;
     Ok(cells::emit(options, &names(active)?))
 }
-#[pyfunction]
-fn verify_cells(py: Python<'_>, stream: &Bound<'_, PyAny>, report: Vec<String>) -> PyResult<Names> {
-    if !report.iter().any(|r| r.starts_with("CellRange48\t")) {
-        return Ok(Names::new());
-    }
-    let tokens: Vec<Py<crate::Token>> = stream.extract()?;
-    py.allow_threads(|| {
-        let words: Vec<_> = tokens.iter().map(|t| t.get().text.as_str()).collect();
-        cells::verify(&words, &report)
-    })
-    .map_err(PyValueError::new_err)
-}
-
 fn evidence(facts: &Bound<'_, PyAny>) -> PyResult<Evidence> {
     let mut data = Evidence {
         sites: sites(facts)?,
@@ -176,7 +163,6 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(cell_definition, module)?)?;
     module.add_function(wrap_pyfunction!(cell_candidates, module)?)?;
     module.add_function(wrap_pyfunction!(cell_emit, module)?)?;
-    module.add_function(wrap_pyfunction!(verify_cells, module)?)?;
     module.add_function(wrap_pyfunction!(mixed_contracts, module)?)?;
     module.add_function(wrap_pyfunction!(bind_mixed, module)?)?;
     module.add_function(wrap_pyfunction!(verify_mixed, module)?)?;

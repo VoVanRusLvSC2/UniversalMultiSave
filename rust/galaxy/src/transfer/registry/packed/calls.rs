@@ -3,7 +3,7 @@
 use super::{Witness, CHECK, PREP, RESET, SAVE};
 use crate::delimiters::Delimiters;
 
-fn lex(source: &str) -> Result<Vec<&str>, String> {
+pub(super) fn lex(source: &str) -> Result<Vec<&str>, String> {
     crate::tokens(source)
         .map(|token| token.map(|t| t.text).map_err(|e| e.to_string()))
         .collect()
@@ -13,7 +13,7 @@ fn preceding(words: &[&str], i: usize, needle: &[&str]) -> bool {
     i >= needle.len() && &words[i - needle.len()..i] == needle
 }
 
-fn endpoints(words: &[&str]) -> Result<Vec<usize>, String> {
+pub(super) fn endpoints(words: &[&str]) -> Result<Vec<usize>, String> {
     let mut ends = vec![0; words.len()];
     let mut stack = Delimiters::default();
     for (i, &word) in words.iter().enumerate() {

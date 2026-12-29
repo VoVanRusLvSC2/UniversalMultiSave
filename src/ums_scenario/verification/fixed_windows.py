@@ -1,5 +1,6 @@
 """Preserve the proof of startup window validation in the packed script."""
 from ..parser.lexer import tokens
+from ..native import core
 from ..presentation import binding_key
 from ..templates import galaxy
 
@@ -27,7 +28,6 @@ def _verify_retained(words, ends, rows, paths):
 
 
 def verify(words, ends, rows, roots, *, packed_script=False):
-    from .live_owners import _join
     eager = {}
     bounded = {}
     projections = {}
@@ -145,7 +145,7 @@ def verify(words, ends, rows, roots, *, packed_script=False):
             continue
         if word in bodies:
             raise ValueError("Duplicate fixed window stage "+word)
-        bodies[word]=_join(words[brace:ends[brace]])
+        bodies[word]=core.normalized_owner(words[brace:ends[brace]])
         if word==helper and words[i-1:ends[brace]+1] not in templates:
             raise ValueError("Changed startup surface checks")
         if word==indexed and words[i-1:ends[brace]+1]!=[t.text for t in tokens(galaxy("FixedCell49"))]:
@@ -202,7 +202,6 @@ def verify(words, ends, rows, roots, *, packed_script=False):
 
 def verify_slots(words, ends, rows, roots):
     """Match the exact set of saved coordinates to the pre-mutation scan."""
-    from .live_owners import _join
     records = [r.split("\t") for r in rows if r.startswith("WindowSlots50\t")]
     if len(records)!=len(roots) or {r[2] for r in records}!=set(roots):
         raise ValueError("Incomplete dialog preflight inventory")
@@ -216,7 +215,7 @@ def verify_slots(words, ends, rows, roots):
         if words[brace]=="{":
             if word in phases:
                 raise ValueError("Duplicate dialog phase "+word)
-            phases[word] = _join(words[brace:ends[brace]])
+            phases[word] = core.normalized_owner(words[brace:ends[brace]])
     check = phases.get("UMS_AutoCheckFields","")
     save = phases.get("UMS_AutoSave","")
     guard = "".join(t.text for t in tokens(galaxy("WindowSlot50")))

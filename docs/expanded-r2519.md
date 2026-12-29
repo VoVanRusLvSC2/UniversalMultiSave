@@ -22,4 +22,10 @@ Build times overlap. Wait sites count locations in the scripts. No blocked, unst
 
 The independent Rust startup check also found the GUI and Galaxy entry points in all 12 archives. The packaged smoke check, preparation and removal passed on a copy of Mining Station with a Cyrillic file name. Removal restored all 69 original components. The 95 game components and the report matched the prior Windows build at `a577992`.
 
+## Independent recheck after the ownership changes
+
+R2538 used the new Rust verifier to inspect the delivered R2519 scripts and compare them with R2457 in 80.06 seconds. No fields were missing or added. The comparison found no removed or lost UI bindings. All per-map evidence records matched the earlier inspection. The packed scripts contain 398 live control owner checks. R2539 also compared generated Galaxy and reports on 217 samples in two modes and found 434 exact matches.
+
+The frozen executable predates the stricter verifier. A separate mutation test inserted a new storage key between calculating an indexed address and using it. The original verifier accepted that script. Tests now cover literal replacement, computed replacement and suffix assignment at preflight, save and prepare. This fixture demonstrates a missed validation error. No such overwrite was observed in the delivered archives.
+
 These checks measure assembly, script verification and reproducibility. They do not measure gameplay, performance of save and load inside SC2, or multiplayer synchronization. Later changes to the verifier are checked separately against the assembled scripts.

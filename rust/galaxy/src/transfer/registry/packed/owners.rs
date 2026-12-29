@@ -1,0 +1,322 @@
+//! Validate the report as a relational inventory before reading the executable
+//! phases. A key, its creator and its parent must identify the same field.
+use super::{
+    calls::{endpoints, lex},
+    key,
+};
+use crate::{
+    keys::binding_key,
+    transfer::{cells, Names, Routes},
+};
+use std::collections::{HashMap, HashSet};
+pub mod branches;
+mod phases;
+pub use phases::{normalized, verify_cursor};
+
+type Pair = (String, String);
+type Native = (String, String, String);
+#[derive(Default)]
+pub struct Inventory {
+    pub roots: HashMap<String, usize>,
+    pub raw: HashMap<String, Native>,
+    pub split: Routes,
+    pub guarded: Routes,
+    pub count: usize,
+    pub active: bool,
+    edges: HashMap<String, Pair>,
+    claims: HashMap<String, Pair>,
+    factories: HashMap<String, Vec<String>>,
+    eager: Names,
+    startup: bool,
+    readback: bool,
+    slots: Vec<Native>,
+}
+
+fn signature(name: &str) -> String {
+    let mut result = String::new();
+    let mut rest = name;
+    while let Some((head, tail)) = rest.split_once('[') {
+        let Some((axis, end)) = tail.split_once(']') else {
+            break;
+        };
+        result.push_str(head);
+        if !axis.is_empty() && axis.chars().all(|c| c == '_' || c.is_alphanumeric()) {
+            result.push_str("[]");
+        } else {
+            result.push_str(&format!("[{axis}]"));
+        }
+        rest = end;
+    }
+    result.push_str(rest);
+    result
+}
+
+fn valid_meter(rows: &[String], child: &str, parent: &str, native: &str) -> bool {
+    if native != "c_triggerControlTypeProgressBar" {
+        return false;
+    }
+    if !child.contains('[') && !parent.contains('[') {
+        let prefix = format!("BuilderControl49\tControl\t{child}\t{parent}\t{native}\tRaw48\t");
+        return rows.iter().filter(|r| r.starts_with(&prefix)).count() == 1;
+    }
+    let fixed = format!("FixedMeter50\tControl\t{child}\t");
+    let graph = format!("GraphControl49\tControl\t{child}\t{parent}\tProgressBar\t");
+    (rows.iter().any(|r| r.starts_with(&fixed))
+        || (child.ends_with("[i0]") && parent.ends_with("[i0]")))
+        && rows.iter().any(|r| r.starts_with(&graph))
+}
+
+impl Inventory {
+    fn parse(rows: &[String], proven: &Names, mixed: &Names) -> Result<Self, String> {
+        let mut inventory = Self::default();
+        let mut partial = HashSet::new();
+        let mut counts = HashMap::new();
+        for row in rows {
+            let Some((tag, tail)) = row.split_once('\t') else {
+                continue;
+            };
+            match tag {
+                "FixedWindow49" => {
+                    inventory.startup = true;
+                    continue;
+                }
+                "PrivateWindow49" | "ArtWindow49" => {
+                    inventory.readback = true;
+                    continue;
+                }
+                "WindowRoot49" | "WindowEdge49" | "LiveOwnerCheck" | "SplitChild48"
+                | "ProjectedChild48" | "LiveControl48" | "ProjectedSlots49" | "CursorGuard49"
+                | "Partial" | "FixedBuilder50" => {}
+                _ => continue,
+            }
+            let fields: Vec<_> = tail.split('\t').collect();
+            match (tag, fields.as_slice()) {
+                ("Partial", ["Control", child, ..]) => {
+                    partial.insert(*child);
+                }
+                ("Partial", _) => {}
+                ("WindowRoot49", ["Dialog", parent, count]) => {
+                    let count = count
+                        .parse()
+                        .map_err(|_| format!("Invalid root count for {parent}"))?;
+                    if inventory.roots.insert(parent.to_string(), count).is_some() {
+                        return Err(format!("Duplicate dialog root {parent}"));
+                    }
+                }
+                ("WindowEdge49", ["Control", child, parent, expr]) => {
+                    if signature(expr) != signature(parent)
+                        || inventory
+                            .edges
+                            .insert(child.to_string(), (parent.to_string(), expr.to_string()))
+                            .is_some()
+                    {
+                        return Err(format!("Invalid window dependency for {child}"));
+                    }
+                    *counts.entry(parent.to_string()).or_insert(0usize) += 1;
+                }
+                ("LiveOwnerCheck", ["Control", child, parent]) => {
+                    if inventory
+                        .claims
+                        .insert(
+                            key(child, "Control"),
+                            (child.to_string(), parent.to_string()),
+                        )
+                        .is_some()
+                    {
+                        return Err(format!("Bad live UI owner entry {child}"));
+                    }
+                }
+                ("SplitChild48" | "ProjectedChild48", ["Control", child, parent]) => {
+                    if inventory
+                        .split
+                        .insert(child.to_string(), parent.to_string())
+                        .is_some()
+                    {
+                        return Err(format!("Bad split child {child}"));
+                    }
+                }
+                ("LiveControl48", ["Control", child, parent, native]) => {
+                    let allowed = matches!(
+                        *native,
+                        "c_triggerControlTypeButton"
+                            | "c_triggerControlTypeLabel"
+                            | "c_triggerControlTypeCheckBox"
+                            | "c_triggerControlTypeImage"
+                    ) || mixed.contains(*child)
+                        || valid_meter(rows, child, parent, native);
+                    if !allowed
+                        || inventory
+                            .raw
+                            .insert(
+                                key(child, "Control"),
+                                (child.to_string(), parent.to_string(), native.to_string()),
+                            )
+                            .is_some()
+                    {
+                        return Err(format!("Bad native control entry {child}"));
+                    }
+                }
+                ("ProjectedSlots49", ["Control", child, parent, slots]) => {
+                    inventory.slots.push((
+                        child.to_string(),
+                        parent.to_string(),
+                        slots.to_string(),
+                    ));
+                }
+                ("FixedBuilder50", [_, parent, ..]) => {
+                    inventory.eager.insert(parent.to_string());
+                }
+                ("CursorGuard49", ["Control", child, parent]) => {
+                    if inventory
+                        .guarded
+                        .insert(child.to_string(), parent.to_string())
+                        .is_some()
+                    {
+                        return Err(format!("Unverified dialog cursor for {child}"));
+                    }
+                }
+                _ => return Err(format!("Invalid owner evidence: {row}")),
+            }
+        }
+        if counts != inventory.roots {
+            return Err("Incomplete dialog graph".into());
+        }
+        for (child, parent) in &inventory.guarded {
+            if (!partial.contains(child.as_str()) && !proven.contains(child))
+                || inventory.split.get(child) != Some(parent)
+            {
+                return Err(format!("Unverified dialog cursor for {child}"));
+            }
+        }
+        for (id, (child, parent, _)) in &inventory.raw {
+            if !inventory
+                .claims
+                .get(id)
+                .is_some_and(|(c, p)| child == c && parent == p)
+            {
+                return Err(format!("Unmatched native control {child}"));
+            }
+        }
+        for (child, (_, expr)) in &inventory.edges {
+            if inventory.raw.get(&key(child, "Control")).map(|r| &r.1) != Some(expr)
+                || inventory.split.contains_key(child)
+            {
+                return Err(format!("Wrong graph owner for {child}"));
+            }
+        }
+        for (child, parent) in &inventory.split {
+            if inventory.raw.get(&key(child, "Control")).map(|r| &r.1) != Some(parent) {
+                return Err(format!("Missing native route for split child {child}"));
+            }
+            inventory
+                .factories
+                .entry(factory(parent))
+                .or_default()
+                .push(child.clone());
+        }
+        inventory.count = inventory.claims.len();
+        inventory.active = inventory.count > 0 || !inventory.eager.is_empty() || inventory.startup;
+        inventory.readback |=
+            inventory.startup || !inventory.eager.is_empty() || !inventory.roots.is_empty();
+        Ok(inventory)
+    }
+
+    fn verify_slots(&self, words: &[&str], ends: &[usize]) -> Result<(), String> {
+        if self.slots.is_empty() {
+            return Ok(());
+        }
+        let mut bodies = HashMap::<_, Vec<_>>::new();
+        for (start, w) in words.windows(5).enumerate() {
+            if w[0] == "void" && w[1].starts_with("UMSX_UI") && w[2..] == ["(", ")", "{"] {
+                bodies
+                    .entry(w[1])
+                    .or_default()
+                    .push(&words[start + 5..ends[start + 4]]);
+            }
+        }
+        for (child, parent, cells) in &self.slots {
+            let name = factory(parent);
+            let fail = || format!("Missing projected family {child}");
+            let [body] = bodies.get(name.as_str()).ok_or_else(fail)?.as_slice() else {
+                return Err(fail());
+            };
+            if self.split.get(child) != Some(parent) {
+                return Err(fail());
+            }
+            let base = lex(child.strip_suffix("[i0]").ok_or_else(fail)?)?;
+            let mut observed = Vec::new();
+            for (i, w) in body.windows(base.len() + 8).enumerate() {
+                if i > 0 && body[i - 1] == "." {
+                    continue;
+                }
+                if w.starts_with(&base) {
+                    if let ["[", index, "]", "=", "DialogControlLastCreated", "(", ")", ";"] =
+                        &w[base.len()..]
+                    {
+                        if index.bytes().all(|b| b.is_ascii_digit()) {
+                            observed.push(*index);
+                        }
+                    }
+                }
+            }
+            if observed.join(",") != *cells
+                || observed.is_empty()
+                || observed.iter().collect::<HashSet<_>>().len() != observed.len()
+            {
+                return Err(format!("Changed projection order for {child}"));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn verify(
+        words: &[&str],
+        rows: &[String],
+        proven: &Names,
+        repairs: &HashSet<usize>,
+    ) -> Result<Self, String> {
+        let mixed = cells::verify(words, rows)?;
+        let inventory = Self::parse(rows, proven, &mixed)?;
+        if inventory.active || inventory.readback || !inventory.slots.is_empty() {
+            let ends = endpoints(words)?;
+            inventory.verify_slots(words, &ends)?;
+            if inventory.readback {
+                verify_template(words, &ends)?;
+            }
+            if inventory.active {
+                inventory.phases(words, &ends, repairs)?;
+            }
+        }
+        Ok(inventory)
+    }
+}
+
+fn factory(parent: &str) -> String {
+    format!("UMSX_UI{}", binding_key(parent, "Dialog"))
+}
+
+fn definition<'a>(words: &'a [&'a str], ends: &[usize], name: &str) -> Option<&'a [&'a str]> {
+    let mut bodies = words.windows(2).enumerate().filter_map(|(i, w)| {
+        if i == 0 || w != [name, "("] {
+            return None;
+        }
+        let open = ends[i + 1] + 1;
+        if words.get(open) != Some(&"{") {
+            return None;
+        }
+        Some(&words[i - 1..=ends[open]])
+    });
+    let body = bodies.next()?;
+    bodies.next().is_none().then_some(body)
+}
+
+fn verify_template(words: &[&str], ends: &[usize]) -> Result<(), String> {
+    let template = lex(galaxy!("WindowGraph49"))?;
+    let name = "UMSF49_VerifyWindow";
+    let expected =
+        definition(&template, &endpoints(&template)?, name).ok_or("Missing window template")?;
+    if definition(words, ends, name) != Some(expected) {
+        return Err("Changed window property readback".into());
+    }
+    Ok(())
+}

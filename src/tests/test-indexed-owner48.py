@@ -122,7 +122,13 @@ for fn in ("UMS_AutoCheckFields", "UMS_AutoSave", "UMS_AutoPrepareFields"):
             assert "control key" in str(exc), exc
         else:
             raise AssertionError("wrong menu key accepted in "+fn)
-print("PASS indexed bank keys reject swapped or missing axes in all three phases")
+    for overwrite in ('k="foreign";', 'k=OtherKey();', 'k+="suffix";'):
+        try:
+            audit_menu(code[:pos+len(suffix)] + overwrite + code[pos+len(suffix):])
+        except ValueError:
+            continue
+        raise AssertionError("overwritten menu key accepted in " + fn)
+print("PASS indexed bank keys reject swapped, missing and overwritten addresses in all three phases")
 
 handoff = source.replace("Create(77);", "DialogCreate(77,100,c_anchorTop,0,0,false);").replace(
     "DialogControlCreate(gv_host[i],", "DialogControlCreate(DialogLastCreated(),")

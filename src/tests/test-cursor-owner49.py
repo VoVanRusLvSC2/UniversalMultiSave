@@ -59,6 +59,7 @@ def check(source):
 
 check(script)
 for a,b in (("i0","i1"),("gv_panel,2","gv_other,2"),("0,0,1","0,0,0"),
+            ('if (!UMSF49_CursorOwner', 'k=Other(); if (!UMSF49_CursorOwner'),
             ("==parent","!=parent"),("return false; } }","return true; } }")):
     assert a in script
     try:
