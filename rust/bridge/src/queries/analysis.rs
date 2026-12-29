@@ -76,6 +76,32 @@ impl RecoveryAnalysis {
     fn entry(&self, py: Python<'_>, source: &str) -> PyResult<Option<(usize, usize, usize)>> {
         self.with(py, |a| a.entry(source))
     }
+    fn publish_labels(
+        &self,
+        py: Python<'_>,
+        source: &str,
+        libraries: Vec<String>,
+        tracked: bool,
+        index: &Bound<'_, PyAny>,
+    ) -> PyResult<(String, Claims)> {
+        let unchanged = || Ok((source.to_owned(), Claims::new()));
+        if !scroll::relevant(source) {
+            return unchanged();
+        }
+        let Some(functions) = definitions(index, source)? else {
+            return unchanged();
+        };
+        for library in &libraries {
+            if scroll::inspect_library(library)
+                && definitions(index, library)?.is_none_or(|defs| scroll::shadowed(&defs))
+            {
+                return unchanged();
+            }
+        }
+        self.with(py, |a| {
+            a.publish_labels(source, &libraries, &functions, tracked)
+        })
+    }
     fn scroll_targets(&self, py: Python<'_>, actions: &str) -> PyResult<Vec<Vec<usize>>> {
         self.with(py, |a| a.scroll_targets(actions))
     }
@@ -224,4 +250,64 @@ impl RecoveryAnalysis {
     fn parent(&self, py: Python<'_>, source: String, parent: &str) -> PyResult<String> {
         self.json(py, |a| a.parent(source, parent))
     }
+}
+
+use pyo3::types::PyDict;
+use ums_galaxy::frames::scroll::{self, Claims, Function};
+
+fn definitions(index: &Bound<'_, PyAny>, source: &str) -> PyResult<Option<Vec<Function>>> {
+    let tree = index.call1((source,))?;
+    if tree.get_item("errors")?.is_truthy()? {
+        return Ok(None);
+    }
+    let mut functions = vec![];
+    for item in tree.get_item("functions")?.try_iter()? {
+        let item = item?;
+        functions.push((
+            item.get_item(0)?.extract()?,
+            item.get_item(1)?.extract()?,
+            item.get_item(2)?.extract()?,
+        ));
+    }
+    Ok(Some(functions))
+}
+
+#[pyfunction]
+pub(super) fn committed_labels(
+    scripts: &Bound<'_, PyAny>,
+    children: &Bound<'_, PyDict>,
+    builders: &Bound<'_, PyDict>,
+) -> PyResult<Claims> {
+    let claims: Claims = scripts.getattr("scroll_labels")?.extract()?;
+    if claims.is_empty() {
+        return Ok(claims);
+    }
+    let mut hosts = std::collections::HashMap::new();
+    let mut entries = scroll::Children::new();
+    let mut sites = std::collections::HashMap::new();
+    let waits = scripts.getattr("wait_control_sites")?;
+    for (field, (owner, _, _, _)) in &claims {
+        if let Some(body) = builders.get_item(owner)? {
+            hosts.insert(owner.clone(), body.extract()?);
+        }
+        if let Some(row) = children.get_item(field)? {
+            entries.insert(
+                field.clone(),
+                (row.get_item(0)?.extract()?, row.get_item(1)?.extract()?),
+            );
+        }
+        if let Some(values) = waits
+            .call_method1("get", (field,))?
+            .extract::<Option<Vec<String>>>()?
+        {
+            sites.insert(field.clone(), values);
+        }
+    }
+    Ok(scroll::committed(
+        claims,
+        &sites,
+        &scripts.getattr("include_names")?.extract()?,
+        &entries,
+        &hosts,
+    ))
 }

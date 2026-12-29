@@ -148,6 +148,7 @@ fn query_stats(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
 }
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<analysis::RecoveryAnalysis>()?;
+    module.add_function(wrap_pyfunction!(analysis::committed_labels, module)?)?;
     module.add_class::<RecoverySession>()?;
     module.add_function(wrap_pyfunction!(reset_queries, module)?)?;
     module.add_function(wrap_pyfunction!(query_stats, module)?)?;

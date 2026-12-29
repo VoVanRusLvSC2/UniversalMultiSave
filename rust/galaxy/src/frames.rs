@@ -26,6 +26,7 @@ pub mod recursive;
 pub mod registrations;
 pub mod residual;
 pub mod resume;
+pub mod scroll;
 mod slots;
 pub mod timers;
 

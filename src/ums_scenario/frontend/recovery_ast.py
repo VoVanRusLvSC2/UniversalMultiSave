@@ -75,11 +75,6 @@ def _analysis():
     return backend.RecoveryAnalysis(_frontend(), vm._session, *vm._policy())
 
 
-@lru_cache(maxsize=1)
-def _scroll_bundle():
-    return _standalone("scroll_targets")
-
-
 def scroll_targets(actions):
     yield from _analysis().scroll_targets(actions)
 

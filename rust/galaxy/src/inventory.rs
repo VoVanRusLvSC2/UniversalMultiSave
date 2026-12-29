@@ -9,6 +9,7 @@ pub mod origins;
 pub mod policy;
 pub mod project;
 pub mod projection;
+pub mod publication;
 pub mod readers;
 pub mod region_keys;
 pub mod regions;

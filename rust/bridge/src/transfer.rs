@@ -16,6 +16,7 @@ mod pipeline;
 mod policy;
 mod profiles;
 mod projection;
+mod publication;
 mod readers;
 pub(crate) mod region_keys;
 mod registered;
@@ -138,6 +139,7 @@ impl TransferPlan {
 }
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(publication::retain_controls, module)?)?;
     module.add_function(wrap_pyfunction!(checkpoint_ref, module)?)?;
     module.add_function(wrap_pyfunction!(area_witness, module)?)?;
     module.add_function(wrap_pyfunction!(null_statement, module)?)?;

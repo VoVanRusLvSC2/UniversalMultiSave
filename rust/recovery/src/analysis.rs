@@ -11,6 +11,7 @@ use ums_galaxy::{
     positions::{self, Positions},
     recovery,
 };
+mod labels;
 pub mod objects;
 pub mod triggers;
 

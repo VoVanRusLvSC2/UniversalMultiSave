@@ -38,3 +38,33 @@ for script in (source.replace("void Init(){", "void Init(){int gv_check;"),
                source.replace("DialogLastCreated()", "Other()")):
     assert retain(script) == script
 print("PASS overwritten control has distinct storage only across independent stock constructors")
+
+# Recover both syntax trees, then simulate stale evidence for the last
+# include. The earlier edit must still be private to the compiler.
+from ums_scenario.frontend.recovery_ast import index
+from ums_scenario.native import core
+
+other = source.replace("gv_check", "gv_option").replace("Init()", "Setup()")
+files = {"a.galaxy": source, "b.galaxy": other}
+before = files.copy()
+
+
+def stale(text):
+    tree = index(text)
+    if text != other:
+        return tree
+    (field, decl, offset), = tree["widgets"]["overwrittenClaims"]
+    return dict(tree, widgets=dict(tree["widgets"], overwrittenClaims=[[field, decl, offset + 1]]))
+
+
+try:
+    core.retain_controls(files, "", stale)
+except ValueError as exc:
+    assert "gv_option" in str(exc), exc
+else:
+    raise AssertionError("Invalid source coordinates accepted")
+assert files == before
+retain_controls(files, "")
+assert files["a.galaxy"] == result
+assert files["b.galaxy"] == retain(other)
+print("PASS stale evidence in a later include leaves every source unchanged")
