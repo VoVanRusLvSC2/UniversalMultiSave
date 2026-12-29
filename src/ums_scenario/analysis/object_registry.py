@@ -4,45 +4,11 @@ Site numbers are local to one syntax tree. Never union two maps or use a
 declaration-level type as proof that every array writer is a constructor.
 """
 from collections import defaultdict
-from dataclasses import dataclass, field
 
+from ..native import core
 from ..source import shape
 
-
-@dataclass
-class ObjectEvidence:
-    sites: dict[int, str] = field(default_factory=dict)
-    native: dict[int, set[str]] = field(default_factory=dict)
-    repeated_site: bool = False
-    registrations: list[int] = field(default_factory=list)
-    anchors: set[str] = field(default_factory=set)
-    retirements: list = field(default_factory=list)
-    unknown_write: bool = False
-    destroyed: bool = False
-
-    @property
-    def kinds(self):
-        return {kind for types in self.native.values() for kind in types}
-
-    def allocation_gap(self):
-        """First unresolved allocation fact, independent of the runtime verdict."""
-        if self.unknown_write:
-            return "unknown-write"
-        if not self.sites:
-            return "no-publication"
-        if "?" in self.sites.values():
-            return "unresolved-owner"
-        return self.type_gap()
-
-    def type_gap(self):
-        """One type per writer. A separate factory can resolve the owner."""
-        if not self.sites or self.unknown_write:
-            return "unknown-write"
-        if self.repeated_site or any(len(self.native.get(i, ())) != 1 for i in self.sites):
-            return "untyped-site"
-        if len(self.kinds) != 1:
-            return "mixed-types"
-        return ""
+ObjectEvidence = core.ObjectEvidence
 
 
 def unique_effects(records):
@@ -85,58 +51,25 @@ class ObjectRegistry:
         self.cursor_failures = dict(facts.get("cursorFailures", ()))
         self.factory_origins = dict(facts.get("factoryOrigins", ()))
         self.list_values = {}
-        self.controls = defaultdict(ObjectEvidence)
-        self.dialogs = defaultdict(ObjectEvidence)
+        self._native = core.WidgetRegistry(facts, extra_types)
+        self.controls = self._native.controls()
+        self.dialogs = self._native.dialogs()
         self.effects = unique_effects(facts.get("controlEffects", ()))
         self.surfaces = unique_effects(facts.get("windowEffects", ()))
         self.broadcasts = defaultdict(list)
         for site in facts.get("broadcasts", ()):
             self.broadcasts[site["name"]].append(site)
-        self.children = defaultdict(set)
-        self.unbound = defaultdict(set)
-        roles = {"Control": self.controls, "Dialog": self.dialogs}
-        sites = facts.get("widgetOwners", ())
-        for i, (name, role, owner) in enumerate(sites):
-            if role in roles:
-                roles[role][name].sites[i] = owner
-            if role=="Control":
-                self.children[owner].add(name)
-        from itertools import chain
-        for i, kind, *_ in chain(facts.get("rawControls", ()), extra_types):
-            name, role, _ = sites[i]
-            if role=="Control":
-                obj = self.controls[name]
-                if i in obj.native:
-                    obj.repeated_site = True
-                obj.native.setdefault(i, set()).add(kind)
-        for i, anchor in facts.get("relativeControls", ()):
-            self.controls[sites[i][0]].anchors.add(anchor)
-        for name, role, pos in facts.get("registrations", ()):
-            if role in roles:
-                roles[role][name].registrations.append(pos)
-        for owner, _, pos, *_ in facts.get("unboundChildren", ()):
-            self.unbound[owner].add(pos)
-        writes = set(facts.get("invalidWrites", ()))
-        destroyed = set(facts.get("destroyed", ()))
-        for table in roles.values():
-            for name, obj in table.items():
-                root = name.split(".",1)[0].split("[",1)[0]
-                obj.unknown_write = name in writes or root in writes
-                obj.destroyed = name in destroyed
+        # Keep source positions and function names for the diagnostic report.
+        # The registry uses only the retirement action to decide eligibility.
+        self._events = defaultdict(list)
         for name, *event in facts.get("widgetRetirements", ()):
-            for table in roles.values():
-                if name in table:
-                    table[name].retirements.append(event)
+            self._events[name].append(event)
 
     def sequence(self, path, parent, indices, native):
         """One typed publication per step, all publishing to the same parent."""
         from .control_plan import ControlPlan
         obj = self.controls.get(path)
-        if (not obj or obj.allocation_gap() or obj.anchors or obj.destroyed or obj.retirements
-                or obj.kinds!={native} or set(obj.sites.values())!={parent}
-                or len(obj.sites)!=len(indices) or set(obj.sites)!=set(indices)
-                or len(set(obj.registrations))!=len(indices) or len(obj.registrations)!=len(indices)
-                or path not in self.effects):
+        if path not in self.effects or not obj or not obj.sequence(parent, list(indices), native):
             return None
         return ControlPlan.from_effects(path, native, self.effects[path])
 
@@ -173,34 +106,8 @@ class ObjectRegistry:
 
     def private_family(self, parent, members, claimed_sites=(), *, publications=None):
         """Prove exclusive publication, including anonymous cursor children."""
-        key = shape(parent)
-        window = self.dialogs.get(key)
-        if not window or len(window.sites)!=1 or len(window.registrations)!=1:
-            return False
-        cursor = next(iter(window.sites.values()))
-        if not cursor.startswith("#") or window.unknown_write:
-            return False
-        # A complete row is rebuilt atomically. Only an observed retirement
-        # of its entire parent may remove all children together.
-        if window.destroyed and (not publications or not window.retirements or
-                any(r[0] != "DialogDestroy" for r in window.retirements)):
-            return False
-        expected = {shape(c) for c in members}
-        if len(expected)!=len(members) or key in expected:
-            return False
-        for name in expected:
-            child = self.controls.get(name)
-            count = (publications or {}).get(name, 1)
-            if not child or child.unknown_write or child.destroyed or len(child.registrations)!=count:
-                return False
-            if publications and (len(child.sites)!=count or not set(child.sites.values()) <= {cursor, key} or child.retirements):
-                return False
-        for owner in (key, cursor):
-            if self.children[owner] - expected or self.unbound[owner].difference(claimed_sites):
-                return False
-            if any(owner in other.sites.values() for n, other in self.dialogs.items() if n!=key):
-                return False
-        return True
+        return self._native.private(shape(parent), [shape(c) for c in members],
+                                    set(claimed_sites), publications or {})
 
     def broadcast_owner(self, name, owner, kind, startup, excluded, *, derived=False):
         """Join a loop publication with a named scalar window in the same factory."""
@@ -265,7 +172,8 @@ class ObjectRegistry:
                 detail["baseline"] = fact[4]
         return dict(**detail, stage=stage, origins=sorted(obj.sites.values()), kinds=sorted(obj.kinds),
                     writes=fact[1] if fact else None, escapes=fact[3] if fact else None,
-                    anchors=sorted(obj.anchors), retirements=obj.retirements,
+                    anchors=sorted(obj.anchors),
+                    retirements=self._events.get(name, []) if obj.sites or obj.registrations else [],
                     events=fact[2] if fact and kind=="Control" else None,
                     registrations=len(obj.registrations))
 

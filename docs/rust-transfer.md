@@ -27,6 +27,8 @@ flowchart TD
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |
 | Array keys, sparse values and phase ordering | [transfer](../rust/galaxy/src/transfer.rs), [order](../rust/galaxy/src/transfer/order.rs), [closing](../rust/galaxy/src/transfer/closing.rs) |
+| Control ownership and writer identity | [live parents](../rust/galaxy/src/transfer/live_owners.rs), [writer coverage](../rust/galaxy/src/transfer/writers.rs), [registry](../rust/galaxy/src/transfer/registry.rs) |
+| Sample masks and progress-bar requirements | [profiles](../rust/galaxy/src/transfer/profiles.rs) |
 | Trigger membership and owner identity | [dispatch](../rust/galaxy/src/transfer/dispatch.rs) |
 | Module dependencies and campaign settings | [runtime modules](../rust/galaxy/src/transfer/modules.rs), [AI](../rust/galaxy/src/transfer/modules/campaign.rs) |
 | Field verdicts and callback slots | [lifecycle](../rust/galaxy/src/transfer/lifecycle.rs) |

@@ -16,6 +16,7 @@ pub mod phases;
 pub mod pipeline;
 pub mod profiles;
 pub mod registered;
+pub mod registry;
 pub mod router;
 pub mod selections;
 pub mod shared;

@@ -36,7 +36,7 @@ pub(super) fn names(input: &Bound<'_, PyAny>) -> PyResult<Names> {
     input.try_iter()?.map(|s| s?.extract::<String>()).collect()
 }
 
-fn triples(input: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String, String)>> {
+pub(super) fn triples(input: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String, String)>> {
     input
         .try_iter()?
         .map(|v| {

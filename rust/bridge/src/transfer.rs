@@ -6,6 +6,7 @@ mod live_owners;
 mod pipeline;
 mod profiles;
 mod registered;
+mod registry;
 mod selections;
 mod shared;
 mod shared_hosts;
@@ -122,6 +123,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     linked::register(module)?;
     live_owners::register(module)?;
     registered::register(module)?;
+    registry::register(module)?;
     windows::register(module)?;
     surface::register(module)?;
     widgets::register(module)?;

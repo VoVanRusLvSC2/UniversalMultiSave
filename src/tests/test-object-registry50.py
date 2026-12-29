@@ -146,3 +146,20 @@ trace=["Partial\tControl\tgv_button\tExisting control"]
 describe_partial(pending,trace)
 assert json.loads(trace[1].split("\t",3)[3])["unclaimed_reads"]==before["unclaimed_reads"]
 print("PASS unresolved reads retain original offsets and never grant an owner")
+
+# A row may create the same child variable in two separate steps. Neither
+# duplicate registrations nor an anonymous child may silently pass ownership.
+row = {
+    "widgetOwners": [("panel", "Dialog", "#9"), ("label", "Control", "panel"),
+                     ("label", "Control", "#9")],
+    "registrations": [("panel", "Dialog", 12), ("label", "Control", 13),
+                      ("label", "Control", 15)],
+    "unboundChildren": [("#9", "Make", 16, "Setup")],
+}
+family = ObjectRegistry(row)
+assert family.private_family("panel", ["label"], [16], publications={"label": 2})
+assert not family.private_family("panel", ["label"], publications={"label": 2})
+row["registrations"][2] = row["registrations"][1]
+assert not ObjectRegistry(row).private_family("panel", ["label"], [16], publications={"label": 2})
+assert family.private_family("panel", ["label"], [16], publications={"label": 2})
+print("PASS atomic ownership keeps immutable, distinct registrations and anonymous sites")

@@ -81,6 +81,7 @@ establish that a mission resumes after a checkpoint.
 | R2062–R2065 | Live dialog owner projection after Preview 3 | 195 Rust tests passed, one ignored, Clippy clean. 130 regression scripts passed. 348 projected owner links matched on Recovery data from 12 scripts with synthetic dimensions. Six bounds and two include sets per script plus 2,500 generated graphs also matched. |
 | R2066–R2068 | Control property coverage, readback masks and progress bars | 197 Rust tests passed, one ignored, Clippy clean. All 79 scripts passed. 12,000 generated profiles matched the previous operation sets, writable masks, registered controls and four progress-bar contracts. |
 | R2069–R2071 | Native UI writer selection | 199 Rust tests passed, one ignored, Clippy clean. 148 scripts passed. 1,072 claims agreed over 48 passes on 12 map ASTs, plus 6,000 generated families. A separate regression rejects duplicate writer indices hiding a missing site. |
+| R2072–R2075 | Native allocation registry | 201 Rust tests passed, one ignored, Clippy clean. All 110 scripts and 428 comparison cases passed. The new registry matched 780 map records and 5,000 generated families. An extra duplicate-registration test checks immutable snapshots and anonymous child claims. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies
