@@ -55,24 +55,21 @@ def _call_rows(root):
 
 
 def _guard_graph(root):
-    from collections import Counter
     calls, rows = _call_rows(root)
-    graph = core.GuiCalls(rows)
     owner = root.get("Id", "")
-    uses = Counter(
+    uses = [
         ref.get("Id", "") for definition in root.findall("Element")
         for ref in definition.iter() if ref is not definition
         and ref.get("Type") == "FunctionCall" and ref.get("Library", "") in ("", owner)
-    )
-    shared = {key for key, count in uses.items() if count > 1}
-    return calls, graph, shared
+    ]
+    return calls, core.GuiCalls(rows, uses)
 
 
 def guard_waits(root, node, body, snapshot=None):
     """Apply guards to unshared editor calls only after the script and XML agree."""
-    calls, graph, shared = snapshot or _guard_graph(root)
-    edits = graph.guarded(_call_ids(node, root.get("Id", "")), shared, body)
-    for index, (start, end, statement) in reversed(edits):
+    calls, graph = snapshot or _guard_graph(root)
+    body, edits = graph.guarded(_call_ids(node, root.get("Id", "")), body)
+    for index, statement in edits:
         action = calls[index]
         branch = action.find("SubFunctionType")
         action[:] = []
@@ -80,7 +77,6 @@ def guard_waits(root, node, body, snapshot=None):
         if branch is not None:
             action.append(branch)
         ET.SubElement(action, "ScriptCode").text = block(statement)
-        body = body[:start] + statement + body[end:]
     return body, len(edits)
 
 

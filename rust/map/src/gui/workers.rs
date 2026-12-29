@@ -174,7 +174,7 @@ impl Editor {
             if worker.count != shapes[i].1 || worker.script.len() > MAX_WORKER_BYTES {
                 continue;
             }
-            let id = format!("{:08X}", 0xAB225000u32 + owner);
+            let id = gui::Dispatch::Action.id(owner);
             if self.ids.contains(&id) {
                 return Err(Failure::InvalidPlan("Helper ID collision".into()));
             }

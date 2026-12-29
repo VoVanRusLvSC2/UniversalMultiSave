@@ -162,6 +162,7 @@ The compiler uses the original source positions and lexical owners from Recovery
 | Compile invocation state, plan replay reads and allocate slots before emitting a worker | [Frame compiler](../rust/recovery/src/analysis/compile.rs), [Slot planning](../rust/recovery/src/analysis/compile/slots.rs) |
 | Prepare a complete invocation from an author callback, pin implicit registers and validate the emitted Galaxy | [Invocation](../rust/recovery/src/analysis/compile/invocation.rs), [Source-scoped facts](../rust/recovery/src/analysis/compile/context.rs), [Unicode-safe patches](../rust/galaxy/src/frames/preface.rs) |
 | Match delayed library starts and standalone editor actions before applying GUI edits | [Native editor jobs](../rust/map/src/gui/workers.rs) |
+| Keep private wait guards and XML action references in sync, then compare the packed script with its editor copy | [Guard planning](../rust/map/src/gui/guards.rs) and [readback](../rust/map/src/gui/readback.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

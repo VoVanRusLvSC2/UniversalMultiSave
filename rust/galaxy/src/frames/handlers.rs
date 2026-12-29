@@ -29,12 +29,15 @@ pub(crate) fn globals<'a>(syntax: &Syntax<'a>) -> Vec<&'a str> {
 }
 
 pub fn names(code: &str) -> Result<Vec<String>, String> {
-    let syntax = Syntax::parse(code)?;
-    Ok(globals(&syntax)
+    Ok(map_names(&Syntax::parse(code)?))
+}
+
+pub fn map_names(syntax: &Syntax<'_>) -> Vec<String> {
+    globals(syntax)
         .into_iter()
         .filter(|n| n.starts_with("gt_"))
         .map(str::to_owned)
-        .collect())
+        .collect()
 }
 
 /// Match the editor signature exactly. A permutation is safe only when

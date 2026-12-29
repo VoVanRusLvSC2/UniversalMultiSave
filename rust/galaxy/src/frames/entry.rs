@@ -269,7 +269,7 @@ pub fn bridge(worker: &str, owner: u32) -> Result<(String, String), String> {
     Ok((decl, invoke))
 }
 
-pub(super) fn action(invoke: &str) -> String {
+pub fn action(invoke: &str) -> String {
     let mut body = fill(PARTS["action"], &[("invoke", invoke)]);
     body.push('\n');
     body

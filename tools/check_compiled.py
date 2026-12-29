@@ -964,6 +964,13 @@ def inspect(archive, tsv, previous=None):
         if counts["VisionTable"] or any("DataTableSetRevealer" in r for r in rows):
             inventory["visionTableWrites"] = verify_vision_table(sources, counts["VisionTable"])
         workers = verify(sources, callbacks, factories, inventory, scalars, private, rows, placed_regions(root))
+        if workers:
+            inventory["editorDispatches"], inventory["editorWorkers"] = core.verify_editor_dispatch(
+                (root / "MapScript.galaxy").read_text(encoding="utf-8-sig"),
+                (root / "Triggers").read_text(encoding="utf-8-sig"),
+            )
+            if inventory["editorWorkers"] != len(workers):
+                raise ValueError("Editor and executable worker inventories differ")
     if len(workers) < counts["ResumableWait"] + counts["CustomWait"]:
         raise ValueError("Missing compiled callbacks")
     return dict(**inventory, workers=len(workers), dialogCallbacks=len(callbacks), widgetFactories=len(factories), **{key:counts[key] for key in

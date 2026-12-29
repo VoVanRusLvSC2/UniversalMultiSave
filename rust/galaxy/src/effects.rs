@@ -150,7 +150,7 @@ impl Effects {
 
     /// Extended syntax can produce Recovery diagnostics. Keep the token-based
     /// fragment route explicit so it cannot hide invalid owner information.
-    pub(crate) fn fragments(&self, syntax: &Syntax<'_>) -> Result<Vec<Function>, String> {
+    pub fn fragments(&self, syntax: &Syntax<'_>) -> Result<Vec<Function>, String> {
         let ts = &syntax.items;
         let links = &syntax.closes;
         let mut i = 0;

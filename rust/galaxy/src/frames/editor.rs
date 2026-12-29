@@ -206,7 +206,7 @@ impl Job {
             .ok_or_else(|| format!("Missing editor action boundary for {}", self.name))?;
         let owner = self.owner as u32;
         let (worker, invoke) = entry::bridge(worker, owner)?;
-        let uid = format!("{:08X}", 0xAB180000u32 + owner);
+        let uid = super::gui::Dispatch::Trigger.id(owner);
         let edit = (self.span.0 + pos, self.span.1, entry::action(&invoke));
         Ok(Accepted {
             uid,

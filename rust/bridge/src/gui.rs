@@ -107,34 +107,25 @@ fn detached_actions(
 }
 
 #[pyclass(frozen)]
-struct GuiCalls(Calls);
+struct GuiCalls(gui::guards::Guards);
 
 #[pymethods]
 impl GuiCalls {
     #[new]
-    fn new(rows: Vec<Call>) -> Self {
-        Self(Calls::new(rows))
+    fn new(rows: Vec<Call>, uses: Vec<String>) -> Self {
+        Self(gui::guards::Guards::new(rows, uses))
     }
-    fn guarded(
-        &self,
-        roots: Vec<String>,
-        shared: HashSet<String>,
-        body: &str,
-    ) -> PyResult<Vec<(usize, workers::Edit)>> {
-        let indices = self
-            .0
-            .waits(&roots, &shared)
-            .map_err(PyValueError::new_err)?;
-        if indices.is_empty() {
-            return Ok(vec![]);
-        }
-        let edits = workers::guarded(body, indices.len()).map_err(PyValueError::new_err)?;
-        if indices.len() != edits.len() {
-            return Ok(vec![]);
-        }
-        Ok(indices.into_iter().zip(edits).collect())
+    fn guarded(&self, roots: Vec<String>, body: &str) -> PyResult<gui::guards::Edits> {
+        self.0.apply(&roots, body).map_err(PyValueError::new_err)
     }
 }
+
+#[pyfunction]
+fn verify_editor_dispatch(py: Python<'_>, source: &str, xml: &str) -> PyResult<(usize, usize)> {
+    py.allow_threads(|| gui::readback::verify(source, xml))
+        .map_err(PyValueError::new_err)
+}
+
 use gui::workers::{Action, Binding, Editor, Inputs, Library, Trigger, Worker};
 use pyo3::types::PyDict;
 
@@ -199,6 +190,7 @@ fn extra_entry(
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(trigger_names, module)?)?;
     module.add_class::<GuiCalls>()?;
+    module.add_function(wrap_pyfunction!(verify_editor_dispatch, module)?)?;
     module.add_function(wrap_pyfunction!(detached_actions, module)?)?;
     module.add_function(wrap_pyfunction!(compile_extras, module)?)?;
     module.add_function(wrap_pyfunction!(extra_entry, module)?)?;

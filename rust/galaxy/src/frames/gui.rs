@@ -11,6 +11,39 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 static PARTS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| sections(galaxy!("FrameGui")));
+/// XML IDs assigned to calls generated for map triggers and action definitions.
+/// Both the emitter and the packed-map reader must use the same namespace.
+#[derive(Clone, Copy)]
+pub enum Dispatch {
+    Trigger,
+    Action,
+}
+
+impl Dispatch {
+    fn base(self) -> u32 {
+        match self {
+            Self::Trigger => 0xAB180000,
+            Self::Action => 0xAB225000,
+        }
+    }
+
+    pub fn id(self, owner: u32) -> String {
+        format!("{:08X}", self.base() + owner)
+    }
+
+    pub fn owner(id: &str) -> Option<u32> {
+        if id.len() != 8 {
+            return None;
+        }
+        let value = u32::from_str_radix(id, 16).ok()?;
+        [Self::Trigger, Self::Action].into_iter().find_map(|kind| {
+            value
+                .checked_sub(kind.base())
+                .filter(|n| (1..=super::MAX_OWNERS).contains(n))
+        })
+    }
+}
+
 pub type Edit = (usize, usize, String);
 pub type Action = (usize, String, usize, String, String, String, String, Range);
 
