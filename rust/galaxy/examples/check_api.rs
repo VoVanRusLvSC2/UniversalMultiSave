@@ -66,6 +66,42 @@ fn compare(input: &Value, catalog: &Value) -> Result<Value, String> {
     )
 }
 
+// Reader proofs use name, arity and slot. The SDK and editor tables may
+// agree with each other while a hand-maintained slot in the compiler drifts.
+fn validate_region_slots<'a>(
+    catalog: &Value,
+    signatures: impl IntoIterator<Item = &'a str>,
+) -> Result<usize, String> {
+    let mut seen = BTreeSet::new();
+    for signature in signatures {
+        let fields: Vec<_> = signature.split('/').collect();
+        let [name, arity, slot] = fields.as_slice() else {
+            return Err(format!("Malformed reader {signature}"));
+        };
+        let count = arity
+            .parse::<usize>()
+            .map_err(|_| format!("Invalid arity {signature}"))?;
+        let i = slot
+            .parse::<usize>()
+            .map_err(|_| format!("Invalid argument {signature}"))?;
+        if i >= count || !seen.insert(signature) {
+            return Err(format!("Invalid or repeated reader {signature}"));
+        }
+        for source in ["editor97563", "sdk"] {
+            let args = catalog[*name][source]
+                .as_array()
+                .and_then(|row| row.get(1..))
+                .ok_or_else(|| format!("Missing {source} declaration for {name}"))?;
+            if args.len() != count || args[i] != "region" {
+                return Err(format!(
+                    "Incorrect region parameter in {source} for {signature}"
+                ));
+            }
+        }
+    }
+    Ok(seen.len())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = std::env::args_os()
         .nth(1)
@@ -74,7 +110,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let catalog = serde_json::from_str(include_str!(
         "../../../src/ums_scenario/catalog/signatures.json"
     ))?;
-    let result = compare(&input, &catalog)?;
+    use ums_galaxy::inventory::readers::{DIRECT, GEOMETRY};
+    let mut result = compare(&input, &catalog)?;
+    let checked = validate_region_slots(&catalog, DIRECT.into_iter().chain(GEOMETRY))?;
+    result["verified_region_parameters"] = json!(checked);
     println!("{}", serde_json::to_string_pretty(&result)?);
     if result["editor_differences"] != json!([]) || result["missing_from_client"] != json!([]) {
         return Err(
@@ -87,6 +126,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reader_slots_must_match_arity_and_argument_type() {
+        let catalog = json!({"Example":{"editor97563":["bool","point","region"],"sdk":["bool","point","region"]}});
+        assert_eq!(validate_region_slots(&catalog, ["Example/2/1"]), Ok(1));
+        for key in ["Example/2/0", "Example/3/1", "Example/2/2", "Other/2/1"] {
+            assert!(validate_region_slots(&catalog, [key]).is_err())
+        }
+        assert!(validate_region_slots(&catalog, ["Example/2/1", "Example/2/1"]).is_err());
+    }
     fn inputs() -> (Value, Value) {
         (
             json!({"build":42,"count":1,"types":{"?":"bool","U":"unit"},"natives":[

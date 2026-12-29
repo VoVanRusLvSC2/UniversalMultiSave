@@ -27,6 +27,12 @@ Eight SDK entries declare a void return where both registration tables record a 
 
 Signature agreement establishes arity and types for these builds. It cannot establish property safety on an individual control, runtime side effects, or save/load equivalence. For example, [DialogControlGetDialog](https://mapster.talv.space/galaxy/reference/dialog-control-get-dialog) and [DialogControlGetType](https://mapster.talv.space/galaxy/reference/dialog-control-get-type) accept an integer handle. A recreated object must still belong to the correct parent and match the expected control type. [DialogControlIsEnabled](https://mapster.talv.space/galaxy/reference/dialog-control-is-enabled) also requires the player. A single shared boolean cannot represent per-player state.
 
+## Checking region argument positions
+
+The Rust check also validates seven [reader signatures](../rust/galaxy/src/inventory/readers.rs) against both catalog columns. An argument is identified by its zero-based index and the exact arity. The result field `verified_region_parameters` should be 7 for the current inventory. The R2657 reference run passed all seven checks. This verifies argument types and positions only.
+
+A map or library can define a function with the same name. [Recovery](../rust/recovery/src/analysis/readers.rs) removes shadowed readers from the initial set, then follows calls from known leaves. A recursive cycle alone provides no proof of a read-only argument. A [unit region event](https://mapster.talv.space/galaxy/reference/trigger-add-event-unit-region) can retain its region beyond the call, so registration needs a separate lifetime and ordering check.
+
 ## Applying the comparison to a map
 
 Intersect the differing names with Recovery call sites. Exclude declarations and locally resolved symbols. Identify the caller, arity, use of the return value and the resulting state change. Compare the same call in the packed script before attributing an error to code generation.
