@@ -37,6 +37,7 @@ mod shared_retirement;
 mod shared_routes;
 mod startup;
 mod startup_controls;
+mod stock;
 mod subscriptions;
 mod surface;
 mod values;
@@ -171,6 +172,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     cells::register(module)?;
     owner_checks::register(module)?;
     packed_ui::register(module)?;
+    stock::register(module)?;
     windows::register(module)?;
     surface::register(module)?;
     widgets::register(module)?;

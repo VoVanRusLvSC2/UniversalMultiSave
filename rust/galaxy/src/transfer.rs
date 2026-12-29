@@ -4,6 +4,7 @@ mod arrays;
 pub mod art;
 pub mod builder;
 pub mod cells;
+pub mod clicks;
 pub mod closing;
 pub mod contracts;
 pub mod copies;

@@ -10,8 +10,10 @@ use std::collections::{HashMap, HashSet};
 
 pub mod calls;
 pub mod claims;
+pub mod clicks;
 pub mod indexed;
 pub mod owners;
+pub mod stock;
 pub mod workers;
 
 pub(super) const PREP: &str = "UMSX_Prepare";

@@ -106,6 +106,8 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Packed indexed control guards, parent identities and sibling order | [indexed verifier](../rust/galaxy/src/transfer/registry/packed/indexed.rs) |
 | Packed wait windows, delayed controls, motion, overlays and variant selection | [worker index](../rust/galaxy/src/transfer/registry/packed/workers.rs), [control frames](../rust/galaxy/src/transfer/registry/packed/workers/controls.rs) |
 | Original assignment coordinates, borrowed and anonymous controls, guarded transfers and replay separation | [claim verifier](../rust/galaxy/src/transfer/registry/packed/claims.rs) |
+| Stock control samples, cursor restrictions, meter masks and form order | [stock planner and checks](../rust/galaxy/src/transfer/registry/packed/stock.rs) |
+| Delayed click selection, alias masks and subscription forwarding | [event planner](../rust/galaxy/src/transfer/clicks.rs), [packed subscriptions](../rust/galaxy/src/transfer/registry/packed/clicks.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

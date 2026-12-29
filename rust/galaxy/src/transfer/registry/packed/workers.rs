@@ -38,7 +38,7 @@ impl<'a> Bodies<'a> {
         self.get(&format!("UMSW_Run{owner}"))
     }
 }
-fn count(words: &[&str], code: &str) -> Check<usize> {
+pub(super) fn count(words: &[&str], code: &str) -> Check<usize> {
     let needle = lex(code)?;
     if needle.is_empty() {
         return Err("Empty UI witness".into());
