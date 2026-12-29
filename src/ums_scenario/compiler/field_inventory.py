@@ -57,6 +57,7 @@ class Lifetime:
 
 @dataclass(frozen=True, slots=True)
 class Subscriptions:
+    destroyed: Collection
     persistent: Mapping
     factories: Mapping
     timer_filters: Mapping
@@ -92,7 +93,6 @@ class Inventory:
     derived: dict
     fixed_triggers: dict
     immediate: dict
-    pending_units: dict
     tick_triggers: set
     managed_triggers: dict
     isolated: dict
@@ -110,93 +110,33 @@ class Inventory:
     dispatch_candidates: dict[int, int] = field(default_factory=dict)
 
 
-def trigger(path, t, loops, decl: Declarations, events_plan: Subscriptions, out: Inventory) -> bool:
-    if decl.expanded and t=="trigger" and not loops and path in decl.scripts.worker_triggers:
-        callback,worker = decl.scripts.worker_triggers[path]
-        out.fixed_triggers[path] = callback
-        if worker is None:
-            out.immediate[path] = callback
-            out.report.append(f"Supported\ttrigger\t{path}\tPrivate eventless callback {callback}. Materialized before registration, logical counters tracked")
-            out.report.append(f"ImmediateTrigger\t{path}\t{callback}")
-            out.rows.append((path,t,loops))
-            return True
-        out.report.append(f"Supported\ttrigger\t{path}\tPrivate eventless worker {worker}. Callback checked on save and restore, flags and counters registered")
-        out.report.append(f"WorkerTrigger\t{path}\t{callback}\t{worker}")
-        out.rows.append((path,t,loops))
-        return True
-    if t=="trigger" and not loops and path in events_plan.persistent:
-        if len(events_plan.persistent[path]) == 3:
-            out.pending_units[path] = (len(out.report), *events_plan.persistent[path])
-            out.report.append(f"Partial\ttrigger\t{path}\tLive callback and counters only")
-            out.rows.append((path,t,loops))
-            return True
-        callback, events = events_plan.persistent[path][:2]
-        if len(events_plan.persistent[path])==4:
-            for kind, target, uid, tail, center in events_plan.persistent[path][3]:
-                decl.scripts.required_listeners.append((kind,target,uid,tail,center))
-                out.report.append(f"PlacedSubscription\t{target}\t{uid}\t{kind}\t{int(center)}")
-        out.fixed_triggers[path] = callback
-        from .subscriptions import describe_binding, binding_report
-        binding_report(path, callback, events_plan.range_points, events_plan.region_events, events_plan.player_events, out.report)
-        if path in events_plan.timer_filters:
-            out.report.append("\t".join(("TimerFilter49","trigger",path,callback,*events_plan.timer_filters[path])))
-        if path in events_plan.batch_handlers:
-            out.report.append(f"Partial\ttrigger\t{path}\tShared region replay. Engine delivery order pending verification")
-        else:
-            detail = describe_binding(path, callback, events, decl.scripts, events_plan.clock_keys, out.tick_triggers)
-            if path in decl.scripts.named_inputs:
-                number, owner, size, digest = decl.scripts.named_inputs[path]
-                if callback!=owner:
-                    raise ValueError(f"Conflicting named region callback {path}")
-                detail += " Ordered region identities checked before restore."
-                ids = ",".join(map(str,decl.scripts.region_ids))
-                out.report.append(f"NamedInput50\ttrigger\t{path}\t{callback}\t{number}\t{size}\t{digest}\t{ids}")
-            if path in decl.scripts.unit_inputs:
-                number, owner, args = decl.scripts.unit_inputs[path]
-                if callback!=owner:
-                    raise ValueError(f"Conflicting startup unit callback {path}")
-                detail += " Null startup unit selector checked before restore."
-                out.report.append(f"UnitInput50\ttrigger\t{path}\t{callback}\t{number}\t{args}")
-            if path in decl.scripts.key_inputs:
-                number, owner, args = decl.scripts.key_inputs[path]
-                if callback!=owner:
-                    raise ValueError(f"Conflicting startup key callback {path}")
-                detail += " Observed key checked before restore."
-                out.report.append(f"KeyInput50\ttrigger\t{path}\t{callback}\t{number}\t{args}")
-            if path in events_plan.timer_filters:
-                detail += " Timer filter with verified startup operands."
-            out.report.append(detail)
-        out.rows.append((path,t,loops))
-        return True
-    if t=="trigger" and not loops and path in events_plan.factories:
-        out.managed_triggers[path]=events_plan.factories[path]
-        out.rows.append((path,t,loops))
-        event=events_plan.clock_keys.get(path,"no events")
-        out.report.append(f"TriggerFactory\ttrigger\t{path}\tAST callback {events_plan.factories[path]}, {event}, live and retired records")
-        return True
-    if path in decl.script_paths and t == "trigger" and re.search(
-        r"\bTriggerDestroy\s*\(\s*" + re.escape(re.match(r"\w+",path)[0]) + r"\b",decl.code
-    ):
-        out.report.append(f"Unsupported\t{t}\t{path}\tDestroyed script trigger")
-        return True
-    return False
-
-
-def apply_route(path, t, loops, route, scripts: ScriptState, out: Inventory) -> None:
+def apply_route(path, t, loops, route, scripts: ScriptState, events: Subscriptions, out: Inventory) -> None:
     """Apply the native decision, retaining typed report slots for later proofs."""
-    mode, parent, notes = route
+    mode, dependency, notes = route
     out.report.extend(notes)
     if mode in {"unsupported", "excluded"}:
         return
-    if mode == "absent":
+    if mode in {"fixed_trigger", "immediate", "tick"}:
+        out.fixed_triggers[path] = dependency
+        if mode == "immediate":
+            out.immediate[path] = dependency
+        elif mode == "tick":
+            out.tick_triggers.add(path)
+        # Keep the original argument list for the Galaxy replay emitter.
+        binding = events.persistent.get(path, ())
+        if len(binding) == 4 and path not in scripts.worker_triggers:
+            scripts.required_listeners.extend(tuple(row) for row in binding[3])
+    elif mode == "factory":
+        out.managed_triggers[path] = dependency
+    elif mode == "absent":
         out.absent.add(path)
     elif mode == "derived":
-        out.derived[path] = parent
+        out.derived[path] = dependency
     elif mode == "area_alias":
         from .region_aliases import verdict
         verdict(path, scripts.static_refs[path], out.report)
     elif mode == "guarded":
-        out.isolated[path] = parent
+        out.isolated[path] = dependency
     elif mode == "builder":
         out.report.append(window(path))
     elif mode == "live":
@@ -212,7 +152,7 @@ def apply_route(path, t, loops, route, scripts: ScriptState, out: Inventory) -> 
         out.report.append(registered(path, t))
     elif mode == "grid":
         out.grids.add(path)
-    elif mode not in {"image", "external", "included", "vacant", "reference"}:
+    elif mode not in {"image", "external", "included", "vacant", "reference", "unresolved"}:
         raise ValueError(f"Unknown field disposition {mode!r} for {path}")
     storage = "int" if mode in {"sentinel", "dormant", "vacant"} else t
     out.rows.append((path, storage, loops))
@@ -314,7 +254,7 @@ def value(path, t, loops, managed, decl: Declarations, life: Lifetime, widgets: 
     elif t in PARTIAL:
         if decl.expanded and t == "trigger":
             # Remember the precise row and diagnostic while the generic
-            # transfer is provisional. Pending unit bindings resolve later.
+            # transfer is provisional. Variable unit bindings already have a final decision.
             out.dispatch_candidates[len(out.rows)] = len(out.report)
         mode, reason = "Partial", PARTIAL[t]
         if decl.expanded and t in UI:

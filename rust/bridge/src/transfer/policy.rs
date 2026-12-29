@@ -4,6 +4,10 @@ use super::{names, selections::axes};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use ums_galaxy::inventory::lifetime::{Disposition, Handles, Storage, Vision};
 use ums_galaxy::inventory::policy::{self, Declarations, Field, Widget, Widgets};
+use ums_galaxy::inventory::{
+    selection::{self, Route},
+    subscriptions::{Binding, Plan},
+};
 use ums_galaxy::transfer::Routes;
 
 #[pyfunction]
@@ -173,13 +177,26 @@ fn widget_row(path: &str, kind: &str, route: Widget) -> RouteRow {
     (mode, parent, notes)
 }
 
+fn trigger_row(plan: Plan) -> RouteRow {
+    let (mode, callback) = match plan.binding {
+        Binding::Immediate(value) => ("immediate", Some(value)),
+        Binding::Fixed(value) => ("fixed_trigger", Some(value)),
+        Binding::Tick(value) => ("tick", Some(value)),
+        Binding::Factory(value) => ("factory", Some(value)),
+        Binding::Unresolved => ("unresolved", None),
+        Binding::Destroyed => ("excluded", None),
+    };
+    (mode, callback, plan.notes)
+}
+
 #[pyfunction]
 fn classify_fields(
     rows: &Bound<'_, PyAny>,
     decl: &Bound<'_, PyAny>,
     life: &Bound<'_, PyAny>,
     ui: &Bound<'_, PyAny>,
-) -> PyResult<Vec<DecisionRow>> {
+    events: &Bound<'_, PyAny>,
+) -> PyResult<(Vec<DecisionRow>, Routes)> {
     let scripts = decl.getattr("scripts")?;
     let policy = declarations(decl, life, &scripts)?;
     let widgets = widgets(ui, &scripts)?;
@@ -199,26 +216,31 @@ fn classify_fields(
         .try_iter()?
         .map(|pair| pair?.extract())
         .collect::<PyResult<_>>()?;
-    let decisions = policy
-        .classify(&fields, &widgets, manual)
-        .map_err(PyValueError::new_err)?;
-    Ok(fields
+    let subscriptions = super::bindings::project(events, &scripts)?;
+    let (decisions, targets) = selection::select(
+        &fields,
+        &policy,
+        &widgets,
+        &lifetimes,
+        &subscriptions,
+        manual,
+    )
+    .map_err(PyValueError::new_err)?;
+    let output = fields
         .iter()
         .zip(decisions)
         .map(|(field, decision)| {
-            let route = decision.kind.as_deref().and_then(|kind| {
-                lifetimes
-                    .select(&policy, &widgets, field, kind, decision.managed)
-                    .map(handle_row)
-                    .or_else(|| {
-                        decision
-                            .widget
-                            .map(|route| widget_row(&field.path, kind, route))
-                    })
+            let route = decision.route.map(|route| match route {
+                Route::Widget(w) => {
+                    widget_row(&field.path, decision.kind.as_deref().unwrap_or_default(), w)
+                }
+                Route::Handle(h) => handle_row(h),
+                Route::Trigger(t) => trigger_row(t),
             });
             (decision.kind, decision.note, decision.managed, route)
         })
-        .collect())
+        .collect();
+    Ok((output, targets))
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {

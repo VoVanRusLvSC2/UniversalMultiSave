@@ -2,6 +2,8 @@
 //! storage::expand. Only collection of declarations differs by source.
 pub mod lifetime;
 pub mod policy;
+pub mod selection;
+pub mod subscriptions;
 use crate::declarations::{self, Detail};
 use crate::storage::{expand, Decl, Field};
 use std::collections::{HashMap, HashSet};

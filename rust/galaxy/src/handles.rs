@@ -129,6 +129,7 @@ pub struct Lifetime {
     pub destroyed: HashSet<String>,
     pub destroyed_all: HashSet<&'static str>,
     pub objectives: HashSet<String>,
+    pub retired_triggers: HashSet<String>,
 }
 impl Lifetime {
     fn observe(&mut self, tree: &Syntax<'_>, i: usize, scripts: &HashSet<String>) {
@@ -136,6 +137,18 @@ impl Lifetime {
         let token = |at: usize| tree.items.get(at).map_or("", |t| t.text);
         let resolve = |at| place(tree, at, None).or_else(|| place(tree, at, Some(scripts)));
         if token(i + 1) == "(" {
+            if t.text == "TriggerDestroy" {
+                // A destroy through any projection invalidates the root unless
+                // a more specific trigger factory owns its lifetime.
+                let mut start = i + 2;
+                while token(start) == "(" {
+                    start += 1;
+                }
+                if let Some(root) = tree.items.get(start).filter(|item| item.kind == Kind::Name) {
+                    self.retired_triggers.insert(root.text.to_owned());
+                }
+                return;
+            }
             let allowed = matches!(
                 t.text,
                 "ObjectiveDestroy" | "TimerWindowDestroy" | "PingDestroy"

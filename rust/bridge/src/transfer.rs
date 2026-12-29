@@ -1,5 +1,6 @@
 //! Copy routing data once per map. Native UI emitters and scalar transfers
 //! share a checked array envelope and the same plan for resolving owners.
+mod bindings;
 mod coverage;
 mod cursor;
 mod events;

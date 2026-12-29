@@ -2313,6 +2313,7 @@ Compiler revision `1452aa8` built all 12 maps. All 12 packed scripts passed stat
 | R2101–R2103 | Handle destruction and direct objective assignment via the Rust syntax tree | 211 Rust tests passed, one ignored, Clippy clean, 96 scripts passed, 428 generation pairs unchanged. All 12 original scripts retained 20 destruction targets and 5 objective assignments. New tests include nested array indices, wrapped references and ignored prototypes. |
 | R2104–R2107 | Native handle lifetimes, reference routes and checked empty slots | 213 Rust tests passed, one ignored, Clippy clean. All 428 generation pairs and 235 regression scripts passed. 34,560 sampled declaration, handle and UI outcomes agreed with the previous implementation. |
 | R2108–R2109 | Marker verification independent of report wording | 214 Rust tests passed, one ignored, Clippy clean, 38 focused scripts passed. Removing worker history or excluding an owner clears the proof. Supplying a success label alone cannot promote a field. |
+| R2110–R2112 | Native startup trigger, factory and unit-event selection | 217 Rust tests passed, one ignored, Clippy clean. All 428 generation pairs matched Preview 3 and 246 regression scripts passed, including 100 simulated unit binding restores and negative checks for missing or stale references. |
 | Mining Station Rescue | 2 | 2 |
 | Zombie World | 1 | 1 |
 | StarCraft Fortress | 1 | 1 |

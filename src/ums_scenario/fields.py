@@ -93,7 +93,7 @@ def generate(
     ) if expanded else ({}, {}, {})
     paired = image_pairs.extend_builders(source, builders) if expanded else {}
     # Resolve handle types and lifetime operations on the same syntax tree.
-    hints_and_boards, destroyed, destroyed_all, goals = core.map_handle_facts(source, scripts.roots)
+    hints_and_boards, destroyed, destroyed_all, goals, retired_triggers = core.map_handle_facts(source, scripts.roots)
     hints, boards, creates_board = hints_and_boards
     if not expanded:
         boards.clear()
@@ -208,7 +208,6 @@ def generate(
     timer_ui.bind(startup_timers)
     fixed_triggers = {}
     immediate = {}
-    pending_units = {}
     tick_triggers = set()
     managed_triggers={}
     live_fields = {}
@@ -234,6 +233,7 @@ def generate(
         checked_boards=checked_boards, cinema=cinema,
     )
     events_plan = inventory.Subscriptions(
+        destroyed=retired_triggers,
         persistent=persistent, factories=factories, timer_filters=timer_filters,
         batch_handlers=batch_handlers, clock_keys=clock_keys, range_points=range_points,
         region_events=region_events, player_events=player_events,
@@ -247,23 +247,21 @@ def generate(
     )
     out = inventory.Inventory(
         report=report, rows=rows, absent=absent, derived=derived, fixed_triggers=fixed_triggers,
-        immediate=immediate, pending_units=pending_units, tick_triggers=tick_triggers,
+        immediate=immediate, tick_triggers=tick_triggers,
         managed_triggers=managed_triggers, isolated=isolated, live_fields=live_fields, dormant=dormant,
         empty_controls=empty_controls, observed=observed, grids=grids, bindings=bindings,
         geometries=geometries, region_args=region_args, region_sources=region_sources,
         placed_fields=placed_fields, dynamic_regions=dynamic_regions,
     )
     inputs = gui_rows + scripts.rows
-    decisions = core.classify_fields(inputs, decl, life, widgets)
+    decisions, event_units = core.classify_fields(inputs, decl, life, widgets, events_plan)
     for (path, _, loops), (t, note, managed, route) in zip(inputs, decisions, strict=True):
         if note:
             report.append(note)
         if t is None:
             continue
         if route is not None:
-            inventory.apply_route(path, t, loops, route, scripts, out)
-            continue
-        if t == "trigger" and inventory.trigger(path, t, loops, decl, events_plan, out):
+            inventory.apply_route(path, t, loops, route, scripts, events_plan, out)
             continue
         if inventory.region_or_identity(path, t, loops, decl, regions, out):
             continue
@@ -271,8 +269,7 @@ def generate(
 
     from .field_emit import slots
 
-    from .compiler import dispatch, unit_events
-    event_units = unit_events.resolve(rows, pending_units, report, fixed_triggers)
+    from .compiler import dispatch
     if scripts.external_triggers:
         from .compiler.static_refs import verified_callbacks
         verified_callbacks(scripts, fixed_triggers, report, checks)
