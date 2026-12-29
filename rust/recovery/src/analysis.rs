@@ -11,6 +11,7 @@ use ums_galaxy::{
     positions::{self, Positions},
     recovery,
 };
+pub mod callbacks;
 mod declarations;
 mod events;
 mod geometry;

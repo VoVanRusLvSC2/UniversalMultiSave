@@ -1,10 +1,13 @@
+use crate::{effects::Effects, queries::analysis::RecoveryAnalysis};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use std::collections::HashMap;
+use ums_galaxy::frames::{barriers::Constants, registrations::local};
 use ums_galaxy::frames::{
     dynamic,
     gui::Edit,
     registrations::{self, Names},
 };
+use ums_recovery::analysis::callbacks::Callbacks;
 
 #[pyclass(frozen)]
 struct DynamicObserver(dynamic::Observer);
@@ -52,18 +55,6 @@ impl CallbackIndex {
     fn candidates(&self, handles: Names) -> Vec<(String, String, usize)> {
         self.0.candidates(&handles)
     }
-    fn verify(
-        &self,
-        name: &str,
-        handles: Vec<String>,
-        registration: (usize, bool, bool),
-        declared: HashMap<String, usize>,
-        start: usize,
-    ) -> PyResult<()> {
-        self.0
-            .verify(name, &handles, registration, &declared, start)
-            .map_err(PyValueError::new_err)
-    }
     fn guard(&self, name: &str, args: &str, body: &str) -> PyResult<Option<String>> {
         self.0
             .guard(name, args, body)
@@ -71,22 +62,53 @@ impl CallbackIndex {
     }
 }
 
-#[pyfunction]
-fn callback_declarations(source: &str) -> PyResult<HashMap<String, usize>> {
-    registrations::declarations(source).map_err(PyValueError::new_err)
-}
-#[pyfunction]
-fn callback_dispatch(
-    bindings: Vec<(u32, String)>,
-    run: &str,
-    checks: &str,
-    flags: Option<(String, String)>,
-) -> (String, String) {
-    registrations::dispatch(&bindings, flags, run, checks)
-}
-#[pyfunction]
-fn callback_invokes(body: &str, helpers: Names) -> PyResult<bool> {
-    registrations::invokes(body, &helpers).map_err(PyValueError::new_err)
+type Target = (String, Vec<String>, usize, usize, bool);
+
+#[pyclass(frozen)]
+struct LocalCallbacks(Callbacks);
+
+#[pymethods]
+impl LocalCallbacks {
+    #[new]
+    fn new(
+        py: Python<'_>,
+        effects: &Effects,
+        files: Vec<local::Source>,
+        entries: Vec<local::Request>,
+        lazy: HashMap<String, String>,
+        constants: Constants,
+        helpers: Names,
+    ) -> PyResult<Self> {
+        let targets = py
+            .allow_threads(|| local::collect(&effects.0, files, entries, lazy))
+            .map_err(PyValueError::new_err)?;
+        Ok(Self(Callbacks {
+            targets,
+            constants,
+            helpers,
+        }))
+    }
+
+    fn targets(&self) -> Vec<Target> {
+        self.0
+            .targets
+            .iter()
+            .map(|f| (f.name.clone(), f.handles.clone(), f.file, f.line, f.private))
+            .collect()
+    }
+    fn prepare(
+        &self,
+        py: Python<'_>,
+        ast: &RecoveryAnalysis,
+        effects: &Effects,
+        registry: &CallbackIndex,
+        id: usize,
+        first: usize,
+    ) -> PyResult<local::Edits> {
+        ast.with(py, |a| {
+            self.0.prepare(a, &effects.0, &registry.0, id, first)
+        })
+    }
 }
 #[pyfunction]
 fn callback_patch(source: &str, edits: Vec<Edit>) -> PyResult<String> {
@@ -95,9 +117,7 @@ fn callback_patch(source: &str, edits: Vec<Edit>) -> PyResult<String> {
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<CallbackIndex>()?;
     module.add_class::<DynamicObserver>()?;
-    module.add_function(wrap_pyfunction!(callback_declarations, module)?)?;
-    module.add_function(wrap_pyfunction!(callback_dispatch, module)?)?;
-    module.add_function(wrap_pyfunction!(callback_invokes, module)?)?;
+    module.add_class::<LocalCallbacks>()?;
     module.add_function(wrap_pyfunction!(callback_patch, module)?)?;
     Ok(())
 }

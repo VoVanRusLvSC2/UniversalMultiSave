@@ -1,7 +1,7 @@
 //! Translate Recovery tuples at the boundary. Source slicing stays with the host.
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use ums_galaxy::effects::{self, Declaration, OwnedCall, Range, Site, Summary};
+use ums_galaxy::effects::{self, Range, Recovery, Site, Summary};
 
 use crate::{handoff::WaitTree, queries::analysis::RecoveryAnalysis};
 use ums_galaxy::frames::{
@@ -11,7 +11,6 @@ use ums_galaxy::frames::{
     recursive::inventory,
 };
 type Lowered = (Vec<String>, String, Vec<(String, String)>, bool);
-type Input = (Vec<Declaration>, Vec<OwnedCall>);
 type Output = (
     String,
     String,
@@ -24,7 +23,7 @@ type Output = (
 );
 
 #[pyclass(frozen)]
-pub struct Effects(effects::Effects);
+pub struct Effects(pub(crate) effects::Effects);
 
 #[pymethods]
 impl Effects {
@@ -36,8 +35,8 @@ impl Effects {
     fn helper_graph(
         &self,
         ast: &RecoveryAnalysis,
-        map: (String, Option<Input>),
-        includes: (String, Option<Input>),
+        map: (String, Option<Recovery>),
+        includes: (String, Option<Recovery>),
         dimensions: &Bound<'_, PyAny>,
         libraries: Vec<inventory::Named>,
         dependencies: &Bound<'_, PyAny>,
@@ -180,7 +179,7 @@ impl Effects {
     }
 
     #[pyo3(signature=(source, recovery=None))]
-    fn functions(&self, source: &str, recovery: Option<Input>) -> PyResult<Vec<Output>> {
+    fn functions(&self, source: &str, recovery: Option<Recovery>) -> PyResult<Vec<Output>> {
         let results = self
             .0
             .functions(source, recovery)

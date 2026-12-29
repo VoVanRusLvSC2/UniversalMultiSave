@@ -37,7 +37,7 @@ required = (
     "OBSERVER_API", "OBSERVER_GUI", "OBSERVER_TARGETS", "observer_id",
     "observer_sites", "observer_route", "observer_targets", "observer_report", "observer_audit",
     "library_paths", "library_component", "library_types", "library_widgets", "library_retirements",
-    "DynamicObserver", "CallbackIndex", "callback_dispatch", "callback_patch", "callback_invokes", "callback_declarations",
+    "DynamicObserver", "CallbackIndex", "LocalCallbacks", "callback_patch",
     "film_module", "film_instrument", "campaign_sites", "film_waits",
     "action_position", "worker_section", "worker_initial",
     "callback_actions", "callback_prototypes", "idle_statements", "worker_extents", "bank_locals",

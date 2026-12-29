@@ -1,6 +1,7 @@
 //! Dynamic registration evidence shared by the pause guard and worker passes.
 //! Handle writes, direct calls and event hooks must all refer to the same
 //! symbol. A string, comment or another record's member is never a binding.
+pub mod local;
 use super::{callback::prototypes, entry, gui::Edit, MAX_OWNERS};
 use crate::{
     source::ScalarText,

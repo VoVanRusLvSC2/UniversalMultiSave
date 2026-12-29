@@ -4,7 +4,7 @@ from collections import defaultdict
 from pathlib import Path
 from textwrap import dedent
 
-from ..analysis.call_graph import functions, wait_calls
+from ..analysis.call_graph import current_effects, functions, syntax
 from ..parser.lexer import tokens
 from ..native import core
 from ..source import block
@@ -39,68 +39,36 @@ def bind_local_entries(
     """Assign a separate resumable worker to each stable registration of a callback."""
     if not files or not entries:
         return {}, []
-    targets = defaultdict(list)
-    for handle, name, line in entries:
-        targets[name].append(handle)
-    definitions = {}
-    for path, text in files.items():
-        for fn in functions(text):
-            if fn.name in targets:
-                definitions[fn.name] = (
-                    (path, fn) if fn.name not in definitions else None
-                )
-    from ..frontend.recovery_ast import index
-    preambles = {}
+    from ..frontend.recovery_ast import _analysis, index
+    from .entry import dispatch_entry
+
+    effects = current_effects()
+    paths = list(files)
+    sources = []
     for path, text in files.items():
         tree = index(text)
-        if tree["errors"]:
-            continue
-        for start, cond, guard, end, owner in tree["preambles"]:
-            preambles[path, tree["functions"][owner][2]] = (start, cond, guard, end)
+        preambles = [] if tree["errors"] else [tuple(row) for row in tree["preambles"]]
+        sources.append((text, syntax(text), preambles, path == LAZY))
     project = index(source)
-    constants = {key:int(value) for key,value in project["intConstants"]
-                 if value.isdecimal() and len(value)<=9} if not project["errors"] else {}
-    lazy = lazy_callbacks(source, targets)
+    constants = {key: int(value) for key, value in project["intConstants"]
+                 if value.isdecimal() and len(value) <= 9} if not project["errors"] else {}
+    lazy = {} if project["errors"] else dict(project["lazy"])
+    callbacks = core.LocalCallbacks(effects, sources, entries, lazy, constants, set(helpers))
     patches = defaultdict(list)
     result = {}
     reports = []
     if project_bindings is None:
         project_bindings = core.CallbackIndex(source)
-    helper_names = set(helpers.keys())
-    declared = {path: core.callback_declarations(text) for path, text in files.items()}
-    for name, handles in targets.items():
-        if not all(handles) or not definitions.get(name):
-            continue
-        path, fn = definitions[name]
+    analysis = _analysis()
+    for i, (name, handles, file, line, private) in enumerate(callbacks.targets()):
+        path = paths[file]
         previous = recursion.entries.copy() if recursion else None
         estimates = []
         try:
-            private = len(handles) == 1 and lazy.get(name) == handles[0]
-            project_bindings.verify(
-                name, handles, (first, private, path == LAZY),
-                {h: declared[path][h] for h in handles if h in declared[path]}, fn.start,
+            body, entry, nested, edits = callbacks.prepare(
+                analysis, effects, project_bindings, i, first
             )
-            entry = None
-            try:
-                run, body, checks = action_body(fn, private, constants=constants)
-            except ValueError:
-                if private:
-                    raise
-                if (path,name) in preambles:
-                    start, cond, guard, end = preambles[path,name]
-                    text = files[path]
-                    if start+1 != fn.body_start or not end <= fn.body_end:
-                        raise ValueError("callback AST span mismatch")
-                    run, body, checks = action_body(fn, False, (
-                        text[fn.body_start:cond], text[cond:guard], text[end:fn.body_end]), constants)
-                else:
-                    from .entry import guarded_entry, dispatch_entry
-                    body, entry = guarded_entry(fn)
-                    checks = entry[1]+"\n"+entry[2]
-                    run = entry[4]
-            if any(wait_calls(checks)) or core.callback_invokes(checks, helper_names):
-                raise ValueError("condition itself can suspend")
-            if core.callback_invokes(body, helper_names):
+            if nested:
                 body, _ = recursion.expand(body, helpers)
             pending = {}
             control_slots = []
@@ -110,7 +78,7 @@ def bind_local_entries(
                 worker, count, fields = compile_worker(handle, body, owner, source, cinema, **opts)
                 if entry:
                     worker = dispatch_entry(worker,owner,entry)
-                if len(worker.encode("utf8")) > 256 * 1024:
+                if len(worker.encode("utf8")) > core.MAX_WORKER_BYTES:
                     raise ValueError("callback worker exceeds 256 KiB")
                 if fields.get("actor"):
                     estimates.append(f"EstimatedActor\t{fields['actor']}\t{name} factory only, animation phase unavailable")
@@ -118,7 +86,7 @@ def bind_local_entries(
         except (ValueError, RecursionError) as exc:
             if recursion:
                 recursion.entries = previous
-            reports.append(f"CustomRisk\t{fn.line}\t{path.as_posix()} {name} ({exc})")
+            reports.append(f"CustomRisk\t{line}\t{path.as_posix()} {name} ({exc})")
             continue
         reports.extend(estimates)
         if private:
@@ -130,13 +98,9 @@ def bind_local_entries(
         workers.update(pending)
         bindings = list(enumerate(handles, first))
         result[name] = bindings
-        head, invoke = core.callback_dispatch(bindings, run, checks, entry[3:5] if entry else None)
-        patches[path].extend([
-            (fn.start, fn.start, head),
-            (fn.body_start, fn.body_end, invoke),
-        ])
+        patches[path].extend(edits)
         reports.append(
-            f"CustomWait\t{count}\t{path.as_posix()}:{fn.line} {name} via {', '.join(handles)}"
+            f"CustomWait\t{count}\t{path.as_posix()}:{line} {name} via {', '.join(handles)}"
         )
         first += len(handles)
     files.update({path: core.callback_patch(files[path], edits) for path, edits in patches.items()})

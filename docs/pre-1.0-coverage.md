@@ -212,6 +212,7 @@ establish that a mission resumes after a checkpoint.
 | R2689–R2692 | Native worker lowering, sound ownership, entry initialization and loop bounds | After correcting the audio template header, 459 Rust tests passed, two packaged checks ignored, Clippy clean. All 400 host suites passed and 434 outputs matched the baseline. Separate targeted checks passed. |
 | R2687 and R2702 | Rebuild with the native continuation tree, then reopen with the native helper graph | All 12 archives and all 12 reports matched R2645 byte for byte. Build 965.70 seconds, separate recheck 79.82 seconds. No missing or added fields and no lost UI bindings. 9,388 wait sites, 8,991 Supported, 262 Partial, 3 ExternalSkipped, 7 LibraryWait. Static checks only. |
 | R2693–R2696 | Resolve shadowing, inherited region readers, transitive event context and helper dimensions in one graph | 461 Rust tests passed, two packaged checks ignored, Clippy clean. All 400 host suites passed and 434 outputs matched the baseline. |
+| R2697–R2699 | Native callback inventory, guarded prologue selection and staged multi-handle patches | 463 Rust tests passed, two packaged checks ignored, Clippy clean. All 400 host suites passed and 434 outputs matched the baseline. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

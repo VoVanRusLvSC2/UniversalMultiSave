@@ -31,6 +31,16 @@ A query key covers the bundle, function and typed arguments. The on-disk namespa
 
 Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exercise syntax and linking without the Python host. The full map builder still uses Python to orchestrate analysis, field generation and verification. The Rust test loads the vendored SDK from the repository.
 
+## From a call site to a saved execution
+
+The compiler uses the original source positions and lexical owners from Recovery. This follows the separation between symbol resolution, transformation and archive verification in [SC2 Galaxy Trigger Recovery](https://github.com/VoVanRusLvSC2/SC2-Galaxy-Trigger-Recovery). UMS needs additional evidence for suspension, event responses and replay.
+
+1. Join map functions and local includes in one dependency graph. Local definitions shadow imported implementations. Only map declarations use the generated handler filter.
+2. Propagate waits and event reads independently. A helper may read the player through several calls without ever waiting. Other event responses can prevent splitting that helper into another trigger.
+3. Match callback registrations against one editable body. Keep condition evaluations outside the worker. Use the Recovery preamble only when the direct action split fails and the source ranges are valid.
+4. Stage one worker per handle in registration order. Apply edits to the source and its GUI mirror only after every worker for that callback compiles. Failure leaves the previous recursion registry intact.
+5. Check the packed script separately. A static match verifies the generated paths and field inventory. Gameplay still needs a checkpoint, subsequent changes, a reload and continued execution.
+
 ## Navigation
 
 | Concern | Implementation |
@@ -130,6 +140,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Native continuation tree, UI handoffs and profile read ownership | [Tree edits](../rust/galaxy/src/frames/continuation/edit.rs), [Recovery](../rust/recovery/src/analysis/handoff.rs), [staged construction](../rust/galaxy/src/frames/handoff/stage.rs) |
 | Direct sound wait recognition, playback presence bits, entry initializers, loop bounds and timer ownership | [Worker](../rust/recovery/src/analysis/worker.rs), [audio](../rust/galaxy/src/frames/audio.rs), [Galaxy](../src/ums_scenario/galaxy/FrameAudio.galaxy) |
 | Ordered helper graph across map functions, local includes and external libraries, with event response and region ownership proofs | [Helper inventory](../rust/galaxy/src/frames/recursive/inventory.rs), [region readers](../rust/recovery/src/analysis/readers.rs) |
+| TriggerCreate callback ownership, condition boundaries, registration order and source patches | [Local registrations](../rust/galaxy/src/frames/registrations/local.rs), [Recovery fallback](../rust/recovery/src/analysis/callbacks.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

@@ -2,14 +2,13 @@
 //! The same lexical owners determine region aliases and event dependencies.
 use super::{dependencies, HelpersIndex};
 use crate::{
-    effects::{Declaration, Effects, OwnedCall, Summary},
+    effects::{Effects, Recovery, Summary},
     frames::barriers::{extents, Constants},
     inline::{Definition, Helpers, Names},
     inventory::readers,
     source::ScalarText,
 };
 
-pub type Syntax = (Vec<Declaration>, Vec<OwnedCall>);
 pub type Named = (String, Definition);
 
 struct Candidate<'a> {
@@ -53,8 +52,8 @@ pub struct Graph {
 impl<'a> Candidates<'a> {
     pub fn collect(
         effects: &Effects,
-        map: (&'a str, Option<Syntax>),
-        includes: (&'a str, Option<Syntax>),
+        map: (&'a str, Option<Recovery>),
+        includes: (&'a str, Option<Recovery>),
     ) -> Result<Self, String> {
         let mut definitions = Vec::new();
         let mut graph: Vec<Summary> = Vec::new();

@@ -3,6 +3,7 @@
 use crate::{calls::Syntax, Kind};
 use std::collections::{HashMap, HashSet};
 
+pub type Recovery = (Vec<Declaration>, Vec<OwnedCall>);
 pub type Site = (String, usize);
 pub type Declaration = (usize, String);
 pub type OwnedCall = (usize, usize, String);
@@ -95,7 +96,7 @@ impl Effects {
     pub fn functions(
         &self,
         source: &str,
-        recovery: Option<(Vec<Declaration>, Vec<OwnedCall>)>,
+        recovery: Option<Recovery>,
     ) -> Result<Vec<Function>, String> {
         let syntax = Syntax::parse(source)?;
         let ts = &syntax.items;
