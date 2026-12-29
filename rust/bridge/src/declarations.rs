@@ -92,6 +92,27 @@ fn handle_hints(sources: Vec<String>, roots: Option<HashSet<String>>) -> PyResul
     Ok((facts.hints, facts.boards, facts.creates_board))
 }
 
+type MapFacts = (
+    Handles,
+    HashSet<String>,
+    HashSet<&'static str>,
+    HashSet<String>,
+);
+
+#[pyfunction]
+fn map_handle_facts(source: &str, script_roots: HashSet<String>) -> PyResult<MapFacts> {
+    let mut data = ums_galaxy::handles::Evidence::default();
+    let life = data
+        .collect_map(source, &script_roots)
+        .map_err(PyValueError::new_err)?;
+    Ok((
+        (data.hints, data.boards, data.creates_board),
+        life.destroyed,
+        life.destroyed_all,
+        life.objectives,
+    ))
+}
+
 #[pyfunction]
 fn fragment_fields(source: &str, sizes: HashMap<String, i32>) -> PyResult<Vec<storage::Field>> {
     ums_galaxy::fragment::fields(source, sizes).map_err(PyValueError::new_err)
@@ -116,6 +137,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(prior_units, module)?)?;
     module.add_function(wrap_pyfunction!(wait_schemas, module)?)?;
     module.add_function(wrap_pyfunction!(fragment_fields, module)?)?;
+    module.add_function(wrap_pyfunction!(map_handle_facts, module)?)?;
     module.add_function(wrap_pyfunction!(handle_hints, module)?)?;
     module.add_function(wrap_pyfunction!(script_fields, module)?)?;
     module.add_function(wrap_pyfunction!(global_declarations, module)?)?;

@@ -124,6 +124,63 @@ fn place(tree: &Syntax<'_>, at: usize, roots: Option<&HashSet<String>>) -> Optio
     Some(Place { key, after: i })
 }
 
+#[derive(Default)]
+pub struct Lifetime {
+    pub destroyed: HashSet<String>,
+    pub destroyed_all: HashSet<&'static str>,
+    pub objectives: HashSet<String>,
+}
+impl Lifetime {
+    fn observe(&mut self, tree: &Syntax<'_>, i: usize, scripts: &HashSet<String>) {
+        let t = &tree.items[i];
+        let token = |at: usize| tree.items.get(at).map_or("", |t| t.text);
+        let resolve = |at| place(tree, at, None).or_else(|| place(tree, at, Some(scripts)));
+        if token(i + 1) == "(" {
+            let allowed = matches!(
+                t.text,
+                "ObjectiveDestroy" | "TimerWindowDestroy" | "PingDestroy"
+            );
+            if allowed {
+                let mut start = i + 2;
+                let mut after = tree.closes[i + 1];
+                while token(start) == "(" && tree.closes[start] + 1 == after {
+                    start += 1;
+                    after -= 1;
+                }
+                if let Some(site) = resolve(start) {
+                    if site.after == after {
+                        self.destroyed.insert(site.key);
+                    }
+                }
+            } else if matches!(
+                t.text,
+                "ObjectiveDestroyAll" | "TimerWindowDestroyAll" | "PingDestroyAll"
+            ) && (i == 0 || token(i - 1) != "void")
+            {
+                self.destroyed_all.insert(match t.text {
+                    "ObjectiveDestroyAll" => "Objective",
+                    "TimerWindowDestroyAll" => "TimerWindow",
+                    _ => "Ping",
+                });
+            }
+        } else if (i == 0 || matches!(token(i - 1), "{" | "}" | ";" | ":"))
+            && (t.text.starts_with("gv_") || scripts.contains(t.text))
+        {
+            if let Some(site) = resolve(i) {
+                let at = site.after;
+                if token(at) == "="
+                    && token(at + 1) == "ObjectiveLastCreated"
+                    && token(at + 2) == "("
+                    && token(at + 3) == ")"
+                    && token(at + 4) == ";"
+                {
+                    self.objectives.insert(site.key);
+                }
+            }
+        }
+    }
+}
+
 impl Evidence {
     fn observe(&mut self, site: Place, kind: Target) {
         match kind {
@@ -143,7 +200,27 @@ impl Evidence {
         }
     }
 
+    /// Lifetime and type inference must agree on the exact member, even
+    /// when a computed index contains another array or a multi-argument call.
+    pub fn collect_map(
+        &mut self,
+        source: &str,
+        script_roots: &HashSet<String>,
+    ) -> Result<Lifetime, String> {
+        let mut facts = Lifetime::default();
+        self.scan(source, None, Some((script_roots, &mut facts)))?;
+        Ok(facts)
+    }
     pub fn collect(&mut self, source: &str, roots: Option<&HashSet<String>>) -> Result<(), String> {
+        self.scan(source, roots, None)
+    }
+
+    fn scan(
+        &mut self,
+        source: &str,
+        roots: Option<&HashSet<String>>,
+        mut lifetime: Option<(&HashSet<String>, &mut Lifetime)>,
+    ) -> Result<(), String> {
         let tree = Syntax::parse(source)?;
         let ts = &tree.items;
         let token = |i: usize| ts.get(i).map_or("", |t| t.text);
@@ -160,6 +237,9 @@ impl Evidence {
         for (i, t) in ts.iter().enumerate() {
             if t.kind != Kind::Name || i > 0 && token(i - 1) == "." {
                 continue;
+            }
+            if let Some((scripts, facts)) = lifetime.as_mut() {
+                facts.observe(&tree, i, scripts);
             }
             if token(i + 1) == "(" {
                 self.creates_board |= t.text == "BoardCreate";
@@ -239,5 +319,39 @@ mod tests {
             .unwrap();
         assert_eq!(data.hints["record.item"], "Ambiguous");
         assert_eq!(data.hints.len(), 1);
+    }
+    #[test]
+    fn lifetime_tracks_whole_members_without_folding_unrelated_calls() {
+        let mut data = Evidence::default();
+        let roots = HashSet::from(["owner".into()]);
+        let lifetime = data
+            .collect_map(
+                r#"
+          native void PingDestroyAll();
+          string noise="TimerWindowDestroyAll()";
+          // ObjectiveDestroyAll();
+          void Run() {
+             gv_goals[Find(index[k],i)].task=ObjectiveLastCreated ( );
+             gv_offset = ObjectiveLastCreated()+1;
+             owner.goal = ObjectiveLastCreated();
+             TimerWindowDestroy((gv_countdowns[indices[i]].window));
+             PingDestroy(owner.markers[3]);
+             PingDestroy(gv_not_a_handle + 1);
+             other.ObjectiveDestroy(gv_unrelated);
+             ObjectiveDestroyAll();
+          }
+        "#,
+                &roots,
+            )
+            .unwrap();
+        assert_eq!(
+            lifetime.destroyed,
+            HashSet::from(["gv_countdowns[].window".into(), "owner.markers[]".into()])
+        );
+        assert_eq!(lifetime.destroyed_all, HashSet::from(["Objective"]));
+        assert_eq!(
+            lifetime.objectives,
+            HashSet::from(["gv_goals[].task".into(), "owner.goal".into()])
+        );
     }
 }

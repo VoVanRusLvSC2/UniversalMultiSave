@@ -13,7 +13,6 @@ from .compiler.window_templates import window_templates
 from .compiler.startup_windows import layout_recipes
 from .presentation import binding_key
 from .source import (
-    PATH,
     UI,
     clean,
     fields,
@@ -93,7 +92,9 @@ def generate(
         retained, scripts.scroll_labels, inputs=window_inputs,
     ) if expanded else ({}, {}, {})
     paired = image_pairs.extend_builders(source, builders) if expanded else {}
-    hints, boards, creates_board = core.handle_hints([source])
+    # Resolve handle types and lifetime operations on the same syntax tree.
+    hints_and_boards, destroyed, destroyed_all, goals = core.map_handle_facts(source, scripts.roots)
+    hints, boards, creates_board = hints_and_boards
     if not expanded:
         boards.clear()
     track_boards = expanded and bool(boards or creates_board)
@@ -101,29 +102,12 @@ def generate(
     checked_boards = (private_boards(source) & boards) - (scripts.include_names - scripts.private_include_names) if track_boards else set()
     hints.update(scripts.hints)
     hints.update(scripts.external_widgets)
-    # A positive id may still name a destroyed object. Never probe such ids.
-    destroyed = {
-        shape(path)
-        for path in re.findall(
-            r"\b(?:TimerWindow|Ping|Objective)Destroy\s*\(\s*(" + PATH + r")\s*\)", code
-        )
-    }
-    # Only own objective variables with a direct factory assignment and a clearable lifetime.
-    goals = {
-        shape(v)
-        for v in re.findall(
-            r"(?m)^\s*(" + PATH + r")\s*=\s*ObjectiveLastCreated\(\);", code
-        )
-    }
     member_goals = {}
     if expanded:
         from .frontend.recovery_ast import owned_objectives, objective_members
         goals.update(owned_objectives(source))
         member_goals = {name: proof for name, *proof in objective_members(source, scripts.include_names)}
         goals.update(member_goals)
-    destroyed_all = set(
-        re.findall(r"\b(TimerWindow|Ping|Objective)DestroyAll\s*\(", code)
-    )
     other = None
     if reference is not None:
         other = {p: (t, a) for p, t, a in fields(reference, scripts.external_sizes)}
