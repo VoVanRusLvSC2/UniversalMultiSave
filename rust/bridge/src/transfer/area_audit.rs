@@ -110,10 +110,41 @@ fn verify_region_arguments(py: Python<'_>, words: Vec<String>, rows: Vec<String>
     .map_err(PyValueError::new_err)
 }
 
+#[pyfunction]
+fn scope_region(path: &str, ids: &str) -> PyResult<String> {
+    use ums_galaxy::{keys::binding_key, transfer::region_helpers};
+    region_helpers::scope(path, &binding_key(path, "region"), ids).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn verify_scopes(py: Python<'_>, words: Vec<String>, rows: Vec<String>) -> PyResult<()> {
+    py.allow_threads(move || {
+        let w = words.iter().map(String::as_str).collect::<Vec<_>>();
+        ums_galaxy::transfer::region_helpers::audit::verify_scopes(&w, &rows)
+    })
+    .map_err(PyValueError::new_err)
+}
+#[pyfunction(signature=(words,rows,manifest=None))]
+fn verify_mixed_regions(
+    py: Python<'_>,
+    words: Vec<String>,
+    rows: Vec<String>,
+    manifest: Option<Vec<i64>>,
+) -> PyResult<()> {
+    py.allow_threads(move || {
+        let w = words.iter().map(String::as_str).collect::<Vec<_>>();
+        let ids = manifest.map(BTreeSet::from_iter);
+        ums_galaxy::transfer::region_helpers::audit::verify_mixed(&w, &rows, ids.as_ref())
+    })
+    .map_err(PyValueError::new_err)
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(region_diagnostics, module)?)?;
     module.add_function(wrap_pyfunction!(startup_event_diagnostics, module)?)?;
     module.add_function(wrap_pyfunction!(region_motion_ids, module)?)?;
     module.add_function(wrap_pyfunction!(verify_region_arguments, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_scopes, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_mixed_regions, module)?)?;
+    module.add_function(wrap_pyfunction!(scope_region, module)?)?;
     Ok(())
 }

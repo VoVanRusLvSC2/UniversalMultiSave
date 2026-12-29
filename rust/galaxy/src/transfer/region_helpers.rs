@@ -1,6 +1,43 @@
 //! Generate the bounded helper functions used by the region transfer rows.
+pub mod audit;
 use crate::{inventory::shapes::MAX_CELLS, keys::binding_key, transfer::Names};
 use std::collections::BTreeMap;
+
+/// Recovery spans are UTF-16. Verify both boundaries before reserving any
+/// edit, so a failed site cannot leave a partial instrumentation plan.
+pub fn rectangle_edits(
+    script: &str,
+    runtime: &str,
+    path: &str,
+    sites: Vec<(usize, usize)>,
+    occupied: std::collections::HashSet<usize>,
+) -> BTreeMap<usize, (usize, String)> {
+    use crate::{positions::Positions, source::ScalarText};
+    let mut edits = BTreeMap::new();
+    if script.chars().count() != runtime.chars().count() {
+        return edits;
+    }
+    let offsets = Positions::new(script);
+    let masked = ScalarText::new(script);
+    let actual = ScalarText::new(runtime);
+    let limit = script.chars().count();
+    let helper = format!("UMSF50_RecordRect{}(", binding_key(path, "region"));
+    for (start, end) in sites {
+        let lo = offsets.scalar(start);
+        let hi = offsets.scalar(end);
+        if lo >= hi
+            || hi > limit
+            || offsets.scalar(start.saturating_add(1)) == lo
+            || offsets.scalar(end.saturating_add(1)) == hi
+            || occupied.contains(&lo)
+            || masked.slice(lo, hi) != actual.slice(lo, hi)
+            || edits.insert(lo, (hi, helper.clone())).is_some()
+        {
+            return BTreeMap::new();
+        }
+    }
+    edits
+}
 
 fn domain(path: &str, ids: &str) -> Result<Vec<i32>, String> {
     let entries = ids
@@ -16,7 +53,7 @@ fn domain(path: &str, ids: &str) -> Result<Vec<i32>, String> {
         .ok_or_else(|| format!("Bad region domain for {path}"))
 }
 
-fn scope(path: &str, key: &str, ids: &str) -> Result<String, String> {
+pub fn scope(path: &str, key: &str, ids: &str) -> Result<String, String> {
     let ids = domain(path, ids)?;
     let mut list = vec![];
     let mut start = 0;

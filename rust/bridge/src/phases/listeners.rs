@@ -184,12 +184,12 @@ fn circle_inputs(source: &str, runtime: &str) -> bool {
 
 #[pyfunction]
 fn instrument_circles(
+    source: &str,
     runtime: &str,
     scripts: &Bound<'_, PyAny>,
     libraries: Vec<String>,
-    plans: &Bound<'_, PyDict>,
-    sites: &Bound<'_, PyAny>,
-    owner: &Bound<'_, PyAny>,
+    clocks: Vec<String>,
+    analysis: &RecoveryAnalysis,
 ) -> PyResult<Option<circles::Changes>> {
     let mut inputs = circles::Inputs {
         plans: Default::default(),
@@ -204,25 +204,23 @@ fn instrument_circles(
     inputs
         .reserved
         .extend(super::keys(&scripts.getattr("static_refs")?)?);
-    for (name, row) in plans.iter() {
-        inputs.plans.insert(
-            name.extract()?,
-            (row.get_item(0)?.extract()?, row.get_item(1)?.extract()?),
-        );
-    }
-    for site in sites.try_iter()? {
-        if !inputs.calls.insert(site?.get_item(0)?.extract()?) {
-            return Ok(None);
-        }
-    }
-    inputs
-        .instrument(runtime, |source, key, callback| {
-            owner
-                .call1((source, key, callback))
-                .and_then(|v| v.is_truthy())
-                .map_err(|e| e.to_string())
-        })
-        .map_err(PyValueError::new_err)
+    analysis.with(scripts.py(), move |reader| {
+        reader.circles(source, runtime, clocks, inputs)
+    })
+}
+
+#[pyfunction]
+fn rectangle_edits(
+    py: Python<'_>,
+    source: &str,
+    runtime: &str,
+    path: &str,
+    occupied: HashSet<usize>,
+    analysis: &RecoveryAnalysis,
+) -> PyResult<std::collections::BTreeMap<usize, (usize, String)>> {
+    analysis.with(py, move |reader| {
+        reader.rectangles(source, runtime, path, occupied)
+    })
 }
 
 type Discovered<'py> = (String, Vec<Vec<String>>, Bound<'py, PyDict>);
@@ -272,6 +270,7 @@ fn discover_batches<'py>(
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(discover_batches, module)?)?;
     module.add_function(wrap_pyfunction!(instrument_circles, module)?)?;
+    module.add_function(wrap_pyfunction!(rectangle_edits, module)?)?;
     module.add_function(wrap_pyfunction!(circle_inputs, module)?)?;
     module.add_function(wrap_pyfunction!(event_tables, module)?)?;
     module.add_function(wrap_pyfunction!(local_listener, module)?)?;

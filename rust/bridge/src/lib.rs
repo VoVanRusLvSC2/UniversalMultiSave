@@ -303,5 +303,15 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(schedule, module)?)?;
     module.add_function(wrap_pyfunction!(pairs, module)?)?;
     module.add_function(wrap_pyfunction!(scan, module)?)?;
+    // PyO3 permits the last of two same-named exports to replace the first.
+    // Detect that at import, before a map happens to exercise the hidden binding.
+    let mut seen = std::collections::BTreeSet::new();
+    for name in module.getattr("__all__")?.extract::<Vec<String>>()? {
+        if !seen.insert(name.clone()) {
+            return Err(pyo3::exceptions::PyImportError::new_err(format!(
+                "Duplicate UMS native binding {name}"
+            )));
+        }
+    }
     Ok(())
 }
