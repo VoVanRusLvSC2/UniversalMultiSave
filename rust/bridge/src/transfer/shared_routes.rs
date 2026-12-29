@@ -3,7 +3,7 @@ use pyo3::prelude::*;
 use ums_galaxy::transfer::shared_factory::{emit, Constructor, Parent};
 use ums_galaxy::transfer::shared_routes::{Evidence, Listener, Registration, Routes};
 
-fn evidence(
+pub(super) fn evidence(
     info: &Bound<'_, PyAny>,
     effects: Vec<String>,
     parent: Vec<String>,
@@ -26,7 +26,7 @@ fn evidence(
 }
 
 #[pyclass(frozen, module = "_ums_native")]
-struct SharedRoutes(Routes);
+pub(super) struct SharedRoutes(pub(super) Routes);
 #[pymethods]
 impl SharedRoutes {
     #[new]

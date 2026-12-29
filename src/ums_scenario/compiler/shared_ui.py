@@ -76,10 +76,6 @@ def project(source, shared, rows, report, recipes, excluded):
             yield field, dict(descriptor, parent=host)
 
 
-# Global handles are substituted directly into the shared window validator.
-WINDOW_LOCALS = {"slot","bit","key","value","issue","layout","phase","row","membership","id","empty","channel"}
-
-
 def factories(source, shared, rows, report, excluded=(), startup=()):
     if not shared:
         return {}
@@ -107,7 +103,7 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
         # Derived hosts have a different lifetime and no authored cell mask.
         if (not parent and ctor=="DialogCreate" and path not in recipes.hosts
                 and name in uses and name not in excluded
-                and name not in WINDOW_LOCALS
+                and not core.shared_local(name)
                 and set(uses[name]) <= ({"DialogSetVisible","DialogIsVisible"} |
                     ({"initialize"} if tree.get("sharedStartup") else set()))
                 and all(method in {"DialogSetVisible","DialogSetImageVisible","DialogSetFullscreen"}
@@ -228,81 +224,9 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
             if line.startswith(f"SharedUI\t{shared[path]}\t{path}\t"):
                 report[i] = line.replace("Requires live handle.", "Static constructor available.")
         report.append(f"SharedFactory\t{shared[path]}\t{path}\t{parent or '-'}\t{ctor}")
-    for name,info in tree["sharedFactories"]:
-        path=name+"[i0]"
-        callback=info.get("closedCursor")
-        if path not in recipes.windows or not callback or callback not in startup:
-            continue
-        members={n+"[i0]" for n,v in tree["sharedFactories"] if v["parent"]==name}
-        # Live ownership is checked before any writes. Refuse a partial
-        # family: destroying the parent invalidates every remaining child.
-        if not members <= recipes.owner_checks:
-            continue
-        variable="umsFuture"+binding_key(path,"Dialog")
-        if variable in source or variable in excluded:
-            continue
-        recipes.retired[path]=variable
-        report.append(f"SharedRetire49\tDialog\t{path}\t{callback}\t{len(members)}")
-        # Anonymous decorations belong to the closed parent. They are replayed
-        # only when that parent is recreated, never on a surviving window.
-        for child, descriptor in tree["sharedFactories"]:
-            field = child + "[i0]"
-            if descriptor["parent"] != name or child not in uses or field not in members:
-                continue
-            if (descriptor.get("before") and descriptor["create"] == "DialogControlCreate"
-                    and descriptor["arguments"] == ["c_triggerControlTypeCheckBox"]
-                    and all(params[0] == "PlayerGroupAll()" for _, params in descriptor["setters"])):
-                route = routes.checkbox(child, descriptor, uses[child], uses[name])
-                if route:
-                    recipes.checkboxes.add(field)
-                    report.append(f"SharedCheck49\tControl\t{field}\t{path}\t{route[0]}\t{route[1]}")
-            spec = routes.fixed_list(descriptor, uses[child])
-            if spec or field in recipes.checkboxes:
-                # These controls are published unconditionally in the parent
-                # construction block. Reject an orphaned parent in preflight.
-                body, dependency, count = recipes[field]
-                parent_key = binding_key(path, "Dialog")
-                dependency += f' || (mask==0 && UMS_LoadInt("{parent_key}Slots47")>1)'
-                recipes[field] = (body, dependency, count)
-            if spec:
-                recipes.lists[field] = spec
-                report.append(f"SharedList50\tControl\t{field}\t{path}\t{spec[0]}\t{spec[1]}")
-    from .derived_art import bind_derived
-    bind_derived(tree, recipes, registry, startup, source, excluded, report)
-    close_scalar_windows(tree, recipes, startup, source, excluded, report)
+    core.shared_retirements(routes, tree, recipes, registry, source,
+                            (set(startup), set(excluded)), report)
     return recipes
-
-
-def close_scalar_windows(tree, recipes, startup, source, excluded, report):
-    """Retire a named singleton only after every mixed sibling can detach."""
-    for key, info in tree["sharedFactories"]:
-        host = info.get("field")
-        callback = info.get("closedCursor")
-        if (not host or host in WINDOW_LOCALS or not info.get("single") or key != "#"+host or host not in recipes
-                or not callback or callback not in startup or info["create"] != "DialogCreate"
-                or any(method not in {"DialogSetVisible","DialogSetImageVisible","DialogSetFullscreen"}
-                       for method, _ in info["setters"])):
-            continue
-        roster = [n if entry.get("single") else n+"[i0]"
-                  for n, entry in tree["sharedFactories"] if entry["parent"] == key]
-        members = set(roster)
-        # Broadcast ownership proves a single, unescaped startup publication
-        # of this host. Each scalar sibling must also have its own release.
-        if (len(members) != len(roster) or not members & recipes.broadcast_buttons
-                or not members <= recipes.owner_checks
-                or not members <= recipes.broadcast_buttons | recipes.artwork.keys()):
-            continue
-        variable = "umsFuture"+binding_key(host, "Dialog")
-        if variable in source or variable in excluded:
-            continue
-        recipes.windows.add(host)
-        recipes.retired[host] = variable
-        report.append(f"SharedWindow49\tDialog\t{host}\t1")
-        report.append(f"SharedRetire49\tDialog\t{host}\t{callback}\t{len(members)}")
-        for field in sorted(members & recipes.artwork.keys()):
-            body, dependency, count = recipes[field]
-            dependency += f' || (mask==0 && UMS_LoadInt("{binding_key(host,"Dialog")}Slots47")>1)'
-            recipes[field] = body, dependency, count
 
 
 def transfer(path, kind, loops, action, track, factories=None):
