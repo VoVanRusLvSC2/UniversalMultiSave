@@ -49,6 +49,14 @@ pub fn trigger_span(code: &str) -> Option<(usize, usize)> {
     let mut functions = Vec::new();
     let boundary = loop {
         let t = ts.get(i)?;
+        // An existing UMS declaration is also a boundary, but has no room
+        // for a second worker registry. Ignore mentions in comments and strings.
+        if t.text == "revealer"
+            && ts.get(i + 1)?.text == "UMSR47_VisRevealerLastCreated"
+            && ts.get(i + 2)?.text == "("
+        {
+            return None;
+        }
         if t.text == "bool"
             && ts.get(i + 1)?.text.starts_with("gt_")
             && ts[i + 1].text.ends_with("_Func")
@@ -143,5 +151,15 @@ mod tests {
             "/*\ninclude \"TriggerLibs/Example\"\n*/\n// 💎\ninclude \"TriggerLibs/NativeLib\"\n";
         assert_eq!(include_end(code, false), Some(code.len() - 1));
         assert_eq!(include_end(code, true), Some(code.len() - 1));
+    }
+
+    #[test]
+    fn preinstalled_prototypes_stop_before_reinstrumentation() {
+        let handler = "bool gt_Run_Func() {return true;}";
+        let head = galaxy!("VisionHeader");
+        assert!(trigger_span(&format!("{head}{handler}")).is_none());
+        assert!(trigger_span(&format!("/*{head}*/{handler}")).is_some());
+        let crlf = "include \"TriggerLibs/NativeLib\"\r\n";
+        assert_eq!(include_end(crlf, false), Some(crlf.len() - 1));
     }
 }
