@@ -7,7 +7,7 @@ from .analysis.ownership import ownership
 from .analysis.globals import ScriptState
 from .native import core
 from .analysis.field_names import library_credential, named_variables
-from .compiler import live_owners, image_pairs, startup_slots, local_panels, player_images
+from .compiler import live_owners, image_pairs, player_images
 from .compiler.dialogs import project_families as dialog_families, dialog_templates, dialog_projection
 from .compiler.window_templates import window_templates
 from .compiler.startup_windows import layout_recipes
@@ -507,8 +507,9 @@ def generate(
         lines.append(galaxy("WidgetArtwork48"))
     if "@caption" in payloads or any({"@caption","@tint"}.intersection(args) for _, (_, args, _) in rebuild.values()):
         lines.append(galaxy("WidgetContent48"))
-    hosts=local_panels.certify(scripts,rows,out.initializers,report,checks,lines,slot_arrays)
-    startup_arrays = startup_slots.certify(slot_arrays,rows,out.initializers,scripts.include_names,report,checks,lines)
+    hosts, startup_arrays = core.startup_controls(
+        scripts, rows, out.initializers, slot_arrays, report, checks, lines
+    )
     if hosts:
         signature=(signature,"local-panels47",hosts)
     if startup_arrays:

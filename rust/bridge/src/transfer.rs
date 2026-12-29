@@ -19,6 +19,7 @@ mod shared;
 mod shared_hosts;
 mod shared_routes;
 mod startup;
+mod startup_controls;
 mod subscriptions;
 mod surface;
 mod values;
@@ -136,6 +137,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     registry::register(module)?;
     region_keys::register(module)?;
     startup::register(module)?;
+    startup_controls::register(module)?;
     cursor::register(module)?;
     domains::register(module)?;
     coverage::register(module)?;

@@ -1,0 +1,11 @@
+// Generated checks for array cells and worker-owned dialogs.
+// @invalid
+    if ($condition) { DataTableSetString(true,"UMS.Block","Invalid startup slot $var"); return false; }
+// @control
+    if (!UMSF47_StartupSlot("$key",$var,$sibling,$kind,save)) { return false; }
+// @choice
+    if (!UMSF48_Choice("$key",$var,save)) { return false; }
+// @panel
+        if (!UMSF47_Panel$key(false)) { return false; }
+// @verify
+        if (!UMSF47_StartupSlots(false)) { return false; }

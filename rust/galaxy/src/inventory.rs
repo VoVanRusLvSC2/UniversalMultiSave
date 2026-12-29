@@ -10,6 +10,7 @@ pub mod selection;
 pub mod shapes;
 pub mod slots;
 pub mod startup;
+pub mod startup_controls;
 pub mod subscriptions;
 pub mod values;
 use crate::declarations::{self, Detail};

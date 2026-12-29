@@ -23,6 +23,7 @@ pub mod shared;
 pub mod shared_factory;
 pub mod shared_hosts;
 pub mod shared_routes;
+pub mod startup_controls;
 pub mod surface;
 pub mod user_fields;
 pub mod user_selectors;
