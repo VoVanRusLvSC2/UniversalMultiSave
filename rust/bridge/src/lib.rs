@@ -208,6 +208,7 @@ mod gui;
 mod inline;
 mod locals;
 mod maps;
+mod markers;
 mod models;
 mod phases;
 mod positions;
@@ -240,6 +241,7 @@ fn arguments(text: &str) -> PyResult<Vec<&str>> {
 #[pymodule]
 fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     maps::register(module)?;
+    markers::register(module)?;
     build::register(module)?;
     cache::register(module)?;
     catalog::register(module)?;

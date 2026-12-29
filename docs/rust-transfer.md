@@ -68,6 +68,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Placed IDs, named lookups and mixed rectangles | [manifest and sibling checks](../rust/galaxy/src/inventory/origins.rs), [AST projection](../rust/bridge/src/transfer/origins.rs) |
 | Vision ownership, sparse identities, capture and readback | [registry](../rust/galaxy/src/vision.rs), [grid codec](../rust/galaxy/src/vision/codec.rs), [factory evidence](../rust/galaxy/src/vision/proofs.rs) |
 | Fixed per-player vision and camera bounds | [Recovery references](../src/ums_scenario/frontend/recovery/vision_id.js), [compact codec](../rust/galaxy/src/vision/fixed.rs), [camera hooks](../rust/galaxy/src/vision/camera.rs) |
+| Marker ownership, expiry and history | [lifetime](../rust/galaxy/src/markers/owners.rs), [transactions](../rust/galaxy/src/markers.rs), [continuations](../rust/galaxy/src/markers/edits.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

@@ -6,6 +6,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from .source import clean
+from .native import core
 
 
 def rewind_facts(code, point_ids=()):
@@ -160,169 +161,66 @@ def rewrite_conditions(root, code):
 def persistent_arrays(source, *, scalar=False, strict=False, finite=None, spans=None, models=None):
     if "libNtve_gf_CreatePingFacingAngle" not in source:
         return {}
-    import json
     from .frontend.recovery_ast import _parser_input, _worker_parser
-    vm,_=_worker_parser()
-    result=vm.get("umsPingArrays")(_parser_input(source),scalar,strict)
-    recipes={}
-    for name,(model,duration),width in json.loads(result or "[]"):
-        if scalar:
-            if finite is not None and float(duration)>0:
-                finite.add(name)
-            if spans is not None and float(duration)>0:
-                spans[name]=duration
-            if models is not None and float(duration)>0:
-                models[name]=model
-            key="Marker"+hashlib.sha256(name.encode()).hexdigest()[:16]
-            recipes[name]=(f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
-                           f'UMS_LoadColor("{key}"),{duration});')
-            continue
-        if not 1<=width<=64:
-            continue
-        for i in range(width):
-            field=f"{name}[{i}]"
-            key="Marker"+hashlib.sha256(field.encode()).hexdigest()[:16]
-            recipes[field]=(f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
-                            f'UMS_LoadColor("{key}"),{duration});')
-    return recipes
+    vm, _ = _worker_parser()
+    result = vm.get("umsPingArrays")(_parser_input(source), scalar, strict)
+    calls, timed = core.marker_inventory(result or "[]", scalar)
+    for name, duration, model in timed:
+        if finite is not None:
+            finite.add(name)
+        if spans is not None:
+            spans[name] = duration
+        if models is not None:
+            models[name] = model
+    return dict(calls)
 
 
 def marker_preflight(markers, lifecycle, clocks=None):
     """Check the selected A/B record before either world or live handles are touched."""
-    if not markers:
-        return ""
-    from .templates import galaxy
-    checks=[]
-    history=[]
-    for field in markers:
-        key="Marker"+hashlib.sha256(field.encode()).hexdigest()[:16]
-        checks.append(f'    if (!UMSR_MarkerRecord("{key}")) {{ DataTableSetString(true,"UMS.Block","Invalid marker {key}"); return false; }}')
-        if clocks and field in clocks:
-            checks.append(f'    if (!UMSP50_Record{clocks[field][0]}()) {{ DataTableSetString(true,"UMS.Block","Invalid marker clock {key}"); return false; }}')
-            if len(clocks[field])==3:
-                from .compiler.marker_clocks import render
-                history.append(render("MarkerSeriesCheck50",field,clocks[field]))
-                checks.append(f'    if (!UMSM50_Valid{key}()) {{ DataTableSetString(true,"UMS.Block","Invalid marker history {key}"); return false; }}')
-    if lifecycle is not None:
-        lifecycle.bind(24,"UMSR_CheckMarkers")
-    from .templates import bank_numbers
-    return (bank_numbers("UMSR_Marker") + "\n" + galaxy("PingPreflight").replace("// @history", "".join(history))
-            .replace("@checks","\n".join(checks)))
+    checks = core.marker_preflight(list(markers), clocks or {})
+    if checks and lifecycle is not None:
+        lifecycle.bind(24, "UMSR_CheckMarkers")
+    return checks
 
 
 def objective_pings(source, lifecycle, clocks=None):
-    """Recreate only persistent markers with an unambiguous factory and a named destination."""
-    markers = persistent_arrays(source,scalar=True)
-    arrays = set()
+    """Join direct and campaign markers in their original storage order."""
+    from .frontend.recovery_ast import _parser_input, _worker_parser, call_sites
+
+    scalar = persistent_arrays(source, scalar=True)
+    campaign = []
+    checked = set()
     if "libVCMI_gf_CreateObjectivePing" in source or "PingCreate" in source:
-        import json
-        from .frontend.recovery_ast import _parser_input, _worker_parser
-        vm,_=_worker_parser()
-        pairs=vm.get("umsCampaignPings")(_parser_input(source))
-        campaign = json.loads(pairs or "[]")
+        vm, _ = _worker_parser()
+        query = vm.get("umsCampaignPings")
+        text = _parser_input(source)
+        campaign = list(map(tuple, json.loads(query(text) or "[]")))
         if any("[" in row[0] for row in campaign):
-            arrays.update(json.loads(vm.get("umsCampaignPings")(_parser_input(source),True) or "[]"))
-        for field, model in campaign:
-            key="Marker"+hashlib.sha256(field.encode()).hexdigest()[:16]
-            # VoidCampaignMissionLib also activates a sound trigger. Recreate
-            # just the persistent shell. UMS_PingState replays scale and tooltip.
-            markers.setdefault(field,(f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
-                                      f'UMS_LoadColor("{key}"),0.0);'))
-    markers.update(persistent_arrays(source))
-    if markers and "PingDestroyAll" in source:
-        from .frontend.recovery_ast import call_sites
-        if call_sites(source, {"PingDestroyAll"}, exclude_local=True) != []:
-            return "", []
-    save = []
-    load = []
-    keys = []
-    from .templates import galaxy
-    helpers = []
-    template = galaxy("PingRestore")
-    # A finite marker can share the free-marker readback, but duration
-    # readback alone cannot establish that its expiry clock was restored.
-    finite = set()
-    checked = persistent_arrays(source, scalar=True, strict="readback", finite=finite) if markers else {}
-    for field, call in markers.items():
-        if not call:
-            continue
-        key = "Marker" + hashlib.sha256(field.encode()).hexdigest()[:16]
-        # Never borrow LastCreated when native creation fails.
-        restore = template
-        if clocks and field in clocks:
-            from .compiler.marker_clocks import render
-            if field not in finite:
-                raise ValueError(f"Unverified finite marker {field}")
-            spec=clocks[field]
-            if len(spec)==3:
-                helpers.append(render("MarkerSeriesIO50",field,spec))
-                save.append(f'    if (!UMSM50_History{key}(true)) {{ DataTableSetString(true,"UMS.Block","Marker history loss {key}"); return; }}')
-                load.append(f'    if (!UMSM50_History{key}(false)) {{ DataTableSetString(true,"UMS.VerifyError","Marker history mismatch {key}"); return; }}')
-            save.append(render("MarkerClockSave50",field,spec))
-            # An expired handle may still be positive. Never use a getter on it.
-            restore=(f"    if (UMSP50_Left{spec[0]}({field})==0.0) {{ {field}=0; }}\n"+restore)
-            restore=restore.replace("        if (PingGetUnit(@field)!=",
-                render("MarkerClockRestore50",field,spec)+"\n        if (PingGetUnit(@field)!=")
-        else:
-            save.append(f'    UMS_SaveBool("{key}Live",{field}>0);')
-            save.append(f'    if ({field}>0) {{ UMS_SaveBool("{key}Attached",PingGetUnit({field})!=null); UMS_PingState("{key}",{field},true); }}')
-        if field in checked or field in arrays:
-            check = galaxy("CheckFreeMarker")
-            if field in finite:
-                check = check.replace("Persistent marker mismatch", "Timed marker mismatch")
-            restore = restore.replace(
-                "        if (PingGetUnit(@field)!=",check+"\n        if (PingGetUnit(@field)!=")
-        load.append(restore.replace("@field", field).replace("@key", key).replace("@create", call).rstrip())
-        if clocks and len(clocks.get(field, ()))==3:
-            load.append(f'    if (!UMS_LoadBool("{key}Live")) {{ {field}=UMS_LoadInt("{key}Empty"); }}')
-        keys.append(field)
-    if not keys:
+            checked.update(json.loads(query(text, True) or "[]"))
+    arrays = persistent_arrays(source)
+    markers = core.marker_merge(list(scalar.items()), campaign, list(arrays.items()))
+    if not markers or ("PingDestroyAll" in source and
+                       call_sites(source, {"PingDestroyAll"}, exclude_local=True) != []):
         return "", []
-    if lifecycle is not None:
+
+    finite = set()
+    checked.update(persistent_arrays(source, scalar=True, strict="readback", finite=finite))
+    code, keys = core.marker_workers(markers, clocks or {}, checked, finite)
+    if keys and lifecycle is not None:
         lifecycle.capture.append("UMSR_SavePings();")
         lifecycle.restore.append("UMSR_LoadPings();")
-    return "\n".join(
-        [
-            *helpers,
-            "// Store presence independently of the temporary ping ID.",
-            "void UMSR_SavePings() {",
-            '    UMS_SaveBool("MarkerTiming50",true);',
-            *save,
-            "}",
-            "// Remove future markers and restore missing objective pointers.",
-            "void UMSR_LoadPings() {",
-            "    int umsrPrevious;",
-            "    unit umsrTarget;",
-            *load,
-            "}",
-            "",
-        ]
-    ), keys
+    return code, keys
 
 
 def worker_ping_drops(source, markers):
-    """Retire a marker in its original array slot without evaluating its cursor twice."""
+    """Retire the original cell without re-evaluating the cursor."""
     if not markers or "PingDestroy" not in source:
         return source
-    from .frontend.recovery_ast import SourcePositions
-    import json
     from .frontend.recovery_ast import _parser_input, _worker_parser
-    from .templates import galaxy
-    arrays={name.split("[")[0] for name in markers if re.fullmatch(r"gv_\w+\[\d+\]",name)}
+    arrays = {name.split("[")[0] for name in markers if re.fullmatch(r"gv_\w+\[\d+\]", name)}
     if not arrays:
         return source
-    vm,_=_worker_parser()
-    drops=vm.get("umsPingDrops")(_parser_input(source))
-    if not drops:
-        return source
-    positions = SourcePositions(_parser_input(source))
-    used=set()
-    for start,end,array,left,right in sorted(json.loads(drops),reverse=True):
-        if array not in arrays:
-            continue
-        start,end,left,right=(positions(i) for i in (start,end,left,right))
-        if not source.startswith("PingDestroy",start) or source[end-1]!=")":
-            raise ValueError("Invalid marker release range")
-        source=source[:start]+f"UMSR47_Drop_{array}("+source[left:right]+")"+source[end:]
-        used.add(array)
-    return "".join(galaxy("PingDrop").replace("@array",a) for a in sorted(used))+source
+    vm, _ = _worker_parser()
+    text = _parser_input(source)
+    drops = vm.get("umsPingDrops")(text)
+    return core.marker_release(source, text, arrays, drops) if drops else source

@@ -1,0 +1,30 @@
+// Static fragments for a verified objective marker.
+// @transfer
+// Store presence independently of the temporary ping ID.
+void UMSR_SavePings() {
+    UMS_SaveBool("MarkerTiming50",true);
+@save
+}
+// Remove future markers and restore missing objective pointers.
+void UMSR_LoadPings() {
+    int umsrPrevious;
+    unit umsrTarget;
+@load
+}
+// @live
+    UMS_SaveBool("@keyLive",@field>0);
+    if (@field>0) { UMS_SaveBool("@keyAttached",PingGetUnit(@field)!=null); UMS_PingState("@key",@field,true); }
+// @saveHistory
+    if (!UMSM50_History@key(true)) { DataTableSetString(true,"UMS.Block","Marker history loss @key"); return; }
+// @loadHistory
+    if (!UMSM50_History@key(false)) { DataTableSetString(true,"UMS.VerifyError","Marker history mismatch @key"); return; }
+// @empty
+    if (!UMS_LoadBool("@keyLive")) { @field=UMS_LoadInt("@keyEmpty"); }
+// @expire
+    if (UMSP50_Left@id(@field)==0.0) { @field=0; }
+// @check
+    if (!UMSR_MarkerRecord("@key")) { DataTableSetString(true,"UMS.Block","Invalid marker @key"); return false; }
+// @clock
+    if (!UMSP50_Record@id()) { DataTableSetString(true,"UMS.Block","Invalid marker clock @key"); return false; }
+// @history
+    if (!UMSM50_Valid@key()) { DataTableSetString(true,"UMS.Block","Invalid marker history @key"); return false; }
