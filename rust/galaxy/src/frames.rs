@@ -5,7 +5,9 @@ use std::collections::{BTreeSet, HashMap};
 
 use crate::templates::sections;
 pub mod allocation;
+pub mod barriers;
 pub mod bind;
+pub mod callback;
 pub mod continuation;
 pub mod cursor;
 pub mod entry;

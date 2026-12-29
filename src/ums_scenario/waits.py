@@ -8,7 +8,7 @@ from .analysis.call_graph import current_effects, custom_entries, functions, wai
 from .analysis.dependencies import library_helpers
 from .compiler.worker import MAX_WORKER_BYTES, timer_context, wait_worker
 from .native import core
-from .compiler.parked import constant_extents, IDLE
+from .compiler.parked import constant_extents
 from .analysis.records import pin_fields
 
 # The native trigger still owns its wait. Only parked invocations need a frame.
@@ -363,15 +363,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
             if converted:
                 report.append(f"TimerCondition\t{converted}\t{name}")
             joins = worker.count("UMSW_Call(uwSlot,")
-            barriers = sum(
-                n
-                in (
-                    *IDLE, "SoundWait", "BankWait", "SoundLengthQueryWait",
-                    "TriggerWaitForTrigger",
-                    "PortraitWaitForLoad",
-                )
-                for n, _ in wait_calls(expanded)
-            )
+            barriers = current_effects().barrier_count(expanded)
             if counts.get("actor"):
                 report.append(f"EstimatedActor\t{counts['actor']}\t{name} factory only, animation phase unavailable")
             audio = worker.count("uwDelay=SoundLengthSync(")

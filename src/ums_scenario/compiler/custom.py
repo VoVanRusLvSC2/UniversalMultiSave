@@ -8,7 +8,6 @@ from textwrap import dedent
 from ..analysis.call_graph import functions, wait_calls
 from ..parser.lexer import tokens
 from ..native import core
-from ..parser.statements import canonical, parse
 from ..source import block, clean
 from .frames import MAX_OWNERS
 
@@ -27,108 +26,13 @@ def lazy_callbacks(code, exported):
 
 def action_body(fn, unguarded=False, preamble=None, constants=None):
     """Keep condition-only evaluations outside the resumable action worker."""
-    signature = re.fullmatch(
-        r"\s*bool\s+(\w+)\s*,\s*bool\s+(\w+)\s*", clean(fn.arguments)
+    return core.callback_actions(
+        fn.kind, fn.arguments, fn.body, unguarded, constants or {}, preamble,
     )
-    if fn.kind != "bool" or not signature:
-        raise ValueError("unexpected trigger signature")
-    cond, run = signature.groups()
-    checks = []
-    if preamble:
-        initial, conditions, tail = preamble
-        statements = parse(initial)
-        checks = [conditions] if conditions else []
-    else:
-        statements = parse(fn.body)
-    declarations = []
-    initializers = []
-
-    def collect_locals(items, before_guard):
-        """Hoist declarations only, keeping each executable initializer at entry."""
-        while items:
-            if constants and "[" in items[0].header:
-                from ..analysis.globals import extent
-                def dimension(match):
-                    size = extent([t.text for t in tokens(match[1])], constants)
-                    return f"[{size}]" if size and size <= 512 else match[0]
-                if re.match(r"^\w+\[",items[0].header):
-                    items[0].header = re.sub(r"\[([^][]+)\]",dimension,items[0].header)
-            match = re.fullmatch(r"(\w+(?:\[\d+\])*)\s+(\w+)\s*(?:=\s*(.+))?;", items[0].header)
-            if not match:
-                # A literal or bare scalar loop bound can occupy a typed frame slot. Never
-                # move an executable constant initializer across the guard.
-                match = re.fullmatch(
-                    r"const\s+(int|fixed|bool)\s+(\w+)\s*=\s*([A-Za-z_]\w*|-?\d+(?:\.\d+)?);",
-                    items[0].header,
-                )
-            if not match or match[1] == "return":
-                break
-            if (
-                before_guard
-                and match[3]
-                and not (unguarded and match[1]=="actor" and
-                         re.fullmatch(r"UMSW47_CleanupOwner\(\w+\)",match[3]))
-                and not re.fullmatch(r"(?:[A-Za-z_]\w*|-?\d+(?:\.\d+)?)", match[3])
-            ):
-                raise ValueError("side effects before the action guard")
-            items.pop(0)
-            declarations.append(f"{match[1]} {match[2]};")
-            if match[3] is not None:
-                initializers.append(f"{match[2]} = {match[3]};")
-
-    # Native TriggerExecute(...,false,...) skips the condition on resume.
-    # Only move checks already guarded by the condition flag. No initializer
-    # or suspended call may cross this boundary.
-    while not preamble and statements and re.sub(r"\s", "", statements[0].header) == f"if({cond})":
-        checks.extend(canonical([statements.pop(0)]))
-    collect_locals(statements, True)
-    if preamble:
-        local_names = {d.split()[-1].rstrip(";") for d in declarations}
-        if any(t.text in local_names for t in tokens(conditions)):
-            raise ValueError("condition reads a local initializer")
-        for stmt in statements:
-            if stmt.header.partition("=")[0].strip() not in local_names or stmt.children:
-                raise ValueError("non-local prologue")
-            initializers.append(stmt.header)
-        statements = parse(tail)
-        unguarded = True
-    if not statements:
-        raise ValueError("empty callback")
-    if unguarded:
-        statements[0:0] = parse(f"if (!{run}) {{ return true; }}")
-    guard = statements.pop(0)
-    condition = re.sub(r"\s", "", guard.header)
-    if (
-        condition == f"if({run})"
-        and len(statements) == 1
-        and statements[0].header == "return true;"
-    ):
-        statements = list(guard.children) + statements
-    elif (
-        condition != f"if(!{run})"
-        or not guard.children
-        or len(guard.children) != 1
-        or guard.children[0].header != "return true;"
-    ):
-        raise ValueError("custom conditions or side effects before the action guard")
-    collect_locals(statements, False)
-    tail = initializers + list(canonical(statements))
-    if not tail or tail[-1] != "return true;":
-        raise ValueError("custom return value")
-    if re.search(
-        r"\b(?:" + cond + "|" + run + r")\b", clean("\n".join(tail))
-    ):
-        raise ValueError("callback depends on invocation flags or identity")
-    body = "\n".join(
-        [*declarations, "// Actions", "if (!runActions) { return true; }", *tail]
-    )
-    return run, body, '\n    '.join(checks)
 
 
-def prototypes(bindings,dispatch=""):
-    if any(f"return UMSW_Enter{owner}(" in dispatch for owner,_ in bindings):
-        return "".join(f"bool UMSW_Enter{owner}(bool testConds,bool runActions);\n" for owner,_ in bindings)
-    return "".join(f"bool UMSW_Run{owner}();\n" for owner, _ in bindings)
+def prototypes(bindings, dispatch=""):
+    return core.callback_prototypes([owner for owner, _ in bindings], dispatch)
 
 
 def bind_local_entries(

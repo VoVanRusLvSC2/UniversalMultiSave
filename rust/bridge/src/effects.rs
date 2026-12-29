@@ -40,6 +40,20 @@ impl Effects {
         ums_galaxy::frames::handlers::handlers(&self.0, source, &names, identifiers, &helpers.0)
             .map_err(PyValueError::new_err)
     }
+    fn validate_suspensions(&self, actions: &str, film: bool) -> PyResult<()> {
+        ums_galaxy::frames::barriers::validate(&self.0, actions, film)
+            .map_err(PyValueError::new_err)
+    }
+    fn verify_suspensions(&self, actions: &str, sites: usize) -> PyResult<()> {
+        ums_galaxy::frames::barriers::verify(&self.0, actions, sites).map_err(PyValueError::new_err)
+    }
+    fn barrier_count(&self, actions: &str) -> PyResult<usize> {
+        let calls = self.0.wait_calls(actions).map_err(PyValueError::new_err)?;
+        Ok(calls
+            .iter()
+            .filter(|(name, _)| ums_galaxy::frames::barriers::barrier(name))
+            .count())
+    }
     fn entry_only_timer(&self, source: &str) -> PyResult<bool> {
         ums_galaxy::frames::entry::direct_timer(source, &self.0).map_err(PyValueError::new_err)
     }

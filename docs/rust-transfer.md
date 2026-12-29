@@ -71,6 +71,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Marker ownership, expiry and history | [lifetime](../rust/galaxy/src/markers/owners.rs), [transactions](../rust/galaxy/src/markers.rs), [continuations](../rust/galaxy/src/markers/edits.rs) |
 | Vision include placement and trigger boundaries | [declaration anchors](../rust/galaxy/src/vision/anchors.rs), [optional prototypes](../src/ums_scenario/galaxy/VisionExtraHeaders.galaxy) |
 | Resumable invocation storage | [locals, event inputs and slot assignment](../rust/galaxy/src/frames/planning.rs), [Recovery projections](../rust/bridge/src/planning.rs) |
+| Dynamic callback entry and barrier validation | [statement ranges and guard checks](../rust/galaxy/src/frames/callback.rs), [idle, sound and array bounds](../rust/galaxy/src/frames/barriers.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

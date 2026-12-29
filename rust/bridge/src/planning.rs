@@ -151,7 +151,46 @@ fn worker_slots(
     }
     Ok((plan.fields, plan.counts, plan.active, live))
 }
+use ums_galaxy::frames::{
+    barriers::{self, Constants},
+    callback::{self, Body},
+};
+
+#[pyfunction]
+fn callback_actions(
+    kind: &str,
+    args: &str,
+    body: &str,
+    private: bool,
+    constants: Constants,
+    preamble: Option<Body>,
+) -> PyResult<Body> {
+    callback::lower(kind, args, body, private, preamble, &constants).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn callback_prototypes(owners: Vec<u32>, dispatch: &str) -> String {
+    callback::prototypes(&owners, dispatch)
+}
+#[pyfunction]
+fn idle_statements(actions: &str, body: &str, raw: &str) -> PyResult<(String, Vec<Pair>)> {
+    let calls = serde_json::from_str(raw).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    barriers::pin(actions, body, calls).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn worker_extents(declarations: &str, constants: Constants) -> String {
+    barriers::extents(declarations, constants)
+}
+#[pyfunction]
+fn bank_locals(declarations: &str) -> PyResult<Vec<String>> {
+    barriers::bank_locals(declarations).map_err(PyValueError::new_err)
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(callback_actions, module)?)?;
+    module.add_function(wrap_pyfunction!(callback_prototypes, module)?)?;
+    module.add_function(wrap_pyfunction!(idle_statements, module)?)?;
+    module.add_function(wrap_pyfunction!(worker_extents, module)?)?;
+    module.add_function(wrap_pyfunction!(bank_locals, module)?)?;
     module.add_function(wrap_pyfunction!(worker_prepare, module)?)?;
     module.add_function(wrap_pyfunction!(worker_context, module)?)?;
     module.add_function(wrap_pyfunction!(worker_reads, module)?)?;

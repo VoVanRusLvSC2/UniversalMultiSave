@@ -1,7 +1,7 @@
 """Compile one handler to a resumable worker. Map-wide dispatch lives in waits."""
 import re
 
-from ..analysis.call_graph import TRANSMISSIONS, wait_calls
+from ..analysis.call_graph import current_effects
 from ..analysis.liveness import unit_cells
 from ..films import instrument
 from ..parser.statements import canonical, parse
@@ -10,7 +10,7 @@ from ..native import core
 from .continuations import wait_tree, special_sites, worker_rows
 from .custom import action_locals
 from .entry import entry_values, event_values
-from .parked import IDLE, constant_extents, idle_calls, private_timers
+from .parked import constant_extents, idle_calls, private_timers
 from .sound import sound_references, sound_waits
 from .visual_waits import pin_scroll_controls
 
@@ -52,18 +52,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     actions, parked = idle_calls(actions, body)
     from .loop_cursor import pin_bounds
     actions = pin_bounds(actions,body,parked)
-    for call, line in wait_calls(actions):
-        # Check synchronous children against the active worker registry at capture.
-        if call in (
-            *IDLE, "SoundWait", "BankWait", "SoundLengthQueryWait",
-            "TriggerWaitForTrigger",
-            "PortraitWaitForLoad",
-        ):
-            continue
-        if call not in TRANSMISSIONS and call not in ("Wait", "TriggerExecute") and not (
-            film and call in ("UMS_FilmCampaign", "WaitForCutsceneToEnd")
-        ):
-            raise ValueError(f"untracked suspension {call} at action line {line}")
+    effects = current_effects()
+    effects.validate_suspensions(actions, bool(film))
     timer_init = []
     from .entry import entry_only_timer
     direct_timer = entry_only_timer(actions)
@@ -128,19 +118,9 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     sleep_lines = {}
     bank_lines = {}
     tree, count = wait_tree(actions, sleep_lines, bank_lines)
-    native_points = sum(
-        n
-        in (
-            *IDLE, "SoundWait", "BankWait", "SoundLengthQueryWait",
-            "TriggerWaitForTrigger",
-            "PortraitWaitForLoad",
-            "TriggerExecute",
-            *TRANSMISSIONS,
-        )
-        for n, _ in wait_calls(actions)
-    )
-    if native_points != sum(1 for _ in special_sites(tree, {"barrier", "join", "dialogue"})):
-        raise ValueError("unbound BankWait" if "BankWait(" in actions else "unbound native wait or unstable portrait")
+    effects.verify_suspensions(actions, sum(
+        1 for _ in special_sites(tree, {"barrier", "join", "dialogue"})
+    ))
     declarations += "\n" + "\n".join(inline)
     from ..frontend.recovery_ast import dialog_group
     group = dialog_group(declarations, actions) if count == 3 else None
