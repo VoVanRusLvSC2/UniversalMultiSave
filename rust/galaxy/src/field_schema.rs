@@ -152,7 +152,7 @@ impl Schema {
 // A field's position in this plan is significant even if its value is
 // independent of preceding fields. Sort identities, never constructor order.
 impl Value {
-    fn present(&self) -> bool {
+    pub fn present(&self) -> bool {
         match self {
             Self::Null => false,
             Self::Bool(b) => *b,

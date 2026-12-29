@@ -7,10 +7,9 @@ def emit_samples(graph, lines, signature):
     if graph.samples or graph.registered_samples:
         lines.append(galaxy("StockSample49"))
     if graph.registered_samples:
-        signature = (signature, "registered-samples50", sorted(graph.registered_samples.items()))
+        signature.entries("registered-samples50", graph.registered_samples)
     if graph.samples:
-        signature = (signature, "stock-samples49", sorted(graph.samples.items()))
-    return signature
+        signature.entries("stock-samples49", graph.samples)
 
 
 variant_guard = core.variant_guard
@@ -32,8 +31,7 @@ def bind_windows(graph, scripts, rows, scalar, rebuild, observed, lines, signatu
             graph.relative_hosts.update(dict.fromkeys(children, parent))
     if graph.relative_hosts:
         lines.append(galaxy("RelativeHost50"))
-        signature = (signature, "relative-host50", sorted(graph.relative_hosts.items()))
+        signature.entries("relative-host50", graph.relative_hosts)
     if graph.registered_windows:
-        signature = (signature, "window-empty49", sorted(graph.registered_windows))
+        signature.record("window-empty49", sorted(graph.registered_windows))
         lines.append(galaxy("RegisteredWindow49"))
-    return signature

@@ -5,6 +5,7 @@ use crate::templates::render;
 use std::collections::BTreeSet;
 
 pub mod campaign;
+pub mod widgets;
 
 pub type Family = (String, String, u8);
 

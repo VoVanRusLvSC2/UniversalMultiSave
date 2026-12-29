@@ -336,23 +336,23 @@ def generate(
         shared_recipes = active_captions.bind(caption_tree, shared, shared_recipes, builders,
             children, rows, report, once, scripts.include_names, source, split_children)
         if shared_recipes and shared_recipes.active_captions:
-            signature=(signature,"active-caption50",sorted(shared_recipes.active_captions))
+            signature.record("active-caption50", sorted(shared_recipes.active_captions))
     if shared:
         # Keep the existing bank signature for maps without mixed families.
-        signature = (signature, "shared-ui47", sorted(shared.items()), list(shared_recipes.items()))
+        signature.record("shared-ui47", sorted(shared.items()), list(shared_recipes.items()))
     paired = image_pairs.bind(paired, rows, set(observed) | set(shared) | set(private) | set(children) |
                               set(image_recipes) | set(frames) | set(isolated) | set(grids) | set(aliases),
                               scripts.include_names, report, checks)
     if paired:
         positioned.update(paired.values())
-        signature=(signature,"exclusive-image50",sorted(paired.items()))
+        signature.entries("exclusive-image50", paired)
     sites = []
     if presets:
         from .compiler.dialogs import bind_presets
         blocked = set(grids) | set(observed) | set(isolated) | set(aliases) | set(frames) | set(rebuild)
         sites = bind_presets(rows, presets, builders, children, blocked | set(shared) | set(image_recipes), report)
         if sites:
-            signature = (signature, "window-presets47", sites)
+            signature.record("window-presets47", sites)
     position_panels = {}
     stock_checks=[]
     position_links=[]
@@ -364,78 +364,39 @@ def generate(
         surface_plans = panel_surfaces.bind(source, routes, data_folder, report, startup_callbacks,
                                             dispatchable, scripts.include_names, positioned)
         if surface_plans:
-            signature=(signature,"panel-surface50",sorted(surface_plans.items()))
+            signature.entries("panel-surface50", surface_plans)
         from .compiler.stock_slots import bind as bind_slots
         slot_plans = bind_slots(source, rows, routes, fixed_triggers,
                                scripts.include_names - scripts.private_include_names,
                                report, positioned, external_layouts | passive, scripts.startup_imports)
         if slot_plans:
-            signature=(signature,"stock-slots50",tuple(sorted(
+            signature.record("stock-slots50", tuple(sorted(
                 (field,plan.width,plan.kind,plan.sized,plan.cells) for field,plan in slot_plans.items())))
     positioned.intersection_update(path for path,kind,_ in rows if kind=="Control")
     if positioned:
-        signature=(signature,"stock-live-layout47",tuple(sorted(positioned)))
+        signature.record("stock-live-layout47", tuple(sorted(positioned)))
         report.extend("StockPosition\tControl\t"+path for path in sorted(positioned))
     loop_children = core.loop_repairs(rows, scripts, scalar, observed, conflicts) if scalar else {}
     if loop_children:
-        signature=(signature,"loop-children50",sorted(loop_children.items()))
+        signature.entries("loop-children50", loop_children)
         from .compiler.layer_rows import describe as describe_row
         for child, rec in sorted(loop_children.items()):
             report.append(describe_row(child, *rec))
-    factory_positions = {key for registry in (rebuild, scalar) for key,(parent,_) in registry.items() if parent}
-    factory_positions.update(loop_children)
+    factory_positions, moving_children, private_images, lines = signature.widgets(
+        scripts, expanded, rebuild, scalar, loop_children, staged_images, needs_artwork,
+        bool(grids), bool(empty_controls), bool(external_layouts), passive, transparent,
+        region_events, player_events,
+    )
     if factory_positions:
-        signature=(signature,"owned-layout47",tuple(sorted(factory_positions)))
         report.extend("OwnedPosition\tControl\t"+key for key in sorted(factory_positions))
         positioned.update(factory_positions)
-    moving_children = {key for key, row in staged_images.items() if row[6]}
-    if moving_children:
-        signature=(signature,"staged-placement47",tuple(sorted(moving_children)))
-    if scripts.named_inputs:
-        signature=(signature,"startup-areas50",scripts.region_ids,sorted(scripts.named_inputs.items()))
-    ages = scripts.clock_ages if expanded else {}
-    if ages:
-        signature = (signature, "external-clock-age50", sorted(ages.items()))
-    if scripts.marker_clocks:
-        signature=(signature,"marker-clock50",sorted(scripts.marker_clocks.items()))
-    if scripts.unit_inputs:
-        signature=(signature,"startup-unit50",sorted(scripts.unit_inputs.items()))
-    if scripts.key_inputs:
-        signature=(signature,"startup-key50",sorted(scripts.key_inputs.items()))
-    if scripts.circle_events:
-        signature=(signature,"event-circles47",sorted(scripts.circle_events.items()))
-    if region_events:
-        signature=(signature,"registered-regions47",sorted(region_events.items()))
-    if player_events:
-        signature=(signature,"registered-players47",sorted(player_events.items()))
-    lines = [galaxy("LibraryLayout")] if grids else []
-    if ages:
-        lines.append(galaxy("ClockAge50"))
-    if empty_controls:
-        lines.append(galaxy("EmptyControl50"))
-    if external_layouts:
-        lines.append(galaxy("ExternalLayout49"))
-    if passive:
-        lines.append(galaxy("PassiveLayout49"))
-        signature=(signature,"passive-layout49",sorted(passive))
-    if transparent:
-        lines.append(galaxy("TransparentLayout49"))
-        signature=(signature,"transparent-layout49",sorted(transparent))
-    if any({"@offsetX", "@offsetY"}.intersection(args) for _, (_, args, _) in rebuild.values()):
-        lines.append(galaxy("WidgetOffsets48"))
-    private_images = scripts.private_images.keys() & rebuild.keys() & factory_positions
-    payloads = {marker for path,marker in scripts.loop_payloads.items() if path in loop_children}
-    if "@artwork" in payloads or (rebuild and (private_images or needs_artwork)):
-        lines.append(galaxy("WidgetArtwork48"))
-    if "@caption" in payloads or any({"@caption","@tint"}.intersection(args) for _, (_, args, _) in rebuild.values()):
-        lines.append(galaxy("WidgetContent48"))
     hosts, startup_arrays = core.startup_controls(
         scripts, rows, out.initializers, slot_arrays, report, checks, lines
     )
     if hosts:
-        signature=(signature,"local-panels47",hosts)
+        signature.record("local-panels47", hosts)
     if startup_arrays:
-        signature=(signature,"startup-arrays47",startup_arrays)
+        signature.record("startup-arrays47", startup_arrays)
     if shared_recipes and shared_recipes.active_captions:
         lines.append(galaxy("ActiveCaption50"))
     lines.extend(body for body, _, _ in shared_recipes.values())
@@ -445,7 +406,7 @@ def generate(
         checked_boards=checked_boards, timer_ui=timer_ui, factory_positions=factory_positions,
         positioned=positioned, user_rows=user_rows, motion=motion, families=families, reconnect=reconnect,
     )
-    signature = runtime_modules.emit_event_tables(
+    runtime_modules.emit_event_tables(
         lines, rows, report, checks, signature, scripts, tables, derived,
     )
     isolated_io, ai = runtime_modules.emit_world(
@@ -497,7 +458,7 @@ def generate(
                 lines.append(galaxy("StockPosition"))
             positioned.update(extra_children)
             report.extend("StockPosition\tControl\t"+key for key in sorted(extra_children))
-            signature = (signature, "child-placement48", sorted(extra_children))
+            signature.record("child-placement48", sorted(extra_children))
         from .verification.ui_contracts import describe_widgets
         describe_widgets(report, children=children, builders=builders, eligible=eligible,
                          shared_recipes=shared_recipes, private=private, flag_panels=flag_panels,
@@ -507,9 +468,9 @@ def generate(
         blocked=set(observed)|set(shared)|set(isolated)|set(frames)|set(grids)|set(aliases)|set(paired)|set(builders)|set(image_recipes)
         seat_pairs=player_images.certify(seat_candidates,scripts,rows,out.initializers,blocked,checks,report,lines,handoffs,stock_checks)
         if seat_pairs:
-            signature=(signature,"player-images48",sorted(seat_pairs.items()))
+            signature.entries("player-images48", seat_pairs)
             if handoffs and handoffs.histories:
-                signature=(signature,"loop-head49",sorted(handoffs.histories.items()))
+                signature.entries("loop-head49", handoffs.histories)
             if not staged: lines.append(galaxy("CheckStartupImage"))
             if not (children or image_recipes or rebuild or scalar or paired): lines.append(galaxy("ForgetControl"))
     if private_images and not (staged or seat_pairs):
@@ -533,7 +494,7 @@ def generate(
         position_panels = startup_windows.positions(source, routes, positioned, fixed_triggers,
                                                      scripts.include_names - scripts.private_include_names, report)
         if position_panels:
-            signature = (signature, "startup-positions48", sorted(position_panels.items()))
+            signature.entries("startup-positions48", position_panels)
         if position_panels or slot_plans:
             lines.append(galaxy("StartupPosition48"))
         for field,plan in sorted(slot_plans.items()):
@@ -546,19 +507,19 @@ def generate(
                                scripts.include_names - scripts.private_include_names, scripts.startup_imports,
                                report, checks, stock_checks)
             if parts:
-                signature = (signature, "stock-parts50", tuple(parts))
+                signature.record("stock-parts50", tuple(parts))
         windows48 = startup_windows.bind(source, live_links, raw, eligible, specialized,
                                          set(scripts.include_names), builders, report)
         release_images = {name for name, (_, image) in windows48.items() if image}
         if windows48:
-            signature = (signature, "startup-windows48", sorted(windows48.items()))
+            signature.entries("startup-windows48", windows48)
         from .compiler import stock_forms
         forms, checked_profiles = stock_forms.bind(source, report, eligible, specialized, live_links, raw,
                                                     builders, fixed_triggers, scripts.include_names)
         emit_constructors(lines,report,children,builders,eligible,set(paired) | release_images)
         inputs = sorted((key, *window_inputs[key]) for key in window_inputs.keys() & eligible & builders.keys())
         if inputs:
-            signature = (signature, "window-inputs50", inputs)
+            signature.record("window-inputs50", inputs)
             for key, helper, values in inputs:
                 args = ",".join(name+"="+value for name,value in values)
                 report.append(f"WindowInputs50\tDialog\t{key}\t{helper}\t{args}")
@@ -570,7 +531,7 @@ def generate(
         if forms:
             members = {name for group in forms.values() for name in group}
             private.update(retirement(lines, report, forms, members, scripts.include_names))
-            signature = (signature, "ordered-forms49", sorted(forms.items()))
+            signature.entries("ordered-forms49", forms)
         lines.append(galaxy("LiveControl48"))
         # Sample actual per-player geometry, then check it only after
         # refresh has rebound every relative control in the new session.
@@ -579,12 +540,12 @@ def generate(
         positioned.update(raw)
         report.extend("StockPosition\tControl\t"+path for path in sorted(raw))
         split = sorted((child, live_links[child]) for child in raw if live_links[child] in builders)
-        signature = (signature, "live-children-layout48", sorted(raw.items()))
+        signature.entries("live-children-layout48", raw)
         intervals = tuple(row for row in report if row.startswith("CellRange48\t"))
         if intervals:
-            signature = (signature, "cell-ranges48", intervals)
+            signature.record("cell-ranges48", intervals)
         if split:
-            signature = (signature, "split-children48", split)
+            signature.record("split-children48", split)
     # Identical declarations can route a button to different windows.
     # Fingerprint resolved globals and axes, never scratch names or offsets.
     displaced = handoffs.counts if handoffs is not None else {}
@@ -594,13 +555,13 @@ def generate(
     graph = build_ui_graph(rows, live_links, raw, set(builders) | specialized if expanded else set(), report)
     if grids:
         from .compiler.startup_grids import bind as bind_startup_grids
-        signature = bind_startup_grids(graph, source, grids, scripts.include_names, report, lines, signature, handoffs)
+        bind_startup_grids(graph, source, grids, scripts.include_names, report, lines, signature, handoffs)
     graph.stock_slots=slot_plans
     if handoffs:
         graph.player_heads.update(handoffs.histories)
     from .compiler.ui_emission import UIEmission
     ui = UIEmission(graph, rows, report, lines, checks)
-    signature = ui.prepare_windows(shared_recipes, signature)
+    ui.prepare_windows(shared_recipes, signature)
     profiles.update(checked_profiles)
     if profiles:
         lines.append(galaxy("Decoration49"))
@@ -610,7 +571,7 @@ def generate(
         from .compiler import delayed_clicks
         graph.delayed_clicks = delayed_clicks.collect(source, rows, fixed_triggers, scripts.include_names, report)
         if graph.delayed_clicks:
-            signature = (signature, "delayed-clicks49", sorted(graph.delayed_clicks.items()))
+            signature.entries("delayed-clicks49", graph.delayed_clicks)
             delayed_clicks.emit(lines, checks, stock_checks, graph.delayed_clicks)
             report[:] = [r.replace("Same-session click ID only","Event choice rebound after layout")
                          if r.startswith("EventToken\t") and r.split("\t")[2] in graph.delayed_clicks else r for r in report]
@@ -638,12 +599,12 @@ def generate(
         if graph.fixed_meters:
             # The same declaration can select another cell in a later map
             # revision. Reject the old layout before touching live controls.
-            signature = (signature, "fixed-meters50", sorted(graph.fixed_meters.items()))
+            signature.entries("fixed-meters50", graph.fixed_meters)
         if graph.layout_groups:
-            signature = (signature, "layout-groups50", tuple(graph.layout_groups.items()))
+            signature.record("layout-groups50", tuple(graph.layout_groups.items()))
     if expanded and observed:
         from .compiler.registered_ui import bind_windows
-        signature = bind_windows(graph, scripts, rows, scalar, rebuild, observed, lines, signature)
+        bind_windows(graph, scripts, rows, scalar, rebuild, observed, lines, signature)
     if observed and factory_positions:
         from .analysis.registered_effects import registered_profiles
         from .verification.graph_controls import covered_operations
@@ -651,8 +612,8 @@ def generate(
     if expanded:
         ui.certify_controls(source, scripts, fixed_triggers, children, builders, raw,
                             displaced, retained, cursor_tree, profiles)
-        signature = ui.bind_art(signature, art_windows, private, builders, eligible, handoffs, closed_windows)
-        signature = ui.bind_layout(
+        ui.bind_art(signature, art_windows, private, builders, eligible, handoffs, closed_windows)
+        ui.bind_layout(
             signature, source, scripts, fixed_triggers, children, builders, private, specialized,
             live_links, stock_checks, closed_windows, selector_windows, clock_keys, position_panels,
             positioned, displaced,
@@ -663,9 +624,9 @@ def generate(
         attached_buttons.bind(attached_index(source), shared, shared_recipes, graph, builders,
                               startup_callbacks, scripts.include_names, report, lines, rows)
         if shared_recipes.attached:
-            signature=(signature,"attached-buttons50",[(path, owner, shared_recipes[path])
+            signature.record("attached-buttons50", [(path, owner, shared_recipes[path])
                        for path,owner in shared_recipes.attached.items()])
-    signature = ui.emit_controls(signature, shared, shared_recipes, parts, positioned,
+    ui.emit_controls(signature, shared, shared_recipes, parts, positioned,
                                  displaced, live_links)
     from .compiler.selections import compile_selections
     pages = {}
@@ -674,21 +635,21 @@ def generate(
         reserved = set(sparse) | set(derived) | absent | set(scripts.static_refs) | set(scripts.literal_handles)
         pages = dialog_pages(source, rows, graph.windows, scripts.include_names, report, reserved)
     if pages:
-        signature = (signature, "dialog-selections50", sorted(pages.items()))
+        signature.entries("dialog-selections50", pages)
     selections = compile_selections(aliases, live_links, lines, report, raw, pages)
     if selections:
         from .compiler.selections import certify_selections
         certify_selections(selections, rows, report, lines, stock_checks)
-        signature = (signature, "selection-peers48", sorted(selections.items()))
+        signature.entries("selection-peers48", selections)
     seat_children={value[0] for value in seat_pairs.values()}
     if copies:
-        signature=control_copies.certify(copies,staged,signature,report,checks)
+        control_copies.certify(copies,staged,signature,report,checks)
     if expanded and builders:
-        signature = ui.bind_images(
+        ui.bind_images(
             signature, source, scripts, fixed_triggers, builders, eligible, specialized,
             live_links, positioned, conflicts, startup_callbacks, private, children,
         )
-        signature = ui.bind_surfaces(
+        ui.bind_surfaces(
             signature, source, scripts, fixed_triggers, builders, private, live_links, children,
             raw, startup_callbacks, stock_checks, handoffs, conditional, retained, set(paired) | set(seat_pairs),
         )
@@ -705,8 +666,8 @@ def generate(
         from .compiler import panel_shells
         graph.panel_shells = panel_shells.emit(scripts,widget_slots,isolated,conflicts,lines,report,checks,stock_checks,fade_rows)
         if graph.panel_shells:
-            signature = (signature, "panel-shell50", sorted(graph.panel_shells.items()))
-        signature = (signature, "panel-audit50", sorted(
+            signature.entries("panel-shell50", graph.panel_shells)
+        signature.record("panel-audit50", sorted(
             (path, slot.root_dialog, slot.panel, slot.ordinal)
             for path, slot in widget_slots.items() if slot.panel or slot.root_dialog))
     if paired:
@@ -714,12 +675,12 @@ def generate(
         from .compiler import pair_history
         history = pair_history.bind(paired,rows,handoffs,graph,builders,report,lines,checks)
         if history:
-            signature=(signature,"pair-history50",history)
+            signature.record("pair-history50", history)
     if surface_plans:
         panel_surfaces.runtime(lines)
     if member_goals:
         lines.append(galaxy("ObjectiveMember50"))
-        signature = (signature, "owned-objective-members50", sorted(member_goals.items()))
+        signature.entries("owned-objective-members50", member_goals)
     # Alias resolution retypes inventory rows. Shared factories can add
     # implicit parents. Hash this final inventory before cell expansion.
     schema = core.field_signature(signature, out.rows)

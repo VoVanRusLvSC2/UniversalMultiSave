@@ -32,7 +32,7 @@ def discover(source, grids, includes):
 def bind(graph, source, grids, includes, report, lines, signature, handoffs=None):
     plans = discover(source, grids, includes)
     if not plans:
-        return signature
+        return
     lines.append(galaxy("StartupGrid50"))
     for path, (kind, sites, writes) in sorted(plans.items()):
         graph.grid_kinds[path] = kind
@@ -41,8 +41,7 @@ def bind(graph, source, grids, includes, report, lines, signature, handoffs=None
     # Missing presence keys are never read as old empty cells.
     from .grid_publications import bind as publish
     history = publish(source, handoffs, plans, lines, report)
-    signature = signature, "startup-grid50", sorted(plans.items())
+    signature.entries("startup-grid50", plans)
     if history:
         graph.grid_history.update(history)
-        signature = signature, "grid-history50-groups", sorted(history.items())
-    return signature
+        signature.entries("grid-history50-groups", history)

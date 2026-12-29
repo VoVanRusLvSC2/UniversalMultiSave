@@ -26,7 +26,7 @@ for expanded in (False, True):
     ]:
         assert core.field_signature(result, rows) == expected(ref)
         ref = (ref, *part)
-        result = (result, *part)
+        result.record(*part)
     assert core.field_signature(result, rows) == expected(ref)
     assert core.field_signature(result, rows) == expected(ref)  # Reading does not append twice.
 
@@ -34,7 +34,8 @@ for expanded in (False, True):
 # the first tag. The schema must see both changes.
 root = core.FieldSchema(False, {}, {}, set())
 inventory = [("selected", "int", [])]
-layout = (root, "shared-ui47", [])
+layout = root
+layout.record("shared-ui47", [])
 before = core.field_signature(layout, inventory)
 inventory[0] = ("selected", "Control", [])
 inventory.append(("parent", "Dialog", []))
@@ -46,7 +47,7 @@ cycle = []
 cycle.append(cycle)
 for item in (object(), cycle):
     try:
-        core.field_signature((result, "invalid", item), rows)
+        result.record("invalid", item)
     except ValueError:
         pass
     else:

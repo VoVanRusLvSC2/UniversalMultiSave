@@ -14,7 +14,7 @@ def bind(source, graph, links, triggers, includes, report, lines, panels, positi
     candidates = {f for f in pending if f not in positioned and "[" not in f
                   and links.get(f) in parents and f.split(".")[0] not in includes}
     if not candidates:
-        return signature
+        return
     widgets = index(source)["widgets"]
     claims = Counter(row[0] for row in widgets["registrations"])
     # The startup certificate includes registration count and event kind.
@@ -31,7 +31,7 @@ def bind(source, graph, links, triggers, includes, report, lines, panels, positi
              for f,helper,slot,_,_,_,fn in widgets["helperControls"]
              if f in candidates and claims[f]==1 and fn in callbacks and slot>0}
     if not plans:
-        return signature
+        return
     bundle = _standalone("native_panels")
     query = RecoveryQueries(bundle, False).get("umsNativePanels")
     requests = []
@@ -57,10 +57,10 @@ def bind(source, graph, links, triggers, includes, report, lines, panels, positi
         report.append(f"NativePanel50\t{field}\t{parent}\t{maker}\t{callback}\t{trigger}\t{writes}")
         bound.append((field,parent,maker,callback,trigger))
     if not bound:
-        return signature
+        return
     if not any("bool UMSF49_StockState(" in line for line in lines):
         lines.append(galaxy("StartupPosition48"))
     if not any("void UMSX_StockPosition47(" in line for line in lines):
         lines.append(galaxy("StockPosition"))
     lines.append(galaxy("NativePanel50"))
-    return signature, "native-panel50", tuple(bound)
+    signature.record("native-panel50", tuple(bound))

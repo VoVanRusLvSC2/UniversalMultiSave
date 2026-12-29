@@ -1,5 +1,6 @@
 """A native panel may reuse geometry only while its cursor and owner remain known."""
 from types import SimpleNamespace
+from ums_scenario.native import core
 from ums_scenario.compiler.ui_candidates import Candidate, Origin
 from ums_scenario.compiler.native_panels import bind
 
@@ -38,8 +39,11 @@ def eligible(script, includes=(), owner="gv_win", preset=""):
             "Supported\ttrigger\tgt_Start\tSingle startup binding Build, TriggerAddEventMapInit."]
     panels = {}
     certificate = (["Build", "gt_Start"], preset)
+    schema = core.FieldSchema(False, {}, {}, set())
+    before = core.field_signature(schema, [])
     bind(script, SimpleNamespace(fixed_windows={"gv_win": certificate}), {"gv_panel":owner},
-         {"gt_Start":"Build"}, includes, rows, [], panels, set(), ())
+         {"gt_Start":"Build"}, includes, rows, [], panels, set(), schema)
+    assert (core.field_signature(schema, []) != before) == bool(panels)
     assert bool(panels) == rows[0].startswith("Supported")
     return bool(panels)
 

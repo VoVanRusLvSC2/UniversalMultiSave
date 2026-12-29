@@ -11,14 +11,13 @@ def emit_helpers(lines, rows, report, *, timer_ui, **facts):
 def emit_event_tables(lines, rows, report, checks, signature, scripts, tables, derived):
     """Preserve listener order across field and wait dispatchers."""
     if scripts.local_events:
-        signature = (signature, "local-listeners50", sorted(scripts.local_events.items()))
+        signature.entries("local-listeners50", scripts.local_events)
     if scripts.union_events:
-        signature = (signature, "union-listeners50", sorted(scripts.union_events.items()))
+        signature.entries("union-listeners50", scripts.union_events)
     bodies, guards, audit = core.event_tables(rows, scripts, tables, derived)
     lines.extend(bodies)
     checks.extend(guards)
     report.extend(audit)
-    return signature
 
 
 def emit_world(lines, rows, report, *, expanded, scripts, visuals, table_visuals, bindings,

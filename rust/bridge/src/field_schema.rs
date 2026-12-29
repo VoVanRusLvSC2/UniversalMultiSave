@@ -7,6 +7,8 @@ use pyo3::{
 };
 use ums_galaxy::field_schema::{Events, Handles, Roots, Schema, Value};
 
+use ums_galaxy::transfer::Names;
+type WidgetOutput = (Names, Names, Names, Vec<&'static str>);
 type Obj<'a, 'py> = &'a Bound<'py, PyAny>;
 fn value(x: Obj) -> PyResult<Value> {
     convert(x, 0)
@@ -233,33 +235,109 @@ impl FieldSchema {
             })
             .map_err(PyValueError::new_err)
     }
+    #[allow(clippy::too_many_arguments)]
+    fn widgets(
+        &mut self,
+        scripts: Obj,
+        expanded: bool,
+        rebuild: &Bound<'_, PyDict>,
+        scalar: &Bound<'_, PyDict>,
+        loops: &Bound<'_, PyDict>,
+        staged: &Bound<'_, PyDict>,
+        needs_artwork: bool,
+        grids: bool,
+        empty: bool,
+        external: bool,
+        passive: Obj,
+        transparent: Obj,
+        regions: Obj,
+        players: Obj,
+    ) -> PyResult<WidgetOutput> {
+        use ums_galaxy::transfer::modules::widgets::{Inputs, Widgets};
+        let mut data = Widgets {
+            grids,
+            empty,
+            external,
+            needs_artwork,
+            ..Default::default()
+        };
+        let private = scripts.getattr("private_images")?;
+        for (path, recipe) in rebuild.iter() {
+            if private.contains(&path)? {
+                data.images.insert(path.extract()?);
+            }
+            data.indexed.push((
+                path.extract()?,
+                recipe.get_item(0)?.is_truthy()?,
+                recipe.get_item(1)?.get_item(1)?.extract()?,
+            ));
+        }
+        for (path, recipe) in scalar.iter() {
+            data.scalars
+                .push((path.extract()?, recipe.get_item(0)?.is_truthy()?));
+        }
+        let payloads = scripts
+            .getattr("loop_payloads")?
+            .downcast_into::<PyDict>()?;
+        for (path, _) in loops.iter() {
+            let marker = payloads.get_item(&path)?.map(|v| v.extract()).transpose()?;
+            data.loops.push((path.extract()?, marker));
+        }
+        for (path, recipe) in staged.iter() {
+            if recipe.get_item(6)?.is_truthy()? {
+                data.moving.insert(path.extract()?);
+            }
+        }
+        let named = attr(scripts, "named_inputs")?;
+        let inputs = Inputs {
+            region_ids: if named.present() {
+                attr(scripts, "region_ids")?
+            } else {
+                Value::Null
+            },
+            named,
+            ages: if expanded {
+                attr(scripts, "clock_ages")?
+            } else {
+                Value::Null
+            },
+            markers: attr(scripts, "marker_clocks")?,
+            units: attr(scripts, "unit_inputs")?,
+            keys: attr(scripts, "key_inputs")?,
+            circles: attr(scripts, "circle_events")?,
+            regions: value(regions)?,
+            players: value(players)?,
+            passive: value(passive)?,
+            transparent: value(transparent)?,
+        };
+        let out = data
+            .install(&mut self.0, inputs)
+            .map_err(PyValueError::new_err)?;
+        Ok((out.owners, out.moving, out.images, out.lines))
+    }
+
+    #[pyo3(signature=(tag,*args))]
+    fn record(&mut self, tag: &str, args: &Bound<'_, PyTuple>) -> PyResult<()> {
+        let entries = args
+            .iter()
+            .map(|arg| value(&arg))
+            .collect::<PyResult<Vec<_>>>()?;
+        self.0.add(tag, &entries);
+        Ok(())
+    }
+
+    fn entries(&mut self, tag: &str, items: Obj) -> PyResult<()> {
+        // Unlike optional groups, an explicit empty section is meaningful.
+        let sorted = value(items)?.sorted().map_err(PyValueError::new_err)?;
+        self.0.add(tag, &[Value::List(sorted)]);
+        Ok(())
+    }
 }
 
 #[pyfunction]
-fn field_signature(signature: Obj, rows: &Bound<'_, PyList>) -> PyResult<String> {
-    // UI emitters migrate independently. Drain their existing tagged tails
-    // iteratively, so maps with thousands of tags cannot overflow the stack.
-    let mut head = signature.clone();
-    let mut parts = Vec::new();
-    while let Ok(row) = head.downcast::<PyTuple>() {
-        if row.len() < 2 {
-            return Err(PyValueError::new_err("Incomplete UMS12 section"));
-        }
-        let tag = row.get_item(1)?.extract::<String>()?;
-        let args = row
-            .iter()
-            .skip(2)
-            .map(|arg| value(&arg))
-            .collect::<PyResult<Vec<_>>>()?;
-        parts.push((tag, args));
-        head = row.get_item(0)?;
-    }
-    let plan = head.extract::<PyRef<FieldSchema>>()?;
+fn field_signature(plan: PyRef<'_, FieldSchema>, rows: &Bound<'_, PyList>) -> PyResult<String> {
     let mut schema = Schema::start(value(rows)?, plan.1.clone()).map_err(PyValueError::new_err)?;
     schema.append(&plan.0);
-    for (tag, values) in parts.into_iter().rev() {
-        schema.add(&tag, &values);
-    }
     Ok(schema.key())
 }
 
