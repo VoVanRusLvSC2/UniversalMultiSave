@@ -5,6 +5,8 @@ prepares a separate playable map. The expanded compiler uses Rust, Python
 and the Recovery syntax tree. The game runs Galaxy. See the [Preview 2 notes](docs/preview-2.md) and
 [migration checks](docs/pre-1.0-coverage.md) for coverage and known gaps.
 
+See [field transfer architecture](docs/rust-transfer.md) for the current Rust modules and verification rules.
+
 ## Public build 0.49
 
 **Offline test build.** Map preparation and automated checks do not certify a full playthrough. Multiplayer is unverified. [Stable 0.43](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.43) remains available. Rebuild from the original map. Version 0.49 uses separate UMS12 banks. Keep your 0.43 map for previous UMS11 checkpoints. [Testing status](https://github.com/VoVanRusLvSC2/UniversalMultiSave/blob/v0.49/docs/verification-049.md)

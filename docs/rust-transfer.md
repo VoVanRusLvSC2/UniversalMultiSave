@@ -1,0 +1,46 @@
+# Field transfer in the expanded compiler
+
+The working branch still uses Python for orchestration and parts of the analysis. The Rust bridge converts the results into typed inputs. Only the generated Galaxy runs in StarCraft II.
+
+```mermaid
+flowchart TD
+    A["Map script and local libraries"] --> B["Recovery syntax tree"]
+    B --> C["Field inventory, owners, event and lifetime evidence"]
+    C --> D["Transfer plan and ordered rows"]
+    D --> E["Route for this field and phase"]
+    E --> F["Scalar or object reference"]
+    E --> G["Registered widget or grid"]
+    E --> H["Dialog, control or timer"]
+    E --> I["Shared object or selected array cell"]
+    F --> J["Galaxy code, bank checks and readback"]
+    G --> J
+    H --> J
+    I --> J
+    J --> K["Phase barriers, catalog probes and event checks"]
+    K --> L["Packaged map and coverage report"]
+```
+
+## Navigation
+
+| Concern | Implementation |
+| --- | --- |
+| Rows and phase orchestration | [field_emit.py](../src/ums_scenario/field_emit.py) |
+| Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |
+| Array keys, sparse values and phase ordering | [transfer](../rust/galaxy/src/transfer.rs), [order](../rust/galaxy/src/transfer/order.rs), [closing](../rust/galaxy/src/transfer/closing.rs) |
+| Choosing an emitter | [router](../rust/galaxy/src/transfer/router.rs) |
+| Constructor dependencies and selection peers | [linked](../rust/galaxy/src/transfer/linked.rs), [selections](../rust/galaxy/src/transfer/selections.rs) |
+| UI creation and verification | [surface](../rust/galaxy/src/transfer/surface.rs), [registered](../rust/galaxy/src/transfer/registered.rs) |
+| Timer windows | [Recovery query](../src/ums_scenario/frontend/recovery/scenario_effects.js), [recipe validation](../rust/galaxy/src/transfer/window_recipes.rs) |
+| Modifiable custom data | [XML](../rust/map/src/user_fields.rs), [selectors](../rust/galaxy/src/transfer/user_selectors.rs), [value codecs](../rust/galaxy/src/transfer/user_fields.rs) |
+| Upgrade effects | [catalog targets](../rust/map/src/catalog_targets.rs) |
+
+## Review invariants
+
+1. A selected control may occupy several slots. Replay must restore the entire peer set, including slots which should be empty. Owner indices come from the selected cell. The selection variable has its own indices.
+2. A constructor is eligible once its dependent references can follow a replacement ID. Unresolved cycles stay on the existing-handle path. An invalid fixed progress cell also invalidates the provisional label that points at it.
+3. Before sampling relative positions, register all eligible targets. On load, create the objects before rebuilding that lookup. A live numeric ID alone does not establish a matching owner or layout.
+4. Unknown callbacks and conflicting timer constructors cannot be replayed as formatting commands. Preserve the ambiguity in the report. An inconclusive analysis cannot authorize an arbitrary choice of clock.
+5. The UMS12 schema includes the Python representation of selection plans. Preserve it until a deliberate bank migration. Treat a missing presence marker separately from a saved empty slot.
+6. Dynamic catalog selectors can have side effects. Capturing a candidate must never evaluate a player expression again.
+
+The [coverage log](pre-1.0-coverage.md) distinguishes compiler equivalence, simulations and packed output. For a release, validate the resulting gameplay separately. A byte-identical archive can retain the same limitations as the reference build.
