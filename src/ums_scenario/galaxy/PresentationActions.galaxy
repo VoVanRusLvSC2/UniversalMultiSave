@@ -44,3 +44,15 @@ $writes        i+=1;
         key=UMSX_Read(i);
     }
 }
+// @bookmark
+
+    if (!UMS_FilmEvent($index,EventCutsceneId(),EventCutsceneBookmark(),EventPlayer())) { return true; }
+
+// @dispatch
+// Actions
+    if (!runActions) { return true; }
+    $worker();
+    return true;
+// @handler
+// Observe reversible presentation changes in this map handler.
+bool $worker() {$locals$actions}

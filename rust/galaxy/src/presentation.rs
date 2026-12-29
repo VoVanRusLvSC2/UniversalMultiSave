@@ -4,7 +4,12 @@ use crate::{calls::Syntax, source::ScalarText, Kind};
 use std::collections::HashSet;
 pub mod gui;
 pub mod journal;
+pub mod leaves;
 pub mod replay;
+
+pub fn transparent_reset() -> &'static str {
+    galaxy!("TransparentLayout49").trim()
+}
 
 type Span = (usize, usize);
 type Edit = (usize, usize, String);

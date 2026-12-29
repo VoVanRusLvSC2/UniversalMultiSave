@@ -5,7 +5,7 @@ use crate::{
     Failure,
 };
 use serde_json::Value;
-use ums_galaxy::{effects::Recovery, observers, recovery::Error};
+use ums_galaxy::{effects::Recovery, observers};
 
 fn number(value: &Value) -> Result<usize, Failure> {
     value
@@ -58,18 +58,7 @@ impl Session {
 impl Analysis<'_> {
     pub fn observed_names(&mut self, text: &str) -> Result<Vec<String>, Failure> {
         let targets = observers::targets().map(String::from).collect();
-        let sites = observers::sites(text, &targets, |source| {
-            let rows = self.calls(
-                source.into(),
-                observers::targets().map(String::from).collect(),
-                true,
-            )?;
-            serde_json::from_value(rows).map_err(|e| Failure::Query(e.to_string()))
-        })
-        .map_err(|e| match e {
-            Error::Host(f) => f,
-            Error::Invalid(message) => Failure::Query(message),
-        })?;
+        let sites = self.observer_sites(text, &targets)?;
         Ok(sites.into_iter().map(|(_, _, name)| name).collect())
     }
 }

@@ -93,3 +93,27 @@ for join in ('TriggerExecute(other, true, true)', 'TriggerWaitForTrigger(other, 
     assert (patched + workers).count('UMSX_Start(') == 1
     assert (patched + workers).count(join) == 1
     assert 'Observed\t1\tTimerStart' in report
+
+# A late visual action collision cannot detach an earlier GUI action.
+root = ET.Element("TriggerData")
+scope(root, "First")
+ET.SubElement(root.find("Root"), "Item", Type="Trigger", Id="03")
+second = ET.SubElement(root, "Element", Type="Trigger", Id="03")
+ET.SubElement(second, "Identifier").text = "Second"
+ET.SubElement(second, "Action", Type="FunctionCall", Id="04")
+collision = ET.SubElement(root, "Element", Type="FunctionCall", Id="AB230001")
+code = (handler("gt_First") + handler("gt_Second")).replace(
+    "Start();", "TimerStart(gv_t, 0.25, false, c_timeGame);"
+)
+before = ET.tostring(root)
+try:
+    visual_bindings(root, code, "", False)
+except ValueError as exc:
+    assert "collision" in str(exc)
+else:
+    raise AssertionError("The visual action collision was ignored")
+assert ET.tostring(root) == before
+root.remove(collision)
+patched, workers, _, report = visual_bindings(root, code, "", False)
+assert workers.count("UMSX_Start(") == 2 and "Observed\t2\tTimerStart" in report
+assert patched.count("UMSX_Action") == 2

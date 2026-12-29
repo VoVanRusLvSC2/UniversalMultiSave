@@ -131,9 +131,9 @@ pub fn chunks(source: &str) -> Vec<(usize, &str)> {
 
 /// A Galaxy token offset counts Unicode scalars. Avoid a full index for
 /// ASCII workers and avoid quadratic slicing of localized scripts.
-pub(crate) struct ScalarText<'a>(&'a str, Vec<usize>);
+pub struct ScalarText<'a>(&'a str, Vec<usize>);
 impl<'a> ScalarText<'a> {
-    pub(crate) fn new(source: &'a str) -> Self {
+    pub fn new(source: &'a str) -> Self {
         let offsets = if source.is_ascii() {
             vec![]
         } else {
@@ -152,7 +152,7 @@ impl<'a> ScalarText<'a> {
             self.1[i]
         }
     }
-    pub(crate) fn slice(&self, a: usize, b: usize) -> &'a str {
+    pub fn slice(&self, a: usize, b: usize) -> &'a str {
         &self.0[self.byte(a)..self.byte(b)]
     }
 }

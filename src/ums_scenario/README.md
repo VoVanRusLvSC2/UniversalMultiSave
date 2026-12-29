@@ -68,7 +68,7 @@ an inventory status.
 | frontend/recovery/overlay.js | Prove local ownership, constructor arguments and permitted image uses across a wait. |
 | compiler/overlay.py, galaxy/WaitOverlay*.galaxy | Bind the panel recipe to the frame schema and restore image instances by invocation. |
 | films.py | Connect cinematic actions and bookmarks. |
-| presentation.py | Identify reproducible visual actions and restore their order. |
+| presentation.py | Apply the [native presentation plan](../../rust/map/src/gui/presentation.rs) to the live editor nodes in handler order. |
 | rewind.py | Plan handler cancellation, persistent markers and placed-unit event bindings. |
 | parser/ | Preserve quoted text, delimiters and statement structure across lines. |
 | analysis/call_graph.py | Propagate waits through local calls and identify observable custom callback handles. |

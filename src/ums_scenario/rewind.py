@@ -24,14 +24,15 @@ def rewind_handlers(code, adapter, lifecycle, plan=None, required=(), session_mo
     return patched, report
 
 
-def _placed_parameters(root, pending):
+def placed_groups(root, groups, wrappers):
+    """Plan all unit references against one intact GUI tree."""
     def references(children):
         return [(e.get("Type"), e.get("Id")) for e in children
                 if e.get("Type") in ("FunctionCall", "Param") and e.get("Id") and not e.get("Library")]
 
-    seeds = references(pending)
-    if not seeds:
-        return []
+    seeds = [references(group) for group in groups]
+    if not any(seeds):
+        return [[] for _ in seeds]
     elements, nodes = [], []
     for elem in root.iterfind("Element"):
         kind, uid = elem.get("Type"), elem.get("Id")
@@ -42,8 +43,12 @@ def _placed_parameters(root, pending):
                 and elem.find("ValueType[@Type='unit']") is not None else None)
         elements.append(elem)
         nodes.append(((kind, uid), unit, references(elem)))
-    return [(elements[i], unit, call, arg)
-            for i, unit, call, arg in core.placed_parameters(nodes, seeds)]
+    return [[(elements[i], unit, call, arg) for i, unit, call, arg in rows]
+            for rows in core.placed_groups(nodes, seeds, wrappers)]
+
+
+def _placed_parameters(root, pending):
+    return placed_groups(root, [pending], set())[0]
 
 
 def _apply_parameters(root, changes):

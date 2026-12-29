@@ -59,7 +59,7 @@ The compiler uses the original source positions and lexical owners from Recovery
 | Region and window selection, field types and scalar encoding | [selection](../rust/galaxy/src/inventory/selection.rs), [geometry](../rust/galaxy/src/inventory/regions.rs), [values](../rust/galaxy/src/inventory/values.rs) |
 | Animation, order and Data Table call sites | [source edits](../rust/galaxy/src/presentation.rs) |
 | Visual commands, owner lookups and replay eligibility | [statement journal](../rust/galaxy/src/presentation/journal.rs), [replay](../rust/galaxy/src/presentation/replay.rs), [Galaxy templates](../src/ums_scenario/galaxy/PresentationActions.galaxy) |
-| GUI callback ranges, bookmark events, pause guards and replay | [native GUI pass](../rust/galaxy/src/presentation/gui.rs), [XML adapter](../src/ums_scenario/presentation.py) |
+| GUI callback ranges, bookmark events, pause guards and replay | [handlers](../rust/galaxy/src/presentation/gui.rs), [visual transactions](../rust/map/src/gui/presentation.rs), [leaf checks](../rust/galaxy/src/presentation/leaves.rs), [XML adapter](../src/ums_scenario/presentation.py) |
 | GUI and script declaration precedence, escaped members and timer families | [domains](../rust/galaxy/src/inventory/domains.rs), [source rows](../rust/bridge/src/transfer/domains.rs) |
 | Selection references, registration capacity and sparse arrays | [slots](../rust/galaxy/src/inventory/slots.rs) |
 | Region codes, immutable scopes and bounded geometry families | [keys](../rust/galaxy/src/inventory/region_keys.rs), [claims](../rust/galaxy/src/inventory/shapes.rs), [helpers](../rust/galaxy/src/transfer/region_helpers.rs) |
@@ -100,7 +100,7 @@ The compiler uses the original source positions and lexical owners from Recovery
 | External trigger closure | [dependency sources and suspension paths](../rust/map/src/library/closure.rs) |
 | External UI descriptor chains | [template and sibling evidence](../rust/map/src/library/layout.rs), [script isolation](../src/ums_scenario/analysis/layout_defaults.py) |
 | External worker activation | [Recovery call span checks and elapsed clock ownership](../rust/map/src/library/loops.rs) |
-| Native call observation | [observer ranges and audit](../rust/galaxy/src/observers.rs), [editor IDs](../rust/galaxy/src/observers/catalog.rs) |
+| Native call observation | [Recovery session](../rust/recovery/src/analysis/observers.rs), [libraries](../rust/recovery/src/analysis/library_observers.rs), [observer ranges and audit](../rust/galaxy/src/observers.rs), [editor IDs](../rust/galaxy/src/observers/catalog.rs) |
 | Linked functions, trigger dispatch and mutation evidence | [consequence graph](../rust/galaxy/src/consequences.rs), [property catalog](../rust/galaxy/src/consequences/catalog.rs) |
 | Editor and SDK differences, call sites and advisory lifetime warnings | [source audit](../rust/galaxy/src/consequences/ledger.rs) |
 | Names shared by map and includes, literal handles and startup imports | [file scope](../rust/galaxy/src/inventory/scope.rs) |

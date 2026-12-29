@@ -52,14 +52,14 @@ def block(text):
     return "\n" + "\n".join("            " + s for s in text.splitlines()) + "\n        "
 
 
-def _editor_tree(root, scripts=(), names=(), prefix=""):
+def editor_snapshot(root):
     """Keep live ElementTree nodes in the authoring document."""
     def identity(item):
         return item.get("Type", ""), item.get("Id", "")
 
     tree = root.find("Root")
     if tree is None:
-        return [], 0, {}, []
+        return [], ([], False, [])
     nodes = [node for node in root.findall("Element")
              if node.get("Type") in ("Category", "Trigger", "FunctionDef")]
     definitions = [
@@ -68,8 +68,13 @@ def _editor_tree(root, scripts=(), names=(), prefix=""):
         for node in nodes
     ]
     items = [identity(item) if item.tag == "Item" else ("", "") for item in tree]
+    return nodes, (items, tree.find("Disabled") is None, definitions)
+
+
+def _editor_tree(root, scripts=(), names=(), prefix=""):
+    nodes, snapshot = editor_snapshot(root)
     order, position, bindings, actions = core.gui_tree(
-        items, tree.find("Disabled") is None, definitions,
+        *snapshot,
         {key for key in scripts if key is not None}, list(names), prefix,
     )
     return ([nodes[i] for i in order], position,

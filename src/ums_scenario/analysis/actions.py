@@ -8,14 +8,8 @@ adapter_id = core.observer_id
 
 
 def observer_sites(source, blocked=(), *, targets=SCRIPT_ACTIONS):
-    from ..frontend.recovery_ast import call_sites
-    wanted = set(targets).difference(blocked)
-
-    def direct(text):
-        rows = call_sites(text, wanted, exclude_local=True)
-        return None if rows is None else list(map(tuple, rows))
-
-    return core.observer_sites(source, wanted, direct)
+    from ..frontend.recovery_ast import _analysis
+    return core.observer_sites(_analysis(), source, set(targets).difference(blocked))
 
 
 def route_observers(source, blocked=()):
@@ -38,62 +32,34 @@ def route_xml(root):
 
 
 def route_libraries(root, code):
-    """Route bodies by author ownership even when they precede the GUI trigger section."""
-    from .call_graph import functions
+    """Update script nodes only after the complete script passed Recovery."""
+    from .call_graph import current_effects
+    from ..frontend.recovery_ast import _analysis
 
-    prefixes = tuple(
-        "lib" + node.get("Id") + "_"
-        for node in root.findall("Library")
-        if node.get("Id") and node.get("Id") != API
+    libraries = [node for node in root.findall("Library") if node.get("Id") != API]
+    nodes = [node for lib in libraries for node in lib.findall("Element/ScriptCode") if node.text]
+    custom = [node.text for node in root.findall("./Element[@Type='CustomScript']/ScriptCode") if node.text]
+    code, edits = core.route_libraries(
+        _analysis(), current_effects(), code, [lib.get("Id", "") for lib in libraries],
+        custom, [node.text for node in nodes],
     )
-    # GUI variable initializers live before the trigger section. They can create
-    # a template handle before the first callback or even the first checkpoint.
-    owned = {"InitGlobals"}
-    for node in root.findall("./Element[@Type='CustomScript']/ScriptCode"):
-        if node.text:
-            try:
-                owned.update(fn.name for fn in functions(node.text))
-            except ValueError:
-                # A fragment can cross GUI nodes. The residual call audit still runs.
-                continue
-
-    bodies=list(functions(code))
-    local={fn.name for fn in bodies if fn.name in SCRIPT_ACTIONS}
-
-    def decorate(text):
-        return route_observers(text,local)
-
-    for lib in root.findall("Library"):
-        if lib.get("Id") != API:
-            for node in lib.findall("Element/ScriptCode"):
-                if node.text:
-                    node.text = decorate(node.text)
-    patches = []
-    for fn in bodies:
-        if fn.name.startswith(("UMSX_", "lib"+API+"_")):
-            continue
-        if fn.name in owned or fn.name.startswith(prefixes):
-            text = decorate(fn.body)
-            if text != fn.body:
-                patches.append((fn.body_start, fn.body_end, text))
-    for start, end, text in reversed(patches):
-        code = code[:start] + text + code[end:]
+    for index, text in edits:
+        nodes[index].text = text
     return code
 
 
 def action_report(source):
     """Count map sites before inserting control factories, adapters or replay code."""
-    from .call_graph import functions
-    return core.observer_report([(fn.name, fn.calls) for fn in functions(source)])
+    from .call_graph import current_effects
+    from ..frontend.recovery_ast import _analysis
+    return core.observer_report(_analysis(), current_effects(), source)
 
 
 def call_audit(sources, generated):
     """Record original actions independently of calls that survive expansion."""
-    from .call_graph import functions
+    from .call_graph import current_effects
     from .dependencies import library_helpers
+    from ..frontend.recovery_ast import _analysis
 
-    original = [(path, fn.name, fn.calls, fn.waits)
-                for path, code in sources.items() for fn in functions(code)]
-    remaining = [(path, fn.name, fn.calls) for path, code in generated.items()
-                 if core.observer_targets(code) for fn in functions(code)]
-    return core.observer_audit(original, remaining, set(library_helpers()))
+    return core.observer_audit(_analysis(), current_effects(), list(sources.items()),
+                               list(generated.items()), set(library_helpers()))
