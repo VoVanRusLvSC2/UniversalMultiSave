@@ -9,6 +9,9 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
+pub const SKIP_ENTER: &str = galaxy!("SkipEnter");
+pub const SKIP_LEAVE: &str = galaxy!("SkipLeave");
+
 static PARTS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| sections(galaxy!("FrameEntry")));
 type Fields = Vec<(String, String, String)>;
 type Inputs = Vec<(String, (String, Vec<String>))>;

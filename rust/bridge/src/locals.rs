@@ -75,11 +75,7 @@ fn refine_cells(
     py.allow_threads(|| allocation::refine(analysis, &roots, &cells, &lines, &mut live, &required));
     live
 }
-use ums_galaxy::frames::{
-    bind,
-    continuation::emit::Worker,
-    resume::{self, Input, Replay},
-};
+use ums_galaxy::frames::{bind, resume};
 #[pyfunction]
 fn worker_layout(
     actions: &str,
@@ -91,58 +87,9 @@ fn worker_layout(
     bind::layout(actions, data, &geometry, &controls, &handles).map_err(PyValueError::new_err)
 }
 
-#[pyfunction]
-fn worker_code(py: Python<'_>, fields: &Bound<'_, pyo3::types::PyDict>) -> PyResult<String> {
-    macro_rules! field {
-        ($name:literal) => {
-            fields
-                .get_item($name)?
-                .ok_or_else(|| PyValueError::new_err(concat!("Missing worker property ", $name)))?
-                .extract()?
-        };
-    }
-    let input = Input {
-        worker: Worker {
-            owner: field!("owner"),
-            trigger: field!("trigger"),
-            fields: field!("fields"),
-            active: field!("active"),
-            live: field!("live"),
-            handoffs: field!("handoffs"),
-            claims: field!("claims"),
-        },
-        replay: Replay {
-            parent: field!("parent"),
-            screen: field!("screen"),
-            marker: field!("marker"),
-            profile: field!("profile"),
-            skip: field!("skip"),
-            flags: field!("flags"),
-            reset: field!("reset"),
-            group: field!("group"),
-            actors: field!("actors"),
-            models: field!("models"),
-            motion: field!("motion"),
-            panel: field!("panel"),
-            image: field!("image"),
-        },
-        rows: field!("rows"),
-        counts: field!("counts"),
-        movies: field!("movies"),
-        profiles: field!("profiles"),
-        declarations: field!("declarations"),
-        initial: field!("initial"),
-        events: field!("events"),
-        actions: field!("actions"),
-        bookmark: field!("bookmark"),
-    };
-    py.allow_threads(|| resume::compile(input))
-        .map_err(PyValueError::new_err)
-}
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("MAX_WORKER_BYTES", resume::MAX_WORKER_BYTES)?;
     module.add_function(wrap_pyfunction!(worker_layout, module)?)?;
-    module.add_function(wrap_pyfunction!(worker_code, module)?)?;
     module.add_function(wrap_pyfunction!(array_indices, module)?)?;
     module.add_function(wrap_pyfunction!(wait_locals, module)?)?;
     module.add_function(wrap_pyfunction!(shared_slots, module)?)?;

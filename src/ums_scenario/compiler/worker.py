@@ -5,8 +5,6 @@ from ..films import instrument
 from ..source import fields
 from ..native import core
 from ..frontend.recovery_ast import _analysis
-from .entry import entry_values, event_values
-from .visual_waits import pin_scroll_controls
 
 
 MAX_WORKER_BYTES = core.MAX_WORKER_BYTES
@@ -49,93 +47,33 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
     if overlays is not None:
         from .overlay import lower_overlay
         actions, declarations, overlay = lower_overlay(actions, declarations, owner, code, initial)
-    timers = ast.private_timers(declarations, initial, actions)
-    rectangles = set()
-    initial = entry_values(name, owner, declarations, initial, actions, timers, rectangles)
-    actions, events = event_values(actions, direct_timer)
-    actions = ast.bank_aliases(actions, declarations, code)
-    actions, declarations = pin_scroll_controls(actions, declarations)
-    from .visual_waits import pin_portrait_controls, transient_panel
-    actions, panel_replay = transient_panel(actions,body,parked)
-    actions, declarations = pin_portrait_controls(actions, declarations)
-    from .models import model_plans, borrowed_actors
-    actions, visual_plan = model_plans(actions, declarations + "\n" + "\n".join(inline))
-    actions, borrowed, actor_locals, actor_cells, actor_replay = borrowed_actors(
-        actions, declarations + "\n" + "\n".join(inline))
-    actions, sounds, sound_flags = ast.sound_references(actions, declarations + "\n" + "\n".join(inline))
-    from .unit_register import pin_unit
-    actions, declarations = pin_unit(actions, declarations, code)
-    from .skip_scope import skip_scope
-    actions, skip_fields = skip_scope(actions, declarations + initial + code)
-    from .motion import motion_plan
-    motion = motion_plan(actions, declarations, code)
-    if motion:
-        actions = "\n".join(motion["code"])
-    tree, count, sleep_lines, bank_lines = effects.wait_tree(actions, ast)
-    declarations += "\n" + "\n".join(inline)
-    locals_, data, reset, scalars, audiences, initial, group, image = core.worker_prepare(
-        declarations, initial, actions, visual_plan, code, dict(
-            series=bool(series), rectangles=rectangles, timers=set(timers), sounds=set(sounds),
-            borrowed={actor for actor, _ in borrowed}, actor_locals=actor_locals, actor_cells=actor_cells,
-            motion=(motion["pose"], list(map(tuple, motion["inputs"]))) if motion else None,
-            analysis=ast, count=count, timer=bool(timer_init),
-            events=events, skip=list(skip_fields), sound_flags=sound_flags, parked=parked,
-        ),
-    )
-    # A constructor may be the last lexical use of a local before Wait.
-    if code and ("BankLastCreated" in actions or ("LastCreated" in actions and "Dialog" in actions)):
-        from .pending_ui import scope
-        tree.pending(ast, scope(code), code, (declarations, name), scalars)
-    destinations = dict(tree.targets)
-    profiles = tree.profiles
-    profile_label = tree.profile_label
-    from .visual_waits import sequence
-    panel = None if panel_replay else sequence(actions, audiences, tree, data, locals_, body)
-    extra, data, required = core.worker_reads(data, scalars, dict(
-        steps=count, handoffs=tree.operands,
-        profiles=[(pc, player) for pc, (_, player) in profiles],
-        skips=[var for _, var, _ in skip_fields], audiences=panel.audiences if panel else [],
-        samples=panel.samples if panel else set(),
-    ))
-    locals_.extend(extra)
-    from .regions import local_shapes
-    geometry = local_shapes(declarations, initial, actions, data, readers, shape_inputs)
-    fields, sizes, active_slots, live_units, inferred, steps, explicit = core.worker_slots(actions, data, dict(
-        geometry=geometry, controls=set(control_locals), registry=frame_controls,
-        analysis=ast, scope=(declarations, initial), owner=owner, bind=control_slots is not None,
-        lines=sleep_lines, bank=bank_lines, count=count, required=required, models=bool(visual_plan.names()),
-        borrowed=borrowed,
-    ))
-    counts = dict(sizes)
-    flags = []
-    if "UMSL48_OwnsChild(" in actions:
-        from ..analysis.variant_panels import resume_flags
-        flags = list(resume_flags(locals_, actions))
-    if panel:
-        panel_replay = panel.replay(dict(fields))
-    bookmark = bool(film and "EventCutsceneBookmark" in body
-                    and current_effects().bookmark_count(code, name))
-    if staging is not None:
-        staging.pop(owner,None)
-        if destinations:
-            from .pending_ui import stage_handoffs
-            staging[owner] = stage_handoffs(tree, ast, fields, body)
+    from .entry import event_catalog
+    from .lifetimes import timed_models
+    from .pending_ui import scope, StageCase
     from ..frontend.recovery_ast import verify_worker
-    worker = core.worker_code(dict(
-        trigger=name, owner=owner, actions=actions, rows=tree.rows, movies=tree.movies,
-        fields=fields, counts=list(counts.items()), active=active_slots, live=live_units,
-        handoffs=tree.handoffs(staging is not None),
-        claims=panel.claims if panel else [],
-        profiles=profiles, declarations=locals_, initial=initial.splitlines()+timer_init,
-        events=events, bookmark=bookmark, parent=shared_parent or "", screen=bool(screen_bound),
-        marker=bool(marker_bound), profile=bool(profile_label), skip=bool(skip_fields),
-        flags=flags, reset=reset,
-        group=group,
-        actors=actor_replay, models=visual_plan.replay(fields),
-        motion=motion["replay"] if motion else None, panel=panel_replay,
-        image=image,
+
+    # Only a last-created value can require map-level constructor evidence.
+    # A borrowed bank can introduce that read while the frame is lowered.
+    context = scope(code) if code and (
+        "LastCreated" in actions or ("bank" in declarations and "BankLastCreated" in code)
+    ) else None
+    (worker, count, sizes, fields, targets, profile_label, cases, explicit,
+     inferred, steps) = core.compile_frame(ast, effects, event_catalog, name, code, body, dict(
+        owner=owner, declarations=declarations, initial=initial, actions=actions,
+        inline=inline, parked=parked, direct_timer=direct_timer, timer_init=timer_init,
+        scope=context, registry=frame_controls, controls=set(control_locals),
+        readers=None if readers is None else set(readers), shapes=shape_inputs or {},
+        bind=control_slots is not None, staging=staging is not None, film=bool(film),
+        marker=bool(marker_bound), screen=bool(screen_bound), series=bool(series),
+        parent=shared_parent or "", timed=timed_models(),
     ))
     verify_worker(worker)
+    destinations = dict(targets)
+    if staging is not None:
+        staging.pop(owner, None)
+        if destinations:
+            staging[owner] = [StageCase(step, child, ctor, guards, tuple(indices))
+                              for step, child, ctor, guards, indices in cases]
     if staged_bindings is not None and staging is not None:
         edges = tuple(destinations.values())
         if profile_label:
@@ -152,4 +90,4 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
         inferred_slots[owner] = inferred
         if hasattr(inferred_slots, "record_steps"):
             inferred_slots.record_steps(owner, steps)
-    return worker, count, counts
+    return worker, count, dict(sizes)

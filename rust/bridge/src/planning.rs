@@ -1,194 +1,123 @@
-//! Native worker storage stages. The host supplies Recovery projections for
-//! syntax that depends on the surrounding map, never the order of bank cells.
-use super::{models::ModelPlan, queries::analysis::RecoveryAnalysis};
+//! The host supplies map-wide facts and receives the completed worker plus
+//! binding evidence. The instruction graph and bank layout stay in Rust.
+use super::{
+    control_slots::FrameControls, effects::Effects, entry::EventCatalog, handoff::PendingScope,
+    queries::analysis::RecoveryAnalysis,
+};
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
-use ums_galaxy::frames::resume::{DialogGroup, Image};
 use ums_galaxy::{
     frames::{
-        allocation::{self, Active, Counts, Lines},
-        control_slots::{self, Cell, Explicit, Steps},
-        planning::{Captures, Entry, Reads, Slots},
+        allocation::Counts,
+        control_slots::{Cell, Explicit, Steps},
+        handoff::stage::Case,
     },
-    liveness::{
-        locals::{Handles, Pair, Storage},
-        Live,
-    },
+    liveness::locals::Pair,
 };
-macro_rules! row {
-    ($obj:expr, $name:literal) => {
-        $obj.get_item($name)?
-            .ok_or_else(|| PyValueError::new_err(concat!("Missing worker input ", $name)))?
-            .extract()?
-    };
-}
-type Prepared = (
-    Vec<String>,
-    Vec<Pair>,
-    Vec<String>,
-    Vec<Pair>,
-    Vec<String>,
+use ums_recovery::analysis::compile::{Body as Lowered, Frame};
+
+type Finished = (
     String,
-    Option<DialogGroup>,
-    Option<Image>,
+    usize,
+    Counts,
+    Vec<Pair>,
+    Vec<(usize, (String, bool))>,
+    Option<String>,
+    Vec<Case>,
+    Explicit,
+    Vec<Cell>,
+    Steps,
 );
 #[pyfunction]
-fn worker_prepare(
-    py: Python<'_>,
-    pre: &str,
-    initial: String,
-    actions: &str,
-    visual: &ModelPlan,
-    source: &str,
-    input: &Bound<'_, PyDict>,
-) -> PyResult<Prepared> {
-    let ast: PyRef<'_, RecoveryAnalysis> = row!(input, "analysis");
-    let count: usize = row!(input, "count");
-    let group = if count == 3 {
-        ast.with(py, |a| a.dialog_group(pre, actions))?
-    } else {
-        None
+fn compile_frame(
+    ast: &RecoveryAnalysis,
+    engine: &Effects,
+    events: &EventCatalog,
+    name: &str,
+    code: &str,
+    body: &str,
+    args: &Bound<'_, PyDict>,
+) -> PyResult<Finished> {
+    macro_rules! field {
+        ($name:literal) => {
+            args.get_item($name)?
+                .ok_or_else(|| PyValueError::new_err(concat!("Missing worker input ", $name)))?
+                .extract()?
+        };
+    }
+    let scope: Option<PyRef<'_, PendingScope>> = field!("scope");
+    let registry: Option<PyRef<'_, FrameControls>> = field!("registry");
+    let frame = Frame {
+        owner: field!("owner"),
+        name,
+        code,
+        body,
+        effects: &engine.0,
+        catalog: &events.0,
+        scope: scope.as_ref().map(|s| &s.0),
+        registry: registry.as_ref().map(|s| &s.0),
+        readers: field!("readers"),
+        shapes: field!("shapes"),
+        controls: field!("controls"),
+        bind: field!("bind"),
+        staging: field!("staging"),
+        film: field!("film"),
+        marker: field!("marker"),
+        screen: field!("screen"),
+        series: field!("series"),
+        parent: field!("parent"),
+        timed: field!("timed"),
     };
-    let (binding, group) = match group {
-        Some(g) => (
-            Some((g.owner, g.inputs, g.replay.3.clone())),
-            Some(g.replay),
-        ),
-        None => (None, None),
+    let lowered = Lowered {
+        declarations: field!("declarations"),
+        initial: field!("initial"),
+        actions: field!("actions"),
+        inline: field!("inline"),
+        parked: field!("parked"),
+        direct_timer: field!("direct_timer"),
+        timer_init: field!("timer_init"),
     };
-    let captures = Captures {
-        series: row!(input, "series"),
-        rectangles: row!(input, "rectangles"),
-        actor_locals: row!(input, "actor_locals"),
-        actor_cells: row!(input, "actor_cells"),
-        motion: row!(input, "motion"),
-        group: binding,
-        sound_flags: row!(input, "sound_flags"),
-        parked: row!(input, "parked"),
-    };
-    let handles = Handles {
-        timers: row!(input, "timers"),
-        sounds: row!(input, "sounds"),
-        borrowed: row!(input, "borrowed"),
-        ..Default::default()
-    };
-    let (mut s, initial) = py
-        .allow_threads(|| captures.prepare(pre, initial, actions, &visual.0, handles))
-        .map_err(PyValueError::new_err)?;
-    let image = ast.with(py, |a| {
-        a.floating_image(&s.declarations.join("\n"), actions, source)
-    })?;
-    let (binding, image) = match image {
-        Some(i) => (Some((i.replay.1.clone(), i.inputs)), Some(i.replay)),
-        None => (None, None),
-    };
-    let entry = Entry {
-        image: binding,
-        timer: row!(input, "timer"),
-        events: row!(input, "events"),
-        skip: row!(input, "skip"),
-    };
-    let used = entry.bind(actions, &mut s).map_err(PyValueError::new_err)?;
+    let out = ast.with(args.py(), move |a| a.compile_frame(frame, lowered))?;
     Ok((
-        s.declarations,
-        s.variables,
-        s.resets,
-        s.scalars,
-        s.audiences,
-        initial,
-        group,
-        if used { image } else { None },
+        out.script,
+        out.count,
+        out.sizes,
+        out.fields,
+        out.targets,
+        out.profile,
+        out.cases,
+        out.explicit,
+        out.inferred,
+        out.steps,
     ))
 }
 
 #[pyfunction]
-fn worker_reads(
-    data: Vec<Pair>,
-    scalars: Vec<Pair>,
-    input: &Bound<'_, PyDict>,
-) -> PyResult<(Vec<String>, Vec<Pair>, Live)> {
-    let mut s = Storage {
-        variables: data,
-        scalars,
-        ..Default::default()
-    };
-    let reads = Reads {
-        steps: row!(input, "steps"),
-        handoffs: row!(input, "handoffs"),
-        profiles: row!(input, "profiles"),
-        skips: row!(input, "skips"),
-        audiences: row!(input, "audiences"),
-        samples: row!(input, "samples"),
-    };
-    let live = reads.finish(&mut s);
-    Ok((s.declarations, s.variables, live))
-}
-
-type Placed = (Vec<Pair>, Counts, Active, Live, Vec<Cell>, Steps, Explicit);
-#[pyfunction]
-fn worker_slots(
+fn pin_unit(
+    ast: &RecoveryAnalysis,
     py: Python<'_>,
     actions: &str,
-    data: Vec<Pair>,
-    input: &Bound<'_, PyDict>,
-) -> PyResult<Placed> {
-    let controls = row!(input, "controls");
-    let handles = crate::control_slots::classify(input, actions, &data, &controls)?;
-    let bank: Lines = row!(input, "bank");
-    let owner: u32 = row!(input, "owner");
-    let bind: bool = row!(input, "bind");
-    let mut slots = Slots {
-        data,
-        geometry: row!(input, "geometry"),
-        controls,
-        handles: handles.keys().cloned().collect(),
-        lines: row!(input, "lines"),
-        count: row!(input, "count"),
-        required: row!(input, "required"),
-        models: row!(input, "models"),
-        borrowed: row!(input, "borrowed"),
-    };
-    let (mut plan, mut live) = py
-        .allow_threads(|| slots.assign(actions))
-        .map_err(PyValueError::new_err)?;
-    if !live.is_empty() {
-        let aliases = allocation::aliases(actions, &plan.fields);
-        if !aliases.is_empty() {
-            let ast: PyRef<'_, RecoveryAnalysis> = row!(input, "analysis");
-            let split = ast.with(py, |a| a.unit_cells(actions, &aliases))?;
-            if let Some((source, roots)) = split {
-                allocation::refine(
-                    &source,
-                    &roots,
-                    &aliases,
-                    &slots.lines,
-                    &mut live,
-                    &slots.required,
-                );
-            }
-        }
-        slots.owners(&mut live);
-    }
-    control_slots::park(&mut plan, &slots, actions, &bank);
-    let explicit = if bind {
-        control_slots::explicit(owner, &plan.fields, &slots.controls)
-            .map_err(PyValueError::new_err)?
-    } else {
-        vec![]
-    };
-    let cells: Vec<_> = plan
-        .fields
-        .iter()
-        .filter_map(|(var, cell)| Some((var.clone(), cell.clone(), handles.get(var)?.clone())))
-        .collect();
-    let steps = control_slots::steps(&cells, &plan.active, slots.count);
+    declarations: &str,
+    code: &str,
+    shadow: std::collections::HashSet<String>,
+) -> PyResult<Pair> {
+    ast.with(py, |a| a.frame_unit(actions, declarations, code, &shadow))
+}
+
+type Borrowed = (String, Vec<Pair>, Vec<String>, Vec<Pair>, Vec<String>);
+#[pyfunction]
+fn borrowed_actors(
+    ast: &RecoveryAnalysis,
+    py: Python<'_>,
+    actions: &str,
+    declarations: &str,
+) -> PyResult<Borrowed> {
+    let out = ast.with(py, |a| a.frame_actors(actions, declarations))?;
     Ok((
-        plan.fields,
-        plan.counts,
-        plan.active,
-        live,
-        cells,
-        steps,
-        explicit,
+        out.source,
+        out.origins,
+        out.declarations,
+        out.cells,
+        out.replay,
     ))
 }
 use ums_galaxy::frames::{
@@ -231,9 +160,9 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(idle_statements, module)?)?;
     module.add_function(wrap_pyfunction!(worker_extents, module)?)?;
     module.add_function(wrap_pyfunction!(bank_locals, module)?)?;
-    module.add_function(wrap_pyfunction!(worker_prepare, module)?)?;
-    module.add_function(wrap_pyfunction!(worker_reads, module)?)?;
+    module.add_function(wrap_pyfunction!(compile_frame, module)?)?;
+    module.add_function(wrap_pyfunction!(pin_unit, module)?)?;
     module.add_class::<crate::control_slots::FrameControls>()?;
-    module.add_function(wrap_pyfunction!(worker_slots, module)?)?;
+    module.add_function(wrap_pyfunction!(borrowed_actors, module)?)?;
     Ok(())
 }

@@ -166,6 +166,14 @@ impl Frontend {
             boards: literal(&Value::Array(boards)),
         })
     }
+    pub(crate) fn native_names(&self) -> impl Iterator<Item = &str> {
+        self.symbols["core"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(name, spec)| spec.is_array() && !name.starts_with("lib"))
+            .map(|(name, _)| name.as_str())
+    }
     pub fn signatures(&self) -> String {
         literal(&self.symbols)
     }

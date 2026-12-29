@@ -87,12 +87,3 @@ def retain_variants(source, facts, others):
     for a,b,fragment in sorted(edits,reverse=True):
         source=source[:a]+fragment+source[b:]
     return source, families, records
-
-
-def resume_flags(declarations, actions):
-    """Use normalized worker declarations, excluding comments and strings."""
-    names = {node.text for node in tokens(actions)}
-    for decl in declarations:
-        match = re.fullmatch(r"bool (lv_umsVariant50_([0-9a-f]{16}));", decl.strip())
-        if match and match[1] in names and "gv_umsVariant50_"+match[2]+"_0" in names:
-            yield match[1]

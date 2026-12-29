@@ -218,7 +218,6 @@ mod library;
 mod locals;
 mod maps;
 mod markers;
-mod models;
 mod observers;
 mod phases;
 mod planning;
@@ -282,7 +281,6 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     script_scope::register(module)?;
     publish::register(module)?;
     registrations::register(module)?;
-    models::register(module)?;
     gui::register(module)?;
     records::register(module)?;
     dependencies::register(module)?;

@@ -4,33 +4,11 @@ import re
 
 from ..frontend.recovery_ast import _parser_input, _worker_parser
 from ..native import core
-from .lifetimes import timed_models
-
-
-def model_plans(actions, declarations):
-    candidates = offsets = "[]"
-    attachments = "AttachModelOffset" in actions
-    if ("actor" in declarations and "uwModel47" not in actions + declarations
-            and (attachments or "libNtve_gf_ActorLastCreated" in actions)):
-        vm, _ = _worker_parser()
-        text = _parser_input("bool Test(){\n" + actions + "\n}")
-        parsed = vm.get("umsModels")(text)
-        if parsed:
-            candidates = parsed
-            if attachments and "ActorFromActor" in actions:
-                offsets = vm.get("umsOffsetBindings")(text) or "[]"
-    return core.worker_models(actions, declarations, candidates, offsets, timed_models())
+from ..frontend.recovery_ast import _analysis
 
 
 def borrowed_actors(actions, declarations):
-    """Use a live unit as the identity of its main actor."""
-    if "libNtve_gf_MainActorofUnit" not in actions or "actor" not in declarations:
-        return actions, [], [], [], []
-    vm, _ = _worker_parser()
-    prefix = "bool Probe(){\n" + declarations + "\n"
-    source = _parser_input(prefix + actions + "\n}")
-    raw = vm.get("umsBorrowedActors")(source) or "[]"
-    return core.borrowed_actors(actions, declarations, raw, prefix.count("\n") + 1)
+    return core.borrowed_actors(_analysis(), actions, declarations)
 
 
 def cleanup_factories(files, state):

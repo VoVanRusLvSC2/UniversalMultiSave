@@ -19,11 +19,6 @@ class StageCase(NamedTuple):
     indices: tuple
 
 
-def stage_handoffs(tree, ast, fields, body):
-    return [StageCase(step, child, ctor, guards, tuple(indices))
-            for step, child, ctor, guards, indices in tree.staged(ast, dict(fields), body)]
-
-
 def index_checks(plans, workers):
     return core.index_checks(plans, set(workers))
 

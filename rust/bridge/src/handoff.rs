@@ -1,22 +1,14 @@
 //! Native continuation storage. Only the final emission rows and the
 //! evidence used by other compiler passes leave this module.
-use crate::queries::analysis::RecoveryAnalysis;
 use pyo3::{exceptions::PyValueError, prelude::*};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use ums_galaxy::{
-    frames::{
-        continuation::{emit::Handoffs, Program, Row},
-        handoff::{
-            stage::{self, Case, Plans},
-            Inputs, Pending, Scope,
-        },
-        resume::Profiles,
-    },
-    liveness::{locals::Pair, Live},
+use std::collections::{BTreeMap, BTreeSet};
+use ums_galaxy::frames::handoff::{
+    stage::{self, Plans},
+    Scope,
 };
 
 #[pyclass(frozen)]
-struct PendingScope(Scope);
+pub(crate) struct PendingScope(pub(crate) Scope);
 #[pymethods]
 impl PendingScope {
     #[new]
@@ -56,74 +48,6 @@ impl PendingScope {
             }
         }
         Ok(Self(scope))
-    }
-}
-
-#[pyclass]
-pub struct WaitTree(pub Program, pub Pending);
-#[pymethods]
-impl WaitTree {
-    #[getter]
-    fn rows(&self) -> Vec<Row> {
-        self.0.rows.clone()
-    }
-    #[getter]
-    fn movies(&self) -> Vec<(usize, String)> {
-        self.0.movies.clone()
-    }
-    #[getter]
-    fn profiles(&self) -> Profiles {
-        self.1.profiles.clone()
-    }
-    #[getter]
-    fn profile_label(&self) -> Option<String> {
-        self.1.label.clone()
-    }
-    #[getter]
-    fn targets(&self) -> Vec<(usize, (String, bool))> {
-        self.1.targets.clone()
-    }
-    #[getter]
-    fn operands(&self) -> Live {
-        self.1
-            .items
-            .iter()
-            .map(|(pc, row)| (*pc, row.2.clone()))
-            .collect()
-    }
-    fn handoffs(&self, staged: bool) -> Handoffs {
-        self.1
-            .items
-            .iter()
-            .map(|(pc, row)| (*pc, (row.0, (!staged).then(|| row.1.clone()))))
-            .collect()
-    }
-    fn pending(
-        &mut self,
-        py: Python<'_>,
-        ast: &RecoveryAnalysis,
-        scope: &PendingScope,
-        code: &str,
-        context: Pair,
-        scalars: Vec<Pair>,
-    ) -> PyResult<()> {
-        let (decl, name) = context;
-        let input = Inputs {
-            scope: &scope.0,
-            declarations: &decl,
-            scalars: &scalars,
-        };
-        self.1 = ast.with(py, |a| a.pending(&mut self.0, code, &name, input))?;
-        Ok(())
-    }
-    fn staged(
-        &self,
-        py: Python<'_>,
-        ast: &RecoveryAnalysis,
-        slots: HashMap<String, String>,
-        body: &str,
-    ) -> PyResult<Vec<Case>> {
-        ast.with(py, |a| a.staged(&self.1, &slots, body))
     }
 }
 

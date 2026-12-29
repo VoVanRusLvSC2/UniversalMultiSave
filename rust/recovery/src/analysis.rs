@@ -12,6 +12,7 @@ use ums_galaxy::{
     recovery,
 };
 pub mod callbacks;
+pub mod compile;
 mod declarations;
 mod events;
 mod geometry;

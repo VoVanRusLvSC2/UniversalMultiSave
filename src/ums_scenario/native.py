@@ -13,7 +13,7 @@ except ModuleNotFoundError as error:
 
 required = (
     "dependency_sources", "library_index", "library_cinema", "library_report", "function_report",
-    "sound_waits", "lower_blocking_fades", "bind_sequence", "PendingScope", "index_checks", "emit_staging",
+    "sound_waits", "lower_blocking_fades", "PendingScope", "index_checks", "emit_staging",
     "verify_indexed_families", "verify_wait_ui",
     "verify_factory_claims", "verify_observed_claims", "verify_guarded_transfers",
     "separate_window_claims", "bind_decorations", "describe_decorations", "verify_stock",
@@ -42,8 +42,8 @@ required = (
     "film_module", "film_instrument", "campaign_sites", "film_waits",
     "worker_section", "worker_initial",
     "callback_actions", "callback_prototypes", "idle_statements", "worker_extents", "bank_locals",
-    "worker_prepare", "worker_reads", "worker_slots", "FrameControls",
-    "borrowed_actors", "worker_models", "worker_layout", "worker_code", "MAX_WORKER_BYTES",
+    "compile_frame", "pin_unit", "FrameControls",
+    "borrowed_actors", "worker_layout", "MAX_WORKER_BYTES",
     "checkpoint_ref", "area_witness", "null_statement",
     "project_widgets", "widget_dimensions", "fixed_widget_slots", "widget_loop_members",
     "late_widgets", "WIDGET_CREATORS", "widget_families", "WidgetSites", "indexed_families", "delayed_siblings", "suspended_dialogs", "helper_diagnostics",

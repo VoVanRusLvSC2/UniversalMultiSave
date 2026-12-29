@@ -1,5 +1,5 @@
 //! Adapt Recovery's cached source projections without serializing whole ASTs.
-use crate::queries::analysis::RecoveryAnalysis;
+
 use pyo3::prelude::*;
 use ums_galaxy::frames::control_slots::Registry;
 
@@ -52,32 +52,4 @@ impl FrameControls {
     fn controls(&self) -> Vec<String> {
         self.0.controls().cloned().collect()
     }
-}
-
-pub(crate) fn classify(
-    input: &Bound<'_, pyo3::types::PyDict>,
-    actions: &str,
-    data: &[ums_galaxy::liveness::locals::Pair],
-    explicit: &std::collections::HashSet<String>,
-) -> PyResult<ums_galaxy::frames::control_slots::Bindings> {
-    let Some(registry) = input.get_item("registry")?.filter(|r| !r.is_none()) else {
-        return Ok(Default::default());
-    };
-    let controls = registry.extract::<PyRef<'_, FrameControls>>()?;
-    let (declarations, initial): (String, String) = input
-        .get_item("scope")?
-        .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("Missing worker scope"))?
-        .extract()?;
-    let Some(query) = controls
-        .0
-        .query(actions, &declarations, &initial, data, explicit)
-        .map_err(pyo3::exceptions::PyValueError::new_err)?
-    else {
-        return Ok(Default::default());
-    };
-    let analysis = input
-        .get_item("analysis")?
-        .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("Missing worker analysis"))?;
-    let ast = analysis.extract::<PyRef<'_, RecoveryAnalysis>>()?;
-    ast.with(input.py(), |a| a.control_aliases(actions, query))
 }
