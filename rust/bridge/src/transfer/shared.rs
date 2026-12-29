@@ -76,7 +76,83 @@ fn shared_transfer(
 fn shared_window(path: &str, width: usize) -> PyResult<String> {
     shared::window_validator(path, width).map_err(PyValueError::new_err)
 }
+
+use std::collections::{HashMap, HashSet};
+use ums_galaxy::transfer::active_captions::{self, Edge, Evidence, Group, Window};
+type Names = HashSet<String>;
+
+#[pyfunction]
+fn startup_dispatch(
+    edges: Vec<Edge>,
+    startup: Names,
+    permanent: HashMap<String, String>,
+    excluded: Names,
+) -> Names {
+    active_captions::dispatched(edges, startup, permanent, excluded)
+}
+
+type ParentWindow = (String, usize, Vec<String>, Vec<String>, String);
+type LabelPlan = (String, String, String);
+type CaptionPlan = (String, String, String, Vec<LabelPlan>, Vec<String>);
+#[pyfunction]
+fn active_caption_plans(
+    groups: Vec<Group>,
+    windows: Vec<ParentWindow>,
+    anchors: HashMap<String, String>,
+    widths: HashMap<String, usize>,
+    eligible: (Names, Names, bool, Names, Names),
+) -> Vec<CaptionPlan> {
+    let (startup, excluded, retained, claimed, pending) = eligible;
+    let mut ev = Evidence {
+        anchors,
+        widths,
+        startup,
+        excluded,
+        retained,
+        claimed,
+        pending,
+        ..Default::default()
+    };
+    for (name, count, writes, escapes, builder) in windows {
+        if ev
+            .windows
+            .insert(
+                name.clone(),
+                Window {
+                    count,
+                    writes,
+                    escapes,
+                    builder,
+                },
+            )
+            .is_some()
+        {
+            ev.pending.remove(&name);
+        }
+    }
+    groups
+        .into_iter()
+        .filter_map(|group| ev.split(group))
+        .map(|family| {
+            let labels = family
+                .labels
+                .into_iter()
+                .map(|(path, r)| (path, r.body, r.guard))
+                .collect();
+            (
+                family.parent,
+                family.anchor,
+                family.trimmed,
+                labels,
+                family.report,
+            )
+        })
+        .collect()
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(startup_dispatch, module)?)?;
+    module.add_function(wrap_pyfunction!(active_caption_plans, module)?)?;
     module.add_function(wrap_pyfunction!(shared_transfer, module)?)?;
     module.add_function(wrap_pyfunction!(shared_window, module)?)?;
     Ok(())

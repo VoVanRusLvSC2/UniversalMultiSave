@@ -1,5 +1,6 @@
 //! Emit UMS12 field transfers in schedule order. The same row owns its key,
 //! bank preflight, nested loops and read/write statement.
+pub mod active_captions;
 mod arrays;
 pub mod art;
 pub mod art_order;
