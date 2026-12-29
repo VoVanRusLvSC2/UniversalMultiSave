@@ -52,6 +52,15 @@ for tag in ("LocalClick49","SlotClick50","SlotEffects50","CellRange48"):
     except ValueError:
         continue
     raise AssertionError(tag)
+# A second report entry claiming the same bad slot cannot corroborate
+# the first. Both the binding step and the packed audit check the range.
+bad = [row.replace("gv_items[1]", "gv_items[5]") for row in rows]
+try:
+    verify(bad, built)
+except ValueError as exc:
+    assert "Invalid mixed click" in str(exc), exc
+else:
+    raise AssertionError("out-of-range event accepted by two matching records")
 for key in ("cellRanges","rawControls","slotEffects"):
     assert not contracts({**facts,key:facts[key]*2},path,effects)
 for slot in ("*", "0", "5"):

@@ -48,7 +48,16 @@ for bad in (source.replace("last=3","last=4"), source.replace("last=3","last=2")
 vm=quickjs.Context()
 fn=selector("gv_items[i0]")
 start=code.index("int "+fn+"(")
-install(vm,code[start:code.index("\n}",start)+2])
+recipe = code[start:code.index("\n}",start)+2]
+# Even one exact selector in the output is insufficient if a second,
+# conflicting body can bind the same name.
+try:
+    audit(code + "\n" + recipe.replace("slot<=3", "slot<=4"))
+except ValueError as exc:
+    assert "Changed cell selector" in str(exc), exc
+else:
+    raise AssertionError("ambiguous selector with a changed boundary")
+install(vm,recipe)
 install(vm,galaxy("LiveControl48"))
 vm.eval("""
 let c_triggerControlTypeButton=1,c_triggerControlTypeProgressBar=9,c_invalidDialogControlId=0;

@@ -38,6 +38,8 @@ required = (
     "shared_retirements",
     "ui_layouts", "ui_widgets", "ui_live", "ui_slots", "ui_player_images", "filter_copies", "certify_copies",
     "vision_fixed", "fixed_vision_workers", "camera_bounds",
+    "cell_selector", "cell_definition", "cell_candidates", "cell_emit", "verify_cells",
+    "mixed_contracts", "bind_mixed", "verify_mixed",
     "builder_controls", "selection_bindings", "project_controls", "verified_routes", "unresolved_uses",
     "click_report", "indexed_path", "verify_click_routes", "resumed_local_hits",
     "placed_parameters", "placed_conditions", "marker_key", "marker_template", "marker_preflight",

@@ -3,6 +3,7 @@
 mod arrays;
 pub mod art;
 pub mod builder;
+pub mod cells;
 pub mod closing;
 pub mod contracts;
 pub mod copies;
@@ -13,6 +14,7 @@ pub mod lifecycle;
 pub mod linked;
 pub mod listeners;
 pub mod live_owners;
+pub mod mixed;
 pub mod modules;
 pub mod names;
 pub mod order;

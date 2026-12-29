@@ -2,6 +2,7 @@
 from collections import Counter
 import re
 
+from ..native import core
 from ..presentation import binding_key
 
 
@@ -39,9 +40,7 @@ def _verify_destination(words, ends, call, child):
 
 
 def verify_live_owners(stream, ends, rows, *, packed_script=False):
-    from ..compiler.cell_ranges import selector, definition
-    from ..parser.lexer import tokens
-    ranges = {}
+    ranges = core.verify_cells(stream, rows)
     edges = {}
     roots = {}
     for row in rows:
@@ -59,11 +58,6 @@ def verify_live_owners(stream, ends, rows, *, packed_script=False):
     raw = {}
     split = {}
     for row in rows:
-        if row.startswith("CellRange48\t"):
-            _, role, path, low, high, cell = row.split("\t")
-            if role!="Control" or not re.fullmatch("c_triggerControlType(Button|Label|CheckBox|Image|ProgressBar)",cell):
-                raise ValueError(f"Bad cell type for {path}")
-            ranges.setdefault(path, []).append((int(low), int(high), cell))
         if row.startswith("LiveOwnerCheck\t"):
             _, kind, child, parent = row.split("\t")
             key = '"' + binding_key(child, kind) + '"'
@@ -87,7 +81,7 @@ def verify_live_owners(stream, ends, rows, *, packed_script=False):
             if native=="c_triggerControlTypeProgressBar" and "[" not in child and "[" not in parent:
                 route = f"BuilderControl49\tControl\t{child}\t{parent}\t{native}\tRaw48\t"
                 meter = sum(r.startswith(route) for r in rows)==1
-            if kind != "Control" or key in raw or not (meter or re.fullmatch("c_triggerControlType(Button|Label|CheckBox|Image)", native) or (child in ranges and native==selector(child)+"(i0)")):
+            if kind != "Control" or key in raw or not (meter or re.fullmatch("c_triggerControlType(Button|Label|CheckBox|Image)", native) or child in ranges):
                 raise ValueError(f"Bad native control entry {child}")
             raw[key] = child, parent, native
     ordered = [row.split("\t") for row in rows if row.startswith("ProjectedSlots49\t")]
@@ -110,19 +104,6 @@ def verify_live_owners(stream, ends, rows, *, packed_script=False):
         key = '"' + binding_key(child, "Control") + '"'
         if key not in raw or raw[key][1] != expr or child in split:
             raise ValueError(f"Wrong graph owner for {child}")
-    if ranges:
-        words = [token.text for token in stream]
-        for path, parts in ranges.items():
-            pos = 0
-            for low, high, _ in parts:
-                if low != pos or high < low:
-                    raise ValueError(f"Invalid cell intervals for {path}")
-                pos = high+1
-            if raw.get('"'+binding_key(path,"Control")+'"', (None,))[-1]!=selector(path)+"(i0)":
-                raise ValueError(f"Missing mixed control route for {path}")
-            recipe = [t.text for t in tokens(definition(path,parts))]
-            if sum(words[i:i+len(recipe)]==recipe for i,t in enumerate(words) if t=="int")!=1:
-                raise ValueError(f"Changed cell selector for {path}")
     factories = {}
     for child, parent in split.items():
         key = '"' + binding_key(child, "Control") + '"'

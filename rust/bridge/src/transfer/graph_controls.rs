@@ -8,7 +8,7 @@ use ums_galaxy::transfer::{
     Names, Routes,
 };
 
-fn read_effects(row: &Bound<'_, PyAny>, start: usize) -> PyResult<Effects> {
+pub(super) fn read_effects(row: &Bound<'_, PyAny>, start: usize) -> PyResult<Effects> {
     Ok(Effects {
         makers: strings(&row.get_item(start)?)?,
         writes: strings(&row.get_item(start + 1)?)?,
