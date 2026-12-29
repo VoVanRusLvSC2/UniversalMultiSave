@@ -74,6 +74,15 @@ fn region_replay(
 }
 
 #[pyfunction]
+fn verify_region_listeners(
+    py: Python<'_>,
+    sources: Vec<String>,
+    rows: Vec<String>,
+) -> PyResult<usize> {
+    py.allow_threads(move || listeners::single::verify(&sources, &rows))
+        .map_err(PyValueError::new_err)
+}
+#[pyfunction]
 fn verify_region_replay(
     py: Python<'_>,
     words: Vec<String>,
@@ -268,6 +277,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(region_journal, module)?)?;
     module.add_function(wrap_pyfunction!(region_replay, module)?)?;
     module.add_function(wrap_pyfunction!(verify_region_replay, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_region_listeners, module)?)?;
     module.add_function(wrap_pyfunction!(verify_region_observers, module)?)?;
     module.add_function(wrap_pyfunction!(expand_region_claims, module)?)?;
     module.add_function(wrap_pyfunction!(observe_regions, module)?)?;

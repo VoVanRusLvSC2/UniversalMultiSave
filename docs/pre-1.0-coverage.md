@@ -196,6 +196,7 @@ establish that a mission resumes after a checkpoint.
 | R2620–R2627 | Native vision planning and packed transaction checks, scoped declarations | 445 Rust tests passed, two packaged tests ignored. Clippy clean. Both host runs passed 400 suites each. All 434 differential cases matched in each run. Ten targeted vision checks passed. R2624 rechecked the twelve R2594 archives. |
 | R2629–R2633 | Native region replay audit with separate foreground and rollback ownership | 447 Rust tests passed, two packaged tests ignored. Clippy clean. All 434 differential cases matched. Region simulations covered 100 repeated restores, sparse cells, stale handlers and 512 references. |
 | R2634–R2639 | Region discovery through native Recovery, constructor order and guard polarity | The initial shorthand guard failed R2635. R2636 passed after normalizing literal boolean comparisons. R2637 passed 448 Rust tests with two packaged tests ignored and clean Clippy. All 434 differential cases matched. R2632 passed 400 host suites. |
+| R2640–R2642 | Local and union listener proof in native Galaxy | 449 Rust tests passed, two packaged tests ignored. Clippy clean. The wrong-phase test rejected a swapped pair of otherwise correct calls. Region suites passed for the new verifier. R2638 passed 400 host suites. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

@@ -62,6 +62,7 @@ required = (
     "vision_codec", "vision_describe",
     "placed_regions", "placed_points", "placed_manifest", "region_scope", "region_readers", "region_origins",
     "closed_shapes", "forwarded_shapes", "STOCK_REGION_READERS", "NATIVE_REGION_READERS",
+    "verify_region_listeners", "verify_region_replay", "verify_region_observers", "expand_region_claims",
     "discover_listeners", "discover_batches", "circle_inputs", "instrument_circles", "event_tables", "local_listener", "union_listener", "union_record", "region_bindings",
     "region_journal", "region_replay", "observe_regions", "copy_statement", "CATALOG_WRITERS", "catalog_writes", "catalog_overlaps", "catalog_prime",
     "user_writers", "user_selectors_for_map",

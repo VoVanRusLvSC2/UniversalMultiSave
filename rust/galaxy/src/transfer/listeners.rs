@@ -6,6 +6,7 @@ pub mod observation;
 pub mod ownership;
 pub mod packed;
 pub mod replay;
+pub mod single;
 #[cfg(test)]
 mod tests;
 use super::{closing, dispatch, Names};
