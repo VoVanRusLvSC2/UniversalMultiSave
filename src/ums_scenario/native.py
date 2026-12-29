@@ -17,6 +17,7 @@ required = (
     "separate_window_claims", "bind_decorations", "describe_decorations", "verify_stock",
     "collect_clicks", "emit_clicks", "verify_delayed_clicks",
     "verify_staged_children", "staged_routes",
+    "art_history", "art_dispatch", "family_journal", "art_certify", "art_fingerprint", "verify_private_windows",
     "selector_plans", "selector_windows", "selector_recipe", "emit_selectors", "verify_selectors", "widget_candidates", "widget_journals",
     "FieldSchema", "field_signature", "layer_families", "layer_guards",
     "native_classes", "type_audit", "SDK_RULES", "SDK_MESSAGES", "SDK_CONTROL_READS", "sdk_evidence",

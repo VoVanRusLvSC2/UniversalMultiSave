@@ -2,6 +2,7 @@
 //! bank preflight, nested loops and read/write statement.
 mod arrays;
 pub mod art;
+pub mod art_order;
 pub mod builder;
 pub mod cells;
 pub mod clicks;
@@ -62,6 +63,19 @@ use std::{
 };
 
 static PARTS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| sections(galaxy!("FieldTransfer")));
+// Preserve the compact ASCII diagnostic consumed by older archive readers.
+fn ascii_json(plan: &serde_json::Value) -> String {
+    use std::fmt::Write;
+    let mut out = String::new();
+    for unit in plan.to_string().encode_utf16() {
+        if unit < 127 {
+            out.push(unit as u8 as char);
+        } else {
+            write!(out, "\\u{unit:04x}").unwrap();
+        }
+    }
+    out
+}
 pub type Names = HashSet<String>;
 pub type Routes = HashMap<String, String>;
 pub type Axes = Vec<(String, String)>;

@@ -2,7 +2,7 @@
 //! In particular an equivalent constructor from a different PC is not proof.
 use super::{
     calls::{endpoints, has, lex, locate},
-    workers::{count, Bodies},
+    workers::{count, rows_of as collect, Bodies},
 };
 use crate::{
     keys::binding_key,
@@ -21,17 +21,6 @@ struct Positions {
     prior: Routes,
     placed: Routes,
     defaults: Routes,
-}
-fn collect<'a, const N: usize>(rows: &'a [String], tag: &str) -> Check<Vec<[&'a str; N]>> {
-    rows.iter()
-        .filter_map(|row| row.strip_prefix(tag)?.strip_prefix("\t"))
-        .map(|s| {
-            s.split('\t')
-                .collect::<Vec<_>>()
-                .try_into()
-                .map_err(|_| format!("Invalid {tag} row"))
-        })
-        .collect()
 }
 type Record<'a> = [&'a str; 7];
 impl Positions {

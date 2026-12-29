@@ -1,5 +1,6 @@
 """Rebind named children when a recurring window changes generation."""
 from . import art_order
+from ..native import core
 from ..presentation import binding_key
 from ..templates import galaxy
 
@@ -10,37 +11,9 @@ HISTORY_KINDS = frozenset({"c_triggerControlTypeButton", "c_triggerControlTypeLa
 
 def render(plans, *, key_for=binding_key, constructors=None):
     """Reuse the chronological journal, including interleaved equal-priority peers."""
-    sections = {}
-    for line in galaxy("FamilyMember50").splitlines():
-        if line.startswith("@"):
-            part = sections.setdefault(line, [])
-        else:
-            part.append(line)
-    keep, records, trims = [], [], []
-    for path, members in sorted(plans.items()):
-        key = key_for(path, "Dialog")
-        def section(name):
-            return "\n".join(sections[name]).replace("@key",key).replace("@owner",path)
-        pop, reads, seeds = [], [], []
-        for i,(child,kind) in enumerate(members):
-            def expand(name):
-                return (section(name).replace("@field", child).replace("@kind", kind)
-                        .replace("@child", key_for(child, "Control")).replace("@suffix", "_C"+str(i)))
-            keep.append(expand("@keep"))
-            pop.append(expand("@pop"))
-            reads.append(expand("@check"))
-            if kind=="c_triggerControlTypeProgressBar":
-                seeds.append(expand("@seed"))
-        records.append(section("@family").replace("        // @members","\n".join(reads))
-                       .replace("    // @seeds","\n".join(seeds)))
-        # Growth goes through the shared sequence, never a per-window loop.
-        trim = galaxy("ArtPrepare49").split("    while (count<target)",1)[0]
-        trim = trim.replace("        @owner=previous;", "        @owner=previous;\n"+"\n".join(pop))
-        trims.append(trim.replace("@key",key).replace("@owner",path)+"    return count==target;\n}")
-    before, after = galaxy("FamilyHistory50").split("bool UMSF50_FamilyHistory(",1)
-    return [art_order.history(plans,families=True),before.replace("    // @keep","\n".join(keep)),
-            *trims,art_order.order(plans,families=True,key_for=key_for,constructors=constructors),
-            "bool UMSF50_FamilyHistory("+after.replace("    // @families","\n".join(records))]
+    children = {p: [(child, kind, key_for(child, "Control")) for child, kind in group]
+                for p, group in plans.items()}
+    return core.family_journal(art_order.members(plans, key_for, constructors), children)
 
 
 def bind(graph, certified, retained, handoffs, report, lines, checks, builders):

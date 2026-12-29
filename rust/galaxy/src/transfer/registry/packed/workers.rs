@@ -45,7 +45,10 @@ pub(super) fn count(words: &[&str], code: &str) -> Check<usize> {
     }
     Ok(words.windows(needle.len()).filter(|w| *w == needle).count())
 }
-fn rows_of<'a, const N: usize>(rows: &'a [String], tag: &str) -> Check<Vec<[&'a str; N]>> {
+pub(super) fn rows_of<'a, const N: usize>(
+    rows: &'a [String],
+    tag: &str,
+) -> Check<Vec<[&'a str; N]>> {
     rows.iter()
         .filter_map(|row| row.strip_prefix(tag)?.strip_prefix('\t'))
         .map(|row| {

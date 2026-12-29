@@ -10,7 +10,6 @@ mod tests;
 use super::{closing, dispatch, Names};
 use crate::{keys::binding_key, templates::render};
 use std::collections::{BTreeMap, HashMap};
-use std::fmt::Write;
 
 pub type Local = (String, String, String, String);
 pub type Union = (String, String, String, String, String);
@@ -159,18 +158,6 @@ pub struct Output {
     pub report: Vec<String>,
 }
 
-// Preserve the compact ASCII diagnostic consumed by older archive readers.
-fn circle_json(plan: &Circle) -> String {
-    let mut out = String::new();
-    for unit in serde_json::json!(plan).to_string().encode_utf16() {
-        if unit < 127 {
-            out.push(unit as u8 as char);
-        } else {
-            write!(out, "\\u{unit:04x}").unwrap();
-        }
-    }
-    out
-}
 impl Schedule {
     pub fn emit(&self) -> Result<Output, String> {
         let mut out = Output::default();
@@ -196,8 +183,10 @@ impl Schedule {
                 ],
             ));
             out.checks.push(format!(r#"        if (!UMSC47_IO{idx}(1)) {{ DataTableSetString(true,"UMS.Block","Invalid circle subscriptions {key}"); return false; }}"#));
-            out.report
-                .push(format!("CircleEvents\t{key}\t{}", circle_json(plan)));
+            out.report.push(format!(
+                "CircleEvents\t{key}\t{}",
+                super::ascii_json(&serde_json::json!(plan))
+            ));
         }
         out.checks.extend(closing::listeners(
             &self.local.keys().cloned().collect(),
