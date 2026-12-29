@@ -65,6 +65,7 @@ establish that a mission resumes after a checkpoint.
 | R2022–R2027 | Native window, control and timer transfers | 174 Rust tests passed, one ignored, Clippy clean. 151 of 155 integration scripts passed initially. Fixed the checker import, then all four failures and four related scripts passed. Of 6,359 generated phase comparisons, 6,301 matched exactly. In the other 58, a panel anchor previously overwrote the capture probe. Rust keeps the two references separate. These synthetic combinations do not count as map coverage |
 | R2021 | Packed maps through timer recipe migration | 12/12 passed in 839.79 s. Every archive and report digest matched R1961. 262 Partial. No game session |
 | R2029–R2030 | Native field phase ordering | 176 Rust tests passed, one ignored, Clippy clean. All 63 integration scripts passed, including CUser preflight, subscription checks, aliases and control copies |
+| R2031–R2032 | Rust CUser discovery | 179 Rust tests passed, one ignored, Clippy clean. Five integration scripts passed, including all 18 SDK setter families and 600 integer/fixed simulations. New coverage for multiline XML declarations, malformed catalogs and typed dynamic selectors |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

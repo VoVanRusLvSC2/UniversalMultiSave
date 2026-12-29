@@ -58,7 +58,35 @@ fn type_audit(
         .map_err(PyValueError::new_err)
 }
 
+use ums_galaxy::transfer::{user_fields::Field, user_selectors};
+
+#[pyfunction]
+fn user_writers(sdk: &str) -> PyResult<String> {
+    let value = decode(sdk)?;
+    let names = user_selectors::names(&value).map_err(PyValueError::new_err)?;
+    serde_json::to_string(&names).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(signature=(result,sdk,folder=None))]
+fn user_selectors_for_map(
+    result: &str,
+    sdk: &str,
+    folder: Option<std::path::PathBuf>,
+) -> PyResult<(Vec<Field>, Vec<String>)> {
+    let sites = serde_json::from_str(result).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let (manifest, mut notes) = if let Some(path) = folder {
+        ums_map::user_fields::catalog(&path)?
+    } else {
+        Default::default()
+    };
+    let rows = user_selectors::resolve(sites, &decode(sdk)?, &manifest, &mut notes);
+    Ok((rows, notes))
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(user_writers, module)?)?;
+    module.add_function(wrap_pyfunction!(user_selectors_for_map, module)?)?;
     module.add_function(wrap_pyfunction!(native_classes, module)?)?;
     module.add_function(wrap_pyfunction!(type_audit, module)?)?;
     module.add("SDK_RULES", catalog::RULES)?;

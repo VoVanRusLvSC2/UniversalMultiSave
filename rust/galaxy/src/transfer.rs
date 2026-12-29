@@ -16,6 +16,7 @@ pub mod shared_hosts;
 pub mod shared_routes;
 pub mod surface;
 pub mod user_fields;
+pub mod user_selectors;
 pub mod validation;
 pub use arrays::DEFAULTS;
 pub mod references;

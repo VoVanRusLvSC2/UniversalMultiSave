@@ -106,3 +106,17 @@ for dirty in [code.replace('"UD47.0."', '"UD47.1."',1),code.replace('"Count",2)'
         continue
     raise AssertionError("accepted corrupt UserData binding")
 print("PASS every reported UserData cell family has the same typed key in three packed phases")
+
+with TemporaryDirectory() as work:
+    folder = Path(work) / "Base.SC2Data" / "GameData"
+    folder.mkdir(parents=True)
+    (folder / "User.xml").write_text(
+        '<Catalog><CUser\n id="Mode"><Fields Id="Level" Type="Int">'
+        '<Flags index="Modifiable" value="1"/></Fields></CUser></Catalog>', encoding="utf-8"
+    )
+    fields, review = selectors("void Reset(){UserDataResetAll();}", Path(work))
+    assert fields == [('"Mode"', '"Level"', 'Int', 'Int')], (fields, review)
+    (folder / "Bad.xml").write_text("<CUser", encoding="utf-8")
+    fields, review = selectors("void Reset(){UserDataResetAll();}", Path(work))
+    assert len(fields)==1 and any("Cannot parse local CUser" in line for line in review)
+print("PASS multiline CUser declarations and separate diagnostics for malformed sources")

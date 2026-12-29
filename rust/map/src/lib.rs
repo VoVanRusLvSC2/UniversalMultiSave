@@ -20,6 +20,7 @@ pub mod script;
 pub mod sectors;
 pub mod sources;
 pub mod startup;
+pub mod user_fields;
 mod xml;
 
 /// Preload the same literal filenames as the Galaxy runtime. Escape zero
