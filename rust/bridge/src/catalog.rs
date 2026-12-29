@@ -84,7 +84,31 @@ fn user_selectors_for_map(
     Ok((rows, notes))
 }
 
+use ums_map::catalog_targets as targets;
+
+fn writes(result: &str) -> PyResult<Vec<targets::Write>> {
+    let sites = serde_json::from_str(result).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    Ok(targets::writes(sites))
+}
+#[pyfunction]
+fn catalog_writes(result: &str) -> PyResult<String> {
+    let rows = writes(result)?;
+    Ok(Value::Array(rows.iter().map(|w| w.report()).collect()).to_string())
+}
+#[pyfunction]
+fn catalog_overlaps(result: &str, effects: Vec<(String, String)>) -> PyResult<String> {
+    Ok(targets::overlaps(&writes(result)?, effects).to_string())
+}
+#[pyfunction]
+fn catalog_prime(result: &str, sdk: &str) -> PyResult<(Vec<String>, Vec<String>)> {
+    Ok(targets::prime(&writes(result)?, &decode(sdk)?))
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add("CATALOG_WRITERS", targets::WRITERS.to_vec())?;
+    module.add_function(wrap_pyfunction!(catalog_writes, module)?)?;
+    module.add_function(wrap_pyfunction!(catalog_overlaps, module)?)?;
+    module.add_function(wrap_pyfunction!(catalog_prime, module)?)?;
     module.add_function(wrap_pyfunction!(user_writers, module)?)?;
     module.add_function(wrap_pyfunction!(user_selectors_for_map, module)?)?;
     module.add_function(wrap_pyfunction!(native_classes, module)?)?;
