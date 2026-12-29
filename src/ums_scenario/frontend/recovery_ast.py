@@ -92,16 +92,21 @@ def analyze_project(files):
 
 
 @lru_cache(maxsize=1)
-def _tree_parser():
+def _tree_vm():
     # Keep one private session for independent, read-only syntax queries.
     # Semantic projects and developer probes must always get their own VM.
-    return _vm().tree
+    return _vm()
+
+
+def tree_analysis():
+    vm = _tree_vm()
+    return backend.RecoveryAnalysis(_frontend(), vm._session, *vm._policy())
 
 
 def parse_tree(source, full=False):
     if full:
         return analyze_project({"input.galaxy":source})["input.galaxy"]
-    return json.loads(_tree_parser()(source))
+    return json.loads(_tree_vm().tree(source))
 
 
 def _ranges(source, tree):

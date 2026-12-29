@@ -85,9 +85,19 @@ R2832 replayed the 47 WindowSlots50 inventory entries in R2809 through the R2826
 
 R2830 split the name of the bank write or preflight function into two tokens. R2826 accepted both corruptions. R2831 rejected them. The [array test](../rust/galaxy/src/transfer/registry/packed/owners/slots.rs) also checks swapped indices, a shortened loop, a duplicated bank coordinate, repeated checks and repeated inventory rows. The [startup window test](../src/tests/test-fixed-window49.py) covers the generated script.
 
+## Startup windows and control ownership
+
+R2846 rebuilt the 12 R2553 inputs with the startup compiler and verifier in `5546e0e`. Three workers took 881.08 seconds. All 48 archive and report hashes were recalculated across R2809 and R2846. Each of the 12 map pairs and 12 report pairs matched byte for byte. The readback covered 1,836 worker bodies, 1,423 editor dispatches and 9,388 static wait sites. The totals remained 8,991 Supported, 262 Partial, 0 Blocked and 0 Unsupported. Seven LibraryWait and three ExternalSkipped entries are counted separately.
+
+The compiler treats [the last dialog created](https://mapster.talv.space/galaxy/reference/dialog-last-created) as a candidate. The runtime can query [the actual parent of a control](https://mapster.talv.space/galaxy/reference/dialog-control-get-dialog). For an uncertain cursor, the compiler additionally requires an independent typed allocation after the parent replay and a stable parent. A same-named helper plus the real hide wrapper inside a comment fooled the old classifier in R2846. R2848 checks the actual function span and rejects this case. See the [cursor regression](../src/tests/test-cursor-guard49.py).
+
+R2850 rebuilt Zombie Fallen, Unitazophobia and Probes vs Zealot 2 after the child, panel and label migration. All three archives and their reports matched R2846. Together these maps exercise one private window, 41 guarded cursors, one retained label sequence, 98 split children and three projected children. Boss and Star Party were checked separately with the R2846 and R2851 geometry passes on the original map scripts. Hashes of the hook sets, plans and synthetic status rows matched. All 15 position and six size claims matched the full R2846 reports. This geometry comparison is narrower than a rebuild.
+
+R2854 ran the R2851 archive verifier on all 12 R2846 maps in 66.98 seconds. Comparison with R2809 found zero missing or added fields and zero removed UI records. The verifier did not run the game.
+
 ## Remaining limits
 
-The following breakdown uses the R2809 reports. The entries count fields with limited restoration evidence, so a field with several limitations still appears once. Zero entries do not establish full game coverage.
+The following breakdown uses the byte-identical R2809 and R2846 reports. The entries count fields with limited restoration evidence, so a field with several limitations still appears once. Zero entries do not establish full game coverage.
 
 | Map | Controls | Dialogs | Other | Partial |
 | --- | ---: | ---: | ---: | ---: |

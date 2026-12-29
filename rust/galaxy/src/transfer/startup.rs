@@ -3,7 +3,7 @@
 use super::{
     art_order, ascii_json,
     dialogs::{retirement, Families},
-    startup_rosters as roster, Fields, Names, Routes,
+    shape, startup_rosters as roster, Fields, Names, Routes,
 };
 use crate::{keys::binding_key, packed::tokens};
 use serde_json::{json, Value};
@@ -81,19 +81,6 @@ struct Analysis<'a> {
     supported: HashSet<&'a str>,
     projected: HashSet<&'a str>,
     pending: HashMap<&'a str, Option<usize>>,
-}
-fn shape(name: &str) -> String {
-    let mut result = String::new();
-    let mut remaining = name;
-    while let Some((head, tail)) = remaining.split_once('[') {
-        let Some((_, end)) = tail.split_once(']') else {
-            break;
-        };
-        result += head;
-        result += "[]";
-        remaining = end;
-    }
-    result + remaining
 }
 fn number(s: &str) -> Option<usize> {
     s.bytes()

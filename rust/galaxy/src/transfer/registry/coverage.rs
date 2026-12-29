@@ -256,16 +256,9 @@ pub fn verify_sequences(rows: &[String]) -> Result<(), String> {
         return Ok(());
     }
     let mut counts = HashMap::new();
-    let mut bindings = HashMap::new();
+    let bindings = super::labels::Bindings::from_rows(rows)?;
     for row in rows {
-        if let Some(record) = row.strip_prefix("Supported\ttrigger\t") {
-            let (path, reason) = record
-                .split_once('\t')
-                .ok_or("Malformed trigger evidence")?;
-            *bindings
-                .entry((path, reason.split('.').next().unwrap()))
-                .or_insert(0) += 1;
-        } else if row.starts_with("BuilderControl49\t") || row.starts_with("SplitChild48\t") {
+        if row.starts_with("BuilderControl49\t") || row.starts_with("SplitChild48\t") {
             *counts.entry(row.as_str()).or_insert(0) += 1;
         }
     }
@@ -290,9 +283,7 @@ pub fn verify_sequences(rows: &[String]) -> Result<(), String> {
         }
         for step in steps {
             let (callback, id) = step.split_once(':').ok_or("Invalid retained callback")?;
-            let detail =
-                format!("Single startup binding {callback}, TriggerAddEventPlayerPropChange");
-            if bindings.get(&(id, detail.as_str())) != Some(&1) {
+            if !bindings.single(callback, id) {
                 return Err(format!(
                     "Unverified retained publication for {path} in {callback}"
                 ));

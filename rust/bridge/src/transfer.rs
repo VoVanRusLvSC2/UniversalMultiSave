@@ -21,6 +21,7 @@ mod live_owners;
 mod origins;
 mod owner_checks;
 mod packed_ui;
+mod panels;
 mod pipeline;
 mod policy;
 mod profiles;
@@ -177,6 +178,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     clicks::register(module)?;
     cells::register(module)?;
     owner_checks::register(module)?;
+    panels::register(module)?;
     startup_windows::register(module)?;
     packed_ui::register(module)?;
     stock::register(module)?;

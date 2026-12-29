@@ -22,6 +22,7 @@ pub mod names;
 pub mod order;
 pub mod owners;
 pub mod pair_history;
+pub mod panels;
 pub mod phases;
 pub mod pipeline;
 pub mod profiles;
@@ -80,6 +81,19 @@ pub fn ascii_json(plan: &serde_json::Value) -> String {
         }
     }
     out
+}
+fn shape(name: &str) -> String {
+    let mut result = String::new();
+    let mut remaining = name;
+    while let Some((head, tail)) = remaining.split_once('[') {
+        let Some((_, end)) = tail.split_once(']') else {
+            break;
+        };
+        result += head;
+        result += "[]";
+        remaining = end;
+    }
+    result + remaining
 }
 pub type Names = HashSet<String>;
 pub type Routes = HashMap<String, String>;

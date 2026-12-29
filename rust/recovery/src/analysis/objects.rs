@@ -3,7 +3,7 @@ use super::{input, invalid, literal, Analysis};
 use crate::{Failure, Scalar};
 use serde_json::{json, Value};
 use ums_galaxy::keys::binding_key;
-use ums_galaxy::transfer::{selections::proof, Names};
+use ums_galaxy::transfer::{live_owners::children::Publications, selections::proof, Names};
 
 pub enum Objects {
     BoardFamilies(Vec<String>),
@@ -38,6 +38,26 @@ fn table_schema(mut data: Value) -> Result<Value, Failure> {
 }
 
 impl Analysis<'_> {
+    /// Reparse the actual replay fragment in the project session. A trimmed
+    /// builder may have a source span larger than the statements it retains.
+    pub fn projected_controls(&mut self, body: &str) -> Result<Publications, Failure> {
+        let source = format!("void ProjectControls(){{\n{body}\n}}");
+        let raw = self.worker.tree(self.cache, self.policy, source)?;
+        let mut tree = super::decode(&raw)?;
+        if !tree["errors"].as_array().is_some_and(Vec::is_empty) {
+            return Ok(Publications::default());
+        }
+        let mut rows = |key: &str| {
+            let Some(v) = tree["widgets"].get_mut(key) else {
+                return Ok(vec![]);
+            };
+            serde_json::from_value(v.take()).map_err(|e| invalid(&format!("Replay {key}: {e}")))
+        };
+        Ok(Publications {
+            registrations: rows("registrations")?,
+            cells: rows("literalSlots")?,
+        })
+    }
     pub fn objects(&mut self, source: String, kind: Objects) -> Result<Value, Failure> {
         use Objects::*;
         let mut args = vec![Scalar::Null];

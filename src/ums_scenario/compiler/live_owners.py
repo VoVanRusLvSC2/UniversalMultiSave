@@ -1,7 +1,6 @@
 """Connect surviving controls to their named dialog across Recovery bindings."""
-from collections import Counter, defaultdict
 
-from ..frontend.recovery_ast import index
+from ..frontend.recovery_ast import index, tree_analysis
 from ..native import core
 from ..source import shape
 from ..templates import galaxy
@@ -12,9 +11,12 @@ def resolve(tree, fields, dimensions=None, include_names=()):
     facts = tree.get("widgets")
     if tree["errors"] or not facts or facts.get("unknownRetirement", facts["all"]):
         return {}
-    candidates = [(path, shape(path), kind) for path, kind in fields.items()
-                  if kind in ("Control", "Dialog")]
-    return dict(core.live_parents(tree, candidates, dimensions or {}, include_names))
+    return dict(core.live_parents(tree, _candidates(fields), dimensions or {}, include_names))
+
+
+def _candidates(fields):
+    return [(path, shape(path), kind) for path, kind in fields.items()
+            if kind in ("Control", "Dialog")]
 
 
 def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=None, stock_anchors=()):
@@ -32,156 +34,40 @@ def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=N
 
 
 def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
-    """Prove which child allocations are outside each generated builder.
-
-    A trailing constructor may have been projected without its indexed
-    assignment. Remove only that exact tail. Children created after the
-    projection can share the window without truncating its constructor.
-    """
-    starts = defaultdict(list)
-    facts = tree.get("widgets") or {}
-    for site, _, _, offset in facts.get("rawControls", ()):
-        starts[facts["widgetOwners"][site][0]].append(offset)
-
-    # A complete projected assignment can verify the child against its
-    # parent even when a separate allocation would duplicate that child.
-    assignments = defaultdict(list)
-    for name, role, offset in facts.get("registrations", ()):
-        if role == "Control":
-            assignments[name].append(offset)
-    projections = {}
-    literal_writes = {}
-
-    def ordered_cells(widgets, name):
-        return [cell for _, cell in sorted((offset, cell)
-                for field, cell, offset in widgets.get("literalSlots", ()) if field==name)]
-
-    def complete_cells(parent, name):
-        # A family with several literal claims can reuse projected IDs
-        # only when the builder writes the same distinct cells in order.
-        expected = ordered_cells(facts, name)
-        return (len(expected)==len(assignments[name]) and len(set(expected))==len(expected)
-                and ordered_cells(literal_writes[parent], name)==expected)
-
-    def writes(parent, name):
-        # The builder can drop a tail while still spanning its source range.
-        # Inspect the actual output before relying on its returned handles.
-        if parent not in projections:
-            replay = index("void ProjectControls(){\n" + builders[parent] + "\n}")
-            found = () if replay["errors"] else replay["widgets"].get("registrations", ())
-            literal_writes[parent] = replay.get("widgets", {})
-            projections[parent] = Counter(field for field, role, _ in found if role == "Control")
-        return projections[parent][name]
-
-    trimmed = {}
-    for path, parent in list(owners.items()):
-        if parent not in builders:
-            continue
-        spec = alternatives.get(parent)
-        name = shape(path)
-        proven = False
-        if (path in kinds and spec and builders[parent] == spec[0] and "[" not in parent
-                and starts[name]):
-            inside = [pos for pos in starts[name] if spec[1] <= pos < spec[2]]
-            if not inside:
-                proven = True
-            elif len(spec) == 5 and spec[3] == name and len(inside) == 1:
-                trimmed[parent] = spec[4]
-                proven = True
-        if proven:
-            report.append(f"SplitChild48\tControl\t{path}\t{parent}")
-        else:
-            # Keep the owner check only for a complete in-builder family.
-            # Mixed allocations and trimmed projections need separate proof.
-            included = (spec and len(spec) == 3 and builders[parent] == spec[0]
-                        and assignments[name] and "[" not in parent
-                        and all(spec[1] <= pos < spec[2] for pos in assignments[name]))
-            if (included and path in kinds and writes(parent, name) == len(assignments[name])
-                    and (len(assignments[name]) == 1 or kinds[path].startswith("UMSF48_Cell")
-                         or complete_cells(parent, name))):
-                # PrepareRaw reuses a positive ID from the parent and only
-                # allocates a missing child. An absent record clears the slot.
-                if len(assignments[name])>1 and not kinds[path].startswith("UMSF48_Cell"):
-                    cells = ",".join(ordered_cells(facts, name))
-                    report.append(f"ProjectedSlots49\tControl\t{path}\t{parent}\t{cells}")
-                report.append(f"ProjectedChild48\tControl\t{path}\t{parent}")
-                continue
-            if not included:
-                del owners[path]
-            kinds.pop(path, None)
+    """Apply edits only after every projected constructor has been analysed."""
+    if not owners or not builders:
+        return
+    discard, untyped, trimmed, notes = core.split_children(
+        tree_analysis(), tree.get("widgets") or {}, list(owners.items()), kinds, builders, alternatives)
+    for path in discard:
+        del owners[path]
+    for path in untyped:
+        kinds.pop(path, None)
     builders.update(trimmed)
+    report.extend(notes)
 
 
 def guarded_children(tree, fields, dimensions, builders, alternatives, owners, raw, report, source="", include_names=()):
-    """Test a cursor hypothesis without affecting the static owner graph.
-
-    A foreign call may change LastCreated. Only a separate, typed allocation
-    outside a known replay body is eligible. LiveOwner must verify its actual
-    parent at capture, preflight and restore. Keep the opaque origin visible.
-    """
-    facts=tree.get("widgets") or {}
-    guesses=dict(facts.get("cursorCandidates", ()))
-    if not guesses or not builders:
-        return
-    candidates=set()
-    sites=[]
-    for i,(name,kind,parent) in enumerate(facts["widgetOwners"]):
-        if kind=="Control" and parent=="?" and i in guesses:
-            candidates.add(name)
-            parent=guesses[i]
-        sites.append((name,kind,parent))
-    shadow=dict(tree,widgets=dict(facts,widgetOwners=sites,parameterOwners=()))
-    possible=resolve(shadow,fields,dimensions,include_names)
-    # Only the injected hide wrapper leaves the handle alive. An author
-    # function with the same spelling does not establish that fact.
-    retained=galaxy("RetainDialog") in source and sum(
-        name=="UMSL47_HideDialog" for _,_,name in tree["functions"])==1
-    stable={name for name,count,_,_,escapes in facts.get("windowEffects", ())
-            if count==1 and (not escapes or (retained and escapes==["UMSL47_HideDialog"]))}
-    proposed={child:parent for child,parent in possible.items()
-              if child not in owners and shape(child) in candidates and parent in builders
-              and parent in stable and not any(
-                  path.split("[",1)[0].split(".",1)[0] in include_names for path in (parent,child))}
+    """Keep dynamic cursor guesses outside the static graph until the writer pass agrees."""
     from ..analysis.cursor_flow import linked_widgets
-    facts=linked_widgets(facts, include_names, guarded={shape(path) for path in proposed})
-    kinds=dict(raw_kinds(dict(tree,widgets=facts),proposed,dimensions,builders=builders))
-    starts=defaultdict(list)
-    for site,_,_,offset in facts.get("rawControls", ()):
-        starts[sites[site][0]].append(offset)
-    for child,parent in proposed.items():
-        spec=alternatives.get(parent)
-        if child not in kinds or not spec or builders[parent]!=spec[0] or "[" in parent:
-            continue
-        # Never trim the replay body based on a dynamic cursor.
-        positions=starts[shape(child)]
-        if positions and all(pos>=spec[2] for pos in positions):
-            report.append(f"SplitChild48\tControl\t{child}\t{parent}")
-            owners[child]=parent
-            raw[child]=kinds[child]
-            report.append(f"CursorGuard49\tControl\t{child}\t{parent}")
+    from .dialogs import retains_dialog
 
-
-def _retained_labels(facts, owners, builders, includes, report):
-    """Allow one initial publication and only immediate hide/create replacements."""
-    from ..analysis.object_registry import ObjectRegistry
-    if not facts.get("retainedLabels"):
+    facts = tree.get("widgets") or {}
+    if (not builders or tree["errors"] or not facts.get("cursorCandidates")
+            or facts.get("unknownRetirement", facts["all"])):
         return
-    registry = ObjectRegistry(facts)
-    bindings = Counter(line.split("\t", 3)[3].split(".",1)[0] + ":" + line.split("\t")[2]
-                       for line in report if line.startswith("Supported\ttrigger\t"))
-    for field, parent, sequence, indices, helpers in facts["retainedLabels"]:
-        if (owners.get(field)!=parent or parent not in builders or not helpers
-                or len(sequence)<2 or len(indices)!=len(sequence)
-                or any(name in includes for name in (field,parent,*helpers))
-                or any(name in includes for step in sequence for name in step)):
-            continue
-        plan = registry.sequence(field, parent, indices, "c_triggerControlTypeLabel")
-        if (not plan or plan.makers!=("libNtve_gf_CreateDialogItemLabel",)
-                or not plan.routable(()) or plan.baseline or plan.writes!={"DialogControlSetVisible"}):
-            continue
-        if all(bindings[f"Single startup binding {callback}, TriggerAddEventPlayerPropChange:{handle}"]==1
-               for callback,handle in sequence):
-            yield field, sequence
+    proposed = dict(core.cursor_parents(
+        tree, _candidates(fields), dimensions or {}, include_names,
+        (owners, set(builders), retains_dialog(source, tree))))
+    if not proposed:
+        return
+    linked = linked_widgets(facts, include_names, guarded={shape(path) for path in proposed})
+    kinds = dict(raw_kinds(dict(tree, widgets=linked), proposed, dimensions, builders=builders))
+    claims, notes = core.guarded_children(linked, list(proposed.items()), kinds, builders, alternatives)
+    for path, parent, native in claims:
+        owners[path] = parent
+        raw[path] = native
+    report.extend(notes)
 
 
 def emit(source, fields, exclude, report, lines, rows, raw, builders, alternatives,
@@ -199,13 +85,12 @@ def emit(source, fields, exclude, report, lines, rows, raw, builders, alternativ
     from .cell_ranges import candidates as cell_candidates, selector, bind_ranges
     mixed = dict(cell_candidates(tree, owners, dimensions, raw))
     raw.update({path: selector(path)+"(i0)" for path in mixed})
-    retained = dict(_retained_labels(tree.get("widgets", {}), owners, builders, include_names, report))
-    raw.update(dict.fromkeys(retained,"c_triggerControlTypeLabel"))
+    facts = tree.get("widgets") or {}
+    retained = dict(core.retained_labels(facts, owners, set(builders), include_names, report)
+                    if facts.get("retainedLabels") else ())
+    raw.update(dict.fromkeys(retained, "c_triggerControlTypeLabel"))
     split_indexed_children(tree, owners, raw, builders, alternatives, report)
-    for field, sequence in retained.items():
-        if field in raw:
-            steps = "\t".join(callback+":"+handle for callback,handle in sequence)
-            report.append(f"RetainedLabel50\tControl\t{field}\t{owners[field]}\t{steps}")
+    report.extend(note for field, note in retained.items() if field in raw)
     guarded_children(original, {p:t for p,t in fields.items() if p not in exclude}, dimensions,
                      builders, alternatives, owners, raw, report, source, include_names)
     if library_graph is not None:

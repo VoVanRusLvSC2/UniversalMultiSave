@@ -1,5 +1,6 @@
 //! Resolve live control parents from Recovery AST sites, preserving the
 //! distinction between literal cells and projections of child loop indices.
+pub mod children;
 use super::{Axes, Names, Routes};
 use std::collections::{HashMap, HashSet};
 

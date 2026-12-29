@@ -41,6 +41,10 @@ assert not audit(hidden)[0]
 assert audit(hidden+galaxy("RetainDialog"))[0]==owners
 assert not audit(hidden+galaxy("RetainDialog").replace("DialogSetVisible","Other"))[0]
 
+# A comment must not confer the runtime wrapper's lifetime guarantee.
+spoof = hidden+"/*"+galaxy("RetainDialog")+"*/\n"+galaxy("RetainDialog").replace("DialogSetVisible","Other")
+assert not audit(spoof)[0]
+
 vm=quickjs.Context()
 vm.eval("""
 let errors=[];

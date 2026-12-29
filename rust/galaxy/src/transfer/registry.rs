@@ -3,6 +3,7 @@
 pub mod coverage;
 pub mod cursor;
 pub mod factories;
+pub mod labels;
 pub mod layout;
 pub mod packed;
 pub mod subscriptions;
