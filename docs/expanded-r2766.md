@@ -30,6 +30,27 @@ The editor calls column counts direct calls from root triggers and standalone ac
 
 R2783 used the later verifier on the R2766 archives. It completed in 42.31 seconds. The source of the editor comparison approach is [Trigger Recovery](https://github.com/VoVanRusLvSC2/SC2-Galaxy-Trigger-Recovery#how-recovery-works). UMS compares the generated calls and worker tokens directly. This check covers a smaller scope than regenerating the entire map from its GUI.
 
+## Second build and independent verification
+
+R2787 repeated the full three-worker build using the code in `fc447b6`. Elapsed time was 923.35 seconds while other compiler checks ran on the same machine. Recomputing all 48 digests for R2766 and R2787 matched each manifest and every corresponding archive and report. The table above applies to both builds.
+
+R2793 used the verifier from R2791 (`588a370`) on the R2787 archives and compared their reports against R2766. All 12 passed in 43.62 seconds with no lost fields. This was an archive check. R2792 separately ran the old and new window emitters in 17 isolated host test files and matched all 61 resulting Galaxy modules byte for byte.
+
+## UI publication audit
+
+R2796 forced the final dispatcher to reject a valid screen plan. Before the fix a rejected plan left a click callback registered in the host. With the new publication order the original set of callbacks is unchanged on failure and the same callback appears on success. A [regression test](../src/tests/test-screen-slot50.py) covers that boundary.
+
+R2798–R2800 separately replayed the UI selection pass on all 1,836 worker bodies extracted from the R2787 archives. Every owner was offered a candidate for each UI type to detect both missing and unexpected owners. We compared the category and owner number, without using candidate arguments as evidence of actual runtime state. R2798 missed two review hints because instrumentation changed the image constructor name. The [Recovery query](../src/ums_scenario/frontend/recovery/overlay.js) now handles both spellings and checks the direct parent call. R2800 reproduced all four report entries across the twelve maps.
+
+| Map | Owner | Evidence |
+| --- | ---: | --- |
+| KSP | 143 | ScreenSlot50 |
+| Mercs | 137 | OverlayReview48 |
+| Party | 160 | OverlayReview48 |
+| Party | 163 | Overlay48 |
+
+The two review entries identify an implicit parent after a wait in source order. They do not prove that the path is reachable. Both remain visible for investigation.
+
 ## Remaining limits
 
 The largest groups are 99 controls and 79 dialogs. The rest are sounds (22), triggers (17), actors (14), banks (8), cutscenes (7), doodads (6), revealers (4), regions (2), pings (2), one string and one timer. Reports still list seven LibraryWait and three ExternalSkipped entries. No Blocked, Unsupported or Unstable rows were found.

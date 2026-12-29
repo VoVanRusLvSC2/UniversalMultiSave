@@ -3,7 +3,7 @@ from string import Template
 
 from ..frontend.recovery_ast import _analysis
 from .pending_ui import scope
-from ..templates import galaxy
+from ..native import core
 
 DISPLAY = "libNtve_gf_DisplayScreenButton"
 
@@ -19,20 +19,4 @@ def bind(actions, code, plans=None, owner=None):
     return text, bound
 
 
-def eligible_include(includes, actions):
-    return DISPLAY in actions and not any(symbol in includes for symbol in (
-        "ScreenButton", "libNtve_gv_screenButton", "DialogDestroyAll", "DialogControlDestroyAll",
-        "uwScreenPublished50", "UMSW_Screen50"))
-
-
-def finalize(plans, workers, callbacks, report):
-    active = [(owner,plan) for owner,plan in plans.items() if owner in workers
-              and "uwScreenPublished50=" in workers[owner][1]]
-    if not active:
-        return None
-    if len(active)!=1:
-        raise ValueError("Ambiguous shared screen slot")
-    owner,(slot,callback,create) = active[0]
-    callbacks.add(callback)
-    report.append(f"ScreenSlot50\t{owner}\t{slot}\t{callback}")
-    return SlotTemplate(galaxy("ScreenSlot50")).substitute(slot=slot,callback=callback,create=create)
+eligible_include = core.independent_screen

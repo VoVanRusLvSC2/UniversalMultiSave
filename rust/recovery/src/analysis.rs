@@ -25,6 +25,7 @@ pub mod region_diagnostics;
 pub mod regions;
 mod rewind;
 mod runtime;
+pub use runtime::PublishedUi;
 pub mod sight;
 pub mod triggers;
 mod visual;

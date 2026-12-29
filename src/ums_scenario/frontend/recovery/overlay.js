@@ -119,8 +119,12 @@ function umsOverlayReview(source) {
         const name=spell(n.expression);
         if (name==="UMSW_Park") parked=true;
         if (["DialogCreate","UMSL47_DialogCreate"].includes(name)) parked=false;
-        if (parked && name==="libNtve_gf_CreateDialogItemImage" &&
-            spell(n.arguments[0])==="DialogLastCreated()") return true;
+        // The archive contains the tracked calls inserted after worker planning.
+        // Match the exact wrapper names and the whole first argument in both passes.
+        if (!parked || !["libNtve_gf_CreateDialogItemImage","UMSX_libNtve_gf_CreateDialogItemImage"].includes(name)) continue;
+        const parent=n.arguments[0];
+        if (tag(parent)==="CallExpression" && !parent.arguments.length &&
+            ["DialogLastCreated","UMSL47_DialogLastCreated"].includes(spell(parent.expression))) return true;
     }
     return false;
 }

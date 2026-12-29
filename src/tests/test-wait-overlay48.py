@@ -150,12 +150,23 @@ check(UMSX_FadeValue("UMS.fade."+updated+".1")===80);
 """)
 print("PASS overlay freeze and thaw restore current transparency and remaining time")
 
-from ums_scenario.compiler.overlay import active_overlays
+from ums_scenario.compiler.overlay import prepare_ui
 report = []
 image = "libNtve_gf_CreateDialogItemImage(DialogLastCreated());"
-active_overlays({
+prepare_ui({
     1: ("", "void A(){"+image+"UMSW_Park();}"),
     2: ("", "void B(){UMSW_Park();DialogCreate();"+image+"}"),
     3: ("", "void C(){UMSW_Park();"+image+"}"),
-}, {}, report)
+}, {}, {}, report)
 assert len(report)==1 and report[0].startswith("OverlayReview48\t3\t")
+
+# Re-run the review on instrumented calls as found in the packed script.
+wrapped = "UMSX_libNtve_gf_CreateDialogItemImage"
+history = []
+prepare_ui({
+    4: ("", "void D(){UMSW_Park();"+wrapped+"(DialogLastCreated());}"),
+    5: ("", "void E(){UMSW_Park();"+wrapped+"(UMSL47_DialogLastCreated ( ));}"),
+    6: ("", "void F(){UMSW_Park();"+wrapped+"(Other(DialogLastCreated()));}"),
+    7: ("", "void G(){UMSW_Park();Foreign_"+wrapped+"(DialogLastCreated());}"),
+}, {}, {}, history)
+assert [row.split("\t")[1] for row in history] == ["4", "5"], history

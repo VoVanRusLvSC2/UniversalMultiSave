@@ -150,3 +150,19 @@ for(const field of ["slot","seal","state","seats","fades","1","2","2F"]){
 }
 """)
 print("PASS screen button lifecycle, stale handle, current callback, swapped seats and corruption x100")
+
+# A failed final dispatch must not leave the map claiming a screen callback.
+from unittest.mock import patch
+from ums_scenario.native import core
+
+pending = {"existing"}
+with patch.object(core, "finish_frames", side_effect=ValueError("rejected dispatch")):
+    try:
+        expand_waits(ET.fromstring('<T><Root><Item Type="Trigger" Id="A"/><Item Type="Trigger" Id="B"/></Root>'
+                                  '<Element Type="Trigger" Id="A"/><Element Type="Trigger" Id="B"/></T>'),
+                     source, screen_callbacks=pending)
+    except ValueError as exc:
+        assert str(exc) == "rejected dispatch"
+    else:
+        raise AssertionError("dispatch unexpectedly passed")
+assert pending == {"existing"}

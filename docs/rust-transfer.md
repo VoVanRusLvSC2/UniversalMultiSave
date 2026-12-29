@@ -165,6 +165,7 @@ The compiler uses the original source positions and lexical owners from Recovery
 | Keep private wait guards and XML action references in sync, then compare the packed script with its editor copy | [Guard planning](../rust/map/src/gui/guards.rs) and [readback](../rust/map/src/gui/readback.rs) |
 | Compile recursive children together before publishing their UI bindings and include anonymous image factories in the UMS12 schema | [Nested workers](../rust/recovery/src/analysis/compile/nested.rs) and [overlay recipes](../rust/galaxy/src/frames/overlay.rs) |
 | Assemble fade hooks, ownership tests, staged constructors and local dialog recovery from one worker inventory | [Runtime projection](../rust/recovery/src/analysis/runtime.rs), [panel hooks](../rust/galaxy/src/frames/visual/hooks.rs) and [window factories](../rust/galaxy/src/frames/window.rs) |
+| Final overlay owners, NativeLib screen callbacks and review evidence | [token checks](../rust/galaxy/src/frames/publish.rs), [Recovery projection](../rust/recovery/src/analysis/runtime.rs), [image call AST](../src/ums_scenario/frontend/recovery/overlay.js) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

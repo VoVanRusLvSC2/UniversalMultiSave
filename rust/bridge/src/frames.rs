@@ -10,6 +10,22 @@ use crate::queries::analysis::RecoveryAnalysis;
 use ums_galaxy::frames::visual::hooks::{self, Hooks};
 
 #[pyfunction]
+fn independent_screen(includes: &str, actions: &str) -> bool {
+    frames::publish::independent_screen(includes, actions)
+}
+
+#[pyfunction]
+fn frame_ui(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    workers: Vec<(u32, String)>,
+    overlays: Vec<(u32, String)>,
+    screens: std::collections::HashMap<u32, frames::publish::Screen>,
+) -> PyResult<ums_recovery::analysis::PublishedUi> {
+    ast.with(py, move |a| a.frame_ui(workers, overlays, screens))
+}
+
+#[pyfunction]
 fn fixed_sequence_key(key: &str) -> bool {
     hooks::fixed_key(key)
 }
@@ -171,6 +187,8 @@ fn rebind_panels(
 }
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(independent_screen, module)?)?;
+    module.add_function(wrap_pyfunction!(frame_ui, module)?)?;
     module.add_function(wrap_pyfunction!(fixed_sequence_key, module)?)?;
     module.add_function(wrap_pyfunction!(frame_windows, module)?)?;
     module.add_function(wrap_pyfunction!(frame_fades, module)?)?;

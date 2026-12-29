@@ -12,7 +12,48 @@ use ums_galaxy::{
     schema::Worker,
 };
 
+pub type PublishedUi = (Vec<u32>, Option<(String, String)>, Vec<String>);
+
 impl Analysis<'_> {
+    pub fn frame_ui(
+        &mut self,
+        workers: Vec<(u32, String)>,
+        overlays: Vec<(u32, String)>,
+        screens: std::collections::HashMap<u32, frames::publish::Screen>,
+    ) -> Result<PublishedUi, Failure> {
+        let ui = frames::publish::ui(workers, overlays, screens).map_err(Failure::InvalidPlan)?;
+        let mut notes = Vec::new();
+        for (owner, body) in ui.review {
+            let Scalar::Boolean(review) = self.worker.analyze(
+                self.cache,
+                self.policy,
+                "umsOverlayReview",
+                &[Scalar::Text(body)],
+            )?
+            else {
+                return Err(invalid("Invalid overlay review result"));
+            };
+            if review {
+                notes.push(format!(
+                    "OverlayReview48\t{owner}\tImplicit image parent after a wait in source order"
+                ));
+            }
+        }
+        let owners = ui
+            .overlays
+            .into_iter()
+            .map(|(owner, slot)| {
+                notes.push(format!("Overlay48\t{owner}\t{slot}"));
+                owner
+            })
+            .collect();
+        let screen = ui.screen.map(|(owner, slot, callback, code)| {
+            notes.push(format!("ScreenSlot50\t{owner}\t{slot}\t{callback}"));
+            (callback, code)
+        });
+        Ok((owners, screen, notes))
+    }
+
     pub fn projection<'a>(
         &mut self,
         workers: impl IntoIterator<Item = (u32, &'a str)>,

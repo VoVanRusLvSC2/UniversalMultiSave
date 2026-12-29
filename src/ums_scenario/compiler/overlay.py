@@ -2,7 +2,6 @@
 
 import json
 
-from ..frontend.recovery_ast import _worker_parser
 from ..native import core
 
 
@@ -17,16 +16,15 @@ def emit_overlays(plans):
     return core.emit_overlays({owner: json.dumps(recipe) for owner, (recipe, _) in plans.items()})
 
 
-def active_overlays(workers, overlays, report):
-    """Discard plans from abandoned compilation attempts."""
-    overlays = {i: plan for i, plan in overlays.items()
-                if i in workers and "UMSW48_NewOverlay(" in workers[i][1]}
-    for i, (_, worker, *_) in workers.items():
-        if i in overlays or "CreateDialogItemImage" not in worker or "DialogLastCreated" not in worker:
-            continue
-        vm, _ = _worker_parser()
-        if vm.get("umsOverlayReview")(worker):
-            report.append(f"OverlayReview48\t{i}\tImplicit image parent after a wait in source order")
-    for i, (_, slot) in overlays.items():
-        report.append(f"Overlay48\t{i}\t{slot}")
-    return overlays
+def prepare_ui(workers, overlays, screens, report):
+    """Only transfer possible UI owners across the host boundary."""
+    from ..frontend.recovery_ast import _analysis
+
+    bodies = [(owner, worker[1]) for owner, worker in workers.items()
+              if owner in overlays or owner in screens or "CreateDialogItemImage" in worker[1]]
+    if not bodies:
+        return {}, None
+    slots = [(owner, slot) for owner, (_, slot) in overlays.items()]
+    active, screen, notes = core.frame_ui(_analysis(), bodies, slots, screens)
+    report.extend(notes)
+    return {owner: overlays[owner] for owner in active}, screen

@@ -170,9 +170,126 @@ pub fn finish(
     Ok(runtime)
 }
 
+/// Validate speculative UI plans against the final dispatcher. String literals
+/// and comments mentioning our generated helpers must never publish a slot.
+#[derive(Default)]
+pub struct Ui {
+    pub overlays: Vec<(u32, String)>,
+    pub review: Vec<(u32, String)>,
+    pub screen: Option<(u32, String, String, String)>,
+}
+
+pub type Screen = (String, String, String);
+pub fn independent_screen(local: &str, actions: &str) -> bool {
+    actions.contains("libNtve_gf_DisplayScreenButton")
+        && ![
+            "ScreenButton",
+            "libNtve_gv_screenButton",
+            "DialogDestroyAll",
+            "DialogControlDestroyAll",
+            "uwScreenPublished50",
+            "UMSW_Screen50",
+        ]
+        .iter()
+        .any(|name| local.contains(name))
+}
+
+fn published(body: &str, name: &str, next: &str) -> Result<bool, String> {
+    if !body.contains(name) {
+        return Ok(false);
+    }
+    let mut matched = false;
+    for item in tokens(body) {
+        let t = item.map_err(|e| e.to_string())?.text;
+        if matched && t == next {
+            return Ok(true);
+        }
+        matched = t == name;
+    }
+    Ok(false)
+}
+
+pub fn ui(
+    workers: Vec<(u32, String)>,
+    overlays: Vec<(u32, String)>,
+    mut screens: HashMap<u32, Screen>,
+) -> Result<Ui, String> {
+    let mut result = Ui::default();
+    let mut candidates: HashSet<_> = overlays.iter().map(|p| p.0).collect();
+    let mut active = HashSet::new();
+    for (owner, body) in workers {
+        if let Some((slot, callback, create)) = screens.remove(&owner) {
+            if published(&body, "uwScreenPublished50", "=")? {
+                if result.screen.is_some() {
+                    return Err("Ambiguous shared screen slot".into());
+                }
+                let code = crate::templates::render(
+                    galaxy!("ScreenSlot50"),
+                    &[
+                        ("slot", &slot),
+                        ("callback", &callback),
+                        ("create", &create),
+                    ],
+                );
+                result.screen = Some((owner, slot, callback, code));
+            }
+        }
+        if candidates.remove(&owner) && published(&body, "UMSW48_NewOverlay", "(")? {
+            active.insert(owner);
+        } else if body.contains("CreateDialogItemImage") && body.contains("DialogLastCreated") {
+            result.review.push((owner, body));
+        }
+    }
+    // Preserve the original plan order for deterministic UMS12 output.
+    result.overlays = overlays
+        .into_iter()
+        .filter(|(id, _)| active.contains(id))
+        .collect();
+    Ok(result)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_a_committed_screen_and_overlay_can_publish() {
+        let stale = r#"Print("UMSW48_NewOverlay("); // uwScreenPublished50=true;"#;
+        let live = "uwScreenPublished50 = true; UMSW48_NewOverlay (1);";
+        let plan = ("2".into(), "callback".into(), "Print(\"@slot\");".into());
+        let result = ui(
+            vec![(1, stale.into()), (2, live.into())],
+            vec![(2, "a".into()), (1, "b".into()), (3, "c".into())],
+            HashMap::from([(1, plan.clone()), (2, plan.clone()), (3, plan.clone())]),
+        )
+        .unwrap();
+        assert_eq!(result.overlays, vec![(2, "a".to_string())]);
+        let (owner, _, _, code) = result.screen.unwrap();
+        assert_eq!(owner, 2);
+        assert!(code.contains("Print(\"@slot\");") && code.contains("callback==null"));
+        assert!(ui(
+            vec![(1, live.into()), (2, live.into())],
+            vec![],
+            HashMap::from([(1, plan.clone()), (2, plan)])
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn library_globals_can_share_the_screen_slot() {
+        let actions = "libNtve_gf_DisplayScreenButton(1);";
+        assert!(independent_screen("", actions));
+        for symbol in [
+            "libNtve_gv_screenButton",
+            "libNtve_gf_ScreenButton",
+            "DialogDestroyAll",
+            "DialogControlDestroyAll",
+            "uwScreenPublished50",
+            "UMSW_Screen50",
+        ] {
+            assert!(!independent_screen(symbol, actions));
+        }
+    }
+
     #[test]
     fn only_a_matching_worker_can_own_a_suspension() {
         let src = r#"void Init(){a=TriggerCreate("F");}"#;

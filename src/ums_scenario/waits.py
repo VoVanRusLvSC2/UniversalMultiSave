@@ -351,18 +351,18 @@ def expand_waits(
     )
     report.extend(notes)
     independent_clock = core.independent_clock(code, local_code)
-    from .compiler.overlay import active_overlays
-    overlays = active_overlays(workers, overlays, report)
-    from .compiler.screen_wait import finalize
-    screen = finalize(screens, workers, screen_callbacks, report)
+    from .compiler.overlay import prepare_ui
+    overlays, screen = prepare_ui(workers, overlays, screens, report)
     runtime = frame_io(
         workers, skipped, unsafe, install_lazy(install, mirrors, custom, private),
         refresh, observed, regions, independent_clock, doodads, startup_regions,
         staging, live_controls, overlays, window_report=report,
-        scroll_checks=scroll_checks, screen=screen,
+        scroll_checks=scroll_checks, screen=screen[1] if screen else None,
     )
     # Delay UI evidence until the final dispatch table has been checked.
     runtime = core.finish_frames(declarations, runtime, bool(guarded), callbacks)
+    if screen:
+        screen_callbacks.add(screen[0])
     if wait_control_sites is not None:
         for field, handlers in control_sites.items():
             wait_control_sites.setdefault(field, []).extend(handlers)
