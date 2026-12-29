@@ -67,6 +67,19 @@ fn insert(input: &str, node: Node<'_, '_>) -> io::Result<usize> {
         .ok_or_else(|| invalid("Missing closing element for UI action"))
 }
 
+/// The native writer consumes Plan.xml. The editor bridge uses the same
+/// changes by ordinal so existing references to the startup node survive.
+pub fn paired(
+    ast: &ums_recovery::analysis::Analysis<'_>,
+    input: &str,
+    source: &str,
+) -> Result<(Plan, String), ums_recovery::Failure> {
+    let plan =
+        plan(input, source).map_err(|e| ums_recovery::Failure::InvalidPlan(e.to_string()))?;
+    let code = ast.guard_lifetimes(source, &plan.checks, &plan.libraries)?;
+    Ok((plan, code))
+}
+
 pub fn plan(input: &str, source: &str) -> io::Result<Plan> {
     let doc = xml::parse(input, "Triggers")?;
     let root = doc.root_element();

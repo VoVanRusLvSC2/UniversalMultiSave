@@ -63,3 +63,16 @@ assert b"<!-- author note -->" in ET.tostring(root)
 assert b"<!-- note in action -->" in ET.tostring(root)
 assert len(root.findall("Element/Value[.='false']")) == 2
 print("PASS comments do not shift retention targets or disappear from actions")
+
+
+# Both substitutions can insert a helper at the same function boundary.
+# Compare the single-tree path with separate, independently parsed passes.
+from ums_scenario.compiler.retain import guard_retained
+
+for script in (source, source.replace("void Apply", "void gt_Start_Func() {}\nvoid Apply")):
+    first = guard_retained(script, "Dialog", 1, 1, libraries=["Z"])
+    expected = guard_retained(first, "DialogControl", 1, cutscenes=1, libraries=["Z"])
+    result = retain(ET.fromstring(doc), script)
+    assert result == expected
+    verify_worker(result)
+print("PASS shared AST preserves both helper order and worker declaration boundaries")

@@ -40,7 +40,24 @@ pub struct Counts {
 }
 pub type Call = (usize, usize, String, usize);
 
-pub fn guard(
+pub fn guard_all(
+    source: &str,
+    checks: &[(Target, Counts)],
+    libraries: &[String],
+    functions: &[Function],
+    calls: &[Call],
+) -> Result<String, String> {
+    let mut edits = Vec::new();
+    for (target, counts) in checks {
+        edits.extend(lifetime_edits(
+            source, *target, counts, libraries, functions, calls,
+        )?);
+    }
+    patch(source, edits)
+}
+
+#[cfg(test)]
+fn guard(
     source: &str,
     target: Target,
     expected: Counts,
@@ -48,6 +65,17 @@ pub fn guard(
     functions: &[Function],
     calls: &[Call],
 ) -> Result<String, String> {
+    guard_all(source, &[(target, expected)], libraries, functions, calls)
+}
+
+fn lifetime_edits(
+    source: &str,
+    target: Target,
+    expected: &Counts,
+    libraries: &[String],
+    functions: &[Function],
+    calls: &[Call],
+) -> Result<Vec<Edit>, String> {
     let kind = target.name();
     let callee = target.native();
     let view = ScalarText::new(source);
@@ -107,11 +135,11 @@ pub fn guard(
         edits.push((start, start + callee.len(), format!("UMSL47_Hide{kind}")));
         found.kept += 1;
     }
-    if found != expected {
+    if &found != expected {
         return Err(format!("Unexpected {kind} destroy sites in Recovery AST"));
     }
     let Some(first) = edits.iter().map(|e| e.0).min() else {
-        return Ok(source.to_owned());
+        return Ok(edits);
     };
     let owner = functions
         .iter()
@@ -137,7 +165,7 @@ pub fn guard(
         at,
         format!("{}\n", target.template().replace("\r\n", "\n")),
     ));
-    patch(source, edits)
+    Ok(edits)
 }
 
 #[cfg(test)]

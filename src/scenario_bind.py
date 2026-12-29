@@ -92,12 +92,10 @@ def bind(source, destination, dialogs, controls, verify_export=None):
 
 def retain(root, code):
     """Apply the game-only XML edits after all Galaxy call counts agree."""
-    from ums_scenario.compiler.retain import guard_retained
+    from ums_scenario.frontend.recovery_ast import _analysis
     from ums_scenario.native import core
 
-    changes, extra, libraries, checks = core.retention_plan(ET.tostring(root, encoding="unicode"), code)
-    for kind, counts in checks:
-        code = guard_retained(code, kind, *counts, libraries=libraries)
+    changes, extra, code = core.retention_plan(ET.tostring(root, encoding="unicode"), code, _analysis())
     if changes:
         # Keep the existing startup trigger and library objects live. A root
         # replacement would silently detach later insertions from the export.
