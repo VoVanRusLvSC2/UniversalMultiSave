@@ -24,7 +24,6 @@ from .source import (
 from .templates import galaxy
 
 # Public aliases retained for the scenario entry point and AI worker generator.
-from .compiler.runtime_modules import AI_STATE, AI_WAVES
 
 
 def generate(
@@ -673,7 +672,7 @@ def generate(
         lines, rows, report, expanded=expanded, scripts=scripts, visuals=visuals,
         table_visuals=table_visuals, bindings=bindings, geometries=geometries,
         area_slots=area_slots, isolated=isolated, observed=observed, reset_labels=reset_labels,
-        code=code, cinema=cinema,
+        source=source, cinema=cinema,
     )
     if expanded:
         eligible = {path for path,kind,_ in rows if kind=="Dialog"}

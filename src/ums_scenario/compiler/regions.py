@@ -1,6 +1,7 @@
 """Persistent keys for placed regions and immutable startup bindings."""
 from xml.etree import ElementTree
 from ..templates import galaxy
+from ..native import core
 
 
 def pending_verdicts(report, candidates):
@@ -226,14 +227,7 @@ def region_motion_ids(sources, ids):
     return tuple(sorted(targets.intersection(ids)))
 
 
-def motion_runtime(ids):
-    """Compress contiguous manifest ranges without resolving absent region IDs."""
-    from itertools import groupby
-    rules = []
-    for delta, entries in groupby(enumerate(ids), lambda pair: pair[1]-pair[0]):
-        last = list(entries)[-1][0]
-        rules.append(f"    if (slot<={last}) {{ return slot+{delta}; }}")
-    return galaxy("PlacedMotion").replace("@ids", "\n".join(rules)).replace("@count", str(len(ids)))
+motion_runtime = core.motion_runtime
 
 
 def argument_guard(phase, field, codes):

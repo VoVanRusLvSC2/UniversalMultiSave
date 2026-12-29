@@ -74,6 +74,7 @@ establish that a mission resumes after a checkpoint.
 | R2045–R2047 | Native transfer pipeline | 185 Rust tests passed, one ignored, Clippy clean. 215 Python regression scripts passed. 428/428 generated adapters and reports matched the previous implementation across 214 cases in both modes. |
 | R2044 | Remaining nine packed maps at 614dde6 | 794.61 s. Together with R2043 all 12 map archives and reports match R1961 by SHA-256, with 262 Partial unchanged. |
 | R2049–R2052 | Typed trigger dispatch slots | 188 Rust tests passed, one ignored, Clippy clean. The first integration run caught a lookup in the wrong template. All 26 scripts passed after correction, including 100-cycle table simulations, malformed masks and independent diagnostics. |
+| R2053–R2055 | Runtime modules and campaign AI | 191 Rust tests passed, one ignored, Clippy clean. 428/428 adapter and report comparisons matched R2048. 71/72 scripts passed initially. The retry fixture still injected Python QuickJS exceptions. It passed separately with the Rust bridge error, one isolated retry and propagation of repeat failures. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

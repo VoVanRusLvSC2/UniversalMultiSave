@@ -24,6 +24,7 @@ required = (
     "user_writers", "user_selectors_for_map",
     "user_routine", "user_calls", "USER_CODECS",
     "LinkedControls", "selection_target", "selection_transfer", "selection_readback",
+    "runtime_helpers", "runtime_world", "motion_runtime", "ai_workers",
     "dispatch_select", "dispatch_emit", "dispatch_call", "compile_transfer", "worker_transfer",
     "window_styles", "window_templates", "window_startup", "guarded_constructor",
     "slot_guard", "slot_owns", "variant_guard", "borrowed_guard",

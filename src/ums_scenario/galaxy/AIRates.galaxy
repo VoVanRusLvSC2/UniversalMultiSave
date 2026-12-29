@@ -1,0 +1,15 @@
+// Optional extensions of the owned AI wave checkpoint.
+// @capture
+            UMSA_CaptureWaves(p,prefix);
+// @capture_rates
+            if (uaRateKnown[p]) {
+                UMS_SaveBool(prefix+"rateSet",true);
+                UMS_SaveInt(prefix+"rate",uaRate[p]);
+            }
+            UMSA_CaptureWaves(p,prefix);
+// @restore
+                    matched+=1;
+// @restore_rates
+                    matched+=1;
+                    uaRateKnown[p]=false;
+                    if (UMS_LoadBool(prefix+"rateSet")) { UMSA_Rate(p,UMS_LoadInt(prefix+"rate")); }

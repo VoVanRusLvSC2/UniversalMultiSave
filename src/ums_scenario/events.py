@@ -3,38 +3,11 @@
 import hashlib
 import re
 
-from .fields import AI_WAVES
+from .native import core
 from .source import block, clean, fields, gui_order, trigger_nodes
 from .templates import galaxy
 
-AI_HOOKS = galaxy("AIHooks")
-
-
-def ai_workers(runtime, adapter):
-    """Wrap AI calls only in converted action bodies, keeping the XML and export identical."""
-    if AI_WAVES not in adapter or not runtime:
-        return runtime, adapter, 0
-    hits = list(re.finditer(r"\b(AISetAPM|AICampaignStart)\s*(?=\()", clean(runtime)))
-    if not hits:
-        return runtime, adapter, 0
-    for hit in reversed(hits):
-        name = "UMSA_Rate" if hit[1] == "AISetAPM" else "UMSA_Start"
-        runtime = runtime[: hit.start()] + name + runtime[hit.end() :]
-    adapter = adapter.replace(
-        "            UMSA_CaptureWaves(p,prefix);",
-        r"""            if (uaRateKnown[p]) {
-                UMS_SaveBool(prefix+"rateSet",true);
-                UMS_SaveInt(prefix+"rate",uaRate[p]);
-            }
-            UMSA_CaptureWaves(p,prefix);""",
-    )
-    adapter = adapter.replace(
-        "                    matched+=1;",
-        r"""                    matched+=1;
-                    uaRateKnown[p]=false;
-                    if (UMS_LoadBool(prefix+"rateSet")) { UMSA_Rate(p,UMS_LoadInt(prefix+"rate")); }""",
-    )
-    return AI_HOOKS + runtime, adapter, len(hits)
+ai_workers = core.ai_workers
 
 
 def _statement_end(text, start, end):
