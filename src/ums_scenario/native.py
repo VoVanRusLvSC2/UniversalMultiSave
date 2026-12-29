@@ -28,6 +28,7 @@ required = (
     "marker_key", "marker_template", "marker_inventory", "marker_merge", "marker_preflight",
     "marker_workers", "marker_release", "marker_resume", "marker_clocks", "presentation_owners",
     "VISION_HOOKS", "vision_observe", "vision_registry", "vision_sources", "vision_release",
+    "vision_include", "vision_span", "vision_prototypes",
     "vision_codec", "vision_describe",
     "placed_regions", "placed_points", "placed_manifest", "region_scope", "region_readers", "region_origins",
     "closed_shapes", "forwarded_shapes", "STOCK_REGION_READERS", "NATIVE_REGION_READERS",

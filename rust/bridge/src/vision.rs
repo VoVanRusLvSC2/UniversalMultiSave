@@ -6,7 +6,7 @@ use pyo3::{
     types::{PyDict, PyTuple},
 };
 use std::collections::{HashMap, HashSet};
-use ums_galaxy::vision::{camera, fixed};
+use ums_galaxy::vision::{anchors, camera, fixed};
 use ums_galaxy::{
     inventory::policy::Field,
     vision::{
@@ -275,9 +275,25 @@ fn camera_bounds(
     Ok((count > 0).then_some((output, count)))
 }
 
+#[pyfunction]
+fn vision_include(code: &str) -> Option<usize> {
+    anchors::include_end(code, false).map(|pos| code[..pos].chars().count())
+}
+#[pyfunction]
+fn vision_span(code: &str) -> Option<(usize, usize)> {
+    anchors::trigger_span(code)
+}
+#[pyfunction]
+fn vision_prototypes(runtime: &str) -> String {
+    anchors::prototypes(runtime)
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("VISION_HOOKS", hooks::HOOKS.to_vec())?;
     module.add_class::<VisionRegistry>()?;
+    module.add_function(wrap_pyfunction!(vision_include, module)?)?;
+    module.add_function(wrap_pyfunction!(vision_span, module)?)?;
+    module.add_function(wrap_pyfunction!(vision_prototypes, module)?)?;
     module.add_function(wrap_pyfunction!(vision_fixed, module)?)?;
     module.add_function(wrap_pyfunction!(fixed_vision_workers, module)?)?;
     module.add_function(wrap_pyfunction!(camera_bounds, module)?)?;

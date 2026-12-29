@@ -1,0 +1,8 @@
+// Additional registry prototypes for calls preceding the first trigger.
+// @duration
+void UMSR50_Reveal(int player,region area,fixed duration,bool cliffs);
+void UMSR50_RevealPlayable(int player,region area,fixed duration,bool cliffs);
+// @playable
+revealer UMSR47_CreatePlayableVision(int player,region area);
+// @table
+void UMSR47_DataTableSetRevealer(bool shared,string name,revealer h);

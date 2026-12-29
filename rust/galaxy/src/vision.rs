@@ -1,5 +1,6 @@
 //! Vision projection for both GUI maps and script-only includes.
 //! Produce a complete plan before changing any caller-owned source or registry.
+pub mod anchors;
 pub mod camera;
 pub mod codec;
 pub mod fixed;

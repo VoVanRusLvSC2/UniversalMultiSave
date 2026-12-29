@@ -1,28 +1,10 @@
 //! Insert the camera helper only when every participating component has
 //! a complete Recovery call-site projection. No partial edits on failure.
 use super::hooks::Site;
-use crate::{source::ScalarText, tokens};
+use crate::source::ScalarText;
 
 pub fn native_header(code: &str) -> Option<usize> {
-    let mut stream = tokens(code);
-    let include = stream
-        .find(|t| t.as_ref().is_ok_and(|v| v.text == "include"))?
-        .ok()?;
-    let name = stream.next()?.ok()?;
-    if name.text != "\"TriggerLibs/NativeLib\"" {
-        return None;
-    }
-    let view = ScalarText::new(code);
-    let start = view.byte(include.start);
-    let end = view.byte(name.end);
-    if !code[..start].rsplit('\n').next()?.trim().is_empty() {
-        return None;
-    }
-    let trailing = code[end..].split('\n').next()?;
-    if !trailing.trim().is_empty() {
-        return None;
-    }
-    Some(end + trailing.len())
+    super::anchors::include_end(code, true)
 }
 
 pub fn instrument(source: &str, mut calls: Vec<Site>, anchor: Option<usize>) -> Option<String> {
