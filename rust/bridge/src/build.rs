@@ -174,6 +174,54 @@ fn startup_actions(
     .map_err(error)
 }
 
+type StartupPlan = (
+    usize,
+    usize,
+    String,
+    String,
+    Vec<ums_map::gui::transaction::Patch>,
+);
+
+#[pyfunction]
+#[pyo3(signature=(xml,slots,source=None,map_id=None))]
+fn gui_startup(
+    py: Python<'_>,
+    xml: &str,
+    slots: Vec<u8>,
+    source: Option<&str>,
+    map_id: Option<&str>,
+) -> PyResult<StartupPlan> {
+    use ums_map::gui::startup;
+    let prepared = py
+        .allow_threads(|| match (source, map_id) {
+            (Some(code), None) => startup::prepare(xml, code, &slots),
+            (None, Some(id)) => startup::plan(xml, id, &slots),
+            _ => Err("Expected either a Galaxy source or a map ID.".into()),
+        })
+        .map_err(pyo3::exceptions::PyValueError::new_err)?;
+    Ok((
+        prepared.trigger,
+        prepared.action,
+        prepared.map_id,
+        prepared.review,
+        prepared.changes.patches(),
+    ))
+}
+
+#[pyfunction]
+#[pyo3(signature=(code,expected_id=None))]
+fn load_site(
+    py: Python<'_>,
+    code: &str,
+    expected_id: Option<&str>,
+) -> PyResult<(usize, usize, String)> {
+    py.allow_threads(|| {
+        ums_galaxy::linker::load_site(code, expected_id)
+            .map(|site| (site.start, site.end, site.id.to_owned()))
+    })
+    .map_err(pyo3::exceptions::PyValueError::new_err)
+}
+
 #[pyfunction]
 fn preload_actions(
     py: Python<'_>,
@@ -233,6 +281,8 @@ fn write_scenario(
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(startup_actions, module)?)?;
+    module.add_function(wrap_pyfunction!(load_site, module)?)?;
+    module.add_function(wrap_pyfunction!(gui_startup, module)?)?;
     module.add_function(wrap_pyfunction!(preload_actions, module)?)?;
     module.add("LIBRARY_WAITS", ums_galaxy::effects::LIBRARY_WAITS)?;
     module.add("NATIVE_WAITS", ums_galaxy::effects::NATIVE_WAITS)?;

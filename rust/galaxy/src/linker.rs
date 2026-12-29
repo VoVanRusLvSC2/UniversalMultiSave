@@ -32,9 +32,14 @@ struct Locations {
     helpers: usize,
     workers: Option<usize>,
 }
-fn locate(script: &str, id: &str) -> Result<Locations, String> {
-    let syntax = Syntax::parse(script)?;
-    let markers = calls::direct(&syntax, LOAD);
+pub struct LoadSite<'s> {
+    pub start: usize,
+    pub end: usize,
+    pub id: &'s str,
+}
+
+fn validated_load<'s>(syntax: &Syntax<'s>, expected: Option<&str>) -> Result<LoadSite<'s>, String> {
+    let markers = calls::direct(syntax, LOAD);
     let [load] = markers.as_slice() else {
         return Err(
             "Expected one direct GUI load_UMS action in a map trigger. Save and export again."
@@ -48,9 +53,24 @@ fn locate(script: &str, id: &str) -> Result<Locations, String> {
             "Set a literal map ID in load_UMS so the editor can preload both files.".into(),
         );
     }
-    if load.literal != Some(id) {
+    let id = load.literal.unwrap();
+    if expected.is_some_and(|value| value != id) {
         return Err("The map ID changed while preparing the script.".into());
     }
+    Ok(LoadSite {
+        start: load.start,
+        end: load.end,
+        id,
+    })
+}
+
+pub fn load_site<'s>(script: &'s str, expected: Option<&str>) -> Result<LoadSite<'s>, String> {
+    validated_load(&Syntax::parse(script)?, expected)
+}
+
+fn locate(script: &str, id: &str) -> Result<Locations, String> {
+    let syntax = Syntax::parse(script)?;
+    let load = validated_load(&syntax, Some(id))?;
     let ts = &syntax.items;
     let (mut owner, mut workers, mut helpers) = (None, None, None);
     let mut i = 0;

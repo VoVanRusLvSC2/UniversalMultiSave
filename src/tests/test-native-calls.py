@@ -31,7 +31,6 @@ for text in ('ok();\n bad([)]', 'ok();\n ( /*', 'ok();\n}'):
     assert len(errors) == 2 and errors[0] == errors[1]
 
 
-from unittest.mock import patch
 from map_io.preloads import load_site
 
 
@@ -41,8 +40,7 @@ source = f'// {load}("bad");\nvoid f(){{ {statement} }}'
 start, end, map_id = load_site(source)
 assert source[start:end] == statement and map_id == "First_01"
 from calls_reference import statements
-with patch("map_io.preloads.statements", statements):
-    assert load_site(source) == (start, end, map_id)
+assert statements(source, load) == [(start, end, map_id)]
 assert list(calls("A();B();C();", prefix=("A","B"))) == list(_reference_calls("A();B();C();", prefix=("A","B")))
 for invalid in (
     statement + statement,

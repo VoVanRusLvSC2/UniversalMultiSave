@@ -142,7 +142,7 @@ pub struct Preloads {
     pub review: String,
 }
 
-pub fn preloads(id: &str, slots: &[u8], used: &BTreeSet<String>) -> io::Result<Preloads> {
+pub(crate) fn bank_plan(id: &str, slots: &[u8]) -> io::Result<(Vec<String>, String)> {
     if slots.is_empty()
         || slots.iter().any(|s| !(1..=15).contains(s))
         || slots.windows(2).any(|s| s[0] >= s[1])
@@ -150,6 +150,20 @@ pub fn preloads(id: &str, slots: &[u8], used: &BTreeSet<String>) -> io::Result<P
         return Err(invalid("Expected unique sorted player slots from 1 to 15."));
     }
     let names = crate::bank_names(id).ok_or_else(|| invalid("Invalid bank ID"))?;
+    let players = slots
+        .iter()
+        .map(u8::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let review = format!(
+        "MapBanks\t{id}\t{}\nHumanSlots\t{players}\tMap bank preloads\n",
+        names.join(" ")
+    );
+    Ok((names, review))
+}
+
+pub fn preloads(id: &str, slots: &[u8], used: &BTreeSet<String>) -> io::Result<Preloads> {
+    let (names, review) = bank_plan(id, slots)?;
     let mut link = String::from("<Identifier>UMSMapBanks</Identifier><FlagAction />");
     let mut calls = String::new();
     let mut uid = 0xAB220001u32;
@@ -183,15 +197,6 @@ pub fn preloads(id: &str, slots: &[u8], used: &BTreeSet<String>) -> io::Result<P
         r#"<FunctionDef Type="FunctionDef" Id="AB220000" />"#,
     );
     let action = format!(r#"<Action Type="FunctionCall" Id="{uid:08X}" />"#);
-    let players = slots
-        .iter()
-        .map(u8::to_string)
-        .collect::<Vec<_>>()
-        .join(",");
-    let review = format!(
-        "MapBanks\t{id}\t{}\nHumanSlots\t{players}\tMap bank preloads\n",
-        names.join(" ")
-    );
     Ok(Preloads {
         action,
         elements,

@@ -10,6 +10,7 @@ pub mod placed;
 pub mod presentation;
 pub mod readback;
 pub mod records;
+pub mod startup;
 pub mod transaction;
 pub mod workers;
 pub type Item = (String, String);

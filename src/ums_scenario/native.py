@@ -99,7 +99,7 @@ required = (
     "external_libraries", "project_references", "reference_definition", "gui_tree", "trigger_names", "residual_waits", "lower_timer_waits", "GuiCalls", "verify_editor_dispatch", "detached_actions", "compile_extras", "extra_entry", "campaign_includes", "arguments", "handle_hints", "prior_units", "wait_schemas", "fragment_fields", "global_declarations", "array_extent", "script_fields",
     "LIBRARY_WAITS", "NATIVE_WAITS", "expose_script",
     "write_scenario", "bank_document",
-    "startup_actions", "preload_actions",
+    "startup_actions", "preload_actions", "gui_startup", "load_site",
     "prepare_map", "edit_manifest", "author_folder", "prepared_folder",
     "script_snapshot", "script_record",
     "runtime_library", "embed_runtime", "link_local_mods",
