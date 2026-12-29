@@ -8,6 +8,23 @@ use ums_galaxy::{
 };
 
 impl Analysis<'_> {
+    /// Reuse the same cached AST declaration query before field expansion.
+    pub fn schema(&mut self, source: &str) -> Result<Option<storage::Schema>, Failure> {
+        let Some(raw) = self.request(
+            "umsStorage",
+            &[
+                Scalar::Text(input(source.to_owned())),
+                Scalar::Text(literal(&json!([]))),
+            ],
+        )?
+        else {
+            return Ok(None);
+        };
+        serde_json::from_str(&raw)
+            .map(Some)
+            .map_err(|error| Failure::Query(error.to_string()))
+    }
+
     pub fn declarations(
         &mut self,
         source: &str,

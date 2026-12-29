@@ -31,6 +31,14 @@ A query key covers the bundle, function and typed arguments. The on-disk namespa
 
 Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exercise syntax and linking without the Python host. The full map builder still uses Python to orchestrate analysis, field generation and verification. The Rust test loads the vendored SDK from the repository.
 
+## Editor identities across exports
+
+The record pass uses the same Recovery declaration query as storage expansion. It matches each XML variable with its declaring structure, type and dimensions. For example, an XML maximum of 4 corresponds to an array of 5 cells. When a reference export is present, the root and member layout must agree before the working copy receives an identifier. Duplicate IDs and ambiguous names retain their original definitions.
+
+A [TriggerCreate](https://mapster.talv.space/galaxy/reference/trigger-create) call identifies a callback by name. Two registrations can share that name while using different handles. The compiler tracks the registrations separately and requires an unambiguous owner for replay. The editor graph also checks for shared XML actions before applying a wait guard.
+
+[DialogDestroy](https://mapster.talv.space/galaxy/reference/dialog-destroy) destroys child controls too. A temporary image on a destructible dialog needs a proven constructor for its parent. The worker checks the parent identity before recreating the child. See the [rollback tests](../rust/galaxy/src/frames/popup.rs) and [editor binding tests](../src/tests/test-identity-records50.py).
+
 ## From a call site to a saved execution
 
 The compiler uses the original source positions and lexical owners from Recovery. This follows the separation between symbol resolution, transformation and archive verification in [SC2 Galaxy Trigger Recovery](https://github.com/VoVanRusLvSC2/SC2-Galaxy-Trigger-Recovery). UMS needs additional evidence for suspension, event responses and replay.
@@ -146,6 +154,8 @@ The compiler uses the original source positions and lexical owners from Recovery
 | Publish worker routes, lifetime evidence, and verified frame code only for committed owners | [Frame publication](../rust/galaxy/src/frames/publish.rs), [local callbacks](../rust/galaxy/src/frames/registrations/local.rs) |
 | Project live unit array cells and reconstruct temporary image parents before replay | [Worker queries](../rust/recovery/src/analysis/worker.rs), [popup recipes](../rust/galaxy/src/frames/popup.rs) |
 | Trace library-scoped GUI actions, parameters and shared wait ownership | [Editor graph](../rust/map/src/gui/actions.rs) |
+| Match editor structure members, global names and inclusive array bounds to Recovery declarations | [Editor identities](../rust/map/src/gui/records.rs), [declaration query](../rust/recovery/src/analysis/declarations.rs) |
+| Reject destroyed or reassigned triggers and track escapes of record arrays | [Script ownership](../rust/galaxy/src/inventory/identity.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

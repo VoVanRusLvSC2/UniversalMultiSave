@@ -225,6 +225,7 @@ mod positions;
 mod presentation;
 mod publish;
 mod queries;
+mod records;
 mod recovery;
 mod registrations;
 mod retention;
@@ -282,6 +283,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     registrations::register(module)?;
     models::register(module)?;
     gui::register(module)?;
+    records::register(module)?;
     library::register(module)?;
     recovery::register(module)?;
     interface::register(module)?;

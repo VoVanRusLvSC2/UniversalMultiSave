@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 pub type Decl = (String, String, Vec<Option<i64>>);
 pub type Record = (String, Vec<Decl>);
+pub type Schema = (Vec<Decl>, Vec<Record>, Vec<Decl>);
 pub type Field = (String, String, Vec<(String, String)>);
 
 #[derive(Clone, Default)]
@@ -29,7 +30,7 @@ impl Scope<'_> {
 
 /// Read the exact array triples emitted by the Recovery AST.
 pub fn from_recovery(json: &str) -> Result<Vec<Field>, String> {
-    let (roots, records, aliases): (Vec<Decl>, Vec<Record>, Vec<Decl>) =
+    let (roots, records, aliases): Schema =
         serde_json::from_str(json).map_err(|e| format!("Invalid storage declarations: {e}"))?;
     expand(&roots, &records, &aliases)
 }

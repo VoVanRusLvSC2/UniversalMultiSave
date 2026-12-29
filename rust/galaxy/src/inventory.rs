@@ -4,6 +4,7 @@ pub mod dialog_projection;
 pub mod dialogs;
 pub mod domains;
 pub mod factories;
+pub mod identity;
 pub mod lifetime;
 pub mod origins;
 pub mod policy;
