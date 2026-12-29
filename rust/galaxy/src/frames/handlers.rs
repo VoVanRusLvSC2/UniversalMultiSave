@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 pub type Handler = (String, Range, usize, usize, bool, bool, bool);
 pub type Inventory = (Vec<Handler>, Vec<(String, usize)>);
 
-fn globals<'a>(syntax: &Syntax<'a>) -> Vec<&'a str> {
+pub(crate) fn globals<'a>(syntax: &Syntax<'a>) -> Vec<&'a str> {
     let mut names = vec![];
     let ts = &syntax.items;
     let mut i = 0;

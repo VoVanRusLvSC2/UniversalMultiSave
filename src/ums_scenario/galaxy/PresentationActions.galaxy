@@ -9,3 +9,38 @@ if ($field>0) { $action($field); $field=0; }
 if ($player==$seat) { $mark }
 // @placed
 if ($lookup!=null && $lookup==$placed) { $mark }
+// @pause
+if (UMSX_Held()) { return true; }
+// @write
+        if (key=="$key") { $line matched=true; }
+// @stage_write
+        if (key=="$key") { $line }
+// @repaint
+// Replay only constant visual operations generated for this map.
+bool UMSX_Repaint(bool testConds,bool runActions) {
+    int i=0;
+    int n;
+    string key;
+    bool matched;
+    if (!runActions) { return true; }
+$actors    UMSX_LoadCoverage();
+    n=UMSX_LoadPresentation();
+    while (i<n) {
+        key=UMSX_Read(i);
+        matched=false;
+        if (key=="absent") { matched=true; }
+$writes        UMSX_Result(matched);
+        i+=1;
+    }
+    return true;
+}
+// @stage
+// Reassert the recorded stage after the engine updates vision and the minimap.
+void UMSR_Stage() {
+    int i=0;
+    string key=UMSX_Read(0);
+    while (i<1024 && key!=null && key!="") {
+$writes        i+=1;
+        key=UMSX_Read(i);
+    }
+}

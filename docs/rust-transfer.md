@@ -33,6 +33,7 @@ flowchart TD
 | Region and window selection, field types and scalar encoding | [selection](../rust/galaxy/src/inventory/selection.rs), [geometry](../rust/galaxy/src/inventory/regions.rs), [values](../rust/galaxy/src/inventory/values.rs) |
 | Animation, order and Data Table call sites | [source edits](../rust/galaxy/src/presentation.rs) |
 | Visual commands, owner lookups and replay eligibility | [statement journal](../rust/galaxy/src/presentation/journal.rs), [replay](../rust/galaxy/src/presentation/replay.rs), [Galaxy templates](../src/ums_scenario/galaxy/PresentationActions.galaxy) |
+| GUI callback ranges, bookmark events, pause guards and replay | [native GUI pass](../rust/galaxy/src/presentation/gui.rs), [XML adapter](../src/ums_scenario/presentation.py) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |
 | Array keys, sparse values and phase ordering | [transfer](../rust/galaxy/src/transfer.rs), [order](../rust/galaxy/src/transfer/order.rs), [closing](../rust/galaxy/src/transfer/closing.rs) |
@@ -59,5 +60,7 @@ flowchart TD
 7. Project trigger aliases from ownership facts. The human-readable verdict is output only. A table cannot supply a stable callback to another table once its own registration is removed.
 8. Distinguish a missing object from an unsafe reference. Proved empty slots still require a marker and readback. A global destroy operation invalidates a local timer-window recipe. An owner that already serializes a field retains that responsibility.
 9. Fill the field summary in the owned lifecycle template before adding any map data. Expand callback slots once, on dedicated lines. Quoted labels, Data Table keys and comments may legitimately contain marker names.
+10. Resolve editor callbacks in their own library, using global declarations and executable tokens. Keep unrelated timer writes and captions observable when a trigger waits for another trigger. Validate pause guard IDs across all libraries before editing the XML tree.
+11. Treat computed handle indices as potentially effectful. A guard may reread only a known stable slot or an approved read-only event expression. Never re-evaluate a custom selector to clear a retired handle.
 
 The [coverage log](pre-1.0-coverage.md) distinguishes compiler equivalence, simulations and packed output. For a release, validate the resulting gameplay separately. A byte-identical archive can retain the same limitations as the reference build.

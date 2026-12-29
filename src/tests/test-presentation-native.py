@@ -1,5 +1,7 @@
 """Check the actual Recovery / native journal boundary, including scalar offsets."""
-from ums_scenario.presentation import index_table_names, observe_actions
+import xml.etree.ElementTree as ET
+
+from ums_scenario.presentation import gate_events, index_table_names, observe_actions, visual_bindings
 
 
 def observe(text):
@@ -34,3 +36,60 @@ source = (
 once = index_table_names(source)
 assert once.count('UMSX_TableKey(NextName())') == 1
 assert index_table_names(once) == once
+
+
+# A collision in a library must not leave the map only partially rewritten.
+def scope(parent, name):
+    tree = ET.SubElement(parent, 'Root')
+    ET.SubElement(tree, 'Item', Type='Trigger', Id='01')
+    trigger = ET.SubElement(parent, 'Element', Type='Trigger', Id='01')
+    ET.SubElement(trigger, 'Identifier').text = name
+    ET.SubElement(trigger, 'Action', Type='FunctionCall', Id='02')
+
+
+def handler(name):
+    return f"""trigger {name};
+bool {name}_Func(bool testConds, bool runActions) {{
+    // Conditions
+    if (testConds) {{ Check(); }}
+    // Actions
+    if (!runActions) {{ return true; }}
+    Start();
+    return true;
+}}
+"""
+
+
+root = ET.Element('TriggerData')
+scope(root, 'First')
+lib = ET.SubElement(root, 'Library', Id='ZZ')
+scope(lib, 'Second')
+collision = ET.SubElement(lib, 'Element', Type='FunctionCall', Id='AB250000')
+code = '// Первая 🛠\n' + handler('gt_First') + handler('libZZ_gt_Second')
+before = ET.tostring(root)
+try:
+    gate_events(root, code)
+except ValueError as exc:
+    assert 'collision' in str(exc)
+else:
+    raise AssertionError('The library collision was ignored')
+assert ET.tostring(root) == before
+lib.remove(collision)
+fenced, count = gate_events(root, code)
+assert count == 2 and fenced.count('UMSX_Held()') == 2
+assert lib.find("Element/Action").get("Library") == "ZZ"
+before = ET.tostring(root)
+assert gate_events(root, fenced) == (fenced, 0)
+assert ET.tostring(root) == before
+
+# A potential suspension in another action must not silence timer capture.
+for join in ('TriggerExecute(other, true, true)', 'TriggerWaitForTrigger(other, true)'):
+    root = ET.Element('TriggerData')
+    scope(root, 'Flow')
+    flow = handler('gt_Flow').replace(
+        'Start();', join + ';\n    TimerStart(gv_t, 1.0, false, c_timeGame);'
+    )
+    patched, workers, _, report = visual_bindings(root, flow, '', False)
+    assert (patched + workers).count('UMSX_Start(') == 1
+    assert (patched + workers).count(join) == 1
+    assert 'Observed\t1\tTimerStart' in report

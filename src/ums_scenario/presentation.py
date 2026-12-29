@@ -63,51 +63,53 @@ def observe_actions(body, recipes, counts, actors, vision=False, doodads=()):
     return observed_calls(transformed)
 
 
+def _patch_source(code, edits):
+    """Apply non-overlapping edits once in original Unicode coordinates."""
+    parts = []
+    cursor = 0
+    for start, end, patch in sorted(edits):
+        if not cursor <= start <= end <= len(code):
+            raise ValueError("Invalid editor action span")
+        parts.extend((code[cursor:start], patch))
+        cursor = end
+    return "".join(parts) + code[cursor:]
+
+
 def gate_events(root, code, library=""):
-    """Fence event actions in both the editor tree and its matching source export."""
-    prefix=re.escape("lib"+library+"_") if library else ""
-    names = re.findall(r"^trigger\s+("+prefix+r"gt_\w+)\s*;",clean(code),re.MULTILINE)
-    if library and len(names)!=len(gui_order(root)):
-        raise ValueError(f"Unmatched GUI trigger declaration order in library {library}")
-    nodes = trigger_nodes(names, root, "lib"+library+"_" if library else "")
-    used = {e.get("Id") for e in root.findall("Element")}
-    changes = []
-    for index, m in enumerate(
-        re.finditer(
-            r"^bool ("+prefix+r"gt_\w+)_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}",
-            code,
-            re.MULTILINE | re.DOTALL,
+    """Match every XML action before editing either the source or its GUI."""
+    check, groups = core.presentation_entries(code)
+    scopes = [(root, library)]
+    if not library:
+        scopes.extend(
+            (lib, lib.get("Id")) for lib in root.findall("Library")
+            if lib.get("Id") not in (None, "", "A55E0401") and lib.find("Root") is not None
         )
-    ):
-        node = nodes.get(m[1])
-        if node is None or node.find("Action") is None:
-            continue
-        if "LoadUMS(" in m[2] or "UMSW_Run" in m[2] or "UMS_On" in m[2]:
-            continue
-        mark = re.search(r"// Actions\s*if\s*\(!runActions\)\s*\{\s*return true;\s*\}", m[2])
-        if not mark:
-            continue
-        uid = f"{0xAB250000 + index:08X}"
-        if uid in used:
-            raise ValueError("Pause action ID collision")
-        check = "if (UMSX_Held()) { return true; }"
-        node.insert(
-            list(node).index(node.find("Action")), ET.Element("Action", Type="FunctionCall", Id=uid, **({"Library":library} if library else {}))
-        )
-        action = ET.SubElement(root, "Element", Type="FunctionCall", Id=uid)
+    pending = []
+    for tree, ident in scopes:
+        names, entries = groups.get(ident, ([], []))
+        if ident and len(names) != len(gui_order(tree)):
+            raise ValueError(f"Unmatched GUI trigger declaration order in library {ident}")
+        nodes = trigger_nodes(names, tree, f"lib{ident}_" if ident else "")
+        used = {e.get("Id") for e in tree.findall("Element")}
+        for name, ordinal, _, _, (offset, _), _, pause, _ in entries:
+            node = nodes.get(name)
+            if not pause or node is None or node.find("Action") is None:
+                continue
+            uid = f"{0xAB250000 + ordinal:08X}"
+            if uid in used:
+                raise ValueError("Pause action ID collision")
+            used.add(uid)
+            pending.append((offset, tree, node, uid, ident))
+    edits = [(offset, offset, "\n    " + check) for offset, *_ in pending]
+    code = _patch_source(code, edits)
+    for _, tree, node, uid, ident in pending:
+        owner = {"Library": ident} if ident else {}
+        ref = ET.Element("Action", Type="FunctionCall", Id=uid, **owner)
+        node.insert(list(node).index(node.find("Action")), ref)
+        action = ET.SubElement(tree, "Element", Type="FunctionCall", Id=uid)
         ET.SubElement(action, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123")
         ET.SubElement(action, "ScriptCode").text = block(check)
-        changes.append(m.start(2) + mark.end())
-    for offset in reversed(changes):
-        code = code[:offset] + "\n    " + check + code[offset:]
-    total=len(changes)
-    if not library:
-        for lib in root.findall("Library"):
-            ident=lib.get("Id")
-            if ident and ident!="A55E0401" and lib.find("Root") is not None:
-                code,count=gate_events(lib,code,ident)
-                total+=count
-    return code,total
+    return code, len(pending)
 
 
 def bind_caption_leaves(root, node, actions, after):
@@ -168,42 +170,26 @@ def visual_bindings(root, code, runtime, cinema, vision=False, doodads=()):
     counts = {}
     report = []
     runtime = observe_actions(runtime, recipes, counts, actors, vision, doodads)
-    listeners = re.findall(
-        r"(?m)^\s*TriggerAddEventCutsceneBookmarkFired\(\s*(gt_\w+)\s*,", clean(code)
-    )
-    names = re.findall(r"^trigger\s+(gt_\w+)\s*;", clean(code), re.MULTILINE)
+    _, groups = core.presentation_entries(code)
+    names, entries = groups.get("", ([], []))
     nodes = trigger_nodes(names, root)
     patches = []
     extra = []
     used = {e.get("Id") for e in root.findall("Element")}
-    for index, m in enumerate(
-        re.finditer(
-            r"^bool (gt_\w+)_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}",
-            code,
-            re.MULTILINE | re.DOTALL,
-        )
-    ):
-        name, body = m.groups()
-        if name not in nodes or "// Actions" not in body:
+    for name, index, locals_span, marker, (start, end), bookmarks, _, visual in entries:
+        if name not in nodes or not visual:
             continue
-        pre, actions = body.split("// Actions", 1)
-        guard = re.match(r"\s*if\s*\(!runActions\)\s*\{\s*return true;\s*\}", actions)
-        if not guard or "UMSW_Run" in actions or "libA55E0401_gf_LoadUMS(" in actions:
-            continue
-        actions = actions[guard.end() :]
-        # Never duplicate a local initializer with effects or lose a lexical event context.
-        prefix = pre.split("// Conditions")[0]
-        if re.search(r"=\s*\w+\s*\(", clean(prefix)) or "Wait(" in clean(actions):
-            continue
+        actions = code[start:end]
+        prefix = code[slice(*locals_span)]
         after = observe_actions(actions, recipes, counts, actors, vision, doodads)
-        if name in listeners and cinema:
+        if bookmarks and cinema:
             after = (
                 "\n    if (!UMS_FilmEvent("
                 + str(index)
                 + ",EventCutsceneId(),EventCutsceneBookmark(),EventPlayer())) { return true; }\n"
                 + after
             )
-            report.append(f"BookmarkGuard\t{listeners.count(name)}\t{name}")
+            report.append(f"BookmarkGuard\t{bookmarks}\t{name}")
         if after == actions:
             continue
         uid = f"{0xAB230000 + index:08X}"
@@ -219,7 +205,7 @@ def visual_bindings(root, code, runtime, cinema, vision=False, doodads=()):
             if actions != original:
                 rewrite_placed_xml(root, node.findall("Action"))
         if after == actions or bind_caption_leaves(root, node, actions, after):
-            patches.append((m.end(2) - len(original), m.end(2), after))
+            patches.append((start, end, after))
             continue
         # The editor discovers external library includes through native GUI actions.
         # Keep a straight-line block intact when we only need to record its visual writes.
@@ -270,7 +256,7 @@ def visual_bindings(root, code, runtime, cinema, vision=False, doodads=()):
             ET.SubElement(call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123")
             ET.SubElement(call, "ScriptCode").text = block(record.strip())
             merged = actions[: tail.start()] + record + actions[tail.start() :]
-            patches.append((m.end(2) - len(original), m.end(2), merged))
+            patches.append((start, end, merged))
             continue
         for act in node.findall("Action"):
             node.remove(act)
@@ -288,62 +274,18 @@ def visual_bindings(root, code, runtime, cinema, vision=False, doodads=()):
         )
         patches.append(
             (
-                m.start(2) + body.index("// Actions"),
-                m.end(2),
+                marker,
+                end,
                 "// Actions\n    if (!runActions) { return true; }\n    "
                 + worker
                 + "();\n    return true;\n",
             )
         )
-    for start, end, patch in reversed(patches):
-        code = code[:start] + patch + code[end:]
+    code = _patch_source(code, patches)
     for name, count in sorted(counts.items()):
         report.append(f"Observed\t{count}\t{name}")
-    repaint = [
-        "// Replay only constant visual operations generated for this map.",
-        "bool UMSX_Repaint(bool testConds,bool runActions) {",
-        "    int i=0;",
-        "    int n;",
-        "    string key;",
-        "    bool matched;",
-        "    if (!runActions) { return true; }",
-        "    UMSX_LoadCoverage();",
-        "    n=UMSX_LoadPresentation();",
-        "    while (i<n) {",
-        "        key=UMSX_Read(i);",
-        "        matched=false;",
-    ]
-    for field in sorted(actors):
-        repaint.insert(
-            7, f'    if ({field}!=null) {{ ActorSend({field},"Destroy"); {field}=null; }}'
-        )
-    repaint.append('        if (key=="absent") { matched=true; }')
-    for token, line in recipes.items():
-        repaint.append(f'        if (key=="{token}") {{ {line} matched=true; }}')
-    repaint += ["        UMSX_Result(matched);", "        i+=1;", "    }", "    return true;", "}"]
-    # Restore the map mask after fog and camera work, while all original handlers are fenced.
-    final = [
-        "// Reassert the recorded stage after the engine updates vision and the minimap.",
-        "void UMSR_Stage() {",
-        "    int i=0;",
-        "    string key=UMSX_Read(0);",
-        '    while (i<1024 && key!=null && key!="") {',
-    ]
-    for token, line in recipes.items():
-        if line.startswith(
-            (
-                "TerrainShowRegion(",
-                "PlayerSetBounds(",
-                "CameraSetBounds(",
-                "RegionPlayableMapSet(",
-                "libNtve_gf_ShowHideDoodadsInRegion(",
-            )
-        ):
-            final.append(f'        if (key=="{token}") {{ {line} }}')
-    final += ["        i+=1;", "        key=UMSX_Read(i);", "    }", "}"]
-    if len(final) > 9:
-        repaint += final
-    return code, runtime + "\n" + "\n".join(extra), "\n".join(repaint), "\n".join(report) + "\n"
+    repaint = core.repaint_actions(list(actors), list(recipes.items()))
+    return code, runtime + "\n" + "\n".join(extra), repaint, "\n".join(report) + "\n"
 
 
 # Only rename the callee token. Arguments, comments and string offsets are preserved.

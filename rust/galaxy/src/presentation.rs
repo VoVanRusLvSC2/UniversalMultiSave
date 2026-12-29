@@ -2,6 +2,7 @@
 //! ranges so nested expressions, string literals and comments stay intact.
 use crate::{calls::Syntax, source::ScalarText, Kind};
 use std::collections::HashSet;
+pub mod gui;
 pub mod journal;
 pub mod replay;
 
