@@ -29,6 +29,7 @@ mod startup_controls;
 mod subscriptions;
 mod surface;
 mod values;
+mod widget_sites;
 mod widgets;
 mod windows;
 use pyo3::{exceptions::PyValueError, prelude::*};
@@ -155,6 +156,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     windows::register(module)?;
     surface::register(module)?;
     widgets::register(module)?;
+    widget_sites::register(module)?;
     selections::register(module)?;
     shared::register(module)?;
     shared_hosts::register(module)?;

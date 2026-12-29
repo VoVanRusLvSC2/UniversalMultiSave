@@ -1,8 +1,8 @@
 """Register UI identities in editable includes, using Recovery call spans."""
-from collections import Counter, defaultdict
+from collections import defaultdict
 
 from ..frontend.recovery_ast import index
-from ..templates import galaxy
+from ..native import core
 
 
 def helper_diagnostics(path, source, tree, captured=()):
@@ -61,29 +61,6 @@ def _delayed_siblings(tree, delayed, families):
         if current and current[0] <= pos:
             groups[current[0], owner].append(target)
     return [tuple(group) for group in groups.values() if len(group) > 1]
-
-
-def _delayed_parents(source, facts, claims, state, path):
-    """Only reconnect constructors dominated by a proven scalar registration.
-
-    The wait may have changed the engine's last dialog. A sibling using the
-    named panel after the yield is required in addition to the creation site.
-    """
-    from collections import Counter, defaultdict
-    from ..presentation import binding_key
-
-    counts = Counter(name for name, kind, _ in facts["registrations"] if kind == "Dialog")
-    for owner, binding, start, end, handler in facts.get("delayedParents", ()):
-        if counts[owner] != 1 or owner not in state.scalar_widgets or binding not in claims:
-            continue
-        key = binding_key(owner, "Dialog")
-        if claims[binding][1] != f'UMSL47_Claim("{key}",false,':
-            continue
-        if source[start:end] != "DialogLastCreated()":
-            continue
-        line = source.count("\n", 0, start) + 1
-        state.warnings.append(f"DelayedParent48\t{owner}\t{handler}\t{path}:{line}")
-        yield start, (end, owner)
 
 
 def suspended_dialogs(tree, source, filename):
@@ -198,18 +175,9 @@ def observe_widgets(exported, files, state):
             state.warnings.append(f"DelayedLabel50\t{owner}\t{child}\t{callback}\t{local}\t{",".join(effects)}")
     from .object_registry import remember_private
     constructors = dict(facts["constructors"])
-    sites = {}
-    by_path = {}
-    observed_sites = facts["registrations"] + facts["directWidgets"]
-    for field,kind,pos in observed_sites:
-        if "?" in field or field in facts["invalidWrites"]:
-            continue
-        by_path.setdefault(field,set()).add(kind)
-    for field,kind,pos in observed_sites:
-        if by_path.get(field) != {kind} or (field in state.guarded_widgets and kind!="Dialog"):
-            continue
-        state.observed_widgets[field] = kind
-        sites[pos] = "DialogControlLastCreated" if kind=="Control" else "DialogLastCreated"
+    tree = index(source)
+    lifecycle = core.WidgetSites(tree)
+    sites, factories, direct, available = lifecycle.observe(state)
     # Freeze effects before instrumenting this include. The main script
     # alone cannot see private constructors, aliases or callback reads.
     from .registered_effects import isolated_effects, isolated_windows
@@ -232,14 +200,6 @@ def observe_widgets(exported, files, state):
         for child in variants_:
             state.warnings.append(f"DelayedFactory48\tControl\t{child}\t{parent}")
             state.registered_effects[child] = ("c_triggerControlTypeImage", ["DialogControlSetSize"], [])
-    factories = set()
-    for field, end in facts.get("factorySites", []):
-        if (field in facts["invalidWrites"] or field in state.guarded_widgets
-                or "?" in field or by_path.get(field, {"Control"}) != {"Control"}):
-            continue
-        state.observed_widgets[field] = "Control"
-        factories.add(end)
-    direct = {field for field, _, _ in facts["directWidgets"]}
     if not sites and not factories:
         return
     recipes = {}
@@ -270,18 +230,15 @@ def observe_widgets(exported, files, state):
         key = binding_key(field.replace("[]","[i0]"),kind)
         target = field.replace("[]",f"[{slot}]")
         suffixes[end] = f' UMSL47_Claim("{key}_"+IntToString({slot}),{str(kind=="Control").lower()},{target});'
-    from .scalar_widgets import scalar_families, stamp_edits
+    from .scalar_widgets import scalar_families
     other_sources = [exported, *(text for key,text in files.items() if key!=path)]
-    tree = index(source)
     state.scalar_widgets = {}
     state.inherited_labels = {}
     if not any("TriggerAddEventDialogControl" in text for text in other_sources):
-        available = {name:next(iter(kinds)) for name,kinds in by_path.items() if name not in direct and len(kinds)==1}
         delayed = {}
         links = {}
         equivalent = {}
-        from .anonymous_slots import borrowed_claims
-        borrowed = borrowed_claims(tree, state, other_sources, {}, preview=True)
+        borrowed = lifecycle.preview(state, other_sources)
         # A journaled list writer consumes the current handle without exporting
         # it. Narrow this exception to proven private scalar factory candidates.
         journaled = {name for name, family in state.registered_clicks.items()
@@ -333,71 +290,6 @@ def observe_widgets(exported, files, state):
         for field,kind,pos in facts["registrations"]:
             if field in state.observed_widgets and field not in state.guarded_widgets:
                 sites[pos] = "DialogControlLastCreated" if kind=="Control" else "DialogLastCreated"
-    indexed = {name for name,(_,body,_) in state.scalar_widgets.items() if isinstance(body,dict)}
-    claims = stamp_edits(tree, state.scalar_widgets, indexed)
-    # A mixed array gets one concrete key for every written slot. Some
-    # identities have no reproducible factory but still hold live dialogs.
-    cell_writers = Counter()
-    for field,slot,start in facts["literalSlots"]:
-        if field in indexed and state.observed_widgets[field]=="Dialog":
-            target=field[:-2]+"["+slot+"]"
-            if target not in state.scalar_widgets[field][1]:
-                if start not in claims:
-                    raise ValueError(f"Missing indexed window stamp for {target}")
-                cell_writers[target]+=1
-    state.observed_cells.update(cell_writers)
-    for target,count in sorted(cell_writers.items()):
-        state.warnings.append(f"ObservedCell48\tDialog\t{target}\t{count}")
-    # A replay constructor cannot stand in for a missing original writer.
-    counts = Counter((key, kind) for key, kind, _ in facts["registrations"]
-                     if key in state.scalar_widgets and key not in indexed and "[" not in key)
-    for (key, kind), count in sorted(counts.items()):
-        if count > 1:
-            state.warnings.append(f"RepeatedClaims48\t{kind}\t{key}\t{count}")
-    from .anonymous_slots import borrowed_claims
-    borrowed_claims(tree, state, other_sources, claims)
-    for _, _, members in state.scalar_widgets.values():
-        for name in members:
-            if name in facts.get("borrowedOnly", ()) and name not in state.borrowed_controls:
-                raise ValueError(f"Missing worker binding for reconstructed array {name}")
-    from .widget_claims import claim_observed_fields, claim_branch_controls
-    branches = claim_branch_controls(tree, state, other_sources, factories)
-    claim_observed_fields(tree, state, other_sources, claims, sites)
-    sites.update(calls)
-    sites.update(constructors)
-    # All insertions and substitutions refer to original source offsets.
-    # Do not let a parent replacement swallow a registration or claim.
-    replacements = dict(_delayed_parents(source, facts, claims, state, path))
-    for i, fn in sites.items():
-        if not source.startswith(fn, i):
-            raise ValueError("Mismatched UI registration span")
-        prefix = ""
-        if i in claims:
-            end, prefix = claims[i]
-            if not i < end <= len(source) or source[end - 1] != ")":
-                raise ValueError("Mismatched UI claim span")
-            edits[end] = ")" + edits.get(end, "")
-        edits[i] = edits.get(i, "") + prefix + "UMSL47_"
-    for i in factories | suffixes.keys():
-        if i <= 0 or source[i - 1] != ";":
-            raise ValueError("Mismatched UI factory or slot span")
-        register = " UMSL47_DialogControlLastCreated();" if i in factories else ""
-        edits[i] = branches.get(i, register) + suffixes.get(i, "") + edits.get(i, "")
-    parts = []
-    cursor = 0
-    for pos in sorted(edits.keys() | replacements.keys()):
-        if pos < cursor or (pos in edits and pos in replacements):
-            raise ValueError("Overlapping UI registration and parent binding")
-        end, insertion = replacements.get(pos, (pos, edits.get(pos)))
-        parts.extend((source[cursor:pos], insertion))
-        cursor = end
-    parts.append(source[cursor:])
-    source = "".join(parts)
-    # Once the whole source is observed, use the same parent generation for
-    # every control. A creation with no registered parent must stay unknown.
-    # The script may be included before the mod. This part uses natives only.
-    stamps = galaxy("WidgetSlot") if suffixes or claims or branches else ""
-    # Downstream analysis inventories native calls in emitted includes.
-    # An unused bulk-deletion wrapper would invent a map-wide retirement.
-    bulk = galaxy("ClearDialogChildren48") if any(fn == "DialogControlDestroyAll" for _, fn in calls) else ""
-    files[path] = "\n".join((galaxy("WidgetIdentity"), bulk, stamps, source))
+    edits = dict(insertions=edits, sites=sites, calls=dict(calls), constructors=constructors,
+                 factories=factories, suffixes=suffixes)
+    files[path] = lifecycle.instrument(source, str(path), facts, state, other_sources, edits)

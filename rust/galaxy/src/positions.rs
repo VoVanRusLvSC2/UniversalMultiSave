@@ -85,6 +85,10 @@ impl Positions {
             ("delayedChildren", &[2]),
             ("claimSlots", &[2]),
             ("assignmentAxes", &[2]),
+            // Host and template claims are joined against registration
+            // offsets. Keep the block identity in the same coordinate system.
+            ("panelRoots", &[2, 3]),
+            ("panelSites", &[4, 5, 6]),
             ("dialogPublications", &[1]),
             ("buttonTransfers", &[2]),
             ("recipes", &[4]),
@@ -266,6 +270,8 @@ mod tests {
         let mut data = json!({"functions":[[4,10,10]], "preambles":[[0,2,4,10,4]],"widgets":{
             "helperControls":[[4,4,4,"#10",4,10]],"widgetOwners":[[4,4,"field#10"]],
             "literalCells":[[10,4,4,[[4,10]],[[10,4]]]],
+            "panelRoots":[["p","w",10,4,"i"]],
+            "panelSites":[["x","p","Image","layout",10,7,4,["i","4"]]],
             "layoutGroups":[{"decl":4,"stop":10,"parts":[[4,4,4,10,10]]}],
             "anonymousPlans":[[4,4,4,null,[[4,4,4,10,10]]]],"late":[4,10]
         }});
@@ -278,6 +284,11 @@ mod tests {
         assert_eq!(w["literalCells"][0], json!([10, 4, 2, [[2, 8]], [[8, 4]]]));
         assert_eq!(w["layoutGroups"][0]["parts"][0], json!([4, 4, 2, 8, 8]));
         assert_eq!(w["anonymousPlans"][0][4][0], json!([4, 4, 2, 8, 8]));
+        assert_eq!(w["panelRoots"][0], json!(["p", "w", 8, 2, "i"]));
+        assert_eq!(
+            w["panelSites"][0],
+            json!(["x", "p", "Image", "layout", 8, 5, 2, ["i", "4"]])
+        );
         assert_eq!(w["late"], json!([2, 8]));
     }
     #[test]

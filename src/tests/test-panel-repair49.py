@@ -39,6 +39,15 @@ assert verify(code,report)==1
 assert "Template child repair under a surviving panel" in report
 assert "PanelRoot49\tControl\tgv_hosts[i0]\tgv_window" in report
 assert "gv_hosts[i0]=UMSP49_Root(" in code
+
+# Recovery uses UTF-16 offsets. A supplementary character in a comment must
+# not detach an otherwise identical panel template from its assignment.
+for prefix in ("// \U0001f308\U0001f680\n", "// \U0001f4a1\r\n"):
+    shifted, shifted_code, shifted_report = compile_ui(prefix + source)
+    assert shifted.panel_roots == state.panel_roots
+    assert shifted.panel_templates.keys() == state.panel_templates.keys()
+    assert verify(shifted_code, shifted_report) == 1
+    assert shifted_code == code
 for changed in (code.replace("UMSP50_Seats(k,", "Missing(k,"),
                 code.replace("UMSP50_Index(", "Missing(", 1),
                 code.replace("UMSP50_Index(", "Missing("),

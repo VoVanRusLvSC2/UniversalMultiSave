@@ -16,6 +16,7 @@ pub mod startup;
 pub mod startup_controls;
 pub mod subscriptions;
 pub mod values;
+pub mod widget_sites;
 use crate::declarations::{self, Detail};
 use crate::storage::{expand, Decl, Field};
 use std::collections::{HashMap, HashSet};

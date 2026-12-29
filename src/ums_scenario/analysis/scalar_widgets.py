@@ -3,6 +3,7 @@ from collections import Counter
 import json
 
 from ..frontend.recovery_ast import _parser_input, _worker_parser, index
+from ..native import core
 from ..presentation import binding_key
 from ..parser.lexer import tokens
 from ..source import shape
@@ -16,17 +17,7 @@ _CREATORS = {"DialogCreate", "DialogControlCreate"} | {
 
 
 def stamp_edits(tree, fields, indexed=()):
-    ends = {start:end for start,end,_,name,arity in tree["calls"]
-            if name in ("DialogLastCreated", "DialogControlLastCreated") and not arity}
-    edits = {}
-    slots = {start:field[:-2]+"["+slot+"]" for field,slot,start in tree["widgets"].get("literalSlots", ())
-             if field in indexed}
-    for field, kind, start in tree["widgets"]["registrations"]:
-        if start in slots or (field in fields and "[" not in field):
-            field = slots.get(start, field)
-            key = binding_key(field, kind)
-            edits[start] = (ends[start], f'UMSL47_Claim("{key}",{str(kind=="Control").lower()},')
-    return edits
+    return core.WidgetSites(tree).stamps(fields, indexed)
 
 
 def _project(body, required, indexed=(), *, bounded_loop=False, borrowed=(), layered=False):
@@ -58,8 +49,7 @@ def _project(body, required, indexed=(), *, bounded_loop=False, borrowed=(), lay
                 rank = field.count("[]")
                 if not bounded_loop or rank not in ((1, 2) if layered else (1,)) or len(axes.get(start) or ()) != rank:
                     return None
-                from .widget_claims import _address
-                key = _address(field, kind, axes[start])
+                key = core.widget_address(field, kind, axes[start])
                 end = next(b for a,b,*_ in tree["calls"] if a==start)
                 edits[start] = (end, f'UMSL47_Claim({key},true,UMSL47_{code[start:end]})')
             else:
