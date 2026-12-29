@@ -5,6 +5,7 @@ pub mod art;
 pub mod closing;
 pub mod dispatch;
 pub mod events;
+pub mod lifecycle;
 pub mod linked;
 pub mod modules;
 pub mod names;

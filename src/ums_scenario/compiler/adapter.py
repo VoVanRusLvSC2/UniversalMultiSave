@@ -3,7 +3,7 @@
 from ..field_emit import transfer
 from ..native import core
 from .transfer_plan import FieldLayout, UiBindings, WorldBindings, EventBindings, FieldOutput
-from ..templates import Lifecycle, galaxy
+from ..templates import Lifecycle
 
 
 def render(lines: list[str], plan: FieldLayout, ui: UiBindings, world: WorldBindings,
@@ -49,17 +49,13 @@ def render(lines: list[str], plan: FieldLayout, ui: UiBindings, world: WorldBind
     if world.cinema:
         callbacks.bind(21, "UMS_FilmHold")
         callbacks.bind(22, "UMS_FilmReleaseHold")
-        callbacks.install.append('UMS_OnLoaded(TriggerCreate("UMS_FilmResume"));')
-    template = galaxy("Lifecycle")
-    lines.append(template if lifecycle is not None else callbacks.render(template))
-    lines = core.prune_fields(lines)
-    from ..verification.field_inventory import field_counts
-    counts = field_counts(report)
-    summary = "Fields   {} supported   {} partial   {} skipped   {} unstable".format(
-        counts["Supported"], counts["Partial"], counts["Unsupported"], counts["Unstable"]
-    )
-    adapter="\n".join(lines).replace("@FIELDS", summary)
-    from ..frontend.recovery_ast import verify_worker
+        if lifecycle is None:
+            callbacks.install.append('UMS_OnLoaded(TriggerCreate("UMS_FilmResume"));')
+        else:
+            callbacks.bind(20, "UMS_FilmResume")
+    inline = vars(callbacks) if lifecycle is None else None
+    adapter, audit = core.finish_fields(lines, report, inline)
     if lifecycle is None:
+        from ..frontend.recovery_ast import verify_worker
         verify_worker(adapter)
-    return adapter, "\n".join(report) + "\n"
+    return adapter, audit

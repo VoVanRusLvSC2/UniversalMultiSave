@@ -693,10 +693,6 @@ def expand(
         adapter = lifecycle.render(adapter)
         from ums_scenario.frontend.recovery_ast import verify_worker
         verify_worker(adapter)
-        # Automatic hooks also run on backup and rollback. Authored callbacks stay isolated.
-        for event, idx in [("BeforeSave", 16), ("WorldRestored", 19), ("Loaded", 20)]:
-            adapter = adapter.replace("UMS_On" + event + "(", f"UMSX_Bind({idx},")
-            runtime = runtime.replace("UMS_On" + event + "(", f"UMSX_Bind({idx},")
     trigger, load = startup.trigger, startup.action
     trigger.insert(
         list(trigger).index(load) + 1,

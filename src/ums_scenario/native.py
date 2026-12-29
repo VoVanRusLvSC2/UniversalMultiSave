@@ -29,7 +29,7 @@ required = (
     "window_styles", "window_templates", "window_startup", "guarded_constructor",
     "slot_guard", "slot_owns", "variant_guard", "borrowed_guard",
     "shared_factory", "attached_button", "shared_bindings", "shared_families", "SharedRoutes", "shared_transfer", "shared_window", "image_cells", "image_unused", "owner_key", "grid_key", "branch_repairs",
-    "prune_fields", "TransferSetup", "field_labels", "rename_fields",
+    "finish_fields", "bind_lifecycle", "field_counts", "TransferSetup", "field_labels", "rename_fields",
     "FIELD_DEFAULTS",
     "live_after_wait", "empty_handle", "statement_tree", "canonical_statements", "FRAME_CAPACITY", "FRAME_OWNERS", "SCROLL_CHECKS", "frame_runtime",
     "frame_scroll", "frame_any", "loop_end", "pin_bounds",

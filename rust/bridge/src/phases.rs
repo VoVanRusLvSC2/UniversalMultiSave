@@ -5,6 +5,7 @@ pub(crate) mod order;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use ums_galaxy::transfer::{
     closing::{self, Closing},
+    lifecycle::{self, Hooks},
     names as locals,
     phases::Setup,
     user_fields::{self, Field},
@@ -189,9 +190,20 @@ fn rename_fields(lines: Vec<String>, labels: Routes) -> PyResult<Vec<String>> {
         .collect()
 }
 #[pyfunction]
-fn prune_fields(mut lines: Vec<String>) -> PyResult<Vec<String>> {
-    ums_galaxy::transfer::validation::prune(&mut lines).map_err(PyValueError::new_err)?;
-    Ok(lines)
+fn field_counts(rows: Vec<String>) -> PyResult<std::collections::BTreeMap<String, usize>> {
+    lifecycle::field_counts(&rows).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn bind_lifecycle(source: &str, hooks: Hooks) -> PyResult<String> {
+    lifecycle::bind(source, hooks).map_err(PyValueError::new_err)
+}
+#[pyfunction(signature=(lines, report, inline))]
+fn finish_fields(
+    lines: Vec<String>,
+    report: Vec<String>,
+    inline: Option<Hooks>,
+) -> PyResult<(String, String)> {
+    lifecycle::finish(lines, report, inline).map_err(PyValueError::new_err)
 }
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(copy_statement, module)?)?;
@@ -202,7 +214,9 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     dispatch::register(module)?;
     modules::register(module)?;
     module.add_class::<TransferSetup>()?;
-    module.add_function(wrap_pyfunction!(prune_fields, module)?)?;
+    module.add_function(wrap_pyfunction!(field_counts, module)?)?;
+    module.add_function(wrap_pyfunction!(bind_lifecycle, module)?)?;
+    module.add_function(wrap_pyfunction!(finish_fields, module)?)?;
     module.add_function(wrap_pyfunction!(field_labels, module)?)?;
     module.add_function(wrap_pyfunction!(rename_fields, module)?)?;
     Ok(())

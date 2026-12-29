@@ -27,6 +27,9 @@ flowchart TD
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |
 | Array keys, sparse values and phase ordering | [transfer](../rust/galaxy/src/transfer.rs), [order](../rust/galaxy/src/transfer/order.rs), [closing](../rust/galaxy/src/transfer/closing.rs) |
+| Trigger membership and owner identity | [dispatch](../rust/galaxy/src/transfer/dispatch.rs) |
+| Module dependencies and campaign settings | [runtime modules](../rust/galaxy/src/transfer/modules.rs), [AI](../rust/galaxy/src/transfer/modules/campaign.rs) |
+| Field verdicts and callback slots | [lifecycle](../rust/galaxy/src/transfer/lifecycle.rs) |
 | Choosing an emitter | [router](../rust/galaxy/src/transfer/router.rs) |
 | Constructor dependencies and selection peers | [linked](../rust/galaxy/src/transfer/linked.rs), [selections](../rust/galaxy/src/transfer/selections.rs) |
 | UI creation and verification | [surface](../rust/galaxy/src/transfer/surface.rs), [registered](../rust/galaxy/src/transfer/registered.rs) |
@@ -42,5 +45,7 @@ flowchart TD
 4. Unknown callbacks and conflicting timer constructors cannot be replayed as formatting commands. Preserve the ambiguity in the report. An inconclusive analysis cannot authorize an arbitrary choice of clock.
 5. The UMS12 schema includes the Python representation of selection plans. Preserve it until a deliberate bank migration. Treat a missing presence marker separately from a saved empty slot.
 6. Dynamic catalog selectors can have side effects. Capturing a candidate must never evaluate a player expression again.
+7. Project trigger aliases from ownership facts. The human-readable verdict is output only. A table cannot supply a stable callback to another table once its own registration is removed.
+8. Fill the field summary in the owned lifecycle template before adding any map data. Expand callback slots once, on dedicated lines. Quoted labels, Data Table keys and comments may legitimately contain marker names.
 
 The [coverage log](pre-1.0-coverage.md) distinguishes compiler equivalence, simulations and packed output. For a release, validate the resulting gameplay separately. A byte-identical archive can retain the same limitations as the reference build.

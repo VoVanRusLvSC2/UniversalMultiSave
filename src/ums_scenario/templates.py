@@ -1,6 +1,5 @@
 """Read the Galaxy sources bundled with the map builder."""
 
-import re
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
@@ -38,16 +37,8 @@ class Lifecycle:
 
     def render(self, template):
         """Reject missing integration points rather than producing a partially wired map."""
-        values = {}
-        for name, calls in vars(self).items():
-            if template.count("$" + name) != 1:
-                raise ValueError(f"Expected one lifecycle slot for {name}")
-            values[name] = "\n".join("    " + call.strip() for call in calls)
-        return re.sub(
-            r"\$(install|before_load|capture|restore|continuations)\b",
-            lambda match: values[match[1]],
-            template,
-        )
+        from .native import core
+        return core.bind_lifecycle(template, vars(self))
 
 
 def datetime_io(value):
