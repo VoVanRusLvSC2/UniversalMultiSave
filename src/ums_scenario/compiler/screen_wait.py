@@ -36,15 +36,3 @@ def finalize(plans, workers, callbacks, report):
     callbacks.add(callback)
     report.append(f"ScreenSlot50\t{owner}\t{slot}\t{callback}")
     return SlotTemplate(galaxy("ScreenSlot50")).substitute(slot=slot,callback=callback,create=create)
-
-
-def attach(safety, io):
-    """Preflight runs before mutation, and restore precedes worker launch."""
-    for template, marker in ((safety,"    @joinPrepare"), (io,"    @joinNumber"), (io,"    @joinClear")):
-        if template.count(marker)!=1:
-            raise ValueError("Missing or repeated screen checkpoint hook")
-    check,save,load = galaxy("ScreenHooks50").splitlines()
-    safety = safety.replace("    @joinPrepare","    "+check+"\n    @joinPrepare")
-    io = io.replace("    @joinNumber","    "+save+"\n    @joinNumber")
-    io = io.replace("    @joinClear","    "+load+"\n    @joinClear")
-    return safety, io

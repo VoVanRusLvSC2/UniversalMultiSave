@@ -38,6 +38,7 @@ pub mod scroll;
 mod slots;
 pub mod timers;
 pub mod visual;
+pub mod window;
 
 pub type Windows = HashMap<String, Vec<(u32, String, String)>>;
 pub type Controls = HashMap<String, BTreeSet<u32>>;

@@ -10,6 +10,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::LazyLock,
 };
+pub mod hooks;
 pub mod sequence;
 
 pub fn sequence_candidate(actions: &str) -> bool {

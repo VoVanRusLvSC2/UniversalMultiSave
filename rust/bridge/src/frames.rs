@@ -6,12 +6,67 @@ use ums_galaxy::{
     schema::Worker,
 };
 
+use crate::queries::analysis::RecoveryAnalysis;
+use ums_galaxy::frames::visual::hooks::{self, Hooks};
+
+#[pyfunction]
+fn fixed_sequence_key(key: &str) -> bool {
+    hooks::fixed_key(key)
+}
+#[pyfunction]
+fn frame_fades(workers: Vec<(u32, String)>, io: &str) -> PyResult<String> {
+    let mut plan = Hooks::default();
+    for (owner, body) in workers {
+        plan.add(owner, &body, &[], &[])
+            .map_err(PyValueError::new_err)?;
+    }
+    plan.stage(io).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+#[pyo3(signature=(ast, workers, io))]
+fn frame_vacancy(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    workers: Vec<(u32, String)>,
+    io: Option<&str>,
+) -> PyResult<(String, String)> {
+    let plan = ast.with(py, |a| {
+        a.projection(workers.iter().map(|(i, s)| (*i, s.as_str())))
+    })?;
+    if let Some(io) = io {
+        return Ok((plan.bind(io).map_err(PyValueError::new_err)?, String::new()));
+    }
+    Ok(plan.vacancy())
+}
+
+type WindowProjection = (
+    Vec<(u32, String)>,
+    frames::Windows,
+    Vec<(u32, String)>,
+    Vec<String>,
+);
+#[pyfunction]
+fn frame_windows(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    mut workers: Vec<Worker>,
+    recreate: bool,
+) -> PyResult<WindowProjection> {
+    let windows = ast.with(py, |a| a.windows(&mut workers, recreate))?;
+    let bodies = workers
+        .into_iter()
+        .map(|(owner, _, script, ..)| (owner, script))
+        .collect();
+    Ok((bodies, windows.bindings, windows.factories, windows.notes))
+}
+
 #[pyfunction]
 fn frame_runtime(
     py: Python<'_>,
+    ast: &RecoveryAnalysis,
     workers: Vec<Worker>,
     fields: &Bound<'_, pyo3::types::PyDict>,
-) -> PyResult<(String, Vec<String>)> {
+) -> PyResult<(String, Vec<String>, Vec<String>)> {
     macro_rules! item {
         ($name:literal) => {
             fields
@@ -23,13 +78,13 @@ fn frame_runtime(
     let input = Input {
         workers,
         bindings: Bindings {
-            windows: item!("windows"),
-            factories: item!("factories"),
+            windows: Default::default(),
+            factories: Default::default(),
             controls: item!("controls"),
         },
-        window_factories: item!("window_factories"),
-        io: item!("io"),
-        safety: item!("safety"),
+        window_factories: Default::default(),
+        io: Default::default(),
+        safety: Default::default(),
         install: item!("install"),
         refresh: item!("refresh"),
         skipped: item!("skipped"),
@@ -39,16 +94,17 @@ fn frame_runtime(
         doodads: item!("doodads"),
         regions: item!("regions"),
         doodad_module: item!("doodad_module"),
-        parents: item!("parents"),
-        staging: item!("staging"),
-        stage_checks: item!("stage_checks"),
+        parents: Default::default(),
+        staging: Default::default(),
+        stage_checks: Default::default(),
         scroll: item!("scroll"),
         screen: item!("screen"),
-        overlay: item!("overlay"),
+        overlay: Default::default(),
         overlay_slots: item!("overlay_slots"),
     };
-    py.allow_threads(|| frames::compile(input))
-        .map_err(PyValueError::new_err)
+    let plans = item!("staging");
+    let overlays = item!("overlays");
+    ast.with(py, move |a| a.runtime(input, plans, overlays))
 }
 
 #[pyfunction]
@@ -115,6 +171,10 @@ fn rebind_panels(
 }
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(fixed_sequence_key, module)?)?;
+    module.add_function(wrap_pyfunction!(frame_windows, module)?)?;
+    module.add_function(wrap_pyfunction!(frame_fades, module)?)?;
+    module.add_function(wrap_pyfunction!(frame_vacancy, module)?)?;
     module.add_function(wrap_pyfunction!(rebind_panels, module)?)?;
     module.add_function(wrap_pyfunction!(live_after_wait, module)?)?;
     module.add_function(wrap_pyfunction!(empty_handle, module)?)?;

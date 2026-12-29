@@ -1,0 +1,25 @@
+// The runtime must stage child state before the checkpoint handle is released.
+// @save
+            if (uwOwner[i]==@owner) {
+@writes
+            }
+// @load
+                if (owner==@owner) {
+@reads
+                }
+// @write
+                if (uwStep[i]>=@step) { UMSW_SaveChild50(i,k,@address); }
+// @read
+                    if (step>=@step && !UMSW_StageFade50(@address,@step,i,k)) { return false; }
+// @absentParent
+@parent==c_invalidDialogId
+// @absentChild
+@child==c_invalidDialogControlId
+// @expiredParent
+UMSW_ExpiredSlot50(@key,@parent,@parent,false)
+// @expiredChild
+(@child==c_invalidDialogControlId || UMSW_ExpiredSlot50(@slot,@child,@parent,true))
+// @empty
+(@absent) || (@expired)
+// @signature
+@parent=UMSL47_Claim(@key,false,UMSL47_DialogLastCreated());

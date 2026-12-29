@@ -1,0 +1,21 @@
+// Local wait windows must reconnect both stamped children to the same parent.
+// @tag
+ UMSW49_TagWindow(@local,@site);
+// @members
+ // window members 49
+// @sample
+    if (UMSL48_OwnsChild(@key,@field,panel)) { mask+= @bit; }
+// @check
+    if ((mask & @bit)!=0 && !UMS_LoadBool(@key+"UILive")) { return false; }
+// @clear
+        if (UMSL48_OwnsChild(@key,@field,panel)) { @field=c_invalidDialogControlId; }
+// @named
+    if ((mask & @bit)!=0) {
+        child=UMSX_libNtve_gf_CreateDialogItem@kind(panel,@args);
+        if (child<=0) { DataTableSetString(true,"UMS.VerifyError","Local window child @site"); return false; }
+        @field=UMSL47_Claim(@key,true,UMSL47_RegisterControl(child));
+    }
+// @decoration
+    child=UMSX_libNtve_gf_CreateDialogItem@kind(panel,@args);
+    if (child<=0) { DataTableSetString(true,"UMS.VerifyError","Local window child @site"); return false; }
+    UMSX_Fade(child,PlayerGroupAll(),0.0,@opacity);
