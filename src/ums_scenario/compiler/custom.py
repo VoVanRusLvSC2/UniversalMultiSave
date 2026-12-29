@@ -34,7 +34,7 @@ def prototypes(bindings, dispatch=""):
 
 
 def bind_local_entries(
-    files, entries, helpers, workers, first, source, cinema, recursion, compile_worker, control_locals=None, live_controls=None
+    files, entries, helpers, workers, first, source, cinema, recursion, compile_worker, control_locals=None, live_controls=None, project_bindings=None
 ):
     """Assign a separate resumable worker to each stable registration of a callback."""
     if not files or not entries:
@@ -64,7 +64,8 @@ def bind_local_entries(
     patches = defaultdict(list)
     result = {}
     reports = []
-    project_bindings = core.CallbackIndex(source)
+    if project_bindings is None:
+        project_bindings = core.CallbackIndex(source)
     helper_names = set(helpers.keys())
     declared = {path: core.callback_declarations(text) for path, text in files.items()}
     for name, handles in targets.items():

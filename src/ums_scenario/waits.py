@@ -272,6 +272,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         bound_worker,
     )
     live_controls = {}
+    project_bindings = core.CallbackIndex(source) if entries else None
     custom, report = bind_local_entries(
         writable,
         entries,
@@ -282,7 +283,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         cinema,
         recursion,
         bound_worker,
-        control_locals=control_locals, live_controls=live_controls,
+        control_locals=control_locals, live_controls=live_controls, project_bindings=project_bindings,
     )
     from .compiler.custom import lazy_callbacks
     private = lazy_callbacks(source, custom) if custom else {}
@@ -305,10 +306,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     for handle, callback, line in entries:
         if callback in custom:
             continue
-        if (
-            handle
-            and len(re.findall(r"\b" + handle + r"\s*=(?!=)", clean(source))) == 1
-        ):
+        if handle and project_bindings.single_registration(handle, callback):
             unsafe.append(handle)
             report.append(
                 f"Blocked\t0\t{callback} while active on {handle} (line {line})"

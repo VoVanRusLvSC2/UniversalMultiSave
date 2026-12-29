@@ -85,6 +85,13 @@ impl Index {
         }
         Ok(out)
     }
+    pub fn single_registration(&self, handle: &str, callback: &str) -> bool {
+        self.writes.get(handle) == Some(&1)
+            && self
+                .registered
+                .iter()
+                .any(|(h, c)| h == handle && c == callback)
+    }
     pub fn candidates(&self, handles: &Names) -> Vec<(String, String, usize)> {
         self.registered
             .iter()

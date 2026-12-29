@@ -75,6 +75,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Dynamic event guards and registration dispatch | [project index and ordered patches](../rust/galaxy/src/frames/registrations.rs), [Galaxy wrapper](../src/ums_scenario/galaxy/FrameCallbacks.galaxy) |
 | Cinematic actions and guard boundaries | [playback](../rust/galaxy/src/frames/cinema.rs), [handler sections](../rust/galaxy/src/frames/action_section.rs) |
 | Handler site accounting and bookmark identity | [suspension inventory](../rust/galaxy/src/frames/accounting.rs), [transaction tests](../src/tests/test-worker-accounting.py) |
+| Dynamic trigger observation | [observer](../rust/galaxy/src/frames/dynamic.rs), [registration identity](../rust/galaxy/src/frames/registrations.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

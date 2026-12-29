@@ -36,3 +36,33 @@ print("PASS AST trigger lifecycle calls preserve nested arguments, custom functi
 
 late='void f(){ if (ready) { return; } int n=2; TriggerCreate(Select(n)); }'
 assert trigger_sites(late)[0] == ((late.index("TriggerCreate"),"TriggerCreate",None),)
+
+
+# Comments, string examples and an unrelated field write cannot manufacture
+# another registration. A second write to the real handle can.
+from ums_scenario.native import core
+binding = 'trigger listener; void Bind(){listener=TriggerCreate("OnReady"); data.listener=null;}'
+assert core.CallbackIndex(binding).single_registration("listener","OnReady")
+assert not core.CallbackIndex(binding).single_registration("listener","Other")
+assert not core.CallbackIndex(binding+"void Clear(){listener=null;}").single_registration("listener","OnReady")
+
+head = '/*\ninclude "TriggerLibs/NativeLib"\n*/\ninclude "TriggerLibs/NativeLib" // 🟩\n'
+example = head + 'void Use(){\n// Global Structures\n TriggerCreate(Pick());\n}\n'
+tree = ET.fromstring("<TriggerData><Root/></TriggerData>")
+notes=[]
+patched, watched = instrument_dynamic(tree,example,{},set(),notes)
+assert watched and patched.startswith(head)
+assert patched.count("UMSW_WatchCreate(Pick())")==1 and notes[0].endswith("MapScript.galaxy:7")
+
+# A failed editor transaction must not modify a previously validated include.
+tree = ET.fromstring("<TriggerData/>")
+external={"Callbacks.galaxy":source}
+notes=[]
+try:
+    instrument_dynamic(tree,"",external,{"unsafe"},notes)
+except ValueError as exc:
+    assert "Missing editor root" in str(exc)
+else:
+    raise AssertionError("an absent editor root must reject installation")
+assert external["Callbacks.galaxy"]==source and not notes
+print("PASS global import boundaries, exact trigger identity and atomic GUI changes")
