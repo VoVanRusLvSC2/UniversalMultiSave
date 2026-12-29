@@ -62,6 +62,50 @@ type ScriptRows = (
     HashMap<String, i32>,
 );
 
+use inventory::project;
+type ExternalRows = (
+    Vec<inventory::Constant>,
+    Vec<(String, String)>,
+    Vec<inventory::Variable>,
+);
+type Collected = (
+    ScriptRows,
+    HashSet<String>,
+    HashSet<String>,
+    HashSet<Option<String>>,
+    Vec<String>,
+    Vec<String>,
+);
+
+#[pyfunction]
+fn script_project(
+    export: &str,
+    includes: Vec<project::Source>,
+    libraries: Vec<String>,
+    scripts: Vec<project::Script>,
+    external: ExternalRows,
+    aliases: Vec<inventory::Alias>,
+) -> PyResult<Collected> {
+    let (constants, records, variables) = external;
+    let inputs = project::Declarations {
+        constants,
+        records,
+        variables,
+    };
+    let plan = project::collect(export, &includes, &libraries, &scripts, inputs, aliases)
+        .map_err(PyValueError::new_err)?;
+    let data = plan.storage;
+    let rows = (data.fields, data.roots, data.handles, data.external_sizes);
+    Ok((
+        rows,
+        plan.local,
+        plan.unused,
+        plan.scripts,
+        plan.banks,
+        plan.warnings,
+    ))
+}
+
 #[pyfunction]
 fn script_fields(
     constants: Vec<inventory::Constant>,
@@ -143,6 +187,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(fragment_fields, module)?)?;
     module.add_function(wrap_pyfunction!(map_handle_facts, module)?)?;
     module.add_function(wrap_pyfunction!(handle_hints, module)?)?;
+    module.add_function(wrap_pyfunction!(script_project, module)?)?;
     module.add_function(wrap_pyfunction!(script_fields, module)?)?;
     module.add_function(wrap_pyfunction!(global_declarations, module)?)?;
     module.add_function(wrap_pyfunction!(array_extent, module)?)?;

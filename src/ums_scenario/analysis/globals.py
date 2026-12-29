@@ -1,6 +1,5 @@
 """Find persistent map-owned Galaxy variables without assuming GUI name prefixes."""
 
-import re
 from dataclasses import dataclass, field
 
 from ..native import core
@@ -160,19 +159,26 @@ class ScriptState:
     library_graph: dict = field(default_factory=LibraryGraph)
     library_loops: dict = field(default_factory=dict)
 
-    def add_storage(self, items):
-        """Use the same native field layout for editor scripts and libraries."""
-        fields, roots, handles, sizes = core.script_fields(
-            [(name, value) for kind, name, _, value in items if kind == "const"],
-            [(name, body) for kind, name, body, _ in items if kind == "struct"],
-            [(kind, name, dims) for kind, name, dims, _ in items
-             if kind not in ("struct", "const")],
-            [(name, kind, dims) for name, (kind, dims) in self.aliases.items()],
-        )
+    def _aliases(self):
+        return [(name, kind, dims) for name, (kind, dims) in self.aliases.items()]
+
+    def _apply_storage(self, rows):
+        fields, roots, handles, sizes = rows
         self.rows.extend(fields)
         self.roots.update(roots)
         self.handles.update(handles)
         self.external_sizes.update(sizes)
+
+    def add_storage(self, items):
+        self._apply_storage(core.script_fields(*_storage_parts(items), self._aliases()))
+
+
+def _storage_parts(items):
+    return (
+        [(name, value) for kind, name, _, value in items if kind == "const"],
+        [(name, body) for kind, name, body, _ in items if kind == "struct"],
+        [(kind, name, dims) for kind, name, dims, _ in items if kind not in ("struct", "const")],
+    )
 
 
 def scan_scripts(root, exported, files, folder=None, dependencies=()):
@@ -255,37 +261,13 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     if "c_invalidDialog" in exported or any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):
         from .widget_lifetime import observe_widgets
         observe_widgets(exported, files, result)
-    items = []
-    for path, source in sorted(files.items()):
-        local_declarations=list(declarations(source))
-        items.extend(local_declarations)
-        banks={name for kind,name,_,_ in local_declarations if kind=="bank"}
-        if banks:
-            unused=set(index(source).get("unreferenced",()))
-            for name in banks & unused:
-                if name not in exported and all(name not in other for key,other in files.items() if key!=path):
-                    result.unused_banks.add(name)
-    # Local GUI libraries own their balances and progress even if they have no includes.
-    prefixes=tuple("lib"+lib.get("Id")+"_" for lib in root.findall("Library")
-                   if lib.get("Id") and lib.get("Id")!="A55E0401")
-    if prefixes:
-        for declaration in declarations(exported):
-            kind,name,_,_=declaration
-            if not name.startswith(prefixes):
-                continue
-            if kind in ("struct","const"):
-                items.append(declaration)
-            elif re.match(r"lib\w+_gv_",name):
-                if kind=="bank":
-                    result.warnings.append(f"ExternalBank\tbank\t{name}\tHandle only. Never rewind external files")
-                else:
-                    items.append(declaration)
+    includes = [(text, set(index(text).get("unreferenced", ())) if "bank" in text else set())
+                for _, text in sorted(files.items())]
+    dependencies_log, external, projected = [], [], []
     if folder is not None:
         from .external_state import external_state
-        local = {item[1] for item in items}
-        projected = []
         external = external_state(
-            folder, exported, dependencies, result.warnings, result.timed_effects,
+            folder, exported, dependencies, dependencies_log, result.timed_effects,
             result.private_phases, result.static_refs, result.stock_members, result.external_vision,
             result.external_widgets if not files else None, projected if not files else None,
             result.external_clocks if not files else None,
@@ -298,37 +280,26 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         )
         from ..compiler.region_aliases import prove
         prove(result, sources)
-        result.area_aliases.difference_update(local)
-        items.extend(d for d in external if d[1] not in local)
-        for row in projected:
-            if row[0].split(".", 1)[0] not in local:
-                result.rows.append(row)
-            else:
-                result.stock_members.pop(row[0], None)
-    nodes = root.findall("Element[@Type='CustomScript']")
-    for lib in root.findall("Library"):
-        if lib.get("Id")!="A55E0401":
-            nodes.extend(lib.findall("Element[@Type='CustomScript']"))
-    if nodes:
-        exported_vars = {(t, n) for t, n, _, _ in declarations(exported)}
-        for node in nodes:
-            if node.find("Disabled") is not None:
-                continue
-            text = node.findtext("ScriptCode") or ""
-            try:
-                contents = list(declarations(text))
-            except ValueError:
-                result.warnings.append(
-                    "Unsupported\tCustomScript\t"
-                    + node.get("Id", "?")
-                    + "\tIncomplete declaration block"
-                )
-                continue
-            if (files and re.search(r'(?m)^\s*include\s+"', text)) or contents:
-                result.scripts.add(node.get("Id"))
-            items.extend(d for d in contents if (d[0], d[1]) in exported_vars and
-                         not (d[1].startswith(prefixes) and (d[0] in ("const","struct") or "_gv_" in d[1])))
-    result.add_storage(items)
+    libraries = root.findall("Library")
+    owners = [root, *(lib for lib in libraries if lib.get("Id") != core.OBSERVER_API)]
+    scripts = [(node.get("Id"), node.findtext("ScriptCode") or "")
+               for owner in owners for node in owner.findall("Element[@Type='CustomScript']")
+               if node.find("Disabled") is None]
+    rows, local, unused, active, banks, diagnostics = core.script_project(
+        exported, includes, [lib.get("Id", "") for lib in libraries], scripts,
+        _storage_parts(external), result._aliases())
+    result.warnings.extend(banks)
+    result.warnings.extend(dependencies_log)
+    result.warnings.extend(diagnostics)
+    result.unused_banks.update(unused)
+    result.scripts.update(active)
+    result.area_aliases.difference_update(local)
+    for row in projected:
+        if row[0].split(".", 1)[0] not in local:
+            result.rows.append(row)
+        else:
+            result.stock_members.pop(row[0], None)
+    result._apply_storage(rows)
     if result.roots:
         # Pass actual roots rather than synthesizing a shadow GUI namespace.
         hints, _, _ = core.handle_hints(sources, result.roots)

@@ -157,6 +157,7 @@ establish that a mission resumes after a checkpoint.
 | R2380, R2390 | [External libraries across twelve maps](expanded-r2380.md) | 12 original maps rebuilt, 12 archive hashes and 12 report hashes matched R2350. Packed verification checked 9,388 static wait sites. No field losses and 262 partial fields remain. |
 | R2400, R2402–R2403 | [Local Windows executable](expanded-r2380.md#local-windows-build) | Startup, Cyrillic file name, removal and 69 original components passed on Mining Station. Repeating the build with matching map identity reproduced the batch archive and report. |
 | R2404–R2406 | Single-pass include scope, handle proofs and ownership of startup calls | 365 Rust tests passed, one ignored, strict Clippy clean. All 85 host checks passed. R2404 recorded the twelve inventories before migration for a subsequent comparison. |
+| R2407–R2410 | GUI, script and library storage ownership | 367 Rust tests passed, one ignored, strict Clippy clean. All 85 host checks and the new multiple-source fixture passed. The 103 inventory digests per map matched R2404 on all twelve original maps. All 430 Preview 3 pairs matched. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies
