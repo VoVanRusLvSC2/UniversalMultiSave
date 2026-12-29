@@ -183,15 +183,12 @@ def expand_waits(
     screens = {}
 
     def bound_worker(*args, **kwargs):
-        result = wait_worker(
+        return wait_worker(
             *args, readers=helpers.region_readers, shape_inputs=shape_inputs,
             markers=markers, timed_markers=timed_markers, staging=staging,
             overlays=overlays, staged_bindings=trial_bindings, frame_controls=frame_controls,
-            inferred_slots=inferred_slots, **kwargs,
+            inferred_slots=inferred_slots, allow_doodads=bool(doodads), **kwargs,
         )
-        if result[2].get("doodad") and not doodads:
-            raise ValueError("unresolved placed doodad")
-        return result
 
     if local_files is not None:
         local_code = "\n".join(local_files.values())

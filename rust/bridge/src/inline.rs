@@ -1,5 +1,4 @@
 //! Host boundary for Galaxy specialization and synthetic entry plans.
-use crate::entry::EventCatalog;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use std::collections::HashMap;
 use ums_galaxy::frames::recursive;
@@ -73,18 +72,6 @@ impl HelperIndex {
     #[getter]
     fn contextual(&self) -> Names {
         self.0.contextual().clone()
-    }
-    fn plan(
-        &self,
-        body: &str,
-        floor: u32,
-        ids: recursive::Owners,
-        partition: bool,
-        events: &EventCatalog,
-    ) -> PyResult<recursive::Plan> {
-        self.0
-            .plan(body, floor, ids, partition, &events.0)
-            .map_err(PyValueError::new_err)
     }
 }
 

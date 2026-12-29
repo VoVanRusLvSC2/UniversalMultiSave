@@ -230,6 +230,86 @@ mod tests {
         .unwrap()
     }
     #[test]
+    fn recursive_frame_allocations_are_committed_as_one_group() {
+        use super::compile::{Children, Features, Frame, Source};
+        use ums_galaxy::{
+            effects::Effects,
+            frames::{
+                entry::Catalog,
+                recursive::{HelpersIndex, Owners},
+                MAX_OWNERS,
+            },
+        };
+        let api = frontend();
+        let data = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../src/ums_scenario/catalog/signatures.json");
+        let catalog = Catalog::from_json(&std::fs::read_to_string(data).unwrap()).unwrap();
+        let cache = Cache::default();
+        let mut session = Session::new(api.bundle("worker").unwrap(), false);
+        let mut ast = Analysis {
+            frontend: &api,
+            worker: &mut session,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let effects = Effects::catalog();
+        let source = Source::new(String::new());
+        let index = HelpersIndex::new(
+            [(
+                "Again".into(),
+                (
+                    "void".into(),
+                    "int i".into(),
+                    "Wait(1,c_timeGame); Again(i);".into(),
+                ),
+            )]
+            .into(),
+            Default::default(),
+            Default::default(),
+        );
+        let build = |ids| Children {
+            helpers: &index,
+            owners: ids,
+            partition: false,
+            allow_doodads: true,
+        };
+        let frame = Frame {
+            name: "",
+            owner: MAX_OWNERS,
+            source: &source,
+            body: "// Actions\nAgain(Next()); Again(Next());",
+            effects: &effects,
+            catalog: &catalog,
+            registry: None,
+            readers: None,
+            shapes: Default::default(),
+            controls: Default::default(),
+            bind: false,
+            staging: false,
+            film: false,
+            timed: Default::default(),
+        };
+        let mut owners = Owners::from([("Other".into(), MAX_OWNERS)]);
+        assert!(ast
+            .children(frame.clone(), Features::default(), build(owners.clone()))
+            .is_err());
+        owners.clear();
+        let (code, _, batch) = ast
+            .children(frame.clone(), Features::default(), build(owners.clone()))
+            .unwrap();
+        assert_eq!(batch.len(), 1);
+        assert_eq!(code.matches("Next()").count(), 2);
+        let (owner, target, _, compiled) = &batch[0];
+        assert_eq!((*owner, target.as_str()), (MAX_OWNERS, "Again"));
+        assert!(compiled.worker.script.contains("UMSW_Park"));
+        owners.insert(target.clone(), *owner);
+        let (second, _, more) = ast
+            .children(frame, Features::default(), build(owners))
+            .unwrap();
+        assert_eq!(code, second);
+        assert!(more.is_empty());
+    }
+    #[test]
     fn compile_and_validate_a_resumable_handler_without_a_host() {
         use super::compile::{Features, Frame, Source};
         use ums_galaxy::{effects::Effects, frames::entry::Catalog};

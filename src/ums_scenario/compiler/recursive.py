@@ -1,8 +1,5 @@
 """Compile native recursive entry plans with the map's worker bindings."""
 
-from ..native import core
-from .entry import event_catalog
-
 
 class RecursiveEntries:
     """Commit newly allocated owners only after all child workers compile."""
@@ -15,31 +12,13 @@ class RecursiveEntries:
         self.entries = {}
 
     def expand(self, body, helpers):
-        try:
-            return self._expand(body, helpers, False)
-        except ValueError as exc:
-            if "expanded body exceeds" not in str(exc):
-                raise
-        return self._expand(body, helpers, True)
+        return self._expand(body, helpers, False)
 
     def _expand(self, body, helpers, partition):
         owners = {name: item[0] for name, item in self.entries.items()}
-        flat, sites, pending = helpers.plan(
-            body, self.floor, owners, partition, event_catalog
+        flat, sites, staged = self.compile(
+            "", body, self.floor, self.source, self.cinema,
+            children=(helpers, owners, partition),
         )
-        if not partition and len(flat) > 40000 and sites:
-            try:
-                return self._expand(body, helpers, True)
-            except ValueError:
-                # The unsplit plan still fits the hard expansion budget.
-                pass
-        staged = {}
-        for name, owner, prologue, child in pending:
-            worker, n, fields = self.compile(
-                f"uwMap[{owner}]", child, owner, self.source, self.cinema
-            )
-            if len(worker.encode("utf8")) > core.MAX_WORKER_BYTES:
-                raise ValueError("recursive worker exceeds 256 KiB")
-            staged[name] = (owner, name, prologue + worker, n, fields, "")
         self.entries.update(staged)
         return flat, sites

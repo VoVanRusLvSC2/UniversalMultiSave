@@ -8,7 +8,7 @@ use crate::{
 use std::sync::Mutex;
 use ums_galaxy::frames::{action_section, barriers, cinema, timers};
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Features {
     pub markers: Names,
     pub timed: Names,
@@ -19,7 +19,7 @@ pub struct Features {
 pub struct ResultFrame {
     pub worker: Compiled,
     pub screen: Option<ScreenPlan>,
-    pub overlay: Option<String>,
+    pub overlay: Option<(String, String)>,
 }
 
 #[derive(Default)]
@@ -129,7 +129,12 @@ impl Analysis<'_> {
             series,
         };
         let source = frame.source;
-        let worker = self.compile_frame(frame, body)?;
+        let mut worker = self.compile_frame(frame, body)?;
+        let overlay = overlay
+            .as_deref()
+            .map(|raw| ums_galaxy::frames::overlay::bind(raw, &worker.fields, &mut worker.script))
+            .transpose()
+            .map_err(Failure::InvalidPlan)?;
         source.validator.check(self, &worker.script)?;
         Ok(ResultFrame {
             worker,

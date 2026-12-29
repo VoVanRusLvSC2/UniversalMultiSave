@@ -14,7 +14,9 @@ use ums_galaxy::{
     },
     liveness::locals::Pair,
 };
-use ums_recovery::analysis::compile::{Features, Frame, ScreenEdit, ScreenPlan, Source};
+use ums_recovery::analysis::compile::{
+    Children, Features, Frame, ResultFrame, ScreenEdit, ScreenPlan, Source,
+};
 
 #[pyclass(frozen, module = "_ums_native")]
 struct FrameSource(Source);
@@ -81,7 +83,18 @@ type Finished = (
     Vec<Cell>,
     Steps,
     Option<ScreenPlan>,
-    Option<String>,
+    Option<Pair>,
+);
+type Family<'a> = (
+    PyRef<'a, crate::inline::HelperIndex>,
+    ums_galaxy::frames::recursive::Owners,
+    bool,
+    bool,
+);
+type Outputs = (
+    String,
+    ums_galaxy::inline::Sites,
+    Vec<(u32, String, String, Finished)>,
 );
 #[pyfunction]
 fn compile_frame(
@@ -92,7 +105,7 @@ fn compile_frame(
     source: &FrameSource,
     body: &str,
     args: &Bound<'_, PyDict>,
-) -> PyResult<Finished> {
+) -> PyResult<Outputs> {
     macro_rules! field {
         ($name:literal) => {
             args.get_item($name)?
@@ -123,9 +136,39 @@ fn compile_frame(
         screen_plans: field!("screens"),
         overlays: field!("overlays"),
     };
+    let request: Option<Family<'_>> = field!("children");
+    if let Some((helpers, owners, partition, allow_doodads)) = request {
+        let request = Children {
+            helpers: &helpers.0,
+            owners,
+            partition,
+            allow_doodads,
+        };
+        let (source, sites, batch) =
+            ast.with(args.py(), move |a| a.children(frame, features, request))?;
+        return Ok((
+            source,
+            sites,
+            batch
+                .into_iter()
+                .map(|(owner, target, prologue, compiled)| {
+                    (owner, target, prologue, finished(compiled))
+                })
+                .collect(),
+        ));
+    }
+    let owner = frame.owner;
     let compiled = ast.with(args.py(), move |a| a.invocation(frame, features))?;
-    let out = compiled.worker;
     Ok((
+        String::new(),
+        vec![],
+        vec![(owner, name.into(), String::new(), finished(compiled))],
+    ))
+}
+
+fn finished(compiled: ResultFrame) -> Finished {
+    let out = compiled.worker;
+    (
         out.script,
         out.count,
         out.sizes,
@@ -138,7 +181,7 @@ fn compile_frame(
         out.steps,
         compiled.screen,
         compiled.overlay,
-    ))
+    )
 }
 
 #[pyfunction]
@@ -204,7 +247,13 @@ fn bank_locals(declarations: &str) -> PyResult<Vec<String>> {
     barriers::bank_locals(declarations).map_err(PyValueError::new_err)
 }
 
+#[pyfunction]
+fn emit_overlays(plans: std::collections::BTreeMap<u32, String>) -> PyResult<String> {
+    ums_galaxy::frames::overlay::emit(plans).map_err(PyValueError::new_err)
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(emit_overlays, module)?)?;
     module.add_function(wrap_pyfunction!(callback_actions, module)?)?;
     module.add_function(wrap_pyfunction!(callback_prototypes, module)?)?;
     module.add_function(wrap_pyfunction!(idle_statements, module)?)?;

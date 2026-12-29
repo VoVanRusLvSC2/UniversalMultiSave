@@ -1,22 +1,24 @@
-"""Compile one handler to a resumable worker. Map-wide dispatch lives in waits."""
+"""Publish a handler or a complete family of resumable workers."""
+
+import json
 
 from ..analysis.call_graph import current_effects
-import json
-from ..native import core
 from ..frontend.recovery_ast import _analysis
+from ..native import core
 
 
-MAX_WORKER_BYTES = core.MAX_WORKER_BYTES
-
-
-def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_inputs=None, markers=(), timed_markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None, frame_controls=None, inferred_slots=None, screen_plans=None):
+def wait_worker(
+    name, body, owner, code="", film=False, *, readers=None, shape_inputs=None,
+    markers=(), timed_markers=(), staging=None, staged_bindings=None, control_locals=(),
+    control_slots=None, overlays=None, frame_controls=None, inferred_slots=None,
+    screen_plans=None, children=None, allow_doodads=True,
+):
     """Publish bindings only after the native compiler validates the handler."""
     from .entry import event_catalog
     from .lifetimes import timed_models
     from .pending_ui import StageCase, scope
 
-    (worker, count, sizes, fields, targets, profile_label, cases, explicit,
-     inferred, steps, screen, overlay) = core.compile_frame(
+    flat, sites, batch = core.compile_frame(
         _analysis(), current_effects(), event_catalog, name, scope(code), body, dict(
             owner=owner, registry=frame_controls, controls=set(control_locals),
             readers=None if readers is None else set(readers), shapes=shape_inputs or {},
@@ -24,30 +26,50 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
             markers=set(markers), timed_markers=set(timed_markers),
             screens=screen_plans is not None, overlays=overlays is not None,
             timed=timed_models(),
+            children=None if children is None else (*children, allow_doodads),
         )
     )
-    if screen:
-        screen_plans[owner] = screen
-    destinations = dict(targets)
-    if staging is not None:
-        staging.pop(owner, None)
-        if destinations:
-            staging[owner] = [StageCase(step, child, ctor, guards, tuple(indices))
-                              for step, child, ctor, guards, indices in cases]
-    if staged_bindings is not None and staging is not None:
-        edges = tuple(destinations.values())
-        if profile_label:
-            edges += ((profile_label, "profile"),)
-        staged_bindings[owner]=(name,edges)
-        if destinations and hasattr(staged_bindings, "record"):
-            staged_bindings.record(owner, destinations, fields, staging.get(owner, ()))
-    if overlay:
-        from .overlay import bind_overlay
-        worker = bind_overlay(worker, owner, fields, json.loads(overlay)[1], overlays)
-    if control_slots is not None:
-        control_slots.extend(explicit)
-    if inferred_slots is not None:
-        inferred_slots[owner] = inferred
-        if hasattr(inferred_slots, "record_steps"):
-            inferred_slots.record_steps(owner, steps)
-    return worker, count, dict(sizes)
+    # Resolve every recipe before publishing any child to map-wide state.
+    pending = {}
+    ready = []
+    for slot, target, prologue, data in batch:
+        worker, count, sizes, fields, *evidence, overlay = data
+        widths = dict(sizes)
+        if not allow_doodads and widths.get("doodad"):
+            raise ValueError("unresolved placed doodad")
+        if overlay:
+            recipe, cell = overlay
+            pending[slot] = (json.loads(recipe), cell)
+        ready.append((slot, target, prologue, worker, count, widths, fields, evidence))
+
+    if pending:
+        overlays.update(pending)
+    staged = {}
+    for slot, target, prologue, worker, count, widths, fields, evidence in ready:
+        targets, profile_label, cases, explicit, inferred, steps, screen = evidence
+        handle = target if children is None else f"uwMap[{slot}]"
+        if screen:
+            screen_plans[slot] = screen
+        if staging is not None:
+            staging.pop(slot, None)
+            destinations = dict(targets)
+            if destinations:
+                staging[slot] = [StageCase(step, child, ctor, guards, tuple(indices))
+                                 for step, child, ctor, guards, indices in cases]
+            if staged_bindings is not None:
+                edges = tuple(destinations.values())
+                if profile_label:
+                    edges += ((profile_label, "profile"),)
+                staged_bindings[slot] = (handle, edges)
+                if destinations and hasattr(staged_bindings, "record"):
+                    staged_bindings.record(slot, destinations, fields, staging.get(slot, ()))
+        if control_slots is not None:
+            control_slots.extend(explicit)
+        if inferred_slots is not None:
+            inferred_slots[slot] = inferred
+            if hasattr(inferred_slots, "record_steps"):
+                inferred_slots.record_steps(slot, steps)
+        if children is None:
+            return worker, count, widths
+        staged[target] = (slot, target, prologue + worker, count, widths, "")
+    return flat, sites, staged

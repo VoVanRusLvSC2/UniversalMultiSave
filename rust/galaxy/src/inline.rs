@@ -20,6 +20,9 @@ pub type Definition = (String, String, String);
 pub type Helpers = HashMap<String, Definition>;
 pub type Sites = Vec<(String, usize)>;
 pub const LIMIT: usize = 128 * 1024;
+pub fn expansion_limit() -> String {
+    format!("expanded body exceeds {LIMIT} bytes")
+}
 
 pub(crate) fn generic(ty: &str) -> bool {
     codecs::TYPES.iter().any(|(t, _)| *t == ty)
@@ -46,7 +49,7 @@ impl Expansion {
     fn charge(&mut self, line: &str) -> Result<(), String> {
         self.bytes += line.len() + 1;
         if self.bytes > LIMIT {
-            return Err(format!("expanded body exceeds {LIMIT} bytes"));
+            return Err(expansion_limit());
         }
         Ok(())
     }

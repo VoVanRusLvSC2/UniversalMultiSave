@@ -41,7 +41,7 @@ required = (
     "DynamicObserver", "CallbackIndex", "LocalCallbacks", "callback_patch",
     "film_module", "film_instrument", "campaign_sites", "film_waits",
     "callback_actions", "callback_prototypes", "idle_statements", "worker_extents", "bank_locals",
-    "compile_frame", "pin_unit", "FrameControls",
+    "compile_frame", "emit_overlays", "pin_unit", "FrameControls",
     "borrowed_actors", "worker_layout", "MAX_WORKER_BYTES",
     "checkpoint_ref", "area_witness", "null_statement",
     "project_widgets", "widget_dimensions", "fixed_widget_slots", "widget_loop_members",

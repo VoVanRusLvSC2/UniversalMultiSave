@@ -21,6 +21,8 @@ use ums_galaxy::{
 };
 mod context;
 mod invocation;
+mod nested;
+pub use nested::{Batch, Children};
 mod slots;
 mod start;
 pub use context::Source;
@@ -29,6 +31,7 @@ pub use start::{ScreenEdit, ScreenPlan};
 mod visual;
 type Names = HashSet<String>;
 
+#[derive(Clone)]
 pub struct Frame<'a> {
     pub name: &'a str,
     pub owner: u32,

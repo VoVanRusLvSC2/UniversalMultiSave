@@ -1,11 +1,9 @@
 """Lower proven anonymous image panels to per-invocation UI identities."""
 
-import hashlib
 import json
-import re
 
 from ..frontend.recovery_ast import _worker_parser
-from ..templates import galaxy
+from ..native import core
 
 
 def lower_overlay(actions, declarations, owner, code, initial=""):
@@ -16,25 +14,7 @@ def lower_overlay(actions, declarations, owner, code, initial=""):
 
 
 def emit_overlays(plans):
-    """Expand each owner once. Artwork strings must never be template input."""
-    values = {"dialogs": [], "images": [], "limits": []}
-    for owner, (recipe, _) in sorted(plans.items()):
-        args = dict(recipe, owner=str(owner), dialog=", ".join(recipe["dialog"]),
-                    image=", ".join(recipe["image"]), size=str(recipe["size"]))
-        for key, fragment in zip(values, galaxy("WaitOverlayFactory48").split("// split")):
-            values[key].append(re.sub(r"@(\w+)", lambda m: args[m[1]], fragment))
-    return re.sub(r"@(\w+)", lambda m: "".join(values[m[1]]), galaxy("WaitOverlay48"))
-
-
-def bind_overlay(worker, owner, fields, overlay, overlays):
-    """Include the relocated constructors in the bank schema fingerprint."""
-    if overlay:
-        cell = dict(fields).get("uwOverlay48", "")
-        if not cell.startswith("uwDataint"):
-            raise ValueError("unbound anonymous overlay")
-        overlays[owner] = (overlay, cell[6:])
-        worker = "// Overlay recipe " + hashlib.sha256(repr(overlay).encode()).hexdigest() + "\n" + worker
-    return worker
+    return core.emit_overlays({owner: json.dumps(recipe) for owner, (recipe, _) in plans.items()})
 
 
 def active_overlays(workers, overlays, report):

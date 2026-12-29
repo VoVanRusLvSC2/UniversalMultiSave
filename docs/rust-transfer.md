@@ -163,6 +163,7 @@ The compiler uses the original source positions and lexical owners from Recovery
 | Prepare a complete invocation from an author callback, pin implicit registers and validate the emitted Galaxy | [Invocation](../rust/recovery/src/analysis/compile/invocation.rs), [Source-scoped facts](../rust/recovery/src/analysis/compile/context.rs), [Unicode-safe patches](../rust/galaxy/src/frames/preface.rs) |
 | Match delayed library starts and standalone editor actions before applying GUI edits | [Native editor jobs](../rust/map/src/gui/workers.rs) |
 | Keep private wait guards and XML action references in sync, then compare the packed script with its editor copy | [Guard planning](../rust/map/src/gui/guards.rs) and [readback](../rust/map/src/gui/readback.rs) |
+| Compile recursive children together before publishing their UI bindings and include anonymous image factories in the UMS12 schema | [Nested workers](../rust/recovery/src/analysis/compile/nested.rs) and [overlay recipes](../rust/galaxy/src/frames/overlay.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

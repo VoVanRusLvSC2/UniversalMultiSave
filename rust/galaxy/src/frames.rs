@@ -22,6 +22,7 @@ pub mod gui;
 pub mod handlers;
 pub mod handoff;
 pub mod models;
+pub mod overlay;
 pub mod panels;
 pub mod parking;
 pub mod planning;
