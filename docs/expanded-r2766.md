@@ -105,6 +105,8 @@ R2873–R2875 exercised nested providers directly in Rust and through the transi
 
 To reproduce the isolated map check, read the input script and its two installed Galaxy providers and run the same retention pass as the Expanded build. The raw script contains a dialog destruction and cannot justify the same lifetime. After retention the two providers supplied 49 distinct functions. The linked imports, 41 control rows, 82 dependencies and four trigger bindings matched R2846.
 
+The final R2875 build of Unitazophobia took 200.70 seconds. Both the MPQ and the report matched the R2846 hashes.
+
 R2876 rechecked all twelve packed R2846 archives in 54.60 seconds. There were no field additions, losses or missing UI bindings relative to R2809. The 8,991 Supported and 262 Partial counts are unchanged.
 
 ## Remaining limits
