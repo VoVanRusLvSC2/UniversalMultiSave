@@ -3,9 +3,13 @@ import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import vm from "node:vm";
 const script = `
-from ums_scenario.compiler.countdown import countdowns
+from ums_scenario.native import core
 from ums_scenario.waits import wait_worker
 from ums_scenario.compiler.frames import frame_io
+
+def countdowns(text):
+    return core.lower_timer_waits(text, "")
+
 body="""
 // Variable Declarations
 // Variable Initialization
@@ -19,8 +23,9 @@ TimerWindowDestroy(TimerWindowLastCreated());
 Reward(UnitLastCreated());
 return true;
 """
+assert countdowns(body)[1]==1
 assert countdowns('// '+body.replace(chr(10),' '))[1]==0
-assert countdowns(body.replace('Title()', 'Title()').replace('TimerWindowSetAnchor','Unexpected'))[1]==0
+assert countdowns(body.replace('TimerWindowSetAnchor','Unexpected'))[1]==0
 worker,count,fields=wait_worker("gt_Demo",body,1)
 assert count==1 and worker.count("NextLimit()")==worker.count("NextDuration()")==1
 assert fields["unit"]==1

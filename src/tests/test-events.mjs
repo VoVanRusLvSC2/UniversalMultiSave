@@ -3,7 +3,8 @@ import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 const source=execFileSync('python',['-B','-c',[
-    'import scenario_bind as b; from ums_scenario.fields import AI_STATE',
+    'import scenario_bind as b',
+    'from ums_scenario.templates import galaxy',
     'from xml.etree import ElementTree as E',
     'ev="TriggerAddEventTimer(gt_Expired, gv_wave);"',
     'ui="TriggerAddEventDialogControl(gt_Click, c_playerAny, gv_ui.lv_ok, c_triggerControlEventTypeClick);"',
@@ -14,7 +15,7 @@ const source=execFileSync('python',['-B','-c',[
     'assert tree.find("Element/ScriptCode").text.count("Bind(true)")==2',
     'assert "AIGetDifficulty" in b.generate("AICampaignStart(1);",[],[])[0]',
     'assert "AIGetDifficulty" not in b.generate("",[],[])[0]',
-    'print(bindings+AI_STATE)'
+    'print(bindings+galaxy("AIOptions"))'
 ].join('\n')],{encoding:'utf8'});
 const code=source.replace(/^bool gt_.*;$/gm,'')
     .replace(/^(bool|void) (\w+)\(([^)]*)\) \{/gm,(_,t,n,p)=>
