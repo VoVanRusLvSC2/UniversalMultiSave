@@ -1,4 +1,5 @@
 //! Standalone Windows map operations. No Python or GUI process is started.
+mod linkage;
 use std::env;
 use std::io;
 use std::path::PathBuf;
@@ -7,6 +8,7 @@ use ums_map::build::{self, Environment};
 use ums_map::project::{Options, Project};
 
 const USAGE:&str="ums-map --prepare <editable.SC2Map> --basic [--runtime <UniversalMultiSave.SC2Mod>] [--id <id>]\n\
+ums-map --check-startup <expanded.SC2Map>\n\
 ums-map --repack <UMS component directory>\n\
 ums-map --remove <game.SC2Map> [--backup <recovery.zip>]\n\
 All operations accept --adapter <sc2-mcp-archive.exe>.\n\
@@ -14,6 +16,7 @@ Basic builds add world checkpoints only. Use the wizard for expanded scenario su
 
 #[derive(PartialEq, Eq)]
 enum Operation {
+    CheckStartup,
     Prepare,
     Repack,
     Remove,
@@ -30,8 +33,11 @@ fn run() -> io::Result<()> {
     let mut basic = false;
     while let Some(flag) = args.next() {
         match flag.to_str() {
-            Some(op @ ("--remove" | "--prepare" | "--repack")) if action.is_none() => {
+            Some(op @ ("--remove" | "--prepare" | "--repack" | "--check-startup"))
+                if action.is_none() =>
+            {
                 let mode = match op {
+                    "--check-startup" => Operation::CheckStartup,
                     "--remove" => Operation::Remove,
                     "--repack" => Operation::Repack,
                     _ => Operation::Prepare,
@@ -73,6 +79,11 @@ fn run() -> io::Result<()> {
     let exe = env::current_exe()?;
     let adapter =
         adapter.unwrap_or_else(|| exe.with_file_name("packer").join("sc2-mcp-archive.exe"));
+    if mode == Operation::CheckStartup {
+        linkage::check(&source, &adapter)?;
+        println!("Verified GUI and Galaxy startup in {}", source.display());
+        return Ok(());
+    }
     let runtime = runtime.unwrap_or_else(|| exe.with_file_name("UniversalMultiSave.SC2Mod"));
     let storage: PathBuf = env::var_os("LOCALAPPDATA")
         .or_else(|| env::var_os("HOME"))

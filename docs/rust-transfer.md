@@ -126,3 +126,15 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 13. Require a closed roster before removing a shared window. Only apply inferred artwork after every sibling has an owner and broadcast chains agree on the startup callback. Derive event coverage and construction from the same descriptor.
 
 The [coverage log](pre-1.0-coverage.md) distinguishes compiler equivalence, simulations and packed output. For a release, validate the resulting gameplay separately. A byte-identical archive can retain the same limitations as the reference build.
+
+## Check the startup link in a delivered expanded map
+
+Run the following command at the repository root on Windows.
+
+```powershell
+cargo run --locked --release -p ums-map -- --check-startup "Example_UMS.SC2Map" --adapter "src/packer/sc2-mcp-archive.exe"
+```
+
+The [startup checker](../rust/map/src/linkage.rs) stages the archive in temporary storage and reads the delivered Triggers and MapScript.galaxy. It requires a direct GUI load action followed by a single binding action, the action definition with a real call, and a matching call immediately after the Galaxy loader. A missing, repeated or detached binding returns exit code 2. Run this on expanded builds only.
+
+This check runs without Python and leaves map files and banks untouched. It detects failures in the editor representation even if the script bytes match the reference. It does not launch SC2 or test the behavior of an active game.
