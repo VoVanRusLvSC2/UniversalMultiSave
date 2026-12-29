@@ -3,9 +3,56 @@ use super::live_owners::{names, triples};
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use ums_galaxy::transfer::{
+    registry::layout::{self, Anchor, Broadcast, Window},
     registry::{Evidence, Inventory, Objects, Registry},
-    Names,
+    Names, Routes,
 };
+
+fn windows(rows: &Bound<'_, PyAny>) -> PyResult<Vec<Window>> {
+    rows.try_iter()?
+        .map(|row| {
+            let row = row?;
+            Ok(Window {
+                name: row.get_item(0)?.extract()?,
+                count: row.get_item(1)?.extract()?,
+                writes: row.get_item(2)?.extract()?,
+                children: row.get_item(3)?.is_truthy()?,
+                escaped: row.get_item(4)?.is_truthy()?,
+            })
+        })
+        .collect()
+}
+fn sites(rows: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String, usize)>> {
+    rows.try_iter()?
+        .map(|row| {
+            let row = row?;
+            Ok((
+                row.get_item(0)?.extract()?,
+                row.get_item(1)?.extract()?,
+                row.get_item(2)?.extract()?,
+            ))
+        })
+        .collect()
+}
+
+#[pyfunction]
+fn isolated_windows(
+    facts: &Bound<'_, PyAny>,
+    outside: &str,
+    equivalent: HashMap<String, usize>,
+) -> PyResult<Vec<(String, String)>> {
+    let rows = |key: &str| facts.call_method1("get", (key, Vec::<String>::new()));
+    let mut origins = sites(&rows("registrations")?)?;
+    origins.extend(sites(&rows("directWidgets")?)?);
+    Ok(layout::isolated_windows(
+        &windows(&rows("windowEffects")?)?,
+        &origins,
+        outside,
+        &names(&rows("shadows")?)?,
+        &names(&rows("invalidWrites")?)?,
+        &equivalent,
+    ))
+}
 
 #[pyclass(frozen, module = "_ums_native")]
 struct ObjectEvidence(Evidence);
@@ -94,13 +141,25 @@ impl WidgetRegistry {
             data.anchors
                 .push((row.get_item(0)?.extract()?, row.get_item(1)?.extract()?));
         }
-        for row in rows("registrations")?.try_iter()? {
-            let row = row?;
-            data.registrations.push((
-                row.get_item(0)?.extract()?,
-                row.get_item(1)?.extract()?,
-                row.get_item(2)?.extract()?,
-            ));
+        data.registrations = sites(&rows("registrations")?)?;
+        data.layout.windows = windows(&rows("windowEffects")?)?;
+        for item in rows("broadcasts")?.try_iter()? {
+            let row = item?;
+            data.layout.broadcasts.push(Broadcast {
+                name: row.get_item("name")?.extract()?,
+                kind: row.get_item("kind")?.extract()?,
+                chain: row.get_item("chain")?.extract()?,
+            });
+        }
+        for item in rows("linkedControls")?.try_iter()? {
+            let row = item?;
+            let links = row.get_item(3)?;
+            data.layout.anchors.push(Anchor {
+                site: row.get_item(0)?.extract()?,
+                kind: row.get_item(1)?.extract()?,
+                borrowers: links.get_item(0)?.extract()?,
+                copied: links.get_item(1)?.is_truthy()?,
+            });
         }
         for row in rows("unboundChildren")?.try_iter()? {
             let row = row?;
@@ -120,6 +179,32 @@ impl WidgetRegistry {
     fn dialogs<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         table(py, &self.0.dialogs)
     }
+    fn anchor_types(
+        &self,
+        projected: Routes,
+        raw: Routes,
+        supported: &Bound<'_, PyAny>,
+    ) -> PyResult<HashMap<String, Names>> {
+        Ok(self.0.anchor_types(&projected, &raw, &names(supported)?))
+    }
+    fn broadcast_owner(
+        &self,
+        name: &str,
+        owner: &str,
+        kind: &str,
+        startup: &Bound<'_, PyAny>,
+        excluded: &Bound<'_, PyAny>,
+        derived: bool,
+    ) -> PyResult<bool> {
+        Ok(self.0.broadcast_owner(
+            name,
+            owner,
+            kind,
+            &names(startup)?,
+            &names(excluded)?,
+            derived,
+        ))
+    }
     fn private(
         &self,
         key: &str,
@@ -131,6 +216,7 @@ impl WidgetRegistry {
     }
 }
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(isolated_windows, module)?)?;
     module.add_class::<ObjectEvidence>()?;
     module.add_class::<WidgetRegistry>()
 }

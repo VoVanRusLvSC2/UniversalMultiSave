@@ -2303,6 +2303,7 @@ Compiler revision `1452aa8` built all 12 maps. All 12 packed scripts passed stat
 | Mercs Episode 3 | 34 | 34 |
 | Ice Baneling Escape 2 | 24 | 24 |
 | Roleplaying | 16 | 16 |
+| R2076–R2077 | Native layout and window proofs | All 182 regression scripts passed. 600 window, 440 broadcast and 60 anchor checks matched on 12 Recovery trees, plus 4,500 simulated families. Separate tests reject duplicate publications, whole-record writes and order-dependent array evidence. |
 | Mining Station Rescue | 2 | 2 |
 | Zombie World | 1 | 1 |
 | StarCraft Fortress | 1 | 1 |

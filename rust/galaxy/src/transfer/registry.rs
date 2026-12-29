@@ -1,5 +1,6 @@
 //! Allocation evidence belongs to a single Recovery tree. Site indices
 //! identify publications. They are never compared across includes.
+pub mod layout;
 use super::Names;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -71,6 +72,7 @@ impl Evidence {
 
 #[derive(Default)]
 pub struct Inventory {
+    pub layout: layout::Layout,
     pub sites: Sites,
     pub native: Vec<(usize, String)>,
     pub anchors: Vec<(usize, String)>,
@@ -84,6 +86,8 @@ pub struct Inventory {
 pub type Objects = BTreeMap<String, Evidence>;
 #[derive(Default)]
 pub struct Registry {
+    sites: Sites,
+    layout: layout::Layout,
     pub controls: Objects,
     pub dialogs: Objects,
     children: HashMap<String, Names>,
@@ -166,6 +170,8 @@ impl Inventory {
                 }
             }
         }
+        registry.sites = self.sites;
+        registry.layout = self.layout;
         Ok(registry)
     }
 }

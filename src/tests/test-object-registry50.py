@@ -163,3 +163,30 @@ row["registrations"][2] = row["registrations"][1]
 assert not ObjectRegistry(row).private_family("panel", ["label"], [16], publications={"label": 2})
 assert family.private_family("panel", ["label"], [16], publications={"label": 2})
 print("PASS atomic ownership keeps immutable, distinct registrations and anonymous sites")
+
+
+# Two concrete cells of a shared declaration can have different parents.
+# Insertion order must never choose which of them certifies the anchor.
+data = {
+    "widgetOwners": [["a[]","Control","panel[]"], ["c[]","Control","panel[]"]],
+    "rawControls": [[1,"Label",None,70]],
+    "linkedControls": [[0,"Button",None,[[1],[]]]],
+    "relativeControls": [[1,"a[]"]],
+}
+registry = ObjectRegistry(data)
+cells = {"a[1]":"panel[1]", "c[1]":"panel[1]"}
+raw = {"a[1]":"Button", "c[1]":"Label", "c[0]":"Label"}
+assert dict(registry.anchor_types(data, cells, raw, set(raw))) == {"a[]":{"Button"}}
+for projected in ({"c[0]":"panel[0]", **cells}, {**cells, "c[0]":"panel[0]"}):
+    assert not dict(registry.anchor_types(data, projected, raw, set(raw)))
+print("PASS an expanded sibling cannot certify a different anchor by insertion order")
+
+from ums_scenario.analysis.registered_effects import isolated_windows
+
+window = ["record.panel", 1, ["DialogSetVisible"], [], []]
+facts = {"windowEffects":[window], "registrations":[["record.panel", "Dialog", 32]]}
+assert isolated_windows(facts, []) == {"record.panel":"DialogSetVisible"}
+assert not isolated_windows(dict(facts, invalidWrites=["record"]), [])
+assert not isolated_windows(dict(facts, windowEffects=[window, window]), [])
+assert not isolated_windows(dict(facts, directWidgets=facts["registrations"]), [])
+print("PASS duplicate origins, conflicting summaries and record writes reject window evidence")

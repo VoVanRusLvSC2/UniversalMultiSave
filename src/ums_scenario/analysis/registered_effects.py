@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import re
 import json
 
+from ..native import core
 from ..source import shape
 from .control_plan import ControlPlan, registered_operations
 from .pointer_events import wildcard_subscriptions
@@ -265,24 +266,5 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
     return profiles
 
 
-WINDOW_SURFACE = {
-    "EventDialogOwnerRead",
-    "ClearDestroyedDialog", "DialogIsVisible", "DialogGetWidth", "DialogGetHeight",
-    "DialogDestroy", "DialogSetVisible", "DialogSetEnabled", "DialogSetImageVisible",
-    "DialogSetPosition", "DialogSetSize", "DialogSetFullscreen", "DialogSetImage",
-    "DialogSetTransparency", "DialogSetRenderPriority", "DialogGetOffsetX", "DialogGetOffsetY",
-}
-
-
 def isolated_windows(facts, others, equivalent=None):
-    outside = "\n".join(others)
-    counts = Counter(n for n, kind, _ in facts["registrations"] + facts["directWidgets"] if kind == "Dialog")
-    result = {}
-    for name, origins, writes, children, escapes in facts.get("windowEffects", ()):
-        root = name.split("[")[0].split(".")[0]
-        if (not root or root in outside or root in facts.get("shadows", ()) or escapes
-                or origins != (equivalent or {}).get(name, 1) or counts[name] != origins or name in facts["invalidWrites"]
-                or not set(writes) <= WINDOW_SURFACE):
-            continue
-        result[name] = ",".join(writes) or "constructor"
-    return result
+    return dict(core.isolated_windows(facts, "\n".join(others), equivalent or {}))

@@ -79,30 +79,7 @@ class ObjectRegistry:
         The live allocator admits borrowed controls bottom-up. Keep their
         types scoped to the same projected family, never to unrelated claims.
         """
-        sites = facts["widgetOwners"]
-        paths = {shape(path): path for path in projected}
-        for site, kind, _, (borrowers, copies) in facts.get("linkedControls", ()):
-            if not borrowers or copies:
-                continue
-            name, role, owner = sites[site]
-            host = paths.get(name)
-            if role != "Control" or not host or raw.get(host) != kind:
-                continue
-            record = self.controls[name]
-            if (record.unknown_write or record.native or len(record.sites)!=1
-                    or owner!=shape(projected[host]) or owner=="?"):
-                continue
-            for index in borrowers:
-                child, role, parent = sites[index]
-                path = paths.get(child)
-                entry = self.controls.get(child)
-                if (role!="Control" or child==name or parent!=owner or path not in supported
-                        or projected.get(path)!=projected[host] or not entry
-                        or entry.allocation_gap() or entry.anchors!={name}
-                        or entry.kinds!={raw.get(path)} or len(entry.sites)!=1):
-                    break
-            else:
-                yield name, {kind}
+        return self._native.anchor_types(projected, raw, supported).items()
 
     def private_family(self, parent, members, claimed_sites=(), *, publications=None):
         """Prove exclusive publication, including anonymous cursor children."""
@@ -111,25 +88,7 @@ class ObjectRegistry:
 
     def broadcast_owner(self, name, owner, kind, startup, excluded, *, derived=False):
         """Join a loop publication with a named scalar window in the same factory."""
-        sites = self.broadcasts.get(name, ())
-        if len(sites)!=1 or name in excluded or owner in excluded:
-            return False
-        site = sites[0]
-        if site["kind"]!=kind or site["chain"][0] not in startup or set(site["chain"]) & set(excluded):
-            return False
-        if derived:
-            # There is no global parent handle. The generated owner probe
-            # must establish consensus across all siblings on every pass.
-            return True
-        parent = self.dialogs.get(owner)
-        surface = self.surfaces.get(owner)
-        if not parent or parent.unknown_write or parent.destroyed or not surface:
-            return False
-        count, writes, children, escapes = surface
-        return (count==1 and not children and not escapes and len(parent.sites)==1
-                and next(iter(parent.sites.values())).startswith("#")
-                and set(writes)<={"DialogSetVisible","DialogIsVisible"})
-
+        return self._native.broadcast_owner(name, owner, kind, startup, excluded, derived)
 
     def describe(self, kind, path, reads=None):
         """Show the available evidence, without changing coverage classifications."""
