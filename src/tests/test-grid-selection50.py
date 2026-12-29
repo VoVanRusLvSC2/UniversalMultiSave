@@ -1,5 +1,6 @@
 """An event token, its grid and the durable selection must agree."""
 from ums_scenario.analysis.ui_graph import UIGraph
+from ums_scenario.native import core
 from ums_scenario.verification.graph_controls import built_controls
 
 source = """
@@ -39,6 +40,22 @@ def check(src, event=route):
     built_controls(src,report,graph,raw,{},set(),rows=rows)
     return "\n".join(report)
 
+
+# The first row belongs to another family. Filtering it must not shift
+# the indices used to look up constructor, writes or event evidence.
+facts = {
+    "widgetOwners": [("other",), ("gv_grid[][]",)],
+    "selectionEffects": [
+        (["otherAlias"], ("other", ["DialogControlCreate"], [], [], [], [])),
+        (["gv_active[]"], ("gv_grid[][]", ["libNtve_gf_CreateDialogItemButton"],
+                            ["DialogControlSetVisible"], ["Click"], [], [])),
+    ],
+}
+aliases = {selection: grid}
+assert core.selection_bindings(facts, aliases, set()) == {"gv_grid[][]": ([selection], 1)}
+assert not core.selection_bindings(facts, aliases, {"gv_active"})
+facts["widgetOwners"].append(("gv_active[]",))
+assert not core.selection_bindings(facts, aliases, set())
 
 report=check(source)
 assert "libNtve_gf_SetDialogItemColor" in report, report

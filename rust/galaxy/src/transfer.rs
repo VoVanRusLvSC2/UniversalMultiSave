@@ -19,6 +19,7 @@ pub mod owners;
 pub mod phases;
 pub mod pipeline;
 pub mod profiles;
+pub mod projection;
 pub mod registered;
 pub mod registry;
 pub mod router;

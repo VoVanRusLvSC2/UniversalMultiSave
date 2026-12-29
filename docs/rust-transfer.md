@@ -96,6 +96,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Trigger registrations | [Native timer and dialog listener plans](../rust/galaxy/src/events.rs) and [clock ownership](../rust/galaxy/src/events/clocks.rs) |
 | Placed units | [Stop and rebind handover](../rust/galaxy/src/events/rewind.rs), [callback conditions](../rust/galaxy/src/events/conditions.rs), [GUI references](../rust/map/src/gui/placed.rs) |
 | Click and hover dispatch | [AST route inventory](../rust/galaxy/src/clicks.rs), [packed callbacks](../rust/galaxy/src/clicks/packed.rs), [frame slots](../rust/galaxy/src/clicks/dispatch.rs) and [selection loops](../rust/galaxy/src/clicks/selection.rs) |
+| Projected controls | [Control eligibility, aliases and placement proofs](../rust/galaxy/src/transfer/projection.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

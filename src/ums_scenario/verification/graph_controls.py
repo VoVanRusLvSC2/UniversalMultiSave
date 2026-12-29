@@ -1,28 +1,18 @@
 """Certify a field only if every observed use has a rollback strategy."""
 from ..frontend.recovery_ast import index
 from ..source import shape
+from ..native import core
 
 from ..analysis.cursor_flow import linked_widgets
-from ..analysis.control_plan import ControlPlan, covered_operations, retained_meter, seat_meter
-
-
-# Keep the emitter and packed verifier on the same event vocabulary.
-_PROJECTED_ROUTES = frozenset({
-    "ClickRoute48", "LocalClick49", "IndexedClick49", "ReverseClick49",
-    "ExcludedClick49", "PredicateClick49", "ProjectedPointer49",
-})
-_ALL_ROUTES = _PROJECTED_ROUTES | {"ChildClick49", "ChildChecked49", "ChildPointer50"}
+from ..analysis.control_plan import ControlPlan, covered_operations, retained_meter
 
 
 def verified_routes(report, *, projected_only=False):
-    types = _PROJECTED_ROUTES if projected_only else _ALL_ROUTES
-    return {(r[2], r[4]) for r in (line.split("\t") for line in report) if r[0] in types}
+    return core.verified_routes(report, projected_only)
 
 
 def unresolved_uses(graph, path, escapes):
-    """Only discharge comparisons rebound by the verified layout pass."""
-    return [reason for reason in escapes if not (reason.startswith("dispatch:") and
-            any(shape(target)==shape(path) for target in graph.delayed_clicks.get(reason[9:], ())))]
+    return core.unresolved_uses(graph.delayed_clicks, path, list(escapes))
 
 
 def describe(source, report, graph, raw, displaced, includes, panels=None, *, cursor_tree=None):
@@ -48,133 +38,17 @@ def describe(source, report, graph, raw, displaced, includes, panels=None, *, cu
     bind(groups, graph, report)
 
 
-def _selection_uses(widgets, graph, includes):
-    """Match the alias effect walk to the independent selection codec."""
-    from collections import Counter
-    rows = widgets.get("selectionEffects", ())
-    counts = Counter(name for name, *_ in widgets["widgetOwners"])
-    aliases = {}
-    for dest, source in graph.selection_sources.items():
-        aliases.setdefault(shape(source), {})[shape(dest)] = dest
-    for peers, (name, makers, writes, events, escapes, baseline) in rows:
-        claimed = aliases.get(name, {})
-        # A raw button may have no caption journal. The GraphControl
-        # preflight requires that baseline even if no later setter ran.
-        if (makers not in (["libNtve_gf_CreateDialogItemButton"], ["libNtve_gf_CreateDialogItemImage"])
-                or counts[name]!=1 or not claimed or set(peers)!=claimed.keys() or escapes
-                or "DialogControlDestroy" in writes or any(counts[a] for a in peers)
-                or any(dest.split("[")[0] in includes for dest in claimed.values())):
-            continue
-        yield name, (tuple(sorted(claimed.values())), (makers, writes, events, escapes, baseline))
-
-
 def _project(widgets, report, graph, raw, displaced, includes, panels):
-    # A mobile control can switch between absolute and relative positions.
-    # Require the anchor to have its own typed codec and no outward links.
-    fields = {shape(path): path for path in graph.edges}
-    sites = widgets["widgetOwners"]
-    named = {sites[i][0]: host for i, host in widgets.get("namedAnchors", ())}
-    positioned = set(named) | {sites[i][0] for i, _ in widgets.get("relativeControls", ())}
-    panel_hosts = {}
-    for site, host in widgets.get("relativeControls", ()):
-        panel_hosts.setdefault(widgets["widgetOwners"][site][0], set()).add(host)
-    from ..analysis.object_registry import unique_effects
-    uses = unique_effects(widgets.get("controlEffects", ()))
-    selections = dict(_selection_uses(widgets, graph, includes))
-    routes = verified_routes(report)
-    for i, line in enumerate(report.copy()):
-        parts = line.split("\t", 3)
-        if parts[:2] != ["Partial", "Control"]:
-            continue
-        path = parts[2]
-        edge = graph.edges.get(path)
-        if not edge or any(
-                ref.split("[")[0].split(".")[0] in includes for ref in (path, edge.declaration)):
-            continue
-        fact = uses.get(shape(path))
-        peers = ()
-        if not fact and shape(path) in selections:
-            peers, fact = selections[shape(path)]
-        if not fact:
-            report.append(f"GraphGap49\tControl\t{path}\tNo closed use set")
-            continue
-        makers, writes, events, escapes, baseline = fact
-        kind = raw[path].removeprefix("c_triggerControlType")
-        escapes = unresolved_uses(graph, path, escapes)
-        checkbox = kind == "CheckBox" and makers == ["libNtve_gf_CreateDialogItemCheckBox"]
-        from ..analysis.fixed_meters import meter_effects, ART
-        fixed = kind=="ProgressBar" and path in graph.fixed_meters and meter_effects(*fact)
-        progress = fixed or (kind=="ProgressBar" and seat_meter(makers,writes,events,escapes))
-        if (not checkbox and not progress and kind not in {"Image", "Label", "Button"}) or len(makers) != 1 or escapes:
-            report.append(f"GraphGap49\tControl\t{path}\t{kind} origins={makers} escapes={escapes}")
-            continue
-        plan = ControlPlan.from_effects(path, raw[path], (makers, writes, events, escapes, baseline))
-        if not plan.routable(routes):
-            report.append(f"GraphGap49\tControl\t{path}\tUnverified listener {events}")
-            continue
-        if checkbox and events:
-            # Checked and Click are different subscriptions. Reusing the
-            # same callback for both must not erase the Checked requirement.
-            matching = [r.split("\t") for r in report if r.startswith(("ClickRoute48\t","IndexedClick49\t"))
-                        and r.split("\t")[2] == path]
-            checked = widgets.get("checkedListeners", ())
-            if any(not any(r[4]==fn and checked.count(r[3])==1 for r in matching) for fn in events):
-                report.append(f"GraphGap49\tControl\t{path}\tMissing checked subscription")
-                continue
-            for r in matching:
-                if r[4] in events:
-                    report.append("\t".join(["ProjectedChecked49", *r[1:]]))
-        allowed = plan.operations()
-        if fixed:
-            allowed.update(ART)
-        panel = None
-        hosts = panel_hosts.get(path, set())
-        if len(hosts)==1 and "[" not in path and path not in displaced:
-            host = next(iter(hosts))
-            if host in (panels or {}) and host.split(".")[0] not in includes and host != path:
-                panel = host, panels[host]
-        host_shape = named.get(shape(path))
-        named_host = fields.get(host_shape)
-        if (named_host and path in graph.capacities and graph.capacities.get(named_host,0)>0
-                and host_shape not in positioned and not panel and not hosts
-                and path not in displaced and named_host not in displaced and named_host != path
-                and all(v.split("[")[0].split(".")[0] not in includes for v in
-                        (named_host, graph.edges[named_host].declaration))
-                and "DialogControlSetPositionRelative" in writes):
-            allowed.add("DialogControlSetPositionRelative")
-        else:
-            named_host = None
-        if path in graph.anchors or panel:
-            allowed.add("DialogControlSetPositionRelative")
-        missing = plan.missing(allowed)
-        sample = plan.sample_mask(allowed) if path not in displaced else 0
-        if sample:
-            graph.samples[path] = sample
-            report.append(f"StockSample49\tControl\t{path}\t{kind}\t{graph.samples[path]}")
-            allowed.update(missing)
-        if plan.missing(allowed):
-            report.append(f"GraphGap49\tControl\t{path}\tUnproven effects {sorted(set(writes)-allowed)}")
-            continue
-        if panel and "DialogControlSetPositionRelative" in writes:
-            graph.panel_routes[path] = panel
-            report.append(f"PanelAnchor49\tControl\t{path}\t{panel[0]}\t{panel[1]}")
-        if named_host:
-            limit = graph.capacities[named_host]
-            graph.named_anchors[path] = named_host, limit
-            report.append(f"NamedAnchor49\tControl\t{path}\t{named_host}\t{limit}")
-        if fixed:
-            report.append(f"FixedMeter50\tControl\t{path}\t{graph.fixed_meters[path]}\t{','.join(sorted(ART & set(baseline)))}")
-        graph.profiles.add(path)
-        for peer in peers:
-            report.append(f"SelectionUse50\tControl\t{peer}\t{path}\t{edge.expression}")
-        for anchor in sorted(graph.anchors.get(path, ())):
-            report.append(f"GraphAnchor49\tControl\t{path}\t{anchor}")
-        report.append("\t".join(("GraphControl49", "Control", path, edge.expression, kind,
-                                 makers[0], ",".join(writes) or "-", ",".join(events) or "-")))
-        fade = " Fade sample, target and duration checked. Interpolation approximate." if "DialogControlFadeTransparency" in writes else ""
-        report[i] = ("Supported\tControl\t" + path + "\tProjected stock control with window factory. "
-                     "Seat flags, placement, journal and declared click routes checked. "
-                     "Localized text verified by payload presence only." + fade)
+    """Apply the native plan to either a private layout trial or the final graph."""
+    replacements, details, samples, hosts, anchors, profiles = core.project_controls(
+        widgets, report, graph, raw, displaced, includes, panels or {})
+    for index, row in replacements:
+        report[index] = row
+    report.extend(details)
+    graph.samples.update(samples)
+    graph.panel_routes.update(hosts)
+    graph.named_anchors.update(anchors)
+    graph.profiles.update(profiles)
 
 
 def built_controls(source, report, graph, raw, children, includes, staged=None, triggers=None, rows=(), ui_excluded=(), retained=None, scroll=None, cursor_tree=None):
@@ -204,16 +78,19 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
     # Split children and owner-graph children share the Raw48 codec. A
     # selection must be checked against the actual parent in both paths.
     peers = {}
-    selections = dict(_selection_uses(facts, graph, includes))
+    selection_rows = facts.get("selectionEffects", ())
+    selections = (core.selection_bindings(facts, graph.selection_sources, includes)
+                  if selection_rows and projected else {})
     for path in projected:
         key = shape(path)
         if key in uses or key not in selections or path in guarded or path in ui_excluded:
             continue
-        targets, fact = selections[key]
+        targets, row = selections[key]
+        fact = tuple(selection_rows[row][1][1:])
         native = "c_triggerControlType"+fact[0][0].removeprefix("libNtve_gf_CreateDialogItem")
         if native!=raw.get(path) or kinds.get(key, {native})!={native}:
             continue
-        peers[path] = targets
+        peers[path] = tuple(targets)
         uses[key], kinds[key] = fact, {native}
     # Only private, compiler-published variables have a complete alias
     # inventory. Ordinary fields still require the generic effects pass.

@@ -10,6 +10,7 @@ mod dialogs;
 pub(crate) mod domains;
 mod events;
 mod factories;
+mod graph_controls;
 mod linked;
 mod live_owners;
 mod origins;
@@ -174,6 +175,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     shared_retirement::register(module)?;
     shared_routes::register(module)?;
     profiles::register(module)?;
+    graph_controls::register(module)?;
     pipeline::register(module)?;
     policy::register(module)?;
     module.add("FIELD_DEFAULTS", DEFAULTS.to_vec())

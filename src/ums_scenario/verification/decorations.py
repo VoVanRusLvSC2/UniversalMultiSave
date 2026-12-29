@@ -112,7 +112,7 @@ def verify(words, ends, rows, raw, split):
             _, role, child, parent, kind, maker, writes, events = row.split("\t")
             key = '"' + binding_key(child, role) + '"'
             checkbox = kind == "CheckBox" and maker == "libNtve_gf_CreateDialogItemCheckBox"
-            from .graph_controls import seat_meter
+            from ..analysis.control_plan import seat_meter
             meter = (kind=="ProgressBar" and events=="-" and seat_meter([maker],writes.split(","),[]))
             if child in fixed:
                 from ..analysis.fixed_meters import meter_effects
