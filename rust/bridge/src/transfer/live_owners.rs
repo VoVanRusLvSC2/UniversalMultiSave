@@ -32,7 +32,7 @@ fn selectors(seq: &Bound<'_, PyAny>) -> PyResult<Option<Vec<Selector>>> {
     Ok(Some(result))
 }
 
-fn names(input: &Bound<'_, PyAny>) -> PyResult<Names> {
+pub(super) fn names(input: &Bound<'_, PyAny>) -> PyResult<Names> {
     input.try_iter()?.map(|s| s?.extract::<String>()).collect()
 }
 

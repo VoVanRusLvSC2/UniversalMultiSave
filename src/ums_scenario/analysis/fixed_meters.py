@@ -4,15 +4,11 @@ from ..native import core
 from ..source import shape
 
 METER = "c_triggerControlTypeProgressBar"
-ART = {"libNtve_gf_SetDialogItem"+op for op in ("FillColor","Image","Color")}
-REQUIRED = {"DialogControlSetPositionRelative", "DialogControlSetSize"} | {
-    "libNtve_gf_SetDialogItem"+op for op in ("MinimumValue","MaximumValue","CurrentValue")}
+ART = frozenset(core.METER_ART)
 
 
 def meter_effects(makers, writes, events, escapes, baseline):
-    return (makers == ["DialogControlCreate"] and not events and not escapes
-            and REQUIRED <= set(writes) <= REQUIRED | ART | {"DialogControlSetVisible"}
-            and ART <= set(baseline) and ART <= set(writes))
+    return core.meter_contract("fixed", makers, writes, bool(events), bool(escapes), baseline)
 
 
 def linked_graph(facts, owners, dimensions):

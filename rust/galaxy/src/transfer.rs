@@ -14,6 +14,7 @@ pub mod order;
 pub mod owners;
 pub mod phases;
 pub mod pipeline;
+pub mod profiles;
 pub mod registered;
 pub mod router;
 pub mod selections;

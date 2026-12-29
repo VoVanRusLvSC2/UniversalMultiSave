@@ -4,6 +4,7 @@ mod events;
 mod linked;
 mod live_owners;
 mod pipeline;
+mod profiles;
 mod registered;
 mod selections;
 mod shared;
@@ -128,6 +129,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     shared::register(module)?;
     shared_hosts::register(module)?;
     shared_routes::register(module)?;
+    profiles::register(module)?;
     pipeline::register(module)?;
     module.add("FIELD_DEFAULTS", DEFAULTS.to_vec())
 }

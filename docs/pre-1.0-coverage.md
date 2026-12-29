@@ -79,6 +79,7 @@ establish that a mission resumes after a checkpoint.
 | R2048 | One native transfer pass at 7588670 | 12 packed maps in 856.30 s. All archive and report hashes matched R1961. |
 | R2059–R2060 | Local Preview 3 executable at 3c28bfb | Startup check passed. The Cyrillic Mining Station name and source hash survived conversion. Only the original and play copy appeared before removal. All 69 cleaned components matched, including Triggers. |
 | R2062–R2065 | Live dialog owner projection after Preview 3 | 195 Rust tests passed, one ignored, Clippy clean. 130 regression scripts passed. 348 projected owner links matched on Recovery data from 12 scripts with synthetic dimensions. Six bounds and two include sets per script plus 2,500 generated graphs also matched. |
+| R2066–R2068 | Control property coverage, readback masks and progress bars | 197 Rust tests passed, one ignored, Clippy clean. All 79 scripts passed. 12,000 generated profiles matched the previous operation sets, writable masks, registered controls and four progress-bar contracts. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies
