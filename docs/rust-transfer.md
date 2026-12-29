@@ -113,6 +113,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Chronological dialog journals and private window lifetime | [order and family emitter](../rust/galaxy/src/transfer/art_order.rs), [packed phases and retirement](../rust/galaxy/src/transfer/registry/packed/private.rs) |
 | Retained children and indexed image pairs | [AST getter matching and concrete addresses](../rust/galaxy/src/transfer/pair_history.rs), [journal and placement verification](../rust/galaxy/src/transfer/registry/packed/journals.rs) |
 | Dialog surface claims, parked startup windows, controls and localized list mutations | [builder checks](../rust/galaxy/src/transfer/registry/packed/builders.rs), [worker matching](../rust/galaxy/src/transfer/registry/packed/parked.rs), [list publication](../rust/galaxy/src/transfer/registry/packed/lists.rs) |
+| Optional cross-build declaration check | [Method and results](native-catalog-check.md), [Rust example](../rust/galaxy/examples/check_api.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

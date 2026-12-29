@@ -1,0 +1,28 @@
+# Cross-checking Galaxy declarations
+
+The compiler uses the local [declaration catalog](../src/ums_scenario/catalog/signatures.json). The optional [Rust check](../rust/galaxy/examples/check_api.rs) compares it with a separate [SC2 client catalog](https://github.com/sc2-arcade-watcher/sc2-file-format-docs/blob/main/data/galaxy-natives-96921.json). Neither building a map nor installing UMS requires network access.
+
+Download the JSON and run the following from the repository root.
+
+```powershell
+cargo run --locked -p ums-galaxy --example check_api -- .\galaxy-natives-96921.json
+cargo test --locked -p ums-galaxy --example check_api
+```
+
+The check validates the count and indices, rejects repeated function names, and decodes each [type signature](https://github.com/sc2-arcade-watcher/sc2-file-format-docs/blob/main/galaxy-native-catalog.md) before comparing the result and all ordered parameters by name. A malformed file, missing registration or difference from the editor table produces a nonzero exit code. SDK discrepancies appear separately. The check never rewrites the catalog.
+
+## Reference run
+
+Client build 96921, Git blob `234e10be74bcb68771475cc942c978a0179ff2f7`, compared with the editor 97563 table.
+
+| Observation | Count |
+| --- | ---: |
+| Registrations present in both with identical signatures | 2,874 |
+| Of these, reserved invalid slot | 1 |
+| Callable functions matching both editor and SDK | 2,863 |
+| Callable functions matching editor with SDK differences | 10 |
+| Missing editor registrations or client records | 0 |
+
+Eight SDK entries declare a void return where both registration tables record a boolean. They are `UnitAbilityAdd`, `UnitAbilityRemove`, `UnitAbilityChangeCardId`, `UnitAbilityChangeLink`, `UnitInventoryAdd`, `UnitLootDropPoint`, `UnitLootDropUnit` and `BehaviorAddToSharedTrackedUnitList`. Both tables also include a leading trigger parameter for `TriggerAddEventGameTimeEvent` and `TriggerAddEventUnitSpendVital` that is absent from the SDK entries.
+
+Signature agreement establishes arity and types for these builds. It cannot establish property safety on an individual control, runtime side effects, or save/load equivalence. For example, [DialogControlGetDialog](https://mapster.talv.space/galaxy/reference/dialog-control-get-dialog) and [DialogControlGetType](https://mapster.talv.space/galaxy/reference/dialog-control-get-type) accept an integer handle. A recreated object must still belong to the correct parent and match the expected control type. [DialogControlIsEnabled](https://mapster.talv.space/galaxy/reference/dialog-control-is-enabled) also requires the player. A single shared boolean cannot represent per-player state.
