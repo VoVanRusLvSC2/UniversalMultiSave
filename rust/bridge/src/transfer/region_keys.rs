@@ -14,6 +14,33 @@ use ums_galaxy::{
     transfer::Names,
 };
 
+use std::path::PathBuf;
+use ums_map::anchors;
+
+type Placed = (Vec<i32>, Vec<String>, Vec<i32>, Vec<i32>);
+#[pyfunction]
+fn placed_manifest(py: Python<'_>, folder: PathBuf) -> Placed {
+    py.allow_threads(|| {
+        let regions = anchors::placed_regions(&folder);
+        let [points, units] = anchors::placed_objects(&folder, ["ObjectPoint", "ObjectUnit"]);
+        (regions.ids, regions.labels, points, units)
+    })
+}
+#[pyfunction]
+fn placed_regions(py: Python<'_>, folder: PathBuf) -> (Vec<i32>, Vec<String>) {
+    py.allow_threads(|| {
+        let regions = anchors::placed_regions(&folder);
+        (regions.ids, regions.labels)
+    })
+}
+#[pyfunction]
+fn placed_points(py: Python<'_>, folder: PathBuf, tag: &str) -> Vec<i32> {
+    py.allow_threads(|| {
+        let [ids] = anchors::placed_objects(&folder, [tag]);
+        ids
+    })
+}
+
 pub(crate) fn keys(ids: &Bound<'_, PyAny>, startup: &Bound<'_, PyAny>) -> PyResult<Keys> {
     let ids = ids
         .try_iter()?
@@ -137,6 +164,9 @@ fn region_helpers(
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(placed_manifest, module)?)?;
+    module.add_function(wrap_pyfunction!(placed_regions, module)?)?;
+    module.add_function(wrap_pyfunction!(placed_points, module)?)?;
     module.add_function(wrap_pyfunction!(region_codes, module)?)?;
     module.add_function(wrap_pyfunction!(region_address, module)?)?;
     module.add_function(wrap_pyfunction!(region_code, module)?)?;

@@ -15,6 +15,7 @@ mod pipeline;
 mod policy;
 mod profiles;
 mod projection;
+mod readers;
 pub(crate) mod region_keys;
 mod registered;
 mod registry;
@@ -143,6 +144,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     live_owners::register(module)?;
     registered::register(module)?;
     registry::register(module)?;
+    readers::register(module)?;
     region_keys::register(module)?;
     startup::register(module)?;
     startup_controls::register(module)?;

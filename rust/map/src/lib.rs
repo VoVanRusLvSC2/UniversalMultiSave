@@ -1,4 +1,5 @@
 //! Map metadata, validated component trees and recovery archives.
+pub mod anchors;
 pub mod archive;
 pub mod basic;
 pub mod build;

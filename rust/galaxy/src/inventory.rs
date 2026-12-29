@@ -7,6 +7,7 @@ pub mod factories;
 pub mod lifetime;
 pub mod policy;
 pub mod projection;
+pub mod readers;
 pub mod region_keys;
 pub mod regions;
 pub mod selection;

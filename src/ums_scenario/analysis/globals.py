@@ -186,13 +186,9 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                 if root_name in result.private_include_names:
                     result.reset_members[key] = kind
     if folder is not None:
-        from ..compiler.regions import placed_regions, placed_points, placed_region_names
-        result.region_ids=placed_regions(folder)
-        from ..compiler.regions import region_motion_ids
-        result.motion_ids=region_motion_ids(sources,result.region_ids)
-        result.region_names=placed_region_names(folder,result.region_ids)
-        result.point_ids=placed_points(folder)
-        result.unit_ids=placed_points(folder, "ObjectUnit")
+        from ..compiler.regions import placed_manifest, region_motion_ids
+        result.region_ids, result.region_names, result.point_ids, result.unit_ids = placed_manifest(folder)
+        result.motion_ids = region_motion_ids(sources, result.region_ids)
     if any(any(t in src for t in ("transmissionsource", "wavetarget", "aifilter", "waveinfo", "ActorScopeFromUnit", "AIUnitGetWave")) for src in sources):
         from ..frontend.recovery_ast import index
         # Never combine local proofs when another file mentions the same handle.
@@ -220,14 +216,15 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         return shape_definitions
 
     shape_readers=None
-    def proven_readers(needs):
+    def known_readers():
         nonlocal shape_readers
-        if not needs:
-            return True
         if shape_readers is None:
             from .region_readers import map_readers
-            shape_readers=map_readers(shape_functions())
-        return shape_readers.issuperset(needs)
+            shape_readers = set(map_readers(shape_functions()))
+        return shape_readers
+
+    def proven_readers(needs):
+        return not needs or known_readers().issuperset(needs)
 
     if result.region_ids:
         from ..frontend.recovery_ast import index
@@ -304,11 +301,11 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         anchors=() if closure["errors"] else closure.get("startupRegions",())
         if not closure["errors"] and closure.get("shapeFamilies"):
             from .region_readers import closed_families
-            result.shape_families = closed_families(closure["shapeFamilies"], shape_functions(), proven_readers)
+            result.shape_families = closed_families(closure["shapeFamilies"], shape_functions(), known_readers())
         if not closure["errors"] and closure.get("shapeArguments"):
             from .region_readers import forwarded_shapes
             shared = result.include_names - result.private_include_names
-            for alias, form, writer, origins in forwarded_shapes(closure, shared, proven_readers):
+            for alias, form, writer, origins in forwarded_shapes(closure, shared, known_readers()):
                 result.private_shapes.update(dict.fromkeys((*origins, alias), form))
                 result.shape_inputs[alias] = "localcircle" if form == "RegionCircle" else "localrect"
                 result.warnings.append(f"ShapeArgument50\tregion\t{alias}\t{form}\t{writer}\t{','.join(origins)}")

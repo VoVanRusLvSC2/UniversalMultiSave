@@ -1,5 +1,4 @@
 """Persistent keys for placed regions and immutable startup bindings."""
-from xml.etree import ElementTree
 from ..templates import galaxy
 from ..native import core
 
@@ -7,51 +6,24 @@ from ..native import core
 pending_verdicts = core.pending_verdicts
 
 
+def placed_manifest(folder):
+    """Read each editor component once, preserving UMS12 tuple identities."""
+    return tuple(map(tuple, core.placed_manifest(folder)))
+
+
 def placed_regions(folder):
-    file = folder / "Regions"
-    if not file.is_file():
-        return ()
-    try:
-        records = ElementTree.parse(file).findall("region")
-        ids = tuple(sorted(int(r.attrib["id"]) for r in records))
-    except (ElementTree.ParseError, KeyError, ValueError):
-        return ()
-    if len(set(ids)) != len(ids) or any(i < 0 or i > 2147483645 for i in ids):
-        return ()
-    return ids
+    return tuple(core.placed_regions(folder)[0])
 
 
 def placed_region_names(folder, ids):
-    """Only unambiguous editor labels from the same verified ID set."""
     if not ids:
         return ()
-    from collections import Counter
-    try:
-        records = ElementTree.parse(folder / "Regions").findall("region")
-        if tuple(sorted(int(r.attrib["id"]) for r in records)) != ids:
-            return ()
-    except (OSError, ElementTree.ParseError, KeyError, ValueError):
-        return ()
-    labels = [r.find("name").get("value", "")
-              for r in records if r.find("name") is not None]
-    counts = Counter(name.strip().casefold() for name in labels)
-    return tuple(sorted(name for name in labels if name and name.strip() == name
-                        and counts[name.casefold()] == 1))
+    actual, names = core.placed_regions(folder)
+    return tuple(names) if tuple(actual) == ids else ()
 
 
 def placed_points(folder, tag="ObjectPoint"):
-    """Object IDs are independent of editor display labels and coordinates."""
-    path = folder / "Objects"
-    if not path.is_file():
-        return ()
-    try:
-        ids = tuple(int(node.attrib["Id"]) for _, node in ElementTree.iterparse(path)
-                    if node.tag == tag)
-    except (ElementTree.ParseError, KeyError, OSError, ValueError):
-        return ()
-    if len(set(ids)) != len(ids) or any(i < 0 or i > 2147483647 for i in ids):
-        return ()
-    return tuple(sorted(ids))
+    return tuple(core.placed_points(folder, tag))
 
 
 region_codes = core.region_codes
