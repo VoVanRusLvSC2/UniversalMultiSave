@@ -1,10 +1,11 @@
-//! Copy routing data once per map. Python retains the specialized UI
-//! branches and appends their statements to the same checked array envelope.
+//! Copy routing data once per map. Native UI emitters and scalar transfers
+//! share a checked array envelope and the same plan for resolving owners.
 mod events;
 mod registered;
 mod shared;
 mod shared_hosts;
 mod shared_routes;
+mod surface;
 mod widgets;
 mod windows;
 use pyo3::{exceptions::PyValueError, prelude::*};
@@ -186,6 +187,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(null_statement, module)?)?;
     registered::register(module)?;
     windows::register(module)?;
+    surface::register(module)?;
     widgets::register(module)?;
     shared::register(module)?;
     shared_hosts::register(module)?;

@@ -4,7 +4,6 @@ import re
 
 from ..analysis.object_registry import ObjectRegistry
 
-from ..presentation import binding_key
 from ..source import shape
 from ..templates import galaxy
 from .dialogs import retirement
@@ -75,26 +74,3 @@ def bind_atomic(facts, graph, report, triggers, includes, lines, rows, clocks=No
         report[report.index(row)] = (f"Supported\tDialog\t{parent}\tAtomic startup family. "
                                      "Explicit absence, ordered stock children and layout checked.")
         report.append(f"AtomicWindow50\tDialog\t{parent}\t{','.join(children)}\t"+"\t".join(route))
-
-
-def capture_family(checks, key, owner, members, loops, clock=None):
-    """Check each bank slot independently of the current player roster."""
-    suffix = '+"_"+IntToString(i0)' if loops else ''
-    parent = f'"{key}"{suffix}'
-    live = parent+'+"Live"' if loops else f'"{key}Live"'
-    if clock:
-        checks.append(f'    if (!UMSF50_OnceWindow("{clock}")) {{ return false; }}')
-    if loops:
-        checks.append(f'    i0=0; while (i0<{loops[0][1]}) {{')
-    checks.append(f'    if (!UMSF49_FixedCell({parent},0,UMS_LoadBool({live}),true)) {{ return false; }}')
-    capture = []
-    if clock:
-        capture.append(f'if (i0==0 && !UMSF50_OnceWindow("{clock}")) {{ return; }}')
-    for member in members:
-        child = binding_key(member,"Control")
-        checks.append(f'    if (!UMSF50_FamilySlot({parent},"{child}"{suffix})) {{ return false; }}')
-        if loops:
-            capture.append(galaxy("SeatFamilyCapture50").strip().replace("@parent",owner).replace("@child",member))
-    if loops:
-        checks.append('    i0+=1; }')
-    return "".join(" "+part for part in capture)

@@ -20,6 +20,7 @@ required = (
     "flatten_calls", "first_result", "action_locals", "MAX_EXPANDED_BYTES", "HelperIndex", "helper_effects",
     "borrowed_actors", "worker_models", "worker_layout", "worker_code", "MAX_WORKER_BYTES",
     "checkpoint_ref", "area_witness", "null_statement",
+    "surface_widget", "worker_transfer",
     "window_styles", "window_templates", "window_startup", "guarded_constructor",
     "registered_widget", "slot_guard", "slot_owns", "variant_guard", "borrowed_guard",
     "shared_factory", "attached_button", "shared_bindings", "shared_families", "SharedRoutes", "shared_transfer", "shared_window", "FieldOrder", "image_cells", "image_unused", "owner_key", "grid_key", "live_control", "branch_repairs",

@@ -1,10 +1,18 @@
 """Verify the array index, worker and both object identities in a packed map."""
 from ums_scenario.verification.packed_tokens import matching_names
-from ums_scenario.compiler.player_images import emit, placement
+from ums_scenario.compiler.player_images import placement
 from ums_scenario.compiler import player_history as history
 from ums_scenario.parser.lexer import tokens
 from ums_scenario.presentation import binding_key
 from ums_scenario.templates import galaxy
+
+
+# The packed verifier builds its own expectation independently of Rust.
+def emit(pairs, panel, save):
+    image,args=pairs[panel]
+    template=galaxy("PlayerImageSave" if save else "PlayerImagePrepare")
+    return (template.strip().replace("@panel",panel).replace("@image",image)
+            .replace("@childKey",binding_key(image,"Control")).replace("@args",",".join(args)))
 
 
 def compact(script):

@@ -13,6 +13,7 @@ pub mod shared;
 pub mod shared_factory;
 pub mod shared_hosts;
 pub mod shared_routes;
+pub mod surface;
 pub mod validation;
 pub use arrays::DEFAULTS;
 pub mod references;
@@ -96,6 +97,16 @@ pub struct Row {
     pub pad: String,
     pub key_line: String,
     default: Option<&'static str>,
+}
+
+/// One UI transfer carries its preflight, readback and dependency checks together.
+#[derive(Default, Debug)]
+pub struct Output {
+    pub code: String,
+    pub checks: Vec<String>,
+    pub readback: Vec<String>,
+    pub links: Vec<String>,
+    pub report: Vec<String>,
 }
 
 #[derive(Default)]

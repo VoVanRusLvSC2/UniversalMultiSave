@@ -54,16 +54,6 @@ def bind(pairs, rows, blocked, includes, report, checks):
     return active
 
 
-def emit(owner, child, value, conflicts, save):
-    target=("@global@" if child.split("[")[0].split(".")[0] in conflicts else "")+child
-    index="i0" if "[i0]" in owner else ""
-    identity='"'+binding_key(child,"Control")+'"'+('+"_"+IntToString(i0)' if index else '')
-    factory="UMSX_UI"+binding_key(owner,"Dialog")+"("+index+")"
-    source=galaxy("ImagePairCapture" if save else "ImagePairPrepare")
-    return (source.strip().replace("@panel",value).replace("@childKey",identity)
-            .replace("@child",target).replace("@factory",factory))
-
-
 def surfaces(lines):
     for template, marker in (("WindowGraph49","bool UMSF49_WindowRecord("),
                              ("GraphControl49","bool UMSF49_SeatRecord("),
@@ -71,10 +61,3 @@ def surfaces(lines):
         if not any(marker in line for line in lines):
             lines.append(galaxy(template))
     lines.append(galaxy("ImagePairSurface50"))
-
-
-def readback(owner, child, value, conflicts):
-    target=("@global@" if child.split("[")[0].split(".")[0] in conflicts else "")+child
-    suffix='+"_"+IntToString(i0)' if "[i0]" in owner else ""
-    key=binding_key(child,"Control")
-    return f'if (!UMSF50_PairSurface(k,"{key}"{suffix},{value},{target},false)) {{ return; }}'

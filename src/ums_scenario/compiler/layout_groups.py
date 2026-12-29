@@ -1,7 +1,6 @@
 """Join scalar layout consumers with typed host and writer proofs."""
 from collections import Counter, defaultdict
 
-from ..presentation import binding_key
 
 
 def candidates(widgets, graph, displaced, includes):
@@ -36,11 +35,3 @@ def bind(groups, graph, report):
         graph.layout_groups[host] = items
         graph.scalar_hosts.update(dict.fromkeys(items,host))
         report.append(f"LayoutGroup50\tControl\t{host}\t{','.join(items)}")
-
-
-def emit_checks(output, item, host, conflicts):
-    key = binding_key(item,"Control")
-    target = binding_key(host,"Control")
-    value = "@global@"+host if host in conflicts else host
-    output.checks.append(f'        if (!UMSF49_CheckSibling("{key}","{target}",0,true,true)) {{ return false; }}')
-    output.stock_checks.append(f'    if (!UMSF49_CheckSibling(k,"{target}",{value},false,true)) {{ return false; }}')

@@ -1,7 +1,7 @@
 from ums_scenario.fields import generate
 from ums_scenario.waits import wait_worker
 from ums_scenario.analysis.globals import ScriptState
-from ums_scenario.compiler.player_images import emit
+from check_player_images import emit, verify_player_images
 from ums_scenario.presentation import binding_key
 import quickjs
 import re
@@ -143,7 +143,6 @@ print("PASS 100 player-image cycles across 13 slots, mid-construction, new sessi
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
-from check_player_images import verify_player_images
 from ums_scenario.parser.lexer import tokens,pairs as token_pairs
 from ums_scenario.analysis.actions import route_observers
 

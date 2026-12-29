@@ -3,17 +3,8 @@
 //! generation and, for controls, its parent have been checked.
 mod factory;
 mod validation;
-use super::{owners::indexed, Row};
+use super::{owners::indexed, Output, Row};
 use crate::keys::binding_key;
-
-#[derive(Default, Debug)]
-pub struct Output {
-    pub code: String,
-    pub checks: Vec<String>,
-    pub readback: Vec<String>,
-    pub links: Vec<String>,
-    pub report: Vec<String>,
-}
 
 fn scoped(
     lines: &mut Vec<String>,

@@ -2,6 +2,7 @@
 
 import json
 
+from ..native import core
 from ..source import clean
 from ..frontend.recovery_ast import _parser_input, _worker_parser
 
@@ -89,11 +90,4 @@ def worker_images(runtime, other):
     return runtime, recipes
 
 
-def worker_transfer(child, recipe, capture=None):
-    """Validate the live owner before getters, replay or destruction."""
-    from ..templates import galaxy
-    parent, create = recipe
-    save = capture is not None
-    guard = galaxy("WorkerImageGuard").replace("@error", "UMS.Block" if save else "UMS.VerifyError")
-    body = capture if save else galaxy("WorkerImagePrepare")
-    return (guard + body).replace("@child", child).replace("@parent", parent).replace("@create", create)
+worker_transfer = core.worker_transfer

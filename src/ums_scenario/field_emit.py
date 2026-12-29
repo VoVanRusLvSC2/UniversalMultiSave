@@ -1,7 +1,7 @@
 """Emit field-transfer phases from resolved plans. No AST classification here."""
 
 from .compiler.transfer_plan import FieldLayout, UiBindings, WorldBindings, EventBindings, FieldOutput
-from .compiler import shared_ui, transfer_phases, transfer_widgets
+from .compiler import shared_ui, transfer_phases
 from .native import core
 
 
@@ -74,12 +74,11 @@ def transfer(lines: list[str], plan: FieldLayout,
                 output.stock_checks.extend(readback)
                 output.position_links.extend(links)
                 output.report.extend(evidence)
-            elif mode == "Prepare":
-                stmt = transfer_widgets.prepare(plan, ui, world, output, path, t, loops, key, v)
-            elif mode == "Control":
-                stmt = transfer_widgets.control(lines, plan, ui, output, path, loops, key, v, save)
-            elif mode == "Window":
-                stmt = transfer_widgets.window(plan, ui, output, path, t, loops, key, v, pad, action)
+            elif mode in ("Prepare", "Control", "Window"):
+                stmt, guards, readback, evidence = core.surface_widget(backend, step, ui, world, lines[-1])
+                output.checks.extend(guards)
+                output.stock_checks.extend(readback)
+                output.report.extend(evidence)
             elif mode != "Native":
                 raise ValueError(f"Unknown transfer mode {mode} for {path}")
             if path in ui.live_links and action in ("Save", "Prepare"):

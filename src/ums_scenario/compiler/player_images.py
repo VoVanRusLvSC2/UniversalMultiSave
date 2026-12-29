@@ -98,10 +98,3 @@ def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report
                      .replace("@cases","\n".join(cases)))
         checks.append("        if (!UMSF48_PlayerFrames()) { return false; }")
     return result
-
-
-def emit(pairs, panel, save):
-    image,args=pairs[panel]
-    template=galaxy("PlayerImageSave" if save else "PlayerImagePrepare")
-    return (template.strip().replace("@panel",panel).replace("@image",image)
-            .replace("@childKey",binding_key(image,"Control")).replace("@args",",".join(args)))
