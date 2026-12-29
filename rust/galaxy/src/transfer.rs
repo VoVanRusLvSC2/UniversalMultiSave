@@ -29,6 +29,7 @@ pub mod user_selectors;
 pub mod validation;
 pub use arrays::DEFAULTS;
 pub mod references;
+pub mod region_helpers;
 mod regions;
 mod values;
 pub mod window_recipes;

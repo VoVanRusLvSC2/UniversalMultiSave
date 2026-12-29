@@ -4,29 +4,7 @@ from ..templates import galaxy
 from ..native import core
 
 
-def pending_verdicts(report, candidates):
-    """Resolve keys after trigger dispatch has removed its original verdicts.
-
-    Retaining indices from field discovery lets unrelated report edits silently
-    redirect a region upgrade to its neighbour. Both region passes below only
-    replace identified verdicts in place and append their own evidence.
-    """
-    if not candidates:
-        return {}
-    indices = {}
-    for i, row in enumerate(report):
-        if not row.startswith("Partial\tregion\t"):
-            continue
-        name = row.split("\t", 3)[2]
-        if name not in candidates:
-            continue
-        if name in indices:
-            raise ValueError(f"Duplicate pending region verdict for {name}")
-        indices[name] = i
-    missing = candidates.difference(indices)
-    if missing:
-        raise ValueError(f"Missing pending region verdict for {min(missing)}")
-    return indices
+pending_verdicts = core.pending_verdicts
 
 
 def placed_regions(folder):
@@ -76,68 +54,20 @@ def placed_points(folder, tag="ObjectPoint"):
     return tuple(sorted(ids))
 
 
-def _decoder(ids, indent="    "):
-    """Bound the lookup cost without accepting holes in the placed-ID manifest."""
-    if len(ids) <= 6:
-        return "\n".join(f"{indent}if (key=={i+2}) {{ return RegionFromId({i}); }}" for i in ids)
-    mid = len(ids) // 2
-    return "\n".join((
-        f"{indent}if (key<{ids[mid]+2}) {{",
-        _decoder(ids[:mid], indent + "    "),
-        f"{indent}}} else {{",
-        _decoder(ids[mid:], indent + "    "),
-        f"{indent}}}",
-    ))
-
-
-def region_codes(ids, startup):
-    ids = sorted(set(ids))
-    used = {i+2 for i in ids}
-    candidate = 2147483647
-    for path, recipe in startup:
-        while candidate in used:
-            candidate -= 1
-        if candidate < 2:
-            raise ValueError("No free startup region key")
-        yield path,recipe,candidate
-        candidate -= 1
-
-
-def region_address(path):
-    from ..presentation import binding_key
-    base, bracket, tail = path.partition("[")
-    if bracket and tail.endswith("]") and tail[:-1].isdecimal():
-        return binding_key(base+"[i0]", "region")+"_"+tail[:-1]
-    return binding_key(path, "region")
+region_codes = core.region_codes
+region_address = core.region_address
 
 
 def _region_keys(ids, startup=()):
-    ids=sorted(set(ids))
-    enc, dec, pending = [], [], []
-    for path,recipe,candidate in region_codes(ids,startup):
-        if isinstance(recipe,str) and recipe.startswith("Batch49:"):
-            address=region_address(path)
-            pending.append(f'if (key=={candidate}) {{ return UMS_LoadInt("{address}")==key; }}')
-        enc.append(f"    if (area=={path}) {{ return {candidate}; }}")
-        dec.append(f"    if (key=={candidate}) {{ return {path}; }}")
-    enc.extend(f"    if (area==RegionFromId({i})) {{ return {i+2}; }}" for i in ids)
-    dec.append(_decoder(ids))
-    return (galaxy("RegionKeys").replace("@checkDynamic", "@checkDynamic"+" ".join(pending)).replace("@regionKeys", "\n".join(enc))
-            .replace("@regionValues", "\n".join(dec)))
+    return core.region_code(ids, startup, "keys")
 
 
 def region_runtime(ids, startup=()):
-    return (galaxy("DynamicRegions").replace("@state", "uw47")
-            + galaxy("WaitRegionSession")
-            + _region_keys(ids, startup).replace("@checkDynamic", galaxy("WaitRegionCheck"))
-            + galaxy("WaitRegions"))
+    return core.region_code(ids, startup, "waits")
 
 
 def field_regions(ids, startup=()):
-    shared = _region_keys(ids, startup).replace("@checkDynamic", "").replace("UMSW_", "UMSF47_").replace("uwRecentRegionKey","uf47RecentRegionKey").replace("uwRegionCursor","uf47RegionCursor")
-    return (galaxy("DynamicRegions").replace("@state","ums47")
-            + galaxy("WaitRegionSession").replace("uw47SameBankSession", "ums47SameBankSession")
-            + shared + galaxy("FieldRegions"))
+    return core.region_code(ids, startup, "fields")
 
 
 def local_shapes(declarations, initial, actions, data, readers=(), shape_inputs=None):
@@ -239,23 +169,4 @@ def argument_guard(phase, field, codes):
 
 def field_shapes(lines, geometries, area_slots, scripts):
     """Emit the shared shape primitives once and a lookup for each qualified family."""
-    from ..presentation import binding_key
-    from .scope_areas import render
-    if geometries:
-        lines.append(galaxy("WaitShapes").replace("UMSW_","UMSF47_").replace("wait geometry","field geometry"))
-        lines.append(galaxy("PrivateRegion"))
-        if area_slots:
-            lines.append(galaxy("ShapeFamily50").replace("@capacity",str(area_slots)))
-        for path, form in sorted(geometries.items()):
-            if form.startswith("Scope50:"):
-                lines.append(render(path, form.removeprefix("Scope50:")))
-            if form.startswith("MixedRect49:"):
-                from .rectangle_sites import render as rectangle
-                ids = tuple(map(int,form.partition(":")[2].split(",")))
-                lines.append(rectangle(binding_key(path,"region"),ids,path in scripts.rectangle_candidates))
-            if form.startswith("Union49:"):
-                base, extension = form.removeprefix("Union49:").split("|")
-                lines.append(galaxy("UnionRegion49").replace("@key",binding_key(path,"region"))
-                             .replace("@base",base).replace("@extension",extension))
-        if any(form.endswith("Attached") for form in geometries.values()):
-            lines.append(galaxy("AttachedRegion"))
+    lines.extend(core.region_helpers(geometries, area_slots, scripts))

@@ -11,6 +11,7 @@ mod pipeline;
 mod policy;
 mod profiles;
 mod projection;
+mod region_keys;
 mod registered;
 mod registry;
 mod selections;
@@ -132,6 +133,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     live_owners::register(module)?;
     registered::register(module)?;
     registry::register(module)?;
+    region_keys::register(module)?;
     cursor::register(module)?;
     domains::register(module)?;
     coverage::register(module)?;

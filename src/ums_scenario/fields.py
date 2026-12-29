@@ -139,22 +139,10 @@ def generate(
     checked_boards.update(domains.retiring)
     roots = domains.roots
     managed_fields = ownership(transformed, roots) if transformed and roots else {}
-    region_sources = {}
-    if expanded and scripts.startup_regions:
-        from .compiler.regions import region_codes
-        targets = {k:n for k,recipe,n in region_codes(scripts.region_ids,scripts.startup_regions)
-                   if k not in scripts.mutable_geometry and not str(recipe).startswith("Batch49:")}
-        for name, fn, refs in scripts.region_arguments:
-            if refs and set(refs) <= targets.keys() and len(refs) <= 64:
-                region_sources[name] = (fn, tuple(targets[r] for r in refs))
-    # Wait frames already own numeric keys from this ordered table. Transfer
-    # only serialization to the union listener, never renumber later entries.
-    startup_fields={k:v for k,v in scripts.startup_regions
-                    if k not in scripts.union_events and not str(v).startswith("Batch49:")}
+    startup_fields, batch_fields, region_sources = core.region_owners(scripts, expanded)
     batch_handlers={name:callback for _,_,handlers in scripts.region_batches for name,callback in handlers.items()}
     for group in (scripts.union_events, scripts.local_events):
         batch_handlers.update({plan[0]:plan[1] for plan in group.values()})
-    batch_fields={k for k,v in scripts.startup_regions if str(v).startswith("Batch49:")}
     checks=[]
     from .frontend.recovery_ast import permanent_triggers, trigger_factories
     clock_keys=clock_keys or {}
@@ -332,12 +320,7 @@ def generate(
 
     if derived:
         signature=(signature,"unit-derived47",sorted(derived.items()))
-    from .compiler.shape_families import bind as bind_areas
-    from .compiler.scope_areas import bind as bind_scopes
-    from .compiler.regions import pending_verdicts
-    region_claims = pending_verdicts(report, dynamic_regions)
-    bind_scopes(scripts.scope_regions, rows, report, region_claims, geometries)
-    area_slots = bind_areas(scripts.shape_families, rows, report, region_claims, geometries)
+    area_slots = core.bind_region_shapes(scripts, rows, report, dynamic_regions, geometries)
     if geometries:
         signature=(signature,"private-shapes47",sorted(geometries.items()))
         for path in sorted(geometries.keys() & scripts.rectangle_candidates.keys()):

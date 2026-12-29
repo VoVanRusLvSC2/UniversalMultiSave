@@ -3,24 +3,7 @@
 from itertools import groupby
 
 from ..presentation import binding_key
-from ..source import shape
 from ..templates import galaxy
-
-
-def bind(scopes, rows, report, candidates, geometries):
-    for name, kind, loops in rows:
-        if kind != "region" or name not in candidates or name in geometries:
-            continue
-        ids = scopes.get(shape(name))
-        if not ids or any(idx != f"i{n}" or not str(size).isdecimal() or int(size)<1
-                          for n, (idx, size) in enumerate(loops)):
-            continue
-        domain = ",".join(map(str, ids))
-        dims = ",".join(str(size) for _, size in loops) or "-"
-        geometries[name] = "Scope50:" + domain
-        report[candidates[name]] = (f"Supported\tregion\t{name}\tRead-only map scope. "
-                                    "Null, whole map and manifest identity checked.")
-        report.append(f"ScopeRegion50\tregion\t{name}\t{domain}\t{dims}")
 
 
 def render(name, domain):
