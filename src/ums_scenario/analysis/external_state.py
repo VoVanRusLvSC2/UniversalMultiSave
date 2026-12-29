@@ -1,9 +1,11 @@
 """Resolve declared SC2Mod dependencies without copying or editing library code."""
+import json
 import os
 from pathlib import Path
 
 from .globals import declarations
 from ..native import core
+from ..frontend.recovery_ast import _query, _parser_input, index
 
 
 def read_source(mod, filename):
@@ -65,11 +67,8 @@ def mixed_layout_members(root, record, gui, recipes):
 def reference_targets(code, names, folder):
     if not names:
         return {}
-    import json
-    from ..frontend.recovery_ast import _worker_parser, _parser_input, index
     from ..compiler.regions import placed_regions
-    vm,_ = _worker_parser()
-    table = json.loads(vm.get("umsStaticReferences")(_parser_input(code),json.dumps(sorted(names))) or "{}")
+    table = json.loads(_query("umsStaticReferences", _parser_input(code),json.dumps(sorted(names))) or "{}")
     regions=set(placed_regions(folder))
     triggers={n for n,t,d,_ in index(code).get("state",{}).get("globals",()) if t=="trigger" and not d}
     result={}
@@ -104,37 +103,30 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 header = read_source(mod, lib + "_h.galaxy")
                 if not body and not header:
                     continue
-                providers[lib]=(header,body)
-                entries = list(declarations(header + "\n" + body))
+                script = header + "\n" + body
+                ages = {}
+                helpers = set()
+                entries = list(declarations(script))
                 structures = {}
                 typed = variable_types(mod, lib[3:], structures)
-                from ..frontend.recovery_ast import index
-                ast = index(header + "\n" + body)
-                if library_graph is not None and not ast["errors"]:
-                    from .cursor_dependencies import add_library
-                    add_library(library_graph, lib, ast)
-                    if hasattr(library_graph, "providers"):
-                        library_graph.providers[lib] = header + "\n" + body
+                ast = index(script)
                 state = {} if ast["errors"] else ast.get("state",{})
                 records = dict(state.get("records",()))
                 source_types = {name:kind for name,kind,_,_ in state.get("globals",())}
                 from ..frontend.recovery_ast import imported_clocks
-                clock_sites = imported_clocks(header+"\n"+body, code, {
+                clock_sites = imported_clocks(script, code, {
                     n for n in names if n.startswith(prefix) and source_types.get(n)=="timer"
                 })
                 if clock_ages is not None and clock_sites:
                     from ..frontend.recovery_ast import clock_age_arrays
-                    for field, clock, reads, writes in clock_age_arrays(header+"\n"+body, code, clock_sites):
+                    for field, clock, reads, writes in clock_age_arrays(script, code, clock_sites):
                         if field.startswith(prefix) and field not in names:
-                            stamps[field] = (lib, clock, reads, writes)
+                            ages[field] = (lib, clock, reads, writes)
                 imported = {}
                 requested = [n for n in names if n.startswith(handler_prefix) and source_types.get(n)=="trigger"]
                 if requested:
-                    import json
-                    from ..frontend.recovery_ast import _worker_parser, _parser_input
-                    vm,_ = _worker_parser()
-                    imported = json.loads(vm.get("umsImportedTriggers")(
-                        _parser_input(header+"\n"+body+"\n"+code), json.dumps(sorted(requested))))
+                    imported = json.loads(_query("umsImportedTriggers",
+                        _parser_input(script+"\n"+code), json.dumps(sorted(requested))))
                 layout_rows={}
                 durable={}
                 retired_ui={}
@@ -143,7 +135,7 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                     retired_ui = retirement_reasons(ast, header, body, lib)
                     durable = persistent_widgets(ast, index(code))
                 if layouts is not None and "DialogControlHookupStandard" in body:
-                    combined=index(header+"\n"+body+"\n"+code)
+                    combined=index(script+"\n"+code)
                     # Only executable calls can clear a panel. Prototypes,
                     # comments and localized text can contain the same name.
                     if not combined["errors"] and not any(
@@ -152,13 +144,10 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                         layout_rows=dict(combined["stockRecipes"])
                 candidates = {name:kind for kind,name,dims,_ in entries
                               if name in names and not dims and kind in ("trigger","region")}
-                targets = reference_targets(header+"\n"+body+"\n"+code,candidates,folder) if refs is not None else {}
+                targets = reference_targets(script+"\n"+code,candidates,folder) if refs is not None else {}
                 if timed is not None and "libNtve_gf_KillModel" in body:
-                    from ..frontend.recovery_ast import _worker_parser, _parser_input
-                    import json
-                    vm,_=_worker_parser()
-                    found=vm.get("umsLifetimeHelpers")(_parser_input(body))
-                    timed.update(n for n in json.loads(found or "[]") if n.startswith("lib"+lib[3:]+"_"))
+                    found = _query("umsLifetimeHelpers", _parser_input(body))
+                    helpers = {n for n in json.loads(found or "[]") if n.startswith("lib"+lib[3:]+"_")}
             except Exception as exc:
                 warnings.append(f"ExternalSkipped\tlibrary\t{lib}\t{type(exc).__name__}")
                 continue
@@ -172,15 +161,13 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 if private is not None and kind == "string" and not dims:
                     from .field_names import library_credential
                     if library_credential(name, kind):
-                        from ..frontend.recovery_ast import _query, _parser_input
-                        if (_query("umsConfigWrites", _parser_input(header+"\n"+body), name) == "[1,0]"
+                        if (_query("umsConfigWrites", _parser_input(script), name) == "[1,0]"
                                 and _query("umsConfigWrites", _parser_input(code), name) == "[0,1]"):
                             confidential.add(name)
                 if (vision is not None and kind == "revealer" and len(dims) == 1
                         and source_types.get(name) == kind and typed.get(name[len(prefix):].casefold()) == kind):
                     from ..compiler.regions import placed_regions
-                    from ..frontend.recovery_ast import _query, _parser_input
-                    region = _query("umsPlayerVision", _parser_input(header+"\n"+body+"\n"+code), name)
+                    region = _query("umsPlayerVision", _parser_input(script+"\n"+code), name)
                     if region and region in placed_regions(folder):
                         vision_sites[name] = region
 
@@ -197,6 +184,17 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 project=projected is not None, header_lines=header.count("\n")+1,
                 clock_sites={k: list(map(tuple, v)) for k, v in clock_sites.items()},
             ))
+            # A failed provider must leave no callback edges, timers or helper
+            # witnesses behind when the next installed mod is considered.
+            providers[lib] = (header, body)
+            stamps.update(ages)
+            if timed is not None:
+                timed.update(helpers)
+            if library_graph is not None and not ast["errors"]:
+                from .cursor_dependencies import add_library
+                add_library(library_graph, lib, ast)
+                if hasattr(library_graph, "providers"):
+                    library_graph.providers[lib] = script
             known = plan["known"]
             callbacks.update(plan["callbacks"])
             result.extend(entries[i] for i in plan["declarations"])

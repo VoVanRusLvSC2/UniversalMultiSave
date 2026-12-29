@@ -21,6 +21,7 @@ required = (
     "library_plan", "library_mixed", "library_values",
     "library_scripts", "library_risks", "library_passive",
     "library_descriptors", "library_layouts",
+    "library_dispatch", "library_candidates", "library_bindings",
     "library_paths", "library_component", "library_types", "library_widgets", "library_retirements",
     "DynamicObserver", "CallbackIndex", "callback_dispatch", "callback_patch", "callback_invokes", "callback_declarations",
     "film_module", "film_instrument", "campaign_sites", "film_waits",

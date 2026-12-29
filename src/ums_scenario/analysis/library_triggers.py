@@ -2,7 +2,7 @@
 
 import json
 
-from ..frontend.recovery_ast import permanent_triggers, _worker_parser, _parser_input
+from ..frontend.recovery_ast import permanent_triggers, _query, _parser_input
 from ..native import core
 from .external_state import read_member
 
@@ -32,9 +32,8 @@ def prove_bindings(code, roots, mods, imported, aliases, warnings, session_modes
         waits.update(risks)
     gates = {} if session_modes is not None else None
     proven = permanent_triggers(library + "\n" + code, library_startup=True, session_modes=gates)
-    vm, _ = _worker_parser()
     closure = _parser_input(library + "\n" + code)
-    found = json.loads(vm.get("umsStaticReferences")(closure, json.dumps(sorted(aliases))) or "{}")
+    found = json.loads(_query("umsStaticReferences", closure, json.dumps(sorted(aliases))) or "{}")
     targets = {v for k, group in aliases.items() if set(found.get(k) or []) == set(group)
                for v in group if isinstance(v, str)}
     result = {}

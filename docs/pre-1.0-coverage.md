@@ -150,6 +150,7 @@ establish that a mission resumes after a checkpoint.
 | R2367–R2369 | Plan external storage in Rust using GUI types, Recovery members, aliases and clock evidence. Keep unproved siblings of a mixed layout under library ownership. | 350 Rust tests, clean Clippy, 56 host checks. All 12 declaration and output snapshots matched R2363 with three external skips retained. |
 | R2370–R2372 | Rust dependency traversal, passive imports and cross-library suspension paths | 352 Rust tests passed, one ignored, strict Clippy clean. All 56 host checks passed, including recursive dependencies and 100 active/retired cycles. All 216 inventory comparisons matched R2363 across 12 maps. |
 | R2373–R2376 | Native UI descriptor index, inherited opacity and static frame subtrees | 354 Rust tests passed, one ignored, strict Clippy clean. All 56 host checks, 216 library inventory comparisons on 12 maps and 430 Preview 3 code and report pairs matched. Conditional properties, conflicting templates and sibling writes remain unproven. |
+| R2377–R2379, R2381 | Rust asynchronous library workers, timer read multiplicity and provider isolation | 356 Rust tests passed, one ignored, strict Clippy clean. All 56 host checks, 216 library comparisons and 430 Preview 3 pairs matched. A rejected provider used to leave callback edges in the graph. The two-mod regression failed before the fix and passed afterward. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

@@ -492,8 +492,7 @@ def clock_age_arrays(library, source, observed):
              and all(fn in ("TimerStart", "TimerGetElapsed") for fn, _ in calls)]
     if not names:
         return []
-    vm, _ = _worker_parser()
-    return json.loads(vm.get("umsClockAges")(
+    return json.loads(_query("umsClockAges",
         _parser_input(library), _parser_input(source), json.dumps(sorted(names))))
 
 
@@ -501,6 +500,5 @@ def imported_clocks(library, source, requested):
     """Return library clocks and native call sites outside map instrumentation."""
     if not requested:
         return {}
-    vm, _ = _worker_parser()
-    return json.loads(vm.get("umsImportedClocks")(
+    return json.loads(_query("umsImportedClocks",
         _parser_input(library), _parser_input(source), json.dumps(sorted(requested))))

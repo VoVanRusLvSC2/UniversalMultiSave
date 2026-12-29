@@ -264,3 +264,29 @@ joint_code, _ = generate(joint, [], [], expanded=True, scripts=joint_state)
 joint_adapter, _ = rewind_handlers(joint, joint_code, Lifecycle(), session_modes=predicates)
 execute(sections(joint_adapter), "library fixture", optional_key="gt_Only", alias="libA_gv_callback",
         owner="gt_Run", names={key:value[0] for key,value in joint_state.external_triggers.items()})
+
+# A higher-priority provider fails after parsing. None of its graph entries
+# may shadow a valid fallback or turn its callback into an ambiguous one.
+from unittest.mock import patch
+from ums_scenario.frontend.recovery_ast import imported_clocks
+with TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    write(root, "DocumentInfo", "<Doc><Dependencies><Value>file:Mods/A.SC2Mod</Value>"
+          "<Value>file:Mods/B.SC2Mod</Value></Dependencies></Doc>")
+    for name in ("A", "B"):
+        mod = root / f"Mods/{name}.SC2Mod"
+        write(mod, "Base.SC2Data/LibA_h.galaxy", HEADER)
+        write(mod, "Base.SC2Data/LibA.galaxy", BODY + f"\nvoid Provider{name}(){{}}")
+
+    def observe(library, source, requested):
+        if "ProviderB" in library:
+            raise OSError("incomplete provider")
+        return imported_clocks(library, source, requested)
+
+    state = ScriptState()
+    with patch("ums_scenario.frontend.recovery_ast.imported_clocks", observe):
+        external_state(root, SCRIPT, [root], state.warnings, library_graph=state.library_graph)
+    assert any("ExternalSkipped\tlibrary\tLibA\tOSError" in w for w in state.warnings)
+    assert "ProviderB" not in state.library_graph and "ProviderA" in state.library_graph
+    assert state.library_graph["Ready"] is not None
+print("PASS only a fully analyzed provider contributes library graph edges")

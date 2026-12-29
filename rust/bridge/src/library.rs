@@ -57,44 +57,78 @@ fn library_mixed(root: &str, record: Vec<Row>, gui: library::Members, hooks: Hoo
     fields::mixed(root, &record, &gui, &hooks)
 }
 
+macro_rules! field {
+    ($facts:ident, $name:ident) => {
+        $facts
+            .get_item(stringify!($name))?
+            .ok_or_else(|| {
+                PyValueError::new_err(concat!("Missing library evidence ", stringify!($name)))
+            })?
+            .extract()?
+    };
+}
+#[pyfunction]
+fn library_dispatch(
+    source: &str,
+    rows: Vec<loops::Call>,
+    handle: &str,
+) -> PyResult<Vec<loops::Dispatch>> {
+    loops::dispatch(source, &rows, handle).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn library_candidates(
+    library: &str,
+    source: &str,
+    facts: &Bound<'_, pyo3::types::PyDict>,
+) -> PyResult<(loops::Sites, loops::Clocks)> {
+    let input = loops::Evidence {
+        callbacks: field!(facts, callbacks),
+        creation: field!(facts, creation),
+        functions: field!(facts, functions),
+        effects: field!(facts, effects),
+        local: field!(facts, local),
+        natives: field!(facts, natives),
+        calls: field!(facts, calls),
+        callers: field!(facts, callers),
+    };
+    loops::candidates(library, source, input).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn library_bindings(
+    readers: loops::Clocks,
+    observed: loops::Observed,
+) -> std::collections::BTreeMap<String, Vec<String>> {
+    loops::bindings(readers, observed)
+}
+
 #[pyfunction]
 fn library_plan<'py>(
     py: Python<'py>,
     facts: &Bound<'py, pyo3::types::PyDict>,
 ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
-    macro_rules! field {
-        ($name:ident) => {
-            facts
-                .get_item(stringify!($name))?
-                .ok_or_else(|| {
-                    PyValueError::new_err(concat!("Missing library evidence ", stringify!($name)))
-                })?
-                .extract()?
-        };
-    }
     let input = Evidence {
-        library: field!(library),
-        provider: field!(provider),
-        rows: field!(rows),
-        names: field!(names),
-        known: field!(known),
-        types: field!(types),
-        members: field!(members),
-        declarations: field!(declarations),
-        records: field!(records),
-        handlers: field!(handlers),
-        callbacks: field!(callbacks),
-        durable: field!(durable),
-        retired: field!(retired),
-        hooks: field!(hooks),
-        targets: field!(targets),
-        vision: field!(vision),
-        private: field!(private),
-        blocked_records: field!(blocked_records),
-        profiles: field!(profiles),
-        project: field!(project),
-        header_lines: field!(header_lines),
-        clock_sites: field!(clock_sites),
+        library: field!(facts, library),
+        provider: field!(facts, provider),
+        rows: field!(facts, rows),
+        names: field!(facts, names),
+        known: field!(facts, known),
+        types: field!(facts, types),
+        members: field!(facts, members),
+        declarations: field!(facts, declarations),
+        records: field!(facts, records),
+        handlers: field!(facts, handlers),
+        callbacks: field!(facts, callbacks),
+        durable: field!(facts, durable),
+        retired: field!(facts, retired),
+        hooks: field!(facts, hooks),
+        targets: field!(facts, targets),
+        vision: field!(facts, vision),
+        private: field!(facts, private),
+        blocked_records: field!(facts, blocked_records),
+        profiles: field!(facts, profiles),
+        project: field!(facts, project),
+        header_lines: field!(facts, header_lines),
+        clock_sites: field!(facts, clock_sites),
     };
     let plan = py.allow_threads(|| input.plan());
     let result = pyo3::types::PyDict::new(py);
@@ -111,7 +145,7 @@ fn library_plan<'py>(
     result.set_item("private", plan.private)?;
     Ok(result)
 }
-use ums_map::library::{closure, layout};
+use ums_map::library::{closure, layout, loops};
 #[pyfunction]
 fn library_descriptors(index: &str) -> PyResult<Vec<layout::Source>> {
     Ok(layout::members(index)?)
@@ -147,7 +181,11 @@ fn library_risks(rows: Vec<closure::Function>, callbacks: ByName) -> PyResult<By
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(library_dispatch, module)?)?;
+    module.add_function(wrap_pyfunction!(library_candidates, module)?)?;
+    module.add_function(wrap_pyfunction!(library_bindings, module)?)?;
     module.add_function(wrap_pyfunction!(library_plan, module)?)?;
+
     module.add_function(wrap_pyfunction!(library_values, module)?)?;
     module.add_function(wrap_pyfunction!(library_mixed, module)?)?;
     module.add_function(wrap_pyfunction!(library_scripts, module)?)?;
