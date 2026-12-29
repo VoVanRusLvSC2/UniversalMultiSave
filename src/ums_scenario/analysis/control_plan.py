@@ -48,22 +48,9 @@ class ControlPlan:
 
 
 def registered_operations(kind, writes, baseline, allowed):
-    """Registered controls add only the reads guaranteed by StockPosition."""
-    operations = allowed(kind, ["libNtve_gf_CreateDialogItem"+kind], baseline)
-    if kind == "EditBox":
-        operations = {"DialogControlSetSize", "DialogControlSetPosition", "libNtve_gf_SetDialogItemEditorValue"}
-    elif kind in {"Pulldown", "ListBox"}:
-        from .list_plan import ALLOWED
-        operations = ALLOWED | {"DialogControlFadeTransparency"}
-    elif kind == "Image":
-        # Registered stock images have a typed zero-reset path in UMSX_Properties.
-        operations = operations | {"libNtve_gf_SetDialogItemRotation"}
-    elif kind == "Button":
-        operations = operations | {"DialogControlIsEnabled"}
-    if "DialogControlSetFullDialog" not in writes:
-        operations = operations | {"DialogControlGetWidth", "DialogControlGetHeight",
-                                   "DialogControlGetOffsetX", "DialogControlGetOffsetY"}
-    return operations
+    if allowed is not covered_operations:
+        raise ValueError("Registered controls require the shared property catalog")
+    return core.registered_operations(kind, writes, baseline)
 
 
 covered_operations = core.control_operations

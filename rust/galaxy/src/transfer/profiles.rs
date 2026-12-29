@@ -97,6 +97,43 @@ pub fn covered(kind: &str, makers: &[String], baseline: &Names) -> Names {
     ops
 }
 
+/// Registered stock widgets have constructor defaults which are not
+/// guaranteed by arbitrary XML controls or by a borrowed native ID.
+pub fn registered(kind: &str, writes: &Names, baseline: &Names) -> Names {
+    let mut ops = match kind {
+        "EditBox" => &control(&["SetSize", "SetPosition"]) | &item(&["EditorValue"]),
+        "ListBox" | "Pulldown" => control(&[
+            "SetSize",
+            "SetPosition",
+            "AddItem",
+            "SelectItem",
+            "SetVisible",
+            "GetSelectedItem",
+            "FadeTransparency",
+        ]),
+        _ => covered(
+            kind,
+            &[format!("libNtve_gf_CreateDialogItem{kind}")],
+            baseline,
+        ),
+    };
+    if kind == "Image" {
+        ops.extend(item(&["Rotation"]));
+    }
+    if kind == "Button" {
+        ops.extend(control(&["IsEnabled"]));
+    }
+    if !writes.contains("DialogControlSetFullDialog") {
+        ops.extend(control(&[
+            "GetWidth",
+            "GetHeight",
+            "GetOffsetX",
+            "GetOffsetY",
+        ]));
+    }
+    ops
+}
+
 /// The numeric flags are part of the UMS12 property bank layout.
 fn bit(kind: &str, op: &str) -> u32 {
     match (kind, op.strip_prefix(ITEM).unwrap_or_default()) {

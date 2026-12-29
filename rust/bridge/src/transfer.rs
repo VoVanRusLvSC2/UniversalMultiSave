@@ -11,6 +11,7 @@ mod selections;
 mod shared;
 mod shared_hosts;
 mod shared_routes;
+mod subscriptions;
 mod surface;
 mod widgets;
 mod windows;
@@ -124,6 +125,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     live_owners::register(module)?;
     registered::register(module)?;
     registry::register(module)?;
+    subscriptions::register(module)?;
     windows::register(module)?;
     surface::register(module)?;
     widgets::register(module)?;

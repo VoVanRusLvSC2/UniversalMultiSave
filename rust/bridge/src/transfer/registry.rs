@@ -116,7 +116,7 @@ fn table<'py>(py: Python<'py>, objects: &Objects) -> PyResult<Bound<'py, PyDict>
 }
 
 #[pyclass(frozen, module = "_ums_native")]
-struct WidgetRegistry(Registry);
+pub(super) struct WidgetRegistry(pub(super) Registry);
 
 #[pymethods]
 impl WidgetRegistry {
