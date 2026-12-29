@@ -220,9 +220,29 @@ fn library_scripts(
 fn library_passive(sources: Vec<String>, providers: Names) -> PyResult<bool> {
     closure::passive_imports(&sources, &providers).map_err(PyValueError::new_err)
 }
+use ums_map::library::bindings;
+type Registry = (Vec<bindings::Handler>, ByName, ByName, Vec<String>);
 #[pyfunction]
-fn library_risks(rows: Vec<closure::Function>, callbacks: ByName) -> PyResult<ByName> {
-    closure::paths(rows, callbacks).map_err(PyValueError::new_err)
+fn library_registry(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    effects: &crate::effects::Effects,
+    files: Vec<closure::Script>,
+    code: &str,
+    callbacks: ByName,
+    options: (bindings::Aliases, bool, bool),
+) -> PyResult<Registry> {
+    let (aliases, modes, waits) = options;
+    let request = bindings::Request {
+        callbacks,
+        aliases,
+        modes,
+        waits,
+    };
+    let plan = ast.with(py, move |a| {
+        bindings::resolve(a, &effects.0, &files, code, request)
+    })?;
+    Ok((plan.handlers, plan.modes, plan.risks, plan.reports))
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -235,7 +255,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(library_values, module)?)?;
     module.add_function(wrap_pyfunction!(library_mixed, module)?)?;
     module.add_function(wrap_pyfunction!(library_scripts, module)?)?;
-    module.add_function(wrap_pyfunction!(library_risks, module)?)?;
+    module.add_function(wrap_pyfunction!(library_registry, module)?)?;
     module.add_function(wrap_pyfunction!(library_passive, module)?)?;
     module.add_function(wrap_pyfunction!(library_layouts, module)?)?;
     module.add_function(wrap_pyfunction!(library_descriptors, module)?)?;

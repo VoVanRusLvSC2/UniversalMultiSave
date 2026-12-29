@@ -69,7 +69,49 @@ fn verified(names: &ByName, table: &Value, placed: &[i32], triggers: &Names) -> 
     result
 }
 
+pub type LibraryFunction = (
+    String,
+    String,
+    Vec<ums_galaxy::effects::Site>,
+    Vec<ums_galaxy::effects::Site>,
+);
 impl Analysis<'_> {
+    /// Headers without bodies must also parse before trusting the call graph.
+    pub fn library_functions(
+        &self,
+        effects: &ums_galaxy::effects::Effects,
+        files: &[(String, String)],
+    ) -> Result<Vec<LibraryFunction>, Failure> {
+        let mut vm = self.project_session()?;
+        let mut functions = Vec::new();
+        for (path, body) in files {
+            let raw = vm.tree(self.cache, self.policy, body.clone())?;
+            let syntax = crate::projection::project(&decode(&raw)?)?
+                .ok_or_else(|| Failure::InvalidPlan(format!("Incomplete library AST in {path}")))?;
+            if body.contains('{') {
+                for f in effects
+                    .functions(body, Some(syntax))
+                    .map_err(Failure::InvalidPlan)?
+                {
+                    functions.push((path.clone(), f.name, f.calls, f.waits));
+                }
+            }
+        }
+        Ok(functions)
+    }
+
+    pub fn global_triggers(&self, source: &str) -> Result<Names, Failure> {
+        let raw = self
+            .project_session()?
+            .tree(self.cache, self.policy, source.to_owned())?;
+        let tree = decode(&raw)?;
+        if tree["errors"].as_array().is_some_and(Vec::is_empty) {
+            unique_triggers(&tree)
+        } else {
+            Ok(Names::new())
+        }
+    }
+
     pub fn reference_targets(
         &mut self,
         source: &str,
@@ -92,13 +134,7 @@ impl Analysis<'_> {
         }
         let mut triggers = Names::new();
         if names.values().any(|kind| kind == "trigger") {
-            let raw = self
-                .project_session()?
-                .tree(self.cache, self.policy, source.to_owned())?;
-            let tree = decode(&raw)?;
-            if tree["errors"].as_array().is_some_and(Vec::is_empty) {
-                triggers = unique_triggers(&tree)?;
-            }
+            triggers = self.global_triggers(source)?;
         }
         Ok(verified(names, &table, placed, &triggers))
     }

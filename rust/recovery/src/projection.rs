@@ -25,7 +25,7 @@ fn rows<'a>(tree: &'a Value, key: &str) -> Result<&'a [Value], Failure> {
         .map(Vec::as_slice)
         .ok_or_else(|| Failure::Query(format!("Missing Recovery {key}")))
 }
-fn project(tree: &Value) -> Result<Option<Recovery>, Failure> {
+pub(crate) fn project(tree: &Value) -> Result<Option<Recovery>, Failure> {
     if !rows(tree, "errors")?.is_empty() {
         return Ok(None);
     }

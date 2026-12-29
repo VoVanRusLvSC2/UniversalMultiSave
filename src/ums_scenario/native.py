@@ -31,7 +31,7 @@ required = (
     "array_indices", "wait_locals", "shared_slots", "cell_aliases", "refine_cells",
     "flatten_calls", "first_result", "action_locals", "MAX_EXPANDED_BYTES", "HelperIndex",
     "library_plan", "library_mixed", "library_values",
-    "library_scripts", "library_risks", "library_passive",
+    "library_scripts", "library_registry", "library_passive",
     "library_descriptors", "library_layouts",
     "library_dispatch", "library_candidates", "library_bindings",
     "action_ledger", "ACTION_PROPERTIES", "action_effect", "action_evidence", "consequence_graph",

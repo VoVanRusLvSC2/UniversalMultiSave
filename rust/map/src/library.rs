@@ -13,6 +13,7 @@ use std::{
 };
 use unicode_casefold::UnicodeCaseFold;
 
+pub mod bindings;
 pub mod closure;
 pub mod fields;
 pub mod layout;

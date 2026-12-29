@@ -118,6 +118,13 @@ with TemporaryDirectory() as tmp:
     assert "Supported\ttrigger\tlibA_gt_Ready\t" not in report
     print("PASS library call graph keeps nested suspensions separate from proven trigger lifetime")
     body.write_text(BODY)
+    header = lib / "Base.SC2Data/LibA_h.galaxy"
+    header.write_text(HEADER + "\nint unfinished[;")
+    rejected = analyze(root)
+    assert not rejected.external_triggers and not rejected.library_waits
+    header.write_text(HEADER)
+    assert analyze(root).external_triggers == EXPECTED
+    print("PASS malformed header cannot publish partial callbacks and a corrected header rebinds")
     write(lib, "scripts/helper.galaxy", "void Conflict(){}")
     assert not analyze(root).external_triggers
     for bad in ("scripts/missing", "../outside", "TriggerLibs/Custom"):
