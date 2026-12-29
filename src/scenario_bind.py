@@ -13,7 +13,7 @@ from ums_scenario.analysis.build_report import library_diagnostics, emitted_diag
 from map_io.metadata import PLAYER_SLOTS, bank_names, player_slots
 from ums_scenario.analysis import vision
 from ums_scenario.analysis.actions import observer_sites
-from ums_scenario.analysis.dependencies import dependency_scope, effect_report, library_cinema
+from ums_scenario.analysis.dependencies import dependency_files, dependency_scope, effect_report, library_cinema
 from ums_scenario.analysis.call_graph import describe, functions, suspending
 from ums_scenario.analysis.globals import after_scripts, scan_scripts
 from ums_scenario.analysis.ownership import trigger_ids
@@ -137,13 +137,8 @@ def coverage(source, dependencies=()):
     files, external = local_sources(source)
     project = {path.relative_to(source).as_posix(): text for path, text in files.items()}
     report = core.InterfaceReport(source)
-    for dependency in dependencies:
-        for path in sorted(dependency.rglob("*")):
-            if path.suffix.lower() != ".galaxy" or not path.is_file():
-                continue
-            if path.resolve().is_relative_to(dependency.resolve()):
-                relative = path.relative_to(dependency).as_posix()
-                report.dependency(dependency.name + "/" + relative, read(path))
+    for number, name, text in dependency_files():
+        report.dependency(dependencies[number].name + "/" + name, text)
     for path, raw in project.items():
         # Keep the generated observer library out of the author's call totals.
         marker = f"void lib{core.OBSERVER_API}_InitLib ("
@@ -161,6 +156,7 @@ def coverage(source, dependencies=()):
     return result
 
 
+@dependency_scope
 def analyze(source, destination=None, dependencies=(), verify=None, audit_all=False):
     """Run the actual conversion in an isolated folder and retain only JSON."""
     import json
@@ -177,12 +173,8 @@ def analyze(source, destination=None, dependencies=(), verify=None, audit_all=Fa
         files,_ = local_sources(source)
         from ums_scenario.frontend.recovery_ast import analyze_project
         project = {p.relative_to(source).as_posix():s for p,s in files.items()}
-        for number, root in enumerate(dependencies):
-            for path in sorted(root.rglob("*")):
-                if (path.is_file() and path.suffix.lower()==".galaxy"
-                        and path.resolve().is_relative_to(root.resolve())):
-                    name = path.relative_to(root).as_posix()
-                    project[f"@dependency/{number}/{name}"] = read(path)
+        for number, name, text in dependency_files():
+            project[f"@dependency/{number}/{name}"] = text
         from ums_scenario.analysis.state_effects import dependency_graph
         from ums_scenario.analysis.data_classes import gui_catalog, native_classes
         result["dataClasses"] = {"galaxy":native_classes(), "editor":gui_catalog()}
@@ -269,7 +261,10 @@ def expand(
             title=re.sub(r"[^a-zA-Zа-яА-ЯёЁ0-9 ._()-]"," ",source.stem).strip()[:40]
             add_start(folder,default_id(source),title or default_id(source))
             link_mod(folder)
-            return expand(folder,target,dialogs,controls,verify,keep,expanded,banks_only,players,strict)
+            return expand(
+                folder, target, dialogs, controls, verify, keep, expanded, banks_only, players,
+                strict, dependencies=dependencies, revision=revision,
+            )
     if (
         not (source / "Triggers").is_file()
         or not (source / "MapScript.galaxy").is_file()

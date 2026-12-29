@@ -6,6 +6,7 @@ pub mod build;
 pub mod cache;
 pub mod catalog_targets;
 pub mod components;
+pub mod dependencies;
 pub mod embed;
 pub mod evidence;
 pub mod export;

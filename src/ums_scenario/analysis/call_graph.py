@@ -69,20 +69,9 @@ def suspending(definitions):
 
 
 def describe(sources):
-    results = {}
-    items = []
-    for path, text in sources.items():
-        for fn in functions(text):
-            items.append(fn)
-            results[f"{path}:{fn.line}:{fn.name}"] = {
-                "name": fn.name,
-                "calls": sorted({n for n, _ in fn.calls}),
-                "waitLines": [line for _, line in fn.waits],
-            }
-    blocked = suspending(items)
-    for entry in results.values():
-        entry["canSuspend"] = entry["name"] in blocked
-    return results
+    import json
+    files = [(path, text, syntax(text)) for path, text in sources.items()]
+    return json.loads(core.function_report(current_effects(), files))
 
 
 def custom_entries(source, helpers):

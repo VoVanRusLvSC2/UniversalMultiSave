@@ -1,148 +1,88 @@
-"""Read dependency effects without modifying external libraries or leaking between maps."""
-
+"""Bind one native dependency inventory to a conversion and its nested passes."""
 import os
 import sys
-from collections import Counter
 from contextvars import ContextVar
+from dataclasses import dataclass
 from functools import wraps
 from inspect import signature
 from pathlib import Path
 
-from .call_graph import DEPENDENCY_WAITS, NATIVE_WAITS, functions, suspending
-from .library_effects import LIBRARY_WAITS
+from ..native import core
+from .call_graph import DEPENDENCY_WAITS, Function, current_effects, syntax
 
-SOURCES = ContextVar("ums_source_definitions", default={})
+
+@dataclass(frozen=True)
+class Libraries:
+    roots: tuple
+    files: tuple
+    definitions: tuple
+    helpers: dict
+    cinema: set
+
+
+_ACTIVE = ContextVar("ums_libraries", default=None)
 
 
 def library_helpers():
-    """Only specialize functions with one unambiguous implementation."""
-    return SOURCES.get()
+    scope = _ACTIVE.get()
+    return scope.helpers if scope else {}
 
 
-def helper_sources(definitions, blocked):
-    """Keep local overrides and opaque or ambiguous calls out of specialization."""
-    indexed = {}
-    duplicates = set()
-    for fn in definitions:
-        if fn.name not in blocked or fn.name.startswith(
-            ("UMS", "libA55E0401_", "ums_")
-        ):
-            continue
-        if fn.name in NATIVE_WAITS or fn.name == "TriggerExecute":
-            continue
-        value = (fn.kind, fn.arguments, fn.body)
-        if indexed.setdefault(fn.name, value) != value:
-            duplicates.add(fn.name)
-    return {k: v for k, v in indexed.items() if k not in duplicates}
+def dependency_files():
+    scope = _ACTIVE.get()
+    return scope.files if scope else ()
 
 
 def dependency_scope(method):
-    """Propagate waits across supplied dependency folders for this conversion only."""
+    """Reuse the exact source snapshot for audit, conversion and script-only staging."""
     parameters = signature(method)
 
     @wraps(method)
     def run(*args, **kwargs):
-        roots = parameters.bind(*args, **kwargs).arguments.get("dependencies", ())
-        explicit = tuple(roots)
-        roots = ()
-        if not os.environ.get("UMS_GALAXY_SOURCES"):
-            # Optional, local-only configuration alongside the program. Never read paths from a map.
-            base = (
-                Path(sys.executable).parent
-                if getattr(sys, "frozen", False)
-                else Path(__file__).resolve().parents[2]
-            )
-            config = base / "ums-sources.txt"
-            if config.is_file():
-                roots = tuple(
-                    base / row.strip()
-                    for row in config.read_text("utf-8-sig").splitlines()
-                    if row.strip() and not row.startswith("#")
-                )
-        if not roots and os.environ.get("UMS_GALAXY_SOURCES"):
-            roots = tuple(
-                Path(p) for p in os.environ["UMS_GALAXY_SOURCES"].split(os.pathsep) if p
-            )
-        roots = tuple(dict.fromkeys((*roots, *explicit)))
+        bound = parameters.bind(*args, **kwargs)
+        explicit = tuple(map(Path, bound.arguments.get("dependencies", ())))
+        current = _ACTIVE.get()
+        if current is not None and current.roots == explicit:
+            if not current.definitions and method.__name__ not in {"coverage", "analyze"}:
+                raise ValueError("No readable Galaxy function bodies in dependency folders")
+            bound.arguments["dependencies"] = explicit
+            return method(*bound.args, **bound.kwargs)
+
+        base = (Path(sys.executable).parent if getattr(sys, "frozen", False)
+                else Path(__file__).resolve().parents[2])
+        roots, files = core.dependency_sources(base, os.getenv("UMS_GALAXY_SOURCES"), list(explicit))
         if not roots:
             return method(*args, **kwargs)
-        definitions = []
-        for root in roots:
-            root = Path(root).resolve(strict=True)
-            if not root.is_dir():
-                raise ValueError(
-                    f"Expected dependency folder containing Galaxy source: {root}"
-                )
-            for path in sorted(root.rglob("*")):
-                if (
-                    path.suffix.casefold() != ".galaxy"
-                    or not path.is_file()
-                    or not path.resolve().is_relative_to(root)
-                ):
-                    continue
-                try:
-                    definitions.extend(functions(path.read_text("utf-8-sig")))
-                except ValueError as exc:
-                    raise ValueError(
-                        f"Cannot analyse dependency {path.name}: {exc}"
-                    ) from exc
-        if not definitions and method.__name__ != "coverage":
-            raise ValueError("No readable Galaxy function bodies in dependency folders")
-        blocked = suspending(definitions)
-        guard = DEPENDENCY_WAITS.set(frozenset(blocked) | DEPENDENCY_WAITS.get())
-        bodies = SOURCES.set(helper_sources(definitions, blocked))
         from .region_readers import DEPENDENCY_FUNCTIONS
-        definitions_token = DEPENDENCY_FUNCTIONS.set(tuple(definitions))
+        indexed, blocked, helpers, cinema = core.library_index(
+            current_effects(), [(name, text, syntax(text)) for _, name, text in files]
+        )
+        if not indexed and method.__name__ not in {"coverage", "analyze"}:
+            raise ValueError("No readable Galaxy function bodies in dependency folders")
+        scope = Libraries(tuple(map(Path, roots)), tuple(files),
+                          tuple(Function(*row) for row in indexed), dict(helpers), cinema)
+        bound.arguments["dependencies"] = scope.roots
+        guard = DEPENDENCY_WAITS.set(frozenset(blocked) | DEPENDENCY_WAITS.get())
+        token = _ACTIVE.set(scope)
+        definitions_token = DEPENDENCY_FUNCTIONS.set(scope.definitions)
         try:
-            return method(*args, **kwargs)
+            return method(*bound.args, **bound.kwargs)
         finally:
             DEPENDENCY_FUNCTIONS.reset(definitions_token)
-            SOURCES.reset(bodies)
+            _ACTIVE.reset(token)
             DEPENDENCY_WAITS.reset(guard)
 
     return run
 
 
 def effect_report(text):
-    """Count potential boundary calls separately from actual resumable sites."""
-    extra = DEPENDENCY_WAITS.get()
-    counts = Counter(
-        name
-        for fn in functions(text)
-        if not fn.name.startswith(("ums_", "libA55E0401_"))
-        for name, _ in fn.waits
-        if name in LIBRARY_WAITS or name in extra
-    )
-    return "".join(
-        f"LibraryEffect\t{count}\t{name}\tPossible suspension via {'dependency' if name in extra else 'SC2'}\n"
-        for name, count in sorted(counts.items())
-    )
+    if "{" not in text:
+        return ""
+    return core.library_report(current_effects(), text, syntax(text), set(DEPENDENCY_WAITS.get()))
 
 
 def library_cinema(source):
-    """Enable cinematic runtime support for reachable library procedures only."""
-    import re
-
-    from ..source import clean
-
-    bodies = library_helpers()
-    if not bodies:
+    scope = _ACTIVE.get()
+    if not scope or not scope.cinema:
         return False
-
-    def calls(code):
-        return set(re.findall(r"\b(\w+)\s*\(", clean(code)))
-
-    seen = set()
-    pending = list(calls(source) & bodies.keys())
-    while pending:
-        name = pending.pop()
-        if name in seen:
-            continue
-        seen.add(name)
-        nested = calls(bodies[name][2])
-        if "WaitForCutsceneToEnd" in nested or any(
-            n.startswith("CutsceneCreate") for n in nested
-        ):
-            return True
-        pending.extend((nested & bodies.keys()) - seen)
-    return False
+    return core.library_cinema(current_effects(), source, syntax(source), scope.cinema)

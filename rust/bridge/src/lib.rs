@@ -204,6 +204,7 @@ mod cinema;
 mod consequences;
 mod control_slots;
 mod declarations;
+mod dependencies;
 mod editor;
 mod effects;
 mod entry;
@@ -284,6 +285,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     models::register(module)?;
     gui::register(module)?;
     records::register(module)?;
+    dependencies::register(module)?;
     library::register(module)?;
     recovery::register(module)?;
     interface::register(module)?;

@@ -1,5 +1,6 @@
 //! Join Recovery's lexical owners to the original source and propagate suspension.
 //! The caller supplies the library catalog for the current map and dependencies.
+pub mod dependencies;
 use crate::{calls::Syntax, Kind};
 use std::collections::{HashMap, HashSet};
 
