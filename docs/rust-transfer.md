@@ -42,6 +42,7 @@ flowchart TD
 | Suspended dialog locals and unique reload sites | [worker relinking](../rust/galaxy/src/frames/panels.rs) |
 | Anonymous startup arrays, choice menus and suspended local owners | [eligibility](../rust/galaxy/src/inventory/startup_controls.rs), [runtime checks](../rust/galaxy/src/transfer/startup_controls.rs) |
 | Staged builders, spill order, label resets and family retirement | [dialog ownership](../rust/galaxy/src/inventory/dialogs.rs), [constructor and retirement helpers](../rust/galaxy/src/transfer/dialogs.rs) |
+| Indexed constructors, layer bounds and scalar factories | [factory plans](../rust/galaxy/src/inventory/factories.rs), [ordered adapter](../rust/bridge/src/transfer/factories.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

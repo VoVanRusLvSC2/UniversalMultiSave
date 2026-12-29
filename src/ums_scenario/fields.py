@@ -266,21 +266,16 @@ def generate(
         signature = (signature,"registered-ui",sorted(observed))
     from .compiler.widget_factory import indexed_families
     rebuild = indexed_families(rows, observed, scripts, report)
-    from .compiler.dialogs import field_names, loop_repairs
+    from .compiler.dialogs import field_names
     conflicts, labels = field_names(scripts, code)
     scalar = {}
     unbound_cells = {}
     if expanded and scripts.scalar_widgets:
-        from .compiler.dialogs import observed_families, expand_fixed_controls
-        recipes = scripts.scalar_widgets
-        if scripts.loop_payloads or scripts.loop_children:
-            from .compiler.dialogs import complete_row_recipes
-            recipes = complete_row_recipes(rows, scripts, observed, conflicts)
-        scalar = observed_families(recipes, observed, report, scripts.borrowed_controls)
+        scalar = core.observed_families(rows, scripts, observed, conflicts, report)
         cells = scripts.observed_cells
         if cells:
             signature=(signature,"observed-cells48",sorted(cells))
-        rows,unbound_cells = expand_fixed_controls(rows, observed, set(scalar) | cells)
+        rows, unbound_cells = core.expand_fixed_controls(rows, observed, set(scalar) | cells)
         if scalar:
             signature=(signature,"registered-scalar47",sorted(scalar.items()))
             if scripts.delayed_siblings:
@@ -454,7 +449,7 @@ def generate(
     if positioned:
         signature=(signature,"stock-live-layout47",tuple(sorted(positioned)))
         report.extend("StockPosition\tControl\t"+path for path in sorted(positioned))
-    loop_children = loop_repairs(rows,scripts,scalar,observed,conflicts) if scalar else {}
+    loop_children = core.loop_repairs(rows, scripts, scalar, observed, conflicts) if scalar else {}
     if loop_children:
         signature=(signature,"loop-children50",sorted(loop_children.items()))
         from .compiler.layer_rows import describe as describe_row

@@ -13,82 +13,6 @@ def retirement(lines, report, private, children, include_names, *, cell_keys=Non
     return owners
 
 
-def observed_families(recipes, observed, report, borrowed=()):
-    """Emit the parent first, and bind children only inside this family."""
-    from ..source import shape
-    compiled = {}
-    registered = {shape(name) for name in observed}
-    for owner, (parent, body, members) in recipes.items():
-        if parent or owner not in registered or not registered.issuperset(members):
-            continue
-        if isinstance(body, dict):
-            for window, code in body.items():
-                compiled[window] = ("",code)
-            for child in members:
-                for target, (window, code) in recipes[child][1].items():
-                    if window not in body:
-                        raise ValueError(f"Unknown indexed owner {window} for {target}")
-                    compiled[target] = (window,code)
-            continue
-        compiled[owner] = ("",body)
-        for child in members:
-            if child in borrowed:
-                report.append(f"BorrowedReplay49\tControl\t{child.replace('[]','[i0]')}\t{owner}")
-            if child in recipes and recipes[child][0]==owner:
-                body=recipes[child][1]
-                if isinstance(body,dict):
-                    for target,code in body.items():
-                        compiled[target]=(owner,code)
-                else:
-                    compiled[child] = (owner,body)
-    for name, (parent, _) in compiled.items():
-        kind = "Control" if parent else "Dialog"
-        report.append(f"ScalarWidgetFactory\t{kind}\t{name}\tGeneration-checked UI projection from an editable include.")
-    return compiled
-
-
-def complete_row_recipes(rows, scripts, observed, conflicts):
-    """A parent cannot read bank-backed arguments without every child guard."""
-    from ..source import shape
-    recipes = scripts.scalar_widgets
-    available = loop_repairs(rows, scripts, recipes, observed, conflicts)
-    missing = {shape(path) for path in scripts.loop_payloads if path not in available}
-    from ..analysis.layer_rows import LayerSlots
-    for name, (_, _, _, args) in scripts.loop_children.items():
-        if isinstance(args, LayerSlots) and name not in {shape(p) for p in available}:
-            missing.add(name)
-    if not missing:
-        return recipes
-    return {owner: recipe for owner, recipe in recipes.items()
-            if not missing.intersection(recipe[2])}
-
-
-def loop_repairs(rows, scripts, scalar, observed, conflicts):
-    """Retain the original dynamic claim key for each bounded array cell."""
-    from ..source import shape
-    result = {}
-    ready = {p for p,kind,_ in rows if kind=="Dialog" and p in scalar and not scalar[p][0]}
-    for path,kind,dims in rows:
-        key=shape(path)
-        if (kind!="Control" or path not in observed or key not in scripts.loop_children
-                or (key not in scripts.direct_claims and not (
-                    key in scripts.borrowed_controls and key in scripts.registered_effects))):
-            continue
-        parent,lo,hi,body=scripts.loop_children[key]
-        from ..analysis.layer_rows import LayerSlots
-        if isinstance(body, LayerSlots):
-            if not body.valid(dims, hi):
-                continue
-        elif len(dims)!=1 or not path.endswith("[i0]"):
-            continue
-        if (parent not in ready or "[" in parent or not 0<=lo<hi<=int(dims[0][1])
-                or key not in scripts.scalar_widgets[parent][2]
-                or any(name.split(".")[0].split("[")[0] in conflicts for name in (path,parent))):
-            continue
-        result[path]=(parent,lo,hi,body)
-    return result
-
-
 def guarded_recipe(body, identity, release_pair=False):
     """Stop failed native constructors before replaying setters on stale handles."""
     import json
@@ -102,34 +26,6 @@ def guarded_recipe(body, identity, release_pair=False):
     if guarded is None:
         raise ValueError(f"Recovery rejected dialog projection {identity}")
     return guarded
-
-
-def expand_fixed_controls(rows, observed, compiled):
-    """Specialize only written cells. Keep the compact loop for any gaps."""
-    from ..source import shape
-    slots={}
-    for key in compiled:
-        if "[" in key:
-            slots.setdefault(shape(key),[]).append(int(key.rsplit("[",1)[1][:-1]))
-    fallback={}
-    if not slots:
-        return rows,fallback
-    result=[]
-    for path,kind,dims in rows:
-        if path not in observed or shape(path) not in slots:
-            result.append((path,kind,dims))
-            continue
-        indices=sorted(slots[shape(path)])
-        if kind not in ("Dialog","Control") or len(dims)!=1 or not path.endswith("[i0]") or indices[-1]>=int(dims[0][1]):
-            raise ValueError(f"Unresolved indexed UI binding {path}")
-        for slot in indices:
-            concrete=path[:-4]+f"[{slot}]"
-            result.append((concrete,kind,[]))
-            observed.add(concrete)
-        if len(indices)<int(dims[0][1]):
-            result.append((path,kind,dims))
-            fallback[path]=" && ".join(f"i0!={slot}" for slot in indices)
-    return result,fallback
 
 
 def label_resets(lines, staged, panels):

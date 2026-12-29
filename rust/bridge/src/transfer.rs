@@ -6,6 +6,7 @@ mod cursor;
 mod dialogs;
 mod domains;
 mod events;
+mod factories;
 mod linked;
 mod live_owners;
 mod pipeline;
@@ -142,6 +143,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     cursor::register(module)?;
     dialogs::register(module)?;
     domains::register(module)?;
+    factories::register(module)?;
     coverage::register(module)?;
     subscriptions::register(module)?;
     windows::register(module)?;
