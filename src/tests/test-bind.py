@@ -1019,6 +1019,15 @@ void InitMap () {
     assert 'UniversalMultiSave.SC2Mod' in (out/'DocumentInfo').read_text("utf8")
     assert 'UniversalMultiSave.SC2Mod' not in (wizard/'DocumentInfo').read_text("utf8")
     assert (src/'MapScript.galaxy').read_text()==raw and not (src/'Triggers').exists()
+    provider=Path(work)/'StartupLibrary.SC2Mod'
+    provider.mkdir()
+    (provider/'Delay.galaxy').write_text("void HoldStartup(){ Delay(); } void Delay(){ Wait(2,c_timeGame); }")
+    initial=raw.replace("pending=TriggerCreate", "HoldStartup(); pending=TriggerCreate")
+    (src/'MapScript.galaxy').write_text(initial)
+    try: prepare(src,dependencies=[provider])
+    except ValueError as exc: assert 'suspend' in str(exc), exc
+    else: raise AssertionError("external initializer wait was accepted")
+    assert (src/'MapScript.galaxy').read_text()==initial and not (src/'Triggers').exists()
     (src/'Base.SC2Data').mkdir()
     (src/'Base.SC2Data/Delay.galaxy').write_text("void HoldStartup(){ Wait(2,c_timeGame); }")
     (src/'MapScript.galaxy').write_text('include "Delay"\n'+raw.replace("pending=TriggerCreate", "HoldStartup(); pending=TriggerCreate"))

@@ -35,6 +35,23 @@ impl Analysis<'_> {
             .map_err(Failure::InvalidPlan)
     }
 
+    /// Includes dependency-specific waits supplied by the active project.
+    pub fn initializer_suspends(&self, effects: &Effects, source: &str) -> Result<bool, Failure> {
+        let mut project = self.project_session()?;
+        let definitions = self
+            .functions_for(&mut project, effects, source)?
+            .into_iter()
+            .map(|f| {
+                (
+                    f.name,
+                    f.calls.into_iter().map(|(name, _)| name).collect(),
+                    !f.waits.is_empty(),
+                )
+            })
+            .collect::<Vec<_>>();
+        Ok(ums_galaxy::effects::suspending(&definitions).contains("InitMap"))
+    }
+
     pub fn observer_report(&self, effects: &Effects, source: &str) -> Result<String, Failure> {
         let mut project = self.project_session()?;
         let bodies = self

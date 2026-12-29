@@ -161,17 +161,37 @@ fn startup_actions(
 ) -> PyResult<(String, String)> {
     py.allow_threads(|| {
         use ums_map::startup;
-        let actual = startup::entry(code)?;
-        if span.is_some_and(|expected| expected != actual) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "Recovery and the Galaxy lexer disagree on InitMap bounds.",
-            ));
-        }
-        let text = startup::insert(code, id, title, actual)?;
+        let text = startup::checked_insert(code, id, title, span)?;
         Ok((text, startup::start_actions(id, title, "")))
     })
     .map_err(error)
+}
+
+#[pyfunction]
+fn install_startup(
+    py: Python<'_>,
+    ast: &crate::queries::analysis::RecoveryAnalysis,
+    effects: &crate::effects::Effects,
+    folder: PathBuf,
+    id: &str,
+    title: &str,
+    in_memory: bool,
+) -> PyResult<Option<String>> {
+    ast.with(py, move |a| {
+        ums_map::gui::stage::install(a, &effects.0, &folder, id, title, in_memory)
+    })
+}
+
+#[pyfunction]
+fn expose_checked(
+    py: Python<'_>,
+    ast: &crate::queries::analysis::RecoveryAnalysis,
+    effects: &crate::effects::Effects,
+    folder: PathBuf,
+) -> PyResult<()> {
+    ast.with(py, move |a| {
+        ums_map::gui::stage::expose(a, &effects.0, &folder)
+    })
 }
 
 type StartupPlan = (
@@ -282,6 +302,8 @@ fn write_scenario(
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(startup_actions, module)?)?;
     module.add_function(wrap_pyfunction!(load_site, module)?)?;
+    module.add_function(wrap_pyfunction!(install_startup, module)?)?;
+    module.add_function(wrap_pyfunction!(expose_checked, module)?)?;
     module.add_function(wrap_pyfunction!(gui_startup, module)?)?;
     module.add_function(wrap_pyfunction!(preload_actions, module)?)?;
     module.add("LIBRARY_WAITS", ums_galaxy::effects::LIBRARY_WAITS)?;

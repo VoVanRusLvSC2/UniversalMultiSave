@@ -64,6 +64,22 @@ pub fn entry(code: &str) -> io::Result<(usize, usize)> {
     result.ok_or_else(|| invalid("The map has no editor InitMap function."))
 }
 
+pub fn checked_insert(
+    code: &str,
+    id: &str,
+    title: &str,
+    span: Option<(usize, usize)>,
+) -> io::Result<String> {
+    let actual = entry(code)?;
+    if span.is_some_and(|expected| expected != actual) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Recovery and the Galaxy lexer disagree on InitMap bounds.",
+        ));
+    }
+    insert(code, id, title, actual)
+}
+
 pub fn install(code: &str, id: &str, title: &str) -> io::Result<String> {
     insert(code, id, title, entry(code)?)
 }
