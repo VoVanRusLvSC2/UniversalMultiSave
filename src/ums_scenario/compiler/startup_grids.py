@@ -1,47 +1,33 @@
-"""Join map-initialized array publications to typed bank slots."""
-from functools import lru_cache
-import json
-
-from ..frontend.query_cache import RecoveryQueries
-from ..frontend.recovery_ast import _parser_input, _standalone
-from ..source import shape
+"""Publish typed startup grids in the compiler's existing UMS12 order."""
+from ..frontend.recovery_ast import _analysis
+from ..native import core
 from ..templates import galaxy
 
 
-@lru_cache(maxsize=1)
-def _bundle():
-    return _standalone("startup_grids")
+def _plan(source, grids, includes, handoffs=None):
+    if not grids or "TriggerAddEventMapInit" not in source:
+        return {}, {}, {}, []
+    active = handoffs is not None and "UMSF50_GridClaim" not in handoffs.source
+    return core.startup_grids(_analysis(), source, set(grids), set(includes),
+                              set(handoffs.edits) if active else set(),
+                              handoffs.map_script if active else None)
 
 
 def discover(source, grids, includes):
-    if not grids or "TriggerAddEventMapInit" not in source:
-        return {}
-    candidates = {shape(p):p for p in grids if p.split(".")[0].split("[")[0] not in includes}
-    if not candidates:
-        return {}
-    query = RecoveryQueries(_bundle(), False).get("umsStartupGrids")
-    plans = json.loads(query(_parser_input(source), json.dumps(sorted(candidates))))
-    result = {}
-    for key, (kind, sites, writes) in plans.items():
-        if not sites or any(name in includes for site in sites for name in site) or set(writes) & includes:
-            continue
-        result[candidates[key]] = kind, sorted(sites), writes
-    return result
+    return _plan(source, grids, includes)[0]
 
 
 def bind(graph, source, grids, includes, report, lines, signature, handoffs=None):
-    plans = discover(source, grids, includes)
+    plans, history, edits, notes = _plan(source, grids, includes, handoffs)
     if not plans:
         return
     lines.append(galaxy("StartupGrid50"))
-    for path, (kind, sites, writes) in sorted(plans.items()):
-        graph.grid_kinds[path] = kind
-        details = json.dumps([sites,writes], separators=(",",":"))
-        report.append(f"StartupGrid50\tControl\t{path}\t{kind}\t{details}")
-    # Missing presence keys are never read as old empty cells.
-    from .grid_publications import bind as publish
-    history = publish(source, handoffs, plans, lines, report)
+    graph.grid_kinds.update((path, plan[0]) for path, plan in plans.items())
+    report.extend(notes)
     signature.entries("startup-grid50", plans)
     if history:
+        handoffs.edits.update(edits)
+        handoffs.grid_publications = True
+        lines.append(galaxy("GridHistory50"))
         graph.grid_history.update(history)
         signature.entries("grid-history50-groups", history)

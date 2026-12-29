@@ -61,33 +61,6 @@ fn families<'a>(
     Ok(families)
 }
 
-fn producer(words: &[&str], ends: &[usize], open: usize, owner: &str) -> Result<(), String> {
-    let end = ends[open];
-    let wrong = || format!("Wrong displaced button producer for {owner}");
-    let expected = format!("{owner},");
-    if !words[open + 1..end].starts_with(&lex(&expected)?) {
-        return Err(wrong());
-    }
-    // Check arity without counting commas nested in string or function arguments.
-    let mut count = 0;
-    let mut pos = open + 1;
-    let mut start = pos;
-    while pos < end {
-        if words[pos] == "," {
-            if start == pos {
-                return Err(wrong());
-            }
-            count += 1;
-            start = pos + 1;
-        }
-        pos = ends[pos].max(pos) + 1;
-    }
-    if count != 8 || start >= end {
-        return Err(wrong());
-    }
-    Ok(())
-}
-
 fn publications(
     words: &[&str],
     ends: &[usize],
@@ -115,7 +88,9 @@ fn publications(
                 let open = producers
                     .get(&(i - 7))
                     .ok_or_else(|| format!("Wrong displaced button producer for {owner}"))?;
-                producer(words, ends, *open, &owner)?;
+                if !super::super::calls::button_args(words, ends, *open, &owner)? {
+                    return Err(format!("Wrong displaced button producer for {owner}"));
+                }
                 let expected = format!(
                     r#"{destination}={HANDOFF}({address}+"_"+IntToString({axis}),{destination},DialogControlLastCreated());"#
                 );

@@ -5,7 +5,7 @@ use super::{key, Inventory};
 use std::collections::{HashMap, HashSet};
 const RESTORE: &str = "UMS_AutoRestore";
 
-pub(super) fn local(word: &str) -> &str {
+pub(in crate::transfer::registry::packed) fn local(word: &str) -> &str {
     if let Some(name) = word.strip_prefix("umsLocal_") {
         let short = name.trim_end_matches('_');
         if short == "k"

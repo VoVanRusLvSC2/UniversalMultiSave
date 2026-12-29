@@ -12,6 +12,7 @@ pub mod copies;
 pub mod dialogs;
 pub mod dispatch;
 pub mod events;
+pub mod grids;
 pub mod lifecycle;
 pub mod linked;
 pub mod listeners;

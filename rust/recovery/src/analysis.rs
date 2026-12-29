@@ -16,6 +16,7 @@ pub mod compile;
 mod declarations;
 mod events;
 mod geometry;
+mod grids;
 mod handoff;
 pub mod images;
 mod labels;

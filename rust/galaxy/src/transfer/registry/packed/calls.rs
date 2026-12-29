@@ -25,6 +25,34 @@ pub(super) fn endpoints(words: &[&str]) -> Result<Vec<usize>, String> {
     Ok(ends)
 }
 
+pub(super) fn button_args(
+    words: &[&str],
+    ends: &[usize],
+    open: usize,
+    owner: &str,
+) -> Result<bool, String> {
+    let end = ends[open];
+    let expected = format!("{owner},");
+    if !words[open + 1..end].starts_with(&lex(&expected)?) {
+        return Ok(false);
+    }
+    // Check arity without counting commas nested in string or function arguments.
+    let mut count = 0;
+    let mut pos = open + 1;
+    let mut start = pos;
+    while pos < end {
+        if words[pos] == "," {
+            if start == pos {
+                return Ok(false);
+            }
+            count += 1;
+            start = pos + 1;
+        }
+        pos = ends[pos].max(pos) + 1;
+    }
+    Ok(count == 8 && start < end)
+}
+
 impl Witness {
     fn templates(&self, words: &[&str]) -> Result<(), String> {
         if !self.hosts.is_empty() || words.contains(&"UMSF50_RelativeHost") {

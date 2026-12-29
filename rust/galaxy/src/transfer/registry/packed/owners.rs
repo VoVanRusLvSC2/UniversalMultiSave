@@ -11,7 +11,7 @@ use crate::{
 use std::collections::{HashMap, HashSet};
 pub mod branches;
 mod displaced;
-mod phases;
+pub(super) mod phases;
 mod slots;
 pub mod startup;
 pub use phases::verify_cursor;

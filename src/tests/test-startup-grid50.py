@@ -62,7 +62,9 @@ hands = Handoffs(nested)
 code,report = generate(nested,[],[],scripts=state,expanded=True,index_controls=True,handoffs=hands)
 packed = hands.apply()+code
 assert report.count("GridPublication50")==2 and verify(packed)==2
-for changed in (packed.replace("libUI_gv_panels[2], c_trigger", "libUI_gv_panels[1], c_trigger"),
+for changed in (packed.replace("DialogControlLastCreated()", "DialogControl LastCreated()", 1),
+                packed.replace("DataTableValueExists(true,\"UMS.fadeEnd.\"", "DataTableValue Exists(true,\"UMS.fadeEnd.\"", 1),
+                packed.replace("libUI_gv_panels[2], c_trigger", "libUI_gv_panels[1], c_trigger"),
                 packed.replace("bool Build(", "bool Other("),
                 packed.replace("IntToString(1)", "IntToString(0)",1),
                 packed.replace('address+"C",id','address+"C",0')):
@@ -80,6 +82,14 @@ for altered in (nested.replace("libUI_gv_panels[2],", "libUI_gv_panels[1],"),
     assert "GridPublication50\t"+path not in report
     assert hands.apply().count("Next()")==altered.count("Next()")
 print("PASS grid history owner, scope, mixed indices and UTF-16 offsets")
+
+# The exact parent slot must have a previous publication, even if the
+# authored and executable scripts agree on the wrong index.
+wrong = nested.replace("libUI_gv_panels[2],", "libUI_gv_panels[1],")
+orphan = Handoffs(wrong)
+_, bad_report = generate(wrong, [], [], scripts=state, expanded=True, index_controls=True, handoffs=orphan)
+assert "GridPublication50\t" + path not in bad_report
+assert "GridPublication50\tlibUI_gv_panels[i0]" in bad_report
 
 # Setters can still address the implicit cursor across a direct field write.
 def observed(middle):
