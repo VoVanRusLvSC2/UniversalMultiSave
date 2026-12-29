@@ -34,6 +34,11 @@ for extra in ("Wait(1.0,c_timeGame);", "Unknown();", "DialogCreate(1,1,1,0,0,fal
     assert not prove(body=lib.replace("UnitRemove(u);",extra)),extra
 assert not prove(source+'include "Missing"')
 assert not prove(body="void Work(){}")
+assert not prove(body="void Work(unit u){UnitRemove(u,u);}")
+assert not prove(body="void Work(unit u){UnitRemove();}")
+assert not prove(source.replace("Start(bool c,bool r)", "Start(bool c,int r)"))
+assert not prove(source.replace("bool Launch", "int Launch"))
+assert not prove(source.replace("bool Launch(bool c,bool r)", "bool Launch(bool c)"))
 assert not prove(source.replace('TriggerExecute(launch,true,false);','TriggerExecute(start,true,false);'))
 
 rows = ["DialogRoots49\t"+json.dumps(proof),

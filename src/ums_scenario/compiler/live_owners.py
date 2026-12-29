@@ -95,9 +95,9 @@ def emit(source, fields, exclude, report, lines, rows, raw, builders, alternativ
                      builders, alternatives, owners, raw, report, source, include_names)
     if library_graph is not None:
         from ..analysis.cursor_dependencies import describe
-        describe(tree.get("widgets", {}), library_graph, report)
+        proof = describe(tree.get("widgets", {}), library_graph, report)
         from ..analysis.dialog_roots import describe as describe_roots
-        describe_roots(source, tree.get("widgets", {}), library_graph, report)
+        describe_roots(source, proof, library_graph, report)
     if tree.get("widgets", {}).get("branchFactories"):
         from .branch_factories import bind_branches
         bind_branches(tree, fields, exclude, builders, dimensions, owners, raw, report, include_names)

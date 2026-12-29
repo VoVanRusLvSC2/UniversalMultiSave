@@ -1,6 +1,6 @@
 // Track reverse call edges to the only events that can start a dialog creator.
 // This proves reachability inside one script. A library closure is still needed.
-function umsDialogRoots(text, sources="{}", required="[]", allowed="[]", leafArities=null) {
+function umsDialogRoots(text, sources="{}", required="[]", allowed="[]", link=false) {
     const file=umsAnalysisFile("dialog-roots.galaxy",text);
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -8,14 +8,15 @@ function umsDialogRoots(text, sources="{}", required="[]", allowed="[]", leafAri
     const spell=n=>n ? source.slice(n.pos,n.end).trim() : "";
     const call=n=>tag(n)==="CallExpression" ? spell(n.expression) : "";
     const externalNames=new Set();
-    const leaves=leafArities && new Map(JSON.parse(leafArities));
+    const neutral=new Map(JSON.parse(allowed)), callbacks=new Set();
+    const leaves=link && neutral;
     const requested=new Set(), readers=new Set(), blocked=new Set();
     const refs=new Map(), literals=new Map(), bodies=new Set(), makers=new Set();
     function add(map,key,entry) {
         if(!map.has(key)) map.set(key,[]);
         map.get(key).push(entry);
     }
-    const providers=JSON.parse(sources), neutral=new Set(JSON.parse(allowed));
+    const providers=JSON.parse(sources);
     const imports=new Set(["TriggerLibs/NativeLib","TriggerLibs/natives",...Object.keys(providers)]);
     const edges=new Map(), foreign=new Set(), signatures=new Map();
     const stack=[[file,"",false]];
@@ -34,6 +35,8 @@ function umsDialogRoots(text, sources="{}", required="[]", allowed="[]", leafAri
             owner=spell(n.name);
             if(bodies.has(owner)) return null;
             bodies.add(owner);
+            if(!external && spell(n.type)==="bool" && n.parameters.length===2 &&
+               n.parameters.every(param=>spell(param.type)==="bool")) callbacks.add(owner);
             if(external) {
                 foreign.add(owner);
                 signatures.set(owner,n.parameters.length);
@@ -70,12 +73,12 @@ function umsDialogRoots(text, sources="{}", required="[]", allowed="[]", leafAri
         sdk_utils.forEachChild(n,c=>{stack.push([c,owner,external]);});
     }
     source=text;
-    for(const name of JSON.parse(allowed)) if(bodies.has(name)) return null;
+    for(const name of neutral.keys()) if(bodies.has(name)) return null;
     const pending=JSON.parse(required).map(spec=>spec.split("/"));
     const checked=new Set();
     while(pending.length) {
         const [id,count]=pending.pop();
-        if(!bodies.has(id) && neutral.has(id)) continue;
+        if(!bodies.has(id) && neutral.has(id) && neutral.get(id)===Number(count)) continue;
         if(!foreign.has(id) || signatures.get(id)!==Number(count)) return null;
         if(checked.has(id)) continue;
         checked.add(id);
@@ -96,6 +99,7 @@ function umsDialogRoots(text, sources="{}", required="[]", allowed="[]", leafAri
         }
         if((literals.get(name)||[]).length>1) return false;
         for(const lit of literals.get(name)||[]) {
+            if(!callbacks.has(name)) return false;
             const create=lit.parent, bind=create.parent;
             if(call(create)!=="TriggerCreate" || create.arguments.length!==1 ||
                tag(bind)!=="BinaryExpression" || bind.right!==create || spell(bind.operatorToken)!=="=" ||

@@ -50,6 +50,15 @@ def prove(script=source, library=body, outside=()):
     return rows
 
 
+# The symbol index may know a second declaration before the corresponding
+# provider source is available. The outer import is still unique.
+partial = LibraryGraph()
+partial.providers["LibX"] = body
+add_library(partial, "LibX", index(body))
+add_library(partial, "Other", index("int Read(unit u){return 9;}"))
+assert partial["Read"] is None and partial["Imported"]
+assert not linked_tree(source, partial, (), [])
+
 before = index(source)
 proof = prove()
 assert proof and index(source) is before and not before["widgets"]["flowControls"]
@@ -133,6 +142,7 @@ for prefix in ("", '// \U0001f680\n/* comment */\n'):
         expected = _ranges(text, json.loads(_vm().get("umsTree")(text, False, json.dumps(contracts))))
         result = relink_widgets(text, base, contracts)
         assert result == expected and result["functions"] is base["functions"]
+        assert relink_widgets(script, base, contracts) == expected
         assert json.dumps(base) == pristine
     assert relink_widgets(text, dict(base, errors=["bad input"]), []) is None
 print("PASS linked widget projection matches full index and preserves offsets")

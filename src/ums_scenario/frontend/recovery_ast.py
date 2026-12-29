@@ -120,14 +120,10 @@ def relink_widgets(text, original, contracts):
     """Reuse map-wide facts and replace only the library-dependent projection."""
     if original["errors"]:
         return None
-    vm = _vm()
-    linked = json.dumps(contracts)
-    raw = vm.get("umsRelinkWidgets")(text, json.dumps(original["lazy"]), linked)
+    raw = backend.cursor_relink(tree_analysis(), text, original["lazy"], contracts)
     if not raw:
         return None
-    # The base tree already uses Python offsets. Convert only fresh JS facts.
-    positions = SourcePositions(text)
-    widgets = json.loads(raw if positions.identity else positions.convert(raw, True))
+    widgets = json.loads(raw)
     # Stock writers are AST nodes from the first pass. Their two outputs
     # depend only on the map, and already carry corrected Python offsets.
     for key in ("stockSlots", "stockParts"):

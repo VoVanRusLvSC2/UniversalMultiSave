@@ -13,6 +13,7 @@ use ums_galaxy::{
 };
 pub mod callbacks;
 pub mod compile;
+pub mod cursors;
 mod declarations;
 mod events;
 mod geometry;
@@ -234,6 +235,89 @@ mod tests {
             &read("signatures.json"),
         )
         .unwrap()
+    }
+    #[test]
+    fn cursor_contracts_follow_nested_includes_and_reject_shadowed_leaves() {
+        use super::cursors::{library, Graph};
+        use ums_galaxy::transfer::Names;
+        let api = frontend();
+        let cache = Cache::default();
+        let mut session = Session::new(api.bundle("worker").unwrap(), false);
+        let mut ctx = Analysis {
+            frontend: &api,
+            worker: &mut session,
+            cache: &cache,
+            policy: Policy::Disabled,
+        };
+        let script = r#"include "Outer"
+        trigger start;
+        int gv_panel;
+        int gv_widget;
+        bool Boot(bool check,bool run){
+            DialogCreate(40,40,c_anchorCenter,0,0,false);
+            gv_panel=DialogLastCreated();
+            DialogControlCreate(gv_panel,c_triggerControlTypeButton);
+            gv_widget=DialogControlLastCreated();
+            Imported(null);
+            return true;
+        }
+        void Init(){start=TriggerCreate("Boot"); TriggerAddEventMapInit(start);}"#;
+        let mut graph = library(
+            "Outer",
+            &Names::new(),
+            vec!["Imported".into()],
+            vec![(-1, "Global".into()), (0, "InnerCall".into())],
+        );
+        graph.extend(library(
+            "Inner",
+            &Names::new(),
+            vec!["InnerCall".into()],
+            vec![(0, "UnitRemove".into())],
+        ));
+        assert_eq!(graph["Imported"].as_ref().unwrap().1, ["InnerCall"]);
+        let providers = |args: &str| {
+            vec![
+                (
+                    "Outer".into(),
+                    "include \"Inner\"\nvoid Imported(unit u){InnerCall(u);}".into(),
+                ),
+                (
+                    "Inner".into(),
+                    format!("void InnerCall(unit u){{UnitRemove({args});}}"),
+                ),
+            ]
+        };
+        let required = std::collections::BTreeSet::from(["Imported/1".into()]);
+        let mut prove = |code: &str, args: &str| {
+            ctx.dialog_roots(code.into(), providers(args), required.clone(), false)
+                .unwrap()
+        };
+        assert!(prove(script, "u").is_some());
+        assert!(prove(script, "u,u").is_none());
+        assert!(prove(&script.replace("bool run", "int run"), "u").is_none());
+
+        let used = Names::from(["Imported".into()]);
+        let mut link = |g: &Graph, blocked: Names| {
+            ctx.cursor_contracts(script.into(), providers("u"), g, &blocked, &used)
+                .unwrap()
+        };
+        let links = link(&graph, Names::new()).unwrap();
+        assert!(links
+            .report(&used)
+            .unwrap()
+            .contains(r#"["Imported","Outer",1]"#));
+        assert!(link(&graph, Names::from(["InnerCall".into()])).is_none());
+        let mut hidden = graph.clone();
+        hidden.insert("InnerCall".into(), None);
+        assert!(link(&hidden, Names::new()).is_none());
+        let duplicates = library(
+            "Third",
+            &graph.keys().cloned().collect(),
+            vec!["Imported".into()],
+            vec![],
+        );
+        graph.extend(duplicates);
+        assert!(link(&graph, Names::new()).is_none());
     }
     #[test]
     fn recursive_frame_allocations_are_committed_as_one_group() {

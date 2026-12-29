@@ -8,6 +8,7 @@ mod clicks;
 mod contracts;
 mod coverage;
 mod cursor;
+mod cursors;
 mod dialog_projection;
 mod dialogs;
 pub(crate) mod domains;
@@ -159,6 +160,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(area_witness, module)?)?;
     module.add_function(wrap_pyfunction!(null_statement, module)?)?;
     linked::register(module)?;
+    cursors::register(module)?;
     live_owners::register(module)?;
     registered::register(module)?;
     registry::register(module)?;

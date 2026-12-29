@@ -174,6 +174,7 @@ The compiler uses the original source positions and lexical owners from Recovery
 | Displaced controls | [publication sites and Unicode-safe edits](../rust/galaxy/src/transfer/publications.rs), [packed producers, bank keys and phase checks](../rust/galaxy/src/transfer/registry/packed/owners/displaced.rs) |
 | Startup array history and fades | [Recovery queries](../rust/recovery/src/analysis/grids.rs), [typed grid plans](../rust/galaxy/src/transfer/grids.rs), [packed history](../rust/galaxy/src/transfer/registry/packed/grids/history.rs), [animation guards](../rust/galaxy/src/transfer/registry/packed/grids.rs) |
 | Dialog startup proof | [trigger and import verification](../rust/galaxy/src/transfer/registry/packed/owners/roots.rs), [shared owner verification](../rust/galaxy/src/transfer/registry/packed/owners.rs) |
+| Imported calls during control creation | [provider graph and linked analysis](../rust/recovery/src/analysis/cursors.rs), [map-start call graph](../src/ums_scenario/frontend/recovery/dialog_roots.js) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |
@@ -196,6 +197,17 @@ The compiler uses the original source positions and lexical owners from Recovery
 2. The projection pass compares those facts with the field inventory. It plans changes on a private copy for candidate layout groups. It publishes the group only when every required field has a profile.
 3. For children created in a factory, the builder processes independent siblings first. A relative scalar placement requires a proven sibling in the same window and an identical target in the preset and the AST. Grid images use a separate sibling proof. A checkbox requires the corresponding checked subscription in addition to the callback route.
 4. The host applies the resulting edits in order. A mixed grid still needs the per-slot checks in [mixed_controls.py](../src/ums_scenario/verification/mixed_controls.py). The packed-script verifier independently checks event routes. A passing static check cannot establish what the game engine rendered.
+
+### Following an imported call between creation and publication
+
+Galaxy maps can create a button, call a library and then publish the last control handle. A library may dispatch an event that creates a different control. Repeating the constructor on load would then bind the wrong button.
+
+1. For each resolved include, record function definitions and direct calls from its Recovery tree. Duplicate definitions stay ambiguous. The shortest path to an operation such as `UnitRemove` explains a risk. Absence of such a path proves nothing about writes.
+2. Collect the required calls at every possible creation site. Reject a missing or repeated site record. Match the permitted leaves against argument counts in the merged SDK. Resolve map-start triggers through the original assignments and registrations. A named callback must return `bool` and take two `bool` parameters.
+3. Recompute the widget facts in the project session with those call contracts. Normalize only fresh offsets and keep map-owned stock facts. Discard a projection that moves an owner or registration. The original tree remains available for another provider set.
+4. Check the packed script separately against the published callback and event rows. A proof about a specific call chain does not grant blanket permission to replay a library.
+
+The [Trigger Recovery pipeline](https://github.com/VoVanRusLvSC2/SC2-Galaxy-Trigger-Recovery#readme) documents dependency resolution across includes. [Galaxy Toolkit](https://github.com/sc2-arcade-watcher/sc2-galaxy-toolkit#readme) describes symbol references and trigger metadata. For an independent signature check see [UnitRemove](https://mapster.talv.space/galaxy/reference/unit-remove) and [TriggerCreate](https://mapster.talv.space/galaxy/reference/trigger-create). Builds use local source and SDK records and require no online lookup.
 
 ### Checking a packed array element
 

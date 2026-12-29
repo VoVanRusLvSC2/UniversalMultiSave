@@ -97,6 +97,16 @@ R2854 ran the R2851 archive verifier on all 12 R2846 maps in 66.98 seconds. Comp
 
 R2862 rebuilt KSP and Zealot in 252.48 seconds of wall time. Both archives and reports match R2846 byte for byte. R2865 then independently checked the twelve existing R2846 archives using the Rust startup and imported callback verifier. Comparison with R2809 found no missing or added fields and no lost UI bindings. This was an offline check.
 
+## Provider graph and retained controls
+
+R2867, R2869 and R2871 rebuilt Unitazophobia after moving the dependency graph, checking SDK argument counts and moving the linked widget projection. Each archive and report matched R2846. The map contains the only startup import proof in these twelve reports.
+
+R2873–R2875 exercised nested providers directly in Rust and through the transitional host. A synthetic index with two declarations of a helper but just one visible body previously authorized its caller. The graph now propagates that conflict to callers without changing independent sites. The suite also rejects wrong native argument counts, an invalid trigger callback signature and an extra event registration.
+
+To reproduce the isolated map check, read the input script and its two installed Galaxy providers and run the same retention pass as the Expanded build. The raw script contains a dialog destruction and cannot justify the same lifetime. After retention the two providers supplied 49 distinct functions. The linked imports, 41 control rows, 82 dependencies and four trigger bindings matched R2846.
+
+R2876 rechecked all twelve packed R2846 archives in 54.60 seconds. There were no field additions, losses or missing UI bindings relative to R2809. The 8,991 Supported and 262 Partial counts are unchanged.
+
 ## Remaining limits
 
 The following breakdown uses the byte-identical R2809 and R2846 reports. The entries count fields with limited restoration evidence, so a field with several limitations still appears once. Zero entries do not establish full game coverage.

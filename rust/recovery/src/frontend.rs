@@ -129,6 +129,16 @@ pub struct Frontend {
 }
 
 impl Frontend {
+    pub(crate) fn cursor_actions(&self) -> Result<Vec<(String, usize)>, crate::Failure> {
+        let catalog = Catalog::new(&self.symbols["core"], &self.records, &WRAPPERS);
+        serde_json::from_value(
+            catalog
+                .evidence("startup_actions")
+                .expect("startup actions"),
+        )
+        .map_err(|e| crate::Failure::Query(e.to_string()))
+    }
+
     pub fn load(root: &Path, sdk: &str, catalog: &str) -> Result<Self, String> {
         fn parse(data: &str) -> Result<Value, String> {
             serde_json::from_str(data).map_err(|e| e.to_string())
