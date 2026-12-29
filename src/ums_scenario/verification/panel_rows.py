@@ -1,5 +1,7 @@
 """Cross-check a compiled XML row against its membership and both payload passes."""
-from ..compiler.panel_shells import digest
+from ..native import core
+
+digest = core.panel_digest
 from ..parser.lexer import tokens
 from ..presentation import binding_key
 from ..templates import galaxy

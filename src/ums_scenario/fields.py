@@ -652,14 +652,13 @@ def generate(
         )
     from .compiler import transfer_plan as emit
     from .compiler.widget_slots import resolve_slots
-    widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar,
+    widget_slots, surfaces, graph.panel_shells = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar,
                                  conflicts, report, checks, stock_checks, position_links)
     if any(slot.panel for slot in widget_slots.values()):
         if not any("void UMSL47_ForgetControl(" in line for line in lines):
             lines.append(galaxy("ForgetControl"))
         lines.extend((galaxy("PanelRepair49"), galaxy("PanelAudit50"), galaxy("PanelSeats50")))
-        from .compiler import panel_shells
-        graph.panel_shells = panel_shells.emit(scripts,widget_slots,isolated,conflicts,lines,report,checks,stock_checks,fade_rows)
+        lines.extend(surfaces)
         if graph.panel_shells:
             signature.entries("panel-shell50", graph.panel_shells)
         signature.record("panel-audit50", sorted(

@@ -26,15 +26,18 @@ class WidgetSlot:
 
 def resolve_slots(rows, scripts, observed, isolated, gaps, scalar, conflicts,
                   report, checks, stock_checks, position_links):
-    entries, notes, before, after, links = core.widget_plan(
+    entries, notes, before, after, links, surfaces, stamps = core.widget_plan(
         rows, scripts, observed, isolated, gaps, scalar, conflicts
     )
     report.extend(notes)
     checks.extend(before)
     stock_checks.extend(after)
     position_links.extend(links)
-    return {
+    slots = {
         path: WidgetSlot(kind, parent, branches, borrowed, replay, panel or (),
                          rank if rank is not None else -1, root)
         for path, (kind, parent, branches, borrowed, replay, panel, rank, root) in entries
     }
+    signatures = {key: (shell, *grid) if grid else shell
+                  for key, (shell, grid) in stamps.items()}
+    return slots, surfaces, signatures

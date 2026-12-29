@@ -36,7 +36,71 @@ type SlotInfo = (
     String,
 );
 type Lines = Vec<String>;
-type PlanResult = (Vec<(String, SlotInfo)>, Lines, Lines, Lines, Lines);
+type Stamps = std::collections::BTreeMap<String, (String, Option<(String, String)>)>;
+type PlanResult = (
+    Vec<(String, SlotInfo)>,
+    Lines,
+    Lines,
+    Lines,
+    Lines,
+    Lines,
+    Stamps,
+);
+
+use registered::panels::hosts::{Inventory, Layer, Shell};
+fn decorations(values: &Bound<'_, PyAny>) -> PyResult<Vec<Layer>> {
+    values
+        .try_iter()?
+        .map(|entry| {
+            let v = entry?;
+            Ok((v.get_item(0)?.extract()?, v.get_item(1)?.extract()?))
+        })
+        .collect()
+}
+fn inventory(scripts: &Bound<'_, PyAny>) -> PyResult<Inventory> {
+    let mut data = Inventory::default();
+    let shells = scripts.getattr("panel_shells")?;
+    let rows = scripts.getattr("panel_rows")?;
+    for name in shells.try_iter()? {
+        let key = name?;
+        let item = shells.get_item(&key)?;
+        data.shells.insert(
+            key.extract()?,
+            Shell {
+                panel: item.get_item(0)?.extract()?,
+                cell: item.get_item(1)?.extract()?,
+                modal: item.get_item(2)?.extract()?,
+                before: decorations(&item.get_item(3)?)?,
+                after: decorations(&item.get_item(4)?)?,
+            },
+        );
+        if rows.contains(&key)? {
+            let grid = rows.get_item(&key)?;
+            let mut facts = vec![];
+            for item in grid.get_item(0)?.try_iter()? {
+                let v = item?;
+                facts.push((
+                    v.get_item(0)?.extract()?,
+                    v.get_item(1)?.extract()?,
+                    v.get_item(2)?.extract()?,
+                    v.get_item(3)?.extract()?,
+                    v.get_item(4)?.extract()?,
+                ));
+            }
+            data.grids
+                .insert(key.extract()?, (facts, grid.get_item(1)?.extract()?));
+        }
+    }
+    Ok(data)
+}
+#[pyfunction]
+fn panel_guard(key: &str, phase: usize) -> String {
+    registered::panels::hosts::guard(key, phase)
+}
+#[pyfunction]
+fn panel_digest(text: &str) -> PyResult<String> {
+    registered::panels::hosts::digest(text).map_err(PyValueError::new_err)
+}
 #[pyfunction]
 fn widget_plan(
     rows: &Bound<'_, PyAny>,
@@ -77,15 +141,24 @@ fn widget_plan(
             input.roots = scripts.getattr("panel_roots")?.extract()?;
         }
     }
+    let isolated = isolated.extract()?;
+    let conflicts = names(conflicts)?;
     let mut plan = input
         .plan(
             &fields,
             &names(observed)?,
-            &isolated.extract()?,
+            &isolated,
             &names(gaps)?,
-            &names(conflicts)?,
+            &conflicts,
         )
         .map_err(PyValueError::new_err)?;
+    let surfaces = if plan.links.is_empty() {
+        Default::default()
+    } else {
+        inventory(scripts)?
+            .emit(&mut plan, &fields, &isolated, &conflicts)
+            .map_err(PyValueError::new_err)?
+    };
     let mut slots = vec![];
     for (path, _, _) in fields {
         if let Some(s) = plan.slots.remove(&path) {
@@ -105,7 +178,15 @@ fn widget_plan(
             ));
         }
     }
-    Ok((slots, plan.notes, plan.preflight, plan.verify, plan.links))
+    Ok((
+        slots,
+        plan.notes,
+        plan.preflight,
+        plan.verify,
+        plan.links,
+        surfaces.code,
+        surfaces.signatures,
+    ))
 }
 
 #[pyfunction]
@@ -301,6 +382,8 @@ pub(super) fn registered_widget(
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(variant_guard, module)?)?;
     module.add_function(wrap_pyfunction!(borrowed_guard, module)?)?;
+    module.add_function(wrap_pyfunction!(panel_guard, module)?)?;
+    module.add_function(wrap_pyfunction!(panel_digest, module)?)?;
     module.add_function(wrap_pyfunction!(widget_plan, module)?)?;
     module.add_function(wrap_pyfunction!(slot_guard, module)?)?;
     module.add_function(wrap_pyfunction!(slot_owns, module)?)?;

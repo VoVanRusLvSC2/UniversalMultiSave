@@ -130,7 +130,8 @@ def verify_panel_audit(entries, roots, capture, prepare, checks, post):
 
 
 def verify_shells(shells, roots, phases, checks, post, stream, ends):
-    from ..compiler.panel_shells import digest, guard
+    from ..native import core
+    digest, guard = core.panel_digest, core.panel_guard
     from ..presentation import index_table_names
 
     hosts = {parent:host for _,_,parent,host in roots}

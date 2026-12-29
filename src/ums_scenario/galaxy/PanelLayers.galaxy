@@ -1,0 +1,6 @@
+// Shared by the two host decoration phases.
+// @image
+imageId=UMSX_libNtve_gf_CreateDialogItemImage(windowId,$args);
+        if (imageId<=0) { UMSL47_DialogDestroy(windowId); return false; }
+// @fade
+UMSX_DialogControlFadeTransparency(imageId,$args);

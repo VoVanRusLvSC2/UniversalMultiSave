@@ -1,5 +1,7 @@
 //! Bind UI slots only after literal expansion. No surviving engine ID proves
 //! ownership on its own. Save, rebuild and seat checks share this plan.
+pub mod hosts;
+pub mod rows;
 use super::{scoped_axes as scoped, Slot};
 use crate::{
     inventory::widget_sites::panels::Template,
