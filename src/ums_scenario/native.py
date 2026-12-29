@@ -18,6 +18,7 @@ required = (
     "EventCatalog", "is_player_response", "entry_bridge", "dispatch_entry", "entry_flags", "entry_guard", "entry_init",
     "array_indices", "wait_locals", "shared_slots", "cell_aliases", "refine_cells",
     "flatten_calls", "first_result", "action_locals", "MAX_EXPANDED_BYTES", "HelperIndex", "helper_effects",
+    "library_paths", "library_component", "library_types", "library_widgets", "library_retirements",
     "DynamicObserver", "CallbackIndex", "callback_dispatch", "callback_patch", "callback_invokes", "callback_declarations",
     "film_module", "film_instrument", "campaign_sites", "film_waits",
     "action_position", "worker_section", "worker_initial",

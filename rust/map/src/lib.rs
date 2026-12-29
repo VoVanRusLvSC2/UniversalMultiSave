@@ -10,6 +10,7 @@ pub mod embed;
 pub mod evidence;
 pub mod export;
 pub mod gui;
+pub mod library;
 pub mod map_info;
 pub mod mods;
 pub mod pack;

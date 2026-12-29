@@ -14,12 +14,7 @@ def read_source(mod, filename):
 
 def read_member(mod, filename):
     if mod.is_dir():
-        path = mod / filename.replace("\\", "/")
-        if not path.resolve().is_relative_to(mod.resolve()) or not path.is_file():
-            return ""
-        if path.stat().st_size > 16_777_216:
-            raise ValueError("Oversized library script")
-        return path.read_text("utf-8-sig")
+        return core.library_component(mod, filename)
     import mpyq
     with mod.open("rb") as stream:
         archive = mpyq.MPQArchive(stream, listfile=False)
@@ -38,65 +33,17 @@ def variable_types(mod, library, structures=None):
         triggers = read_member(mod, "Triggers")
         if not triggers:
             return {}
-        root = ET.fromstring(triggers)
-        labels = {}
+        strings = ""
         for locale in ("enUS", "ruRU"):
             strings = read_member(mod, locale + r".SC2Data\LocalizedData\TriggerStrings.txt")
             if strings:
-                for uid, name in re.findall(
-                    r"(?m)^Variable/Name/lib_"+re.escape(library)+r"_(\w+)=([^\r\n]+)", strings
-                ):
-                    labels[uid] = name
                 break
-    except (ValueError, ET.ParseError, OSError):
+        types, records = core.library_types(triggers, strings, library)
+    except (ValueError, OSError):
         return {}
-    containers = [n for n in root.findall("Library") if n.get("Id")==library]
-    if len(containers) != 1:
-        return {}
-    result = {}
-    variables = {n.get("Id"):n for n in containers[0].findall("Element[@Type='Variable']")}
-    records = {n.get("Id"):n for n in containers[0].findall("Element[@Type='Structure']")
-               if n.find("Disabled") is None}
-    def label(n):
-        return (n.findtext("Identifier") or labels.get(n.get("Id"),"")).replace(" ","")
-    # Local variables and record members share the GUI variable table with
-    # globals. Bind by declaration owner before checking global name collisions.
-    scoped = {
-        ref.get("Id")
-        for parent in containers[0].findall("Element")
-        if parent.get("Type") in {"FunctionDef", "Trigger", "Structure"}
-        for ref in parent.findall("Variable[@Type='Variable']")
-        if ref.get("Library", library) == library
-    }
-    for node in variables.values():
-        if node.get("Id") in scoped:
-            continue
-        info = node.find("VariableType")
-        if info is None or info.find("Type") is None:
-            continue
-        name = label(node)
-        if not re.fullmatch(r"[a-zA-Z_]\w*",name):
-            continue
-        key = name.casefold()
-        if key in result or info.find("Constant") is not None:
-            result[key] = None
-        else:
-            result[key] = info.find("Type").get("Value")
-            link = info.find("TypeElement[@Type='Structure']")
-            if (structures is not None and link is not None and link.get("Library",library)==library
-                    and link.get("Id") in records):
-                fields = []
-                for item in records[link.get("Id")].findall("Variable[@Type='Variable']"):
-                    member = variables.get(item.get("Id"))
-                    if (member is None or item.get("Library",library)!=library or
-                            member.find("VariableType/Type") is None):
-                        fields = []
-                        break
-                    if member.find("Disabled") is None:
-                        fields.append((label(member),member.find("VariableType/Type").get("Value")))
-                if fields:
-                    structures[key] = fields
-    return result
+    if structures is not None:
+        structures.update(records)
+    return types
 
 
 def verified_record(record, gui):
@@ -162,16 +109,7 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
         return []
     roots = [Path(p) for p in dependencies]
     roots += [Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "StarCraft II"]
-    mods = []
-    for item in ET.parse(doc).findall(".//Dependencies/Value"):
-        relative = (item.text or "").replace("\\", "/").split("file:")[-1]
-        if not re.fullmatch(r"Mods/[^:]+\.SC2Mod", relative, re.I) or ".." in relative.split("/"):
-            continue
-        for base in roots:
-            path = base / relative
-            if path.exists() and path.resolve().is_relative_to(base.resolve()):
-                mods.append(path)
-                break
+    mods = [Path(p) for p in core.library_paths(doc.read_text("utf-8-sig"), roots)]
     libraries, names = core.external_libraries(code)
     from .identities import declared_banks
     profile_banks = declared_banks(folder)
