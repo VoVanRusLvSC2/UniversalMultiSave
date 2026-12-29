@@ -13,8 +13,16 @@ pub fn include_end(code: &str, native: bool) -> Option<usize> {
     while let Some(tok) = stream.next() {
         let include = tok.ok()?;
         match include.text {
-            "{" => depth += 1,
-            "}" => depth = depth.checked_sub(1)?,
+            // Only an include consumes a second token. Helpers generated
+            // ahead of the import can have empty or nested adjacent braces.
+            "{" => {
+                depth += 1;
+                continue;
+            }
+            "}" => {
+                depth = depth.checked_sub(1)?;
+                continue;
+            }
             "include" if depth == 0 => {}
             _ => continue,
         }
@@ -151,6 +159,23 @@ mod tests {
             "/*\ninclude \"TriggerLibs/Example\"\n*/\n// 💎\ninclude \"TriggerLibs/NativeLib\"\n";
         assert_eq!(include_end(code, false), Some(code.len() - 1));
         assert_eq!(include_end(code, true), Some(code.len() - 1));
+    }
+
+    #[test]
+    fn helpers_before_a_library_do_not_swallow_the_next_token() {
+        let import = "include \"TriggerLibs/NativeLib\"";
+        for head in [
+            "void Empty(){}\n",
+            "void Nested(){if(true){return;}}\n// 💎\n",
+            "void Example(){\ninclude \"TriggerLibs/Ignore\"\n}\n",
+            "void Inline(){return;}\n",
+        ] {
+            let code = format!("{head}{import}");
+            for native in [true, false] {
+                assert_eq!(include_end(&code, native), Some(code.len()), "{head}");
+            }
+        }
+        assert_eq!(include_end(&format!("void F(){{\n{import}"), false), None);
     }
 
     #[test]
