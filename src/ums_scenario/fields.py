@@ -43,6 +43,7 @@ def generate(
     index_controls=False,
     data_folder=None,
     handoffs=None,
+    wait_bindings=(),
 ):
     """Emit only bindings recognized in this map and list every skipped field."""
     code = clean(source)
@@ -679,6 +680,8 @@ def generate(
     # implicit parents. Hash this final inventory before cell expansion.
     schema = core.field_signature(signature, out.rows)
     from .compiler.adapter import render
+    # Validate panel references against the continuation slots before counting fields.
+    report.extend(wait_bindings)
     return render(lines,
         emit.FieldLayout(
             rows=rows, expanded=expanded, revision=revision, schema=schema,

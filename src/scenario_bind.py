@@ -425,6 +425,10 @@ def expand(
         from ums_scenario.compiler.region_observers import observe as observe_region_batches
         runtime = observe_region_batches(runtime, locals_, scripts)
     handoffs = Handoffs(code, runtime, locals_) if expanded else None
+    # Panel verification runs inside generate. Publish each frame binding once,
+    # keeping the complete wait report available to the scroll checker.
+    wait_rows = wait_report.splitlines(keepends=True) if expanded else ()
+    binding_prefix = "WaitControl48\t"
     adapter, review = generate(
         original,
         dialogs,
@@ -444,6 +448,7 @@ def expand(
         index_controls="void UMSW_Track(" in runtime,
         revision=revision,
         handoffs=handoffs,
+        wait_bindings=(row.rstrip('\r\n') for row in wait_rows if row.startswith(binding_prefix)),
     )
     if handoffs is not None:
         code = handoffs.apply()
@@ -487,7 +492,7 @@ def expand(
         if events:
             lifecycle.capture.append("UMSE_IO(true);")
             lifecycle.restore.append("UMSE_IO(false);")
-        review += wait_report
+        review += ''.join(row for row in wait_rows if not row.startswith(binding_prefix))
         from ums_scenario.compiler.local_panels import rebind
         runtime = rebind(runtime,scripts.local_panels)
         runtime, adapter, ai_calls = ai_workers(runtime, adapter)
