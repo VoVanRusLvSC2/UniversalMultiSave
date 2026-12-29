@@ -3,6 +3,7 @@
 // Store presence independently of the temporary ping ID.
 void UMSR_SavePings() {
     UMS_SaveBool("MarkerTiming50",true);
+    UMS_SaveBool("MarkerVacancy50",true);
 @save
 }
 // Remove future markers and restore missing objective pointers.
@@ -14,6 +15,16 @@ void UMSR_LoadPings() {
 // @live
     UMS_SaveBool("@keyLive",@field>0);
     if (@field>0) { UMS_SaveBool("@keyAttached",PingGetUnit(@field)!=null); UMS_PingState("@key",@field,true); }
+    else { UMS_SaveInt("@keyVacant",@field); }
+// @vacant
+    if (!UMS_LoadBool("@keyLive")) {
+        @field=0;
+        if (UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I@keyVacant")) {
+            @field=UMS_LoadInt("@keyVacant");
+        }
+    }
+// @checkVacant
+    if (!UMSR_Vacancy("@key")) { DataTableSetString(true,"UMS.Block","Invalid empty marker @key"); return false; }
 // @saveHistory
     if (!UMSM50_History@key(true)) { DataTableSetString(true,"UMS.Block","Marker history loss @key"); return; }
 // @loadHistory

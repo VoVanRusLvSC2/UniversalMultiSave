@@ -178,6 +178,27 @@ impl RecoveryAnalysis {
         .map_err(PyValueError::new_err)
     }
 
+    fn marker_clocks(
+        &self,
+        py: Python<'_>,
+        original: &str,
+        units: [String; 2],
+        libraries: Vec<String>,
+        fields: std::collections::HashSet<String>,
+        existing: usize,
+    ) -> PyResult<crate::markers::Updates> {
+        let result = self.with(py, |a| {
+            a.marker_clocks(original, units, &libraries, &fields, existing)
+        })?;
+        let [main, code] = result.units;
+        let changes = result
+            .clocks
+            .into_iter()
+            .map(|(name, c)| (name, c.id, c.span, c.model))
+            .collect();
+        Ok((main, code, changes))
+    }
+
     fn marker_drops(&self, py: Python<'_>, source: &str, fields: Vec<String>) -> PyResult<String> {
         self.with(py, |a| a.marker_drops(source, &fields))
     }

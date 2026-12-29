@@ -48,6 +48,20 @@ bool UMSR_MarkerRecord(string k) {
     return UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k);
 }
 
+// An absent slot may carry a negative sentinel. Never treat a bank value
+// as a live engine ID. Legacy banks had only the presence bit.
+bool UMSR_Vacancy(string k) {
+    string contract=libA55E0401_gf_GuiGet("BMarkerVacancy50");
+    string value;
+    if (contract!="" && contract!="1") { return false; }
+    if (libA55E0401_gf_GuiGet("B"+k+"Live")=="1") { return true; }
+    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Vacant")) {
+        return contract=="" && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"BMarkerVacancy50");
+    }
+    value=libA55E0401_gf_GuiGet("I"+k+"Vacant");
+    return StringToInt(value)<=0 && IntToString(StringToInt(value))==value;
+}
+
 // @history
 bool UMSR_CheckMarkers(bool testConds,bool runActions) {
     if (!runActions) { return true; }

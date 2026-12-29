@@ -68,6 +68,27 @@ for(let i=0;i<100;i++){
 """)
 print("PASS direct marker handle x100, failed creation never adopts a previous marker, repeated restore and removal")
 
+ctx.eval("""
+const originalExists=UMSX_BankKeyExists;
+const saved=new Map();
+function UMS_SaveInt(k,v){saved.set(k,v);}
+function UMS_SaveBool(k,v){saved.set(k,v);}
+function UMS_LoadInt(k){return saved.get(k);}
+UMSX_BankKeyExists=(b,s,k)=>k.endsWith("Vacant") && saved.has(k.slice(1));
+for(const empty of [-1,0,-12]){
+    gv_marker=empty;
+    UMSR_SavePings();
+    gv_marker=++serial;
+    const before=removed.length;
+    UMSR_LoadPings();
+    UMSR_LoadPings();
+    if(gv_marker!==empty || removed.length!==before+1 || removed[before]!==serial)
+        throw Error("wrong empty marker or repeated destruction");
+}
+UMSX_BankKeyExists=originalExists;
+""")
+print("PASS zero and negative empty markers survive a future creation and repeated rollback")
+
 
 ctx.eval("""
 live=true;
@@ -152,7 +173,8 @@ def verify_marker(script):
 
 
 verify_marker(snippet)
-for broken in [snippet.replace("MarkerTiming50","Missing"),snippet.replace("PingGetDuration(gv_first)","0.0"),
+for broken in [snippet.replace("MarkerVacancy50","Missing"),snippet.replace("UMS_SaveInt(", "Skipped("),
+               snippet.replace("UMS_LoadInt(", "Ignored("),snippet.replace("MarkerTiming50","Missing"),snippet.replace("PingGetDuration(gv_first)","0.0"),
                snippet.replace("gv_first=PingCreate(","gv_first=PingLastCreated();PingCreate("),
                snippet.replace("PingIsVisible(gv_middle)","PingIsVisible(gv_last)"),
                snippet.replace("gv_last=umsrPrevious;","/* gv_last=umsrPrevious; */"),
@@ -213,6 +235,18 @@ if(!UMSR_CheckMarkers(true,false)||valid())throw Error("phase or empty record");
 rows.set("B"+key+"Live","0");
 rows.set("B"+other+"Live","0");
 if(!valid())throw Error("absent markers");
+rows.set("BMarkerVacancy50","1");
+if(valid())throw Error("missing empty marker record");
+rows.set("I"+other+"Vacant","0");
+for(const invalid of ["123","-0","-001","1.5","", "2147483648"]){
+    rows.set("I"+key+"Vacant",invalid);
+    if(valid())throw Error("invalid empty marker "+invalid);
+}
+rows.set("I"+key+"Vacant","-1");
+if(!valid())throw Error("valid negative sentinel");
+rows.delete("BMarkerVacancy50");
+rows.delete("I"+key+"Vacant");
+rows.delete("I"+other+"Vacant");
 rows.set("B"+key+"Live","1");
 for(const p of ["B","I","R"]) rows.set(p+key,"0");
 rows.set("P"+key,"-3.12500 0 -0.5 270");

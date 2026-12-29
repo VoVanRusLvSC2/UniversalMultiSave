@@ -60,7 +60,7 @@ required = (
     "builder_guards", "builder_controls", "selection_bindings", "project_controls", "verified_routes", "unresolved_uses",
     "click_report", "indexed_path", "verify_click_routes", "resumed_local_hits",
     "placed_parameters", "placed_conditions", "marker_key", "marker_template", "marker_preflight",
-    "delayed_marker", "marker_clocks", "presentation_owners",
+    "delayed_marker", "verify_marker_state", "verify_marker_preflight", "presentation_owners",
     "VISION_HOOKS", "vision_observe", "vision_registry", "vision_release",
     "vision_include", "vision_span", "vision_prototypes",
     "verify_vision", "verify_vision_cursor", "verify_vision_table", "vision_area_routes",

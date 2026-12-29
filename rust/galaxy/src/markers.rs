@@ -2,6 +2,7 @@
 //! Never reuse a previous LastCreated cursor when creation fails.
 pub mod edits;
 pub mod owners;
+pub mod packed;
 #[cfg(test)]
 mod tests;
 
@@ -133,6 +134,8 @@ pub fn preflight(fields: Vec<String>, clocks: &Clocks) -> String {
                 history.push_str(&clock.format(galaxy!("MarkerSeriesCheck50"), &field));
                 checks.push(clock.format(parts["history"], &field));
             }
+        } else {
+            checks.push(render(parts["checkVacant"], &[("key", &key(&field))]));
         }
     }
     let numbers = render(galaxy!("BankNumbers50"), &[("prefix", "UMSR_Marker")]);
@@ -181,7 +184,9 @@ pub fn emit(
             expire = fill(parts["expire"]) + "\n";
             guards = fill(galaxy!("MarkerClockRestore50")) + "\n";
         } else {
-            save.push(render(parts["live"], &[("field", &field), ("key", &id)]));
+            let args = [("field", field.as_str()), ("key", id.as_str())];
+            save.push(render(parts["live"], &args));
+            empty = Some(render(parts["vacant"], &args));
         }
         if checked.contains(&field) {
             let mut check = render(

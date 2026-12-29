@@ -3,9 +3,8 @@
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
 use std::collections::BTreeMap;
 use ums_galaxy::{
-    markers::{self, edits, owners, Clock, Clocks, Creation},
+    markers::{self, owners, Clock, Clocks, Creation},
     transfer::Names,
-    vision::hooks::Site,
 };
 
 fn clock(spec: &Bound<'_, PyAny>) -> PyResult<Clock> {
@@ -49,25 +48,21 @@ fn marker_preflight(fields: Vec<String>, catalog: &Bound<'_, PyDict>) -> PyResul
     Ok(markers::preflight(fields, &clocks(catalog)?))
 }
 
-type Updates = (String, String, Vec<(String, usize, String, Option<String>)>);
+pub(crate) type Updates = (String, String, Vec<(String, usize, String, Option<String>)>);
+
 #[pyfunction]
-fn marker_clocks(
-    source: String,
-    workers: String,
-    libraries: Vec<String>,
-    sites: [Vec<Site>; 2],
-    fields: edits::Timings,
-    existing: usize,
-) -> PyResult<Updates> {
-    let result = edits::publications([source, workers], &libraries, sites, fields, existing)
-        .map_err(PyValueError::new_err)?;
-    let [main, code] = result.units;
-    let changes = result
-        .clocks
-        .into_iter()
-        .map(|(name, c)| (name, c.id, c.span, c.model))
-        .collect();
-    Ok((main, code, changes))
+fn verify_marker_state(words: Vec<String>, rows: Vec<String>, packed: bool) -> PyResult<()> {
+    let words = words.iter().map(String::as_str).collect::<Vec<_>>();
+    markers::packed::verify(&words, &rows, packed).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn verify_marker_preflight(
+    words: Vec<String>,
+    fields: Vec<String>,
+    catalog: &Bound<'_, PyDict>,
+) -> PyResult<()> {
+    let words = words.iter().map(String::as_str).collect::<Vec<_>>();
+    markers::packed::preflight(&words, fields, &clocks(catalog)?).map_err(PyValueError::new_err)
 }
 
 #[pyfunction]
@@ -103,7 +98,8 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(marker_key, module)?)?;
     module.add_function(wrap_pyfunction!(marker_template, module)?)?;
     module.add_function(wrap_pyfunction!(marker_preflight, module)?)?;
-    module.add_function(wrap_pyfunction!(marker_clocks, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_marker_state, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_marker_preflight, module)?)?;
     module.add_function(wrap_pyfunction!(presentation_owners, module)?)?;
     Ok(())
 }

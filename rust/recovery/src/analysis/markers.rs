@@ -90,6 +90,55 @@ impl Analysis<'_> {
         })
     }
 
+    /// Discover publication sites on the transformed units. Offsets from the
+    /// original AST cannot be reused after extracting wait workers.
+    pub fn marker_clocks(
+        &mut self,
+        original: &str,
+        units: [String; 2],
+        libraries: &[String],
+        fields: &Names,
+        existing: usize,
+    ) -> Result<edits::Publication, Failure> {
+        let skip = |units| {
+            Ok(edits::Publication {
+                units,
+                clocks: vec![],
+            })
+        };
+        if fields.is_empty()
+            || units
+                .iter()
+                .chain(libraries)
+                .any(|s| s.contains("UMSP50_") || s.contains("umsp50"))
+        {
+            return skip(units);
+        }
+        let timers: edits::Timings = self
+            .marker_inventory(original, true, Mode::Readback)?
+            .timed
+            .into_iter()
+            .filter(|(name, _, _)| fields.contains(name))
+            .map(|(name, span, model)| (name, (span, model)))
+            .collect();
+        if timers.is_empty() {
+            return skip(units);
+        }
+        let mut sites = [vec![], vec![]];
+        for (src, rows) in units.iter().zip(&mut sites) {
+            if !src.contains("PingLastCreated") {
+                continue;
+            }
+            let value = self.calls(src.clone(), vec!["PingLastCreated".into()], true)?;
+            // A parse error in either component could conceal a second writer.
+            if value.is_null() {
+                return skip(units);
+            }
+            *rows = serde_json::from_value(value).map_err(|e| Failure::Query(e.to_string()))?;
+        }
+        edits::publications(units, libraries, sites, timers, existing).map_err(Failure::Query)
+    }
+
     pub fn marker_drops(&mut self, source: &str, fields: &[String]) -> Result<String, Failure> {
         if !source.contains("PingDestroy") {
             return Ok(source.into());
