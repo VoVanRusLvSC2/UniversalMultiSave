@@ -1,8 +1,8 @@
 # Universal Multi Save
 
-**1.0 Preview 2** is an interim Windows build for offline testing. The wizard
+**1.0 Preview 3** is an interim Windows build for offline testing. The wizard
 prepares a separate playable map. The expanded compiler uses Rust, Python
-and the Recovery syntax tree. The game runs Galaxy. See the [Preview 2 notes](docs/preview-2.md) and
+and the Recovery syntax tree. The game runs Galaxy. See the [Preview 3 notes](docs/preview-3.md) and
 [migration checks](docs/pre-1.0-coverage.md) for coverage and known gaps.
 
 See [field transfer architecture](docs/rust-transfer.md) for the current Rust modules and verification rules.
@@ -110,7 +110,7 @@ flowchart TD
 | Editor and libraries | [trigger graph](rust/map/src/gui.rs), [library order](rust/galaxy/src/libraries.rs), [handle inference](rust/galaxy/src/handles.rs) |
 | State analysis | [type audit](rust/galaxy/src/audit.rs), [field codecs](rust/galaxy/src/codecs.rs), [UI lifetimes](rust/galaxy/src/widgets.rs), [frame signatures](rust/galaxy/src/schema.rs), [map references](rust/map/src/references.rs) |
 | Ownership and planning | [object evidence](src/ums_scenario/analysis/object_registry.py), [transfer plan](src/ums_scenario/compiler/transfer_plan.py) |
-| Code generation | [phase scheduling](src/ums_scenario/compiler/transfer_phases.py), [widget reconstruction](src/ums_scenario/compiler/transfer_widgets.py), [field transfer](src/ums_scenario/field_emit.py) |
+| Code generation | [phase scheduling](rust/galaxy/src/transfer/phases.rs), [widget reconstruction](rust/galaxy/src/transfer/surface.rs), [field transfer](rust/galaxy/src/transfer/pipeline.rs) |
 | Helper calls | [expression lowering](rust/galaxy/src/inline.rs), [recursive entry planning](rust/galaxy/src/frames/recursive.rs), [worker generation](rust/galaxy/src/frames/resume.rs) |
 | Suspended locals | [statement tree](rust/galaxy/src/statements.rs), [control flow](rust/galaxy/src/liveness.rs), [locals](rust/galaxy/src/liveness/locals.rs), [slot sharing](rust/galaxy/src/frames/allocation.rs) |
 | Editor workers | [GUI actions](rust/galaxy/src/frames/gui.rs), [handler identity](rust/galaxy/src/frames/handlers.rs), [timer waits](rust/galaxy/src/frames/timers.rs), [countdown windows](rust/galaxy/src/frames/timers/countdown.rs) |

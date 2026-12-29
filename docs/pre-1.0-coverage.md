@@ -8,6 +8,7 @@ establish that a mission resumes after a checkpoint.
 
 | Run | Scope | Result |
 | --- | --- | --- |
+| R2059–R2061 | [Preview 3](preview-3.md) at 3c28bfb | Startup and reversible installation on Mining Station passed. All 12 archives and all 12 reports matched Preview 2. |
 | R1860 | Standalone Rust CLI, basic mode, prepare and remove | 12 maps, 2,047 original components matched |
 | R1862 | Packaged expanded compiler, three workers | 12 maps in 290.38 s |
 | R1863 | Source expanded compiler, three workers | 12 maps in 268.49 s |
