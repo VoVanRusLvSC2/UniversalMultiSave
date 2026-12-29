@@ -50,6 +50,27 @@ impl<'s> Syntax<'s> {
         Ok(Self { items, closes })
     }
 
+    /// A Recovery statement can extend into trailing comment trivia. Confirm
+    /// both ends against the original tokens before splicing either document.
+    pub fn statement_end(&self, start: usize, end: usize, name: &str) -> Result<usize, String> {
+        let mismatch = || format!("Recovery statement mismatch for {name} at {start}");
+        let i = self
+            .items
+            .binary_search_by_key(&start, |t| t.start)
+            .map_err(|_| mismatch())?;
+        if self.items[i].text != name || self.items.get(i + 1).is_none_or(|t| t.text != "(") {
+            return Err(mismatch());
+        }
+        let terminator = self
+            .items
+            .get(self.closes[i + 1] + 1)
+            .ok_or_else(mismatch)?;
+        if terminator.text != ";" || terminator.end > end {
+            return Err(mismatch());
+        }
+        Ok(terminator.end)
+    }
+
     pub fn calls<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = Call<'s>> + 'a {
         self.items.windows(2).enumerate().filter_map(move |(i, w)| {
             let t = &w[0];
@@ -164,6 +185,19 @@ mod argument_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn statement_guard_rejects_stale_positions_and_wrong_callee() {
+        let source = "Event(Compute(\";\", 2)); // trailer";
+        let syntax = Syntax::parse(source).unwrap();
+        let stop = source.find(" //").unwrap();
+        assert_eq!(
+            syntax.statement_end(0, source.len(), "Event").unwrap(),
+            stop
+        );
+        assert!(syntax.statement_end(1, source.len(), "Event").is_err());
+        assert!(syntax.statement_end(0, stop - 1, "Event").is_err());
+        assert!(syntax.statement_end(0, source.len(), "Other").is_err());
+    }
     #[test]
     fn only_direct_literal_calls() {
         let src = r#"void Startup(string x);

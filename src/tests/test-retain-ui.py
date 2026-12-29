@@ -33,7 +33,13 @@ else:
     raise AssertionError("Mismatched call family accepted")
 assert ET.tostring(root) == original
 
+startup = root.find("Element[@Type='Trigger']")
+library = root.find("Library")
 changed = retain(root, source)
+assert startup is root.find("Element[@Type='Trigger']")
+assert library is root.find("Library")
+ET.SubElement(startup, "Action", Type="FunctionCall", Id="AfterRetention")
+assert root.find("Element/Action[@Id='AfterRetention']") is not None
 assert changed.count("Next()") == 1
 assert "DialogDestroy(lv_local)" in changed
 assert "DialogDestroy(gv_keep)" in changed

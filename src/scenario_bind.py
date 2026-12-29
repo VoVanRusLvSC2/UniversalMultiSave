@@ -97,11 +97,21 @@ def retain(root, code):
     from ums_scenario.compiler.retain import guard_retained
     from ums_scenario.native import core
 
-    edited, libraries, checks = core.retention_plan(ET.tostring(root, encoding="unicode"), code)
+    changes, extra, libraries, checks = core.retention_plan(ET.tostring(root, encoding="unicode"), code)
     for kind, counts in checks:
         code = guard_retained(code, kind, *counts, libraries=libraries)
-    if edited is not None:
-        root[:] = ET.fromstring(edited)
+    if changes:
+        # Keep the existing startup trigger and library objects live. A root
+        # replacement would silently detach later insertions from the export.
+        patches = [(index, ET.fromstring(xml)) for index, xml in changes]
+        added = ET.fromstring("<TriggerData>" + extra + "</TriggerData>")
+        for index, node in patches:
+            node.tail = root[index].tail
+            if node.tag != root[index].tag or node.attrib != root[index].attrib:
+                raise ValueError("Stale UI retention target")
+        for index, node in patches:
+            root[index] = node
+        root.extend(added)
     return code
 
 
@@ -545,6 +555,8 @@ def expand(
         from ums_scenario.frontend.recovery_ast import verify_worker
         verify_worker(adapter)
     trigger, load = startup.trigger, startup.action
+    if trigger not in root or load not in trigger:
+        raise ValueError("The UMS startup action was detached during GUI conversion.")
     trigger.insert(
         list(trigger).index(load) + 1,
         ET.Element("Action", Type="FunctionCall", Id="AB170001"),
@@ -635,6 +647,8 @@ def expand(
     code = code[:at] + adapter + "\n" + code[at:]
     if expanded or films:
         review += f"Cleanup\tDetached GUI nodes\t{prune_actions(root)}\n"
+        if call not in root or trigger.find("Action[@Id='AB170001']") is None:
+            raise ValueError("The UMS scenario binding was lost during GUI cleanup.")
     review += (
         f"WaitCapacity\t{CAPACITY}\tConcurrent frames, independent of site count\n"
     )

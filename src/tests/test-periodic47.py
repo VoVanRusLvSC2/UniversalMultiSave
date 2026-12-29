@@ -174,3 +174,24 @@ for stmt, uid in [(event,"6D565EB4"),(elapsed,"BF7A3439")]:
             assert edited.count(value)==1 and value not in clocks
         verify_worker(edited+clocks)
 print("PASS periodic and one-shot timers retain real time for literal and computed intervals")
+
+# Both sources use scalar positions after an astral comment. The clock
+# also exercises the masked block-comment view used by Recovery.
+root, source = fixture(["/* \U0001f7e2 timer */ " + event])
+changed, clocks, report = bind_attack_clocks(root, source)
+assert "/* \U0001f7e2 timer */" in changed
+assert "TriggerAddEventTimePeriodic" not in changed
+assert "UMSA_Clock(gt_Clock0" in clocks
+verify_worker(changed + clocks)
+
+from ums_scenario.events import _binding_sites
+
+prefix = "// \U0001f7e2\n"
+timer = "TriggerAddEventTimer(gt_Expired, gv_wave);"
+between = " // \U0001f680\n /* \U0001f7e2 */ "
+click = "TriggerAddEventDialogControl(gt_Click, 1, gv_ok, c_triggerControlEventTypeClick);"
+snippet = prefix + timer + between + click + " // author"
+sites = _binding_sites(snippet, True)
+assert [snippet[a:b] for a, b, _ in sites] == [timer, click]
+assert [key[0] for _, _, key in sites] == ["Timer", "DialogControl"]
+print("PASS multiple astral characters, block comments and adjacent event registrations")

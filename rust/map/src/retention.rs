@@ -40,6 +40,8 @@ const ACTIONS: [Schema; 2] = [
 
 pub struct Plan {
     pub xml: Option<String>,
+    pub changes: Vec<(usize, String)>,
+    pub append: String,
     pub libraries: Vec<String>,
     pub checks: Vec<(Target, Counts)>,
 }
@@ -168,26 +170,57 @@ pub fn plan(input: &str, source: &str) -> io::Result<Plan> {
     if edits.is_empty() {
         return Ok(Plan {
             xml: None,
+            changes: Vec::new(),
+            append,
             libraries,
             checks,
         });
     }
     let at = insert(input, root)?;
-    edits.push((at..at, append));
     edits.sort_by_key(|e| e.0.start);
+    let mut changes = vec![];
     let mut xml = String::with_capacity(input.len());
-    let mut prev = 0;
-    for (range, replacement) in edits {
-        if range.start < prev {
-            return Err(invalid("Ambiguous shared GUI destroy parameter"));
+    let mut previous = 0;
+    let mut pending = edits.into_iter().peekable();
+    // The host may already hold a reference to the startup trigger or a
+    // sibling library. Emit only the elements containing actual edits.
+    for (index, node) in root.children().filter(Node::is_element).enumerate() {
+        let span = node.range();
+        if pending
+            .peek()
+            .is_none_or(|(edit, _)| edit.start >= span.end)
+        {
+            continue;
         }
-        xml.push_str(&input[prev..range.start]);
-        xml.push_str(&replacement);
-        prev = range.end;
+        xml.push_str(&input[previous..span.start]);
+        previous = span.start;
+        let begin = xml.len();
+        while pending
+            .peek()
+            .is_some_and(|(edit, _)| edit.start < span.end)
+        {
+            let (edit, replacement) = pending.next().unwrap();
+            if edit.start < previous || edit.end > span.end {
+                return Err(invalid("Ambiguous shared GUI destroy parameter"));
+            }
+            xml.push_str(&input[previous..edit.start]);
+            xml.push_str(&replacement);
+            previous = edit.end;
+        }
+        xml.push_str(&input[previous..span.end]);
+        previous = span.end;
+        changes.push((index, xml[begin..].to_string()));
     }
-    xml.push_str(&input[prev..]);
+    if pending.next().is_some() || previous > at {
+        return Err(invalid("GUI edit falls outside its owner"));
+    }
+    xml.push_str(&input[previous..at]);
+    xml.push_str(&append);
+    xml.push_str(&input[at..]);
     Ok(Plan {
         xml: Some(xml),
+        changes,
+        append,
         libraries,
         checks,
     })

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use ums_recovery::{
     analysis::{
         objects::{Clocks, Objects},
-        triggers::{Registrations, Startup},
+        triggers::{EventSite, Periodic, Registrations, Startup},
         Analysis,
     },
     Failure,
@@ -101,6 +101,23 @@ impl RecoveryAnalysis {
         self.with(py, |a| {
             a.publish_labels(source, &libraries, &functions, tracked)
         })
+    }
+    fn binding_sites(
+        &self,
+        py: Python<'_>,
+        source: &str,
+        snippet: bool,
+    ) -> PyResult<Vec<EventSite>> {
+        self.with(py, |a| a.binding_sites(source, snippet))
+    }
+    fn periodic_site(
+        &self,
+        py: Python<'_>,
+        source: &str,
+        owner: &str,
+        event: &str,
+    ) -> PyResult<Option<Periodic>> {
+        self.with(py, |a| a.periodic_site(source, owner, event))
     }
     fn scroll_targets(&self, py: Python<'_>, actions: &str) -> PyResult<Vec<Vec<usize>>> {
         self.with(py, |a| a.scroll_targets(actions))

@@ -10,27 +10,9 @@ from .templates import galaxy
 ai_workers = core.ai_workers
 
 
-def _statement_end(text, start, end):
-    """Recovery can include trailing comment trivia in a statement range."""
-    from .parser.lexer import tokens
-    return next((start+t.end for t in tokens(text[start:end]) if t.text == ";"), None)
-
-
 def _periodic_site(fragment, owner, event="TriggerAddEventTimePeriodic"):
-    """Use statement spans in the original text, including UTF-16 offsets."""
-    import json
-    from .frontend.recovery_ast import _worker_parser
-    vm, _ = _worker_parser()
-    value = vm.get("umsPeriodicSite")(fragment, owner, event)
-    if not value:
-        return None
-    start, end, period, computed, domain = json.loads(value)
-    if not computed and (not re.fullmatch(r"\d+(?:\.\d+)?", period) or float(period) <= 0):
-        return None
-    encoded = fragment.encode("utf-16-le")
-    start = len(encoded[:2*start].decode("utf-16-le"))
-    end = _statement_end(fragment, start, len(encoded[:2*end].decode("utf-16-le")))
-    return (start, end, period, computed, domain) if end is not None else None
+    from .frontend.recovery_ast import _analysis
+    return _analysis().periodic_site(fragment, owner, event)
 
 
 def _native_clock_reason(sites):
@@ -213,21 +195,14 @@ def bind_attack_clocks(root, code, *, script_entry=None, clock_keys=None):
 
 
 def _binding_sites(text, snippet=False):
-    """Match actual invocations across export formatting and XML trivia."""
+    """Use native statement spans in the original Galaxy or XML fragment."""
     if "TriggerAddEvent" not in text:
         return []
-    import json
-    from .frontend.recovery_ast import _parser_input, _ranges, _worker_parser
-    vm, _ = _worker_parser()
-    masked = _parser_input(text)
-    sites = json.loads(vm.get("umsBindingSites")(masked, snippet))
-    _ranges(masked, dict(calls=sites, functions=[], preambles=[], nodes=[]))
-    result = []
-    for begin, end, name, args in sites:
-        stop = _statement_end(text, begin, end)
-        if stop is not None:
-            result.append((begin, stop, (name[len("TriggerAddEvent"):], args[0], tuple(args[1:]))))
-    return result
+    from .frontend.recovery_ast import _analysis
+    return [
+        (start, end, (name.removeprefix("TriggerAddEvent"), args[0], tuple(args[1:])))
+        for start, end, name, args in _analysis().binding_sites(text, snippet)
+    ]
 
 
 def bind_events(root, code):

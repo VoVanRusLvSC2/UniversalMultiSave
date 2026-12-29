@@ -5,7 +5,96 @@ use super::{input, invalid, literal, Analysis};
 use crate::{Failure, Scalar};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
-use ums_galaxy::positions::Positions;
+use ums_galaxy::{calls::Syntax, positions::Positions};
+
+pub type EventSite = (usize, usize, String, Vec<String>);
+pub type Periodic = (usize, usize, String, bool, String);
+
+impl Analysis<'_> {
+    pub fn binding_sites(
+        &mut self,
+        source: &str,
+        snippet: bool,
+    ) -> Result<Vec<EventSite>, Failure> {
+        if !source.contains("TriggerAddEvent") {
+            return Ok(Vec::new());
+        }
+        let masked = input(source.into());
+        let positions = Positions::new(&masked);
+        let raw = self
+            .request(
+                "umsBindingSites",
+                &[Scalar::Text(masked), Scalar::Boolean(snippet)],
+            )?
+            .ok_or_else(|| invalid("Missing event binding sites"))?;
+        let mut sites: Vec<EventSite> =
+            serde_json::from_str(&raw).map_err(|e| Failure::Query(e.to_string()))?;
+        if sites.is_empty() {
+            return Ok(sites);
+        }
+        let syntax = Syntax::parse(source).map_err(Failure::Query)?;
+        let mut last = 0;
+        for (start, end, name, args) in &mut sites {
+            *start = positions.scalar(*start);
+            if *start < last
+                || !matches!(
+                    name.as_str(),
+                    "TriggerAddEventTimer" | "TriggerAddEventDialogControl"
+                )
+                || args.len() < 2
+            {
+                return Err(invalid("Invalid or overlapping event bindings"));
+            }
+            *end = syntax
+                .statement_end(*start, positions.scalar(*end), name)
+                .map_err(Failure::Query)?;
+            last = *end;
+        }
+        Ok(sites)
+    }
+
+    pub fn periodic_site(
+        &mut self,
+        source: &str,
+        owner: &str,
+        event: &str,
+    ) -> Result<Option<Periodic>, Failure> {
+        // The SDK accepts line comments but needs a masked view of block
+        // comments. Measure UTF-16 offsets on that same view before using
+        // scalar positions to validate the original source.
+        let masked = input(source.into());
+        let positions = Positions::new(&masked);
+        let Some(raw) = self.request(
+            "umsPeriodicSite",
+            &[
+                Scalar::Text(masked),
+                Scalar::Text(owner.into()),
+                Scalar::Text(event.into()),
+            ],
+        )?
+        else {
+            return Ok(None);
+        };
+        let (start, end, period, computed, clock): Periodic =
+            serde_json::from_str(&raw).map_err(|e| Failure::Query(e.to_string()))?;
+        if !computed {
+            let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+            let decimal = period.split_once('.').map_or_else(
+                || digits(&period),
+                |(left, right)| digits(left) && digits(right),
+            );
+            if !decimal || !period.parse::<f64>().is_ok_and(|v| v > 0.0) {
+                return Ok(None);
+            }
+        }
+        let start = positions.scalar(start);
+        let syntax = Syntax::parse(source).map_err(Failure::Query)?;
+        let stop = syntax
+            .statement_end(start, positions.scalar(end), event)
+            .map_err(Failure::Query)?;
+        Ok(Some((start, stop, period, computed, clock)))
+    }
+}
 
 pub type Site = (usize, String, Option<String>);
 pub type Registrations = (Vec<Site>, Vec<String>);

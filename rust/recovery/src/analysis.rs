@@ -241,6 +241,30 @@ mod tests {
         assert_eq!(source.chars().nth(start), Some('v'));
         assert_eq!(source.chars().nth(open - 1), Some('{'));
         assert_eq!(source.chars().nth(stop), Some('}'));
+
+        let prefix = "// \u{1f7e2} \u{1f680}\n/* \u{1f601} */ ";
+        let call = "TriggerAddEventTimer(\n t, gv_wave);";
+        let snippet = format!("{prefix}{call} // preserved\n");
+        let sites = reader.binding_sites(&snippet, true).unwrap();
+        assert_eq!(sites.len(), 1);
+        assert_eq!(
+            (sites[0].0, sites[0].1),
+            (prefix.chars().count(), prefix.chars().count() + call.len())
+        );
+        let clock =
+            format!("void F(){{{prefix}TriggerAddEventTimePeriodic(t,1.0,c_timeGame); // note\n}}");
+        let (start, end, ..) = reader
+            .periodic_site(&clock, "t", "TriggerAddEventTimePeriodic")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            clock
+                .chars()
+                .skip(start)
+                .take(end - start)
+                .collect::<String>(),
+            "TriggerAddEventTimePeriodic(t,1.0,c_timeGame);"
+        );
         let program = "void Local(){} void Run(){Local();}";
         assert_eq!(
             reader

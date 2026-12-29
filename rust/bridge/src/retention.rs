@@ -4,7 +4,7 @@ use ums_galaxy::inventory::retention::{self, Counts, Target};
 
 type Expected = (usize, usize, usize);
 type Checks = Vec<(&'static str, Expected)>;
-type Projection = (Option<String>, Vec<String>, Checks);
+type Projection = (Vec<(usize, String)>, String, Vec<String>, Checks);
 
 #[pyfunction]
 fn retention_plan(py: Python<'_>, xml: &str, source: &str) -> PyResult<Projection> {
@@ -16,7 +16,7 @@ fn retention_plan(py: Python<'_>, xml: &str, source: &str) -> PyResult<Projectio
         .into_iter()
         .map(|(target, counts)| (target.name(), (counts.kept, counts.local, counts.scenes)))
         .collect();
-    Ok((plan.xml, plan.libraries, checks))
+    Ok((plan.changes, plan.append, plan.libraries, checks))
 }
 
 #[pyfunction]
