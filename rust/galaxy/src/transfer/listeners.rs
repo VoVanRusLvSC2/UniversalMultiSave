@@ -1,6 +1,7 @@
 //! Schedule replay in authored order. A handler can own several registrations.
 //! Replacing it once per subscription would silently discard the earlier ones.
 pub mod circles;
+pub mod discovery;
 pub mod observation;
 pub mod ownership;
 pub mod replay;

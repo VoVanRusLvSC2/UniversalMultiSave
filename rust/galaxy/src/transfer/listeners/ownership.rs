@@ -42,6 +42,14 @@ impl Inventory {
         out
     }
 
+    pub(super) fn has_recipe(&self, path: &str) -> bool {
+        self.occupied.contains(path)
+    }
+
+    pub(super) fn scalar_is(&self, path: &str, kind: &str) -> bool {
+        self.kinds.get(path).is_some_and(|s| s == kind)
+    }
+
     pub fn candidate(&self, ops: &[Vec<String>], other: &[&str]) -> Option<Candidate> {
         if ops.len() > 256 {
             return None;

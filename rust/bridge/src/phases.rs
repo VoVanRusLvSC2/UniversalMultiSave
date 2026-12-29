@@ -1,4 +1,5 @@
 //! Project resolved field and widget plans onto the native phase barriers.
+mod discovery;
 mod dispatch;
 mod listeners;
 mod modules;
@@ -203,6 +204,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(user_calls, module)?)?;
     module.add_function(wrap_pyfunction!(user_routine, module)?)?;
     module.add("USER_CODECS", user_fields::CODECS.to_vec())?;
+    discovery::register(module)?;
     dispatch::register(module)?;
     modules::register(module)?;
     listeners::register(module)?;

@@ -410,11 +410,8 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         from ..compiler.region_batches import discover_batches
         discover_batches(result, sources, region_candidates)
     if any("TriggerAddEventUnitRegion" in src for src in sources):
-        from ..compiler.local_listeners import discover as discover_locals
-        discover_locals(result, sources)
-    if result.startup_regions:
-        from ..compiler.union_listeners import discover as discover_unions
-        discover_unions(result, sources, proven_readers)
+        from ..compiler.region_observers import discover
+        discover(result, sources, proven_readers)
     for key in (*result.anonymous_widgets, *result.borrowed_controls):
         result.hints[key] = "Control"
     for field in result.direct_claims:

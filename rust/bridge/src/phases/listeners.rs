@@ -217,15 +217,7 @@ fn instrument_circles(
 type Discovered<'py> = (String, Bound<'py, PyAny>, Bound<'py, PyDict>);
 type Discoveries<'py> = (Vec<Discovered<'py>>, Vec<(String, String)>);
 
-#[pyfunction]
-fn discover_batches<'py>(
-    state: &Bound<'py, PyAny>,
-    sources: Vec<String>,
-    candidates: std::collections::BTreeSet<usize>,
-    recipes: &Bound<'py, PyAny>,
-    definitions: &Bound<'py, PyAny>,
-    owners: &Bound<'py, PyAny>,
-) -> PyResult<Discoveries<'py>> {
+pub(super) fn inventory(state: &Bound<'_, PyAny>) -> PyResult<Inventory> {
     let fields = state
         .getattr("rows")?
         .try_iter()?
@@ -237,7 +229,35 @@ fn discover_batches<'py>(
     let private = super::keys(&state.getattr("private_shapes")?)?
         .into_iter()
         .collect();
-    let mut inventory = Inventory::new(fields, private, occupied);
+    Ok(Inventory::new(fields, private, occupied))
+}
+
+pub(super) fn proven(owners: &Bound<'_, PyAny>, closure: &str) -> PyResult<Callbacks> {
+    let fixed = owners.call1((closure,))?;
+    let mut proven = Vec::new();
+    for (key, value) in fixed.downcast::<PyDict>()?.iter() {
+        if value.len()? == 2
+            && value
+                .get_item(1)?
+                .downcast::<pyo3::types::PyList>()
+                .is_ok_and(|items| items.is_empty())
+        {
+            proven.push((key.extract()?, value.get_item(0)?.extract()?));
+        }
+    }
+    Ok(proven)
+}
+
+#[pyfunction]
+fn discover_batches<'py>(
+    state: &Bound<'py, PyAny>,
+    sources: Vec<String>,
+    candidates: std::collections::BTreeSet<usize>,
+    recipes: &Bound<'py, PyAny>,
+    definitions: &Bound<'py, PyAny>,
+    owners: &Bound<'py, PyAny>,
+) -> PyResult<Discoveries<'py>> {
+    let mut inventory = inventory(state)?;
     let mut result = vec![];
     let mut regions = vec![];
     for index in candidates {
@@ -272,18 +292,7 @@ fn discover_batches<'py>(
             if !ownership::unshadowed(&names) {
                 continue;
             }
-            let fixed = owners.call1((&closure,))?;
-            let mut proven = Vec::new();
-            for (key, value) in fixed.downcast::<PyDict>()?.iter() {
-                if value.len()? == 2
-                    && value
-                        .get_item(1)?
-                        .downcast::<pyo3::types::PyList>()
-                        .is_ok_and(|items| items.is_empty())
-                {
-                    proven.push((key.extract()?, value.get_item(0)?.extract()?));
-                }
-            }
+            let proven = proven(owners, &closure)?;
             let Some(handlers) = inventory.commit(&plan, proven) else {
                 continue;
             };

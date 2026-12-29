@@ -1,5 +1,6 @@
 """Use one ordered registration plan for foreground calls and rollback."""
-from ..frontend.recovery_ast import call_sites, permanent_triggers
+import json
+from ..frontend.recovery_ast import _query, call_sites, index, permanent_triggers
 from ..native import core
 
 EVENT = "TriggerAddEventUnitRegion"
@@ -12,14 +13,20 @@ def journal(number, entries, callbacks=None):
     return _journal(int(number), entries, callbacks)
 
 
-def exclusive_owner(text, positions, start, end, handler, others):
-    """Prove the remaining trigger references admit replacement of its handle."""
-    start = positions(start)
-    end = positions(end)
-    rest = "\n".join([text[:start]+";"+text[end:],*others])
-    target = permanent_triggers(rest,replacement_owners=True).get(handler)
-    if target and target[1:]==[[]]:
-        return target[0]
+def discover(state, sources, readers):
+    """Bridge the cached syntax tree to the native listener ownership pass."""
+    def shapes(source):
+        tree = index(source)
+        return () if tree["errors"] else list(map(tuple, tree.get("privateShapes", ())))
+
+    def registrations(name, text, *args):
+        rows = json.loads(_query(name, text, *map(json.dumps, args)))
+        return list(map(tuple, rows))
+
+    core.discover_listeners(
+        state, sources, shapes, readers, registrations,
+        lambda text: permanent_triggers(text, replacement_owners=True),
+    )
 
 
 def observe(runtime, libraries, scripts):

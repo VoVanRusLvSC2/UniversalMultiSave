@@ -26,7 +26,7 @@ required = (
     "ui_layouts", "ui_widgets", "ui_live", "ui_slots", "ui_player_images", "filter_copies", "certify_copies",
     "placed_regions", "placed_points", "placed_manifest", "region_scope", "region_readers",
     "closed_shapes", "forwarded_shapes", "STOCK_REGION_READERS", "NATIVE_REGION_READERS",
-    "discover_batches", "circle_inputs", "instrument_circles", "event_tables", "local_listener", "union_listener", "union_record", "region_bindings",
+    "discover_listeners", "discover_batches", "circle_inputs", "instrument_circles", "event_tables", "local_listener", "union_listener", "union_record", "region_bindings",
     "region_journal", "region_replay", "observe_regions", "copy_statement", "CATALOG_WRITERS", "catalog_writes", "catalog_overlaps", "catalog_prime",
     "user_writers", "user_selectors_for_map",
     "user_routine", "user_calls", "USER_CODECS",
