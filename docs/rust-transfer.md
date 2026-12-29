@@ -93,6 +93,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Temporary UI handles | [Scrolling labels](../rust/galaxy/src/frames/scroll.rs), [callback evidence](../rust/recovery/src/analysis/labels.rs) and [anchors, groups and repeated writes](../rust/galaxy/src/inventory/publication.rs) |
 | Game-only UI retention | [GUI actions](../rust/map/src/retention.rs) and [call-site guards](../rust/galaxy/src/inventory/retention.rs) |
 | Read-only interface report | [Executable calls and declarations](../rust/galaxy/src/audit/interface.rs) and [frame paths and aliases](../rust/map/src/layout_report.rs) |
+| Trigger registrations | [Native timer and dialog listener plans](../rust/galaxy/src/events.rs) and [clock ownership](../rust/galaxy/src/events/clocks.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

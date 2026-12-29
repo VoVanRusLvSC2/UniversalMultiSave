@@ -7,8 +7,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use ums_galaxy::{calls::Syntax, positions::Positions};
 
-pub type EventSite = (usize, usize, String, Vec<String>);
-pub type Periodic = (usize, usize, String, bool, String);
+pub use ums_galaxy::events::{clocks::Periodic, EventSite};
 
 impl Analysis<'_> {
     pub fn binding_sites(

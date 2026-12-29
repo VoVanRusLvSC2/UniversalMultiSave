@@ -1,0 +1,30 @@
+// Restore each listener independently of the current numeric handle.
+// @forward
+bool $target_Func(bool testConds,bool runActions);
+// @listener
+trigger $labelProxy;
+// Forward native event parameters only while the map endpoint is enabled.
+bool $labelEvent(bool testConds,bool runActions) {
+    if (UMS_IsLoading() || !TriggerIsEnabled($target)) { return false; }
+    return $target_Func(testConds,runActions);
+}
+// Only this adapter-owned listener can be removed or recreated.
+void $labelBind(bool enabled) {
+    if ($labelProxy!=null) {
+        TriggerDestroy($labelProxy);
+        $labelProxy=null;
+    }
+    if (enabled && $target!=null && $condition) {
+        $labelProxy=TriggerCreate("$labelEvent");
+        TriggerAddEvent$kind($labelProxy,$args);
+    }
+}
+// @invoke
+$labelBind(true);
+// @entry
+    if (save) { UMS_SaveBool("$key",$labelProxy!=null); } else { $labelBind(UMS_LoadBool("$key")); }
+// @io
+// Rebind listeners once the mission has recovered its variables and controls.
+void UMSE_IO(bool save) {
+$entries
+}

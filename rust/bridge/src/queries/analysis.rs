@@ -26,6 +26,8 @@ type Placed = (Vec<i64>, Vec<i64>, Vec<String>, Vec<i64>, String);
 type Screens = (Vec<String>, Vec<String>, Vec<String>);
 type Observed = (bool, bool, bool, bool, bool);
 type Options = (bool, bool, bool, bool, bool);
+mod events;
+type EventResult = (String, String, String, ums_galaxy::events::EditedScripts);
 type Statements = Vec<(usize, usize, String)>;
 
 fn decode_error(e: serde_json::Error) -> PyErr {
@@ -101,6 +103,42 @@ impl RecoveryAnalysis {
         self.with(py, |a| {
             a.publish_labels(source, &libraries, &functions, tracked)
         })
+    }
+    #[staticmethod]
+    fn clock_names(py: Python<'_>, source: &str) -> PyResult<Vec<String>> {
+        py.allow_threads(|| ums_galaxy::events::clocks::names(source))
+            .map_err(PyValueError::new_err)
+    }
+    fn bind_events(
+        &self,
+        py: Python<'_>,
+        source: &str,
+        actions: Vec<String>,
+    ) -> PyResult<EventResult> {
+        let (output, edits) = self.with(py, |a| a.bind_events(source, actions))?;
+        Ok((output.code, output.runtime, output.diagnostics, edits))
+    }
+    #[pyo3(signature=(source,index,refs,params,entry=None))]
+    fn bind_clocks(
+        &self,
+        py: Python<'_>,
+        source: &str,
+        index: &Bound<'_, PyAny>,
+        refs: events::RefFacts,
+        params: std::collections::HashSet<String>,
+        entry: Option<String>,
+    ) -> PyResult<events::ClockResult> {
+        let tree = events::tree(index)?;
+        let gui = events::editor(refs, params);
+        let plan = self.with(py, |a| a.bind_clocks(source, &tree, gui, entry))?;
+        let out = plan.output;
+        Ok((
+            out.code,
+            out.runtime,
+            out.diagnostics,
+            plan.changes,
+            plan.keys,
+        ))
     }
     fn binding_sites(
         &self,

@@ -1,0 +1,13 @@
+// Ordered registrations and the worker-side calls that replace editable timer events.
+// @prepare
+UMSA_PrepareClock($slot, $period)
+// @timer
+TriggerAddEventTimer($name, $prepare);
+// @periodic
+    UMSA_Clock($name,"$key",$period,$domain);
+// @elapsed
+    UMSA_Once($name,"$key",$period,$domain);
+// @computed
+    UMSA_RunClock($name,"$key",uaPendingPeriod[$slot],uaPendingClock[$slot],$domain);
+// @deadline
+    UMSA_RunOnce($name,"$key",uaPendingPeriod[$slot],uaPendingClock[$slot],$domain);
