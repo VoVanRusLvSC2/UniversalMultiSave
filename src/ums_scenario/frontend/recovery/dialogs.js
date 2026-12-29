@@ -549,6 +549,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         // The recipe retains the original bounded loop. Record one AST
         // writer per array and prove its concrete footprint separately.
         const footprints=new Map();
+        const seatVisibility=new Set();
         function loop(n, visit=operation) {
             if (counter || tag(n.statement)!=="Block") return false;
             const unwrap=x=>tag(x)==="ParenthesizedExpression" ? unwrap(x.expression) : x;
@@ -576,6 +577,21 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             for (let i=begin;i<end;i++) {
                 values.set(key,i);
                 if (!n.statement.statements.every(visit) || values.get(key)!==i || integer(step.right)!==1 || integer(test.right)+(binary(test)==="<="?1:0)!==end) return false;
+            }
+            // Only admit the exact loop that operation() already proved
+            // finite, side-effect free apart from the dialog, and nonempty.
+            // A setter on a peer or a hidden allocation cannot keep ownership.
+            if (visit===operation && !stamped && begin>=1 && end<=17 &&
+                n.statement.statements.length===1 && !n.initializer) {
+                const show=expr(n.statement.statements[0]);
+                const seed=expr(original[original.indexOf(n)-1]);
+                if (binary(seed)==="=" && tag(seed.left)==="Identifier" && text(seed.left)===key &&
+                    tag(seed.right)==="NumericLiteral" && Number(text(seed.right))===begin &&
+                    call(show)==="DialogSetVisible" && show.arguments.length===3 &&
+                    last(show.arguments[0],"DialogLastCreated") &&
+                    call(show.arguments[1])==="PlayerGroupSingle" && available("PlayerGroupSingle") &&
+                    show.arguments[1].arguments.length===1 && text(show.arguments[1].arguments[0])===key &&
+                    ["TrueKeyword","FalseKeyword"].includes(tag(show.arguments[2]))) seatVisibility.add(n);
             }
             if (visit===operation && stamped) {
                 const axes=[];
@@ -757,7 +773,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     for (let j=i+1;j<stop;j++) {
                         const x=expr(block[j]), assigned=binary(x)==="=";
                         const ctor=assigned ? x.right : x;
-                        if (tag(block[j])==="ForStatement") closed=false;
+                        if (tag(block[j])==="ForStatement" && !seatVisibility.has(block[j])) closed=false;
                         if (!create.has(call(ctor)) || !available(call(ctor))) continue;
                         const previouslyClosed=closed;
                         closed=false;
@@ -854,8 +870,10 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                            members.every(id=>children.get(id)?.[0]===key) &&
                            umsStartupSegment(fn,block,i,stop,members,stable,
                                {tag,text,expr,call,binary,create,shadow,collisions,graphWrite,
-                                functions,references,activations,imports}))
+                                functions,references,activations,imports,seatVisibility}))
                             segmentSites.set(key,[text(fn.name),members]);
+                        // Only the segment proof above understands the loop seed.
+                        if (block.slice(i,stop).some(s=>seatVisibility.has(s))) closed=false;
                         if (closed && destructive && !stamped && !suspends &&
                             ctor.arguments.length===6 && ctor.arguments.every(stable) &&
                             original.includes(block[i]) && position.get(block[stop-1])-position.get(block[i])===stop-1-i &&

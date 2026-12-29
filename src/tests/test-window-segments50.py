@@ -121,3 +121,25 @@ assert "TriggerExecute(gt_paint," not in adapter
 stream=list(tokens(adapter))
 verify(stream,pairs(stream),report.splitlines())
 print("PASS asynchronous paint dispatch, imported and unknown callbacks, cursor escapes and duplicate factories")
+
+# Player visibility is part of the window, not a second control factory.
+seat = source.replace("if(!runActions)", "int seat; if(!runActions)", 1)
+seat = seat.replace("DialogSetVisible(DialogLastCreated(),PlayerGroupAll(),false);",
+                    "seat=1;for(;seat<=8;seat+=1){DialogSetVisible(DialogLastCreated(),PlayerGroupSingle(seat),true);}")
+assert groups(seat)["gv_notice"] == ["Show", "gt_show", ["gv_icon"]]
+adapter, report=generate(seat, ("gv_notice","gv_other"), ("gv_icon","gv_options"), expanded=True)
+assert "Supported\tDialog\tgv_notice\tConditional startup dialog." in report
+stream=list(tokens(adapter))
+verify(stream,pairs(stream),report.splitlines())
+for old,new in (
+    ("seat<=8","seat<=0"),
+    ("seat<=8","seat<=17"),
+    ("seat+=1","seat+=2"),
+    ("PlayerGroupSingle(seat)","PlayerGroupSingle(2)"),
+    ("DialogLastCreated(),PlayerGroupSingle(seat)","gv_other,PlayerGroupSingle(seat)"),
+    ("seat=1;for","seat=1;Wait(0,c_timeGame);for"),
+    ("Single(seat),true);}", "Single(seat),true);DoSomething();}"),
+):
+    assert old in seat
+    assert "gv_notice" not in groups(seat.replace(old,new)),new
+print("PASS bounded seat visibility preserves both GUI cursors and rejects unsafe loop variants")

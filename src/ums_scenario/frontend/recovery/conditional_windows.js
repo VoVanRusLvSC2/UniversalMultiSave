@@ -714,6 +714,13 @@ function umsStartupSegment(fn, block, start, stop, members, stable, ctx) {
     for(let i=start;i<stop;i++) {
         const statement=block[i];
         if(statement!==original[begin+i-start]) return false;
+        // A validated per-seat visibility loop creates no control. The
+        // seed and loop must still be adjacent in the unfiltered handler.
+        if(!pending && !published && i+1<stop && ctx.seatVisibility?.has(block[i+1]) &&
+           block[i+1]===original[begin+i-start+1]) {
+            i++;
+            continue;
+        }
         const e=expr(statement);
         if(i===start) {
             if(!getter(e,"DialogCreate") || !e.arguments.every(stable)) return false;
