@@ -19,6 +19,7 @@ pub mod gui;
 pub mod handlers;
 pub mod models;
 pub mod panels;
+pub mod parking;
 pub mod planning;
 pub mod players;
 pub mod recursive;

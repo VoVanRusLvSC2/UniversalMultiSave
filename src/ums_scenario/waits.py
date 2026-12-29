@@ -476,6 +476,8 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         runtime += "\n" + GUARD_RUNTIME
     if callbacks:
         runtime += "\n" + "\n".join(callbacks)
+    # Validate the emitted worker table before exposing its bindings as UI evidence.
+    core.Effects.verify_parking(runtime)
     if trial_bindings is not None:
         trial_bindings.publish(staged_bindings, workers)
     return code, runtime, "\n".join(report) + "\n"

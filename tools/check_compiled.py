@@ -13,6 +13,7 @@ from ums_scenario.verification.archive_scripts import ArchiveScripts, component_
 from ums_scenario.verification.packed_tokens import PackedTokens, compact_script, matching_names
 from ums_scenario.verification.doodad_actions import verify_doodad_actions
 from ums_scenario.frontend.recovery_ast import verify_worker
+from ums_scenario.native import core
 from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.presentation import binding_key
 from ums_scenario.analysis.actions import ACTION_IDS
@@ -777,6 +778,9 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     else:
         stream = PackedTokens(tokens(script))
     ends = pairs(stream)
+    parks = core.Effects.verify_parking(script)
+    if inventory is not None:
+        inventory['verifiedWaitSites'] = parks
     # Check delivered definitions independently of the pre-pack AST. Forward
     # prototypes and calls have no top-level body and are legal repetitions.
     bodies={}

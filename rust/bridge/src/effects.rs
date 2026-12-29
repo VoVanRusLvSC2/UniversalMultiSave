@@ -87,6 +87,11 @@ impl Effects {
         .map_err(PyValueError::new_err)?;
         Ok((audit.before_calls, audit.after_calls))
     }
+    #[staticmethod]
+    fn verify_parking(py: Python<'_>, source: &str) -> PyResult<usize> {
+        py.allow_threads(|| ums_galaxy::frames::parking::verify(source))
+            .map_err(PyValueError::new_err)
+    }
     fn entry_only_timer(&self, source: &str) -> PyResult<bool> {
         ums_galaxy::frames::entry::direct_timer(source, &self.0).map_err(PyValueError::new_err)
     }
