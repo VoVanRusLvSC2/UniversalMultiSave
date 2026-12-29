@@ -41,6 +41,7 @@ mod shared_routes;
 mod staged;
 mod startup;
 mod startup_controls;
+mod startup_windows;
 mod stock;
 mod subscriptions;
 mod surface;
@@ -176,6 +177,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     clicks::register(module)?;
     cells::register(module)?;
     owner_checks::register(module)?;
+    startup_windows::register(module)?;
     packed_ui::register(module)?;
     stock::register(module)?;
     staged::register(module)?;

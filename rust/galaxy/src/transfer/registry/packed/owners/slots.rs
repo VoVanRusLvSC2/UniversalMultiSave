@@ -2,7 +2,7 @@
 //! rank, bounds and UMS12 key. A different owner cannot supply either half.
 use super::{
     super::{
-        calls::{endpoints, lex},
+        calls::lex,
         workers::{count, rows_of, Bodies},
         CHECK, SAVE,
     },
@@ -82,7 +82,14 @@ fn scan(save: Words, check: Words, path: &str, shape: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn verify(words: Words, rows: &[String], roots: &Names, paths: &Names) -> Result<()> {
+pub(super) fn verify(
+    words: Words,
+    rows: &[String],
+    roots: &Names,
+    paths: &Names,
+    ends: &[usize],
+    bodies: &Bodies,
+) -> Result<()> {
     let records = rows_of::<3>(rows, "WindowSlots50")?;
     let mut required = roots.clone();
     if records.len() != roots.len()
@@ -98,12 +105,10 @@ pub fn verify(words: Words, rows: &[String], roots: &Names, paths: &Names) -> Re
     {
         return Ok(());
     }
-    let ends = endpoints(words)?;
-    retained(words, &ends, rows, paths)?;
+    retained(words, ends, rows, paths)?;
     if records.is_empty() {
         return Ok(());
     }
-    let bodies = Bodies::new(words, &ends);
     let normalize = |name: &str| -> Result<Vec<&str>> {
         Ok(bodies.get(name)?.iter().map(|s| local(s)).collect())
     };
@@ -142,7 +147,7 @@ mod tests {
         let check = guards.join("\n");
         let validate = |save: &str, check: &str, rows: &[String]| {
             let script = format!("{save} bool UMS_AutoCheckFields(){{ {check} return true; }}");
-            verify(&lex(&script).unwrap(), rows, &roots, &Names::new())
+            super::super::startup::verify(&lex(&script).unwrap(), rows, roots.clone(), false)
         };
         validate(&save, &check, &rows).unwrap();
         validate(

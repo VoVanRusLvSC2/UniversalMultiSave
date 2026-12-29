@@ -275,3 +275,34 @@ impl Analysis<'_> {
         Ok(json!([recipe[0], claim.then_some(key)]))
     }
 }
+
+// Guard the exact expressions seen by Recovery. The same constructor policy
+// is used for individual factories and for bounded startup families.
+impl Analysis<'_> {
+    pub fn guarded_dialog(
+        &mut self,
+        body: String,
+        identity: &str,
+        release_pair: bool,
+    ) -> Result<String, Failure> {
+        use ums_galaxy::inventory::widget_sites::fragment::CREATORS;
+        let mut names = Vec::new();
+        for &name in CREATORS {
+            names.push(name.to_owned());
+            if ums_galaxy::observers::targets().any(|target| target == name) {
+                names.push(format!("UMSX_{name}"));
+            }
+        }
+        names.sort_unstable();
+        self.request(
+            "umsGuardDialogRecipe",
+            &[
+                Scalar::Text(input(body)),
+                Scalar::Text(identity.to_owned()),
+                Scalar::Text(literal(&json!(names))),
+                Scalar::Boolean(release_pair),
+            ],
+        )?
+        .ok_or_else(|| invalid(&format!("Recovery rejected dialog projection {identity}")))
+    }
+}

@@ -169,6 +169,7 @@ The compiler uses the original source positions and lexical owners from Recovery
 | Staged image arrays and private window retirement | [frame and AST proofs](../rust/recovery/src/analysis/images.rs), [packed token verification](../rust/galaxy/src/transfer/registry/packed/images.rs) |
 | Selected controls and dialog pages | [Recovery origins](../rust/recovery/src/analysis/objects.rs), [proof and readback](../rust/galaxy/src/transfer/selections/proof.rs), [packed stages](../rust/galaxy/src/transfer/registry/packed/selections.rs) |
 | Window presence, array addresses and retained startup dialogs | [UMS12 slot loops](../rust/galaxy/src/transfer/window_slots.rs), [packed checks](../rust/galaxy/src/transfer/registry/packed/owners/slots.rs) |
+| Fixed and delayed startup families | [lifetime planner](../rust/galaxy/src/transfer/startup.rs), [bounded and projected children](../rust/galaxy/src/transfer/startup_rosters.rs), [packed verification](../rust/galaxy/src/transfer/registry/packed/owners/startup.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

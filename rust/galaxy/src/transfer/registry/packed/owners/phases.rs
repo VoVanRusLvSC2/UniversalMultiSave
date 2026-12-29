@@ -306,10 +306,6 @@ impl Inventory {
     }
 }
 
-pub fn normalized(words: &[&str]) -> String {
-    words.iter().map(|t| local(t)).collect()
-}
-
 // The most recent assignment owns the next call. A computed key, even
 // between an otherwise correct assignment and a call, revokes the proof.
 fn update_key(words: &[&str], i: usize, slot: &mut Option<usize>) {

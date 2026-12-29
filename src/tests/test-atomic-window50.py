@@ -45,6 +45,7 @@ def verify(text):
 assert "AtomicWindow50\tDialog\tgv_panel\tgv_first,gv_second" in report
 verify(code)
 for old,new in (("if (!UMSF50_FamilySlot(", "if (!Missing("),
+                ("!UMSF50_FamilySlot(", "!UMSF50_Family Slot("),
                 ("gv_first=c_invalidDialogControlId;", "gv_first=0;"),
                 ('record>0 &&', 'record>=0 &&'),
                 ('gv_panel>0) { UMSX_Retire', 'gv_panel>1) { UMSX_Retire')):

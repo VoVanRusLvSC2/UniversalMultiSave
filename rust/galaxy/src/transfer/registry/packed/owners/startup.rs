@@ -1,0 +1,355 @@
+//! Independent readback for startup-only windows. The order of overlapping
+//! children affects click dispatch, so membership alone is not sufficient.
+use super::{
+    super::{
+        calls::{endpoints, lex, locate},
+        workers::{count, rows_of, Bodies},
+        CHECK, RESET, SAVE,
+    },
+    phases::local,
+    slots,
+};
+use crate::{
+    keys::binding_key,
+    transfer::{startup_rosters as roster, Names},
+};
+use std::collections::{HashMap, HashSet};
+mod families;
+
+type Words<'a> = &'a [&'a str];
+type Result<T> = std::result::Result<T, String>;
+const RESTORE: &str = "UMS_AutoRestore";
+const SURFACE: &str = "UMSF49_FixedSurface";
+const CELL: &str = "UMSF49_FixedCell";
+
+fn once(words: Words, expr: &str, context: &str) -> Result<usize> {
+    if count(words, expr)? != 1 {
+        return Err(format!(
+            "Missing or duplicate startup operation for {context}: {expr}"
+        ));
+    }
+    locate(words, expr)?.ok_or_else(|| format!("Missing startup operation for {context}"))
+}
+
+fn binding(rows: &[String], callback: &str, handle: &str, event: &str) -> bool {
+    let prefix =
+        format!("Supported\ttrigger\t{handle}\tSingle startup binding {callback}, {event}.");
+    rows.iter().any(|r| r.starts_with(&prefix))
+}
+
+struct Script<'a> {
+    words: Words<'a>,
+    rows: &'a [String],
+    bodies: Bodies<'a>,
+    packed: bool,
+}
+
+impl<'a> Script<'a> {
+    fn body(&self, name: &str) -> Result<Words<'a>> {
+        let &(start, end) = self
+            .bodies
+            .ranges
+            .get(name)
+            .and_then(Option::as_ref)
+            .ok_or_else(|| format!("Missing or duplicate startup function {name}"))?;
+        if start < 3 || self.words[start - 3..start] != [name, "(", ")"] {
+            return Err(format!("Changed startup parameters {name}"));
+        }
+        Ok(&self.words[start + 1..end])
+    }
+
+    fn phase(&self, name: &str) -> Result<Vec<&'a str>> {
+        Ok(self.bodies.get(name)?.iter().map(|t| local(t)).collect())
+    }
+
+    fn order(&self, owner: &str, factory: &str, body: Words, members: &[&str]) -> Result<()> {
+        let err = || format!("Changed startup child order {owner}");
+        let mut created = Vec::new();
+        for (i, pair) in body.windows(2).enumerate() {
+            if pair != ["=", "DialogControlLastCreated"] {
+                continue;
+            }
+            if i == 0 || !body[i + 2..].starts_with(&["(", ")", ";"]) {
+                return Err(err());
+            }
+            let mut start = i - 1;
+            while start >= 2 && body[start - 1] == "." {
+                start -= 2;
+            }
+            created.push(body[start..i].concat());
+        }
+        let prefix = format!("WindowPreset\t{owner}\t");
+        let mut presets = self.rows.iter().filter_map(|s| s.strip_prefix(&prefix));
+        if let Some(record) = presets.next() {
+            if !created.is_empty()
+                || presets.next().is_some()
+                || record.split('\t').nth(1) != Some(&members.join(","))
+            {
+                return Err(err());
+            }
+            let prepare = self.body(RESET)?;
+            let mut pos = once(prepare, &format!("{factory}();"), owner)?;
+            for member in members {
+                let name = format!("UMSX_Child{}", binding_key(member, "Control"));
+                let at = once(prepare, &format!("{name}("), member)?;
+                if at <= pos {
+                    return Err(err());
+                }
+                pos = at;
+            }
+        } else if created != members {
+            return Err(err());
+        }
+        Ok(())
+    }
+
+    fn builders(&self, roots: &Names) -> Result<Names> {
+        let mut recipes = HashMap::new();
+        let mut supported = HashSet::new();
+        for row in self.rows {
+            if let Some(tail) = row.strip_prefix("Supported\tControl\t") {
+                if let Some((field, _)) = tail.split_once('\t') {
+                    supported.insert(field);
+                }
+            } else if row.starts_with("FixedBounded50\t") || row.starts_with("FixedProjection50\t")
+            {
+                let parent = row.split('\t').nth(2).ok_or("Malformed startup recipe")?;
+                if recipes.insert(parent, row).is_some() {
+                    return Err(format!("Duplicate startup recipe {parent}"));
+                }
+            }
+        }
+        let mut eager = Names::new();
+        for [kind, parent, csv] in rows_of(self.rows, "FixedBuilder50")? {
+            let fail = || format!("Invalid fixed builder family {parent}");
+            let members = csv.split(',').collect::<Vec<_>>();
+            let recipe = recipes.remove(parent);
+            let mode = match recipe {
+                Some(r) if r.starts_with("FixedBounded50\t") => None,
+                Some(_) => Some("Raw48"),
+                None => Some("Child"),
+            };
+            let bound = roster::bindings(parent, self.rows).ok_or_else(fail)?;
+            let expected: HashSet<_> = bound
+                .iter()
+                .filter_map(|(&p, &(_, m))| mode.is_none_or(|v| v == m).then_some(p))
+                .collect();
+            if kind != "Dialog"
+                || parent.contains('[')
+                || roots.contains(parent)
+                || !eager.insert(parent.into())
+                || expected.len() != members.len()
+                || members.iter().copied().collect::<HashSet<_>>() != expected
+                || !expected.is_subset(&supported)
+            {
+                return Err(fail());
+            }
+            let factory = format!("UMSX_UI{}", binding_key(parent, "Dialog"));
+            let body = self.body(&factory)?;
+            match recipe {
+                Some(r) if mode.is_none() => {
+                    roster::verify_bounded(r, &members, body, self.rows, self.packed)?
+                }
+                Some(r) => roster::verify_projection(parent, r, &members, body, self.rows)?,
+                None => self.order(parent, &factory, body, &members)?,
+            }
+        }
+        if !recipes.is_empty() {
+            return Err("Unbound projected family".into());
+        }
+        Ok(eager)
+    }
+
+    fn template(&self, name: &str, templates: &[&str], expected: usize) -> Result<()> {
+        let fail = || format!("Missing or altered startup helper {name}");
+        let &(brace, end) = self
+            .bodies
+            .ranges
+            .get(name)
+            .and_then(Option::as_ref)
+            .ok_or_else(fail)?;
+        let start = (1..brace)
+            .rev()
+            .find(|&i| self.words[i] == name)
+            .ok_or_else(fail)?;
+        if self.words.iter().filter(|&&w| w == name).count() != expected {
+            return Err(fail());
+        }
+        for source in templates {
+            if self.words[start - 1..=end] == lex(source)? {
+                return Ok(());
+            }
+        }
+        Err(fail())
+    }
+
+    fn surfaces(&self, fixed: usize, cells: usize, atomic: usize) -> Result<()> {
+        let histories: HashSet<_> = self
+            .rows
+            .iter()
+            .filter_map(|s| s.split_once('\t').map(|r| r.0))
+            .filter(|s| matches!(*s, "ArtHistory49" | "FamilyHistory50" | "PairHistory50"))
+            .collect();
+        if histories.len() > 1 {
+            return Err("Conflicting window history modes".into());
+        }
+        let indexed = cells + atomic;
+        let expected = 2 * (fixed - cells) + 1 + usize::from(indexed != 0) + 2 * histories.len();
+        let source = galaxy!("FixedWindow49");
+        let packed = source.replace(
+            "DataTableSetString(true,error,",
+            "DataTableSetString(true,UMSX_TableKey(error),",
+        );
+        self.template(SURFACE, &[source, &packed], expected)?;
+        if indexed != 0 {
+            self.template(CELL, &[galaxy!("FixedCell49")], 2 * indexed + 1)?;
+        } else if self.words.contains(&CELL) {
+            return Err("Unreported fixed cell guard".into());
+        }
+        Ok(())
+    }
+
+    fn fixed(
+        &self,
+        records: &[Vec<&str>],
+        eager: &Names,
+        cells: &HashMap<&str, (&str, &str)>,
+    ) -> Result<()> {
+        let check = self.phase(CHECK)?;
+        let restore = self.phase(RESTORE)?;
+        let prepare = self.phase(RESET)?;
+        if !cells.is_empty() && locate(&check, "int i0;")?.is_none() {
+            return Err("Missing fixed cell index".into());
+        }
+        for row in self
+            .rows
+            .iter()
+            .filter(|r| r.starts_with("FixedBounded50\t"))
+        {
+            for guard in roster::guards(row, self.rows)? {
+                let parent = row.split('\t').nth(2).unwrap_or_default();
+                if count(&check, &guard)? != 1 {
+                    return Err(format!("Missing startup control preflight {parent}"));
+                }
+            }
+        }
+        for r in records {
+            let ["FixedWindow49", "Dialog", path, creator, callback, handle, chain @ ..] =
+                r.as_slice()
+            else {
+                return Err("Malformed fixed window".into());
+            };
+            if creator.is_empty()
+                || chain.last() != Some(&"InitMap")
+                || !binding(self.rows, callback, handle, "TriggerAddEventMapInit")
+            {
+                return Err(format!("Invalid fixed window binding {path}"));
+            }
+            let key = binding_key(path, "Dialog");
+            if eager.contains(*path) {
+                once(
+                    &prepare,
+                    &format!(r#"if(UMS_LoadBool(k+"Live")&&{path}<=0){{UMSX_UI{key}();}}"#),
+                    path,
+                )?;
+            }
+            let (before, after) = if let Some((slot, width)) = cells.get(*path) {
+                (
+                    format!(
+                        r#"i0=0;while(i0<{width}){{if(!{CELL}("{key}_"+IntToString(i0),{path},i0=={slot},true)){{return false;}}i0+=1;}}"#
+                    ),
+                    format!("{CELL}(k,{path},i0=={slot},false)"),
+                )
+            } else {
+                (
+                    format!(r#"if(!{SURFACE}("{key}",0,true)){{return false;}}"#),
+                    format!("{SURFACE}(k,{path},false)"),
+                )
+            };
+            once(&check, &before, path)?;
+            once(
+                &restore,
+                &format!("if(!UMSF49_VerifyWindow(k,{path})){{return;}}if(!{after}){{return;}}"),
+                path,
+            )?;
+        }
+        Ok(())
+    }
+}
+
+pub fn verify(words: Words, rows: &[String], mut roots: Names, packed: bool) -> Result<()> {
+    let mut fixed = Names::new();
+    let mut atomic = Names::new();
+    let mut records = vec![];
+    let mut families = vec![];
+    for row in rows {
+        if let Some(tail) = row.strip_prefix("Supported\tDialog\t") {
+            if let Some((path, reason)) = tail.split_once('\t') {
+                if reason.starts_with("Fixed startup window.") {
+                    fixed.insert(path.into());
+                }
+                if reason.starts_with("Atomic startup family.") {
+                    atomic.insert(path.into());
+                }
+            }
+        } else if row.starts_with("FixedWindow49\t") {
+            records.push(row.split('\t').collect::<Vec<_>>());
+        } else if row.starts_with("AtomicWindow50\t") {
+            families.push(row.split('\t').collect::<Vec<_>>());
+        }
+    }
+    let ends = endpoints(words)?;
+    let script = Script {
+        words,
+        rows,
+        bodies: Bodies::new(words, &ends),
+        packed,
+    };
+    let eager = script.builders(&roots)?;
+    if !eager.is_subset(&fixed) || !fixed.is_disjoint(&atomic) {
+        return Err("Unverified fixed builder surface".into());
+    }
+    roots.extend(eager.iter().cloned());
+    slots::verify(words, rows, &roots, &fixed, &ends, &script.bodies)?;
+    for (claims, paths) in [(&records, &fixed), (&families, &atomic)] {
+        let mut pending = paths.clone();
+        if claims.len() != paths.len()
+            || !paths.is_subset(&roots)
+            || claims
+                .iter()
+                .any(|r| !r.get(2).is_some_and(|p| pending.remove(*p)))
+        {
+            return Err("Incomplete startup window inventory".into());
+        }
+    }
+    if atomic.is_empty() && rows.iter().any(|r| r.starts_with("OnceWindow50\t")) {
+        return Err("Delayed window missing its family".into());
+    }
+    let mut cells = HashMap::new();
+    for [role, path, slot, width] in rows_of(rows, "FixedCell49")? {
+        if role != "Dialog"
+            || !fixed.contains(path)
+            || !path.ends_with("[i0]")
+            || cells.insert(path, (slot, width)).is_some()
+            || !slot
+                .parse::<u32>()
+                .ok()
+                .zip(width.parse::<u32>().ok())
+                .is_some_and(|(s, w)| s < w)
+            || !rows.contains(&format!("WindowSlots50\tDialog\t{path}\t{width}"))
+        {
+            return Err(format!("Invalid startup grid cell {path}"));
+        }
+    }
+    if records.is_empty() && families.is_empty() {
+        return Ok(());
+    }
+    script.surfaces(fixed.len(), cells.len(), atomic.len())?;
+    if !records.is_empty() {
+        script.fixed(&records, &eager, &cells)?;
+    }
+    if !families.is_empty() {
+        script.atomic(&families, &atomic)?;
+    }
+    Ok(())
+}
