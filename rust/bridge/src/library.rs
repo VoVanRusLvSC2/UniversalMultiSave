@@ -1,10 +1,14 @@
 //! Project the editor and Recovery data for installed dependency libraries.
+use crate::queries::analysis::RecoveryAnalysis;
+use pyo3::types::{PyDict, PyTuple};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use std::path::PathBuf;
+use ums_map::library::provider::Provider;
 use ums_map::library::{
     self,
     widgets::{self, ByName, Names, Origin, Retirement},
 };
+use ums_recovery::analysis::imports::Targets;
 
 #[pyfunction]
 fn library_paths(info: &str, roots: Vec<PathBuf>) -> PyResult<Vec<PathBuf>> {
@@ -101,9 +105,38 @@ fn library_bindings(
     loops::bindings(readers, observed)
 }
 
+fn export_targets(py: Python<'_>, targets: Targets) -> PyResult<Bound<'_, PyDict>> {
+    let result = PyDict::new(py);
+    for (name, ids) in targets.areas {
+        result.set_item(name, PyTuple::new(py, ids)?)?;
+    }
+    for (name, ids) in targets.triggers {
+        result.set_item(name, PyTuple::new(py, ids)?)?;
+    }
+    Ok(result)
+}
+
+#[pyfunction]
+fn library_references<'py>(
+    py: Python<'py>,
+    ast: &RecoveryAnalysis,
+    code: &str,
+    names: ByName,
+    folder: PathBuf,
+) -> PyResult<Bound<'py, PyDict>> {
+    let targets = ast.with(py, |a| {
+        a.reference_targets(code, &names, &ums_map::anchors::placed_regions(&folder).ids)
+    })?;
+    export_targets(py, targets)
+}
+
 #[pyfunction]
 fn library_plan<'py>(
     py: Python<'py>,
+    ast: &RecoveryAnalysis,
+    folder: PathBuf,
+    sources: [Bound<'py, pyo3::types::PyString>; 3],
+    features: (bool, bool, bool, bool),
     facts: &Bound<'py, pyo3::types::PyDict>,
 ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
     let input = Evidence {
@@ -116,22 +149,34 @@ fn library_plan<'py>(
         members: field!(facts, members),
         declarations: field!(facts, declarations),
         records: field!(facts, records),
-        handlers: field!(facts, handlers),
-        callbacks: field!(facts, callbacks),
         durable: field!(facts, durable),
         retired: field!(facts, retired),
         hooks: field!(facts, hooks),
-        targets: field!(facts, targets),
-        vision: field!(facts, vision),
-        private: field!(facts, private),
         blocked_records: field!(facts, blocked_records),
         profiles: field!(facts, profiles),
         project: field!(facts, project),
         header_lines: field!(facts, header_lines),
         clock_sites: field!(facts, clock_sites),
+        ..Default::default()
     };
-    let plan = py.allow_threads(|| input.plan());
-    let result = pyo3::types::PyDict::new(py);
+    let [script, body, code] = sources;
+    let (references, vision, private, timed) = features;
+    let provider = Provider {
+        folder: &folder,
+        script: script.to_str()?,
+        body: body.to_str()?,
+        code: code.to_str()?,
+        references,
+        vision,
+        private,
+        timed,
+    };
+    let resolved = ast.with(py, move |a| provider.resolve(a, input))?;
+    let plan = resolved.plan;
+    let result = PyDict::new(py);
+    result.set_item("targets", export_targets(py, resolved.targets)?)?;
+    result.set_item("regions", resolved.regions)?;
+    result.set_item("helpers", resolved.helpers)?;
     result.set_item("declarations", plan.declarations)?;
     result.set_item("known", plan.known)?;
     result.set_item("reports", plan.reports)?;
@@ -185,6 +230,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(library_candidates, module)?)?;
     module.add_function(wrap_pyfunction!(library_bindings, module)?)?;
     module.add_function(wrap_pyfunction!(library_plan, module)?)?;
+    module.add_function(wrap_pyfunction!(library_references, module)?)?;
 
     module.add_function(wrap_pyfunction!(library_values, module)?)?;
     module.add_function(wrap_pyfunction!(library_mixed, module)?)?;

@@ -12,6 +12,23 @@ function umsStaticReferences(text, names, areasOnly=false) {
     const spell=n=>text.slice(n.pos,n.end).trim();
     const out=Object.create(null),stack=[file];
     const declarations=new Set();
+    // A reference is replayable only in the scope where its RHS was read.
+    // Other functions may use the same local name without changing this site.
+    const scopes=new Map();
+    const customRegion=file.statements.some(n=>tag(n)==="FunctionDeclaration" && n.body &&
+        spell(n.name)==="RegionFromId");
+    function shadowed(node) {
+        let owner=node.parent;
+        while(owner && owner!==file && tag(owner)!=="FunctionDeclaration") owner=owner.parent;
+        if(!owner || owner===file) return false;
+        if(!scopes.has(owner)) {
+            const locals=new Set((owner.parameters || []).map(p=>spell(p.name)));
+            for(const stmt of owner.body?.statements || [])
+                if(tag(stmt)==="VariableDeclaration") locals.add(spell(stmt.name));
+            scopes.set(owner,locals);
+        }
+        return scopes.get(owner).has(spell(node));
+    }
     const readers=new Set(["RegionRandomPoint","RegionGetCenter","RegionContainsPoint",
         "RegionGetBoundsMin","RegionGetBoundsMax","RegionGetOffset","RegionGetAttachUnit"]);
     for (const name of JSON.parse(names)) out[name]=[];
@@ -28,7 +45,7 @@ function umsStaticReferences(text, names, areasOnly=false) {
         if(!out[id]) continue;
         let rhs;
         if (tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) {
-            if(areasOnly && declarations.has(id)) {out[id]=null;continue;}
+            if(declarations.has(id)) {out[id]=null;continue;}
             declarations.add(id);
             rhs=p.initializer;
             if (!rhs) continue;
@@ -41,8 +58,9 @@ function umsStaticReferences(text, names, areasOnly=false) {
                 out[id]=null;
         } else if (p.name===node) out[id]=null;
         if(!rhs || tag(rhs)==="NullKeyword") continue;
-        if(tag(rhs)==="Identifier" && /^gt_\w+$/.test(spell(rhs))) out[id].push(spell(rhs));
-        else if(tag(rhs)==="CallExpression" && spell(rhs.expression)==="RegionFromId" &&
+        if(tag(rhs)==="Identifier" && /^gt_\w+$/.test(spell(rhs)) && !shadowed(rhs)) out[id].push(spell(rhs));
+        else if(!customRegion && tag(rhs)==="CallExpression" && spell(rhs.expression)==="RegionFromId" &&
+                !shadowed(rhs.expression) &&
                 rhs.arguments.length===1 && tag(rhs.arguments[0])==="NumericLiteral" &&
                 /^\d+$/.test(spell(rhs.arguments[0]))) out[id].push(Number(spell(rhs.arguments[0])));
         else out[id]=null;

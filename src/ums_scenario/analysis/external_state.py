@@ -1,11 +1,10 @@
 """Resolve declared SC2Mod dependencies without copying or editing library code."""
-import json
 import os
 from pathlib import Path
 
 from .globals import declarations
 from ..native import core
-from ..frontend.recovery_ast import _query, _parser_input, index
+from ..frontend.recovery_ast import _analysis, index
 
 
 def read_source(mod, filename):
@@ -67,16 +66,7 @@ def mixed_layout_members(root, record, gui, recipes):
 def reference_targets(code, names, folder):
     if not names:
         return {}
-    from ..compiler.regions import placed_regions
-    table = json.loads(_query("umsStaticReferences", _parser_input(code),json.dumps(sorted(names))) or "{}")
-    regions=set(placed_regions(folder))
-    triggers={n for n,t,d,_ in index(code).get("state",{}).get("globals",()) if t=="trigger" and not d}
-    result={}
-    for name,ids in table.items():
-        valid=regions if names[name]=="region" else triggers
-        if ids and set(ids)<=valid:
-            result[name]=tuple(sorted(set(ids)))
-    return result
+    return core.library_references(_analysis(), code, names, folder)
 
 
 def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None, clocks=None, startup=None, session_modes=None, waits=None, loops=None, library_graph=None, transparent=None, passive=None, clock_ages=None):
@@ -94,9 +84,10 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
     callbacks = {}
     providers = {}
     stamps = {}
+    analysis = _analysis()
+    features = (refs is not None, vision is not None, private is not None, timed is not None)
     for lib in libraries:
         prefix = "lib" + lib[3:] + "_gv_"
-        handler_prefix = "lib" + lib[3:] + "_gt_"
         for mod in reversed(mods):
             try:
                 body = read_source(mod, lib + ".galaxy")
@@ -105,7 +96,6 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                     continue
                 script = header + "\n" + body
                 ages = {}
-                helpers = set()
                 entries = list(declarations(script))
                 structures = {}
                 typed = variable_types(mod, lib[3:], structures)
@@ -122,11 +112,6 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                     for field, clock, reads, writes in clock_age_arrays(script, code, clock_sites):
                         if field.startswith(prefix) and field not in names:
                             ages[field] = (lib, clock, reads, writes)
-                imported = {}
-                requested = [n for n in names if n.startswith(handler_prefix) and source_types.get(n)=="trigger"]
-                if requested:
-                    imported = json.loads(_query("umsImportedTriggers",
-                        _parser_input(script+"\n"+code), json.dumps(sorted(requested))))
                 layout_rows={}
                 durable={}
                 retired_ui={}
@@ -142,54 +127,28 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                         fn == "DialogControlDestroyAll" for _, _, _, fn, _ in combined["calls"]
                     ):
                         layout_rows=dict(combined["stockRecipes"])
-                candidates = {name:kind for kind,name,dims,_ in entries
-                              if name in names and not dims and kind in ("trigger","region")}
-                targets = reference_targets(script+"\n"+code,candidates,folder) if refs is not None else {}
-                if timed is not None and "libNtve_gf_KillModel" in body:
-                    found = _query("umsLifetimeHelpers", _parser_input(body))
-                    helpers = {n for n in json.loads(found or "[]") if n.startswith("lib"+lib[3:]+"_")}
+                facts = dict(
+                    library=lib, provider=mod.name, names=names, known=known,
+                    rows=[(name, kind, len(dims) if kind != "struct" else 0)
+                          for kind, name, dims, _ in entries],
+                    types=typed, members=structures, declarations=source_types,
+                    records={k: _rows(v) for k, v in records.items()},
+                    durable=durable, retired=retired_ui, hooks=_hooks(layout_rows),
+                    profiles=bool(profile_banks),
+                    blocked_records=set(combined.get("wholeRecords", ())) if layout_rows else set(),
+                    project=projected is not None, header_lines=header.count("\n")+1,
+                    clock_sites={k: list(map(tuple, v)) for k, v in clock_sites.items()},
+                )
+                plan = core.library_plan(analysis, folder, (script, body, code), features, facts)
             except Exception as exc:
                 warnings.append(f"ExternalSkipped\tlibrary\t{lib}\t{type(exc).__name__}")
                 continue
-            # Keep complex values in their source form. Rust selects declaration
-            # indices and verified paths without reconstructing the editor rows.
-            confidential = set()
-            vision_sites = {}
-            for kind, name, dims, _ in entries:
-                if not name.startswith(prefix) or name in known or name not in names:
-                    continue
-                if private is not None and kind == "string" and not dims:
-                    from .field_names import library_credential
-                    if library_credential(name, kind):
-                        if (_query("umsConfigWrites", _parser_input(script), name) == "[1,0]"
-                                and _query("umsConfigWrites", _parser_input(code), name) == "[0,1]"):
-                            confidential.add(name)
-                if (vision is not None and kind == "revealer" and len(dims) == 1
-                        and source_types.get(name) == kind and typed.get(name[len(prefix):].casefold()) == kind):
-                    from ..compiler.regions import placed_regions
-                    region = _query("umsPlayerVision", _parser_input(script+"\n"+code), name)
-                    if region and region in placed_regions(folder):
-                        vision_sites[name] = region
-
-            plan = core.library_plan(dict(
-                library=lib, provider=mod.name, names=names, known=known,
-                rows=[(name, kind, len(dims) if kind != "struct" else 0)
-                      for kind, name, dims, _ in entries],
-                types=typed, members=structures, declarations=source_types,
-                records={k: _rows(v) for k, v in records.items()},
-                handlers=set(requested), callbacks=imported, durable=durable,
-                retired=retired_ui, hooks=_hooks(layout_rows), targets=set(targets),
-                vision=set(vision_sites), private=confidential, profiles=bool(profile_banks),
-                blocked_records=set(combined.get("wholeRecords", ())) if layout_rows else set(),
-                project=projected is not None, header_lines=header.count("\n")+1,
-                clock_sites={k: list(map(tuple, v)) for k, v in clock_sites.items()},
-            ))
             # A failed provider must leave no callback edges, timers or helper
             # witnesses behind when the next installed mod is considered.
             providers[lib] = (header, body)
             stamps.update(ages)
             if timed is not None:
-                timed.update(helpers)
+                timed.update(plan["helpers"])
             if library_graph is not None and not ast["errors"]:
                 from .cursor_dependencies import add_library
                 add_library(library_graph, lib, ast)
@@ -206,9 +165,9 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
             if clocks is not None:
                 clocks.update(plan["clocks"])
             for name in plan["vision"]:
-                vision[name] = vision_sites[name]
+                vision[name] = plan["regions"][name]
             for name in plan["references"]:
-                refs[name] = targets[name]
+                refs[name] = plan["targets"][name]
             for path in plan["layouts"]:
                 layouts[path] = layout_rows[path]
             for path in plan["projected"]:

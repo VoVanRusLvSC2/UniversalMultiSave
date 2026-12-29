@@ -1,0 +1,205 @@
+//! Bind map and dependency handles only when the entire set of assignments
+//! can be reconstructed from real map objects or a unique scalar trigger.
+use super::{input, invalid, literal, Analysis};
+use crate::{parse::decode, Failure, Scalar};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+type Names = BTreeSet<String>;
+pub type ByName = BTreeMap<String, String>;
+
+#[derive(Default, Debug)]
+pub struct Targets {
+    pub areas: BTreeMap<String, BTreeSet<i32>>,
+    pub triggers: BTreeMap<String, Names>,
+}
+
+fn unique_triggers(tree: &Value) -> Result<Names, Failure> {
+    let mut globals = Names::new();
+    let mut triggers = Names::new();
+    for row in tree["state"]["globals"]
+        .as_array()
+        .ok_or_else(|| invalid("Invalid globals in dependency"))?
+    {
+        let name = row[0]
+            .as_str()
+            .ok_or_else(|| invalid("Missing global identifier"))?;
+        if !globals.insert(name.to_owned()) {
+            triggers.remove(name);
+        } else if row[1] == "trigger" && row[2].as_array().is_some_and(Vec::is_empty) {
+            triggers.insert(name.to_owned());
+        }
+    }
+    Ok(triggers)
+}
+
+fn verified(names: &ByName, table: &Value, placed: &[i32], triggers: &Names) -> Targets {
+    let mut result = Targets::default();
+    let areas: BTreeSet<_> = placed.iter().copied().collect();
+    for (name, kind) in names {
+        let Some(items) = table[name].as_array().filter(|v| !v.is_empty()) else {
+            continue;
+        };
+        match kind.as_str() {
+            "region" => {
+                let ids = items
+                    .iter()
+                    .map(|id| {
+                        i32::try_from(id.as_i64()?)
+                            .ok()
+                            .filter(|i| areas.contains(i))
+                    })
+                    .collect::<Option<_>>();
+                if let Some(ids) = ids {
+                    result.areas.insert(name.clone(), ids);
+                }
+            }
+            "trigger" => {
+                let ids = items
+                    .iter()
+                    .map(|id| triggers.get(id.as_str()?).cloned())
+                    .collect::<Option<_>>();
+                if let Some(ids) = ids {
+                    result.triggers.insert(name.clone(), ids);
+                }
+            }
+            _ => {}
+        }
+    }
+    result
+}
+
+impl Analysis<'_> {
+    pub fn reference_targets(
+        &mut self,
+        source: &str,
+        names: &ByName,
+        placed: &[i32],
+    ) -> Result<Targets, Failure> {
+        if names.is_empty() {
+            return Ok(Targets::default());
+        }
+        let keys = names.keys().collect::<Vec<_>>();
+        let table = self.result(
+            "umsStaticReferences",
+            &[
+                Scalar::Text(input(source.to_owned())),
+                Scalar::Text(literal(&json!(keys))),
+            ],
+        )?;
+        if table.is_null() {
+            return Ok(Targets::default());
+        }
+        let mut triggers = Names::new();
+        if names.values().any(|kind| kind == "trigger") {
+            let raw = self
+                .project_session()?
+                .tree(self.cache, self.policy, source.to_owned())?;
+            let tree = decode(&raw)?;
+            if tree["errors"].as_array().is_some_and(Vec::is_empty) {
+                triggers = unique_triggers(&tree)?;
+            }
+        }
+        Ok(verified(names, &table, placed, &triggers))
+    }
+
+    pub fn imported_handlers(&mut self, source: &str, names: Names) -> Result<ByName, Failure> {
+        if names.is_empty() {
+            return Ok(ByName::new());
+        }
+        let handlers = self.result(
+            "umsImportedTriggers",
+            &[
+                Scalar::Text(input(source.to_owned())),
+                Scalar::Text(literal(&json!(names))),
+            ],
+        )?;
+        serde_json::from_value(handlers).map_err(|_| invalid("Invalid imported callback bindings"))
+    }
+
+    pub fn timed_helpers(&mut self, body: &str, lib: &str) -> Result<Names, Failure> {
+        if !body.contains("libNtve_gf_KillModel") {
+            return Ok(Names::new());
+        }
+        let raw = self.result(
+            "umsLifetimeHelpers",
+            &[Scalar::Text(input(body.to_owned()))],
+        )?;
+        if raw.is_null() {
+            return Ok(Names::new());
+        }
+        let mut helpers: Names =
+            serde_json::from_value(raw).map_err(|_| invalid("Invalid lifetime helper set"))?;
+        let prefix = format!(
+            "lib{}_",
+            lib.get(3..).ok_or_else(|| invalid("Invalid library ID"))?
+        );
+        helpers.retain(|name| name.starts_with(&prefix));
+        Ok(helpers)
+    }
+
+    pub fn static_config(&mut self, script: &str, code: &str, name: &str) -> Result<bool, Failure> {
+        let mut count = |source: &str| {
+            self.result(
+                "umsConfigWrites",
+                &[
+                    Scalar::Text(input(source.to_owned())),
+                    Scalar::Text(name.to_owned()),
+                ],
+            )
+        };
+        Ok(count(script)? == json!([1, 0]) && count(code)? == json!([0, 1]))
+    }
+
+    pub fn player_vision(
+        &mut self,
+        source: &str,
+        name: &str,
+        placed: &[i32],
+    ) -> Result<Option<i32>, Failure> {
+        let value = self.worker.analyze(
+            self.cache,
+            self.policy,
+            "umsPlayerVision",
+            &[
+                Scalar::Text(input(source.to_owned())),
+                Scalar::Text(name.to_owned()),
+            ],
+        )?;
+        Ok(match value {
+            Scalar::Integer(id) if id > 0 && placed.contains(&id) => Some(id),
+            Scalar::Number(f)
+                if f > 0.0 && f == f64::from(f as i32) && placed.contains(&(f as i32)) =>
+            {
+                Some(f as i32)
+            }
+            _ => None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn one_unresolved_branch_invalidates_the_whole_alias() {
+        let tree = json!({"state":{"globals":[["gt_X","trigger",[],1],["gt_X","trigger",[],2],
+            ["gt_List","trigger",["4"],3],["gt_Y","trigger",[],4]]}});
+        let names = unique_triggers(&tree).unwrap();
+        assert_eq!(names, Names::from(["gt_Y".into()]));
+        let vars = ByName::from([
+            ("r".into(), "region".into()),
+            ("t".into(), "trigger".into()),
+        ]);
+        let bad = verified(
+            &vars,
+            &json!({"r":[2,17],"t":["gt_X","gt_Y"]}),
+            &[2],
+            &names,
+        );
+        assert!(bad.areas.is_empty() && bad.triggers.is_empty());
+        let good = verified(&vars, &json!({"r":[2,17,2],"t":["gt_Y"]}), &[17, 2], &names);
+        assert_eq!(good.areas["r"], BTreeSet::from([2, 17]));
+        assert_eq!(good.triggers["t"], names);
+    }
+}
