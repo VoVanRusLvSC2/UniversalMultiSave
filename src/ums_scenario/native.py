@@ -38,8 +38,8 @@ required = (
     "shared_retirements",
     "ui_layouts", "ui_widgets", "ui_live", "ui_slots", "ui_player_images", "filter_copies", "certify_copies",
     "vision_fixed", "fixed_vision_workers", "camera_bounds",
-    "marker_key", "marker_template", "marker_inventory", "marker_merge", "marker_preflight",
-    "marker_workers", "marker_release", "marker_resume", "marker_clocks", "presentation_owners",
+    "placed_parameters", "placed_conditions", "marker_key", "marker_template", "marker_preflight",
+    "marker_resume", "marker_clocks", "presentation_owners",
     "VISION_HOOKS", "vision_observe", "vision_registry", "vision_sources", "vision_release",
     "vision_include", "vision_span", "vision_prototypes",
     "vision_codec", "vision_describe",
@@ -80,6 +80,12 @@ required = (
     "decode_entry", "human_slots", "Effects", "suspending", "custom_entries",
 )
 missing = [name for name in required if not hasattr(core, name)]
+analysis = getattr(core, "RecoveryAnalysis", None)
+if analysis is not None:
+    for method in ("clock_names", "bind_clocks", "bind_events", "rewind_facts", "rewind_handlers",
+                   "marker_inventory", "objective_pings", "marker_drops"):
+        if not hasattr(analysis, method):
+            missing.append(f"RecoveryAnalysis.{method}")
 if missing:
     raise ImportError(
         "The native Galaxy extension is out of date. Run tools/build_native.ps1. "

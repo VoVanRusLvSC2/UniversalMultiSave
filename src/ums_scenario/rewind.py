@@ -1,7 +1,6 @@
 """Plan the handover between old mission threads and restored handlers."""
 
 import json
-import re
 import xml.etree.ElementTree as ET
 
 from .native import core
@@ -75,12 +74,8 @@ def rewrite_conditions(root, code):
 
 
 def persistent_arrays(source, *, scalar=False, strict=False, finite=None, spans=None, models=None):
-    if "libNtve_gf_CreatePingFacingAngle" not in source:
-        return {}
-    from .frontend.recovery_ast import _parser_input, _worker_parser
-    vm, _ = _worker_parser()
-    result = vm.get("umsPingArrays")(_parser_input(source), scalar, strict)
-    calls, timed = core.marker_inventory(result or "[]", scalar)
+    from .frontend.recovery_ast import _analysis
+    calls, timed = _analysis().marker_inventory(source, scalar, strict)
     for name, duration, model in timed:
         if finite is not None:
             finite.add(name)
@@ -101,27 +96,8 @@ def marker_preflight(markers, lifecycle, clocks=None):
 
 def objective_pings(source, lifecycle, clocks=None):
     """Join direct and campaign markers in their original storage order."""
-    from .frontend.recovery_ast import _parser_input, _worker_parser, call_sites
-
-    scalar = persistent_arrays(source, scalar=True)
-    campaign = []
-    checked = set()
-    if "libVCMI_gf_CreateObjectivePing" in source or "PingCreate" in source:
-        vm, _ = _worker_parser()
-        query = vm.get("umsCampaignPings")
-        text = _parser_input(source)
-        campaign = list(map(tuple, json.loads(query(text) or "[]")))
-        if any("[" in row[0] for row in campaign):
-            checked.update(json.loads(query(text, True) or "[]"))
-    arrays = persistent_arrays(source)
-    markers = core.marker_merge(list(scalar.items()), campaign, list(arrays.items()))
-    if not markers or ("PingDestroyAll" in source and
-                       call_sites(source, {"PingDestroyAll"}, exclude_local=True) != []):
-        return "", []
-
-    finite = set()
-    checked.update(persistent_arrays(source, scalar=True, strict="readback", finite=finite))
-    code, keys = core.marker_workers(markers, clocks or {}, checked, finite)
+    from .frontend.recovery_ast import _analysis
+    code, keys = _analysis().objective_pings(source, clocks or {})
     if keys and lifecycle is not None:
         lifecycle.capture.append("UMSR_SavePings();")
         lifecycle.restore.append("UMSR_LoadPings();")
@@ -130,13 +106,5 @@ def objective_pings(source, lifecycle, clocks=None):
 
 def worker_ping_drops(source, markers):
     """Retire the original cell without re-evaluating the cursor."""
-    if not markers or "PingDestroy" not in source:
-        return source
-    from .frontend.recovery_ast import _parser_input, _worker_parser
-    arrays = {name.split("[")[0] for name in markers if re.fullmatch(r"gv_\w+\[\d+\]", name)}
-    if not arrays:
-        return source
-    vm, _ = _worker_parser()
-    text = _parser_input(source)
-    drops = vm.get("umsPingDrops")(text)
-    return core.marker_release(source, text, arrays, drops) if drops else source
+    from .frontend.recovery_ast import _analysis
+    return _analysis().marker_drops(source, list(markers)) if markers else source

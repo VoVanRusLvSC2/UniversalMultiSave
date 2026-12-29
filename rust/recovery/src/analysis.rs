@@ -13,6 +13,7 @@ use ums_galaxy::{
 };
 mod events;
 mod labels;
+pub mod markers;
 pub mod objects;
 mod rewind;
 pub mod triggers;

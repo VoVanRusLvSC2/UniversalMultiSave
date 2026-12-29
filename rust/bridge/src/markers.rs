@@ -24,7 +24,7 @@ fn clock(spec: &Bound<'_, PyAny>) -> PyResult<Clock> {
     Ok(Clock { id, span, model })
 }
 
-fn clocks(records: &Bound<'_, PyDict>) -> PyResult<Clocks> {
+pub(crate) fn clocks(records: &Bound<'_, PyDict>) -> PyResult<Clocks> {
     records
         .iter()
         .map(|(field, spec)| Ok((field.extract()?, clock(&spec)?)))
@@ -43,42 +43,10 @@ fn marker_template(name: &str, field: &str, spec: &Bound<'_, PyAny>) -> PyResult
         .map_err(PyValueError::new_err)
 }
 
-type Handlers = (Vec<Creation>, Vec<(String, String, String)>);
-#[pyfunction]
-fn marker_inventory(json: &str, scalar: bool) -> PyResult<Handlers> {
-    let sites = serde_json::from_str(json).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let inventory = markers::inventory(sites, scalar);
-    Ok((inventory.calls, inventory.timed))
-}
-
-#[pyfunction]
-fn marker_merge(
-    scalar: Vec<Creation>,
-    campaign: Vec<Creation>,
-    arrays: Vec<Creation>,
-) -> Vec<Creation> {
-    markers::merge(scalar, campaign, arrays)
-}
-
+pub(crate) type Handlers = (Vec<Creation>, Vec<(String, String, String)>);
 #[pyfunction]
 fn marker_preflight(fields: Vec<String>, catalog: &Bound<'_, PyDict>) -> PyResult<String> {
     Ok(markers::preflight(fields, &clocks(catalog)?))
-}
-
-#[pyfunction]
-fn marker_workers(
-    fields: Vec<Creation>,
-    catalog: &Bound<'_, PyDict>,
-    checked: Names,
-    finite: Names,
-) -> PyResult<(String, Vec<String>)> {
-    markers::emit(fields, &clocks(catalog)?, &checked, &finite).map_err(PyValueError::new_err)
-}
-
-#[pyfunction]
-fn marker_release(source: &str, parsed: &str, arrays: Names, json: &str) -> PyResult<String> {
-    let calls = serde_json::from_str(json).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    edits::release(source, parsed, &arrays, calls).map_err(PyValueError::new_err)
 }
 
 #[pyfunction]
@@ -146,11 +114,7 @@ fn presentation_owners(
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(marker_key, module)?)?;
     module.add_function(wrap_pyfunction!(marker_template, module)?)?;
-    module.add_function(wrap_pyfunction!(marker_inventory, module)?)?;
-    module.add_function(wrap_pyfunction!(marker_merge, module)?)?;
     module.add_function(wrap_pyfunction!(marker_preflight, module)?)?;
-    module.add_function(wrap_pyfunction!(marker_workers, module)?)?;
-    module.add_function(wrap_pyfunction!(marker_release, module)?)?;
     module.add_function(wrap_pyfunction!(marker_resume, module)?)?;
     module.add_function(wrap_pyfunction!(marker_clocks, module)?)?;
     module.add_function(wrap_pyfunction!(presentation_owners, module)?)?;

@@ -68,7 +68,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Placed IDs, named lookups and mixed rectangles | [manifest and sibling checks](../rust/galaxy/src/inventory/origins.rs), [AST projection](../rust/bridge/src/transfer/origins.rs) |
 | Vision ownership, sparse identities, capture and readback | [registry](../rust/galaxy/src/vision.rs), [grid codec](../rust/galaxy/src/vision/codec.rs), [factory evidence](../rust/galaxy/src/vision/proofs.rs) |
 | Fixed per-player vision and camera bounds | [Recovery references](../src/ums_scenario/frontend/recovery/vision_id.js), [compact codec](../rust/galaxy/src/vision/fixed.rs), [camera hooks](../rust/galaxy/src/vision/camera.rs) |
-| Marker ownership, expiry and history | [lifetime](../rust/galaxy/src/markers/owners.rs), [transactions](../rust/galaxy/src/markers.rs), [continuations](../rust/galaxy/src/markers/edits.rs) |
+| Marker ownership, expiry and history | [AST inventory and readback](../rust/recovery/src/analysis/markers.rs), [lifetime](../rust/galaxy/src/markers/owners.rs), [transactions](../rust/galaxy/src/markers.rs), [continuations](../rust/galaxy/src/markers/edits.rs) |
 | Vision include placement and trigger boundaries | [declaration anchors](../rust/galaxy/src/vision/anchors.rs), [optional prototypes](../src/ums_scenario/galaxy/VisionExtraHeaders.galaxy) |
 | Resumable invocation storage | [locals, event inputs and slot assignment](../rust/galaxy/src/frames/planning.rs), [Recovery projections](../rust/bridge/src/planning.rs) |
 | Dynamic callback entry and barrier validation | [statement ranges and guard checks](../rust/galaxy/src/frames/callback.rs), [idle, sound and array bounds](../rust/galaxy/src/frames/barriers.rs) |

@@ -141,6 +141,46 @@ impl RecoveryAnalysis {
             patch.install,
         ))
     }
+    fn marker_inventory(
+        &self,
+        py: Python<'_>,
+        source: &str,
+        scalar: bool,
+        strict: &Bound<'_, PyAny>,
+    ) -> PyResult<crate::markers::Handlers> {
+        use ums_recovery::analysis::markers::Mode;
+        let mode = if strict.extract::<String>().is_ok_and(|s| s == "readback") {
+            Mode::Readback
+        } else if strict.extract::<bool>()? {
+            Mode::Strict
+        } else {
+            Mode::Discover
+        };
+        let inventory = self.with(py, |a| a.marker_inventory(source, scalar, mode))?;
+        Ok((inventory.calls, inventory.timed))
+    }
+
+    fn objective_pings(
+        &self,
+        py: Python<'_>,
+        source: &str,
+        catalog: &Bound<'_, pyo3::types::PyDict>,
+    ) -> PyResult<(String, Vec<String>)> {
+        let plan = self.with(py, |a| a.marker_plan(source))?;
+        if plan.fields.is_empty() {
+            return Ok((String::new(), vec![]));
+        }
+        let clocks = crate::markers::clocks(catalog)?;
+        py.allow_threads(|| {
+            ums_galaxy::markers::emit(plan.fields, &clocks, &plan.checked, &plan.finite)
+        })
+        .map_err(PyValueError::new_err)
+    }
+
+    fn marker_drops(&self, py: Python<'_>, source: &str, fields: Vec<String>) -> PyResult<String> {
+        self.with(py, |a| a.marker_drops(source, &fields))
+    }
+
     fn bind_events(
         &self,
         py: Python<'_>,
