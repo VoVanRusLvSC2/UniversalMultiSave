@@ -2,8 +2,8 @@
 use crate::entry::EventCatalog;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use std::collections::HashMap;
+use ums_galaxy::frames::recursive;
 use ums_galaxy::inline::{self, expressions, Helpers, Names, Sites};
-use ums_galaxy::{effects::Summary, frames::recursive};
 
 #[pyfunction]
 fn action_locals(source: &str) -> PyResult<(Vec<String>, String)> {
@@ -22,23 +22,57 @@ fn first_result(
 }
 
 #[pyfunction]
-fn flatten_calls(body: &str, helpers: Helpers) -> PyResult<(String, Sites)> {
-    inline::expand(body, &helpers, |_, _, _, _| Ok(None)).map_err(PyValueError::new_err)
+fn flatten_calls(body: &str, helpers: &Bound<'_, PyAny>) -> PyResult<(String, Sites)> {
+    let expand = |map: &Helpers| {
+        inline::expand(body, map, |_, _, _, _| Ok(None)).map_err(PyValueError::new_err)
+    };
+    if let Ok(index) = helpers.extract::<PyRef<'_, HelperIndex>>() {
+        return expand(index.0.definitions(false));
+    }
+    expand(&helpers.extract()?)
 }
 
-#[pyfunction]
-fn helper_effects(graph: Vec<Summary>) -> (Names, Names, Names) {
-    recursive::dependencies(graph)
-}
-
+// The host only needs the keys for callback selection. Keep the actual helper
+// bodies in the native index until explicitly requested by a diagnostic.
 #[pyclass(frozen)]
-pub(crate) struct HelperIndex(pub(crate) recursive::HelpersIndex);
+pub(crate) struct HelperIndex(
+    pub(crate) recursive::HelpersIndex,
+    pub(crate) Vec<String>,
+    #[pyo3(get, name = "blocked")] pub(crate) Names,
+    #[pyo3(get, name = "region_readers")] pub(crate) Names,
+);
 
 #[pymethods]
 impl HelperIndex {
-    #[new]
-    fn new(ordinary: Helpers, context: Names, player: Helpers) -> Self {
-        Self(recursive::HelpersIndex::new(ordinary, context, player))
+    fn keys(&self) -> Vec<String> {
+        self.1.clone()
+    }
+
+    fn items(&self) -> Vec<recursive::inventory::Named> {
+        let map = self.0.definitions(false);
+        self.1.iter().map(|k| (k.clone(), map[k].clone())).collect()
+    }
+    fn __len__(&self) -> usize {
+        self.1.len()
+    }
+
+    fn __iter__<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        pyo3::types::PyList::new(py, &self.1)?.call_method0("__iter__")
+    }
+    fn __contains__(&self, key: &str) -> bool {
+        self.0.definitions(false).contains_key(key)
+    }
+    fn __getitem__(&self, key: &str) -> PyResult<inline::Definition> {
+        self.0
+            .definitions(false)
+            .get(key)
+            .cloned()
+            .ok_or_else(|| pyo3::exceptions::PyKeyError::new_err(key.to_string()))
+    }
+
+    #[getter]
+    fn contextual(&self) -> Names {
+        self.0.contextual().clone()
     }
     fn plan(
         &self,
@@ -56,7 +90,6 @@ impl HelperIndex {
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<HelperIndex>()?;
-    module.add_function(wrap_pyfunction!(helper_effects, module)?)?;
     module.add("MAX_EXPANDED_BYTES", inline::LIMIT)?;
     module.add_function(wrap_pyfunction!(action_locals, module)?)?;
     module.add_function(wrap_pyfunction!(first_result, module)?)?;

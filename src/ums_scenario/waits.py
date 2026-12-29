@@ -1,14 +1,13 @@
 """Compile resumable call frames and wait continuations."""
 
-import re
 import xml.etree.ElementTree as ET
 
 from .parser.lexer import tokens
-from .analysis.call_graph import current_effects, custom_entries, functions, wait_calls
+from .analysis.call_graph import current_effects, custom_entries, functions, syntax, wait_calls
 from .analysis.dependencies import library_helpers
 from .compiler.worker import MAX_WORKER_BYTES, timer_context, wait_worker
 from .native import core
-from .compiler.parked import constant_extents
+from .compiler.parked import dimensions
 from .analysis.records import pin_fields
 
 # The native trigger still owns its wait. Only parked invocations need a frame.
@@ -29,33 +28,13 @@ from .templates import galaxy
 
 def helper_graph(code, local_code=""):
     """Find map helpers that may suspend, including callers without a direct Wait."""
-    candidates = [
-        fn
-        for fn in functions(code)
-        if not re.match(r"(?:libA55E0401_|lib\w+_gt_|UMS|ums_|gt_|InitMap\b)", fn.name)
-    ]
-    # Local files may use the same prefixes as generated libraries or triggers.
-    candidates.extend(functions(local_code))
-    source = code+"\n"+local_code
-    from .compiler.recursive import HelperGraph
-    helpers = HelperGraph(candidates)
-    from .analysis.region_readers import map_readers
-    helpers.region_readers = map_readers(candidates)
-    for fn in candidates:
-        if fn.name not in helpers.blocked:
-            continue
-        if fn.name in helpers:
-            raise ValueError(f"Ambiguous helper {fn.name} at line {fn.line}")
-        body = constant_extents(fn.body,source)
-        helpers[fn.name] = (fn.kind, fn.arguments, body)
-    # Never choose an external definition for a map-owned function.
-    own = {fn.name for fn in candidates}
-    for name, value in library_helpers().items():
-        # The timer adapter preserves stable timer identities without serializing handles.
-        if name not in own and name != "libNtve_gf_WaitForTimer":
-            helpers[name] = value
-    helpers.index = core.HelperIndex(helpers, helpers.contextual, helpers.player_helpers)
-    return helpers
+    from .analysis.region_readers import DEPENDENCY_FUNCTIONS
+    from .frontend.recovery_ast import _analysis
+    return current_effects().helper_graph(
+        _analysis(), (code, syntax(code)), (local_code, syntax(local_code)),
+        lambda: dimensions(code + "\n" + local_code),
+        list(library_helpers().items()), DEPENDENCY_FUNCTIONS.get(),
+    )
 
 
 # RecursiveEntries allocates synthetic trigger IDs only on a deferred edge.
@@ -168,7 +147,7 @@ def helper_entries(root, code, helpers, next_owner, shape_inputs=None):
     if not any(waits for _, waits in shapes):
         return code, []
     extra, edits = [], []
-    plans = core.standalone_actions(code, shapes, helpers.index)
+    plans = core.standalone_actions(code, shapes, helpers)
     for i, name, start, flat, signature, args, defaults, bounds in plans:
         owner = next_owner + len(extra)
         if owner > MAX_OWNERS:
@@ -320,7 +299,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     if observed:
         helpers = helper_graph(code, "\n".join((local_files or {}).values()))
     identifiers = {"gt_" + (node.findtext("Identifier") or "") for node in order}
-    matches, library_waits = current_effects().handlers(code, names, identifiers, helpers.index)
+    matches, library_waits = current_effects().handlers(code, names, identifiers, helpers)
     patches = []
     boundaries = {}
     sections = {name: core.action_position(code[a:b]) for name, (a, b), *_ in matches}
@@ -350,7 +329,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
             if initializes:
                 raise ValueError("initialization trigger")
             prologue = body[:section]
-            if any(wait_calls(prologue)) or core.nested_call(prologue, helpers.index):
+            if any(wait_calls(prologue)) or core.nested_call(prologue, helpers):
                 raise ValueError("suspension before trigger actions")
             expanded, chain = recursion.expand(body, helpers) if nested else (body, [])
             expanded = lower_blocking_fades(expanded)

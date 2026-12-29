@@ -1,5 +1,6 @@
 //! Split recursive edges and large call trees into resumable workers. IDs are
 //! allocated in source traversal order. A failed plan never reserves an ID.
+pub mod inventory;
 use crate::inline::{expand, generic, parameter, Helpers, Names, Sites};
 use crate::{
     calls::{arguments, Syntax},
@@ -52,7 +53,11 @@ impl HelpersIndex {
             combined: OnceLock::new(),
         }
     }
-    pub(crate) fn definitions(&self, partition: bool) -> &Helpers {
+    pub fn contextual(&self) -> &Names {
+        &self.contextual
+    }
+
+    pub fn definitions(&self, partition: bool) -> &Helpers {
         if !partition || self.player.is_empty() {
             return &self.ordinary;
         }

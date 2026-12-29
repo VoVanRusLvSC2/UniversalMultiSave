@@ -8,6 +8,7 @@ use ums_galaxy::frames::{
     accounting::{self, Inventory, Worker},
     allocation::Lines,
     continuation,
+    recursive::inventory,
 };
 type Lowered = (Vec<String>, String, Vec<(String, String)>, bool);
 type Input = (Vec<Declaration>, Vec<OwnedCall>);
@@ -32,6 +33,39 @@ impl Effects {
         Self(effects::Effects::new(waits))
     }
 
+    fn helper_graph(
+        &self,
+        ast: &RecoveryAnalysis,
+        map: (String, Option<Input>),
+        includes: (String, Option<Input>),
+        dimensions: &Bound<'_, PyAny>,
+        libraries: Vec<inventory::Named>,
+        dependencies: &Bound<'_, PyAny>,
+    ) -> PyResult<crate::inline::HelperIndex> {
+        let py = dependencies.py();
+        let candidates = py
+            .allow_threads(|| {
+                inventory::Candidates::collect(&self.0, (&map.0, map.1), (&includes.0, includes.1))
+            })
+            .map_err(PyValueError::new_err)?;
+        let globals = if candidates.needs_dimensions() {
+            dimensions.call0()?.extract()?
+        } else {
+            Default::default()
+        };
+        let graph = py
+            .allow_threads(|| candidates.resolve(&globals, libraries))
+            .map_err(PyValueError::new_err)?;
+        let mut definitions = crate::transfer::readers::definitions_from(dependencies)?;
+        definitions.extend(graph.readers);
+        let readers = ast.with(py, move |a| a.map_readers(definitions))?;
+        Ok(crate::inline::HelperIndex(
+            graph.index,
+            graph.ordered,
+            graph.blocked,
+            readers,
+        ))
+    }
     fn handlers(
         &self,
         source: &str,

@@ -11,12 +11,16 @@ def idle_calls(actions, body):
 def constant_extents(declarations, source):
     if "[" not in declarations:
         return declarations
+    return core.worker_extents(declarations, dimensions(source))
+
+
+def dimensions(source):
     constants = {}
     if source and "const" in source:
         tree = index(source)
         if not tree["errors"]:
             constants = {n: int(v) for n, v in tree["intConstants"] if v.isdecimal() and len(v) <= 18}
-    return core.worker_extents(declarations, constants)
+    return constants
 
 
 def bank_aliases(actions, declarations, source):

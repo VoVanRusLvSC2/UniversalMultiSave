@@ -15,6 +15,13 @@ fn region_readers(
     inherited: Names,
     analysis: &RecoveryAnalysis,
 ) -> PyResult<Names> {
+    let inputs = definitions_from(definitions)?;
+    analysis.with(definitions.py(), move |reader| {
+        reader.region_readers(inputs, inherited)
+    })
+}
+
+pub(crate) fn definitions_from(definitions: &Bound<'_, PyAny>) -> PyResult<Vec<Definition>> {
     let mut inputs = vec![];
     for function in definitions.try_iter()? {
         let f = function?;
@@ -29,9 +36,7 @@ fn region_readers(
             declaration,
         });
     }
-    analysis.with(definitions.py(), move |reader| {
-        reader.region_readers(inputs, inherited)
-    })
+    Ok(inputs)
 }
 
 #[pyfunction(signature=(analysis,parts,names,forwarded,allowed=None))]

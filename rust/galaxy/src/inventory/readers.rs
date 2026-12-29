@@ -6,6 +6,12 @@ use crate::{
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+pub struct Definition {
+    pub name: String,
+    // Functions without region parameters still shadow inherited readers.
+    pub declaration: Option<(String, String, String)>,
+}
+
 pub type Shape = (String, String, Vec<String>);
 pub type Forwarded = (String, String, String, Vec<String>);
 pub type Argument = (String, String, Vec<String>, Vec<String>);

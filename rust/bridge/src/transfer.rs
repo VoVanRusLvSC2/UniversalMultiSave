@@ -26,7 +26,7 @@ mod policy;
 mod profiles;
 mod projection;
 mod publication;
-mod readers;
+pub(crate) mod readers;
 pub(crate) mod region_keys;
 mod registered;
 mod registry;

@@ -28,7 +28,7 @@ required = (
     "SourcePositions", "cache_read", "cache_write", "cache_fingerprint", "project_fingerprint",
     "EventCatalog", "is_player_response", "entry_bridge", "dispatch_entry", "entry_flags", "entry_guard", "entry_init",
     "array_indices", "wait_locals", "shared_slots", "cell_aliases", "refine_cells",
-    "flatten_calls", "first_result", "action_locals", "MAX_EXPANDED_BYTES", "HelperIndex", "helper_effects",
+    "flatten_calls", "first_result", "action_locals", "MAX_EXPANDED_BYTES", "HelperIndex",
     "library_plan", "library_mixed", "library_values",
     "library_scripts", "library_risks", "library_passive",
     "library_descriptors", "library_layouts",

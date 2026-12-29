@@ -6,13 +6,19 @@ use serde_json::json;
 use std::collections::{BTreeMap, HashMap};
 use ums_galaxy::{inventory::readers, transfer::Names};
 
-pub struct Definition {
-    pub name: String,
-    // Functions without region parameters still shadow inherited readers.
-    pub declaration: Option<(String, String, String)>,
-}
+pub use readers::Definition;
 
 impl Analysis<'_> {
+    pub fn map_readers(&mut self, definitions: Vec<Definition>) -> Result<Names, Failure> {
+        let inherited = readers::STOCK
+            .into_iter()
+            .chain(readers::DIRECT)
+            .chain(readers::GEOMETRY)
+            .map(String::from)
+            .collect();
+        self.region_readers(definitions, inherited)
+    }
+
     pub fn region_readers(
         &mut self,
         functions: Vec<Definition>,

@@ -40,20 +40,25 @@ class Function:
     body_end: int
 
 
-def functions(source):
-    """Use Recovery declaration and call nodes, mapping offsets back to original tokens."""
+def syntax(source):
     from ..frontend.recovery_ast import index
     if "{" not in source:
-        return
+        return None
     tree = index(source)
-    declarations = None
-    if not tree["errors"]:
-        declarations = (
-            [(pos, name) for pos, _, name in tree["functions"]],
-            [(pos, owner, name) for pos, _, owner, name, _ in tree["calls"]],
-        )
-    engine = _effects(frozenset(DEPENDENCY_WAITS.get()))
-    for name, kind, args, body, line, start, sites, waits in engine.functions(source, declarations):
+    if tree["errors"]:
+        return None
+    return (
+        [(pos, name) for pos, _, name in tree["functions"]],
+        [(pos, owner, name) for pos, _, owner, name, _ in tree["calls"]],
+    )
+
+
+def functions(source):
+    """Use Recovery declaration and call nodes, mapping offsets back to original tokens."""
+    if "{" not in source:
+        return
+    engine = current_effects()
+    for name, kind, args, body, line, start, sites, waits in engine.functions(source, syntax(source)):
         yield Function(name, kind, source[slice(*args)], source[slice(*body)], line,
                        sites, waits, start, body[0], body[1])
 
