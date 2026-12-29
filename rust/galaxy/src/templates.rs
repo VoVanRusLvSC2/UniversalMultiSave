@@ -38,3 +38,9 @@ pub(crate) fn fill(template: &str, values: &[(&str, &str)]) -> String {
     }
     out
 }
+
+// Legacy Galaxy files use @param. Replace markers once, before inserting any
+// authored string. In particular names like "@factory" are legitimate keys.
+pub(crate) fn render(template: &str, values: &[(&str, &str)]) -> String {
+    fill(&template.replace('@', "$"), values)
+}

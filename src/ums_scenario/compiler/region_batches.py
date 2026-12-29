@@ -60,14 +60,6 @@ def discover_batches(state, sources, candidates):
             state.startup_regions += tuple((n,"Batch49:"+guard) for n in names)
 
 
-def emit(plans, action):
-    phase={"Save":0,"Prepare":2,"Restore":3}.get(action)
-    if phase is None:
-        return []
-    error="UMS.Block" if phase==0 else "UMS.VerifyError"
-    return [f'    if (!UMSB49_IO{i}({phase})) {{ DataTableSetString(true,"{error}","Region batch {i}"); return; }}'
-            for i,_ in enumerate(plans,1)]
-
 def _constructor(form, *values):
     if form=="rect":
         return "RegionRect("+",".join(values)+")"

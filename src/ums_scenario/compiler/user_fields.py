@@ -3,10 +3,11 @@ import json
 from collections import defaultdict
 
 from ..frontend.recovery_ast import _parser_input, _worker_parser, _vm, _signatures
-from ..templates import galaxy
+from ..native import core
 
-CODECS = {"int":"Int", "fixed":"Real", "color":"Color", "abilcmd":"Command",
-          "string":"String", "text":"Text"}
+CODECS = dict(core.USER_CODECS)
+routine = core.user_routine
+calls = core.user_calls
 
 
 def modifiable(folder):
@@ -79,34 +80,3 @@ def selectors(source,folder=None):
         codec="Pair" if kind=="User" else CODECS[sdk["UserDataGet"+kind][0]]
         rows.append((category,field,kind,codec))
     return rows, notices
-
-
-def routine(kind,codec):
-    args="category,instance,field,j"
-    getter=f"UserDataGet{kind}({args})"
-    value=f"UMS_Load{codec}(k)"
-    save=f"UMS_Save{codec}(k,{getter});"
-    check=f"if ({getter}!={value}) {{ return false; }}"
-    if codec=="Pair":
-        first,second=[f"UserDataGetUser{part}({args})" for part in ("Type","Instance")]
-        save=f'UMS_SaveString(k,{first}); UMS_SaveString(k+"I",{second});'
-        value='UMS_LoadString(k),UMS_LoadString(k+"I")'
-        check=f'if ({first}!=UMS_LoadString(k) || {second}!=UMS_LoadString(k+"I")) {{ return false; }}'
-    if codec=="Command":
-        check=(f"if (AbilityCommandGetAbility({getter})!=UMS_LoadString(k) || "
-               f"AbilityCommandGetCommand({getter})!=UMS_LoadInt(k)) {{ return false; }}")
-    if codec=="Color":
-        check=" ".join(f"if (ColorGetComponent({getter},{i})!=ColorGetComponent({value},{i})) {{ return false; }}"
-                       for i in range(4))
-    if codec=="Text":
-        check=""  # Localized text handles cannot be compared as plain strings.
-    return (galaxy("UserField").replace("@kind",kind).replace("@save",save)
-            .replace("@load",f"UserDataSet{kind}({args},{value});").replace("@check",check))
-
-
-def calls(rows, mode):
-    for i,(category,field,kind,_) in enumerate(rows):
-        yield (galaxy("UserCall").replace("@kind",kind).replace("@key","UD47."+str(i)+".")
-               .replace("@mode",str(mode)).replace("@error","UMS.VerifyError" if mode==2 else "UMS.Block")
-               .replace("@exit","return false;" if mode==1 else "return;")
-               .replace("@category",category).replace("@field",field))

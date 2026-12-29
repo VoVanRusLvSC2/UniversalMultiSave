@@ -2,6 +2,7 @@
 import re
 
 from ..films import CINEMA
+from ..native import core
 from ..templates import galaxy
 from . import dispatch, user_fields
 
@@ -53,14 +54,14 @@ def emit_event_tables(lines, rows, report, checks, signature, scripts, tables, d
     if scripts.local_events:
         from . import local_listeners
         signature=(signature,"local-listeners50",sorted(scripts.local_events.items()))
-        checks.extend(local_listeners.emit(scripts.local_events,"Check"))
+        checks.extend(core.check_listeners(scripts.local_events, False))
         for guard,plan in sorted(scripts.local_events.items()):
             lines.append(local_listeners.render(guard,plan))
             report.append("\t".join(("LocalListener50", guard, *plan)))
     if scripts.union_events:
         from . import union_listeners
         signature=(signature,"union-listeners50",sorted(scripts.union_events.items()))
-        checks.extend(union_listeners.emit(scripts.union_events,"Check"))
+        checks.extend(core.check_listeners(scripts.union_events, True))
         for area,plan in sorted(scripts.union_events.items()):
             lines.append(union_listeners.render(area,plan))
             report.append("\t".join(("UnionListener50", area, *plan)))

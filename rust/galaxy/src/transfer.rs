@@ -2,6 +2,7 @@
 //! bank preflight, nested loops and read/write statement.
 mod arrays;
 pub mod art;
+pub mod closing;
 pub mod events;
 pub mod names;
 pub mod order;
@@ -14,6 +15,7 @@ pub mod shared_factory;
 pub mod shared_hosts;
 pub mod shared_routes;
 pub mod surface;
+pub mod user_fields;
 pub mod validation;
 pub use arrays::DEFAULTS;
 pub mod references;

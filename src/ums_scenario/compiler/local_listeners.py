@@ -4,7 +4,7 @@ import json
 from ..frontend.recovery_ast import _query, _parser_input, SourcePositions
 from ..presentation import binding_key
 from ..templates import galaxy
-from .region_observers import EVENT, exclusive_owner, phase_calls
+from .region_observers import EVENT, exclusive_owner
 
 
 def discover(state, sources):
@@ -30,7 +30,3 @@ def render(guard,plan):
     return (galaxy("LocalListener50").replace("@key",binding_key(guard,"bool"))
             .replace("@handler",handler).replace("@callback",callback)
             .replace("@guard",guard).replace("@enter",enter))
-
-
-def emit(plans,action):
-    return phase_calls(plans,action,"UMSL50_IO","bool")

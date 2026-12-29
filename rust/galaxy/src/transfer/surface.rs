@@ -5,15 +5,9 @@ mod dialog;
 #[cfg(test)]
 mod tests;
 use super::{window_recipes, Output, Phase, Plan, Row};
-use crate::templates::fill;
+use crate::templates::render;
 pub use control::{Control, Frame, Panel, Position};
 pub use dialog::Dialog;
-
-// Legacy Galaxy files use @param. Replace markers once, before inserting any
-// authored string. In particular names like "@factory" are legitimate keys.
-fn render(template: &str, values: &[(&str, &str)]) -> String {
-    fill(&template.replace('@', "$"), values)
-}
 
 pub fn worker_image(child: &str, recipe: &(String, String), capture: Option<&str>) -> String {
     let (parent, create) = recipe;

@@ -3,7 +3,7 @@ import json
 from ..frontend.recovery_ast import _query, _parser_input, SourcePositions, index
 from ..presentation import binding_key
 from ..templates import galaxy
-from .region_observers import EVENT, exclusive_owner, phase_calls, receipt
+from .region_observers import EVENT, exclusive_owner, receipt
 
 
 def discover(state, sources, readers):
@@ -41,7 +41,3 @@ def render(area, plan):
             .replace("@area",area).replace("@handler",handler)
             .replace("@callback",callback).replace("@key",binding_key(area,"region"))
             .replace("@enter",direction).replace("@base",base).replace("@part",part))
-
-
-def emit(plans, action):
-    return phase_calls(plans,action,"UMSU50_IO","region")

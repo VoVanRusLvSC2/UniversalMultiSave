@@ -110,12 +110,3 @@ def register(plans, rows, report, checks, lines):
         checks.append(f'        if (!UMSC47_IO{idx}(1)) {{ DataTableSetString(true,"UMS.Block","Invalid circle subscriptions {key}"); return false; }}')
         data=json.dumps([idx,callback,constructor,sites],ensure_ascii=True,separators=(",",":"))
         report.append(f"CircleEvents\t{key}\t{data}")
-
-
-def emit(plans, action):
-    phase={"Save":0,"Prepare":2,"Restore":3}.get(action)
-    if phase is None:
-        return []
-    error="UMS.Block" if phase==0 else "UMS.VerifyError"
-    return [f'    if (!UMSC47_IO{idx}({phase})) {{ DataTableSetString(true,"{error}","Circle subscriptions {key}"); return; }}'
-            for key, (idx, *_) in plans.items()]

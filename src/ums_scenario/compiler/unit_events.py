@@ -3,7 +3,6 @@ import hashlib
 import re
 
 from ..source import shape
-from ..templates import galaxy
 
 
 def resolve(rows, pending, report, fixed):
@@ -38,9 +37,3 @@ def resolve(rows, pending, report, fixed):
             continue
         report[position] += f". Unresolved variable unit binding {path}"
     return targets
-
-
-def emit(targets, saving):
-    template = galaxy("CheckEventUnit" + ("Save" if saving else "Restore"))
-    for path, key in sorted(targets.items()):
-        yield template.replace("@path", path).replace("@key", key)

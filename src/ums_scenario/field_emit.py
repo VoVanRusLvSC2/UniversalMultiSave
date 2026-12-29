@@ -1,7 +1,7 @@
 """Emit field-transfer phases from resolved plans. No AST classification here."""
 
 from .compiler.transfer_plan import FieldLayout, UiBindings, WorldBindings, EventBindings, FieldOutput
-from .compiler import shared_ui, transfer_phases
+from .compiler import shared_ui
 from .native import core
 
 
@@ -32,7 +32,7 @@ def transfer(lines: list[str], plan: FieldLayout,
         first_line = len(lines)
         header, links, repairs = setup.header(action)
         lines.extend(header)
-        link_start = first_line + links
+        link_offset = links
         ordered, indexed_repairs = common_rows, {}
         if action == "Prepare":
             indices, indexed_repairs = order.indices(True)
@@ -92,5 +92,12 @@ def transfer(lines: list[str], plan: FieldLayout,
                 # The sparse branch emits the key only for present cells.
                 lines.pop()
             lines.extend(step.finish(stmt))
-        transfer_phases.finish(lines, action, plan, ui, events, output, first_line, link_start, setup.footer(action))
+        prime = []
+        if save and plan.expanded:
+            from .analysis.catalog_targets import prime_plan
+            prime, diagnostics = prime_plan(plan.source)
+            output.report.extend(diagnostics)
+        lines[first_line:] = setup.finish(
+            action, lines[first_line:], link_offset, output.position_links, prime
+        )
     return setup

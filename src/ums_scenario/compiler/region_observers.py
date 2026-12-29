@@ -21,19 +21,6 @@ def exclusive_owner(text, positions, start, end, handler, others):
         return target[0]
 
 
-def phase_calls(plans, action, helper, kind):
-    phase={"Save":0,"Check":1,"Prepare":2,"Restore":3}.get(action)
-    if phase is None:
-        return []
-    error="UMS.Block" if phase<2 else "UMS.VerifyError"
-    failure="return false;" if phase==1 else "return;"
-    lines=[]
-    for field in sorted(plans):
-        key=binding_key(field,kind)
-        lines.append(f'    if (!{helper}{key}({phase})) {{ DataTableSetString(true,"{error}","Region listener {field}"); {failure} }}')
-    return lines
-
-
 def record(area, handler):
     return (galaxy("UnionRecord50").strip().replace("@key",binding_key(area,"region"))
             .replace("@area",area).replace("@handler",handler))
