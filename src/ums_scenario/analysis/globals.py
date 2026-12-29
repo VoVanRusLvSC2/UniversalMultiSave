@@ -226,41 +226,16 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     def proven_readers(needs):
         return not needs or known_readers().issuperset(needs)
 
-    if result.region_ids:
-        from ..frontend.recovery_ast import index
-        ids=set(result.region_ids)
-        labels=set(result.region_names)
-        shadow=any("RegionFromName" in text and any(f[2]=="RegionFromName" for f in index(text)["functions"])
-                   for text in sources)
-        for i,src in enumerate(sources):
-            if "RegionFromId" not in src and "RegionFromName" not in src:
-                continue
-            tree=index(src)
-            if tree["errors"]:
-                continue
-            for key,used,named,helpers,computed,needs,*policy in tree.get("placedOrigins",()):
-                if not proven_readers(needs):
-                    continue
-                if not ids.issuperset(used) or ((named or computed) and (shadow or not labels or not labels.issuperset(named))):
-                    continue
-                names={key.split(".",1)[0].split("[",1)[0],*helpers}
-                if not any(n in other for j,other in enumerate(sources) if i!=j for n in names):
-                    if policy:
-                        from .region_readers import scope_sources
-                        if policy==["whole"] and scope_sources(shape_functions()):
-                            result.scope_regions[key]=tuple(sorted(set(used)))
-                        continue
-                    result.placed_origins.add(key)
-                    if computed:
-                        result.warnings.append(f"RegionNameComputed\t{paths[i]}\t{key}\tComputed name. Snapshot validates the resulting placed ID or null.")
-    union_names = {"RegionRect","RegionCircle","RegionAddRegion","Point"}
-    union_owners = {j for j,body in enumerate(sources) if len(sources)>1 and any(
-        t.text in union_names for t in tokens(body))}
+    from ..frontend.recovery_ast import index
+    from .region_readers import scope_sources
+    core.region_origins(
+        result, sources, paths, index, proven_readers,
+        lambda: scope_sources(shape_functions()),
+    )
     region_candidates=[]
     for i,src in enumerate(sources):
         if "RegionRect" not in src and "RegionCircle" not in src:
             continue
-        from ..frontend.recovery_ast import index
         if "TriggerAddEventUnitRegion" in src:
             from ..frontend.recovery_ast import region_batches
             import json
@@ -268,32 +243,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                 region_candidates.append(i)
                 recipe = json.dumps(ops, ensure_ascii=True, separators=(",",":"))
                 result.warnings.append(f"RegionBatch49\t{paths[i]}:{line}\t{owner}\t{recipe}")
-        tree = index(src)
-        if tree["errors"]:
-            continue
-        for key,kind,needs in tree.get("privateShapes",()):
-            # A shape may be authored entirely inside one include. Its own
-            # constructor calls are already verified by that file's AST.
-            if kind.startswith("MixedRect49:"):
-                from .mixed_regions import mixed_recipe
-                recipe=mixed_recipe(key,kind,needs,result.region_ids,sources,i,proven_readers)
-                if recipe:
-                    result.mixed_regions[key]=recipe
-                else:
-                    from .mixed_regions import witnessed_recipe
-                    proof = witnessed_recipe(key,kind,needs,result.region_ids,sources,i,proven_readers)
-                    if proof:
-                        result.rectangle_candidates[key]=proof
-                continue
-            if kind.startswith("Union49:") and union_owners - {i}:
-                continue
-            if not proven_readers(needs):
-                continue
-            root_name=key.split(".",1)[0].split("[",1)[0]
-            if all(root_name not in other for j,other in enumerate(sources) if j!=i):
-                result.private_shapes[key]=kind
     if any("RegionRect" in src or "RegionCircle" in src for src in sources):
-        from ..frontend.recovery_ast import index
         # The editor wrapper can put InitMap and the startup assignments in
         # different translation units. Resolve ownership over the reachable
         # closure, including callers, shadowing and writes in other files.

@@ -65,6 +65,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Dynamic circle registrations, shared region batches and listener replay | [schedule](../rust/galaxy/src/transfer/listeners.rs), [ownership](../rust/galaxy/src/transfer/listeners/ownership.rs), [observer](../rust/galaxy/src/transfer/listeners/observation.rs), [replay](../rust/galaxy/src/transfer/listeners/replay.rs) |
 | Placed components and region reader proofs | [editor identities](../rust/map/src/anchors.rs), [geometry readers](../rust/galaxy/src/inventory/readers.rs) |
 | Local and union event subscriptions | [registration ownership](../rust/galaxy/src/transfer/listeners/discovery.rs), [Recovery adapter](../rust/bridge/src/phases/discovery.rs) |
+| Placed IDs, named lookups and mixed rectangles | [manifest and sibling checks](../rust/galaxy/src/inventory/origins.rs), [AST projection](../rust/bridge/src/transfer/origins.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

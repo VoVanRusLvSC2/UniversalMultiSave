@@ -11,6 +11,7 @@ mod events;
 mod factories;
 mod linked;
 mod live_owners;
+mod origins;
 mod pipeline;
 mod policy;
 mod profiles;
@@ -144,6 +145,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     live_owners::register(module)?;
     registered::register(module)?;
     registry::register(module)?;
+    origins::register(module)?;
     readers::register(module)?;
     region_keys::register(module)?;
     startup::register(module)?;

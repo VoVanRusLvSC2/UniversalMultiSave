@@ -26,6 +26,12 @@ R2272 rechecked those archives using 42f2caa after the native reader and listene
 - The component reader matched the old inventory for all twelve sources. The listener tests compare emitted tables, source instrumentation and simulated rollback. They cannot establish delivery order in the SC2 engine. Nine Star Party trigger bindings still need that evidence.
 - None of these checks ran the maps in StarCraft II or Battle.net. Zero partial fields on a map is a compiler result only.
 
+## Why two Star Party region fields remain partial
+
+The original main script passes the board region to RegionPlayableMapSet, CameraSetBounds and VisRevealerCreate on lines 19714–19721 and to TerrainShowRegion on line 19842. The minigame boundary also reaches VisExploreArea on line 10346 and camera and playable bounds on lines 23973–23974. These line numbers refer to the local original used for R2255.
+
+The geometry proof checks a placed ID, rectangle bounds or null. A matching rectangle alone cannot prove the camera bounds, playable area, terrain and per-player vision returned to the earlier checkpoint. The compiler retains those consumer signatures separately. A rollback test must capture these effects before changing stages and compare them again after loading. Both fields remain partial.
+
 ## Reproduction
 
 Use the same original maps and SDK inputs with tools/batch_recovery.py. Compare the output manifest and the SHA-256 of every report and packed map. Run tools/recheck_archives.py with the new manifest, a fresh output path and the previous manifest as --baseline. The private maps and banks are excluded from this repository.
