@@ -266,6 +266,12 @@ pub fn bridge(worker: &str, owner: u32) -> Result<(String, String), String> {
     Ok((decl, invoke))
 }
 
+pub(super) fn action(invoke: &str) -> String {
+    let mut body = fill(PARTS["action"], &[("invoke", invoke)]);
+    body.push('\n');
+    body
+}
+
 pub type Prologue = (String, String, String, String, String);
 
 pub fn flags(kind: &str, arguments: &str) -> Result<(String, String), String> {

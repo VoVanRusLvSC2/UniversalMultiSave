@@ -95,10 +95,6 @@ fn trigger_names(code: &str) -> PyResult<Vec<String>> {
     ums_galaxy::frames::handlers::names(code).map_err(PyValueError::new_err)
 }
 #[pyfunction]
-fn nested_call(code: &str, helpers: &HelperIndex) -> PyResult<bool> {
-    ums_galaxy::frames::handlers::nested_call(code, &helpers.0).map_err(PyValueError::new_err)
-}
-#[pyfunction]
 fn guarded_waits(body: &str, expected: usize) -> PyResult<Vec<workers::Edit>> {
     workers::guarded(body, expected).map_err(PyValueError::new_err)
 }
@@ -132,7 +128,6 @@ fn extra_entry(
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(trigger_names, module)?)?;
-    module.add_function(wrap_pyfunction!(nested_call, module)?)?;
     module.add_function(wrap_pyfunction!(guarded_waits, module)?)?;
     module.add_function(wrap_pyfunction!(library_delays, module)?)?;
     module.add_function(wrap_pyfunction!(standalone_actions, module)?)?;

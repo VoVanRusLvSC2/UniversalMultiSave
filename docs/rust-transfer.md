@@ -141,6 +141,7 @@ The compiler uses the original source positions and lexical owners from Recovery
 | Direct sound wait recognition, playback presence bits, entry initializers, loop bounds and timer ownership | [Worker](../rust/recovery/src/analysis/worker.rs), [audio](../rust/galaxy/src/frames/audio.rs), [Galaxy](../src/ums_scenario/galaxy/FrameAudio.galaxy) |
 | Ordered helper graph across map functions, local includes and external libraries, with event response and region ownership proofs | [Helper inventory](../rust/galaxy/src/frames/recursive/inventory.rs), [region readers](../rust/recovery/src/analysis/readers.rs) |
 | TriggerCreate callback ownership, condition boundaries, registration order and source patches | [Local registrations](../rust/galaxy/src/frames/registrations/local.rs), [Recovery fallback](../rust/recovery/src/analysis/callbacks.rs) |
+| Native editor handler planning, matching Recovery guards by owner, auditing workers and applying the original action span | [Editor plan](../rust/galaxy/src/frames/editor.rs), [Galaxy entry templates](../src/ums_scenario/galaxy/FrameEntry.galaxy) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

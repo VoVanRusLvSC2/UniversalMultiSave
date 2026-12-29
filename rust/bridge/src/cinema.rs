@@ -18,10 +18,6 @@ fn film_waits(actions: &str, dialog_only: bool) -> PyResult<String> {
     cinema::waits(actions, dialog_only).map_err(PyValueError::new_err)
 }
 #[pyfunction]
-fn action_position(body: &str) -> Option<usize> {
-    action_section::position(body)
-}
-#[pyfunction]
 fn worker_section(body: &str) -> PyResult<(String, String, String, bool)> {
     action_section::parts(body).map_err(PyValueError::new_err)
 }
@@ -34,7 +30,6 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(film_instrument, module)?)?;
     module.add_function(wrap_pyfunction!(campaign_sites, module)?)?;
     module.add_function(wrap_pyfunction!(film_waits, module)?)?;
-    module.add_function(wrap_pyfunction!(action_position, module)?)?;
     module.add_function(wrap_pyfunction!(worker_section, module)?)?;
     module.add_function(wrap_pyfunction!(worker_initial, module)?)?;
     Ok(())

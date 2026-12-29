@@ -15,6 +15,7 @@ pub mod cinema;
 pub mod continuation;
 pub mod cursor;
 pub mod dynamic;
+pub mod editor;
 pub mod entry;
 pub mod gui;
 pub mod handlers;

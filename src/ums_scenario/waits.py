@@ -3,7 +3,7 @@
 import xml.etree.ElementTree as ET
 
 from .parser.lexer import tokens
-from .analysis.call_graph import current_effects, custom_entries, functions, syntax, wait_calls
+from .analysis.call_graph import current_effects, custom_entries, functions, syntax
 from .analysis.dependencies import library_helpers
 from .compiler.worker import MAX_WORKER_BYTES, timer_context, wait_worker
 from .native import core
@@ -18,11 +18,9 @@ from .compiler.custom import (
     sync_callbacks,
 )
 from .compiler.dynamic import instrument_dynamic
-from .compiler.entry import entry_bridge
 from .compiler.custom import install_lazy
 from .compiler.frames import MAX_OWNERS, frame_io
-from .compiler.visual_waits import lower_blocking_fades
-from .source import block, clean, gui_actions, gui_order, trigger_nodes
+from .source import block, gui_actions, gui_order, trigger_nodes
 from .templates import galaxy
 
 
@@ -191,6 +189,16 @@ def extra_entries(workers, entries, report):
     return install, callbacks
 
 
+def editor_preambles(code):
+    """Only request Recovery ranges when an editor action label is missing."""
+    from .frontend.recovery_ast import index
+    tree = index(code)
+    if tree["errors"]:
+        return []
+    return [(tree["functions"][owner][2], start, cond, guard, end)
+            for start, cond, guard, end, owner in tree["preambles"]]
+
+
 def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None, library_loops=None, control_locals=None, frame_controls=None, wait_control_sites=None, shape_inputs=None, scroll_labels=None, screen_callbacks=None):
     """Replace supported trigger actions only in the generated components copy."""
     overlays={}
@@ -298,75 +306,39 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     code, observed = instrument_dynamic(root, code, local_files, unstable, report)
     if observed:
         helpers = helper_graph(code, "\n".join((local_files or {}).values()))
+    effects = current_effects()
     identifiers = {"gt_" + (node.findtext("Identifier") or "") for node in order}
-    matches, library_waits = current_effects().handlers(code, names, identifiers, helpers)
+    jobs, library_waits = effects.editor_jobs(
+        code, names, identifiers, helpers, cinema, lambda: editor_preambles(code)
+    )
+
+    def compile_editor(name, body, owner):
+        from .compiler.screen_wait import eligible_include
+        plans = screens if screen_callbacks is not None and eligible_include(local_code, body) else None
+        return bound_worker(name, body, owner, code, cinema, screen_plans=plans)
+
     patches = []
-    boundaries = {}
-    sections = {name: core.action_position(code[a:b]) for name, (a, b), *_ in matches}
-    if None in sections.values():
-        from .frontend.recovery_ast import index
-        parsed = index(code)
-        if not parsed["errors"]:
-            boundaries = {parsed["functions"][owner][2]: guard
-                          for start, cond, guard, end, owner in parsed["preambles"]
-                          if not clean(code[start+1:cond]).strip()}
     present = {e.get("Id") for e in root.findall("Element")}
-    for owner, handler in enumerate(matches, 1):
-        name, (begin, end), count, movies, nested, suspends, initializes = handler
-        body = code[begin:end]
-        section = sections[name]
-        if section is None and name + "_Func" in boundaries:
-            offset = boundaries[name + "_Func"] - begin
-            if 0 <= offset < len(body):
-                section = offset
-                body = body[:offset] + "// Actions\n" + body[offset:]
-        cinema_count = movies if cinema else 0
-        if not (count or nested or cinema_count or suspends) and lower_blocking_fades(body) == body:
-            continue
+    for job in jobs:
+        name, owner = job.name, job.owner
         node = nodes[name]
         previous_entries = recursion.entries.copy()
         try:
-            if initializes:
-                raise ValueError("initialization trigger")
-            prologue = body[:section]
-            if any(wait_calls(prologue)) or core.nested_call(prologue, helpers):
-                raise ValueError("suspension before trigger actions")
-            expanded, chain = recursion.expand(body, helpers) if nested else (body, [])
-            expanded = lower_blocking_fades(expanded)
-            effects = current_effects()
-            count, cinema_count, barriers = effects.wait_inventory(expanded, cinema)
-            expanded, converted = core.lower_timer_waits(expanded, code)
-            count += converted
-            from .compiler.screen_wait import eligible_include
-            plans = screens if screen_callbacks is not None and eligible_include(local_code, expanded) else None
-            worker, num, counts = bound_worker(name, expanded, owner, code, cinema, screen_plans=plans)
-            before, after = effects.worker_notes(
-                code, worker, name, (count, cinema_count, barriers),
-                (owner, num, counts.get("actor", 0), converted, bool(chain)),
+            compiled, targets, notes = job.build(
+                code, effects, helpers, lambda body: recursion.expand(body, helpers), compile_editor
             )
-            report.extend(before)
-            for target, depth in chain:
-                specialized.add(target)
-                report.append(f"InlinedCall\t{depth}\t{name} -> {target}")
         except (ValueError, RecursionError) as exc:
             recursion.entries = previous_entries
-            skipped += count + cinema_count
+            count, n, edit, notes = job.fallback(str(exc), lambda body: guard_waits(root, node, body))
+            skipped += count
             unsafe.append(name)
-            report.append(
-                f"Blocked\t{count + cinema_count}\t{name} while active ({exc})"
-            )
-            guarded_body, n = (
-                guard_waits(root, node, body) if "LoadUMS(" not in body else (body, 0)
-            )
-            if n:
-                patches.append((begin, end, guarded_body))
-                guarded += n
-                report.append(f"GuardedWait\t{n}\t{name} (cancel only)")
-            if count + cinema_count > n or nested:
-                report.append(f"NativeWait\t{count + cinema_count - n}\t{name} ({exc})")
+            if edit:
+                patches.append(edit)
+            guarded += n
+            report.extend(notes)
             continue
-        worker, invoke = entry_bridge(worker, owner)
-        uid = f"{0xAB180000 + owner:08X}"
+        worker, num, counts = compiled
+        uid, worker, invoke, edit = job.publish(worker)
         if uid in present:
             raise ValueError("Wait action ID collision.")
         for act in node.findall("Action"):
@@ -377,18 +349,10 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
             call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123"
         )
         ET.SubElement(call, "ScriptCode").text = block(invoke)
-        if section is None:
-            raise ValueError(f"Missing editor action boundary for {name}")
-        pos = begin + section
-        patches.append(
-            (
-                pos,
-                end,
-                f"// Actions\n    if (!runActions) {{ return true; }}\n    {invoke}\n    return true;\n",
-            )
-        )
+        patches.append(edit)
+        specialized.update(targets)
         workers[owner] = (name, worker, num, counts)
-        report.extend(after)
+        report.extend(notes)
     # Declaration order defines owners, but patches use source offsets.
     patches.sort(key=lambda patch: patch[0])
     from .analysis.residual import helper_waits

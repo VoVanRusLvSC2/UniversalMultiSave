@@ -203,6 +203,7 @@ mod catalog;
 mod cinema;
 mod consequences;
 mod declarations;
+mod editor;
 mod effects;
 mod entry;
 mod field_schema;

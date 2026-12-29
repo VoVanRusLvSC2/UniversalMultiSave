@@ -5,10 +5,7 @@ use ums_galaxy::effects::{self, Range, Recovery, Site, Summary};
 
 use crate::{handoff::WaitTree, queries::analysis::RecoveryAnalysis};
 use ums_galaxy::frames::{
-    accounting::{self, Inventory, Worker},
-    allocation::Lines,
-    continuation,
-    recursive::inventory,
+    accounting, allocation::Lines, continuation, editor, recursive::inventory,
 };
 type Lowered = (Vec<String>, String, Vec<(String, String)>, bool);
 type Output = (
@@ -65,15 +62,33 @@ impl Effects {
             readers,
         ))
     }
-    fn handlers(
+    fn editor_jobs(
         &self,
         source: &str,
         names: Vec<String>,
         identifiers: std::collections::HashSet<String>,
         helpers: &crate::inline::HelperIndex,
-    ) -> PyResult<ums_galaxy::frames::handlers::Inventory> {
-        ums_galaxy::frames::handlers::handlers(&self.0, source, &names, identifiers, &helpers.0)
-            .map_err(PyValueError::new_err)
+        film: bool,
+        preambles: &Bound<'_, PyAny>,
+    ) -> PyResult<(Vec<crate::editor::EditorJob>, editor::Libraries)> {
+        let py = preambles.py();
+        let candidates = py
+            .allow_threads(|| {
+                editor::Candidates::scan(&self.0, source, &names, identifiers, &helpers.0)
+            })
+            .map_err(PyValueError::new_err)?;
+        let spans = if candidates.needs_tree() {
+            preambles.call0()?.extract()?
+        } else {
+            vec![]
+        };
+        let (items, libraries) = py
+            .allow_threads(|| candidates.jobs(film, spans))
+            .map_err(PyValueError::new_err)?;
+        Ok((
+            items.into_iter().map(crate::editor::EditorJob).collect(),
+            libraries,
+        ))
     }
     fn lower_worker(
         &self,
@@ -93,44 +108,9 @@ impl Effects {
     fn verify_suspensions(&self, actions: &str, sites: usize) -> PyResult<()> {
         ums_galaxy::frames::barriers::verify(&self.0, actions, sites).map_err(PyValueError::new_err)
     }
-    fn wait_inventory(&self, source: &str, film: bool) -> PyResult<(usize, usize, usize)> {
-        let v = accounting::inventory(&self.0, source, film).map_err(PyValueError::new_err)?;
-        Ok((v.waits, v.films, v.barriers))
-    }
     #[staticmethod]
     fn bookmark_count(code: &str, handle: &str) -> PyResult<usize> {
         accounting::bookmarks(code, handle).map_err(PyValueError::new_err)
-    }
-    #[staticmethod]
-    fn worker_notes(
-        code: &str,
-        worker: &str,
-        name: &str,
-        counts: (usize, usize, usize),
-        details: (usize, usize, usize, usize, bool),
-    ) -> PyResult<(Vec<String>, Vec<String>)> {
-        let (waits, films, barriers) = counts;
-        let (owner, sites, actors, converted, inlined) = details;
-        let input = Worker {
-            name,
-            owner,
-            sites,
-            actors,
-            converted,
-            inlined,
-        };
-        let audit = accounting::audit(
-            code,
-            worker,
-            input,
-            Inventory {
-                waits,
-                films,
-                barriers,
-            },
-        )
-        .map_err(PyValueError::new_err)?;
-        Ok((audit.before_calls, audit.after_calls))
     }
     #[staticmethod]
     fn verify_parking(py: Python<'_>, source: &str) -> PyResult<usize> {

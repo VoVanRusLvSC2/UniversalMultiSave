@@ -24,3 +24,8 @@ $conditions
     $invoke
     return true;
 }
+// @action
+// Actions
+    if (!runActions) { return true; }
+    $invoke
+    return true;
