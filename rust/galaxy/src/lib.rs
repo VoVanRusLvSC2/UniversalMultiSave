@@ -19,6 +19,7 @@ pub mod layout;
 pub mod libraries;
 pub mod liveness;
 pub mod markers;
+pub mod observers;
 pub mod ownership;
 pub mod positions;
 pub mod presentation;
