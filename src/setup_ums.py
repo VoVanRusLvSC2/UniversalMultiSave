@@ -62,6 +62,11 @@ def window(smoke=False, initial=None):
 
 
 if __name__=="__main__":
+    # A GUI executable can inherit ANSI pipes even on Unicode Windows.
+    # A path printed after a successful build must never turn it into a failure.
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and not stream.isatty() and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     parser=argparse.ArgumentParser(description=__doc__)
     operation=parser.add_mutually_exclusive_group()
     operation.add_argument("map",nargs="?",type=Path,help="Drop a map on the EXE to build it automatically")

@@ -167,3 +167,15 @@ cargo run --locked --release -p ums-map -- --check-startup "Example_UMS.SC2Map" 
 The [startup checker](../rust/map/src/linkage.rs) stages the archive in temporary storage and reads the delivered Triggers and MapScript.galaxy. It requires a direct GUI load action followed by a single binding action, the action definition with a real call, and a matching call immediately after the Galaxy loader. A missing, repeated or detached binding returns exit code 2. Run this on expanded builds only.
 
 This check runs without Python and leaves map files and banks untouched. It detects failures in the editor representation even if the script bytes match the reference. It does not launch SC2 or test the behavior of an active game.
+
+## Test a packaged Windows wizard
+
+Point the integration test at the packaged executable and an editable MPQ map. Use absolute paths.
+
+```powershell
+$env:UMS_SETUP_EXE = (Resolve-Path .\src\dist\UMS-Setup.exe).Path
+$env:UMS_TEST_ARCHIVE = (Resolve-Path .\Example.SC2Map).Path
+cargo test --locked -p ums-map --test packaged -- --ignored --nocapture
+```
+
+The [packaged wizard test](../rust/map/tests/packaged.rs) uses a temporary copy with spaces and Cyrillic characters in its filename. It runs the expanded build with redirected output, verifies the printed UTF-8 path and checks that only the original and the playable archive are visible in the map folder. It checks private recovery files, validates the startup link, removes UMS to a third copy and compares every restored component with the original. It also checks that the two input archives stay unchanged. Local mod dependencies must be available to the wizard. Gameplay and player banks require separate tests.
