@@ -117,8 +117,6 @@ def generate(
     if expanded:
         from .analysis.profile_ui import profile_ui_rows
         report.extend(profile_ui_rows(source))
-    rows = []
-    absent = set()
     empty_handles = {}
     reset_members = {}
     if expanded:
@@ -138,13 +136,6 @@ def generate(
     ]
     roots = {p.split("[", 1)[0] for p, _, _ in gui_rows if "[]." in shape(p)}
     managed_fields = ownership(transformed, roots) if transformed and roots else {}
-    grids=set()
-    isolated={}
-    bindings={}
-    geometries={}
-    dynamic_regions = set()
-    placed_fields=set()
-    region_args = {}
     region_sources = {}
     if expanded and scripts.startup_regions:
         from .compiler.regions import region_codes
@@ -162,13 +153,9 @@ def generate(
         batch_handlers.update({plan[0]:plan[1] for plan in group.values()})
     batch_fields={k for k,v in scripts.startup_regions if str(v).startswith("Batch49:")}
     checks=[]
-    dormant={}
-    empty_controls=set()
-    observed=set()
     from .analysis.records import unused_members
     unused = unused_members(source, gui_rows + scripts.rows) if expanded else set()
     unit_fields = {p for p,t,d in gui_rows + scripts.rows if t=="unit" and not d}
-    derived = {}
     script_paths = {name for name,_,_ in scripts.rows}
     from .frontend.recovery_ast import permanent_triggers, trigger_factories
     clock_keys=clock_keys or {}
@@ -206,11 +193,6 @@ def generate(
         if not set(targets)<=startup_timers or set(targets).intersection(timer_ui.retired):
             persistent.pop(listener, None)
     timer_ui.bind(startup_timers)
-    fixed_triggers = {}
-    immediate = {}
-    tick_triggers = set()
-    managed_triggers={}
-    live_fields = {}
     retiring_boards = set()
     if any("[]" in b for b in boards):
         from .frontend.recovery_ast import board_families
@@ -246,21 +228,27 @@ def generate(
     regions = inventory.Regions(
         startup_fields=startup_fields, batch_fields=batch_fields, handoffs=handoffs, sources=region_sources,
     )
-    out = inventory.Inventory(
-        report=report, rows=rows, absent=absent, derived=derived, fixed_triggers=fixed_triggers,
-        immediate=immediate, tick_triggers=tick_triggers,
-        managed_triggers=managed_triggers, isolated=isolated, live_fields=live_fields, dormant=dormant,
-        empty_controls=empty_controls, observed=observed, grids=grids, bindings=bindings,
-        geometries=geometries, region_args=region_args,
-        placed_fields=placed_fields, dynamic_regions=dynamic_regions,
+    out, event_units = inventory.project(
+        gui_rows + scripts.rows, decl, life, widgets, events_plan, regions, report,
     )
-    inputs = gui_rows + scripts.rows
-    decisions, event_units = core.classify_fields(inputs, decl, life, widgets, events_plan, regions)
-    for (path, _, loops), (kind, note, route) in zip(inputs, decisions, strict=True):
-        if note:
-            report.append(note)
-        if kind is not None:
-            inventory.apply_route(path, kind, loops, route, decl, events_plan, regions, out)
+    rows = out.rows
+    absent = out.absent
+    derived = out.derived
+    fixed_triggers = out.fixed_triggers
+    immediate = out.immediate
+    tick_triggers = out.tick_triggers
+    managed_triggers = out.managed_triggers
+    isolated = out.isolated
+    live_fields = out.live_fields
+    dormant = out.dormant
+    empty_controls = out.empty_controls
+    observed = out.observed
+    grids = out.grids
+    bindings = out.bindings
+    geometries = out.geometries
+    region_args = out.region_args
+    placed_fields = out.placed_fields
+    dynamic_regions = out.dynamic_regions
 
     from .field_emit import slots
 

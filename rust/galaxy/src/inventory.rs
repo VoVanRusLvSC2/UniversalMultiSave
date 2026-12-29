@@ -2,6 +2,7 @@
 //! storage::expand. Only collection of declarations differs by source.
 pub mod lifetime;
 pub mod policy;
+pub mod projection;
 pub mod regions;
 pub mod selection;
 pub mod subscriptions;

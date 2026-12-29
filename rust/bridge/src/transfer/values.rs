@@ -1,12 +1,12 @@
 //! Adapt Recovery diagnostics and window recipes to the native field inventory.
-use super::{names, policy::RouteRow};
+use super::names;
 use pyo3::prelude::*;
 use ums_galaxy::inventory::{
-    regions::{self, Regions},
+    regions::Regions,
     values::{self, Values, Windows},
 };
 
-fn strings(input: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+pub(super) fn strings(input: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     input
         .try_iter()?
         .map(|entry| entry?.str()?.extract())
@@ -110,46 +110,4 @@ pub(super) fn regions(input: &Bound<'_, PyAny>, scripts: &Bound<'_, PyAny>) -> P
         }
     }
     Ok(facts)
-}
-
-pub(super) fn value_row(plan: values::Plan) -> RouteRow {
-    use values::Role;
-    let role = match plan.role {
-        Role::Ordinary => "ordinary",
-        Role::Absent => "absent",
-        Role::Dispatch => "dispatch",
-        Role::Live => "live_value",
-        Role::Builder => "builder_value",
-    };
-    (role, None, plan.notes)
-}
-
-pub(super) fn region_row(plan: regions::Plan) -> RouteRow {
-    use regions::Role;
-    let (role, extra) = match plan.role {
-        Role::Identity => ("identity", None),
-        Role::Bound => ("region", None),
-        Role::Private(form) => ("private_shape", Some(form)),
-        Role::Mixed(form) => ("mixed_shape", Some(form)),
-        Role::Placed => ("placed", None),
-        Role::Argument => ("argument", None),
-        Role::Dynamic => ("dynamic", None),
-    };
-    if plan.probe {
-        ("probe_rectangle", Some(role.into()), plan.notes)
-    } else {
-        (role, extra, plan.notes)
-    }
-}
-#[pyfunction]
-fn rectangle_route(path: &str, ids: &Bound<'_, PyAny>, effects: Vec<String>) -> PyResult<RouteRow> {
-    Ok(region_row(regions::rectangle(
-        path,
-        &strings(ids)?,
-        &effects,
-    )))
-}
-pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(rectangle_route, module)?)?;
-    Ok(())
 }

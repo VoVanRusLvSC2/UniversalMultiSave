@@ -1,13 +1,11 @@
 //! Only adapt the existing map facts here. The same Rust policy handles
 //! the GUI rows and script exports in declaration order.
 use super::{names, selections::axes};
+use pyo3::types::{PyDict, PyList};
 use pyo3::{exceptions::PyValueError, prelude::*};
-use ums_galaxy::inventory::lifetime::{Disposition, Handles, Storage, Vision};
-use ums_galaxy::inventory::policy::{self, Declarations, Field, Widget, Widgets};
-use ums_galaxy::inventory::{
-    selection::{self, Route},
-    subscriptions::{Binding, Plan},
-};
+use ums_galaxy::inventory::lifetime::{Handles, Vision};
+use ums_galaxy::inventory::policy::{self, Declarations, Field, Widgets};
+use ums_galaxy::inventory::selection;
 use ums_galaxy::transfer::Routes;
 
 #[pyfunction]
@@ -80,9 +78,6 @@ fn widgets(input: &Bound<'_, PyAny>, scripts: &Bound<'_, PyAny>) -> PyResult<Wid
     })
 }
 
-pub(super) type RouteRow = (&'static str, Option<String>, Vec<String>);
-type DecisionRow = (Option<String>, Option<String>, Option<RouteRow>);
-
 fn handles(
     decl: &Bound<'_, PyAny>,
     life: &Bound<'_, PyAny>,
@@ -139,65 +134,16 @@ fn handles(
     Ok(facts)
 }
 
-fn handle_row(disposition: Disposition) -> RouteRow {
-    let mut dependency = None;
-    let mode = match disposition.storage {
-        Storage::Absent => "absent",
-        Storage::Derived(value) => {
-            dependency = Some(value);
-            "derived"
-        }
-        Storage::AreaAlias => "area_alias",
-        Storage::Reference => "reference",
-        Storage::Excluded => "excluded",
-    };
-    (mode, dependency, disposition.notes)
-}
-
-fn widget_row(path: &str, kind: &str, route: Widget) -> RouteRow {
-    let notes = route.report(path, kind);
-    let mut parent = None;
-    let mode = match route {
-        Widget::Image => "image",
-        Widget::External => "external",
-        Widget::Guarded(name) => {
-            parent = Some(name);
-            "guarded"
-        }
-        Widget::Builder => "builder",
-        Widget::Isolated(true) => "live",
-        Widget::Isolated(false) => "included",
-        Widget::Sentinel(_) => "sentinel",
-        Widget::Dormant(_) => "dormant",
-        Widget::Vacant => "vacant",
-        Widget::Registered => "registered",
-        Widget::ScriptLifetime | Widget::GlobalLifetime => "unsupported",
-        Widget::Grid => "grid",
-    };
-    (mode, parent, notes)
-}
-
-fn trigger_row(plan: Plan) -> RouteRow {
-    let (mode, callback) = match plan.binding {
-        Binding::Immediate(value) => ("immediate", Some(value)),
-        Binding::Fixed(value) => ("fixed_trigger", Some(value)),
-        Binding::Tick(value) => ("tick", Some(value)),
-        Binding::Factory(value) => ("factory", Some(value)),
-        Binding::Unresolved => ("unresolved", None),
-        Binding::Destroyed => ("excluded", None),
-    };
-    (mode, callback, plan.notes)
-}
-
 #[pyfunction]
-fn classify_fields(
-    rows: &Bound<'_, PyAny>,
-    decl: &Bound<'_, PyAny>,
-    life: &Bound<'_, PyAny>,
-    ui: &Bound<'_, PyAny>,
-    events: &Bound<'_, PyAny>,
-    regions: &Bound<'_, PyAny>,
-) -> PyResult<(Vec<DecisionRow>, Routes)> {
+fn classify_fields<'py>(
+    rows: &Bound<'py, PyAny>,
+    decl: &Bound<'py, PyAny>,
+    life: &Bound<'py, PyAny>,
+    ui: &Bound<'py, PyAny>,
+    events: &Bound<'py, PyAny>,
+    regions: &Bound<'py, PyAny>,
+    report: &Bound<'py, PyList>,
+) -> PyResult<(Bound<'py, PyDict>, Routes)> {
     let scripts = decl.getattr("scripts")?;
     let policy = declarations(decl, life, &scripts)?;
     let widgets = widgets(ui, &scripts)?;
@@ -229,22 +175,15 @@ fn classify_fields(
     let (decisions, targets) = facts
         .select(&fields, manual)
         .map_err(PyValueError::new_err)?;
-    let output = fields
-        .iter()
-        .zip(decisions)
-        .map(|(field, decision)| {
-            let route = decision.route.map(|route| match route {
-                Route::Widget(w) => {
-                    widget_row(&field.path, decision.kind.as_deref().unwrap_or_default(), w)
-                }
-                Route::Handle(h) => handle_row(h),
-                Route::Trigger(t) => trigger_row(t),
-                Route::Region(r) => super::values::region_row(r),
-                Route::Value(v) => super::values::value_row(v),
-            });
-            (decision.kind, decision.note, route)
-        })
-        .collect();
+    let host = super::projection::Host {
+        decl,
+        regions,
+        ui,
+        events,
+        inputs: rows,
+        report,
+    };
+    let output = host.project(&fields, decisions, &facts)?;
     Ok((output, targets))
 }
 

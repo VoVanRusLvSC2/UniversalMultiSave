@@ -9,6 +9,7 @@ mod live_owners;
 mod pipeline;
 mod policy;
 mod profiles;
+mod projection;
 mod registered;
 mod registry;
 mod selections;
@@ -135,7 +136,6 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     subscriptions::register(module)?;
     windows::register(module)?;
     surface::register(module)?;
-    values::register(module)?;
     widgets::register(module)?;
     selections::register(module)?;
     shared::register(module)?;
