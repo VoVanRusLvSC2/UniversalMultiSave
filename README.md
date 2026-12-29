@@ -1,8 +1,8 @@
 # Universal Multi Save
 
-**1.0 Preview 2** is an interim Windows build for offline testing. The wizard
+**1.0 Preview 3** is an interim Windows build for offline testing. The wizard
 prepares a separate playable map. The expanded compiler uses Rust, Python
-and the Recovery syntax tree. The game runs Galaxy. See the [Preview 2 notes](docs/preview-2.md) and
+and the Recovery syntax tree. The game runs Galaxy. See the [Preview 3 notes](docs/preview-3.md) and
 [migration checks](docs/pre-1.0-coverage.md) for coverage and known gaps.
 
 See [field transfer architecture](docs/rust-transfer.md) for the current Rust modules and verification rules.
