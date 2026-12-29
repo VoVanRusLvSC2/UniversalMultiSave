@@ -3,6 +3,8 @@
 mod arrays;
 pub mod art;
 pub mod closing;
+pub mod contracts;
+pub mod copies;
 pub mod dialogs;
 pub mod dispatch;
 pub mod events;

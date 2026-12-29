@@ -3,22 +3,24 @@
 use super::{Names, Routes};
 use crate::{source::ScalarText, tokens, Kind};
 
+fn numbered(name: &str, prefix: &str) -> bool {
+    name.strip_prefix(prefix)
+        .is_some_and(|tail| !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit()))
+}
+pub(super) fn copy_local(name: &str) -> bool {
+    matches!(name, "k" | "mask" | "p") || numbered(name, "i") || numbered(name, "slot")
+}
 fn generated(name: &str) -> bool {
-    matches!(
-        name,
-        "k" | "mask"
-            | "p"
-            | "scanCost"
-            | "umsPreviousColor47"
-            | "umsEmptySound"
-            | "umsBranchRepair49"
-            | "umsSharedNew47"
-    ) || ["i", "slot", "umsSiblingRepair49_"]
-        .into_iter()
-        .any(|prefix| {
-            name.strip_prefix(prefix)
-                .is_some_and(|tail| !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit()))
-        })
+    copy_local(name)
+        || matches!(
+            name,
+            "scanCost"
+                | "umsPreviousColor47"
+                | "umsEmptySound"
+                | "umsBranchRepair49"
+                | "umsSharedNew47"
+        )
+        || numbered(name, "umsSiblingRepair49_")
 }
 
 pub fn labels(roots: &Names, code: &str) -> Result<Routes, String> {

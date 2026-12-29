@@ -20,6 +20,7 @@ required = (
     "flatten_calls", "first_result", "action_locals", "MAX_EXPANDED_BYTES", "HelperIndex", "helper_effects",
     "borrowed_actors", "worker_models", "worker_layout", "worker_code", "MAX_WORKER_BYTES",
     "checkpoint_ref", "area_witness", "null_statement",
+    "ui_layouts", "ui_widgets", "ui_live", "ui_slots", "ui_player_images", "filter_copies", "certify_copies",
     "copy_statement", "check_listeners", "CATALOG_WRITERS", "catalog_writes", "catalog_overlaps", "catalog_prime",
     "user_writers", "user_selectors_for_map",
     "user_routine", "user_calls", "USER_CODECS",

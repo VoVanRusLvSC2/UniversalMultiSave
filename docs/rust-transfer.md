@@ -44,6 +44,7 @@ flowchart TD
 | Staged builders, spill order, label resets and family retirement | [dialog ownership](../rust/galaxy/src/inventory/dialogs.rs), [constructor and retirement helpers](../rust/galaxy/src/transfer/dialogs.rs) |
 | Indexed constructors, layer bounds and scalar factories | [factory plans](../rust/galaxy/src/inventory/factories.rs), [ordered adapter](../rust/bridge/src/transfer/factories.rs) |
 | Recovery dialog projection and ordered presets | [families](../rust/galaxy/src/inventory/dialog_projection.rs), [bridge](../rust/bridge/src/transfer/dialog_projection.rs) |
+| UI evidence and private aliases | [contracts](../rust/galaxy/src/transfer/contracts.rs), [copies](../rust/galaxy/src/transfer/copies.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

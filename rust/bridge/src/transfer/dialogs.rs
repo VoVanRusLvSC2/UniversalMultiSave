@@ -20,7 +20,7 @@ fn families(rows: &Bound<'_, PyDict>) -> PyResult<Families> {
         .map(|(owner, members)| Ok((owner.extract()?, members.extract()?)))
         .collect()
 }
-fn owners(rows: &Bound<'_, PyDict>) -> PyResult<Routes> {
+pub(super) fn owners(rows: &Bound<'_, PyDict>) -> PyResult<Routes> {
     rows.iter()
         .map(|(child, row)| Ok((child.extract()?, row.get_item(0)?.extract()?)))
         .collect()

@@ -110,6 +110,7 @@ establish that a mission resumes after a checkpoint.
 | R2171–R2173 | Staged controls and window retirement | 257 Rust tests passed, one ignored, Clippy clean. 160 scripts passed and 428 generated pairs matched Preview 3. Tests cover a reordered worker, duplicate callbacks, missing children, indexed keys and reverse release before forward recreation of a label and its later siblings. |
 | R2174–R2176 | Scalar and indexed UI factories | 260 Rust tests passed, one ignored, Clippy clean. All 166 scripts passed and 428 generated pairs matched Preview 3. Negative tests reject absent indexed parents, invalid slots and incomplete layer storage. Sparse arrays keep a fallback for every unwritten slot. |
 | R2177–R2181 | Rust normalization of ordered Recovery projections and preset eligibility. Consolidated compiler input for dialog families. | 262 Rust tests passed, Clippy clean. 182 scripts passed. 428 source/report pairs matched Preview 3. All 12 original scripts matched the R2154 dialog inventory and retirement output with default imports. No game run. |
+| R2183–R2187 | Typed UI proof selection, family-wide alias checks and paired player images. Duplicate proofs, conflicting parents and permutation of unsafe siblings tested. | 267 Rust tests passed, Clippy clean. 197 scripts passed. 428 source/report pairs matched Preview 3. No gameplay or new map counts inferred. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

@@ -40,13 +40,7 @@ def window(path, *, isolated=False):
 
 def slots(report, *origins):
     """Ambiguous ownership never qualifies a field for promotion."""
-    matches = {}
-    duplicates = set()
-    for i, row in enumerate(report):
-        if isinstance(row, Candidate):
-            if row.path in matches:
-                duplicates.add(row.path)
-            matches[row.path] = i
-    for path in duplicates:
-        del matches[path]
-    return {path: i for path, i in matches.items() if report[i].origin in origins}
+    from ..native import core
+    candidates = [(i, row.path, row.origin.name) for i, row in enumerate(report)
+                  if isinstance(row, Candidate)]
+    return dict(core.ui_slots(candidates, [origin.name for origin in origins]))
