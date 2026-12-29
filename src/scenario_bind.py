@@ -21,7 +21,7 @@ from ums_scenario.compiler.custom import gate_callbacks
 from ums_scenario.compiler.frames import CAPACITY
 from ums_scenario.events import ai_workers, bind_attack_clocks, bind_events
 from ums_scenario.fields import generate, named_variables, window_templates
-from ums_scenario.films import CINEMA, film_source, instrument, local_films
+from ums_scenario.films import CINEMA, film_source, instrument, local_films, prepare_films
 from ums_scenario.presentation import (
     gate_events,
     observe_actions,
@@ -277,40 +277,9 @@ def expand(
     # Only instrument native calls present in editable map-level custom code.
     observed_source = code + "\n" + "\n".join(locals_.values()) if expanded else ""
     library_report = library_diagnostics(audit_sources, scripts, observed_source) if expanded else ""
-    code, films = local_films(root, code)
-    cinema = False
-    for e in root.findall("Element/ScriptCode"):
-        before = e.text or ""
-        after = instrument(before)
-        if before != after:
-            cinema = True
-            e.text = after
-    if cinema:
-        # Instrument the map portion, never dependency implementations.
-        split = max(
-            0,
-            code.rfind(
-                "// Global Structures",
-                0,
-                load_site(code, map_id)[0],
-            ),
-        )
-        code = code[:split] + instrument(code[split:])
-    cinema = (
-        cinema
-        or any(instrument(v) != v for v in locals_.values())
-        or bool(films)
-        or (expanded and library_cinema(observed_source))
-        or (
-            expanded
-            and bool(
-                re.search(
-                    r"\bWaitForCutsceneToEnd\((?:CutsceneLastCreated\(\)|CutsceneGetTriggerControl\(|gv_)",
-                    clean(code),
-                )
-            )
-        )
-    )
+    code, films, cinema = prepare_films(root, code, map_id, locals_.values(), expanded)
+    if expanded and not cinema:
+        cinema = library_cinema(observed_source)
     lifecycle = Lifecycle() if expanded else None
     original = code + "\n" + "\n".join(locals_.values())
     reference = read(verify) if verify else None

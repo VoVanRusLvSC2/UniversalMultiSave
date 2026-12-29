@@ -81,6 +81,30 @@ fn global(tree: &Syntax<'_>, i: usize, limit: usize, library: bool) -> bool {
     at == limit
 }
 
+pub fn needs_wait_module(source: &str) -> Result<bool, String> {
+    if !source.contains("WaitForCutsceneToEnd") {
+        return Ok(false);
+    }
+    let tree = Syntax::parse(source)?;
+    let needed = tree.calls("WaitForCutsceneToEnd").any(|call| {
+        if call.name != "WaitForCutsceneToEnd" || call.spans.len() != 1 {
+            return false;
+        }
+        let first = call.index + 2;
+        let last = call.after - 1;
+        let items = &tree.items;
+        global(&tree, first, last, true)
+            || (first + 2 < last
+                && matches!(
+                    items[first].text,
+                    "CutsceneLastCreated" | "CutsceneGetTriggerControl"
+                )
+                && items[first + 1].text == "("
+                && tree.closes[first + 1] + 1 == last)
+    });
+    Ok(needed)
+}
+
 pub fn waits(actions: &str, dialog_only: bool) -> Result<String, String> {
     if !actions.contains("Cutscene") {
         return Ok(actions.into());
@@ -189,6 +213,21 @@ pub fn campaign(code: &str, paths: &[Option<String>]) -> Result<Changes, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wait_module_resolves_whitespace_and_library_fields_without_string_decoys() {
+        for value in [
+            "gv_movie[seat].clip",
+            "libExample_gv_movie",
+            "CutsceneLastCreated()",
+            "CutsceneGetTriggerControl(item)",
+        ] {
+            let script = format!("void F(){{WaitForCutsceneToEnd /* pause */ ( {value} );}}");
+            assert!(needs_wait_module(&script).unwrap());
+        }
+        let source =
+            r#"void Run(){Log("WaitForCutsceneToEnd(gv_clip)"); WaitForCutsceneToEnd(unowned);} "#;
+        assert!(!needs_wait_module(source).unwrap());
+    }
     #[test]
     fn cursor_and_dialog_references_have_exact_argument_spans() {
         let source = r#"WaitForCutsceneToEnd(CutsceneGetTriggerControl(Next(3))); WaitForCutsceneToEnd(CutsceneLastCreated()); WaitForCutsceneToEnd(Other()); Print("CutsceneLastCreated()");"#;

@@ -15,6 +15,16 @@ pub type Site = (usize, String, Option<String>);
 /// Only a real editor section at global scope separates embedded libraries
 /// from the map. Reject headings in quoted examples and inside functions.
 pub fn scope(code: &str) -> Result<usize, String> {
+    section(code, None)
+}
+
+/// Embedded campaign libraries may each contain a section heading. The last
+/// map-level heading before load_UMS marks the editable map's script.
+pub fn last_scope_before(code: &str, end: usize) -> Result<usize, String> {
+    section(code, Some(end))
+}
+fn section(code: &str, end: Option<usize>) -> Result<usize, String> {
+    let mut latest = 0;
     if !code.contains("// Global Structures") {
         return Ok(0);
     }
@@ -54,12 +64,16 @@ pub fn scope(code: &str) -> Result<usize, String> {
         if trimmed.starts_with("// Global Structures") {
             let at = start + row[..row.len() - trimmed.len()].chars().count();
             if at >= lower && !blocks.iter().any(|&(a, b)| a <= at && at < b) {
-                return Ok(at);
+                match end {
+                    None => return Ok(at),
+                    Some(bound) if at >= bound => break,
+                    _ => latest = at,
+                }
             }
         }
         start += row.chars().count();
     }
-    Ok(0)
+    Ok(latest)
 }
 
 /// Prefer the editor's global section. Hand-written scripts may omit it,

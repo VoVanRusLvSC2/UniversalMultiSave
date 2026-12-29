@@ -37,7 +37,31 @@ fn link_scenario(
     let out = plan.link(source).map_err(PyValueError::new_err)?;
     Ok((out.game, out.editor))
 }
+type FilmPlan = (String, usize, bool, Vec<ums_map::gui::transaction::Patch>);
+#[pyfunction]
+#[pyo3(signature=(xml,source,map_id,includes,expanded))]
+fn film_document(
+    py: Python<'_>,
+    xml: &str,
+    source: &str,
+    map_id: Option<&str>,
+    includes: Vec<String>,
+    expanded: bool,
+) -> PyResult<FilmPlan> {
+    let output = py
+        .allow_threads(|| {
+            ums_map::gui::document::cinema::prepare(xml, source, map_id, &includes, expanded)
+        })
+        .map_err(PyValueError::new_err)?;
+    Ok((
+        output.code,
+        output.campaign,
+        output.active,
+        output.edits.patches(),
+    ))
+}
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(film_document, module)?)?;
     module.add_function(wrap_pyfunction!(link_scenario, module)?)?;
     module.add_function(wrap_pyfunction!(film_module, module)?)?;
     module.add_function(wrap_pyfunction!(film_instrument, module)?)?;

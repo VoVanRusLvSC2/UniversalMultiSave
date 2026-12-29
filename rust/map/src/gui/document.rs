@@ -1,6 +1,7 @@
 //! Project the editable triggers for each pass from the same XML scope.
 //! Library and map IDs are independent. Never follow a foreign reference
 //! into a local function call just because the two identifiers coincide.
+pub mod cinema;
 pub mod export;
 use super::{
     placed, presentation as edit,
