@@ -20,7 +20,7 @@ type Pairs = Vec<(String, String)>;
 type JournalOutput = (String, Pairs, Pairs, Vec<String>);
 
 use crate::queries::analysis::RecoveryAnalysis;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 use ums_map::gui::presentation as edit;
 
 fn placed(ids: Vec<i32>) -> BTreeSet<i32> {
@@ -82,35 +82,34 @@ fn observed_calls(
     })
 }
 
+use ums_map::gui::{document, transaction::Patch};
+type Paired = (String, usize, Vec<Patch>);
+
 #[pyfunction]
-fn gate_events(
-    py: Python<'_>,
-    code: &str,
-    scopes: Vec<edit::PauseInput>,
-) -> PyResult<edit::PauseOutput> {
-    py.allow_threads(move || edit::pause(code, scopes))
-        .map_err(PyValueError::new_err)
+fn gate_events(py: Python<'_>, xml: &str, code: &str, library: &str) -> PyResult<Paired> {
+    let (script, count, tx) = py
+        .allow_threads(|| document::pause(xml, code, library))
+        .map_err(PyValueError::new_err)?;
+    Ok((script, count, tx.patches()))
+}
+#[pyfunction]
+fn placed_conditions(py: Python<'_>, xml: &str, code: &str) -> PyResult<Paired> {
+    let (script, count, tx) = py
+        .allow_threads(|| document::conditions(xml, code))
+        .map_err(PyValueError::new_err)?;
+    Ok((script, count, tx.patches()))
 }
 
-type EditorInput = (
-    edit::Tree,
-    HashSet<String>,
-    edit::Actions,
-    Vec<edit::Call>,
-    Vec<String>,
-);
-type EditorOutput = (String, String, String, String, Vec<edit::Update>);
-
+type EditorOutput = (String, String, String, String, Vec<Patch>);
 #[pyfunction]
 fn visual_bindings(
     py: Python<'_>,
     ast: &RecoveryAnalysis,
-    doc: EditorInput,
+    xml: &str,
     code: &str,
     runtime: &str,
     settings: (bool, bool, Vec<i32>),
 ) -> PyResult<EditorOutput> {
-    let (tree, used, actions, calls, references) = doc;
     let (cinema, vision, ids) = settings;
     let options = edit::Options {
         cinema,
@@ -118,21 +117,8 @@ fn visual_bindings(
         doodads: placed(ids),
     };
     ast.with(py, move |a| {
-        let doc = edit::Document {
-            tree,
-            used,
-            actions,
-            calls,
-            references,
-        };
-        let result = edit::plan(a, doc, code, runtime, options)?;
-        Ok((
-            result.code,
-            result.runtime,
-            result.repaint,
-            result.report,
-            result.changes,
-        ))
+        let (out, tx) = document::visual(a, xml, code, runtime, options)?;
+        Ok((out.code, out.runtime, out.repaint, out.report, tx.patches()))
     })
 }
 
@@ -180,6 +166,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(doodad_defaults, module)?)?;
     module.add_function(wrap_pyfunction!(verify_doodad_actions, module)?)?;
     module.add_function(wrap_pyfunction!(gate_events, module)?)?;
+    module.add_function(wrap_pyfunction!(placed_conditions, module)?)?;
     module.add_function(wrap_pyfunction!(visual_bindings, module)?)?;
     module.add_function(wrap_pyfunction!(presentation_token, module)?)?;
     module.add_function(wrap_pyfunction!(observe_actions, module)?)?;

@@ -1,21 +1,12 @@
 //! Cross-check emitted worker dispatches in the two components read from a
 //! packed map. Author IDs are unrestricted. A prefix alone proves nothing.
-use super::{bindings, walk, Item};
+use super::{bindings, walk};
 use roxmltree::{Document, Node};
 use std::collections::{HashMap, HashSet};
 use ums_galaxy::frames::gui::Dispatch;
 use ums_galaxy::{calls::Syntax, effects::Effects, frames::MAX_OWNERS};
 
-fn identity(n: Node<'_, '_>) -> Item {
-    (
-        n.attribute("Type").unwrap_or_default().into(),
-        n.attribute("Id").unwrap_or_default().into(),
-    )
-}
-
-fn active(n: Node<'_, '_>) -> bool {
-    !n.children().any(|c| c.has_tag_name("Disabled"))
-}
+use super::document::{active, definition, identity};
 
 fn run(name: &str) -> Option<u32> {
     let s = name.strip_prefix("UMSW_Run")?;
@@ -190,17 +181,7 @@ pub fn verify(source: &str, xml: &str) -> Result<(usize, usize), String> {
                 .or_default()
                 .push(n),
             Some("Trigger" | "FunctionDef" | "Category") => {
-                let name = n
-                    .children()
-                    .find(|c| c.has_tag_name("Identifier"))
-                    .and_then(|c| c.text())
-                    .unwrap_or_default();
-                let items = n
-                    .children()
-                    .filter(|c| c.has_tag_name("Item"))
-                    .map(identity)
-                    .collect();
-                definitions.push((identity(n), active(n), name.to_owned(), items));
+                definitions.push(definition(n));
                 nodes.push(n);
             }
             _ => {}

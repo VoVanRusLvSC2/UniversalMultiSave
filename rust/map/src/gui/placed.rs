@@ -22,9 +22,12 @@ pub fn groups(
     wrappers: HashSet<String>,
 ) -> Result<Vec<Vec<Change>>, String> {
     let mut index = HashMap::new();
+    let mut ambiguous = HashSet::new();
     let mut reserved = HashSet::new();
     for (i, (key, _, _)) in nodes.iter().enumerate() {
-        index.insert(key, i);
+        if index.insert(key, i).is_some() {
+            ambiguous.insert(key);
+        }
         reserved.insert(key.clone());
     }
     let mut seen = HashSet::new();
@@ -34,6 +37,9 @@ pub fn groups(
         .map(|mut pending| {
             let mut changes = Vec::new();
             while let Some(key) = pending.pop() {
+                if ambiguous.contains(&key) {
+                    return Err(format!("Ambiguous placed reference {} {}", key.0, key.1));
+                }
                 let Some(&i) = index.get(&key) else { continue };
                 if !seen.insert(i) {
                     continue;

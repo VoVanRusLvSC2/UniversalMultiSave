@@ -4,11 +4,13 @@ use std::collections::{HashMap, HashSet};
 
 pub mod actions;
 pub mod binding;
+pub mod document;
 pub mod guards;
 pub mod placed;
 pub mod presentation;
 pub mod readback;
 pub mod records;
+pub mod transaction;
 pub mod workers;
 pub type Item = (String, String);
 pub type Definition = (Item, bool, String, Vec<Item>);

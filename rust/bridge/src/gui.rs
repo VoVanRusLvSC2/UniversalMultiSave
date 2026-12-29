@@ -4,29 +4,6 @@ use std::collections::HashSet;
 use ums_map::gui;
 
 #[pyfunction]
-fn placed_groups(
-    nodes: Vec<gui::placed::Node>,
-    roots: Vec<Vec<gui::Item>>,
-    wrappers: HashSet<String>,
-) -> PyResult<Vec<Vec<gui::placed::Change>>> {
-    gui::placed::groups(&nodes, roots, wrappers).map_err(PyValueError::new_err)
-}
-
-#[pyfunction]
-fn placed_parameters(
-    nodes: Vec<gui::placed::Node>,
-    pending: Vec<gui::Item>,
-) -> PyResult<Vec<gui::placed::Change>> {
-    gui::placed::plan(&nodes, pending).map_err(PyValueError::new_err)
-}
-
-#[pyfunction]
-fn placed_conditions(py: Python<'_>, source: &str) -> PyResult<String> {
-    py.allow_threads(|| ums_galaxy::events::conditions::rewrite(source))
-        .map_err(PyValueError::new_err)
-}
-
-#[pyfunction]
 fn gui_binding_slot(
     items: Vec<gui::Item>,
     definitions: Vec<gui::Definition>,
@@ -224,9 +201,6 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("FIELD_UI", codecs::UI.to_vec())?;
     module.add_function(wrap_pyfunction!(widget_bindings, module)?)?;
     module.add_function(wrap_pyfunction!(guard_dialogs, module)?)?;
-    module.add_function(wrap_pyfunction!(placed_groups, module)?)?;
-    module.add_function(wrap_pyfunction!(placed_parameters, module)?)?;
-    module.add_function(wrap_pyfunction!(placed_conditions, module)?)?;
     module.add_function(wrap_pyfunction!(gui_binding_slot, module)?)?;
     module.add_function(wrap_pyfunction!(gui_tree, module)?)?;
     module.add_function(wrap_pyfunction!(campaign_includes, module)?)?;
