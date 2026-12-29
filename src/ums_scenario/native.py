@@ -12,7 +12,9 @@ except ModuleNotFoundError as error:
     ) from error
 
 required = (
-    "verify_indexed_families", "widget_candidates", "widget_journals",
+    "verify_indexed_families", "verify_wait_ui",
+    "verify_factory_claims", "verify_observed_claims", "verify_guarded_transfers",
+    "separate_window_claims", "widget_candidates", "widget_journals",
     "FieldSchema", "field_signature", "layer_families", "layer_guards",
     "native_classes", "type_audit", "SDK_RULES", "SDK_MESSAGES", "SDK_CONTROL_READS", "sdk_evidence",
     "RecoveryFrontend", "RecoverySession", "RecoveryAnalysis", "committed_labels", "retain_controls", "query_stats", "reset_queries", "RecoveryEngine", "RecoveryError", "RecoveryStackError", "deep_query",

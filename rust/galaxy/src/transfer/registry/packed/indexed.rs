@@ -1,7 +1,7 @@
 //! Independent verification of indexed controls. Match Galaxy tokens
 //! inside the correct binding and phase, never substrings of user strings.
 use super::{
-    calls::{endpoints, lex},
+    calls::{endpoints, has, locate},
     key, CHECK, PREP, RESET, SAVE,
 };
 use std::collections::{HashMap, HashSet};
@@ -17,19 +17,6 @@ struct Field<'a> {
 struct Plan<'a> {
     fields: HashMap<String, Field<'a>>,
     siblings: HashMap<&'a str, Vec<&'a str>>,
-}
-
-fn locate(words: &[&str], code: &str) -> Result<Option<usize>, String> {
-    let needle = lex(code)?;
-    if needle.is_empty() {
-        return Err("Empty UI witness".into());
-    }
-    Ok(words
-        .windows(needle.len())
-        .position(|slice| slice == needle))
-}
-fn has(words: &[&str], code: &str) -> Result<bool, String> {
-    Ok(locate(words, code)?.is_some())
 }
 
 impl<'a> Plan<'a> {
@@ -231,14 +218,17 @@ mod tests {
         let source = format!(
             r#"void {RESET}(){{k={key}; UMSL48_Caption(k);}} bool {CHECK}(){{k={key}; if(!UMSL48_HasCaption(k)){{return false;}}}}"#
         );
-        assert_eq!(verify(&lex(&source).unwrap(), &rows), Ok(1));
+        assert_eq!(
+            verify(&super::super::calls::lex(&source).unwrap(), &rows),
+            Ok(1)
+        );
         for replacement in [
             r#""!UMSL48_HasCaption(k)""#,
             "!BadUMSL48_HasCaption(k)",
             "false",
         ] {
             let damaged = source.replace("!UMSL48_HasCaption(k)", replacement);
-            assert!(verify(&lex(&damaged).unwrap(), &rows).is_err());
+            assert!(verify(&super::super::calls::lex(&damaged).unwrap(), &rows).is_err());
         }
     }
     #[test]

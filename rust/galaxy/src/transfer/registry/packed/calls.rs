@@ -225,6 +225,19 @@ impl Witness {
     }
 }
 
+pub(super) fn locate(words: &[&str], code: &str) -> Result<Option<usize>, String> {
+    let needle = lex(code)?;
+    if needle.is_empty() {
+        return Err("Empty UI witness".into());
+    }
+    Ok(words
+        .windows(needle.len())
+        .position(|slice| slice == needle))
+}
+pub(super) fn has(words: &[&str], code: &str) -> Result<bool, String> {
+    Ok(locate(words, code)?.is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

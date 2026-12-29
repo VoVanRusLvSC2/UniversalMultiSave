@@ -804,22 +804,12 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     verify_camera_bounds(stream, ends, startup)
     from ums_scenario.verification.live_owners import verify_live_owners
     from ums_scenario.verification.widget_factory import verify_indexed_families
-    from ums_scenario.verification.widget_factory import verify_frame_controls
-    from ums_scenario.verification.widget_factory import verify_overlays
-    from ums_scenario.verification.widget_factory import verify_motion_panels
-    from ums_scenario.verification.wait_windows import verify_wait_windows
-    windows = verify_wait_windows(stream, ends, startup)
-    if inventory is not None and windows:
-        inventory["waitWindows"] = windows
-    motion = verify_motion_panels(stream, ends, startup)
-    if inventory is not None and motion:
-        inventory["motionPanels"] = motion
-    overlays = verify_overlays(stream, ends, startup)
-    if inventory is not None and overlays:
-        inventory["waitOverlays"] = overlays
-    transfers = verify_frame_controls(stream, ends, startup)
-    if inventory is not None and transfers:
-        inventory["waitControls"] = transfers
+    from ums_scenario.native import core as native_ui
+    totals = native_ui.verify_wait_ui(stream, startup, "all")
+    if inventory is not None:
+        for name, count in zip(("waitWindows", "motionPanels", "waitOverlays", "waitControls"), totals):
+            if count:
+                inventory[name] = count
     indexed = verify_indexed_families(stream, ends, startup)
     if inventory is not None and indexed:
         inventory["indexedFamilies"] = indexed

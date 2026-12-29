@@ -80,76 +80,8 @@ def widget_factories(rows):
 
 
 def verify_claims(sources, factories, rows=()):
-    # The original editable include and the restore pass must use the
-    # very same field, subscript and key. Ignore comments and literals.
-    from ums_scenario.verification.widget_factory import check_borrowed_sources
-    borrowed = {'"'+key+'"': [t.text for t in tokens(path)] for row in rows
-                if row.startswith("BorrowedControl48\t") for _,path,key in [row.split("\t")]}
-    seen_borrowed = set()
-    wait_sites = {r.split("\t")[1] for r in rows if r.startswith("WindowRecipe49\t")}
-    replay = {}
-    for row in rows:
-        if row.startswith("BorrowedReplay49\t"):
-            _,kind,path,owner = row.split("\t")
-            key = '"'+binding_key(path,kind)+'"'
-            if kind!="Control" or key not in borrowed or key in replay:
-                raise ValueError(f"Unbound replay claim {path}")
-            replay[key] = "UMSX_Scalar"+binding_key(owner,"Dialog")
-    restored = set()
-    anonymous = {line.split("\t")[1] for line in rows if line.startswith("AnonymousWidget48\t")}
-    if not anonymous.issubset({path for _,path,_ in factories.values()}):
-        raise ValueError("Anonymous control missing from UI factory manifest")
-    expected={key[:-1]+'_"': info for key,info in factories.items()}
-    found=Counter()
-    for source in sources:
-        if "UMSL47_Claim" not in source:
-            continue
-        lexed = list(tokens(source))
-        stream=[t.text for t in lexed]
-        if borrowed and wait_sites and "UMSW49_PrepareWindow" in source:
-            from ums_scenario.verification.widget_factory import separate_window_claims
-            stream = separate_window_claims(lexed, wait_sites)
-        if borrowed:
-            if replay and "UMSX_Scalar" in source:
-                from ums_scenario.parser.lexer import pairs
-                ends = pairs(lexed)
-                # A correct original claim cannot stand in for a missing
-                # registration inside a reconstructed window, or vice versa.
-                outside = stream.copy()
-                for i,word in enumerate(stream):
-                    if word not in replay.values() or stream[i+1:i+4]!=["(",")","{"]:
-                        continue
-                    stop = ends[i+3]
-                    body = stream[i+4:stop]
-                    seen = set()
-                    check_borrowed_sources(body, borrowed, seen)
-                    required = {key for key,fn in replay.items() if fn==word}
-                    if seen!=required or seen & restored or any(body.count(k)!=1 for k in seen):
-                        raise ValueError(f"Wrong borrowed slot in {word}")
-                    restored.update(seen)
-                    outside[i:stop] = [""]*(stop-i)
-                check_borrowed_sources(outside, borrowed, seen_borrowed)
-            else:
-                check_borrowed_sources(stream, borrowed, seen_borrowed)
-        for i,name in enumerate(stream[:-9]):
-            if name!="UMSL47_Claim" or stream[i+2] not in expected:
-                continue
-            key,slot=stream[i+2],stream[i+6]
-            kind,path,_=expected[key]
-            target=[t.text for t in tokens(path.replace("[i0]",f"[{slot}]"))]
-            args=["(",key,"+","IntToString","(",slot,")",",",str(kind=="Control").lower(),",",*target,")",";"]
-            if stream[i+1:i+1+len(args)]!=args:
-                raise ValueError(f"Incorrect UI slot claim {key}")
-            if path in anonymous:
-                from ums_scenario.verification.widget_factory import verify_anonymous_call
-                verify_anonymous_call(stream, i, target, expected[key][2])
-            found[key]+=1
-    if restored != set(replay):
-        raise ValueError("Missing borrowed UI replay claim")
-    if seen_borrowed != set(borrowed):
-        raise ValueError("Missing borrowed UI ownership claim")
-    if found!=Counter(expected.keys()):
-        raise ValueError("Missing or repeated source UI ownership claim")
+    from ums_scenario.native import core
+    core.verify_factory_claims(list(sources), factories, list(rows))
 
 
 def verify_factories(stream, ends, factories):
