@@ -157,6 +157,7 @@ impl TransferPlan {
 }
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(publication::scenario_inputs, module)?)?;
     module.add_function(wrap_pyfunction!(publication::retain_controls, module)?)?;
     module.add_function(wrap_pyfunction!(checkpoint_ref, module)?)?;
     module.add_function(wrap_pyfunction!(area_witness, module)?)?;

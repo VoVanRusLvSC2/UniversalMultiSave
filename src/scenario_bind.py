@@ -234,39 +234,26 @@ def expand(
     if banks_only:
         write_copy(source, target, root, code, map_id, bank_review, False, slots=slots)
         return
-    locals_ = (
-        {
-            path.relative_to(source): text
-            for path, text in local_sources(source)[0].items()
-            if path.name.lower() != "mapscript.galaxy"
-        }
-        if expanded
-        else {}
-    )
-    if expanded and locals_:
-        init_hooks = {
-            node.text.strip() for node in root.findall("Element[@Type='CustomScript']/InitFunc")
-            if node.text and node.text.strip()
-        }
-        if init_hooks:
-            local_functions=[fn for text in locals_.values() for fn in functions(text)]
-            unsafe_init=init_hooks & suspending([*functions(code),*local_functions])
-            if unsafe_init:
-                raise ValueError("Unowned script initializer can suspend: "+", ".join(sorted(unsafe_init)))
-    from ums_scenario.source import campaign_includes
-    external_libs = campaign_includes(root, code) if expanded else {}
-    audit_sources = {"MapScript.galaxy":code, **{p.as_posix():v for p,v in locals_.items()}} if expanded else {}
-    if expanded:
-        from ums_scenario.analysis.overwritten_controls import retain_controls
-        from ums_scenario.analysis.scroll_labels import publish_scroll_labels
-        # Audit author locations against the input. Frame classification also
-        # needs the generated scrolling label declarations before retention.
-        scroll_labels = {}
-        published = publish_scroll_labels(code, tuple(locals_.values()), scroll_labels)
-        frame_sources = (published, *locals_.values())
-        code = retain_controls(locals_, published)
+    from ums_scenario.analysis.call_graph import current_effects
+    from ums_scenario.frontend.recovery_ast import _analysis
+    from ums_scenario.editor_transaction import snapshot
+    from ums_scenario.native import core
+
     scripts = None
+    locals_, external_libs, audit_sources = {}, {}, {}
     if expanded:
+        external, originals, scroll_labels, published, changes = core.scenario_inputs(
+            _analysis(), current_effects(), source, snapshot(root), code,
+        )
+        external_libs = dict(external)
+        audit_sources = {"MapScript.galaxy": code, **dict(originals)}
+        frame_sources = (published, *(text for _, text in originals))
+        outputs = list(frame_sources)
+        for index, replacement in changes:
+            outputs[index] = replacement
+        code = outputs[0]
+        locals_ = {Path(path): outputs[i] for i, (path, _) in enumerate(originals, 1)}
+        del originals, outputs, changes, published
         from ums_scenario.frontend.tree_cache import project
         settings = dict(keep=keep, expanded=expanded, strict=strict, players=players, banks_only=banks_only)
         with project({"<export>": code, **locals_}, settings, dependencies):
@@ -487,11 +474,6 @@ def expand(
     if trigger not in root or load not in trigger:
         raise ValueError("The UMS startup action was detached during GUI conversion.")
     from ums_scenario.compiler.dynamic import WATCH_ID
-    from ums_scenario.analysis.call_graph import current_effects
-    from ums_scenario.frontend.recovery_ast import _analysis
-    from ums_scenario.editor_transaction import snapshot
-    from ums_scenario.native import core
-
     required = scripts.scripts if scripts and scripts.rows else ()
     inspect = "CustomWait\t" in review or bool(locals_ and "Blocked\t" in review)
     code, xml, counts = core.export_scenario(

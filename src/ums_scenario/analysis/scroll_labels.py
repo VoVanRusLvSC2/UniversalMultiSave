@@ -1,10 +1,10 @@
 """Map-owned scrolling text is committed only after worker and UI planning."""
-from ..frontend.recovery_ast import _analysis, index
+from ..frontend.recovery_ast import _analysis
 from ..native import core
 
 
 def publish_scroll_labels(source, libraries, bindings=None):
-    text, claims = _analysis().publish_labels(source, list(libraries), bindings is not None, index)
+    text, claims = _analysis().publish_labels(source, list(libraries), bindings is not None)
     if bindings is not None:
         bindings.update(claims)
     return text

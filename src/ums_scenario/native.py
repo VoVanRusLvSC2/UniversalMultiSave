@@ -25,7 +25,7 @@ required = (
     "selector_plans", "selector_windows", "selector_recipe", "emit_selectors", "verify_selectors", "widget_candidates", "widget_journals",
     "FieldSchema", "field_signature", "layer_families", "layer_guards",
     "native_classes", "type_audit", "SDK_RULES", "SDK_MESSAGES", "SDK_CONTROL_READS", "sdk_evidence",
-    "RecoveryFrontend", "RecoverySession", "RecoveryAnalysis", "committed_labels", "retain_controls", "query_stats", "reset_queries", "RecoveryEngine", "RecoveryError", "RecoveryStackError", "deep_query",
+    "RecoveryFrontend", "RecoverySession", "RecoveryAnalysis", "committed_labels", "retain_controls", "scenario_inputs", "query_stats", "reset_queries", "RecoveryEngine", "RecoveryError", "RecoveryStackError", "deep_query",
     "SourcePositions", "cache_read", "cache_write", "cache_fingerprint", "project_fingerprint",
     "EventCatalog", "is_player_response", "entry_bridge", "dispatch_entry", "entry_flags", "entry_guard", "entry_init",
     "array_indices", "wait_locals", "shared_slots", "cell_aliases", "refine_cells",

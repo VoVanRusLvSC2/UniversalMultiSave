@@ -28,6 +28,7 @@ pub mod library_observers;
 pub mod markers;
 pub mod objects;
 mod observers;
+pub mod publication;
 pub mod readers;
 pub mod region_diagnostics;
 pub mod regions;

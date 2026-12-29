@@ -7,6 +7,7 @@ pub mod binding;
 pub mod document;
 pub mod format;
 pub mod guards;
+pub mod inputs;
 pub mod placed;
 pub mod presentation;
 pub mod readback;

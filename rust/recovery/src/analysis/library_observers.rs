@@ -13,7 +13,7 @@ pub type Sources = Vec<(String, String)>;
 pub type LibraryChanges = (String, Vec<(usize, String)>);
 
 impl Analysis<'_> {
-    fn project_session(&self) -> Result<Session, Failure> {
+    pub(super) fn project_session(&self) -> Result<Session, Failure> {
         Ok(Session::new(
             self.frontend.bundle("project").map_err(Failure::Query)?,
             false,
@@ -37,19 +37,32 @@ impl Analysis<'_> {
 
     /// Includes dependency-specific waits supplied by the active project.
     pub fn initializer_suspends(&self, effects: &Effects, source: &str) -> Result<bool, Failure> {
+        Ok(self
+            .suspending_sources(effects, [source])?
+            .contains("InitMap"))
+    }
+
+    pub fn suspending_sources<'s>(
+        &self,
+        effects: &Effects,
+        sources: impl IntoIterator<Item = &'s str>,
+    ) -> Result<HashSet<String>, Failure> {
         let mut project = self.project_session()?;
-        let definitions = self
-            .functions_for(&mut project, effects, source)?
-            .into_iter()
-            .map(|f| {
-                (
-                    f.name,
-                    f.calls.into_iter().map(|(name, _)| name).collect(),
-                    !f.waits.is_empty(),
-                )
-            })
-            .collect::<Vec<_>>();
-        Ok(ums_galaxy::effects::suspending(&definitions).contains("InitMap"))
+        let mut definitions = vec![];
+        for source in sources {
+            definitions.extend(
+                self.functions_for(&mut project, effects, source)?
+                    .into_iter()
+                    .map(|f| {
+                        (
+                            f.name,
+                            f.calls.into_iter().map(|(name, _)| name).collect(),
+                            !f.waits.is_empty(),
+                        )
+                    }),
+            );
+        }
+        Ok(ums_galaxy::effects::suspending(&definitions))
     }
 
     pub fn observer_report(&self, effects: &Effects, source: &str) -> Result<String, Failure> {

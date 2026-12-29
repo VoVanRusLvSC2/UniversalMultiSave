@@ -85,25 +85,8 @@ impl RecoveryAnalysis {
         source: &str,
         libraries: Vec<String>,
         tracked: bool,
-        index: &Bound<'_, PyAny>,
     ) -> PyResult<(String, Claims)> {
-        let unchanged = || Ok((source.to_owned(), Claims::new()));
-        if !scroll::relevant(source) {
-            return unchanged();
-        }
-        let Some(functions) = definitions(index, source)? else {
-            return unchanged();
-        };
-        for library in &libraries {
-            if scroll::inspect_library(library)
-                && definitions(index, library)?.is_none_or(|defs| scroll::shadowed(&defs))
-            {
-                return unchanged();
-            }
-        }
-        self.with(py, |a| {
-            a.publish_labels(source, &libraries, &functions, tracked)
-        })
+        self.with(py, |a| a.scroll_publications(source, &libraries, tracked))
     }
     #[staticmethod]
     fn clock_names(py: Python<'_>, source: &str) -> PyResult<Vec<String>> {
@@ -573,24 +556,7 @@ impl RecoveryAnalysis {
 }
 
 use pyo3::types::PyDict;
-use ums_galaxy::frames::scroll::{self, Claims, Function};
-
-fn definitions(index: &Bound<'_, PyAny>, source: &str) -> PyResult<Option<Vec<Function>>> {
-    let tree = index.call1((source,))?;
-    if tree.get_item("errors")?.is_truthy()? {
-        return Ok(None);
-    }
-    let mut functions = vec![];
-    for item in tree.get_item("functions")?.try_iter()? {
-        let item = item?;
-        functions.push((
-            item.get_item(0)?.extract()?,
-            item.get_item(1)?.extract()?,
-            item.get_item(2)?.extract()?,
-        ));
-    }
-    Ok(Some(functions))
-}
+use ums_galaxy::frames::scroll::{self, Claims};
 
 #[pyfunction]
 pub(super) fn committed_labels(
