@@ -1,0 +1,187 @@
+//! Control cursor evidence joins at the publication site, never by the
+//! name of the last matching constructor or the enclosing map.
+use super::Sites;
+use crate::transfer::Names;
+use std::collections::{HashMap, HashSet};
+
+pub enum External<'a> {
+    Symbols(Names),
+    Source(&'a str),
+}
+impl External<'_> {
+    fn contains(&self, symbol: &str) -> bool {
+        match self {
+            Self::Symbols(names) => names.contains(symbol),
+            Self::Source(text) => text.contains(symbol),
+        }
+    }
+}
+
+pub struct Candidate {
+    pub site: usize,
+    pub kind: String,
+    pub symbols: Names,
+}
+impl Candidate {
+    fn private(&self, external: &External) -> bool {
+        self.symbols.iter().all(|symbol| !external.contains(symbol))
+    }
+}
+#[derive(Default)]
+pub struct Flow {
+    pub sites: Sites,
+    pub pending: Vec<Candidate>,
+    pub known: Vec<usize>,
+    pub origins: HashSet<usize>,
+    pub required: HashSet<usize>,
+    pub guarded: Names,
+}
+impl Flow {
+    /// A guarded split builder may resolve a missing parent later. An
+    /// unrelated marker for another site of the same field is insufficient.
+    pub fn classify(&self, external: &External) -> Result<(Vec<usize>, Names), String> {
+        let mut rejected = Names::new();
+        let mut candidates = HashSet::new();
+        let mut claims = vec![0usize; self.sites.len()];
+        for &idx in &self.known {
+            *claims.get_mut(idx).ok_or("invalid raw control site")? += 1;
+        }
+        for item in &self.pending {
+            let (field, role, owner) = self
+                .sites
+                .get(item.site)
+                .ok_or("invalid pending control site")?;
+            claims[item.site] += 1;
+            candidates.insert(field);
+            let root = field.split(['.', '[']).next().unwrap();
+            let guarded = self.guarded.contains(field)
+                && self.origins.contains(&item.site)
+                && self.required.contains(&item.site);
+            if role != "Control"
+                || (owner == "?" && !guarded)
+                || external.contains(root)
+                || !item.private(external)
+            {
+                rejected.insert(field.clone());
+            }
+        }
+        for ((field, role, _), count) in self.sites.iter().zip(claims) {
+            if candidates.contains(field) && (role != "Control" || count != 1) {
+                rejected.insert(field.clone());
+            }
+        }
+        let mut accepted: Vec<_> = self
+            .pending
+            .iter()
+            .enumerate()
+            .filter_map(|(i, row)| (!rejected.contains(&self.sites[row.site].0)).then_some(i))
+            .collect();
+        accepted.sort_by_key(|i| self.pending[*i].site);
+        Ok((accepted, rejected))
+    }
+}
+
+pub type Types = Vec<(usize, String)>;
+#[derive(Default)]
+pub struct Additions {
+    pub types: Types,
+    pub lists: Vec<(String, usize)>,
+}
+
+pub fn registered(
+    sites: &Sites,
+    lists: &[Candidate],
+    dispatch: &[Candidate],
+    external: &External,
+) -> Result<Additions, String> {
+    let mut out = Additions::default();
+    for (i, candidate) in lists.iter().enumerate() {
+        if candidate.private(external) {
+            let name = &sites.get(candidate.site).ok_or("invalid list site")?.0;
+            out.types.push((candidate.site, candidate.kind.clone()));
+            out.lists.push((name.clone(), i));
+        }
+    }
+    out.types.extend(
+        dispatch
+            .iter()
+            .filter(|item| item.private(external))
+            .map(|item| (item.site, item.kind.clone())),
+    );
+    Ok(out)
+}
+
+#[derive(Default)]
+pub struct Workers {
+    pub borrowed: Names,
+    pub invalid: Names,
+    pub destroyed: Names,
+    pub records: Vec<(String, Vec<String>)>,
+}
+
+impl Workers {
+    /// Build the unique site index once. Anonymous callbacks can only
+    /// publish an extra type if exactly one writer issued the constructor.
+    pub fn select(&self, sites: &Sites) -> (Vec<usize>, Types) {
+        let mut unique = HashMap::new();
+        for (i, (field, role, _)) in sites.iter().enumerate() {
+            if role == "Control" {
+                unique
+                    .entry(field)
+                    .and_modify(|v| *v = None)
+                    .or_insert(Some(i));
+            }
+        }
+        let mut selected = vec![];
+        let mut extras = vec![];
+        for (i, (field, makers)) in self.records.iter().enumerate() {
+            if !self.borrowed.contains(field)
+                || self.invalid.contains(field)
+                || self.destroyed.contains(field)
+            {
+                continue;
+            }
+            selected.push(i);
+            let Some(site) = unique.get(field).copied().flatten() else {
+                continue;
+            };
+            let [maker] = makers.as_slice() else { continue };
+            if let Some(kind @ ("Label" | "Button" | "Image")) =
+                maker.strip_prefix("libNtve_gf_CreateDialogItem")
+            {
+                extras.push((site, format!("c_triggerControlType{kind}")));
+            }
+        }
+        (selected, extras)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn guarded_origin_must_cover_the_same_site() {
+        let mut flow = Flow {
+            sites: vec![
+                ("x".into(), "Control".into(), "?".into()),
+                ("x".into(), "Control".into(), "parent".into()),
+            ],
+            pending: vec![Candidate {
+                site: 0,
+                kind: "Button".into(),
+                symbols: Names::from(["make".into()]),
+            }],
+            guarded: Names::from(["x".into()]),
+            required: HashSet::from([0]),
+            origins: HashSet::from([1]),
+            known: vec![1],
+        };
+        let admitted = |f: &Flow, s: &str| !f.classify(&External::Source(s)).unwrap().0.is_empty();
+        assert!(!admitted(&flow, ""));
+        flow.origins.insert(0);
+        assert!(admitted(&flow, ""));
+        assert!(!admitted(&flow, "make()"));
+        flow.known.push(1);
+        assert!(!admitted(&flow, ""));
+    }
+}

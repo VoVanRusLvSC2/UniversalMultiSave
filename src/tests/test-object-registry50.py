@@ -105,7 +105,11 @@ assert "buttons[]" in isolated_effects(multi, [])
 assert not isolated_effects(multi, ["Setup"])
 assert ObjectRegistry(multi).controls["buttons[]"].allocation_gap()=="untyped-site"
 assert ObjectRegistry.registered(multi, "").describe("Control","buttons[i0]")["stage"]=="typed"
-assert ObjectRegistry.registered(multi, "Setup").describe("Control","buttons[i0]")["stage"]=="untyped-site"
+# Text and exact symbol sets are both valid external scopes. A substring
+# match inside another symbol must not stop a symbol-based lookup.
+for outside in ("Setup", {"Setup"}):
+    assert ObjectRegistry.registered(multi, outside).describe("Control","buttons[i0]")["stage"]=="untyped-site"
+assert ObjectRegistry.registered(multi, {"SetupOther"}).describe("Control","buttons[i0]")["stage"]=="typed"
 # The cursor alone may not reveal the parent. A registered factory
 # must prove that owner before this type evidence can become a profile.
 from types import SimpleNamespace

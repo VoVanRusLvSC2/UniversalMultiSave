@@ -1,5 +1,6 @@
 //! Allocation evidence belongs to a single Recovery tree. Site indices
 //! identify publications. They are never compared across includes.
+pub mod cursor;
 pub mod factories;
 pub mod layout;
 pub mod subscriptions;

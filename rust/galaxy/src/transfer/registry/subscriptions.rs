@@ -3,6 +3,7 @@
 use super::layout::declaration;
 use crate::transfer::{Names, Routes};
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 type Counts = HashMap<String, usize>;
 type Comparisons = BTreeMap<(String, String, &'static str), usize>;
 
@@ -42,9 +43,9 @@ pub fn wildcards(totals: Vec<(String, usize)>, listeners: Vec<(String, String)>)
 
 #[derive(Default)]
 pub struct Events {
-    pub pointers: Routes,
-    pub checks: Counts,
-    pub selections: Counts,
+    pub pointers: Arc<Routes>,
+    pub checks: Arc<Counts>,
+    pub selections: Arc<Counts>,
     pub scalar: Vec<(String, String, String)>,
     pub indexed: Vec<(String, String)>,
     pub reverse: Vec<(String, String)>,
@@ -63,9 +64,9 @@ pub struct Rows {
 
 #[derive(Clone)]
 pub enum Binding {
-    Pointer(Comparisons, Routes),
-    Checked(BTreeMap<(String, String), usize>, Counts),
-    List(BTreeMap<String, usize>, Counts, Rows),
+    Pointer(Comparisons, Arc<Routes>),
+    Checked(BTreeMap<(String, String), usize>, Arc<Counts>),
+    List(BTreeMap<String, usize>, Arc<Counts>, Rows),
 }
 
 fn target_allowed(path: &str, dynamic: bool) -> bool {
@@ -287,6 +288,22 @@ pub struct Claim {
     pub binding: Option<Binding>,
 }
 
+impl Claim {
+    pub fn private_worker(&self) -> bool {
+        let (native, changes, baseline) = &self.origin;
+        let kind = native
+            .strip_prefix("c_triggerControlType")
+            .unwrap_or(native);
+        let writes = changes.iter().cloned().collect::<Names>();
+        self.binding.is_none()
+            && writes.is_subset(&crate::transfer::profiles::registered(
+                kind,
+                &writes,
+                &baseline.iter().cloned().collect(),
+            ))
+    }
+}
+
 impl super::Registry {
     pub fn claims(
         &self,
@@ -376,7 +393,7 @@ mod tests {
     #[test]
     fn dynamic_target_needs_a_full_family_and_one_owner() {
         let events = Events {
-            pointers: Routes::from([("t".into(), "Click".into())]),
+            pointers: Routes::from([("t".into(), "Click".into())]).into(),
             reverse: vec![("F".into(), "cells[i]".into())],
             ..Default::default()
         };

@@ -36,7 +36,7 @@ fn pairs(seq: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String)>> {
         })
         .collect()
 }
-fn rows<'py>(facts: &Bound<'py, PyAny>, key: &str) -> PyResult<Bound<'py, PyAny>> {
+pub(super) fn rows<'py>(facts: &Bound<'py, PyAny>, key: &str) -> PyResult<Bound<'py, PyAny>> {
     facts.call_method1("get", (key, Vec::<String>::new()))
 }
 fn counts(seq: &Bound<'_, PyAny>) -> PyResult<HashMap<String, usize>> {
@@ -69,7 +69,7 @@ fn wildcard_subscriptions(facts: &Bound<'_, PyAny>) -> PyResult<Routes> {
 type Journal = (String, i32, usize, Option<String>, Option<String>);
 type Accepted = (String, Origin, Option<EventProof>);
 
-#[pyfunction(signature=(registry,facts,effects,lists,outside,occupied))]
+#[pyfunction(signature=(registry,facts,effects,lists,outside,occupied,worker=false))]
 fn control_claims(
     registry: &WidgetRegistry,
     facts: &Bound<'_, PyAny>,
@@ -77,12 +77,13 @@ fn control_claims(
     lists: HashMap<String, Journal>,
     outside: &str,
     occupied: Option<Names>,
+    worker: bool,
 ) -> PyResult<Vec<Accepted>> {
     let clicks = rows(facts, "clicks")?;
     let events = Events {
-        pointers: wildcard_subscriptions(facts)?,
-        checks: counts(&rows(facts, "checkedListeners")?)?,
-        selections: counts(&rows(facts, "selectionChanged")?)?,
+        pointers: wildcard_subscriptions(facts)?.into(),
+        checks: counts(&rows(facts, "checkedListeners")?)?.into(),
+        selections: counts(&rows(facts, "selectionChanged")?)?.into(),
         scalar: if clicks.len()? > 1 {
             triples(&clicks.get_item(1)?)?
         } else {
@@ -121,6 +122,7 @@ fn control_claims(
         .0
         .claims(summaries, &events, &lists, outside, occupied.as_ref())
         .into_iter()
+        .filter(|claim| !worker || claim.private_worker())
         .map(|c| (c.name, c.origin, c.binding.map(EventProof)))
         .collect())
 }

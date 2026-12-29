@@ -31,18 +31,10 @@ class ObjectRegistry:
         from .cursor_flow import linked_widgets
 
         linked = linked_widgets(facts, outside)
-        sites = linked.get("widgetOwners", ())
-        extra = list(linked.get("registeredEdits", ()))
-        lists = {}
-        for i, kind, symbols, labels, selected, *position in linked.get("registeredLists", ()):
-            if not any(symbol in outside for symbol in symbols):
-                extra.append((i, kind))
-                lists[sites[i][0]] = (labels, selected, *position)
-        for (i, kind, *_), symbols in linked.get("dispatchControls", ()):
-            if not any(symbol in outside for symbol in symbols):
-                extra.append((i, kind))
-        registry = cls(linked, extra)
-        registry.list_values = lists
+        types, accepted = core.registered_imports(linked, outside)
+        registry = cls(linked, [*linked.get("registeredEdits", ()), *types])
+        registry.list_values = {name: tuple(linked["registeredLists"][i][3:])
+                                for name, i in accepted}
         return registry
 
     def __init__(self, facts, extra_types=()):

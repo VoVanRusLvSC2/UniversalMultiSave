@@ -1,5 +1,5 @@
 """Link control-cursor proofs without modifying the cached syntax tree."""
-from collections import Counter, defaultdict
+from ..native import core
 
 
 def linked_widgets(facts, external, *, guarded=()):
@@ -12,33 +12,10 @@ def linked_widgets(facts, external, *, guarded=()):
     candidates = facts.get("flowControls")
     if not candidates:
         return facts
-    sites = facts["widgetOwners"]
-    # A flow proof only identifies the control kind. For a split builder,
-    # its guarded parent comes from a distinct allocation analysis. Join
-    # the proofs by site, never by assuming every unknown owner is safe.
-    conditional = set()
-    if guarded:
-        origins = dict(facts.get("cursorCandidates", ()))
-        for site, calls in facts.get("cursorRequirements", ()):
-            if calls and site in origins and sites[site][0] in guarded:
-                conditional.add(site)
-    pending = defaultdict(list)
-    blocked = set()
-    for row, symbols in candidates:
-        field, role, owner = sites[row[0]]
-        root = field.split(".", 1)[0].split("[", 1)[0]
-        if (role != "Control" or (owner == "?" and row[0] not in conditional) or root in external
-                or any(name in external for name in symbols)):
-            blocked.add(field)
-        pending[field].append(row)
-
+    positions, blocked = core.cursor_claims(facts, external, guarded)
+    # Keep Recovery's original arguments and offsets. These records are
+    # consumed by multiple independent checks on the packed script.
     known = list(facts.get("rawControls", ()))
-    actual = Counter(i for i, *_ in known)
-    for rows in pending.values():
-        actual.update(r[0] for r in rows)
-    for i, (name, role, _) in enumerate(sites):
-        if name in pending and (role != "Control" or actual[i] != 1):
-            blocked.add(name)
-    accepted = [row for field, values in pending.items() if field not in blocked for row in values]
+    accepted = [candidates[i][0] for i in positions]
     return dict(facts, rawControls=sorted([*known, *accepted], key=lambda row: row[0]),
                 controlEffects=[row for row in facts.get("controlEffects", ()) if row[0] not in blocked])

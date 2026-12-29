@@ -2,7 +2,7 @@
 import json
 
 from ..native import core
-from .control_plan import covered_operations, registered_operations
+from .control_plan import covered_operations
 
 
 def _journal(labels, selected, publication=0, placement=None, writers=None):
@@ -13,7 +13,7 @@ def _journal(labels, selected, publication=0, placement=None, writers=None):
             encode(writers) if writers else None)
 
 
-def isolated_effects(facts, others, clicks=None, *, remember=None):
+def isolated_effects(facts, others, clicks=None, *, remember=None, worker=False):
     from .object_registry import ObjectRegistry
     outside = "\n".join(others)
     registry = ObjectRegistry.registered(facts, outside)
@@ -21,7 +21,7 @@ def isolated_effects(facts, others, clicks=None, *, remember=None):
         remember(registry)
     lists = {name: _journal(*row) for name, row in registry.list_values.items()}
     claims = core.control_claims(registry._native, facts, registry.effects, lists, outside,
-                                 set(clicks) if clicks is not None else None)
+                                 set(clicks) if clicks is not None else None, worker)
     if clicks is not None:
         clicks.update((name, proof) for name, _, proof in claims if proof is not None)
     return {name: origin for name, origin, _ in claims}
@@ -29,25 +29,15 @@ def isolated_effects(facts, others, clicks=None, *, remember=None):
 
 def worker_profiles(facts, others):
     """Reuse the ordinary typed registry only for closed private transfers."""
-    fields = set(facts.get("borrowedOnly", ()))
-    fields.difference_update(facts.get("invalidWrites", ()))
-    fields.difference_update(facts.get("destroyed", ()))
-    records = [row for row in facts.get("workerEffects", ()) if row[0] in fields]
-    if not records:
+    if not facts.get("workerEffects"):
         return {}
-    sites = facts.get("widgetOwners", ())
-    kinds = {"libNtve_gf_CreateDialogItem"+k: "c_triggerControlType"+k
-             for k in ("Label", "Image", "Button")}
-    extra = list(facts.get("registeredEdits", ()))
-    for name, makers, *_ in records:
-        owners = [i for i, (n, role, _) in enumerate(sites) if role=="Control" and n==name]
-        if len(owners)==1 and len(makers)==1 and makers[0] in kinds:
-            extra.append((owners[0], kinds[makers[0]]))
-    effects = isolated_effects(dict(facts, controlEffects=records, registeredEdits=extra), others)
-    return {name: (native, writes, baseline)
-            for name, (native, writes, baseline) in effects.items()
-            if set(writes) <= registered_operations(
-                native.removeprefix("c_triggerControlType"), writes, baseline, covered_operations)}
+    selected, types = core.worker_imports(facts)
+    if not selected:
+        return {}
+    records = [facts["workerEffects"][i] for i in selected]
+    extra = [*facts.get("registeredEdits", ()), *types]
+    return isolated_effects(dict(facts, controlEffects=records, registeredEdits=extra),
+                            others, worker=True)
 
 
 def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, triggers=None,
