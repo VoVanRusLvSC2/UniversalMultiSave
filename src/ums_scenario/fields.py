@@ -71,26 +71,24 @@ def generate(
     from .compiler.window_templates import WindowPlan
     scripts = scripts or ScriptState()
     timer_ui = WindowPlan(source, scripts, expanded)
-    scripts.local_panels.clear()
     from .compiler import control_copies
-    flag_controls, flag_panels, staged_images, presets, slot_arrays, copies = {}, {}, {}, {}, {}, {}
-    split_children = {}
+    from .compiler.dialogs import inventory as dialog_inventory
+    dialog_data = dialog_inventory(
+        source if expanded else "", scripts.include_names, scripts.scroll_labels, copies=True
+    )
+    scripts.local_panels[:] = dialog_data.local_panels
+    builders, children, private = dialog_data.dialogs, dialog_data.children, dialog_data.private
+    flag_controls, flag_panels, staged_images = dialog_data.flag_controls, dialog_data.flag_panels, dialog_data.staged_images
+    presets, slot_arrays, copies = dialog_data.presets, dialog_data.slots, dialog_data.copies
+    split_children = dialog_data.split_children
     shell_claims = set()
     if expanded and scripts:
         for host, (panel, base, *_) in scripts.panel_shells.items():
             shell_claims.update((panel,host,shape(base),*scripts.panel_roots[panel][1]))
-    seat_candidates=[]
-    closed_windows = {}
-    art_windows = set()
-    selector_windows = {}
-    conditional, retained = {}, {}
-    window_inputs = {}
-    builders, children, private = dialog_families(
-        source, flag_controls, flag_panels, staged_images, scripts.include_names,
-        presets, slot_arrays, scripts.local_panels, copies, seat_candidates,
-        split_children, closed_windows, selector_windows, art_windows, conditional,
-        retained, scripts.scroll_labels, inputs=window_inputs,
-    ) if expanded else ({}, {}, {})
+    seat_candidates = dialog_data.seat_candidates
+    closed_windows, selector_windows = dialog_data.closed_windows, dialog_data.selector_windows
+    art_windows = set(dialog_data.art_windows)
+    conditional, retained, window_inputs = dialog_data.conditional, dialog_data.retained, dialog_data.inputs
     paired = image_pairs.extend_builders(source, builders) if expanded else {}
     # Resolve handle types and lifetime operations on the same syntax tree.
     hints_and_boards, destroyed, destroyed_all, goals, retired_triggers, single_use = core.map_handle_facts(source, scripts.roots)

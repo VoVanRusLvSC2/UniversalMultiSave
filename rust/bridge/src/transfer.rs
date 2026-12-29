@@ -3,6 +3,7 @@
 mod bindings;
 mod coverage;
 mod cursor;
+mod dialog_projection;
 mod dialogs;
 mod domains;
 mod events;
@@ -141,6 +142,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     startup::register(module)?;
     startup_controls::register(module)?;
     cursor::register(module)?;
+    dialog_projection::register(module)?;
     dialogs::register(module)?;
     domains::register(module)?;
     factories::register(module)?;
