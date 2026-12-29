@@ -2,6 +2,14 @@
 from ..native import core
 
 
+def staged_edges(staged):
+    frames = getattr(staged, "frames", {})
+    return [(path, str(owner), trigger, str(step))
+             for owner, (trigger, destinations) in staged.items()
+             for (path, child), step in zip(destinations, frames.get(owner, ((), {}))[0])
+             if child]
+
+
 def staged_children(facts, children, staged, triggers, uses, kinds):
     frames = getattr(staged, "frames", {})
     if not frames or not triggers:
@@ -9,10 +17,7 @@ def staged_children(facts, children, staged, triggers, uses, kinds):
     candidates = facts.get("stagedControls", ())
     rows = [(i, callback, parent, effect[0], effect[1])
             for i, (callback, parent, effect) in enumerate(candidates) if not effect[4]]
-    edges = [(path, str(owner), trigger, str(step))
-             for owner, (trigger, destinations) in staged.items()
-             for (path, child), step in zip(destinations, frames.get(owner, ((), {}))[0])
-             if child]
+    edges = staged_edges(staged)
     parents = {path: child[0] for path, child in children.items()}
     routes = {}
     for i, native, route in core.staged_routes(rows, edges, parents, triggers, set(uses) | set(kinds)):

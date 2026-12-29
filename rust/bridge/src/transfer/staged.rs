@@ -1,16 +1,16 @@
 use pyo3::{exceptions::PyValueError, prelude::*};
-use ums_galaxy::transfer::{registry::packed::staged, Names, Routes};
+use ums_galaxy::transfer::{registry::packed, staged, Names, Routes};
 
 #[pyfunction]
 fn verify_staged_children(
     py: Python<'_>,
     words: Vec<String>,
     rows: Vec<String>,
-    built: staged::Parents,
+    built: packed::staged::Parents,
 ) -> PyResult<()> {
     py.allow_threads(|| {
         let refs: Vec<_> = words.iter().map(String::as_str).collect();
-        staged::verify(&refs, &rows, &built)
+        packed::staged::verify(&refs, &rows, &built)
     })
     .map_err(PyValueError::new_err)
 }

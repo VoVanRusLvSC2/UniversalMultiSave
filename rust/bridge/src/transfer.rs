@@ -30,6 +30,7 @@ mod registered;
 mod registry;
 mod scalar_widgets;
 mod selections;
+mod selectors;
 mod shared;
 mod shared_hosts;
 mod shared_projection;
@@ -175,6 +176,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     packed_ui::register(module)?;
     stock::register(module)?;
     staged::register(module)?;
+    selectors::register(module)?;
     windows::register(module)?;
     surface::register(module)?;
     widgets::register(module)?;

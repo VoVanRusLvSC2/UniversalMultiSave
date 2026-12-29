@@ -13,6 +13,7 @@ pub mod claims;
 pub mod clicks;
 pub mod indexed;
 pub mod owners;
+pub mod selectors;
 pub mod staged;
 pub mod stock;
 pub mod workers;

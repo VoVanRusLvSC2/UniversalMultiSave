@@ -89,7 +89,9 @@ def verify(script):
     verify_selectors([t.text for t in stream],pairs(stream),rows,built)
 
 verify(packed)
-for a,b in (("UMSX_EndLayout();",""),("gv_first","gv_second"),("i2<2","i2<1"),
+for a,b in (("UMSX_EndLayout();",""),("UMSX_EndLayout();","UMSX_EndLayout;"),
+            ("void UMS_AutoSave()", "void UMS_AutoSave(){} void UMS_AutoSave()"),
+            ("slot==3","slot==9"),("return false;", "return true;"),("gv_first","gv_second"),("i2<2","i2<1"),
             ("Selector"+key+"(2)","Selector"+key+"(1)")):
     try:
         verify(packed.replace(a,b))
