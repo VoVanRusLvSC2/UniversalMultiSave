@@ -40,3 +40,31 @@ Intersect the differing names with Recovery call sites. Exclude declarations and
 The R2618 scan of the twelve original map entry scripts found one use of a disputed name in 204,003 call records. The unit ability addition was a standalone statement with the same arguments in the existing R2594 output. This check covers the map entry scripts. Dependency implementations and live gameplay need separate checks.
 
 An ability list change is different from enabling an existing ability. [Combat](../src/mod/Combat.galaxy) and [Advanced](../src/mod/Advanced.galaxy) iterate abilities present on the unit. This does not establish that the saved set itself is restored. A regression test should compare the set of ability links before addition, after addition and after returning to either checkpoint, both with a surviving unit and with a recreated unit. Check command availability separately.
+
+## Checking the shipped mod and paired scripts
+
+The same command parses every Galaxy source in `src/mod`. To inspect extracted entry scripts, pass their paths after the catalog.
+
+```powershell
+cargo run --locked -p ums-galaxy --example check_api -- .\galaxy-natives-96921.json .\original.galaxy .\packed.galaxy
+```
+
+The check counts arguments at each call whose name matches an editor registration. Nested expressions keep their own argument boundaries. A mismatch fails with the file, line, expected count and observed count. The output also lists references to names with an SDK discrepancy. This is a syntactic check. It cannot resolve local overrides, verify runtime argument values or prove restoration. Only the supplied files are parsed. External includes require separate inputs.
+
+R2680 matched all 3,774 sites across 555 registered names in 26 mod files. No disputed SDK names occurred in the mod. Entry scripts came from the original maps and the R2645 archives after checking each archive digest against the manifest.
+
+| Map | Original sites | Packed sites | SDK discrepancies used in both |
+|---|---:|---:|---|
+| Boss | 29,606 | 39,739 | None |
+| Escape | 16,103 | 29,149 | None |
+| Fallen | 7,756 | 14,531 | None |
+| Fortress | 8,949 | 11,760 | None |
+| KSP | 7,471 | 13,467 | None |
+| Mercs | 14,560 | 21,914 | None |
+| Party | 18,142 | 25,827 | None |
+| Roleplay | 20,929 | 38,823 | None |
+| Station | 2,089 | 7,482 | None |
+| Unitazo | 22,579 | 27,566 | UnitAbilityAdd |
+| World | 6,207 | 10,789 | None |
+| Zealot | 17,620 | 27,199 | None |
+| **Total** | **172,011** | **268,246** | **One name** |

@@ -206,6 +206,7 @@ establish that a mission resumes after a checkpoint.
 | R2658–R2668 | Mixed geometry bindings | R2655 passed 400 suites. R2663 identified a duplicate export hiding the mixed region verifier behind an unrelated control verifier. The live R2668 run was interrupted by the binding change and is excluded. |
 | R2669–R2672 | Separate region and control bindings and reject any duplicate PyO3 export during import | All 468 exported names unique. 452 Rust tests passed, two packaged tests ignored. Clippy clean. All 400 host suites passed and 434 comparisons matched. The frozen package checked all 12 archives. |
 | R2673–R2677 | Native verification of startup region identity tables, physical ID collisions, sparse projections and all three motion hooks | 454 Rust tests passed with two packaged tests ignored. Clippy clean. All 400 host suites passed. All 434 differential cases matched. All 12 R2645 archives passed the frozen checker in 81.8 seconds with unchanged evidence and zero missing or added fields. |
+| R2678–R2680 | [Catalog and mod call checks](native-catalog-check.md) against SC2 client 96921 | Four example tests and Clippy passed. All 3774 mod sites, 172011 original and 268246 packed entry script sites matched editor arity. One SDK conflict appeared in both versions of the same map. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

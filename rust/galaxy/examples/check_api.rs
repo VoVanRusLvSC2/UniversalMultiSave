@@ -102,6 +102,89 @@ fn validate_region_slots<'a>(
     Ok(seen.len())
 }
 
+/// Check calls in the shipped mod independently of scenario coverage.
+/// A matching client signature alone cannot establish that UMS calls it correctly.
+#[derive(Default)]
+struct Usage {
+    names: BTreeSet<String>,
+    files: usize,
+    sites: usize,
+}
+
+impl Usage {
+    fn check(&mut self, source: &str, catalog: &Value) -> Result<(), String> {
+        let script = ums_galaxy::calls::Syntax::parse(source.trim_start_matches('\u{feff}'))?;
+        for site in script.calls("") {
+            let Some(sig) = catalog
+                .get(site.name)
+                .and_then(|row| row["editor97563"].as_array())
+            else {
+                continue;
+            };
+            let count = sig.len().checked_sub(1).ok_or("Missing result type")?;
+            if site.spans.len() != count {
+                return Err(format!(
+                    "line {} calls {} with {} arguments, expected {count}",
+                    site.line,
+                    site.name,
+                    site.spans.len()
+                ));
+            }
+            self.names.insert(site.name.to_string());
+            self.sites += 1;
+        }
+        self.files += 1;
+        Ok(())
+    }
+
+    fn summary(&self, catalog: &Value) -> Value {
+        let disputed: Vec<_> = self
+            .names
+            .iter()
+            .filter(|name| {
+                let entry = &catalog[name.as_str()];
+                entry.get("sdk").is_some() && entry["editor97563"] != entry["sdk"]
+            })
+            .collect();
+        json!({"files": self.files,"sites": self.sites,"natives": self.names.len(), "sdk_disputes_used":disputed})
+    }
+
+    fn visit(
+        &mut self,
+        root: &std::path::Path,
+        catalog: &Value,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        for entry in std::fs::read_dir(root)? {
+            let entry = entry?;
+            let ty = entry.file_type()?;
+            let path = entry.path();
+            if ty.is_dir() {
+                self.visit(&path, catalog)?;
+            } else if ty.is_file()
+                && path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("galaxy"))
+            {
+                self.check(&std::fs::read_to_string(&path)?, catalog)
+                    .map_err(|why| format!("{} {why}", path.display()))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn check_mod(catalog: &Value) -> Result<Value, Box<dyn std::error::Error>> {
+    let mut usage = Usage::default();
+    usage.visit(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/mod"),
+        catalog,
+    )?;
+    if usage.sites == 0 {
+        return Err("No native calls found in the mod".into());
+    }
+    Ok(usage.summary(catalog))
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = std::env::args_os()
         .nth(1)
@@ -113,6 +196,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use ums_galaxy::inventory::readers::{DIRECT, GEOMETRY};
     let mut result = compare(&input, &catalog)?;
     let checked = validate_region_slots(&catalog, DIRECT.into_iter().chain(GEOMETRY))?;
+    result["mod_calls"] = check_mod(&catalog)?;
+    let mut scripts = Vec::new();
+    for file in std::env::args_os().skip(2) {
+        let path = std::path::Path::new(&file);
+        let mut usage = Usage::default();
+        usage
+            .check(&std::fs::read_to_string(path)?, &catalog)
+            .map_err(|why| format!("{} {why}", path.display()))?;
+        scripts.push(json!({"file":path.file_name().and_then(|n|n.to_str()),"result":usage.summary(&catalog)}));
+    }
+    result["scripts"] = json!(scripts);
     result["verified_region_parameters"] = json!(checked);
     println!("{}", serde_json::to_string_pretty(&result)?);
     if result["editor_differences"] != json!([]) || result["missing_from_client"] != json!([]) {
@@ -134,6 +228,19 @@ mod tests {
             assert!(validate_region_slots(&catalog, [key]).is_err())
         }
         assert!(validate_region_slots(&catalog, ["Example/2/1", "Example/2/1"]).is_err());
+    }
+    #[test]
+    fn nested_mod_calls_count_only_actual_native_arguments() {
+        let (_, catalog) = inputs();
+        let mut usage = Usage::default();
+        usage
+            .check(r#"void A(){Wrap(F(F(u)), "F()"); /* F(u, u) */}"#, &catalog)
+            .unwrap();
+        assert_eq!((usage.files, usage.sites, usage.names.len()), (1, 2, 1));
+        assert!(usage
+            .check("void B(){Wrap(F(u,Other(a,b)));}", &catalog)
+            .unwrap_err()
+            .contains("expected 1"));
     }
     fn inputs() -> (Value, Value) {
         (
