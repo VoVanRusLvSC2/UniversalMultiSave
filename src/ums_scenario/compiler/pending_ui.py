@@ -2,13 +2,12 @@
 from functools import lru_cache
 from typing import NamedTuple
 
-from ..frontend.recovery_ast import _constant_events, index
 from ..native import core
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=2)
 def scope(code):
-    return core.PendingScope(index(code), _constant_events())
+    return core.FrameSource(code)
 
 
 class StageCase(NamedTuple):

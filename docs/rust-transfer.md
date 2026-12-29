@@ -160,6 +160,7 @@ The compiler uses the original source positions and lexical owners from Recovery
 | Analyze Galaxy and layout coverage on packed or component input without a Python host | [Standalone compiler](../rust/map/src/coverage.rs), [Recovery projection](../rust/recovery/src/projection.rs) |
 | Link the full semantic project, declaration classes, action audit and state dependency graph | [Native audit](../rust/map/src/coverage/linked.rs), [Shared function bodies](../rust/galaxy/src/effects/dependencies.rs) |
 | Compile invocation state, plan replay reads and allocate slots before emitting a worker | [Frame compiler](../rust/recovery/src/analysis/compile.rs), [Slot planning](../rust/recovery/src/analysis/compile/slots.rs) |
+| Prepare a complete invocation from an author callback, pin implicit registers and validate the emitted Galaxy | [Invocation](../rust/recovery/src/analysis/compile/invocation.rs), [Source-scoped facts](../rust/recovery/src/analysis/compile/context.rs), [Unicode-safe patches](../rust/galaxy/src/frames/preface.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

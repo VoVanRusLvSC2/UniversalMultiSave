@@ -9,20 +9,10 @@ from ..templates import galaxy
 
 
 def lower_overlay(actions, declarations, owner, code, initial=""):
-    if not all(token in actions for token in ("DialogLastCreated", "CreateDialogItemImage", "Wait(")):
-        return actions, declarations, None
-    if not all(sig in code for sig in ("int UMSL47_RegisterDialog(", "bool UMSL47_ImageLive(",
-                                       "void UMSL47_DialogDestroy(")):
-        return actions, declarations, None
-    if "uwOverlay48" in actions or "UMSW48_NewOverlay" in actions:
-        return actions, declarations, None
-    vm, _ = _worker_parser()
-    plan = vm.get("umsWaitOverlay")("bool Test(){\n"+declarations+"\n", actions, initial)
-    if not plan:
-        return actions, declarations, None
-    edited, recipe = json.loads(plan)
-    edited = edited.replace("UMSW48_NewOverlay(@owner)", f"UMSW48_NewOverlay({owner})", 1)
-    return edited, declarations+"\n    int uwOverlay48;\n", recipe
+    from ..frontend.recovery_ast import _analysis
+    from .pending_ui import scope
+    text, decl, raw = scope(code).wait_overlay(_analysis(), actions, declarations, owner, initial)
+    return text, decl, json.loads(raw)[1] if raw else None
 
 
 def emit_overlays(plans):

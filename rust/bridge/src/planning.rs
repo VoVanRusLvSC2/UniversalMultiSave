@@ -1,10 +1,11 @@
 //! The host supplies map-wide facts and receives the completed worker plus
 //! binding evidence. The instruction graph and bank layout stay in Rust.
 use super::{
-    control_slots::FrameControls, effects::Effects, entry::EventCatalog, handoff::PendingScope,
+    control_slots::FrameControls, effects::Effects, entry::EventCatalog,
     queries::analysis::RecoveryAnalysis,
 };
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
+use ums_galaxy::transfer::Names;
 use ums_galaxy::{
     frames::{
         allocation::Counts,
@@ -13,7 +14,60 @@ use ums_galaxy::{
     },
     liveness::locals::Pair,
 };
-use ums_recovery::analysis::compile::{Body as Lowered, Frame};
+use ums_recovery::analysis::compile::{Features, Frame, ScreenEdit, ScreenPlan, Source};
+
+#[pyclass(frozen, module = "_ums_native")]
+struct FrameSource(Source);
+#[pymethods]
+impl FrameSource {
+    #[new]
+    fn new(code: String) -> Self {
+        Self(Source::new(code))
+    }
+
+    fn screen_button(
+        &self,
+        py: Python<'_>,
+        ast: &RecoveryAnalysis,
+        actions: &str,
+        publish: bool,
+    ) -> PyResult<ScreenEdit> {
+        ast.with(py, |a| a.screen_button(actions, &self.0, publish))
+    }
+
+    fn parked_parent(
+        &self,
+        py: Python<'_>,
+        ast: &RecoveryAnalysis,
+        actions: &str,
+        owner: u32,
+    ) -> PyResult<Pair> {
+        ast.with(py, |a| a.parked_parent(actions, &self.0.code, owner))
+    }
+    fn wait_overlay(
+        &self,
+        py: Python<'_>,
+        ast: &RecoveryAnalysis,
+        actions: &str,
+        decl: &str,
+        owner: u32,
+        initial: &str,
+    ) -> PyResult<(String, String, Option<String>)> {
+        ast.with(py, |a| {
+            a.wait_overlay(actions, decl, owner, &self.0.code, initial)
+        })
+    }
+}
+#[pyfunction]
+fn delayed_marker(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    actions: &str,
+    markers: Names,
+    timed: Names,
+) -> PyResult<(String, bool)> {
+    ast.with(py, |a| a.delayed_marker(actions, &markers, &timed))
+}
 
 type Finished = (
     String,
@@ -26,6 +80,8 @@ type Finished = (
     Explicit,
     Vec<Cell>,
     Steps,
+    Option<ScreenPlan>,
+    Option<String>,
 );
 #[pyfunction]
 fn compile_frame(
@@ -33,7 +89,7 @@ fn compile_frame(
     engine: &Effects,
     events: &EventCatalog,
     name: &str,
-    code: &str,
+    source: &FrameSource,
     body: &str,
     args: &Bound<'_, PyDict>,
 ) -> PyResult<Finished> {
@@ -44,16 +100,14 @@ fn compile_frame(
                 .extract()?
         };
     }
-    let scope: Option<PyRef<'_, PendingScope>> = field!("scope");
     let registry: Option<PyRef<'_, FrameControls>> = field!("registry");
     let frame = Frame {
         owner: field!("owner"),
         name,
-        code,
+        source: &source.0,
         body,
         effects: &engine.0,
         catalog: &events.0,
-        scope: scope.as_ref().map(|s| &s.0),
         registry: registry.as_ref().map(|s| &s.0),
         readers: field!("readers"),
         shapes: field!("shapes"),
@@ -61,22 +115,16 @@ fn compile_frame(
         bind: field!("bind"),
         staging: field!("staging"),
         film: field!("film"),
-        marker: field!("marker"),
-        screen: field!("screen"),
-        series: field!("series"),
-        parent: field!("parent"),
         timed: field!("timed"),
     };
-    let lowered = Lowered {
-        declarations: field!("declarations"),
-        initial: field!("initial"),
-        actions: field!("actions"),
-        inline: field!("inline"),
-        parked: field!("parked"),
-        direct_timer: field!("direct_timer"),
-        timer_init: field!("timer_init"),
+    let features = Features {
+        markers: field!("markers"),
+        timed: field!("timed_markers"),
+        screen_plans: field!("screens"),
+        overlays: field!("overlays"),
     };
-    let out = ast.with(args.py(), move |a| a.compile_frame(frame, lowered))?;
+    let compiled = ast.with(args.py(), move |a| a.invocation(frame, features))?;
+    let out = compiled.worker;
     Ok((
         out.script,
         out.count,
@@ -88,6 +136,8 @@ fn compile_frame(
         out.explicit,
         out.inferred,
         out.steps,
+        compiled.screen,
+        compiled.overlay,
     ))
 }
 
@@ -162,6 +212,8 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(bank_locals, module)?)?;
     module.add_function(wrap_pyfunction!(compile_frame, module)?)?;
     module.add_function(wrap_pyfunction!(pin_unit, module)?)?;
+    module.add_class::<FrameSource>()?;
+    module.add_function(wrap_pyfunction!(delayed_marker, module)?)?;
     module.add_class::<crate::control_slots::FrameControls>()?;
     module.add_function(wrap_pyfunction!(borrowed_actors, module)?)?;
     Ok(())

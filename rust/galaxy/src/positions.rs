@@ -2,6 +2,32 @@
 //! (Unicode scalar positions) and Rust slices (byte positions).
 use serde_json::Value;
 
+use crate::source::ScalarText;
+
+pub(crate) struct Coordinates<'a> {
+    scalars: ScalarText<'a>,
+    offsets: Positions,
+    length: usize,
+}
+
+impl<'a> Coordinates<'a> {
+    pub(crate) fn new(source: &'a str, parsed: &str) -> Self {
+        Self {
+            scalars: ScalarText::new(source),
+            offsets: Positions::new(parsed),
+            length: source.chars().count(),
+        }
+    }
+    pub(crate) fn byte(&self, utf16: usize, prefix: usize) -> Option<usize> {
+        let pos = self.offsets.scalar(utf16);
+        if self.offsets.scalar(utf16.saturating_add(1)) == pos {
+            return None;
+        }
+        let local = pos.checked_sub(prefix)?;
+        (local <= self.length).then(|| self.scalars.byte(local))
+    }
+}
+
 #[derive(Default, Debug)]
 pub struct Positions {
     // Store only low surrogates. Most scripts need no allocation.

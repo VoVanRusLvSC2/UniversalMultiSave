@@ -1,34 +1,10 @@
 //! Source-preserving edits for marker releases, delayed updates and expiries.
 use super::{key, Clock};
 use crate::{
-    calls::Syntax, positions::Positions, source::ScalarText, templates::render, transfer::Names,
+    calls::Syntax, positions::Coordinates, source::ScalarText, templates::render, transfer::Names,
     vision::hooks::Site,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-
-struct Coordinates<'a> {
-    scalars: ScalarText<'a>,
-    offsets: Positions,
-    length: usize,
-}
-
-impl<'a> Coordinates<'a> {
-    fn new(source: &'a str, parsed: &str) -> Self {
-        Self {
-            scalars: ScalarText::new(source),
-            offsets: Positions::new(parsed),
-            length: source.chars().count(),
-        }
-    }
-    fn byte(&self, utf16: usize, prefix: usize) -> Option<usize> {
-        let pos = self.offsets.scalar(utf16);
-        if self.offsets.scalar(utf16.saturating_add(1)) == pos {
-            return None;
-        }
-        let local = pos.checked_sub(prefix)?;
-        (local <= self.length).then(|| self.scalars.byte(local))
-    }
-}
 
 pub type DropSite = (usize, usize, String, usize, usize);
 

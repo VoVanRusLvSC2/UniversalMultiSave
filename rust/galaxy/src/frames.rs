@@ -27,6 +27,7 @@ pub mod parking;
 pub mod planning;
 pub mod players;
 pub mod popup;
+pub mod preface;
 pub mod publish;
 pub mod recursive;
 pub mod registrations;

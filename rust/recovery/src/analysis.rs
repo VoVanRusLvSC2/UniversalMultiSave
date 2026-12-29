@@ -230,6 +230,60 @@ mod tests {
         .unwrap()
     }
     #[test]
+    fn compile_and_validate_a_resumable_handler_without_a_host() {
+        use super::compile::{Features, Frame, Source};
+        use ums_galaxy::{effects::Effects, frames::entry::Catalog};
+        let api = frontend();
+        let data = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../src/ums_scenario/catalog/signatures.json");
+        let catalog = Catalog::from_json(&std::fs::read_to_string(data).unwrap()).unwrap();
+        let cache = Cache::default();
+        let mut session = Session::new(api.bundle("worker").unwrap(), false);
+        let mut ast = Analysis {
+            frontend: &api,
+            worker: &mut session,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let effects = Effects::catalog();
+        let source = Source::new("trigger gt_Patrol;".into());
+        let build = |owner| {
+            Frame{
+            name:"gt_Patrol",owner,source:&source,
+            body:"unit lv_team;\n// Variable Initialization\nlv_team = GetSource();\n// Actions\nif (!runActions) { return true; }\nwhile (true) {\n Wait(RandomFixed(2.0,5.0),c_timeGame);\n UnitGetPosition(lv_team);\n}\nreturn true;",
+            effects:&effects,catalog:&catalog,registry:None,readers:None,
+            shapes:Default::default(),controls:Default::default(),bind:false,
+            staging:true, film:false,timed:Default::default(),
+        }
+        };
+        let first = ast
+            .invocation(build(1), Features::default())
+            .unwrap()
+            .worker;
+        assert_eq!(first.count, 1);
+        assert!(first.fields.iter().any(|(name, _)| name == "lv_team"));
+        // The editor initializes the local before calling the worker. On
+        // resume, load the captured unit instead of repeating that effect.
+        let (worker, invoke) = ums_galaxy::frames::entry::bridge(&first.script, 1).unwrap();
+        assert_eq!(invoke, "uwEntry1=lv_team; UMSW_Run1();");
+        assert!(!worker.contains("GetSource()"));
+        assert!(worker.contains("lv_team=uwEntry1;"));
+        assert!(worker.contains("lv_team=uwDataunit1[uwSlot];"));
+        assert_eq!(first.script.matches("RandomFixed(").count(), 1);
+        assert!(first.script.contains("UMSW_Park"));
+        let next = ast
+            .invocation(build(2), Features::default())
+            .unwrap()
+            .worker;
+        assert_ne!(first.script, next.script);
+        let repeat = ast
+            .invocation(build(1), Features::default())
+            .unwrap()
+            .worker;
+        assert_eq!(first.script, repeat.script);
+        assert_eq!(first.fields, repeat.fields);
+    }
+    #[test]
     fn region_reader_requires_the_actual_signature_and_body() {
         use super::readers::Definition;
         use ums_galaxy::inventory::readers::GEOMETRY;

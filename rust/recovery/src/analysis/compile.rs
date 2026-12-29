@@ -11,7 +11,7 @@ use ums_galaxy::{
         continuation::{self, emit::Worker, Program},
         control_slots::{Cell, Explicit, Registry, Steps},
         entry::Catalog,
-        handoff::{stage::Case, Inputs, Pending, Scope},
+        handoff::{stage::Case, Inputs, Pending},
         models::Timed,
         planning::{Captures, Entry, Reads},
         resume::{self, Input, Replay},
@@ -19,18 +19,23 @@ use ums_galaxy::{
     },
     liveness::locals::{Handles, Pair, Storage},
 };
+mod context;
+mod invocation;
 mod slots;
+mod start;
+pub use context::Source;
+pub use invocation::{Features, ResultFrame};
+pub use start::{ScreenEdit, ScreenPlan};
 mod visual;
 type Names = HashSet<String>;
 
 pub struct Frame<'a> {
     pub name: &'a str,
     pub owner: u32,
-    pub code: &'a str,
+    pub source: &'a Source,
     pub body: &'a str,
     pub effects: &'a Effects,
     pub catalog: &'a Catalog,
-    pub scope: Option<&'a Scope>,
     pub registry: Option<&'a Registry>,
     pub readers: Option<Names>,
     pub shapes: BTreeMap<String, String>,
@@ -38,14 +43,15 @@ pub struct Frame<'a> {
     pub bind: bool,
     pub staging: bool,
     pub film: bool,
+    pub timed: Timed,
+}
+
+struct Body {
     pub marker: bool,
     pub screen: bool,
     pub series: bool,
     pub parent: String,
-    pub timed: Timed,
-}
 
-pub struct Body {
     pub declarations: String,
     pub initial: String,
     pub actions: String,
@@ -105,7 +111,7 @@ impl Analysis<'_> {
         Ok(Some(seq))
     }
 
-    pub fn compile_frame(&mut self, mut frame: Frame<'_>, body: Body) -> Result<Compiled, Failure> {
+    fn compile_frame(&mut self, mut frame: Frame<'_>, body: Body) -> Result<Compiled, Failure> {
         let Body {
             declarations,
             initial,
@@ -114,8 +120,12 @@ impl Analysis<'_> {
             mut parked,
             direct_timer,
             timer_init,
+            parent,
+            screen,
+            marker,
+            series,
         } = body;
-        let code = frame.code;
+        let code = frame.source.code.as_str();
         let timers = self.private_timers(&declarations, &initial, &actions)?;
         let (initial, areas) = self.initialize(
             (frame.name, frame.owner),
@@ -144,7 +154,11 @@ impl Analysis<'_> {
         let borrowed = self.frame_actors(&actions, &context)?;
         let (actions, sounds, sound_flags) = self.sound_references(&borrowed.source, &context)?;
         let empty = Names::new();
-        let shadow = frame.scope.map(|s| &s.functions).unwrap_or(&empty);
+        let shadow = if actions.contains("UnitLastCreated") && code.contains("UnitLastCreated") {
+            &frame.source.facts(self)?.scope.functions
+        } else {
+            &empty
+        };
         let (actions, decl) = self.frame_unit(&actions, &decl, code, shadow)?;
         let (mut actions, skip) = self.frame_skip(&actions, [&decl, &initial, code])?;
         let mut motion = self.frame_motion(&mut actions, &decl, code)?;
@@ -157,7 +171,7 @@ impl Analysis<'_> {
             None
         };
         let captures = Captures {
-            series: frame.series,
+            series,
             rectangles: areas.into_iter().collect(),
             actor_locals: borrowed.declarations,
             actor_cells: borrowed.cells,
@@ -202,9 +216,7 @@ impl Analysis<'_> {
             && (actions.contains("BankLastCreated")
                 || (actions.contains("LastCreated") && actions.contains("Dialog")))
         {
-            let scope = frame
-                .scope
-                .ok_or_else(|| Failure::InvalidPlan("Missing constructor scope".into()))?;
+            let scope = &frame.source.facts(self)?.scope;
             self.pending(
                 &mut program,
                 code,
@@ -272,9 +284,9 @@ impl Analysis<'_> {
             vec![]
         };
         let replay = Replay {
-            parent: frame.parent,
-            screen: frame.screen,
-            marker: frame.marker,
+            parent,
+            screen,
+            marker,
             profile: pending.label.is_some(),
             skip: !skip.is_empty(),
             flags,

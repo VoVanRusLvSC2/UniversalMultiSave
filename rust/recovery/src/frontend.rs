@@ -166,6 +166,9 @@ impl Frontend {
             boards: literal(&Value::Array(boards)),
         })
     }
+    pub(crate) fn arity(&self, name: &str) -> Option<usize> {
+        self.symbols["core"][name].as_array()?.len().checked_sub(1)
+    }
     pub(crate) fn native_names(&self) -> impl Iterator<Item = &str> {
         self.symbols["core"]
             .as_object()

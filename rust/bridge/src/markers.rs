@@ -49,18 +49,6 @@ fn marker_preflight(fields: Vec<String>, catalog: &Bound<'_, PyDict>) -> PyResul
     Ok(markers::preflight(fields, &clocks(catalog)?))
 }
 
-#[pyfunction]
-fn marker_resume(
-    source: &str,
-    parsed: &str,
-    prefix: usize,
-    name: &str,
-    offsets: [usize; 5],
-    timed: bool,
-) -> Option<String> {
-    edits::resume(source, parsed, prefix, name, offsets, timed)
-}
-
 type Updates = (String, String, Vec<(String, usize, String, Option<String>)>);
 #[pyfunction]
 fn marker_clocks(
@@ -115,7 +103,6 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(marker_key, module)?)?;
     module.add_function(wrap_pyfunction!(marker_template, module)?)?;
     module.add_function(wrap_pyfunction!(marker_preflight, module)?)?;
-    module.add_function(wrap_pyfunction!(marker_resume, module)?)?;
     module.add_function(wrap_pyfunction!(marker_clocks, module)?)?;
     module.add_function(wrap_pyfunction!(presentation_owners, module)?)?;
     Ok(())

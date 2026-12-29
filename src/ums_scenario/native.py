@@ -13,7 +13,7 @@ except ModuleNotFoundError as error:
 
 required = (
     "dependency_sources", "library_index", "library_cinema", "library_report", "function_report",
-    "sound_waits", "lower_blocking_fades", "PendingScope", "index_checks", "emit_staging",
+    "sound_waits", "lower_blocking_fades", "FrameSource", "index_checks", "emit_staging",
     "verify_indexed_families", "verify_wait_ui",
     "verify_factory_claims", "verify_observed_claims", "verify_guarded_transfers",
     "separate_window_claims", "bind_decorations", "describe_decorations", "verify_stock",
@@ -57,7 +57,7 @@ required = (
     "builder_guards", "builder_controls", "selection_bindings", "project_controls", "verified_routes", "unresolved_uses",
     "click_report", "indexed_path", "verify_click_routes", "resumed_local_hits",
     "placed_parameters", "placed_conditions", "marker_key", "marker_template", "marker_preflight",
-    "marker_resume", "marker_clocks", "presentation_owners",
+    "delayed_marker", "marker_clocks", "presentation_owners",
     "VISION_HOOKS", "vision_observe", "vision_registry", "vision_release",
     "vision_include", "vision_span", "vision_prototypes",
     "verify_vision", "verify_vision_cursor", "verify_vision_table", "vision_area_routes",
