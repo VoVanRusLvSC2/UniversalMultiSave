@@ -36,6 +36,8 @@ required = (
     "library_dispatch", "library_candidates", "library_bindings",
     "action_ledger", "ACTION_PROPERTIES", "action_effect", "action_evidence", "consequence_graph",
     "OBSERVER_API", "OBSERVER_GUI", "OBSERVER_TARGETS", "observer_id",
+    "include_actors", "map_actors", "actor_batches",
+    "placed_doodads", "doodad_defaults", "verify_doodad_actions",
     "placed_groups", "presentation_token", "observe_actions", "visual_bindings", "gate_events", "observed_calls",
     "observer_sites", "observer_route", "route_libraries", "observer_report", "observer_audit",
     "library_paths", "library_component", "library_types", "library_widgets", "library_retirements",

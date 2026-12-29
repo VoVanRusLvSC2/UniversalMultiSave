@@ -2,7 +2,7 @@
 import quickjs
 import re
 from ums_scenario.analysis.doodad_actions import project
-from ums_scenario.frontend.recovery_ast import index
+from ums_scenario.frontend.recovery_ast import index, _analysis
 from ums_scenario.templates import Lifecycle
 
 source = """// Global Structures
@@ -35,15 +35,21 @@ for main in (header,source):
     assert "UMSD47_Height(gv_row[slot].lv_item,z)" in run
     assert report.split("\t")[1]==("2" if main==header else "4")
     assert not index(out+run)["errors"]
-from pathlib import Path
-import sys
-sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
-from check_compiled import verify_doodad_actions, tokens, pairs
+from ums_scenario.native import core
 packed=code+runtime+"void IO(){UMSD47_IO(true);UMSD47_IO(false);}"
 def check(script):
-    stream=list(tokens(script))
-    verify_doodad_actions(stream,pairs(stream),note.splitlines())
+    core.verify_doodad_actions(_analysis(),script,note.splitlines())
 check(packed)
+# A valid count does not prove the right animation, target or height.
+for old,new in (('"A"', '"B"'), ('k+"Z",amount','k+"Z",0.0'),
+                ('action==1','action==0'), ('site==DoodadFromId(5)','site==DoodadFromId(8)'),
+                ('UMSD47_Animation(gv_row[slot].lv_item,1)','UMSD47_Animation(gv_row[slot].lv_item,0)')):
+    assert old in packed
+    try:
+        check(packed.replace(old,new,1))
+    except ValueError:
+        continue
+    raise AssertionError(old)
 for corrupt in ("if (!UMSD50_Valid(8,false)) { return; }", "Missing animation target",
                 "UMSD47_IO(true);","UMSD47_IO(false);","UMSD47_One(8,save);","UMSD47_Height(gv_row[slot].lv_item,z);"):
     try:

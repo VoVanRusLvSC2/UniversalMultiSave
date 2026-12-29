@@ -11,8 +11,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1] / "src"))
 from map_io.archive import stage_map
 from ums_scenario.verification.archive_scripts import ArchiveScripts, component_tokens
 from ums_scenario.verification.packed_tokens import PackedTokens, compact_script, matching_names
-from ums_scenario.verification.doodad_actions import verify_doodad_actions
-from ums_scenario.frontend.recovery_ast import verify_worker
+from ums_scenario.frontend.recovery_ast import verify_worker, _analysis
 from ums_scenario.native import core
 from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.presentation import binding_key
@@ -831,7 +830,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     motion=verify_region_motion(stream,ends,startup,region_manifest)
     if inventory is not None and motion:
         inventory["placedMotion"]=motion
-    verify_doodad_actions(stream,ends,startup)
+    core.verify_doodad_actions(_analysis(),script,startup)
     verify_child_state(stream,ends,startup)
     from ums_scenario.verification.child_presence import verify_child_presence
     verify_child_presence(stream, ends, startup)

@@ -8,6 +8,7 @@ pub mod catalog_targets;
 pub mod components;
 pub mod coverage;
 pub mod dependencies;
+pub mod doodads;
 pub mod embed;
 pub mod evidence;
 pub mod export;

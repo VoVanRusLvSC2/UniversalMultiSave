@@ -11,10 +11,12 @@ use ums_galaxy::{
     positions::{self, Positions},
     recovery,
 };
+mod actors;
 pub mod callbacks;
 pub mod compile;
 pub mod cursors;
 mod declarations;
+mod doodads;
 mod events;
 mod geometry;
 mod grids;

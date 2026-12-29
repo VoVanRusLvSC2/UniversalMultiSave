@@ -14,6 +14,42 @@ void @namePrepare() {
         z+=1;
     }
 }
+// Check every saved range before clearing any live row. Counts are scenario
+// variables and already refer to the target timeline during restore.
+bool @nameValid(bool save) {
+    int z=0;
+    int i;
+    int limit;
+    int recipe;
+    int size;
+    int cost=0;
+    string key;
+    string error="UMS.Block";
+    if (!save) { error="UMS.VerifyError"; }
+    while (z<@zones) {
+        limit=@count[z];
+        if (limit<0 || limit>@width || (!save && (@nameLive[z]<0 || @nameLive[z]>@width))) {
+            DataTableSetString(true,error,"Invalid decoration count @field");
+            return false;
+        }
+        i=0;
+        while (i<limit) {
+            key="@name"+IntToString(z)+"_"+IntToString(i);
+            if (save) { recipe=@nameRecipe[z][i]; }
+            else { recipe=UMS_LoadInt(key); }
+            size=@nameSize(z,recipe);
+            if (size<=0 || size>limit-i) {
+                DataTableSetString(true,error,"Unknown decoration batch "+key);
+                return false;
+            }
+            i+=size;
+            cost+=1;
+            if (cost>=256) { Wait(0.0625,c_timeReal); cost=0; }
+        }
+        z+=1;
+    }
+    return true;
+}
 void @nameIO(bool save) {
     int z=0;
     int i;
@@ -22,9 +58,12 @@ void @nameIO(bool save) {
     int recipe;
     int cost=0;
     string key;
+    string error="UMS.Block";
+    if (!save) { error="UMS.VerifyError"; }
+    if (!@nameValid(save)) { return; }
     while (z<@zones) {
         limit=@count[z];
-        if (limit<0 || limit>@width) { DataTableSetString(true,"UMS.Block","Invalid decoration count @field"); return; }
+        if (limit<0 || limit>@width) { DataTableSetString(true,error,"Invalid decoration count @field"); return; }
         if (!save) {
             i=0;
             while (i<@nameLive[z]) {
@@ -43,12 +82,12 @@ void @nameIO(bool save) {
             if (save) { recipe=@nameRecipe[z][i]; }
             else { recipe=UMS_LoadInt(key); }
             size=@nameSize(z,recipe);
-            if (size<=0 || size>limit-i) { DataTableSetString(true,"UMS.Block","Unknown decoration batch "+key); return; }
+            if (size<=0 || size>limit-i) { DataTableSetString(true,error,"Unknown decoration batch "+key); return; }
             if (save) { UMS_SaveInt(key,recipe); }
             else {
                 @nameCreate(recipe);
                 @nameLive[z]=@count[z];
-                if (@count[z]!=i+size) { DataTableSetString(true,"UMS.Block","Incomplete decoration batch "+key); return; }
+                if (@count[z]!=i+size) { DataTableSetString(true,error,"Incomplete decoration batch "+key); return; }
                 cost+=size;
                 if (cost>=64) { Wait(0.0625,c_timeReal); cost=0; }
             }

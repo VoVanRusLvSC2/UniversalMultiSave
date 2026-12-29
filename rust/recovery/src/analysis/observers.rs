@@ -76,6 +76,12 @@ impl Analysis<'_> {
         self.with_operand_check(|check| replay::token(name, &args, &mut |s| check(s)))
     }
 
+    pub fn verify_doodad_actions(&mut self, script: &str, rows: &[String]) -> Result<(), Failure> {
+        self.with_operand_check(|check| {
+            ums_galaxy::presentation::doodads::verify(script, rows, check)
+        })
+    }
+
     // Keep host/VM failures distinct from rejection of an unsupported operand.
     fn with_operand_check<T>(
         &mut self,

@@ -197,6 +197,7 @@ fn statements<'a>(source: &'a str, name: &str) -> PyResult<Vec<StatementRow<'a>>
         .collect())
 }
 
+mod actors;
 mod build;
 mod cache;
 mod catalog;
@@ -270,6 +271,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     transfer::register(module)?;
     observers::register(module)?;
     phases::register(module)?;
+    actors::register(module)?;
     presentation::register(module)?;
     entry::register(module)?;
     inline::register(module)?;

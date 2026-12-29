@@ -198,7 +198,7 @@ function umsActorOwners(text) {
             }
             if(tag(prev)==="IfStatement") {
                 if(!transparent(prev.expression)) return null;
-                const left=reach(prev.thenStatement.statements,found);
+                const left=reach(prev.thenStatement.statements || [prev.thenStatement],found);
                 const right=prev.elseStatement ? reach(prev.elseStatement.statements || [prev.elseStatement],found) : false;
                 if(left===null || right===null) return null;
                 if(left && right) return true;
@@ -598,6 +598,12 @@ function umsActorBatches(text) {
         }
         return false;
     }
+    // A replacement body can grant resources or dispatch gameplay events
+    // even if its call has exactly the shape of the stock visual helper.
+    const visualCalls=["Color","Point","ActorSend","libNtve_gf_CreateActorAtPoint",
+        "libNtve_gf_ActorLastCreated","libNtve_gf_SetPosition","libNtve_gf_SetScale",
+        "libNtve_gf_SetRotation","libNtve_gf_SetTintColor"];
+    if(visualCalls.some(id=>named.has(id))) return null;
     const factories=new Set(defs.filter(factory).map(n=>spell(n.name)));
     if(!factories.size) return null;
     for(const store of defs) {
@@ -640,6 +646,19 @@ function umsActorBatches(text) {
             const n=stack.pop();
             sdk_utils.forEachChild(n,c=>{stack.push(c);});
             if(call(n)===storeName) calls--;
+            // The counter indexes the saved recipe. Its sole writer must be
+            // the append statement, even when other functions use the array.
+            if(tag(n)==="Identifier" && spell(n)===count && n!==bump.left.expression) {
+                if(tag(n.parent)==="VariableDeclaration" && n.parent.name===n && n.parent.parent===file) continue;
+                let access=n.parent;
+                if(tag(access)!=="ElementAccessExpression" || access.expression!==n) return null;
+                while(tag(access.parent)==="ParenthesizedExpression") access=access.parent;
+                const use=access.parent;
+                if(tag(use)==="BinaryExpression" && use.left===access &&
+                   ["=","+=","-=","*=","/=","%=","<<=",">>=","&=","|=","^="].includes(spell(use.operatorToken))) return null;
+                if(["PrefixUnaryExpression","PostfixUnaryExpression"].includes(tag(use)) &&
+                   /\+\+|--/.test(spell(use))) return null;
+            }
             if(tag(n)==="Identifier" && spell(n)===field && n.parent!==write.left.expression && tag(n.parent)!=="VariableDeclaration") {
                 const use=n.parent?.parent?.parent;
                 if(call(use)!=="ActorSend" || spell(use.arguments[1])!=='"Destroy"') return null;

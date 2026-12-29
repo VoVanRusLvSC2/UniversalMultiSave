@@ -985,6 +985,20 @@ def batch_plan(src):
         assert not index(module)["errors"]
     return owners
 assert "trees[][]" in batch_plan(decor_source)
+for extra in ("void Reset(){current[2]=0;}", "void Spend(){current[2]+=1;}",
+              "void libNtve_gf_CreateActorAtPoint(string s,point x){}"):
+    assert not batch_plan(decor_source+extra)
+assert batch_plan(decor_source+"int Count(){return current[2];}")
+from ums_scenario.analysis.actor_owners import observe_actors
+actor_lib='include "TriggerLibs/NativeLib"\nactor gv_item; void Setup(){gv_item=ActorFromDoodad(DoodadFromId(275));}'
+for other, supported in [('void Second(){ActorSend (gv_item,"Destroy");}',False),
+                          ('// ActorSend(gv_item,"Destroy");',True)]:
+    state=ScriptState(rows=[("gv_item","actor",[])])
+    actor_files={"a":actor_lib,"b":other}
+    observe_actors(actor_files,"",state)
+    assert ("gv_item" in state.actor_owners)==supported
+    assert (actor_files["a"]!=actor_lib)==supported
+    assert actor_files["b"]==other
 for old,new in (("return a;", "Credit(); return a;"),("Register(2,item);","Register(2,item); Credit();"),
                 ('"Pine"','RandomModel()'),("current[z]+=1;", "current[z]+=2;")):
     assert not batch_plan(decor_source.replace(old,new))

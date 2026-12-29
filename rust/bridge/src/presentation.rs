@@ -121,7 +121,49 @@ fn visual_bindings(
     })
 }
 
+use std::path::PathBuf;
+use ums_galaxy::presentation::doodads::Values;
+
+#[pyfunction]
+#[pyo3(signature=(ast,code,runtime,ids,folder=None))]
+fn placed_doodads(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    code: String,
+    runtime: String,
+    ids: Vec<i32>,
+    folder: Option<PathBuf>,
+) -> PyResult<(String, String, String)> {
+    ast.with(py, move |ctx| {
+        ums_map::doodads::project(ctx, code, runtime, placed(ids), folder.as_deref())
+    })
+}
+
+#[pyfunction]
+fn doodad_defaults(folder: PathBuf, ids: Vec<i32>) -> (Values, Values) {
+    let data = ums_map::doodads::defaults(Some(&folder), &placed(ids));
+    let heights = data
+        .coordinates
+        .into_iter()
+        .map(|(id, [_, _, z])| (id, z))
+        .collect();
+    (heights, data.tints)
+}
+
+#[pyfunction]
+fn verify_doodad_actions(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    script: &str,
+    rows: Vec<String>,
+) -> PyResult<()> {
+    ast.with(py, |ctx| ctx.verify_doodad_actions(script, &rows))
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(placed_doodads, module)?)?;
+    module.add_function(wrap_pyfunction!(doodad_defaults, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_doodad_actions, module)?)?;
     module.add_function(wrap_pyfunction!(gate_events, module)?)?;
     module.add_function(wrap_pyfunction!(visual_bindings, module)?)?;
     module.add_function(wrap_pyfunction!(presentation_token, module)?)?;
