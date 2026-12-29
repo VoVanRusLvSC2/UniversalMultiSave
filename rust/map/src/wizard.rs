@@ -1,5 +1,6 @@
 //! Wizard state independent of the window toolkit. Each in-flight request
 //! owns its own gate. A late Cancel cannot interrupt a file publication.
+pub mod jobs;
 use crate::components::invalid;
 use std::fs;
 use std::io;

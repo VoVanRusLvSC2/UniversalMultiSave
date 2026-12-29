@@ -600,6 +600,7 @@ dependencies = [
  "ums-galaxy",
  "ums-recovery",
  "unicode-casefold",
+ "windows-sys",
  "zip",
 ]
 
