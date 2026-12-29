@@ -21,7 +21,7 @@ type Check<T> = Result<T, String>;
 fn exact(words: &[&str], code: &str) -> Check<bool> {
     Ok(count(words, code)? == 1)
 }
-fn dependency(words: &[&str], name: &str, source: &str) -> Check<()> {
+pub(super) fn dependency(words: &[&str], name: &str, source: &str) -> Check<()> {
     // Packing may rewrite table lookups. Do not double-count templates
     // whose indexed version differs only by comments or whitespace.
     let indexed = rewrite(source, Pass::Table)?;

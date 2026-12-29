@@ -5,8 +5,7 @@ from ..presentation import binding_key
 from ..templates import galaxy
 
 
-HISTORY_KINDS = frozenset({"c_triggerControlTypeButton", "c_triggerControlTypeLabel",
-                           "c_triggerControlTypeCheckBox", "c_triggerControlTypeProgressBar"})
+HISTORY_KINDS = frozenset(core.HISTORY_KINDS)
 
 
 def render(plans, *, key_for=binding_key, constructors=None):

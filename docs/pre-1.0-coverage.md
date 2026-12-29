@@ -189,6 +189,7 @@ establish that a mission resumes after a checkpoint.
 | R2584–R2585 | Test redirected wizard output and expanded build/removal on a private map under a Cyrillic filename. | The previous executable exited 2 on ANSI encoding. With UTF-8 output the new EXE passed smoke, prepared in 24.17 s, passed the startup check and removed UMS in 4.64 s. The maps folder held only source and game before removal. All 69 source components matched after removal. |
 | R2586–R2588 | Rust selector arrays, staged button ownership and ordered window plans | 425 Rust tests and Clippy passed, then 2 new binding tests passed. 100 fresh-handle rollback cycles. 434 differential cases matched. All 12 R2553 archives rechecked in 58.96 s with unchanged evidence and 262 Partial. |
 | R2589–R2593 | Rebuild Roleplaying with 4e6db83, then port private windows, artwork signatures and family order | Roleplaying took 234.03 s to build and 18.73 s to verify. Both digests matched R2553. The next revision passed 428 Rust tests, Clippy, 15 targeted host suites, 434 differential cases and verification of 12 R2553 archives in 68.07 s. |
+| R2596–R2598 | Rust paired image constructors, retained families and journal verification | 429 Rust tests, Clippy, 15 targeted host suites, 434 identical differential cases. R2553 rechecked in 73.17 s with unchanged evidence. The new adjacency test includes a non-BMP source prefix and conflicting selectors. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

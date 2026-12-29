@@ -21,6 +21,7 @@ pub mod modules;
 pub mod names;
 pub mod order;
 pub mod owners;
+pub mod pair_history;
 pub mod phases;
 pub mod pipeline;
 pub mod profiles;

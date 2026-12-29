@@ -20,7 +20,7 @@ pub fn targets() -> impl Iterator<Item = &'static str> {
         .map(|x| x.0)
         .chain(SCRIPT_ONLY.iter().copied())
 }
-static TARGETS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| targets().collect());
+pub(crate) static TARGETS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| targets().collect());
 
 pub fn adapter_id(name: &str) -> String {
     let mut hash = crc32fast::Hasher::new();

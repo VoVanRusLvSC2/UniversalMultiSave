@@ -36,6 +36,50 @@ fn verify_private_windows(py: Python<'_>, words: Vec<String>, rows: Vec<String>)
     })
     .map_err(PyValueError::new_err)
 }
+
+use std::collections::HashSet;
+use ums_galaxy::transfer::{pair_history, Routes};
+#[pyfunction]
+fn pair_publication(path: &str, axis: &str) -> String {
+    pair_history::publication(path, axis)
+}
+#[pyfunction]
+fn pair_journal(plans: pair_history::Plans) -> PyResult<Vec<String>> {
+    pair_history::render(plans).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn pair_sites(
+    py: Python<'_>,
+    source: &str,
+    pairs: Routes,
+    getters: pair_history::Getters,
+    calls: HashMap<usize, usize>,
+    occupied: HashSet<usize>,
+) -> PyResult<pair_history::Sites> {
+    py.allow_threads(|| pair_history::sites(source, pairs, getters, calls, occupied))
+        .map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn recipe_matches(body: Vec<String>, digest: &str, packed: bool) -> bool {
+    art_order::matches(
+        &body.iter().map(String::as_str).collect::<Vec<_>>(),
+        digest,
+        packed,
+    )
+}
+#[pyfunction]
+fn verify_journals(
+    py: Python<'_>,
+    words: Vec<String>,
+    rows: Vec<String>,
+    packed_script: bool,
+) -> PyResult<()> {
+    py.allow_threads(|| {
+        let refs = words.iter().map(String::as_str).collect::<Vec<_>>();
+        packed::journals::verify(&refs, &rows, packed_script)
+    })
+    .map_err(PyValueError::new_err)
+}
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(art_history, module)?)?;
     module.add_function(wrap_pyfunction!(art_dispatch, module)?)?;
@@ -43,5 +87,11 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(art_certify, module)?)?;
     module.add_function(wrap_pyfunction!(art_fingerprint, module)?)?;
     module.add_function(wrap_pyfunction!(verify_private_windows, module)?)?;
+    module.add("HISTORY_KINDS", art_order::HISTORY_KINDS.to_vec())?;
+    module.add_function(wrap_pyfunction!(pair_publication, module)?)?;
+    module.add_function(wrap_pyfunction!(pair_journal, module)?)?;
+    module.add_function(wrap_pyfunction!(pair_sites, module)?)?;
+    module.add_function(wrap_pyfunction!(recipe_matches, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_journals, module)?)?;
     Ok(())
 }

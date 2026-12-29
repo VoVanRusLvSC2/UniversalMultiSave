@@ -167,6 +167,35 @@ pub fn fingerprint(words: &[&str]) -> String {
     )
 }
 
+pub const HISTORY_KINDS: &[&str] = &[
+    "c_triggerControlTypeButton",
+    "c_triggerControlTypeLabel",
+    "c_triggerControlTypeCheckBox",
+    "c_triggerControlTypeProgressBar",
+];
+/// Before packing, constructors can be raw or fully instrumented. A
+/// mixture would cause the journal to silently miss part of the writes.
+pub fn matches(body: &[&str], digest: &str, packed: bool) -> bool {
+    let mut wrapped = packed.then_some(true);
+    let mut original = body.to_vec();
+    for (i, pair) in body.windows(2).enumerate() {
+        if pair[1] != "(" {
+            continue;
+        }
+        let name = pair[0].strip_prefix("UMSX_").unwrap_or(pair[0]);
+        if !crate::observers::TARGETS.contains(name) {
+            continue;
+        }
+        let observed = name != pair[0];
+        if wrapped.is_some_and(|mode| mode != observed) {
+            return false;
+        }
+        wrapped = Some(observed);
+        original[i] = name;
+    }
+    fingerprint(&original) == digest
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
