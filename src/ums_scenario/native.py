@@ -24,6 +24,8 @@ required = (
     "late_widgets", "WIDGET_CREATORS", "widget_families", "WidgetSites", "indexed_families", "delayed_siblings", "suspended_dialogs", "helper_diagnostics",
     "shared_retirements",
     "ui_layouts", "ui_widgets", "ui_live", "ui_slots", "ui_player_images", "filter_copies", "certify_copies",
+    "VISION_HOOKS", "vision_observe", "vision_registry", "vision_sources", "vision_release",
+    "vision_codec", "vision_describe",
     "placed_regions", "placed_points", "placed_manifest", "region_scope", "region_readers", "region_origins",
     "closed_shapes", "forwarded_shapes", "STOCK_REGION_READERS", "NATIVE_REGION_READERS",
     "discover_listeners", "discover_batches", "circle_inputs", "instrument_circles", "event_tables", "local_listener", "union_listener", "union_record", "region_bindings",

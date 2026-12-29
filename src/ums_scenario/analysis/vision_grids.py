@@ -2,8 +2,7 @@
 import json
 from ..frontend.query_cache import RecoveryQueries
 from ..frontend.recovery_ast import _parser_input, _standalone
-from ..templates import galaxy
-from .vision_release import reject_recipe
+from ..native import core
 
 
 def named_grids(source, scripts):
@@ -15,45 +14,5 @@ def named_grids(source, scripts):
     return dict(json.loads(query(_parser_input(source), json.dumps(labels))))
 
 
-def inventory(rows, proofs, placed=None):
-    return tuple((path, tuple((axis, int(size)) for axis, size in axes),
-                  (placed or {}).get(path, (0,))[0] or (len(proofs.get(path.split("[", 1)[0], ())) if "." not in path else 0))
-                 for path, _, axes in rows)
-
-
 def describe(entries, report, recipes=None):
-    for ordinal, (path, axes, sites) in enumerate(entries):
-        if recipes and recipes.get(path)==0:
-            report.append(f"VisionEmpty50\t{path}")
-        elif recipes and recipes.get(path)==1:
-            report.append(f"VisionEntire50\t{path}")
-        elif recipes and path in recipes:
-            allowed = recipes[path]
-            ids = ",".join(map(str, allowed)) if isinstance(allowed, tuple) else str(allowed)
-            report.append(f"VisionRetired50\t{path}\t{ids}")
-        sizes = ",".join(str(n) for _,n in axes) or "-"
-        report.append(f"VisionGrid50\t{path}\t{ordinal}\t{sizes}\t{sites}")
-    if entries:
-        report.append("Estimated\tVisibility.Exploration\tPlayer fog\t"
-                      "Emitter identity is checked separately from terrain exploration.")
-
-
-def readback(entries, recipes=None):
-    # Scan in declaration order. Comparing only the saved cells would miss
-    # a previously empty slot that retained a future handle.
-    chunks = []
-    for ordinal, (path, axes, sites) in enumerate(entries):
-        checks = "".join(f' || UMS_LoadInt(key+"{axis}")!={axis}' for axis,_ in axes)
-        item = galaxy("VisionAlias50").replace("@field", path).replace("@ordinal",str(ordinal))
-        item = item.replace("@begin"," ".join(f"{axis}=0; while ({axis}<{n}) {{" for axis,n in axes))
-        item = item.replace("@end"," ".join(f"{axis}+=1; }}" for axis,_ in reversed(axes)))
-        item = item.replace("@indices", checks)
-        item = item.replace("@placed", galaxy("VisionPlaced50").strip() if sites else "")
-        if recipes and path in recipes:
-            item = item.replace("recipe<4", reject_recipe("recipe", recipes[path]))
-            if recipes[path]==1:
-                # The engine can issue a fresh handle for the entire map.
-                # Recipe 1 requires the live source created in the staging pass.
-                item = item.replace("umsr47Area[slot]!=UMSR47_Placed(recipe)", "umsr47Area[slot]==null")
-        chunks.append(item)
-    return "\n".join(chunks)
+    report.extend(core.vision_describe(entries, recipes or {}))

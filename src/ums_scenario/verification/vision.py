@@ -1,7 +1,7 @@
 """Check the packed vision transaction and its entry points before shipping."""
 from ..parser.lexer import tokens
 from ..templates import galaxy
-from ..analysis.vision_release import needs_witness, release_worker, hook_release
+from ..native import core
 from .archive_scripts import component_tokens
 
 
@@ -12,8 +12,6 @@ def _compact(source):
 def _verify_grids(stages, rows, stream):
     """Match the ordered registry to actual field transfers in the packed script."""
     import re
-    from ..analysis.vision_grids import readback
-    from ..analysis.vision_registry import _fields, _preflight
 
     entries = []
     strict = set()
@@ -68,13 +66,14 @@ def _verify_grids(stages, rows, stream):
                  and recipes.get(row.split("\t")[2])==0)
     if (empty!={name for name,value in recipes.items() if not value}
             or not empty.issubset({name for name,_,sites in entries if not sites})
-            or fixed!={name for name,value in recipes.items() if needs_witness(value)} or strict != supported):
+            or fixed!={name for name,value in recipes.items() if isinstance(value, tuple) or value >= 4} or strict != supported):
         raise ValueError("Missing or duplicate placed vision proof")
+    capture, restore, preflight, readback, release = core.vision_codec(entries, recipes)
     if fixed:
         packed = " ".join(t.text for t in stream)
         helper = galaxy("VisionOwners")
-        cleanup = hook_release(helper[helper.index("void UMSR47_VisRevealerDestroy("):])
-        if (packed.count(_compact(release_worker(entries, recipes)))!=1 or
+        cleanup = core.vision_release(helper[helper.index("void UMSR47_VisRevealerDestroy("):])
+        if (packed.count(_compact(release))!=1 or
                 packed.count(_compact(cleanup))!=1 or packed.count(" UMSR50_RememberRelease (")!=3):
             raise ValueError("Invalid vision retirement witness")
     save = stages["UMSR47_SaveVision"]
@@ -82,11 +81,10 @@ def _verify_grids(stages, rows, stream):
         if '"SightRef0_"' in save:
             raise ValueError("Missing vision grid inventory")
         return
-    fields = [(name,"revealer",axes) for name,axes,_ in entries]
     if (len(set(item[0] for item in entries))!=len(entries)
-            or not save.endswith(_compact(_fields(fields,True,strict,recipes)))
-            or stages["UMSR47_ValidateVision"].count(_compact(_preflight(fields,strict,recipes)))!=1
-            or stages["UMSR47_LoadVision"].count(_compact(_fields(fields,False,recipes=recipes)+"\n"+readback(entries,recipes)))!=1):
+            or not save.endswith(_compact(capture))
+            or stages["UMSR47_ValidateVision"].count(_compact(preflight))!=1
+            or stages["UMSR47_LoadVision"].count(_compact(restore+"\n"+readback))!=1):
         raise ValueError("Altered sparse vision bindings or readback")
 
 
@@ -170,7 +168,7 @@ def verify_cursor(sources, durations=None):
         if "UMSR50_SaveDurations" in source:
             deadlines += text.count(_compact(galaxy("VisionDuration50")))
         owners += text.count(expected)
-        releases += text.count(_compact(hook_release(cleanup) if "UMSR50_RememberRelease" in source else cleanup))
+        releases += text.count(_compact(core.vision_release(cleanup) if "UMSR50_RememberRelease" in source else cleanup))
         native_reads += (" "+text).count(" VisRevealerLastCreated (")
     if (owners, releases, native_reads)!=(1, 1, 2):
         raise ValueError("Untracked vision cursor or altered registry helper")

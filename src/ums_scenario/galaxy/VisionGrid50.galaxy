@@ -1,0 +1,41 @@
+// Ordered sparse references shared by capture, validation and restore.
+// @write
+    if (@path!=null) {
+        slot=UMSR47_Find(@path);@guard
+        if (slot>0) {
+            key=@prefix+IntToString(n);
+            UMS_SaveInt(key,slot);@axes
+            n+=1;
+        }
+    }
+// @load
+    count=UMS_LoadInt(@prefix);
+    if (count<0 || count>@size) { DataTableSetString(true,"UMS.Block","Invalid vision references"); return; }
+    while (n<count) {
+        key=@prefix+IntToString(n);
+        slot=UMS_LoadInt(key);
+        if (slot<1 || slot>umsr47Top || umsr47Live[slot]==null) { DataTableSetString(true,"UMS.Block","Invalid vision slot "+key); return; }@axes
+        @path=umsr47Live[slot];
+        n+=1;
+    }
+// @loadAxis
+        @var=UMS_LoadInt(key+"@var");
+        if (@var<0 || @var>=@extent) { DataTableSetString(true,"UMS.Block","Invalid vision index "+key); return; }
+// @check
+    count=UMS_LoadInt(@prefix);
+    if (count<0 || count>@size || libA55E0401_gf_GuiGet("I"+@prefix)!=IntToString(count)) { DataTableSetString(true,"UMS.Block","Invalid vision references"); return false; }
+    n=0;
+    previous=-1;
+    while (n<count) {
+        key=@prefix+IntToString(n);
+        slot=UMS_LoadInt(key);
+        if (slot<1 || slot>total || libA55E0401_gf_GuiGet("I"+key)!=IntToString(slot) || UMS_LoadInt("Sight47_"+IntToString(slot))<=0) { DataTableSetString(true,"UMS.Block","Invalid vision slot "+key); return false; }
+        position=0;@guard@axes
+        if (position<=previous) { DataTableSetString(true,"UMS.Block","Repeated or unordered vision index "+key); return false; }
+        previous=position;
+        n+=1;
+    }
+// @checkAxis
+        @var=UMS_LoadInt(key+"@var");
+        if (@var<0 || @var>=@extent || libA55E0401_gf_GuiGet("I"+key+"@var")!=IntToString(@var)) { DataTableSetString(true,"UMS.Block","Invalid vision index "+key); return false; }
+        position=position*@extent+@var;

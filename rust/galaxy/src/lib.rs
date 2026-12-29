@@ -29,6 +29,7 @@ pub mod statements;
 pub mod storage;
 pub mod transfer;
 pub mod triggers;
+pub mod vision;
 pub mod widgets;
 use std::fmt;
 use unicode_general_category::{get_general_category, GeneralCategory::*};

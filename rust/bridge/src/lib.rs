@@ -215,6 +215,7 @@ mod presentation;
 mod queries;
 mod recovery;
 mod transfer;
+mod vision;
 mod vm;
 
 #[pyfunction]
@@ -253,6 +254,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     models::register(module)?;
     gui::register(module)?;
     recovery::register(module)?;
+    vision::register(module)?;
     vm::register(module)?;
     queries::register(module)?;
     module.add_function(wrap_pyfunction!(arguments, module)?)?;
