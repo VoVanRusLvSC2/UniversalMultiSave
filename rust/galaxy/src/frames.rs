@@ -4,10 +4,12 @@ use crate::schema::Worker;
 use std::collections::{BTreeSet, HashMap};
 
 use crate::templates::sections;
+pub mod action_section;
 pub mod allocation;
 pub mod barriers;
 pub mod bind;
 pub mod callback;
+pub mod cinema;
 pub mod continuation;
 pub mod cursor;
 pub mod entry;

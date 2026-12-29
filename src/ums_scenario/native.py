@@ -19,6 +19,8 @@ required = (
     "array_indices", "wait_locals", "shared_slots", "cell_aliases", "refine_cells",
     "flatten_calls", "first_result", "action_locals", "MAX_EXPANDED_BYTES", "HelperIndex", "helper_effects",
     "CallbackIndex", "callback_dispatch", "callback_patch", "callback_invokes", "callback_declarations",
+    "film_module", "film_instrument", "campaign_sites", "film_waits",
+    "action_position", "worker_section", "worker_initial",
     "callback_actions", "callback_prototypes", "idle_statements", "worker_extents", "bank_locals",
     "worker_prepare", "worker_context", "worker_reads", "worker_slots",
     "borrowed_actors", "worker_models", "worker_layout", "worker_code", "MAX_WORKER_BYTES",

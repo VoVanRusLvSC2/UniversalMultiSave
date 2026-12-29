@@ -251,9 +251,8 @@ pub fn expand(
     helpers: &Helpers,
     mut defer: impl FnMut(&str, &[&str], Option<&str>, bool) -> Result<Option<String>, String>,
 ) -> Result<(String, Sites), String> {
-    let (pre, actions) = body
-        .split_once("// Actions")
-        .ok_or("custom action section")?;
+    let (pre, actions) =
+        crate::frames::action_section::actions(body).ok_or("custom action section")?;
     let (declarations, normalized) = locals::hoist(&canonical(&parse(actions)?)?.join("\n"))?;
     let mut local_indices = Names::new();
     for line in pre.lines().chain(declarations.iter().map(String::as_str)) {

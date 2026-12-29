@@ -1,0 +1,5 @@
+// Extra playback hooks for campaign maps.
+// @reopen
+else { id=UMS_FilmOverlay(path,viewers); }
+// @watch
+if (ufId[16]!=c_cutsceneNone) { DialogSetVisible(uwFilmDialog,ufAudience[16],true); TriggerExecute(uwWatch,true,false); }

@@ -100,10 +100,9 @@ impl HelpersIndex {
                     return Err("unresolved synthetic event context".into());
                 }
                 let init = PARTS["player"].replace("$owner", &owner.to_string());
-                flat = format!(
-                    "int uwEventPlayer;\n{}",
-                    rewritten.replacen("// Actions", &init, 1)
-                );
+                let (pre, actions) = super::action_section::actions(&rewritten)
+                    .ok_or("missing recursive action section")?;
+                flat = format!("int uwEventPlayer;\n{pre}{init}{actions}");
                 prologue.push_str(&format!("int uwArg{owner}_99;\n"));
             }
             entries.push((name, owner, prologue, flat));

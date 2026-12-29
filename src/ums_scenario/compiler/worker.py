@@ -5,7 +5,7 @@ from ..analysis.call_graph import current_effects
 from ..analysis.liveness import unit_cells
 from ..films import instrument
 from ..parser.statements import canonical, parse
-from ..source import PATH, clean, fields
+from ..source import clean, fields
 from ..native import core
 from .continuations import wait_tree, special_sites, worker_rows
 from .custom import action_locals
@@ -30,15 +30,9 @@ def timer_context(actions, code):
 
 def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inputs=None, markers=(), timed_markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None, frame_controls=None, inferred_slots=None, screen_plans=None):
     """Build a trigger worker without reevaluating original GUI conditions."""
-    if "// Actions" not in body:
-        raise ValueError("blocking call or custom prologue")
-    pre, actions = body.split("// Actions", 1)
-    guard = re.match(r"\s*if\s*\(!runActions\)\s*\{\s*return true;\s*\}", actions)
-    if not guard:
-        raise ValueError("custom action guard")
-
+    declarations, initial, actions, has_cursor = core.worker_section(body)
     from .marker_wait import marker_resume
-    actions, marker_bound = marker_resume(actions[guard.end():],() if "uwMarkerResume" in pre else markers, timed_markers)
+    actions, marker_bound = marker_resume(actions, () if has_cursor else markers, timed_markers)
     series = marker_bound and "uwMarkerSerial" in actions and bool(timed_markers)
     marker_bound = marker_bound and not series
     from .screen_wait import bind as bind_screen_wait
@@ -60,32 +54,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     if "EventTimer(" in actions and not direct_timer:
         actions, timer_init = timer_context(actions, code)
     if film:
-        from ..films import dialog_waits
-        actions = dialog_waits(instrument(actions))
-        actions = re.sub(
-            r"(?m)^([ \t]*)WaitForCutsceneToEnd\((CutsceneLastCreated\(\)|"
-            + r"(?:lib\w+_)?"
-            + PATH
-            + r")\);",
-            r"\1UMSW_EndFilm(\2);",
-            actions,
-        )
-        for last in reversed(
-            list(re.finditer(r"\bCutsceneLastCreated\(\)", clean(actions)))
-        ):
-            actions = actions[: last.start()] + "UMS_FilmLast()" + actions[last.end() :]
-    if re.search(r"\b(?:testConds|runActions|WaitFor\w+)\b", clean(actions)) or (
-        not direct_timer and re.search(r"\bEventTimer\b", clean(actions))
-    ):
-        raise ValueError("unsupported event or blocking action")
-    if "// Variable Initialization" in pre:
-        declarations, initial = pre.split("// Variable Initialization", 1)
-        initial = initial.split("// Conditions")[0].strip()
-    else:
-        declarations, initial = pre.split("// Conditions")[0], ""
-    if re.fullmatch(r"\w+\s*=\s*EventPlayer\(\)\s*;", initial):
-        actions = initial + "\n" + actions
-        initial = ""
+        actions = core.film_waits(instrument(actions), False)
+    actions, initial = core.worker_initial(actions, initial, direct_timer)
     declarations = constant_extents(declarations, code)
     overlay = None
     if overlays is not None:

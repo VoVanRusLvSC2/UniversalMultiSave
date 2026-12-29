@@ -323,7 +323,8 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     matches, library_waits = current_effects().handlers(code, names, identifiers, helpers.index)
     patches = []
     boundaries = {}
-    if any("// Actions" not in code[a:b] for _, (a, b), *_ in matches):
+    sections = {name: core.action_position(code[a:b]) for name, (a, b), *_ in matches}
+    if None in sections.values():
         from .frontend.recovery_ast import index
         parsed = index(code)
         if not parsed["errors"]:
@@ -334,9 +335,11 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     for owner, handler in enumerate(matches, 1):
         name, (begin, end), count, movies, nested, suspends, initializes = handler
         body = code[begin:end]
-        if "// Actions" not in body and name + "_Func" in boundaries:
+        section = sections[name]
+        if section is None and name + "_Func" in boundaries:
             offset = boundaries[name + "_Func"] - begin
             if 0 <= offset < len(body):
+                section = offset
                 body = body[:offset] + "// Actions\n" + body[offset:]
         cinema_count = movies if cinema else 0
         if not (count or nested or cinema_count or suspends) and lower_blocking_fades(body) == body:
@@ -346,7 +349,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         try:
             if initializes:
                 raise ValueError("initialization trigger")
-            prologue = body.partition("// Actions")[0]
+            prologue = body[:section]
             if any(wait_calls(prologue)) or core.nested_call(prologue, helpers.index):
                 raise ValueError("suspension before trigger actions")
             expanded, chain = recursion.expand(body, helpers) if nested else (body, [])
@@ -421,7 +424,9 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
             call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123"
         )
         ET.SubElement(call, "ScriptCode").text = block(invoke)
-        pos = begin + body.index("// Actions")
+        if section is None:
+            raise ValueError(f"Missing editor action boundary for {name}")
+        pos = begin + section
         patches.append(
             (
                 pos,
@@ -451,8 +456,8 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         report.append(f"{status}\t{n}\t{helper} ({reason})")
         if status == "NativeWait":
             skipped += n
-    for start, end, patch in reversed(patches):
-        code = code[:start] + patch + code[end:]
+    if patches:
+        code = core.callback_patch(code, patches)
     for handle, n in library_waits:
         unsafe.append(handle)
         skipped += n

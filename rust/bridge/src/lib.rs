@@ -200,6 +200,7 @@ fn statements<'a>(source: &'a str, name: &str) -> PyResult<Vec<StatementRow<'a>>
 mod build;
 mod cache;
 mod catalog;
+mod cinema;
 mod declarations;
 mod effects;
 mod entry;
@@ -256,6 +257,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     inline::register(module)?;
     locals::register(module)?;
     planning::register(module)?;
+    cinema::register(module)?;
     registrations::register(module)?;
     models::register(module)?;
     gui::register(module)?;
