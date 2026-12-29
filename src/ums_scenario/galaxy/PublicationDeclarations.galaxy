@@ -1,0 +1,11 @@
+// Forward declarations for observers inserted into the map or worker script.
+// @displaced
+int UMSF48_Handoff(string key,int previous,int current);
+// @rectangle
+region @helper(region area);
+// @grid
+int UMSF50_GridClaim(string key,string owner,int parent,bool panel,int id);
+// @family
+int UMSF50_Publish(string key,int previous,int current);
+// @art
+int UMSF49_ArtHandoff(string key,int previous,int current);

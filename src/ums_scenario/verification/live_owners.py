@@ -18,11 +18,9 @@ def verify_live_owners(stream, ends, rows, *, packed_script=False):
     if active:
         from .cursor_owner import verify as verify_cursor
         from .decorations import verify as verify_decorations
-        from .displaced import verify_displaced
         from .fixed_windows import verify as verify_fixed
 
         verify_cursor(words, ends, rows, guarded)
         verify_decorations(words, ends, rows, raw, split)
-        verify_displaced(words, ends, rows, raw)
         verify_fixed(words, ends, rows, roots, packed_script=packed_script)
     return count

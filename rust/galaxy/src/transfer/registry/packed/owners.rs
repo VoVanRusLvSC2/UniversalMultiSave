@@ -10,6 +10,7 @@ use crate::{
 };
 use std::collections::{HashMap, HashSet};
 pub mod branches;
+mod displaced;
 mod phases;
 mod slots;
 pub mod startup;
@@ -279,9 +280,15 @@ impl Inventory {
     ) -> Result<Self, String> {
         let mixed = cells::verify(words, rows)?;
         let inventory = Self::parse(rows, proven, &mixed)?;
-        if inventory.active || inventory.readback || !inventory.slots.is_empty() {
+        if inventory.active
+            || inventory.readback
+            || !inventory.slots.is_empty()
+            || rows.iter().any(|r| r.starts_with("Displaced48\t"))
+            || words.contains(&"UMSF48_Handoff")
+        {
             let ends = endpoints(words)?;
             inventory.verify_slots(words, &ends)?;
+            displaced::verify(words, &ends, rows, &inventory)?;
             if inventory.readback {
                 verify_template(words, &ends)?;
             }

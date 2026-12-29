@@ -308,7 +308,7 @@ impl Inventory {
 
 // The most recent assignment owns the next call. A computed key, even
 // between an otherwise correct assignment and a call, revokes the proof.
-fn update_key(words: &[&str], i: usize, slot: &mut Option<usize>) {
+pub(super) fn update_key(words: &[&str], i: usize, slot: &mut Option<usize>) {
     // The Galaxy lexer exposes compound assignments as separate tokens.
     // Key concatenation inside a function argument must keep its address.
     let direct = i > 0

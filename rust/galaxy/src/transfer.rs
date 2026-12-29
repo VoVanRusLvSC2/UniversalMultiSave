@@ -27,6 +27,7 @@ pub mod phases;
 pub mod pipeline;
 pub mod profiles;
 pub mod projection;
+pub mod publications;
 pub mod registered;
 pub mod registry;
 pub mod router;
@@ -82,19 +83,7 @@ pub fn ascii_json(plan: &serde_json::Value) -> String {
     }
     out
 }
-fn shape(name: &str) -> String {
-    let mut result = String::new();
-    let mut remaining = name;
-    while let Some((head, tail)) = remaining.split_once('[') {
-        let Some((_, end)) = tail.split_once(']') else {
-            break;
-        };
-        result += head;
-        result += "[]";
-        remaining = end;
-    }
-    result + remaining
-}
+use registry::layout::declaration as shape;
 pub type Names = HashSet<String>;
 pub type Routes = HashMap<String, String>;
 pub type Axes = Vec<(String, String)>;

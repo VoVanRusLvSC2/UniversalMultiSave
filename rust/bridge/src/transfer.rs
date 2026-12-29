@@ -27,6 +27,7 @@ mod policy;
 mod profiles;
 mod projection;
 mod publication;
+mod publications;
 pub(crate) mod readers;
 pub(crate) mod region_keys;
 mod registered;
@@ -179,6 +180,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     cells::register(module)?;
     owner_checks::register(module)?;
     panels::register(module)?;
+    publications::register(module)?;
     startup_windows::register(module)?;
     packed_ui::register(module)?;
     stock::register(module)?;

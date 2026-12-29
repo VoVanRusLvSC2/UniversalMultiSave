@@ -36,6 +36,8 @@ void Forward(int i){
 plan = Handoffs(source)
 code, report = generate(source, [], [], expanded=True, handoffs=plan)
 assert plan.counts == {"gv_next[i0]": 3}, report
+before = plan.edits.copy()
+assert not plan.bind("gv_next[i0]", [["i"]] * 3, "gv_box[i0]") and plan.edits == before
 instrumented = plan.apply()
 assert instrumented.count("gv_next[i]=UMSF48_Handoff(") == 3
 assert instrumented.count("DialogControlLastCreated()") == 3
@@ -91,6 +93,9 @@ for invalid in ("gv_other[i]", "gv_box[j]", "gv_box[i+1]"):
 print("PASS routed constructors require the same parent and index on every write")
 assert audit(workers.apply() + workers.workers() + "\n" + code)
 for a,b in [
+        ("DialogControlLastCreated()", "DialogControl LastCreated()"),
+        ("(gv_box[i],80", "(gv_box[i],80,0"),
+        ("UMSF48_CheckPreviousLayout(k);", 'k=""; UMSF48_CheckPreviousLayout(k);'),
         ("(gv_box[i],80", "(gv_other[i],80"),
         ("(gv_box[i],80", "(gv_box[j],80"),
         ("gv_next[i]=UMSF48_Handoff(", "gv_next[i]=Other("),
