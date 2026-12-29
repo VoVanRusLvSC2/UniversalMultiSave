@@ -14,7 +14,7 @@ except ModuleNotFoundError as error:
 required = (
     "dependency_sources", "library_index", "library_cinema", "library_report", "function_report",
     "sound_waits", "lower_blocking_fades", "FrameSource", "index_checks", "emit_staging",
-    "verify_indexed_families", "verify_wait_ui",
+    "verify_indexed_families", "staged_images", "verify_image_cells", "verify_wait_ui",
     "verify_factory_claims", "verify_observed_claims", "verify_guarded_transfers",
     "separate_window_claims", "bind_decorations", "describe_decorations", "verify_stock",
     "collect_clicks", "emit_clicks", "verify_delayed_clicks",

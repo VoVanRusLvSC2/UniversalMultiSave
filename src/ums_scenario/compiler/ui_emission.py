@@ -222,17 +222,14 @@ class UIEmission:
         graph, rows, report = self.graph, self.rows, self.report
         lines, checks = self.lines, self.checks
         from .image_cells import bind
-        graph.image_cells = bind(source, scripts, fixed_triggers, builders.keys() & eligible,
-                                 rows, report, specialized | live_links.keys() | positioned, conflicts)
+        graph.image_cells = bind(
+            source, scripts, fixed_triggers, builders.keys() & eligible, rows, report,
+            specialized | live_links.keys() | positioned, conflicts, graph=graph,
+            startup=startup_callbacks, private=private, children=children, lines=lines, checks=checks,
+        )
         if graph.image_cells:
-            from .image_cells import bind_sequences, closed_arrays
-            graph.image_sequences = bind_sequences(graph, scripts.staged_bindings, report, checks)
-            graph.image_defaults = closed_arrays(source, graph, scripts, fixed_triggers,
-                                                  startup_callbacks, rows, report)
             signature.record("checked-image-cells50-v2", sorted(graph.image_cells.items()), sorted(graph.image_sequences.items()))
             if graph.image_defaults:
-                from .image_cells import bind_windows
-                bind_windows(source, graph, scripts, fixed_triggers, private, children, report, lines)
                 if graph.image_windows:
                     for template, marker in (("WindowGraph49", "bool UMSF49_WindowRecord("),
                                              ("PrivateWindow49", "bool UMSF49_PrivateRecord(")):

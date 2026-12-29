@@ -3,6 +3,20 @@ use pyo3::{exceptions::PyValueError, prelude::*};
 use ums_galaxy::transfer::registry::packed::workers;
 
 #[pyfunction]
+fn verify_image_cells(
+    py: Python<'_>,
+    stream: Vec<Py<crate::Token>>,
+    rows: Vec<String>,
+    packed: bool,
+) -> PyResult<()> {
+    py.allow_threads(|| {
+        let words: Vec<_> = stream.iter().map(|t| t.get().text.as_str()).collect();
+        ums_galaxy::transfer::registry::packed::images::verify(&words, &rows, packed)
+    })
+    .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn verify_wait_ui(
     py: Python<'_>,
     stream: &Bound<'_, PyAny>,
@@ -65,6 +79,7 @@ fn separate_window_claims(
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(verify_image_cells, module)?)?;
     module.add_function(wrap_pyfunction!(verify_wait_ui, module)?)?;
     module.add_function(wrap_pyfunction!(verify_observed_claims, module)?)?;
     module.add_function(wrap_pyfunction!(verify_factory_claims, module)?)?;

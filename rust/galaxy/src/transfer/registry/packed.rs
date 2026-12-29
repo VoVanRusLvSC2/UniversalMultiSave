@@ -12,6 +12,7 @@ pub mod builders;
 pub mod calls;
 pub mod claims;
 pub mod clicks;
+pub mod images;
 pub mod indexed;
 pub mod journals;
 pub mod lists;

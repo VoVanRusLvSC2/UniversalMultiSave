@@ -289,6 +289,15 @@ def check_bundle(code):
 
 
 check_bundle(bundle)
+# Adjacent names can never stand in for one identifier in the packed script.
+for original, damaged in (("uwDataint1[i]!=2", "uwData int1[i]!=2"),
+                          ("gv_images[lv_cell]=uwHandoffNew", "gv_images[lv_cell]=uwHandoff New")):
+    assert original in bundle
+    try:
+        check_bundle(bundle.replace(original, damaged))
+    except ValueError:
+        continue
+    raise AssertionError("split identifier passed image validation")
 for needle in ("destination!=2", "uwDataint1[i]!=2", "gv_images[lv_cell]=uwHandoffNew",
                "uwHandoff[uwSlot]=uwHandoffNew", "uwHandoffNew=uwHandoff[uwSlot]"):
     assert needle in bundle

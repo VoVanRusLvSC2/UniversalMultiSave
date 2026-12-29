@@ -17,6 +17,7 @@ mod declarations;
 mod events;
 mod geometry;
 mod handoff;
+pub mod images;
 mod labels;
 pub mod library_observers;
 pub mod markers;

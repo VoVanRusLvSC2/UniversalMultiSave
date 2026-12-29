@@ -51,6 +51,12 @@ R2798–R2800 separately replayed the UI selection pass on all 1,836 worker bodi
 
 The two review entries identify an implicit parent after a wait in source order. They do not prove that the path is reachable. Both remain visible for investigation.
 
+## Presentation and image array migration
+
+R2809 rebuilt all 12 inputs in 825.90 seconds with three workers. We recalculated the hashes of both batches' maps and reports. All 12 archives and all 12 reports matched R2787 byte for byte. The per-map counts above still apply. The archive checks found 1,836 worker bodies, 1,423 direct editor dispatches and 9,388 static wait sites. Report totals were 8,991 Supported and 262 Partial.
+
+R2818 moved image array analysis and verification into Rust. Roleplaying, the only map in the batch using that path, was rebuilt again (288.58 seconds). Both the archive and report matched R2809. [Image cell tests](../src/tests/test-image-cells50.py) exercise 100 parent retirements and 100 cell rollbacks with adjacent slots. R2819 split two identifiers in generated Galaxy, one in the saved slot guard and one at handoff. R2809 incorrectly accepted both. R2818 rejected both. R2820 then ran the R2818 verifier on the 12 R2809 archives against R2787 in 45.90 seconds.
+
 ## Remaining limits
 
 The largest groups are 99 controls and 79 dialogs. The rest are sounds (22), triggers (17), actors (14), banks (8), cutscenes (7), doodads (6), revealers (4), regions (2), pings (2), one string and one timer. Reports still list seven LibraryWait and three ExternalSkipped entries. No Blocked, Unsupported or Unstable rows were found.

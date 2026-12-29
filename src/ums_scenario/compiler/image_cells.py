@@ -1,115 +1,53 @@
-"""Associate fixed array cells with checked, wait-separated image constructors."""
+"""Adapt staged worker evidence to the native image-family compiler."""
 from .ui_candidates import Origin, slots as candidate_slots
-from collections import Counter, defaultdict
-import json
-
-from ..frontend.recovery_ast import _parser_input, _worker_parser
-from ..frontend.calls import calls
-from ..presentation import binding_key
+from ..frontend.recovery_ast import _analysis
 from ..native import core
 
 
-def candidates(staged, triggers, builders):
-    found = defaultdict(list)
+def _frames(staged, triggers):
     for owner, cases in staged.staged_images.items():
         trigger, edges = staged[owner]
-        callback = triggers.get(trigger)
         steps, slots = staged.frames[owner]
-        if not callback or len(edges) != len(steps):
-            continue
-        by_step = dict(zip(steps, edges))
-        for case in cases:
-            if not case.child or len(case.indices) != 1:
-                continue
-            slot, size, cell = case.indices[0]
-            target, child = by_step[case.step]
-            name, _, suffix = target.partition("[")
-            selector = suffix.removesuffix("]").strip()
-            if (not child or not name.isidentifier() or not selector.isidentifier()
-                    or slots.get(selector) != slot or cell is None or int(cell) >= int(size)):
-                continue
-            factory = next(calls(case.constructor))
-            if (factory.name != "DialogControlCreate" or len(factory.args) != 2
-                    or factory.args[1] != "c_triggerControlTypeImage"):
-                continue
-            parent = factory.args[0]
-            if parent not in builders or not parent.isidentifier() or (parent, False) not in edges:
-                continue
-            found[name].append((callback, selector, cell, parent, owner, case.step, size))
-    return found
+        callback = triggers.get(trigger)
+        if cases and callback and len(edges) == len(steps):
+            yield owner, callback, edges, steps, slots, cases
 
 
-def bind(source, scripts, triggers, builders, rows, report, excluded, conflicts=()):
+def bind(source, scripts, triggers, builders, rows, report, excluded, conflicts=(), *,
+         graph=None, startup=(), private=None, children=None, lines=None, checks=None):
     staged = scripts.staged_bindings
     if not getattr(staged, "staged_images", None):
         return {}
-    found = candidates(staged, triggers, builders)
-    if not found:
+    frames = list(_frames(staged, triggers))
+    if not frames:
         return {}
-    vm, _ = _worker_parser()
-    uses = json.loads(vm.get("umsImageCellUses")(_parser_input(source), json.dumps(sorted(found))))
-    arrays = {p: str(d[0][1]) for p, kind, d in rows if kind == "Control" and len(d) == 1}
-    partial = {line.split("\t")[2] for line in report
-               if line.startswith("Partial\tControl\t") and line.endswith("\tExisting control")}
-    result = {}
-    for name, writers in uses:
-        path = name + "[i0]"
-        if path not in partial or path in excluded or name in scripts.include_names or name in conflicts:
-            continue
-        records = found[name]
-        if (Counter(map(tuple, writers)) != Counter(r[:2] for r in records)
-                or len({r[2] for r in records}) != len(records)
-                or any(r[-1] != arrays.get(path) or r[3] in scripts.include_names or r[3] in conflicts for r in records)):
-            continue
-        result[path] = tuple(sorted((int(cell), parent) for _, _, cell, parent, *_ in records))
-        for _, _, cell, parent, owner, step, _ in records:
-            report.append(f"ImageCell50\tControl\t{path}\t{cell}\t{parent}\t{owner}\t{step}")
-    return result
-
-
-def closed_arrays(source, graph, scripts, triggers, callbacks, rows, report):
-    """Require one checked startup sequence per cell and no escaping window."""
-    entries = [r.split("\t") for r in report]
-    supported = {r[2] for r in entries if r[:2]==["Supported","Control"]}
-    owners = {(r[2],r[4]): int(r[5]) for r in entries if r[0]=="ImageCell50"}
-    sizes = {path:int(dims[0][1]) for path,_,dims in rows if path in graph.image_cells}
-    candidates = []
-    for path, cells in graph.image_cells.items():
-        hosts = []
-        for _, parent in cells:
-            siblings = graph.image_sequences.get(parent, ())
-            owner = owners[path,parent]
-            trigger = scripts.staged_bindings[owner][0]
-            callback = triggers.get(trigger)
-            if (path not in siblings or not (set(siblings)-{path}).issubset(supported)
-                    or callback not in callbacks or parent in scripts.include_names):
-                break
-            hosts.append((parent,callback))
-        if len(hosts)==len(cells) and len({p for p,_ in hosts})==len(hosts):
-            candidates.append((path[:-4], (sizes[path], hosts)))
-    if not candidates:
-        return {}
-    vm, _ = _worker_parser()
-    defaults = json.loads(vm.get("umsImageCellDefaults")(_parser_input(source), json.dumps(candidates)))
-    result = {}
-    for name, empty in defaults:
-        path = name+"[i0]"
-        row = f"Partial\tControl\t{path}\tExisting control"
-        if report.count(row)!=1:
-            continue
-        result[path] = sizes[path], empty
-        # The early cursor scan runs before the worker and sibling proofs.
-        # Keep source locations, but resolve only the slots proved here.
-        fixed = {str(i) for i,_ in graph.image_cells[path]}
-        for index, parts in enumerate(entries):
-            if parts[:3]==["PendingControlSlot50","Control",path] and parts[3] in fixed:
-                report[index] = "\t".join(["BoundControlSlot50", *parts[1:5],
-                                          "Fixed destination verified against the staged worker."])
-        report[report.index(row)] = (f"Supported\tControl\t{path}\tStaged image array. "
-            "Fixed writers, unused slots, parent, sibling order, seat properties and resumed assignments checked.")
-        report.append(f"ImageArray50\tControl\t{path}\t{sizes[path]}\t{empty}")
-        report.append(f"Estimated\tControl.Fade\t{path}\tFade target and time checked. Interpolation approximate.")
-    return result
+    sizes = {path: int(dims[0][1]) for path, kind, dims in rows
+             if kind == "Control" and len(dims) == 1 and str(dims[0][1]).isdecimal()}
+    filters = (set(builders), set(scripts.include_names), set(excluded), set(conflicts),
+               set(graph.edges) if graph else set(), set(startup))
+    pending = {}
+    if graph is not None:
+        pending = {name: index for name, index in candidate_slots(report, Origin.BUILDER).items()
+                   if name not in private and name not in graph.windows}
+    parents = {name: spec[0] for name, spec in (children or {}).items() if spec and spec[0] in pending}
+    cells, sequences, defaults, notes, gates, windows, code = core.staged_images(
+        _analysis(), source, frames, sizes, (filters, (pending, parents)), report
+    )
+    # Untouched rows carry typed provenance for the remaining UI passes.
+    for index, row in enumerate(report):
+        if row != notes[index]:
+            report[index] = notes[index]
+    report.extend(notes[len(report):])
+    if graph is not None:
+        graph.image_sequences = {parent: tuple(members) for parent, members in sequences}
+        graph.image_defaults = {path: (size, empty) for path, size, empty in defaults}
+        checks.extend(gates)
+        lines.extend(code)
+        for parent, siblings in windows:
+            private.add(parent)
+            graph.image_windows.add(parent)
+            graph.private_windows[parent] = tuple(siblings)
+    return {path: tuple(members) for path, members in cells}
 
 
 idle_guard = core.image_unused
@@ -122,42 +60,6 @@ def emit(cells, path, value, save, stmt, output, defaults=None):
     return stmt
 
 
-def bind_sequences(graph, staged, report, checks):
-    """Combine the worker's parked instructions with checked scalar siblings."""
-    entries = [line.split("\t") for line in report]
-    siblings = {(owner, step): (name, parent) for tag, _, name, parent, _, owner, step, *_ in
-                (r for r in entries if r[0]=="StagedChild49")}
-    parents = Counter(r[4] for r in entries if r[0]=="ImageCell50")
-    sequences = {}
-    for _, _, path, cell, parent, owner, step in (r for r in entries if r[0]=="ImageCell50"):
-        if parents[parent]!=1 or path not in graph.image_cells:
-            continue
-        _, edges = staged[int(owner)]
-        steps, _ = staged.frames[int(owner)]
-        if (len(steps)!=len(edges) or len(steps)<3 or edges[0]!=(parent, False)
-                or sorted(set(steps))!=list(steps)):
-            continue
-        members = []
-        for pc, (name, child) in zip(steps[1:], edges[1:]):
-            if child is not True:
-                break
-            if str(pc)==step:
-                members.append(path)
-            elif (siblings.get((owner,str(pc)))==(name,parent) and name not in graph.edges
-                    and name not in graph.image_cells and "[" not in name):
-                members.append(name)
-            else:
-                break
-        if len(members)!=len(edges)-1 or path not in members or len(set(members))!=len(members):
-            continue
-        sequences[parent] = tuple(members)
-        report.append(f"ImageOrder50\tDialog\t{parent}\t{owner}\t{','.join(members)}")
-        keys = [binding_key(member,"Control")+("_"+cell if member==path else "") for member in members]
-        for earlier, later in zip(keys,keys[1:]):
-            checks.append(f'    if (!UMSF50_CellOrder("{earlier}","{later}")) {{ return false; }}')
-    return sequences
-
-
 def order_rows(rows, sequences):
     """Move only participating controls, sharing one loop between window families."""
     from ..analysis.ui_order import reorder
@@ -165,45 +67,3 @@ def order_rows(rows, sequences):
     dependencies = ((later, (earlier,)) for members in sequences.values()
                     for earlier, later in zip(members, members[1:]))
     return reorder(rows, dependencies, preserve_valid=False)
-
-
-def bind_windows(source, graph, scripts, triggers, private, children, report, lines):
-    """Retire only the concrete slot owned by each staged window."""
-    from .dialogs import retirement
-
-    plans = {}
-    slots = {}
-    entries = [r.split("\t") for r in report if r.startswith("ImageCell50\t")]
-    pending = candidate_slots(report, Origin.BUILDER)
-    for _, _, path, cell, parent, owner, _ in entries:
-        if path not in graph.image_defaults or parent in private or parent in graph.windows:
-            continue
-        members = graph.image_sequences[parent]
-        others = [m for m in members if m != path]
-        if not others or any(m not in children or children[m][0]!=parent for m in others):
-            continue
-        if parent not in pending:
-            continue
-        trigger = scripts.staged_bindings[int(owner)][0]
-        plans[parent] = triggers[trigger], members
-        slots[parent] = path, cell
-    if not plans:
-        return
-    vm, _ = _worker_parser()
-    eligible = vm.get("umsImageWindowOwners")(_parser_input(source), json.dumps(sorted(plans.items())))
-    for parent in sorted(json.loads(eligible)):
-        path, cell = slots[parent]
-        concrete = path.replace("[i0]", f"[{cell}]")
-        members = tuple(concrete if m==path else m for m in plans[parent][1])
-        keys = {concrete: binding_key(path, "Control")+"_"+cell}
-        if not retirement(lines, report, {parent: members}, members, scripts.include_names, cell_keys=keys):
-            continue
-        private.add(parent)
-        graph.image_windows.add(parent)
-        # CellRecord and CellOrder already check the array slot independently.
-        siblings = tuple(m for m in members if m!=concrete)
-        graph.private_windows[parent] = siblings
-        report[pending[parent]] = (f"Supported\tDialog\t{parent}\tPrivate window with staged child. "
-                                     "Shared image slot, sibling order, visibility and lifetime checked.")
-        report.append(f"PrivateWindow49\tDialog\t{parent}\t{','.join(siblings)}")
-        report.append(f"ImageWindow50\tDialog\t{parent}\t{path}\t{cell}")

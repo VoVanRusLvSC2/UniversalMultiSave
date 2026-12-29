@@ -71,6 +71,57 @@ pub(super) fn live_control(
     Ok((owner.guard(row, stmt), checks))
 }
 
+use crate::queries::analysis::RecoveryAnalysis;
+use ums_galaxy::transfer::Names;
+use ums_recovery::analysis::images;
+type ImageFilters = (Names, Names, Names, Names, Names, Names);
+type Proof = (
+    Vec<(String, art::Cells)>,
+    Vec<(String, Vec<String>)>,
+    Vec<(String, usize, String)>,
+    Lines,
+    Lines,
+    Vec<(String, Vec<String>)>,
+    Lines,
+);
+
+#[pyfunction]
+fn staged_images(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    source: String,
+    frames: Vec<images::Frame>,
+    sizes: images::Sizes,
+    filters: (ImageFilters, images::Windows),
+    report: Lines,
+) -> PyResult<Proof> {
+    let (builders, external, excluded, conflicts, edges, startup) = filters.0;
+    let input = images::Inputs {
+        windows: filters.1,
+        frames,
+        builders,
+        external,
+        excluded,
+        conflicts,
+        edges,
+        startup,
+        sizes,
+        report,
+    };
+    ast.with(py, move |a| {
+        let result = a.staged_images(source, input)?;
+        Ok((
+            result.cells,
+            result.sequences,
+            result.defaults,
+            result.report,
+            result.checks,
+            result.windows,
+            result.lines,
+        ))
+    })
+}
+
 #[pyfunction]
 fn image_unused(cells: art::Cells, path: &str, value: &str, empty: &str, save: bool) -> String {
     art::idle(&cells, path, value, empty, save)
@@ -125,6 +176,7 @@ pub(super) fn branch_repairs(
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(staged_images, module)?)?;
     module.add_function(wrap_pyfunction!(image_cells, module)?)?;
     module.add_function(wrap_pyfunction!(image_unused, module)?)?;
     module.add_function(wrap_pyfunction!(branch_repairs, module)?)?;
