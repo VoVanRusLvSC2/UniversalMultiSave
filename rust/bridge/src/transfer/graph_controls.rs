@@ -236,7 +236,7 @@ fn builder_controls(
         triggers: read("triggers")?.extract()?,
         layouts: positions(widgets, "stagedPositions")?,
         priors: positions(widgets, "priorPositions")?,
-        lists: read("lists")?.extract()?,
+        lists: super::lists::builders(widgets)?,
         mixed: super::cells::evidence(widgets)?,
     };
     let registry =

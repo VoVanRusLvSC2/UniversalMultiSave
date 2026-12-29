@@ -8,7 +8,7 @@ use ums_galaxy::transfer::{
     profiles,
     registry::{
         factories::Factories,
-        subscriptions::{self, Binding, Events, Origin, Owners, Rows, Summary},
+        subscriptions::{self, Binding, Events, Origin, Owners, Summary},
     },
     Names, Routes,
 };
@@ -82,7 +82,6 @@ pub(super) fn events(facts: &Bound<'_, PyAny>) -> PyResult<Events> {
     })
 }
 
-type Journal = (String, i32, usize, Option<String>, Option<String>);
 type Accepted = (String, Origin, Option<EventProof>);
 
 #[pyfunction(signature=(registry,facts,effects,lists,outside,occupied,worker=false))]
@@ -90,27 +89,22 @@ fn control_claims(
     registry: &WidgetRegistry,
     facts: &Bound<'_, PyAny>,
     effects: &Bound<'_, PyDict>,
-    lists: HashMap<String, Journal>,
+    lists: Vec<(String, usize)>,
     outside: &str,
     occupied: Option<Names>,
     worker: bool,
 ) -> PyResult<Vec<Accepted>> {
     let events = events(facts)?;
-    let lists = lists
-        .into_iter()
-        .map(|(key, (labels, selected, publication, layout, writers))| {
-            (
-                key,
-                Rows {
-                    labels,
-                    selected,
-                    publication,
-                    layout,
-                    writers,
-                },
-            )
-        })
-        .collect();
+    let sources = rows(facts, "registeredLists")?;
+    let mut journals = HashMap::new();
+    for (name, idx) in lists {
+        let journal = super::lists::journal(&sources.get_item(idx)?)?;
+        if journals.insert(name, journal).is_some() {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "Ambiguous list recipe",
+            ));
+        }
+    }
     let mut summaries = vec![];
     for (name, row) in effects.iter() {
         summaries.push(Summary {
@@ -124,7 +118,7 @@ fn control_claims(
     }
     Ok(registry
         .0
-        .claims(summaries, &events, &lists, outside, occupied.as_ref())
+        .claims(summaries, &events, &journals, outside, occupied.as_ref())
         .into_iter()
         .filter(|claim| !worker || claim.private_worker())
         .map(|c| (c.name, c.origin, c.binding.map(EventProof)))

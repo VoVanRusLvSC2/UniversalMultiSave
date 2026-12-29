@@ -195,11 +195,28 @@ pub fn registered(
     external: &External,
 ) -> Result<Additions, String> {
     let mut out = Additions::default();
+    // A type can be recorded per site, but a replay journal belongs to
+    // exactly one constructor. Never pick the last recipe by field name.
+    let mut counts = HashMap::new();
+    for (name, role, _) in sites {
+        if role == "Control" {
+            *counts.entry(name).or_insert(0usize) += 1;
+        }
+    }
+    let mut candidates = HashMap::new();
+    for candidate in lists {
+        *candidates.entry(candidate.site).or_insert(0usize) += 1;
+    }
     for (i, candidate) in lists.iter().enumerate() {
         if candidate.private(external) {
             let name = &sites.get(candidate.site).ok_or("invalid list site")?.0;
             out.types.push((candidate.site, candidate.kind.clone()));
-            out.lists.push((name.clone(), i));
+            if counts.get(name) == Some(&1)
+                && candidates[&candidate.site] == 1
+                && list_kind(&candidate.kind)
+            {
+                out.lists.push((name.clone(), i));
+            }
         }
     }
     out.types.extend(
@@ -209,6 +226,28 @@ pub fn registered(
             .map(|item| (item.site, item.kind.clone())),
     );
     Ok(out)
+}
+
+#[test]
+fn list_type_evidence_does_not_authorize_ambiguous_journals() {
+    let site = ("w.options".to_owned(), "Control".to_owned(), "w".to_owned());
+    let make = |site| Candidate {
+        site,
+        kind: "c_triggerControlTypePulldown".into(),
+        symbols: Names::new(),
+    };
+    let resolve = |sites, lists: Vec<Candidate>| {
+        registered(&sites, &lists, &[], &External::Source("")).unwrap()
+    };
+    let only = resolve(vec![site.clone()], vec![make(0)]);
+    assert_eq!(only.lists, [("w.options".to_owned(), 0)]);
+    let ambiguous = resolve(vec![site.clone(), site.clone()], vec![make(0), make(1)]);
+    assert_eq!(ambiguous.types.len(), 2);
+    assert!(ambiguous.lists.is_empty());
+    assert!(resolve(vec![site.clone(), site.clone()], vec![make(0)])
+        .lists
+        .is_empty());
+    assert!(resolve(vec![site], vec![make(0), make(0)]).lists.is_empty());
 }
 
 #[derive(Default)]

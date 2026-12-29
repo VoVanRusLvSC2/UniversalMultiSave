@@ -68,17 +68,12 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
     sites = facts.get("registeredLists", ())
     def encode(data):
         return json.dumps(data, separators=(",", ":"))
-    lists = []
-    for i, kind, symbols, labels, selected, *position in sites:
-        layout, writers = (position[1:] + [None, None])[:2]
-        lists.append((i, kind, symbols, labels, selected, position[0] if position else 0,
-                      encode(layout) if layout else None, encode(writers) if writers else None))
     data = dict(
         raw=raw, children={p: item[0] for p, item in children.items()}, external=includes,
         excluded=ui_excluded, fields={p: [(var, str(size)) for var, size in dims] for p, _, dims in rows if dims},
         retained={(parent, path) for parent, item in (retained or {}).items() for path in item[2]},
         edges=staged_edges(staged or {}) if triggers else [], triggers=triggers or {},
-        scroll={p: list(map(str, v)) for p,v in (scroll or {}).items()}, lists=lists,
+        scroll={p: list(map(str, v)) for p,v in (scroll or {}).items()},
     )
     edits, records, built, grids, anchors, inherited, samples, journals, scrolling = (
         core.builder_controls(report, graph, facts, data))

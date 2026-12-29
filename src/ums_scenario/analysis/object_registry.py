@@ -25,14 +25,13 @@ class ObjectRegistry:
         linked = linked_widgets(facts, outside)
         types, accepted = core.registered_imports(linked, outside)
         registry = cls(linked, [*linked.get("registeredEdits", ()), *types])
-        registry.list_values = {name: tuple(linked["registeredLists"][i][3:])
-                                for name, i in accepted}
+        registry.list_sites = accepted
         return registry
 
     def __init__(self, facts, extra_types=()):
         self._facts = facts
         self._audit = None
-        self.list_values = {}
+        self.list_sites = []
         self._native = core.WidgetRegistry(facts, extra_types)
         self.controls = self._native.controls()
         self.dialogs = self._native.dialogs()

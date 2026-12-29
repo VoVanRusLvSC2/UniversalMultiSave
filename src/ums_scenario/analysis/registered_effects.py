@@ -1,16 +1,7 @@
 """Adapt include evidence to the native field and event planner."""
-import json
 
 from ..native import core
 from .control_plan import covered_operations
-
-
-def _journal(labels, selected, publication=0, placement=None, writers=None):
-    """Preserve the UMS report's ASCII escaping and order of named lookups."""
-    def encode(data):
-        return json.dumps(data, ensure_ascii=True, separators=(",", ":"))
-    return (encode(labels), selected, publication, encode(placement) if placement else None,
-            encode(writers) if writers else None)
 
 
 def isolated_effects(facts, others, clicks=None, *, remember=None, worker=False):
@@ -19,8 +10,7 @@ def isolated_effects(facts, others, clicks=None, *, remember=None, worker=False)
     registry = ObjectRegistry.registered(facts, outside)
     if remember is not None:
         remember(registry)
-    lists = {name: _journal(*row) for name, row in registry.list_values.items()}
-    claims = core.control_claims(registry._native, facts, registry.effects, lists, outside,
+    claims = core.control_claims(registry._native, facts, registry.effects, registry.list_sites, outside,
                                  set(clicks) if clicks is not None else None, worker)
     if clicks is not None:
         clicks.update((name, proof) for name, _, proof in claims if proof is not None)

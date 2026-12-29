@@ -19,6 +19,7 @@ mod graph_controls;
 mod journals;
 mod layers;
 mod linked;
+mod lists;
 mod live_owners;
 mod origins;
 mod owner_checks;
