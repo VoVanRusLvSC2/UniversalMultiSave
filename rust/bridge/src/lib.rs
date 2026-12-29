@@ -216,6 +216,7 @@ mod positions;
 mod presentation;
 mod queries;
 mod recovery;
+mod registrations;
 mod transfer;
 mod vision;
 mod vm;
@@ -255,6 +256,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     inline::register(module)?;
     locals::register(module)?;
     planning::register(module)?;
+    registrations::register(module)?;
     models::register(module)?;
     gui::register(module)?;
     recovery::register(module)?;

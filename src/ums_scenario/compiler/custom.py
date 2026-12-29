@@ -1,6 +1,5 @@
 """Compile explicit map-owned TriggerCreate callbacks from editable local files."""
 
-import re
 from collections import defaultdict
 from pathlib import Path
 from textwrap import dedent
@@ -8,8 +7,7 @@ from textwrap import dedent
 from ..analysis.call_graph import functions, wait_calls
 from ..parser.lexer import tokens
 from ..native import core
-from ..source import block, clean
-from .frames import MAX_OWNERS
+from ..source import block
 
 
 LAZY = Path("@generated-lazy-callbacks")
@@ -66,33 +64,19 @@ def bind_local_entries(
     patches = defaultdict(list)
     result = {}
     reports = []
-    mask = clean(source)
-    # Compute once for the whole project, including local libraries.
-    from collections import Counter
-    writes = Counter(re.findall(r"\b(\w+)\s*=(?!=)", mask))
-    direct = Counter(re.findall(r"\b(\w+)\s*\(", re.sub(
-        r"\bbool\s+\w+\s*\(\s*bool\s+\w+\s*,\s*bool\s+\w+\s*\)\s*;", "", mask)))
-    declared = {path: {m[1]:m.start() for m in re.finditer(r"\btrigger\s+(\w+)\s*;", clean(text))}
-                for path, text in files.items()}
+    project_bindings = core.CallbackIndex(source)
+    helper_names = set(helpers.keys())
+    declared = {path: core.callback_declarations(text) for path, text in files.items()}
     for name, handles in targets.items():
         if not all(handles) or not definitions.get(name):
             continue
         path, fn = definitions[name]
         try:
-            if first + len(handles) - 1 > MAX_OWNERS:
-                raise ValueError("no worker IDs left")
-            private = len(handles)==1 and lazy.get(name)==handles[0]
-            if path == LAZY and not private:
-                raise ValueError("private trigger escapes into another file")
-            for handle in handles:
-                if private:
-                    continue
-                if writes[handle] != 1:
-                    raise ValueError("trigger handle can be replaced")
-                if declared[path].get(handle,fn.start) >= fn.start:
-                    raise ValueError("handle must be declared before its callback")
-            if direct[name] != 1:
-                raise ValueError("callback also has direct callers")
+            private = len(handles) == 1 and lazy.get(name) == handles[0]
+            project_bindings.verify(
+                name, handles, (first, private, path == LAZY),
+                {h: declared[path][h] for h in handles if h in declared[path]}, fn.start,
+            )
             entry = None
             try:
                 run, body, checks = action_body(fn, private, constants=constants)
@@ -111,9 +95,9 @@ def bind_local_entries(
                     body, entry = guarded_entry(fn)
                     checks = entry[1]+"\n"+entry[2]
                     run = entry[4]
-            if any(wait_calls(checks)) or set(re.findall(r"\b(\w+)\s*\(", clean(checks))) & helpers.keys():
+            if any(wait_calls(checks)) or core.callback_invokes(checks, helper_names):
                 raise ValueError("condition itself can suspend")
-            if set(re.findall(r"\b(\w+)\s*\(", clean(body))) & helpers.keys():
+            if core.callback_invokes(body, helper_names):
                 body, _ = flatten(body, helpers)
             pending = {}
             control_slots = []
@@ -140,32 +124,16 @@ def bind_local_entries(
         workers.update(pending)
         bindings = list(enumerate(handles, first))
         result[name] = bindings
-        dispatch = []
-        if not entry:
-            if checks:
-                dispatch.append(checks)
-            dispatch.append(f"if (!{run}) {{ return true; }}")
-        for owner, handle in bindings:
-            call = (f"return UMSW_Enter{owner}({entry[3]},{entry[4]});" if entry
-                    else f"return UMSW_Run{owner}();")
-            if len(handles) > 1:
-                call = f"if (TriggerGetCurrent()=={handle}) {{ {call} }}"
-            dispatch.append(call)
-        if len(handles) > 1:
-            dispatch.append("return false;")
+        head, invoke = core.callback_dispatch(bindings, run, checks, entry[3:5] if entry else None)
         patches[path].extend([
-            (fn.start, fn.start, prototypes(bindings," ".join(dispatch))),
-            (fn.body_start, fn.body_end, "\n    " + "\n    ".join(dispatch) + "\n"),
+            (fn.start, fn.start, head),
+            (fn.body_start, fn.body_end, invoke),
         ])
         reports.append(
             f"CustomWait\t{count}\t{path.as_posix()}:{fn.line} {name} via {', '.join(handles)}"
         )
         first += len(handles)
-    for path, edits in patches.items():
-        text = files[path]
-        for a, b, fragment in sorted(edits, reverse=True):
-            text = text[:a] + fragment + text[b:]
-        files[path] = text
+    files.update({path: core.callback_patch(files[path], edits) for path, edits in patches.items()})
     return result, reports
 
 
@@ -234,9 +202,7 @@ def sync_callbacks(code, files, writable, mirrors, converted):
             original = targets[fn.name]
             changes.append((original.start, original.start, prototypes(converted[fn.name],fn.body)))
             changes.append((original.body_start, original.body_end, fn.body))
-    for start, end, patch in sorted(changes, reverse=True):
-        code = code[:start] + patch + code[end:]
-    return code
+    return core.callback_patch(code, changes) if changes else code
 
 
 action_locals = core.action_locals
@@ -247,19 +213,8 @@ def gate_callbacks(root, code, files, handles):
     if not handles:
         return code, []
     source = "\n".join([code, *files.values()])
-    mask = clean(source)
-    events = set(re.findall(r"\bTriggerAddEvent\w+\s*\(\s*(\w+)\s*[,)]", mask))
-    hooks = set(re.findall(r"\bUMS\w*\s*\(\s*(\w+)\s*[,)]", mask))
-    candidates = []
-    for m in re.finditer(r'\b(\w+)\s*=\s*TriggerCreate\s*\(\s*"(\w+)"\s*\)', source):
-        handle, callback = m.groups()
-        if handle not in handles & events - hooks or not mask.startswith(
-            handle, m.start()
-        ):
-            continue
-        if len(re.findall(r"\b" + handle + r"\s*=(?!=)", mask)) != 1:
-            continue
-        candidates.append((handle, callback, 0))
+    bindings = core.CallbackIndex(source)
+    candidates = bindings.candidates(set(handles))
     if not candidates:
         return code, []
     writable, mirrors = editable_callbacks(root, code, files, candidates)
@@ -271,41 +226,25 @@ def gate_callbacks(root, code, files, handles):
         for fn in functions(text):
             if fn.name not in names or fn.kind != "bool":
                 continue
-            if re.search(r"\b(?:UMSW_Run\d+|UMSX_Held)\s*\(", clean(fn.body)):
+            wrapper = bindings.guard(fn.name, fn.arguments, fn.body)
+            if wrapper is None:
                 continue
-            if not re.fullmatch(
-                r"\s*bool\s+\w+\s*,\s*bool\s+\w+\s*", clean(fn.arguments)
-            ):
-                continue
-            # The original declaration block must remain at the start of the function.
-            # Delegate only after checking the hold, so even initializers stay frozen.
-            inner = "umsScriptBody_" + fn.name
-            if re.search(r"\b" + inner + r"\b", mask):
-                raise ValueError(f"Reserved callback name {inner}")
-            args = re.findall(r"\bbool\s+(\w+)", clean(fn.arguments))
-            wrapper = (
-                f"bool {inner}({fn.arguments});\n"
-                f"bool {fn.name}({fn.arguments}) {{\n"
-                "    if (UMSX_Held()) { return false; }\n"
-                f"    return {inner}({','.join(args)});\n"
-                "}\n"
-                f"bool {inner}({fn.arguments}) {{"
-            )
             edits.append((fn.start, fn.body_start, wrapper))
             if path in mirrors:
                 original = mirrors[path][1][fn.name]
                 changes.append((original.start, original.body_start, wrapper))
             report.append(f"ScriptPauseGuard\t1\t{path.as_posix()} {fn.name}")
-        for a, b, fragment in sorted(edits, reverse=True):
-            text = text[:a] + fragment + text[b:]
+        if not edits:
+            continue
+        text = core.callback_patch(text, edits)
         if path in mirrors:
-            if edits:
-                mirrors[path][0].text = block(text)
+            elem = mirrors[path][0]
+            if elem is not None:
+                elem.text = block(text)
         else:
             files[path] = text
-    for a, b, fragment in sorted(changes, reverse=True):
-        code = code[:a] + fragment + code[b:]
-    return code, report
+    return (core.callback_patch(code, changes) if changes else code), report
+
 
 def install_lazy(install, mirrors, custom, private=()):
     lines = list(install)

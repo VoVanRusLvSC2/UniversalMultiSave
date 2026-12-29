@@ -18,6 +18,7 @@ pub mod panels;
 pub mod planning;
 pub mod players;
 pub mod recursive;
+pub mod registrations;
 pub mod residual;
 pub mod resume;
 mod slots;

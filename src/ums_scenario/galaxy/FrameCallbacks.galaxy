@@ -1,0 +1,8 @@
+// The wrapper holds all initializers until the checkpoint transaction ends.
+// @guard
+bool $inner($args);
+bool $name($args) {
+    if (UMSX_Held()) { return false; }
+    return $inner($check,$run);
+}
+bool $inner($args) {
