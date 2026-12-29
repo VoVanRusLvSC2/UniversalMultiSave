@@ -1,5 +1,6 @@
 //! Match immutable XML layouts and relative children to their unique, proven
 //! startup callback. A hole in a roster is expected to stay empty on reload.
+pub mod report;
 use super::{domains::root, policy::Field, scope::conflicts};
 use crate::{
     keys::binding_key,

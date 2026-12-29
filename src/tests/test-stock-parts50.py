@@ -99,3 +99,22 @@ for old, new, field in (
     assert f"StockPart50\tControl\t{field}\t" not in rows,old
 
 print("PASS startup attachments require a complete XML roster, immutable cursor and checked journal")
+
+# A parent and its relative targets can have independent map-init callbacks.
+# Only the earlier publication can supply the roster needed by the later one.
+hooks = ' DialogControlHookupStandard(c_triggerControlTypePanel,"UI/Base");'
+separate = source.replace("trigger gt_setup;", "trigger gt_setup;\ntrigger gt_attach;").replace(
+    hooks, ' DialogControlHookupStandard(c_triggerControlTypePanel,"UI/Other");\n'
+           " return true;\n}\nbool Attach(bool test,bool run){\n if(!run){return true;}\n" + hooks
+).replace("void InitMap()", 'void Connect(){gt_attach=TriggerCreate("Attach");TriggerAddEventMapInit(gt_attach);}\nvoid InitMap()')
+ordered = separate.replace("InitGlobals();Register();", "InitGlobals();Register();Connect();")
+# The last hookup must relinquish the per-thread LastCreated cursor before exit.
+leaking = ordered.replace(' DialogControlHookupStandard(c_triggerControlTypePanel,"UI/Other");', "")
+assert "StockPart50\tControl" not in generate(leaking, [], [], expanded=True)[1]
+split_code, split_report = generate(ordered, [], [], expanded=True)
+assert split_report.count("StockPart50\tControl") == 3, split_report[:1200]
+verify(split_code, split_report)
+for calls in ("Connect();Register();", "Register();", "Register();Connect();Connect();"):
+    example = ordered.replace("Register();Connect();", calls)
+    assert "StockPart50\tControl" not in generate(example, [], [], expanded=True)[1], calls
+print("PASS relative targets require the earlier of two distinct startup callbacks")

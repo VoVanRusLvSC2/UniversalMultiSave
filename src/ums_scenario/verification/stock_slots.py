@@ -3,72 +3,19 @@ from .packed_tokens import PackedTokens, matching_positions
 import re
 from collections import Counter, defaultdict
 
+from ..compiler.stock_parts import StockPart
 from ..compiler.stock_slots import StockSlots
+from ..native import core
 from ..parser.lexer import tokens
 from ..presentation import binding_key, index_table_names
 from ..templates import galaxy
 
 
-def _plans(rows):
-    counts = Counter(rows)
-    claims = Counter()
-    plans = {}
-    bindings = defaultdict(list)
-    for row in rows:
-        if row.startswith("Supported\tControl\t") and "\tStartup layout array." in row:
-            claims[row.split("\t")[2]] += 1
-        if row.startswith("LayoutBinding\t"):
-            _, kind, field, rule = row.split("\t", 3)
-            bindings[field].append((kind, rule))
-
-    for row in rows:
-        if not row.startswith("LayoutSlots50\t"):
-            continue
-        _, role, field, size, kind, measured, callback, handle = row.split("\t")
-        entry = f"Supported\ttrigger\t{handle}\tSingle startup binding {callback}, TriggerAddEventMapInit."
-        if (role != "Control" or field in plans or not field.endswith("[i0]") or measured not in ("0", "1")
-                or kind not in {"c_triggerControlTypePanel", "c_triggerControlTypeButton"}
-                or sum(line.startswith(entry) for line in rows) != 1
-                or counts[f"StockPosition\tControl\t{field}"] != 1):
-            raise ValueError(f"Unverified startup roster for {field}")
-        cells = {}
-        for actual, rule in bindings[field]:
-            m = re.fullmatch(r'i0==(0|[1-9]\d*) ("[a-zA-Z0-9_/$.:@ -]+")', rule)
-            if (not m or actual != kind or int(m[1]) >= int(size) or int(m[1]) in cells
-                    or m[2].lower() in (p.lower() for p in cells.values())):
-                raise ValueError(f"Invalid XML binding for {field}: {rule}")
-            cells[int(m[1])] = m[2]
-        if len(cells) < 2:
-            raise ValueError(f"Incomplete XML bindings for {field}")
-        plans[field] = StockSlots(int(size), kind, measured == "1", tuple(sorted(cells.items())))
-    if claims != Counter(plans.keys()):
-        raise ValueError("Missing or duplicate startup layout array")
-    return plans
-
-
-def _parts(rows, slots):
-    from ..compiler.stock_parts import StockPart
-
-    claims = Counter(line.split("\t")[2] for line in rows if line.startswith("Supported\tControl\t")
-                     and "\tStartup panel child." in line)
-    panels = {line.split("\t")[2] for line in rows if line.startswith("StartupPosition48\tControl\t")}
-    parts = []
-    for line in rows:
-        if not line.startswith("StockPart50\t"):
-            continue
-        _, role, name, host, kind, anchor, offset, width, lo, hi = line.split("\t")
-        part = StockPart(name, host, kind, anchor, int(offset), int(width), int(lo), int(hi))
-        if (role != "Control" or host not in panels or anchor not in slots or claims[name] != 1
-                or kind not in {"c_triggerControlTypeImage", "c_triggerControlTypeLabel"}
-                or not 0 <= part.width <= 512 or name.endswith("[i0]") != bool(part.width)
-                or not 0 <= part.low < part.high <= (part.width or 1)
-                or not set(range(part.low + part.offset, part.high + part.offset)) <= dict(slots[anchor].cells).keys()):
-            raise ValueError(f"Unverified stock panel attachment {name}")
-        del claims[name]
-        parts.append(part)
-    if claims:
-        raise ValueError("Missing stock panel attachments")
-    return parts
+def _bindings(rows):
+    arrays, children = core.checked_stock(rows)
+    plans = {path: StockSlots(width, kind, sized, tuple(cells))
+             for path, (width, kind, sized, cells) in arrays}
+    return plans, [StockPart(*part) for part in children]
 
 
 def _verify_parts(parts, bodies, require):
@@ -93,8 +40,7 @@ def verify_stock_slots(stream, ends, rows):
     native = native_panels.plans(rows)
     remaining = int(bool(native)) + 3*len(native)
     surfaces = panel_surfaces.plans(rows)
-    plans = _plans(rows)
-    parts = _parts(rows, plans)
+    plans, parts = _bindings(rows)
     expected_parts = int(bool(parts)) + sum(4 if p.width else 2 for p in parts)
     positions = defaultdict(list)
     counts = stream.counts if isinstance(stream, PackedTokens) else Counter(t.text for t in stream)

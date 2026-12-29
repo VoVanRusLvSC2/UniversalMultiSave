@@ -22,6 +22,34 @@ type ChildFact = (
 );
 type Edit<T> = (usize, String, String, T);
 
+type CheckedStock = (Vec<(String, Layout)>, Vec<Attachment>);
+fn array((path, slots): (String, Slots)) -> (String, Layout) {
+    (path, (slots.width, slots.kind, slots.sized, slots.cells))
+}
+
+fn attachment(part: Part) -> Attachment {
+    (
+        part.path,
+        part.panel,
+        part.kind,
+        part.slots,
+        part.offset,
+        part.width,
+        part.low,
+        part.high,
+    )
+}
+
+#[pyfunction]
+fn checked_stock(rows: Vec<String>) -> PyResult<CheckedStock> {
+    let verified = ums_galaxy::inventory::stock::report::verify(&rows)
+        .map_err(pyo3::exceptions::PyValueError::new_err)?;
+    Ok((
+        verified.arrays.into_iter().map(array).collect(),
+        verified.children.into_iter().map(attachment).collect(),
+    ))
+}
+
 fn context(rows: &Bound<'_, PyAny>, scope: Scope, report: Vec<String>) -> PyResult<Startup> {
     let mut fields = Vec::new();
     for row in rows.try_iter()? {
@@ -61,21 +89,7 @@ fn stock_arrays(
             if !claimed.insert(change.row) {
                 continue;
             }
-            let (
-                path,
-                Slots {
-                    width,
-                    kind,
-                    sized,
-                    cells,
-                },
-            ) = change.value;
-            edits.push((
-                change.row,
-                change.message,
-                change.note,
-                (path, (width, kind, sized, cells)),
-            ));
+            edits.push((change.row, change.message, change.note, array(change.value)));
         }
     }
     Ok(edits)
@@ -108,21 +122,11 @@ fn stock_children(
             if !claimed.insert(change.row) {
                 continue;
             }
-            let Part {
-                path,
-                panel,
-                kind,
-                slots,
-                offset,
-                width,
-                low,
-                high,
-            } = change.value;
             edits.push((
                 change.row,
                 change.message,
                 change.note,
-                (path, panel, kind, slots, offset, width, low, high),
+                attachment(change.value),
             ));
         }
     }
@@ -167,6 +171,7 @@ fn stock_attachment(part: Attachment, before: bool) -> String {
 }
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(checked_stock, module)?)?;
     module.add_function(wrap_pyfunction!(stock_arrays, module)?)?;
     module.add_function(wrap_pyfunction!(stock_children, module)?)?;
     module.add_function(wrap_pyfunction!(stock_layout_symbol, module)?)?;
