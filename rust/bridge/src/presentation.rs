@@ -161,6 +161,56 @@ fn verify_doodad_actions(
     ast.with(py, |ctx| ctx.verify_doodad_actions(script, &rows))
 }
 
+type LinkInputs = (String, String, String, String, Option<bool>);
+type EditorOptions = (
+    String,
+    std::collections::HashSet<String>,
+    bool,
+    String,
+    Vec<(String, String)>,
+    bool,
+    bool,
+);
+
+#[pyfunction]
+fn export_scenario(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    effects: &crate::effects::Effects,
+    xml: &str,
+    source: &str,
+    inputs: LinkInputs,
+    options: EditorOptions,
+) -> PyResult<(String, String, String)> {
+    let (id, adapter, workers, events, cinema) = inputs;
+    let (load, required, inspect_scripts, watcher, external, expanded, films) = options;
+    ast.with(py, move |a| {
+        let scenario = ums_galaxy::linker::Scenario {
+            id: &id,
+            adapter: &adapter,
+            workers: &workers,
+            events: &events,
+            cinema,
+        };
+        document::export::link(
+            a,
+            &effects.0,
+            xml,
+            source,
+            document::export::Plan {
+                scenario,
+                load: &load,
+                required,
+                inspect_scripts,
+                watcher: &watcher,
+                external,
+                expanded,
+                films,
+            },
+        )
+    })
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(placed_doodads, module)?)?;
     module.add_function(wrap_pyfunction!(doodad_defaults, module)?)?;
@@ -173,6 +223,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(unit_animations, module)?)?;
     module.add_function(wrap_pyfunction!(index_table_names, module)?)?;
     module.add_function(wrap_pyfunction!(placed_actions, module)?)?;
+    module.add_function(wrap_pyfunction!(export_scenario, module)?)?;
     module.add_function(wrap_pyfunction!(observe_export, module)?)?;
     module.add_function(wrap_pyfunction!(observed_calls, module)?)?;
     Ok(())

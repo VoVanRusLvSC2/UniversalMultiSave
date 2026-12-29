@@ -94,19 +94,25 @@ impl Transaction {
                 changes.push((pos..pos, fragment));
             }
         }
-        changes.sort_by_key(|(r, _)| (r.start, r.end));
-        let mut output = String::with_capacity(source.len());
-        let mut cursor = 0;
-        for (range, content) in changes {
-            if range.start < cursor {
-                return Err("Overlapping editor changes".into());
-            }
-            output.push_str(&source[cursor..range.start]);
-            output.push_str(&content);
-            cursor = range.end;
-        }
-        output.push_str(&source[cursor..]);
-        Document::parse(&output).map_err(|e| e.to_string())?;
-        Ok(output)
+        splice(source, changes)
     }
+}
+
+pub(super) type Edits = Vec<(std::ops::Range<usize>, String)>;
+
+pub(super) fn splice(source: &str, mut changes: Edits) -> Result<String, String> {
+    changes.sort_by_key(|(r, _)| (r.start, r.end));
+    let mut output = String::with_capacity(source.len());
+    let mut cursor = 0;
+    for (range, content) in changes {
+        if range.start < cursor {
+            return Err("Overlapping editor changes".into());
+        }
+        output.push_str(&source[cursor..range.start]);
+        output.push_str(&content);
+        cursor = range.end;
+    }
+    output.push_str(&source[cursor..]);
+    Document::parse(&output).map_err(|e| e.to_string())?;
+    Ok(output)
 }

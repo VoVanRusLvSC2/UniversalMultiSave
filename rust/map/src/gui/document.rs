@@ -1,6 +1,7 @@
 //! Project the editable triggers for each pass from the same XML scope.
 //! Library and map IDs are independent. Never follow a foreign reference
 //! into a local function call just because the two identifiers coincide.
+pub mod export;
 use super::{
     placed, presentation as edit,
     transaction::{children, Transaction},
@@ -232,9 +233,13 @@ impl<'a, 's: 'a> Scope<'a, 's> {
     }
 }
 fn script(body: &str) -> String {
-    let mut xml = String::from(
-        "<FunctionDef Type=\"FunctionDef\" Library=\"Ntve\" Id=\"00000123\" /><ScriptCode>\n",
-    );
+    format!(
+        r#"<FunctionDef Type="FunctionDef" Library="Ntve" Id="00000123" />{}"#,
+        script_code(body)
+    )
+}
+fn script_code(body: &str) -> String {
+    let mut xml = String::from("<ScriptCode>\n");
     for line in body.lines() {
         xml.push_str("            ");
         xml.push_str(&escape(line));

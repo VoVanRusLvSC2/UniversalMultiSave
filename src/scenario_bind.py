@@ -517,68 +517,27 @@ def expand(
     trigger, load = startup.trigger, startup.action
     if trigger not in root or load not in trigger:
         raise ValueError("The UMS startup action was detached during GUI conversion.")
-    trigger.insert(
-        list(trigger).index(load) + 1,
-        ET.Element("Action", Type="FunctionCall", Id="AB170001"),
-    )
-    tree = root.find("Root")
     from ums_scenario.compiler.dynamic import WATCH_ID
-
-    from ums_scenario.source import editor_snapshot
+    from ums_scenario.analysis.call_graph import current_effects
+    from ums_scenario.frontend.recovery_ast import _analysis
+    from ums_scenario.editor_transaction import snapshot
     from ums_scenario.native import core
 
-    _, (items, _, definitions) = editor_snapshot(root)
     required = scripts.scripts if scripts and scripts.rows else ()
-    custom = []
-    if "CustomWait\t" in review or (locals_ and "Blocked\t" in review):
-        custom = [(node.get("Id"), node.findtext("ScriptCode") or "")
-                  for node in root.findall("Element[@Type='CustomScript']") if node.get("Id")]
-    position = core.gui_binding_slot(
-        items, definitions, {key for key in required if key is not None}, custom, WATCH_ID,
+    inspect = "CustomWait\t" in review or bool(locals_ and "Blocked\t" in review)
+    code, xml, counts = core.export_scenario(
+        _analysis(), current_effects(), snapshot(root), code,
+        (map_id, adapter, runtime, events, bool(films) if cinema else None),
+        (load.get("Id", ""), {key for key in required if key is not None},
+         inspect, WATCH_ID, list(external_libs.items()), expanded, bool(films)),
     )
-    tree.insert(position, ET.Element("Item", Type="CustomScript", Id="AB170000"))
-    script = ET.SubElement(root, "Element", Type="CustomScript", Id="AB170000")
-    if expanded:
-        from ums_scenario.frontend.recovery_ast import _analysis
-        nodes = [elem for elem in root.findall("Element/ScriptCode") if elem.text]
-        code, adapter, updates, counts = core.observe_export(
-            _analysis(), code, adapter, bool(films) if cinema else None,
-            [elem.text for elem in nodes],
-        )
-        for node, updated in zip(nodes, updates, strict=True):
-            node.text = updated
-        review += counts
-        from ums_scenario.analysis.actions import route_libraries
-        code = route_libraries(root, code)
-    code, gui = core.link_scenario(
-        code, map_id, adapter, runtime, events, bool(films) if cinema else None,
-    )
-    ET.SubElement(script, "ScriptCode").text = block(gui)
-    call = ET.SubElement(root, "Element", Type="FunctionCall", Id="AB170001")
-    ET.SubElement(
-        call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123"
-    )
-    ET.SubElement(call, "ScriptCode").text = block("UMS_BindScenario();")
-    if expanded or films:
-        review += f"Cleanup\tDetached GUI nodes\t{prune_actions(root)}\n"
-        if call not in root or trigger.find("Action[@Id='AB170001']") is None:
-            raise ValueError("The UMS scenario binding was lost during GUI cleanup.")
-    review += (
-        f"WaitCapacity\t{CAPACITY}\tConcurrent frames, independent of site count\n"
-    )
-    if external_libs:
-        remaining = {elem.get("Library") for elem in root.iter()}
-        lost = [key for key in external_libs if key not in remaining]
-        if lost:
-            headers = "".join(f'include "{external_libs[key]}"\n' for key in lost)
-            starts = "".join(f"lib{key}_InitLib();\n" for key in lost)
-            script.find("ScriptCode").text = block(headers + gui)
-            call.find("ScriptCode").text = block(starts + "UMS_BindScenario();")
-            review += f"WorkerLibraries\t{len(lost)}\t{', '.join(lost)}\n"
+    # The final link no longer needs live references into the author's tree.
+    parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True, insert_pis=True))
+    root = ET.fromstring(xml, parser=parser)
+    del xml
+    review += counts
     local_files = {path: observed_calls(instrument(text)) for path, text in locals_.items()}
     if expanded:
-        from ums_scenario.analysis.actions import route_xml
-        route_xml(root)
         from ums_scenario.compiler.window_templates import close_releases
         code = close_releases(code, review)
         review += emitted_diagnostics(audit_sources, code, local_files)
