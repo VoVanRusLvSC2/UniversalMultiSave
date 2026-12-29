@@ -1,9 +1,8 @@
 """Couple a mutable union and its exclusive region listener across rollback."""
 import json
 from ..frontend.recovery_ast import _query, _parser_input, SourcePositions, index
-from ..presentation import binding_key
-from ..templates import galaxy
-from .region_observers import EVENT, exclusive_owner, receipt
+from ..native import core
+from .region_observers import EVENT, exclusive_owner
 
 
 def discover(state, sources, readers):
@@ -35,9 +34,4 @@ def discover(state, sources, readers):
                 state.union_candidates[area]=(handler,callback,direction,startup[area],part)
 
 
-def render(area, plan):
-    handler,callback,direction,base,part = plan
-    return (galaxy("UnionListener50").replace("@receipt",receipt(handler,callback,area,direction,"(actual>1)"))
-            .replace("@area",area).replace("@handler",handler)
-            .replace("@callback",callback).replace("@key",binding_key(area,"region"))
-            .replace("@enter",direction).replace("@base",base).replace("@part",part))
+render = core.union_listener

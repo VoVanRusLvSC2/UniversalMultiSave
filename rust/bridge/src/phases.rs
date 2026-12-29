@@ -1,5 +1,6 @@
 //! Project resolved field and widget plans onto the native phase barriers.
 mod dispatch;
+mod listeners;
 mod modules;
 pub(crate) mod order;
 use pyo3::{exceptions::PyValueError, prelude::*};
@@ -162,14 +163,6 @@ fn copy_statement(action: &str, dest: &str, src: &str) -> PyResult<String> {
     closing::copy(action, dest, src).map_err(PyValueError::new_err)
 }
 #[pyfunction]
-fn check_listeners(plans: &Bound<'_, PyAny>, union: bool) -> PyResult<Vec<String>> {
-    Ok(closing::listeners(
-        &keys(plans)?.into_iter().collect(),
-        1,
-        union,
-    ))
-}
-#[pyfunction]
 fn user_routine(kind: &str, codec: &str) -> String {
     user_fields::routine(kind, codec)
 }
@@ -207,12 +200,12 @@ fn finish_fields(
 }
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(copy_statement, module)?)?;
-    module.add_function(wrap_pyfunction!(check_listeners, module)?)?;
     module.add_function(wrap_pyfunction!(user_calls, module)?)?;
     module.add_function(wrap_pyfunction!(user_routine, module)?)?;
     module.add("USER_CODECS", user_fields::CODECS.to_vec())?;
     dispatch::register(module)?;
     modules::register(module)?;
+    listeners::register(module)?;
     module.add_class::<TransferSetup>()?;
     module.add_function(wrap_pyfunction!(field_counts, module)?)?;
     module.add_function(wrap_pyfunction!(bind_lifecycle, module)?)?;

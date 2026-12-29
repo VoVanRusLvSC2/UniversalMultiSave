@@ -52,7 +52,7 @@ fn members(tree: &Bound<'_, PyAny>) -> PyResult<Members> {
     })
 }
 
-pub(super) fn field(row: &Bound<'_, PyAny>) -> PyResult<Field> {
+pub(crate) fn field(row: &Bound<'_, PyAny>) -> PyResult<Field> {
     Ok(Field {
         path: row.get_item(0)?.extract()?,
         kind: row.get_item(1)?.extract()?,

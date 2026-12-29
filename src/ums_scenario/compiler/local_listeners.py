@@ -2,8 +2,7 @@
 import json
 
 from ..frontend.recovery_ast import _query, _parser_input, SourcePositions
-from ..presentation import binding_key
-from ..templates import galaxy
+from ..native import core
 from .region_observers import EVENT, exclusive_owner
 
 
@@ -25,8 +24,4 @@ def discover(state, sources):
                 state.local_events[guard]=(handler,callback,area,enter)
 
 
-def render(guard,plan):
-    handler,callback,_,enter=plan
-    return (galaxy("LocalListener50").replace("@key",binding_key(guard,"bool"))
-            .replace("@handler",handler).replace("@callback",callback)
-            .replace("@guard",guard).replace("@enter",enter))
+render = core.local_listener

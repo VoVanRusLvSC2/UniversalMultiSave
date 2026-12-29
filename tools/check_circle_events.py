@@ -3,9 +3,16 @@ import json
 from collections import Counter
 
 from ums_scenario.verification.packed_tokens import matching_names
-from ums_scenario.compiler.circles import _emit
 from ums_scenario.parser.lexer import tokens
 from ums_scenario.templates import galaxy
+
+
+def _expected(name, **values):
+    # Reconstruct the expected text independently of the Rust compiler.
+    text = galaxy(name)
+    for key, value in values.items():
+        text = text.replace("@" + key, str(value))
+    return text
 
 
 def verify_circles(stream, ends, rows, wrappers=()):
@@ -54,9 +61,12 @@ def verify_circles(stream, ends, rows, wrappers=()):
             raise ValueError(f"Unverified circle constructor for {target}")
         name="UMSC47_Circle"+str(idx)
         io="UMSC47_IO"+str(idx)
+        if (not sites or any(len(site) != 3 or site[1:] != sites[0][1:] for site in sites)
+                or sites[0][2] not in ("true", "false")):
+            raise ValueError(f"Inconsistent circle subscriptions for {target}")
         radius, enter=sites[0][1:]
-        verify_body(name,_emit("CircleRecord", id=idx, radius=radius, constructor=constructor))
-        verify_body(io,_emit("CircleReplay",id=idx,target=target,callback=callback,radius=radius,enter=enter), target)
+        verify_body(name,_expected("CircleRecord", id=idx, radius=radius, constructor=constructor))
+        verify_body(io,_expected("CircleReplay",id=idx,target=target,callback=callback,radius=radius,enter=enter), target)
         expected=Counter(tuple(t.text for t in tokens(f"{target},null,{name}({p},{r}),{e}"))
                          for p,r,e in sites)
         actual=Counter()

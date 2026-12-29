@@ -14,7 +14,7 @@ use ums_galaxy::{
     transfer::Names,
 };
 
-fn keys(ids: &Bound<'_, PyAny>, startup: &Bound<'_, PyAny>) -> PyResult<Keys> {
+pub(crate) fn keys(ids: &Bound<'_, PyAny>, startup: &Bound<'_, PyAny>) -> PyResult<Keys> {
     let ids = ids
         .try_iter()?
         .map(|n| n?.extract())
