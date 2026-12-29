@@ -62,6 +62,7 @@ type ScriptRows = (
     HashMap<String, i32>,
 );
 
+use crate::queries::analysis::RecoveryAnalysis;
 use inventory::project;
 type ExternalRows = (
     Vec<inventory::Constant>,
@@ -79,10 +80,11 @@ type Collected = (
 
 #[pyfunction]
 fn script_project(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    xml: &str,
     export: &str,
-    includes: Vec<project::Source>,
-    libraries: Vec<String>,
-    scripts: Vec<project::Script>,
+    includes: Vec<String>,
     external: ExternalRows,
     aliases: Vec<inventory::Alias>,
 ) -> PyResult<Collected> {
@@ -92,8 +94,9 @@ fn script_project(
         records,
         variables,
     };
-    let plan = project::collect(export, &includes, &libraries, &scripts, inputs, aliases)
-        .map_err(PyValueError::new_err)?;
+    let plan = ast.with(py, move |a| {
+        ums_map::gui::storage::collect(a, xml, export, includes, inputs, aliases)
+    })?;
     let data = plan.storage;
     let rows = (data.fields, data.roots, data.handles, data.external_sizes);
     Ok((

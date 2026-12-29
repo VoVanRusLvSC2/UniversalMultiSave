@@ -14,6 +14,7 @@ pub mod readback;
 pub mod records;
 pub mod stage;
 pub mod startup;
+pub mod storage;
 pub mod transaction;
 pub mod workers;
 pub type Item = (String, String);

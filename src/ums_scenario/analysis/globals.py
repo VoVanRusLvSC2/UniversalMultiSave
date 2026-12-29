@@ -189,7 +189,10 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     paths = ["MapScript.galaxy", *files]
     from .identities import identities
     result = ScriptState(identities=identities(sources,folder))
-    core.script_scope(result, sources, index)
+    from ..frontend.recovery_ast import _analysis
+    from ..editor_transaction import snapshot
+    ast = _analysis()
+    core.script_scope(result, sources, ast)
     if folder is not None:
         from ..compiler.regions import placed_manifest, region_motion_ids
         result.region_ids, result.region_names, result.point_ids, result.unit_ids = placed_manifest(folder)
@@ -254,8 +257,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     if "c_invalidDialog" in exported or any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):
         from .widget_lifetime import observe_widgets
         observe_widgets(exported, files, result)
-    includes = [(text, set(index(text).get("unreferenced", ())) if "bank" in text else set())
-                for _, text in sorted(files.items())]
+    includes = [text for _, text in sorted(files.items())]
     dependencies_log, external, projected = [], [], []
     if folder is not None:
         from .external_state import external_state
@@ -273,14 +275,8 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         )
         from ..compiler.region_aliases import prove
         prove(result, sources)
-    libraries = root.findall("Library")
-    owners = [root, *(lib for lib in libraries if lib.get("Id") != core.OBSERVER_API)]
-    scripts = [(node.get("Id"), node.findtext("ScriptCode") or "")
-               for owner in owners for node in owner.findall("Element[@Type='CustomScript']")
-               if node.find("Disabled") is None]
     rows, local, unused, active, banks, diagnostics = core.script_project(
-        exported, includes, [lib.get("Id", "") for lib in libraries], scripts,
-        _storage_parts(external), result._aliases())
+        ast, snapshot(root), exported, includes, _storage_parts(external), result._aliases())
     result.warnings.extend(banks)
     result.warnings.extend(dependencies_log)
     result.warnings.extend(diagnostics)
