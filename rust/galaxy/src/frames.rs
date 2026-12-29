@@ -13,6 +13,7 @@ pub mod bind;
 pub mod callback;
 pub mod cinema;
 pub mod continuation;
+pub mod control_slots;
 pub mod cursor;
 pub mod dynamic;
 pub mod editor;

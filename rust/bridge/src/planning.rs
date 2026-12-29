@@ -4,7 +4,8 @@ use super::models::ModelPlan;
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
 use ums_galaxy::{
     frames::{
-        allocation::{self, Active, Counts},
+        allocation::{self, Active, Counts, Lines},
+        control_slots::{self, Cell, Explicit, Steps},
         planning::{Captures, Entry, Reads, Slots},
     },
     liveness::{
@@ -108,7 +109,7 @@ fn worker_reads(
     Ok((s.declarations, s.variables, live))
 }
 
-type Placed = (Vec<Pair>, Counts, Active, Live);
+type Placed = (Vec<Pair>, Counts, Active, Live, Vec<Cell>, Steps, Explicit);
 #[pyfunction]
 fn worker_slots(
     py: Python<'_>,
@@ -117,18 +118,23 @@ fn worker_slots(
     input: &Bound<'_, PyDict>,
     project: &Bound<'_, PyAny>,
 ) -> PyResult<Placed> {
+    let controls = row!(input, "controls");
+    let handles = crate::control_slots::classify(input, actions, &data, &controls)?;
+    let bank: Lines = row!(input, "bank");
+    let owner: u32 = row!(input, "owner");
+    let bind: bool = row!(input, "bind");
     let mut slots = Slots {
         data,
         geometry: row!(input, "geometry"),
-        controls: row!(input, "controls"),
-        handles: row!(input, "handles"),
+        controls,
+        handles: handles.keys().cloned().collect(),
         lines: row!(input, "lines"),
         count: row!(input, "count"),
         required: row!(input, "required"),
         models: row!(input, "models"),
         borrowed: row!(input, "borrowed"),
     };
-    let (plan, mut live) = py
+    let (mut plan, mut live) = py
         .allow_threads(|| slots.assign(actions))
         .map_err(PyValueError::new_err)?;
     if !live.is_empty() {
@@ -149,7 +155,28 @@ fn worker_slots(
         }
         slots.owners(&mut live);
     }
-    Ok((plan.fields, plan.counts, plan.active, live))
+    control_slots::park(&mut plan, &slots, actions, &bank);
+    let explicit = if bind {
+        control_slots::explicit(owner, &plan.fields, &slots.controls)
+            .map_err(PyValueError::new_err)?
+    } else {
+        vec![]
+    };
+    let cells: Vec<_> = plan
+        .fields
+        .iter()
+        .filter_map(|(var, cell)| Some((var.clone(), cell.clone(), handles.get(var)?.clone())))
+        .collect();
+    let steps = control_slots::steps(&cells, &plan.active, slots.count);
+    Ok((
+        plan.fields,
+        plan.counts,
+        plan.active,
+        live,
+        cells,
+        steps,
+        explicit,
+    ))
 }
 use ums_galaxy::frames::{
     barriers::{self, Constants},
@@ -194,6 +221,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(worker_prepare, module)?)?;
     module.add_function(wrap_pyfunction!(worker_context, module)?)?;
     module.add_function(wrap_pyfunction!(worker_reads, module)?)?;
+    module.add_class::<crate::control_slots::FrameControls>()?;
     module.add_function(wrap_pyfunction!(worker_slots, module)?)?;
     Ok(())
 }

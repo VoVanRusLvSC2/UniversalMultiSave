@@ -127,14 +127,10 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
     locals_.extend(extra)
     from .regions import local_shapes
     geometry = local_shapes(declarations, initial, actions, data, readers, shape_inputs)
-    frame_handles = {}
-    if frame_controls:
-        eligible = {var for kind, var in data if kind == "int" and var.isidentifier()
-                    and var not in initial and var not in control_locals}
-        frame_handles = frame_controls.classify(actions, eligible, declarations)
-    fields, sizes, active_slots, live_units = core.worker_slots(actions, data, dict(
-        geometry=geometry, controls=set(control_locals), handles=set(frame_handles),
-        lines=sleep_lines, count=count, required=required, models=bool(visual_plan.names()),
+    fields, sizes, active_slots, live_units, inferred, steps, explicit = core.worker_slots(actions, data, dict(
+        geometry=geometry, controls=set(control_locals), registry=frame_controls,
+        analysis=ast, scope=(declarations, initial), owner=owner, bind=control_slots is not None,
+        lines=sleep_lines, bank=bank_lines, count=count, required=required, models=bool(visual_plan.names()),
         borrowed=borrowed,
     ), unit_cells)
     counts = dict(sizes)
@@ -151,9 +147,6 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
         if destinations:
             from .pending_ui import stage_handoffs
             staging[owner] = stage_handoffs(tree, ast, fields, body)
-    if frame_handles and not active_slots:
-        from ..analysis.frame_controls import control_stores
-        active_slots = control_stores(fields, frame_handles, actions, count, sleep_lines | bank_lines)
     from ..frontend.recovery_ast import verify_worker
     worker = core.worker_code(dict(
         trigger=name, owner=owner, actions=actions, rows=tree.rows, movies=tree.movies,
@@ -177,18 +170,13 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
         staged_bindings[owner]=(name,edges)
         if destinations and hasattr(staged_bindings, "record"):
             staged_bindings.record(owner, destinations, fields, staging.get(owner, ()))
-    if control_slots is not None:
-        for variable, cell in fields:
-            if variable.partition("[")[0] in control_locals:
-                if not cell.startswith("uwDatacontrol"):
-                    raise ValueError(f"Unresolved frame control {variable}")
-                control_slots.append((owner, variable, cell))
     if overlay:
         from .overlay import bind_overlay
         worker = bind_overlay(worker, owner, fields, overlay, overlays)
+    if control_slots is not None:
+        control_slots.extend(explicit)
     if inferred_slots is not None:
-        inferred_slots[owner] = [(variable, cell, frame_handles[variable])
-                                 for variable, cell in fields if variable in frame_handles]
+        inferred_slots[owner] = inferred
         if hasattr(inferred_slots, "record_steps"):
-            inferred_slots.record_steps(owner, active_slots, count)
+            inferred_slots.record_steps(owner, steps)
     return worker, count, counts

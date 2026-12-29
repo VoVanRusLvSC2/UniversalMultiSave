@@ -1,10 +1,11 @@
 //! Worker passes run on the currently compiled callback. Do not mix entry
 //! values and live event handles, or run the author's initializer twice.
-use super::{input, Analysis, Failure, Scalar};
+use super::{input, literal, Analysis, Failure, Scalar};
+use serde_json::json;
 use std::collections::HashSet;
 use ums_galaxy::{
     effects::Effects,
-    frames::{audio, barriers, cursor, entry, players},
+    frames::{audio, barriers, control_slots, cursor, entry, players},
     inline,
     liveness::locals::Pair,
     statements,
@@ -186,6 +187,34 @@ impl Analysis<'_> {
         Ok(result)
     }
 
+    pub fn control_aliases(
+        &mut self,
+        actions: &str,
+        query: control_slots::Query,
+    ) -> Result<control_slots::Bindings, Failure> {
+        let source = format!("void CheckFrame(){{\n{actions}\n}}");
+        let raw = self.request(
+            "umsFrameControls",
+            &[
+                Scalar::Text(source),
+                Scalar::Text(literal(&json!(query.variables))),
+                Scalar::Text(literal(&json!(query.controls))),
+                Scalar::Text(literal(&json!(query.hidden))),
+            ],
+        )?;
+        let aliases: Vec<Pair> =
+            serde_json::from_str(raw.as_deref().unwrap_or("[]")).map_err(decode)?;
+        let mut bindings = control_slots::Bindings::new();
+        for (alias, field) in aliases {
+            if !query.variables.contains(&alias)
+                || query.controls.binary_search(&field).is_err()
+                || bindings.insert(alias, field).is_some()
+            {
+                return Err(Failure::InvalidPlan("unresolved control alias".into()));
+            }
+        }
+        Ok(bindings)
+    }
     pub fn sound_references(&mut self, actions: &str, decl: &str) -> Result<audio::Bound, Failure> {
         if !actions.contains("SoundLastPlayed") || !decl.contains("sound") {
             return Ok((actions.into(), Names::new(), vec![]));

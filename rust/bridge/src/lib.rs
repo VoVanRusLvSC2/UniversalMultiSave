@@ -202,6 +202,7 @@ mod cache;
 mod catalog;
 mod cinema;
 mod consequences;
+mod control_slots;
 mod declarations;
 mod editor;
 mod effects;

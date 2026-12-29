@@ -217,6 +217,7 @@ establish that a mission resumes after a checkpoint.
 | R2704–R2706 | Rust signature resolver and guarded event admission | 464 Rust tests passed, two packaged checks ignored, Clippy clean. All 400 host suites passed and 434 outputs matched the baseline. The additional listener simulation was run separately. |
 | R2707–R2713 | Public catalog comparison, event signature regression and separate packed recheck | All 2,874 signatures matched the editor, all 10 SDK conflicts and 7 region positions were checked. A deliberately changed client return type failed validation. The previous binary omitted a placed vital listener. The fix passed the 100-replacement simulation and day/night filter tests. All 12 R2687 archives rechecked in 74.66 seconds without changes in recorded evidence. |
 | R2714–R2716 | Rust editor handler selection and checked source edits | 467 native tests passed, two packaged checks ignored, Clippy clean. All 400 host suites passed. All 434 differential field checks matched. |
+| R2717–R2719 | Move control aliases, liveness and per-step UI bindings to Rust | 470 Rust tests passed, two packaged checks ignored, Clippy clean. All 400 host suites passed and 434 outputs matched the baseline. Separate frame and scroll checks passed. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies
