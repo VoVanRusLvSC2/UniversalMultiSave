@@ -2,10 +2,15 @@
 import re
 import quickjs
 import xml.etree.ElementTree as ET
-from ums_scenario.analysis.layout_defaults import transparent_routes
+from ums_scenario.analysis.layout_defaults import routes
 from ums_scenario.templates import galaxy
 from ums_scenario.analysis.globals import ScriptState
 from ums_scenario.fields import generate
+
+def transparent_routes(hooks, docs):
+    sources = [(name, ET.tostring(node, encoding="unicode")) for name, node in docs]
+    return routes(hooks, sources)[0]
+
 
 path="libTest_gv_ui.lv_panel"
 hooks={path:[[[], "c_triggerControlTypePanel", '"UIContainer/Effect"']]}

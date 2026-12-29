@@ -111,7 +111,15 @@ fn library_plan<'py>(
     result.set_item("private", plan.private)?;
     Ok(result)
 }
-use ums_map::library::closure;
+use ums_map::library::{closure, layout};
+#[pyfunction]
+fn library_descriptors(index: &str) -> PyResult<Vec<layout::Source>> {
+    Ok(layout::members(index)?)
+}
+#[pyfunction]
+fn library_layouts(hooks: layout::Hooks, sources: Vec<layout::Source>) -> PyResult<layout::Routes> {
+    Ok(layout::routes(hooks, &sources)?)
+}
 #[pyfunction]
 fn library_scripts(
     code: &str,
@@ -145,6 +153,8 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(library_scripts, module)?)?;
     module.add_function(wrap_pyfunction!(library_risks, module)?)?;
     module.add_function(wrap_pyfunction!(library_passive, module)?)?;
+    module.add_function(wrap_pyfunction!(library_layouts, module)?)?;
+    module.add_function(wrap_pyfunction!(library_descriptors, module)?)?;
     module.add_function(wrap_pyfunction!(library_paths, module)?)?;
     module.add_function(wrap_pyfunction!(library_component, module)?)?;
     module.add_function(wrap_pyfunction!(library_types, module)?)?;

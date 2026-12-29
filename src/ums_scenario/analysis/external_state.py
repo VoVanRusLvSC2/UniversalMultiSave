@@ -1,7 +1,6 @@
 """Resolve declared SC2Mod dependencies without copying or editing library code."""
 import os
 from pathlib import Path
-import xml.etree.ElementTree as ET
 
 from .globals import declarations
 from ..native import core
@@ -234,22 +233,22 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 clock_ages[field+"[i0]"] = clock
                 warnings.append(f"ExternalClockAge50\tfixed\t{field}[i0]\t{clock}\t{reads}\t{writes}")
     if layouts and transparent is not None:
-        from .layout_defaults import documents, transparent_routes
+        from .layout_defaults import documents, isolated, routes
         try:
             docs = documents([*mods, folder], read_member)
-            transparent.update(transparent_routes(layouts, docs))
-            if passive is not None and docs and providers:
-                from .layout_defaults import passive_routes
+            inherited, candidates = routes(layouts, docs)
+            transparent.update(inherited)
+            if passive is not None and candidates and providers:
                 sources=[code,*(text for pair in providers.values() for text in pair)]
                 # Unresolved project includes could mutate or alias a stock hook.
                 if core.library_passive(sources, set(providers)):
-                    passive.update(passive_routes(layouts,docs,sources))
-        except (ValueError, OSError, ET.ParseError) as exc:
+                    passive.update(isolated(candidates, sources))
+        except (ValueError, OSError) as exc:
             warnings.append(f"ExternalLayoutDeferred\tControl\tXML defaults\t{exc}")
     if startup is not None and callbacks:
         from .library_triggers import prove_bindings
         try:
             startup.update(prove_bindings(code, roots, mods, callbacks, refs or {}, warnings, session_modes, waits, loops))
-        except (OSError, ValueError, ET.ParseError) as exc:
+        except (OSError, ValueError) as exc:
             warnings.append(f"LibraryStartupDeferred\ttrigger\tclosure\t{exc}")
     return result

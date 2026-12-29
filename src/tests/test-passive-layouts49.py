@@ -5,13 +5,18 @@ import sys
 import xml.etree.ElementTree as ET
 import quickjs
 
-from ums_scenario.analysis.layout_defaults import passive_routes
+from ums_scenario.analysis.layout_defaults import routes, isolated
 from ums_scenario.analysis.globals import ScriptState
 from ums_scenario.fields import generate
 from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.templates import galaxy
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
 from check_dialog_routes import verify_external_layouts
+
+def passive_routes(hooks, docs, code):
+    sources = [(name, ET.tostring(node, encoding="unicode")) for name, node in docs]
+    return isolated(routes(hooks, sources)[1], code)
+
 
 field="libExample_gv_ui.lv_icon"
 layout='"UIContainer/Mark"'
