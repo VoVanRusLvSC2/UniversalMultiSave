@@ -112,123 +112,36 @@ def local_sources(source):
     return {Path(path): text for path, text in files}, external
 
 
-def layout_frames(node, parent=""):
-    """Yield named frame paths in document order without retaining other layouts."""
-    for child in node:
-        current = parent
-        if child.tag == "Frame":
-            current = (parent + "/" + child.get("name", "")).strip("/")
-            yield {
-                "path": current,
-                "parent": parent,
-                "type": child.get("type"),
-                "template": child.get("template"),
-            }
-        yield from layout_frames(child, current)
-
-
 @dependency_scope
 def coverage(source, dependencies=()):
-    """Inventory local scripts and layout frames without modifying the input map."""
-    import collections
+    """Combine the Recovery call graph with the read-only native layout report."""
+    import json
+    from ums_scenario.native import core
 
     files, external = local_sources(source)
-    result = {"externalIncludes": external, "files": {}, "layouts": {}, "risks": []}
-    result["waitCapacity"] = CAPACITY
-    result["libraryEffects"] = effect_report("\n".join(files.values())).splitlines()
-    result["functions"] = describe(
-        {path.relative_to(source).as_posix(): text for path, text in files.items()}
-    )
-    # Resolve declarations for review only. Never copy or instrument dependency code.
-    result["externalDeclarations"] = {}
+    project = {path.relative_to(source).as_posix(): text for path, text in files.items()}
+    report = core.InterfaceReport(source)
     for dependency in dependencies:
-        for path in sorted(dependency.rglob("*.galaxy")):
-            if not path.resolve().is_relative_to(dependency.resolve()):
+        for path in sorted(dependency.rglob("*")):
+            if path.suffix.lower() != ".galaxy" or not path.is_file():
                 continue
-            relative = path.relative_to(dependency).as_posix()
-            names = re.findall(
-                r"(?m)^[ \t]*(?:native\s+)?\w+\s+(\w+)\s*\([^;{}]*\)\s*[;{]",
-                clean(read(path)),
-            )
-            result["externalDeclarations"][dependency.name + "/" + relative] = sorted(
-                set(names)
-            )
-    result["guiCustomBlocks"] = 0
-    if (source / "Triggers").is_file():
-        root = ET.parse(source / "Triggers")
-        result["guiCustomBlocks"] = len(root.findall("Element/ScriptCode"))
-    for path, raw in files.items():
-        if (
-            path.name.lower() == "mapscript.galaxy"
-            and "void libA55E0401_InitLib (" in raw
-        ):
-            pos = raw.find(
-                "// Global Structures", raw.index("void libA55E0401_InitLib (")
-            )
+            if path.resolve().is_relative_to(dependency.resolve()):
+                relative = path.relative_to(dependency).as_posix()
+                report.dependency(dependency.name + "/" + relative, read(path))
+    for path, raw in project.items():
+        # Keep the generated observer library out of the author's call totals.
+        marker = f"void lib{core.OBSERVER_API}_InitLib ("
+        if Path(path).name.lower() == "mapscript.galaxy" and marker in raw:
+            pos = raw.find("// Global Structures", raw.index(marker))
             if pos >= 0:
                 raw = raw[pos:]
-        code = clean(raw)
-        funcs = {
-            fn.name: {
-                "calls": sorted({name for name, _ in fn.calls}),
-                "waits": sum(name == "Wait" for name, _ in fn.waits),
-                "suspensions": fn.waits,
-            }
-            for fn in functions(raw)
-        }
-        result["files"][path.relative_to(source).as_posix()] = {
-            "functions": funcs,
-            "globals": sorted(set(re.findall(r"\bgv_\w+", code))),
-            "observedCalls": dict(
-                collections.Counter(name for _,_,name in observer_sites(raw))
-            ),
-            "aiCalls": sorted(
-                set(re.findall(r"\b(?:AI|lib\w+_gf_AI)\w+(?=\s*\()", code))
-            ),
-            "bindings": [
-                raw[m.start() : m.end()].strip()
-                for m in re.finditer(
-                    r"\bDialogControl(?:Hookup\w*|CreateFromTemplate)\s*\([^;\n]*\)",
-                    code,
-                )
-            ],
-        }
-    for path in sorted(source.rglob("*")):
-        if path.suffix.lower() != ".sc2layout" or not path.is_file():
-            continue
-        try:
-            xml = ET.parse(path)
-        except ET.ParseError as exc:
-            result["risks"].append(str(path.relative_to(source)) + " " + str(exc))
-            continue
-        info = {"includes": [e.get("path") for e in xml.iter("Include")]}
-
-        info["frames"] = list(layout_frames(xml.getroot()))
-        result["layouts"][path.relative_to(source).as_posix()] = info
-    frame_index = {}
-    for layout, info in result["layouts"].items():
-        for frame in info["frames"]:
-            full = frame["path"]
-            for alias in {full, Path(layout).stem + "/" + full, full.split("/")[-1]}:
-                frame_index.setdefault(alias, []).append([layout, full])
-    result["layoutBindings"] = []
-    for path, info in result["files"].items():
-        for binding in info["bindings"]:
-            target = re.search(r'"([^"]+)"\s*\)$', binding)
-            literal = target[1] if target else ""
-            matches = frame_index.get(literal.lstrip("$"), [])
-            result["layoutBindings"].append(
-                {
-                    "file": path,
-                    "call": binding,
-                    "matches": matches,
-                    "status": "Matched"
-                    if len(matches) == 1
-                    else "Ambiguous"
-                    if matches
-                    else "External or dynamic",
-                }
-            )
+        report.script(path, raw, [(fn.name, fn.calls, fn.waits) for fn in functions(raw)],
+                      [name for _, _, name in observer_sites(raw)])
+    result = json.loads(report.json())
+    result["externalIncludes"] = external
+    result["waitCapacity"] = CAPACITY
+    result["libraryEffects"] = effect_report("\n".join(files.values())).splitlines()
+    result["functions"] = describe(project)
     return result
 
 

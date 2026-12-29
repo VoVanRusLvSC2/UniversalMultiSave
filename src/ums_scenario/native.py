@@ -60,7 +60,7 @@ required = (
     "FIELD_DEFAULTS",
     "live_after_wait", "empty_handle", "statement_tree", "canonical_statements", "FRAME_CAPACITY", "FRAME_OWNERS", "SCROLL_CHECKS", "frame_runtime",
     "frame_scroll", "frame_any", "loop_end", "pin_bounds",
-    "FIELD_TYPES", "FIELD_LIVE", "FIELD_LIMITS", "FIELD_UI", "widget_bindings", "guard_dialogs", "retention_plan", "retain_handles",
+    "FIELD_TYPES", "FIELD_LIVE", "FIELD_LIMITS", "FIELD_UI", "widget_bindings", "guard_dialogs", "retention_plan", "retain_handles", "InterfaceReport",
     "checked_stock", "stock_arrays", "stock_children", "stock_layout_symbol", "stock_layout", "stock_attachment",
     "script_scope", "script_project",
     "external_libraries", "project_references", "reference_definition", "gui_tree", "trigger_names", "nested_call", "timer_context", "residual_waits", "lower_timer_waits", "guarded_waits", "library_delays", "standalone_actions", "bind_action", "extra_entry", "campaign_includes", "arguments", "handle_hints", "prior_units", "wait_schemas", "fragment_fields", "global_declarations", "array_extent", "script_fields",

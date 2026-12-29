@@ -1,6 +1,7 @@
 //! Type and event-context audit over Recovery's project facts.
 //! Keep event registration separate from direct invocation: callbacks run
 //! with a different context even when their creator is reached from InitMap.
+pub mod interface;
 use crate::codecs;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};

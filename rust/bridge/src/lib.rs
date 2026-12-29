@@ -208,6 +208,7 @@ mod entry;
 mod frames;
 mod gui;
 mod inline;
+mod interface;
 mod library;
 mod locals;
 mod maps;
@@ -273,6 +274,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     gui::register(module)?;
     library::register(module)?;
     recovery::register(module)?;
+    interface::register(module)?;
     retention::register(module)?;
     vision::register(module)?;
     vm::register(module)?;
