@@ -1,6 +1,6 @@
 """Track map-owned visual state and protect trigger entry points."""
 
-from .keys import binding_key, fingerprint
+from .keys import binding_key
 from .native import core
 from functools import lru_cache
 from .frontend.recovery_ast import _vm
@@ -8,7 +8,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from .rewind import rewrite_placed_xml
-from .source import PATH, arguments, block, clean, gui_order, trigger_nodes
+from .source import block, clean, gui_order, trigger_nodes
 
 
 @lru_cache(maxsize=1)
@@ -22,131 +22,11 @@ def _closed_operands(body):
 
 
 def presentation_token(fn, args):
-    """Select replayable, constant visual commands. Never execute strings from the bank."""
-    body = ",".join(args)
-    masked = clean(body)
-    if re.search(r"\b(?:gv_|lv_|auto|gf_|Event|Random|Trigger|UMS_|uw[A-Z])\w*", masked):
-        return None
-    if set(re.findall(r"\b(\w+)\s*\(", masked)) - {
-        "RegionEntireMap",
-        "RegionFromId",
-        "ActorFromDoodad",
-        "DoodadFromId",
-        "PlayerGroupAll",
-        "PlayerGroupSingle",
-        "Color",
-        "ColorWithAlpha",
-        "StringExternal",
-        "StringToText",
-        "ActorScopeFromActor",
-        "ActorScopeFromUnit",
-        "UnitFromId",
-    }:
-        return None
-    if not _closed_operands(body):
-        return None
-    if fn == "TerrainShowRegion" and len(args) == 2:
-        return "terrain:" + args[0]
-    if fn == "RegionPlayableMapSet" and len(args) == 1:
-        return "playable"
-    if fn in ("PlayerSetBounds", "CameraSetBounds") and len(args) >= 2:
-        return fn + ":" + args[0]
-    if fn == "libNtve_gf_ShowHideDoodadsInRegion":
-        return "visibility:" + ",".join(args[1:])
-    if fn == "libNtve_gf_PlayAnimationOnDoodadsInRegion":
-        return "anim:" + ",".join(args[:3])
-    if fn == "libNtve_gf_ClearAnimationOnDoodadsInRegion":
-        return "anim:" + ",".join(args[:3])
-    if fn in ("libNtve_gf_SetAnimationTime", "libNtve_gf_SetAnimationTimeScale",
-              "libNtve_gf_SetAnimationDuration", "libNtve_gf_SetAnimationCompletion") and "ActorFromDoodad(" in body:
-        return fn + ":" + ",".join(args[:2])
-    if fn in ("libNtve_gf_PlayAnimation", "libNtve_gf_ClearAnimation") and "ActorFromDoodad(" in body:
-        return "anim:" + ",".join(args[:2])
-    if fn in ("ActorSend", "libVCMI_gf_SendActorMessageToDoodadsInRegion"):
-        index = 1 if fn == "ActorSend" else 0
-        if index and "ActorFromDoodad(" not in body:
-            return None
-        message = re.match(
-            r'"(SetScale|SetTintColor|SetOpacity|SetPosition|SetRotation|SetFacing|SetTimeScale|SetModel|SetVisibility|ModelSwap|AnimPlay|AnimSetTimeScale|AnimSetTime|SetHeight|SetOpacityTime)\b',
-            args[index],
-        )
-        if message:
-            return message[1] + ":" + ",".join(args[:index] + args[index + 1 :])
-    if fn in (
-        "GameSetLighting",
-        "EnvironmentShow",
-        "FogSetDensity",
-        "UISetWorldVisible",
-        "UISetCursorVisible",
-        "CinematicFade",
-        "CutsceneFade",
-        "UISetUIVisible",
-    ):
-        audience = next((x for x in args if "PlayerGroup" in x), "")
-        return fn + ":" + audience
-    return None
+    """Classify visual properties using the active Recovery expression checker."""
+    return core.presentation_token(fn, args, _closed_operands)
 
 
 placed_actions = core.placed_actions
-
-
-def _placed_replay(fn, values, doodads, recipes, pad):
-    """Match a bare handle once at execution. Only literal placements enter the callback."""
-    if not values or not doodads:
-        return ""
-    handle = re.fullmatch(r"ActorFromDoodad\s*\(\s*([a-zA-Z_]\w*)\s*\)", values[0])
-    if not handle:
-        return ""
-    out = []
-    for identity in sorted(set(doodads)):
-        if type(identity) is not int or not 0 < identity <= 2147483647:
-            continue
-        placed = f"DoodadFromId({identity})"
-        args = [f"ActorFromDoodad({placed})", *values[1:]]
-        key = presentation_token(fn, args)
-        if key is None:
-            return ""
-        replay = fn + "(" + ", ".join(args) + ");"
-        token = fingerprint(replay)
-        recipes[token] = replay
-        prop = fingerprint(key)
-        out.append(f'{pad}if ({handle[1]}!=null && {handle[1]}=={placed}) {{ UMSX_Observe("{prop}","{token}"); }}\n')
-    return "".join(out)
-
-
-def _action_chunks(body):
-    """Keep source gaps verbatim and isolate each direct action from its neighbors."""
-    from .frontend.recovery_ast import action_statements
-
-    chunks, actions = [], {}
-    previous = 0
-    line_end = re.compile(r"[ \t]*\r?\n")
-    for start, end, name in action_statements(body):
-        if not previous <= start < end <= len(body):
-            raise ValueError("Invalid visual statement span")
-        # Keep the original line ending with a standalone action. The GUI
-        # comparison removes inserted observations and expects exact trivia.
-        gap = body[previous:start]
-        pad = gap.rsplit("\n", 1)[-1]
-        if pad.strip():
-            pad = ""
-        if len(gap) > len(pad):
-            chunks.append(gap[:len(gap)-len(pad)])
-        statement = body[start:end]
-        if name:
-            # The AST already bounds the call. Do not join arguments across
-            # semicolons in strings, comments or adjacent assignments.
-            masked = clean(statement)
-            args = masked.find("(", len(name))
-            close = masked.rfind(")")
-            if not (0 <= args < close and statement.startswith(name)):
-                raise ValueError(f"Invalid visual call span for {name}")
-            actions[len(chunks)] = (pad, name, statement[args+1:close])
-        newline = line_end.match(body, end)
-        previous = newline.end() if newline else end
-        chunks.append(pad + body[start:previous])
-    chunks.append(body[previous:])
-    return chunks, actions
 
 
 def observe_actions(body, recipes, counts, actors, vision=False, doodads=()):
@@ -171,119 +51,16 @@ def observe_actions(body, recipes, counts, actors, vision=False, doodads=()):
         last=end
     if parts:
         body="".join(parts)+body[last:]
-    lines, actions = _action_chunks(body)
-    for i, (pad, fn, raw) in actions.items():
-        line = lines[i]
-        if fn in ("libNtve_gf_CreateActorAtPoint", "ActorCreate") and i + 1 < len(lines):
-            # Require both a stable actor variable and a reconstructible template.
-            slot = re.fullmatch(
-                r"\s*(gv_\w+(?:\.\w+|\[\d+\])*)\s*=\s*(?:libNtve_gf_)?ActorLastCreated\(\);\s*",
-                lines[i + 1],
-            )
-            static = re.fullmatch(r'"[a-zA-Z0-9_]+",\s*PointFromId\(\d+\)', raw)
-            scoped = re.fullmatch(
-                r'ActorScopeFromActor\(ActorFromDoodad\(DoodadFromId\(\d+\)\)\),\s*"\w+",\s*null,\s*null,\s*null',
-                raw,
-            )
-            if slot and (static or scoped):
-                field = slot[1]
-                prop = fingerprint("actor:" + field)
-                token = fingerprint(field + line.strip())
-                actors[field] = prop
-                lines[i + 1] = (
-                    lines[i + 1].rstrip() + "\n" + pad + f'UMSX_Observe("{prop}","{token}");\n'
-                )
-                recipes[token] = line.strip() + " " + slot[0].strip()
-                counts["ActorTemplate"] = counts.get("ActorTemplate", 0) + 1
-                continue
-        if fn == "ActorSend" and raw.endswith('"Destroy"'):
-            field = raw.split(",")[0].strip()
-            if re.fullmatch(r"gv_\w+(?:\.\w+|\[\d+\])*", field):
-                prop = fingerprint("actor:" + field)
-                lines[i] = (
-                    pad
-                    + f'if ({field}!=null) {{ ActorSend({field},"Destroy"); {field}=null; }}\n'
-                    + pad
-                    + f'UMSX_Observe("{prop}","absent");\n'
-                )
-                counts["ActorRetire"] = counts.get("ActorRetire", 0) + 1
-                continue
-        if vision and fn=="VisRevealerDestroy":
-            lines[i] = line.replace("VisRevealerDestroy(", "UMSR_DropVision(", 1)
-            counts[fn] = counts.get(fn, 0) + 1
-            continue
-        if (fn in ("ObjectiveDestroy", "PingDestroy") and re.fullmatch(
-            r"gv_\w+(?:\.\w+|\[\d+\])*", raw
-        )) or (fn=="PingDestroy" and re.fullmatch(
-            r"gv_\w+\[(?:EventPlayer\(\)|PlayerGroupLoopCurrentDeprecated\(\)|UnitGetOwner\(EventUnit(?:TargetUnit)?\(\)\))\]",raw
-        )):
-            # A destroyed handle may stay positive in Galaxy. Clear it at its owner.
-            lines[i] = pad + f"if ({raw}>0) {{ {fn}({raw}); {raw}=0; }}\n"
-            counts[fn] = counts.get(fn, 0) + 1
-            continue
-        if fn in ("PlayerSetBounds", "CameraSetBounds"):
-            args = arguments(raw)
-            if len(args) == (2 if fn == "PlayerSetBounds" else 3):
-                player = re.fullmatch(r"(?:PlayerGroupSingle\()?(auto\w+_var|uwEventPlayer)\)?", args[0])
-                if (
-                    player
-                    and re.fullmatch(r"(?:RegionFromId\(\d+\)|RegionEntireMap\(\))", args[1])
-                    and (len(args) == 2 or args[2] in ("true", "false"))
-                ):
-                    # Record the player at execution, not the loop cursor at load time.
-                    for slot in range(1, 16):
-                        call = line.strip().replace(player[1], str(slot))
-                        token = fingerprint(call)
-                        prop = fingerprint(fn + ":" + args[0].replace(player[1], str(slot)))
-                        recipes[token] = call
-                        lines[i] += (
-                            pad
-                            + f'if ({player[1]}=={slot}) {{ UMSX_Observe("{prop}","{token}"); }}\n'
-                        )
-                    counts[fn] = counts.get(fn, 0) + 1
-                    continue
-        if fn == "TimerWindowDestroy" and re.fullmatch(PATH, raw):
-            lines[i] = pad + f"if ({raw}>0) {{ TimerWindowDestroy({raw}); {raw}=0; }}\n"
-            counts[fn] = counts.get(fn, 0) + 1
-            continue
-        if fn.startswith(
-            (
-                "libNtve_gf_",
-                "libVCMI_gf_",
-                "Actor",
-                "GameSetLighting",
-                "EnvironmentShow",
-                "FogSetDensity",
-                "UISet",
-                "CinematicFade",
-                "CutsceneFade",
-                "TerrainShowRegion",
-                "RegionPlayableMapSet",
-                "CameraSetBounds",
-                "PlayerSetBounds",
-            )
-        ):
-            values = arguments(raw)
-            placed = _placed_replay(fn, values, doodads, recipes, pad)
-            if placed:
-                lines[i] = line.rstrip() + "\n" + placed
-                counts[fn] = counts.get(fn, 0) + 1
-                continue
-            key = presentation_token(fn, values)
-            if key is not None:
-                token = fingerprint(line.strip())
-                prop = fingerprint(key)
-                replay = line.strip()
-                # Seeking to the target state must never introduce a blocking fade.
-                if fn in ("CinematicFade", "CutsceneFade"):
-                    values = arguments(raw)
-                    values[1] = "0.0"
-                    values[-1] = "false"
-                    replay = fn + "(" + ",".join(values) + ");"
-                recipes[token] = replay
-                lines[i] = line.rstrip() + "\n" + pad + f'UMSX_Observe("{prop}","{token}");\n'
-                counts[fn] = counts.get(fn, 0) + 1
-    return observed_calls("".join(lines))
+    from .frontend.recovery_ast import action_statements
+    ids = [n for n in doodads if type(n) is int and 0 < n <= 2147483647]
+    transformed, commands, handles, observations = core.observe_actions(
+        body, action_statements(body), bool(vision), ids, _closed_operands
+    )
+    recipes.update(commands)
+    actors.update(handles)
+    for name in observations:
+        counts[name] = counts.get(name, 0) + 1
+    return observed_calls(transformed)
 
 
 def gate_events(root, code, library=""):

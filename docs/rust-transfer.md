@@ -30,6 +30,9 @@ flowchart TD
 | Handle assignments, nested indices and destruction | [syntax evidence](../rust/galaxy/src/handles.rs) |
 | Export stability and widget routing | [policy](../rust/galaxy/src/inventory/policy.rs), [bridge](../rust/bridge/src/transfer/policy.rs) |
 | Invariant slots, object lifetimes and derived references | [lifetime](../rust/galaxy/src/inventory/lifetime.rs), [field adapter](../src/ums_scenario/compiler/field_inventory.py) |
+| Region and window selection, field types and scalar encoding | [selection](../rust/galaxy/src/inventory/selection.rs), [geometry](../rust/galaxy/src/inventory/regions.rs), [values](../rust/galaxy/src/inventory/values.rs) |
+| Animation, order and Data Table call sites | [source edits](../rust/galaxy/src/presentation.rs) |
+| Visual commands, owner lookups and replay eligibility | [statement journal](../rust/galaxy/src/presentation/journal.rs), [replay](../rust/galaxy/src/presentation/replay.rs), [Galaxy templates](../src/ums_scenario/galaxy/PresentationActions.galaxy) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |
 | Array keys, sparse values and phase ordering | [transfer](../rust/galaxy/src/transfer.rs), [order](../rust/galaxy/src/transfer/order.rs), [closing](../rust/galaxy/src/transfer/closing.rs) |

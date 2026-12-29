@@ -1,0 +1,11 @@
+// Direct actions emitted after Recovery resolves a complete statement.
+// @observe
+UMSX_Observe("$prop","$key");
+// @drop_actor
+if ($field!=null) { ActorSend($field,"Destroy"); $field=null; }
+// @drop_handle
+if ($field>0) { $action($field); $field=0; }
+// @seat
+if ($player==$seat) { $mark }
+// @placed
+if ($lookup!=null && $lookup==$placed) { $mark }

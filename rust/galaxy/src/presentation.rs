@@ -2,6 +2,8 @@
 //! ranges so nested expressions, string literals and comments stay intact.
 use crate::{calls::Syntax, source::ScalarText, Kind};
 use std::collections::HashSet;
+pub mod journal;
+pub mod replay;
 
 type Span = (usize, usize);
 type Edit = (usize, usize, String);
@@ -101,7 +103,9 @@ impl<'a> Actions<'a> {
         let [global, key, _] = args else { return };
         if self.text(*global) != "true"
             || self.text(*key).starts_with("\"UMS")
-            || self.args(*key, "UMSX_TableKey").is_some()
+            || (self.token(key.0) == "UMSX_TableKey"
+                && self.token(key.0 + 1) == "("
+                && self.syntax.closes[key.0 + 1] + 1 == key.1)
         {
             return;
         }

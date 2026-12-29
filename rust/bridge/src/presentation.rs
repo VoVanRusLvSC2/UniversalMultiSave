@@ -17,7 +17,46 @@ fn index_table_names(source: &str) -> PyResult<String> {
 fn presentation_actions(source: &str) -> PyResult<String> {
     rewrite(source, Pass::Observed).map_err(PyValueError::new_err)
 }
+use ums_galaxy::presentation::{journal, replay};
+type Pairs = Vec<(String, String)>;
+type JournalOutput = (String, Pairs, Pairs, Vec<String>);
+
+fn check<'a>(closed: &'a Bound<'_, PyAny>) -> impl FnMut(&str) -> Result<bool, String> + 'a {
+    move |body| {
+        closed
+            .call1((body,))
+            .and_then(|v| v.is_truthy())
+            .map_err(|e| e.to_string())
+    }
+}
+
+#[pyfunction]
+fn presentation_token(
+    name: &str,
+    values: Vec<String>,
+    closed: &Bound<'_, PyAny>,
+) -> PyResult<Option<String>> {
+    let args: Vec<_> = values.iter().map(String::as_str).collect();
+    replay::token(name, &args, &mut check(closed)).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn observe_actions(
+    body: &str,
+    sites: Vec<journal::Statement>,
+    vision: bool,
+    doodads: Vec<i32>,
+    closed: &Bound<'_, PyAny>,
+) -> PyResult<JournalOutput> {
+    let ids = doodads.into_iter().filter(|i| *i > 0).collect();
+    let (result, journal) = journal::observe(body, &sites, vision, &ids, check(closed))
+        .map_err(PyValueError::new_err)?;
+    Ok((result, journal.recipes, journal.actors, journal.counts))
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(presentation_token, module)?)?;
+    module.add_function(wrap_pyfunction!(observe_actions, module)?)?;
     module.add_function(wrap_pyfunction!(unit_animations, module)?)?;
     module.add_function(wrap_pyfunction!(index_table_names, module)?)?;
     module.add_function(wrap_pyfunction!(placed_actions, module)?)?;
