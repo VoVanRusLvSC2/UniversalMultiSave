@@ -3,7 +3,7 @@ from ..frontend.recovery_ast import SourcePositions
 import json
 
 from ..frontend.query_cache import RecoveryQueries
-from ..frontend.recovery_ast import SDK, _parser_input, _sdk_chunks
+from ..frontend.recovery_ast import _parser_input, _standalone
 from ..presentation import binding_key
 from ..templates import galaxy
 
@@ -16,7 +16,7 @@ def bind(path, source, handoffs, scripts, report):
     reserved = (helper, "umsf50Rectangle"+key)
     if any(n in body for n in reserved for body in (handoffs.source,*handoffs.includes.values())):
         return
-    bundle = "\n".join((*_sdk_chunks(), (SDK/"rectangle_sites.js").read_text(encoding="utf-8")))
+    bundle = _standalone("rectangle_sites")
     query = RecoveryQueries(bundle, False).get("umsRectangleSites")
     # A packed map may delegate every assignment to one component.
     # Require all creation sites in one file. Workers may read the field.

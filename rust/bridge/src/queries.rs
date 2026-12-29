@@ -16,6 +16,13 @@ use ums_recovery::{
 
 static RESULTS: LazyLock<Cache> = LazyLock::new(Cache::default);
 struct Files(PathBuf);
+fn policy(disabled: bool, files: &Option<Files>) -> Policy<'_> {
+    match files {
+        _ if disabled => Policy::Disabled,
+        Some(store) => Policy::Persistent(store),
+        None => Policy::Memory,
+    }
+}
 impl Storage for Files {
     fn read(&self, key: &str) -> Option<Vec<u8>> {
         ums_map::cache::read(&self.0.join(&key[..2]), key)
@@ -69,6 +76,36 @@ impl RecoverySession {
         let (key, value) = self.run(py, |session| session.probe(code))?;
         Ok((key, output(py, value)?))
     }
+    #[pyo3(signature=(source,disabled,folder))]
+    fn tree(
+        &self,
+        py: Python<'_>,
+        source: String,
+        disabled: bool,
+        folder: Option<PathBuf>,
+    ) -> PyResult<String> {
+        self.run(py, move |session| {
+            session.tree(&RESULTS, policy(disabled, &folder.map(Files)), source)
+        })
+    }
+    #[pyo3(signature=(files,signatures,disabled,folder))]
+    fn project(
+        &self,
+        py: Python<'_>,
+        files: Vec<(String, String)>,
+        signatures: String,
+        disabled: bool,
+        folder: Option<PathBuf>,
+    ) -> PyResult<String> {
+        self.run(py, move |session| {
+            session.project(
+                &RESULTS,
+                policy(disabled, &folder.map(Files)),
+                files,
+                signatures,
+            )
+        })
+    }
     #[pyo3(signature=(name,args,disabled,folder=None))]
     fn query(
         &self,
@@ -80,15 +117,12 @@ impl RecoverySession {
     ) -> PyResult<PyObject> {
         let values = arguments(args)?;
         let result = self.run(py, move |session| {
-            let files = folder.map(Files);
-            let policy = if disabled {
-                Policy::Disabled
-            } else if let Some(ref store) = files {
-                Policy::Persistent(store)
-            } else {
-                Policy::Memory
-            };
-            session.query(&RESULTS, policy, name, &values)
+            session.query(
+                &RESULTS,
+                policy(disabled, &folder.map(Files)),
+                name,
+                &values,
+            )
         })?;
         output(py, result)
     }

@@ -1,5 +1,6 @@
 """Reproduce the NativeLib control-borrow catalog from TriggerLib XML."""
 import argparse
+import json
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
@@ -66,10 +67,7 @@ def catalog(root):
 
 
 def render(entries):
-    lines=['"""Generated from NativeLib with tools/check_control_reads.py. Only borrowed handles."""',
-           '', 'CONTROL_READS = {']
-    lines.extend(f'    "{name}": ("{api}", "{prop}"),' for name,(api,prop) in sorted(entries.items()))
-    return "\n".join([*lines,"}",""])
+    return json.dumps(entries, sort_keys=True, indent=2) + "\n"
 
 
 if __name__=="__main__":
@@ -77,7 +75,7 @@ if __name__=="__main__":
     parser.add_argument("library",type=Path)
     parser.add_argument("--write",action="store_true")
     args=parser.parse_args()
-    output=ROOT/"ums_scenario/catalog/control_reads.py"
+    output=ROOT.parent / "rust/recovery/src/control_reads.json"
     entries=catalog(ET.parse(args.library).getroot())
     if not entries:
         raise ValueError("No direct getters found in NativeLib")

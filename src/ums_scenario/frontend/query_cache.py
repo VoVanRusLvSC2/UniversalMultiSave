@@ -40,9 +40,19 @@ class RecoveryQueries:
     def get(self, name):
         return lambda *args: self.query(name, args)
 
-    def query(self, name, args):
+    @staticmethod
+    def _policy():
         directory = os.getenv("UMS_AST_CACHE")
         path = None
         if directory and directory != "off" and _engine():
             path = Path(directory) / "queries-v2" / _engine().hex()
-        return self._session.query(name, args, directory == "off", path)
+        return directory == "off", path
+
+    def query(self, name, args):
+        return self._session.query(name, args, *self._policy())
+
+    def tree(self, source):
+        return self._session.tree(source, *self._policy())
+
+    def project(self, files, signatures):
+        return self._session.project(files, signatures, *self._policy())

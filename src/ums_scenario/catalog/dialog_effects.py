@@ -12,7 +12,7 @@ _REQUIREMENTS = json.loads(backend.SDK_RULES)["arities"]
 
 def _lookup(group, core):
     symbols = {name: core.get(name) for name in _REQUIREMENTS[group]}
-    return json.loads(backend.sdk_evidence(group, json.dumps(symbols), "{}", "{}"))
+    return json.loads(backend.sdk_evidence(group, json.dumps(symbols), "{}"))
 
 
 def owner_arities(core):

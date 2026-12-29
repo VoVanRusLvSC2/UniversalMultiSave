@@ -12,8 +12,8 @@ except ModuleNotFoundError as error:
     ) from error
 
 required = (
-    "native_classes", "type_audit", "SDK_RULES", "sdk_signatures", "sdk_prelude", "sdk_evidence",
-    "recovery_sdk", "recovery_rules", "RecoverySession", "query_stats", "reset_queries", "RecoveryEngine", "RecoveryError", "RecoveryStackError", "deep_query",
+    "native_classes", "type_audit", "SDK_RULES", "SDK_MESSAGES", "SDK_CONTROL_READS", "sdk_evidence",
+    "RecoveryFrontend", "RecoverySession", "query_stats", "reset_queries", "RecoveryEngine", "RecoveryError", "RecoveryStackError", "deep_query",
     "SourcePositions", "cache_read", "cache_write", "cache_fingerprint",
     "EventCatalog", "is_player_response", "entry_bridge", "dispatch_entry", "entry_flags", "entry_guard", "entry_init",
     "array_indices", "wait_locals", "shared_slots", "cell_aliases", "refine_cells",

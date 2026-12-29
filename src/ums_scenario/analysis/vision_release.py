@@ -3,12 +3,12 @@ import json
 import math
 import re
 from ..frontend.query_cache import RecoveryQueries
-from ..frontend.recovery_ast import SDK, _parser_input, _sdk_chunks
+from ..frontend.recovery_ast import _parser_input, _standalone
 from ..templates import galaxy
 
 
 def _query():
-    bundle = "\n".join((*_sdk_chunks(), (SDK/"vision_id.js").read_text(encoding="utf-8")))
+    bundle = _standalone("vision_id")
     return RecoveryQueries(bundle, False).get("umsVisionIds")
 
 

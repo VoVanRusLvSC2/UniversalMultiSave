@@ -119,19 +119,7 @@ fn deep_query(
     output(py, result)
 }
 
-#[pyfunction]
-fn recovery_sdk(root: std::path::PathBuf) -> PyResult<Vec<String>> {
-    vm::bundle::sdk(&root).map_err(RecoveryError::new_err)
-}
-
-#[pyfunction]
-fn recovery_rules(root: std::path::PathBuf, worker: bool) -> PyResult<String> {
-    vm::bundle::rules(&root, worker).map_err(RecoveryError::new_err)
-}
-
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(recovery_sdk, module)?)?;
-    module.add_function(wrap_pyfunction!(recovery_rules, module)?)?;
     module.add_class::<RecoveryEngine>()?;
     module.add("RecoveryError", module.py().get_type::<RecoveryError>())?;
     module.add(

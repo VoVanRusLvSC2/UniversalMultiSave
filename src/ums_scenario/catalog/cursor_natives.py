@@ -2,7 +2,6 @@
 import json
 
 from ..native import core as backend
-from .cursor_messages import MESSAGES
 
 # The SDK extraction tool needs the reviewed dependencies as input.
 _rules = json.loads(backend.SDK_RULES)
@@ -11,8 +10,7 @@ _SIGNATURES = _rules["reviewed_signatures"]
 
 
 def _lookup(group, catalog, core):
-    messages = json.dumps(MESSAGES) if group == "cursor_helpers" else "{}"
-    raw = backend.sdk_evidence(group, json.dumps(core), json.dumps(catalog), messages)
+    raw = backend.sdk_evidence(group, json.dumps(core), json.dumps(catalog))
     return json.loads(raw)
 
 

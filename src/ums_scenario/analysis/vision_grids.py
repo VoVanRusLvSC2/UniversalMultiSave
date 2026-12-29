@@ -1,7 +1,7 @@
 """Join closed named-region factories to sparse field codecs and readback."""
 import json
 from ..frontend.query_cache import RecoveryQueries
-from ..frontend.recovery_ast import SDK, _parser_input, _sdk_chunks
+from ..frontend.recovery_ast import _parser_input, _standalone
 from ..templates import galaxy
 from .vision_release import reject_recipe
 
@@ -10,7 +10,7 @@ def named_grids(source, scripts):
     labels = getattr(scripts, "region_names", ())
     if not labels or "VisRevealerCreate" not in source or "RegionFromName" not in source:
         return {}
-    bundle = "\n".join((*_sdk_chunks(), (SDK/"vision_grid.js").read_text(encoding="utf-8")))
+    bundle = _standalone("vision_grid")
     query = RecoveryQueries(bundle, False).get("umsVisionGrid")
     return dict(json.loads(query(_parser_input(source), json.dumps(labels))))
 

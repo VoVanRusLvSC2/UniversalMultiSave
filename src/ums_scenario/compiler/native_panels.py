@@ -4,7 +4,7 @@ import json
 from collections import Counter
 
 from ..frontend.query_cache import RecoveryQueries
-from ..frontend.recovery_ast import SDK, _parser_input, _sdk_chunks, index
+from ..frontend.recovery_ast import _parser_input, _standalone, index
 from ..templates import galaxy
 
 
@@ -32,7 +32,7 @@ def bind(source, graph, links, triggers, includes, report, lines, panels, positi
              if f in candidates and claims[f]==1 and fn in callbacks and slot>0}
     if not plans:
         return signature
-    bundle = "\n".join((*_sdk_chunks(),(SDK/"native_panels.js").read_text(encoding="utf-8")))
+    bundle = _standalone("native_panels")
     query = RecoveryQueries(bundle, False).get("umsNativePanels")
     requests = []
     for field in sorted(plans):

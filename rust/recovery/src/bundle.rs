@@ -8,7 +8,7 @@ const SDK: [&str; 7] = [
 ];
 const MODULES: &str = include_str!("modules.txt");
 
-fn read(path: &Path) -> Result<String, String> {
+pub(crate) fn read(path: &Path) -> Result<String, String> {
     let source = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(source
         .trim_start_matches('\u{feff}')

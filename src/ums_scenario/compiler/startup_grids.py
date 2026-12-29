@@ -3,14 +3,14 @@ from functools import lru_cache
 import json
 
 from ..frontend.query_cache import RecoveryQueries
-from ..frontend.recovery_ast import SDK, _parser_input, _sdk_chunks
+from ..frontend.recovery_ast import _parser_input, _standalone
 from ..source import shape
 from ..templates import galaxy
 
 
 @lru_cache(maxsize=1)
 def _bundle():
-    return "\n".join((*_sdk_chunks(), (SDK / "startup_grids.js").read_text(encoding="utf-8")))
+    return _standalone("startup_grids")
 
 
 def discover(source, grids, includes):

@@ -2,6 +2,8 @@
 //! bundles and developer probes are evaluated. Galaxy is always data.
 pub mod bundle;
 pub mod catalog;
+pub mod frontend;
+mod parse;
 pub mod query;
 use rquickjs::{function::Args, CatchResultExt, CaughtError, Context, Function, Runtime, Value};
 use std::time::{Duration, Instant};

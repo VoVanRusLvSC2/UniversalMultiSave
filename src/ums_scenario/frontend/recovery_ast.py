@@ -10,24 +10,18 @@ SDK = Path(__file__).with_name("recovery")
 
 
 @lru_cache(maxsize=1)
-def _sdk_chunks():
-    return tuple(backend.recovery_sdk(SDK))
+def _frontend():
+    sdk = (SDK.parents[1] / "catalog/sdk_types.json").read_text(encoding="utf-8")
+    return backend.RecoveryFrontend(SDK, sdk, _catalog())
+
+
+def _standalone(role):
+    return _frontend().bundle(role)
 
 
 @lru_cache(maxsize=2)
 def _assemble(worker):
-    from ..catalog.control_reads import CONTROL_READS
-    from ..catalog.cursor_messages import MESSAGES
-
-    data = backend.sdk_prelude(_signatures(), _catalog(), json.dumps(MESSAGES),
-                               json.dumps(CONTROL_READS), worker)
-    chunks = list(_sdk_chunks())
-    for name, constructor, value in json.loads(data):
-        literal = json.dumps(value)
-        if constructor:
-            literal = f"new {constructor}({literal})"
-        chunks.append(f"const {name} = {literal};")
-    return "\n".join(chunks) + backend.recovery_rules(SDK, worker)
+    return _frontend().bundle("worker" if worker else "project")
 
 
 def _bundle():
@@ -41,10 +35,7 @@ def _worker_vm(full=False):
 
 @lru_cache(maxsize=1)
 def _validation_bundle():
-    # Keep syntax and declaration-order checks independent of map analysis.
-    # Cache exactly the code executed, including all vendored SDK modules.
-    rules = (SDK / "worker_analysis.js").read_text(encoding="utf-8")
-    return "\n".join((*_sdk_chunks(), rules))
+    return _standalone("worker_analysis")
 
 
 def _validation_vm(full=False):
@@ -69,9 +60,7 @@ def _catalog():
 
 @lru_cache(maxsize=1)
 def _signatures():
-    sdk = (SDK.parents[1] / "catalog/sdk_types.json").read_text(encoding="utf-8")
-    # Keep Recovery query keys stable across the host migration.
-    return json.dumps(json.loads(backend.sdk_signatures(sdk, _catalog())))
+    return _frontend().signatures()
 
 
 def _parser_input(source):
@@ -83,12 +72,12 @@ def _parser_input(source):
 
 @lru_cache(maxsize=1)
 def _entry_bundle():
-    return "\n".join((*_sdk_chunks(), (SDK / "entry_point.js").read_text(encoding="utf-8")))
+    return _standalone("entry_point")
 
 
 @lru_cache(maxsize=1)
 def _scroll_bundle():
-    return "\n".join((*_sdk_chunks(), (SDK / "scroll_targets.js").read_text(encoding="utf-8")))
+    return _standalone("scroll_targets")
 
 
 def scroll_targets(actions):
@@ -115,24 +104,21 @@ def analyze_project(files):
     """Bind the entire resolved include set in one isolated Recovery project."""
     if not files:
         return {}
-    files = {path:_parser_input(source) for path,source in files.items()}
-    vm = _vm(full=True)
-    results = json.loads(vm.get("umsProject")(json.dumps(list(files.items())), _signatures()))
-    return {path: _ranges(source, tree) for (path,source), tree in zip(files.items(), results, strict=True)}
+    results = json.loads(_vm(full=True).project(list(files.items()), _signatures()))
+    return dict(zip(files, results, strict=True))
 
 
 @lru_cache(maxsize=1)
 def _tree_parser():
     # Keep one private session for independent, read-only syntax queries.
     # Semantic projects and developer probes must always get their own VM.
-    return _vm().get("umsTree")
+    return _vm().tree
 
 
 def parse_tree(source, full=False):
     if full:
         return analyze_project({"input.galaxy":source})["input.galaxy"]
-    source = _parser_input(source)
-    return _ranges(source, json.loads(_tree_parser()(source, False)))
+    return json.loads(_tree_parser()(source))
 
 
 def _ranges(source, tree):
@@ -199,10 +185,7 @@ def _query(name, text, *args):
 
 @lru_cache(maxsize=1)
 def _call_bundle():
-    # Keep large generated source checks independent of constructor rules.
-    rules = [(SDK / file).read_text(encoding="utf-8")
-             for file in ("analysis_file.js", "call_sites.js")]
-    return "\n".join((*_sdk_chunks(), *rules))
+    return _standalone("call_sites")
 
 
 def _large_call_sites(text, names, exclude_local):
@@ -382,30 +365,7 @@ def table_declarations(source):
 
 @lru_cache(maxsize=1)
 def _constant_events():
-    """Only direct native subscriptions with matching engine and SDK signatures."""
-    catalog = json.loads((Path(__file__).parents[1] / "catalog/signatures.json").read_text("utf-8"))
-    sdk = json.loads((SDK.parents[1] / "catalog/sdk_types.json").read_text("utf-8"))["core"]
-    events = {
-        name: row["sdk"][2:] for name, row in catalog.items()
-        if name.startswith("TriggerAddEvent") and name not in ("TriggerAddEventTimeElapsed", "TriggerAddEventTimePeriodic")
-        and row.get("sdk", [])[:2] == ["void", "trigger"] and row["sdk"] == row.get("editor97563")
-    }
-    constants = {name: kind for name, kind in sdk.items()
-                 if name.startswith("c_") and isinstance(kind, str)
-                 and kind in ("int", "fixed", "bool", "string")}
-    constructors = {name: row["sdk"] for name,row in catalog.items()
-                    if name in ("EventKeyPressed","EventUnit","UnitRefFromUnit","GameIsTestMap","TriggerDestroy","RegionGetBoundsMin","RegionGetBoundsMax","PointGetX","PointGetY","PlayerGroupPlayer","PlayerGroupActive","UnitFromId","UnitGetPosition","PointWithOffset","RegionRect","RegionCircle","Point","EventUnitRegion","RegionGetCenter","RegionFromId","RegionFromName","PointFromId","AbilityCommand","UnitRefFromVariable","UnitRefToUnit")
-                    and row.get("sdk") and row["sdk"] == row.get("editor97563")}
-    # Native borrowed handles can occur outside argument zero. Only allow
-    # audited operations and only when both signatures agree.
-    borrowed = {}
-    for name, signature in {"TriggerSkippableBegin": ["void", "playergroup", "int", "trigger", "bool", "bool"]}.items():
-        row = catalog.get(name, {})
-        if row.get("sdk") == row.get("editor97563") == signature:
-            borrowed[name] = [len(signature)-1, signature.index("trigger")-1]
-    return json.dumps({"events": events, "constants": constants, "constructors": constructors,
-                       "borrowed": borrowed})
-
+    return _frontend().events()
 
 
 def startup_unit_inputs(source, region_ids):
@@ -486,19 +446,10 @@ def owned_objectives(source):
 def board_families(source, excluded):
     if "BoardCreate" not in source or "BoardDestroy" not in source or "BoardLastCreated" not in source:
         return set()
-    core = json.loads(_signatures())["core"]
-    # Only allowed in the original sequence. In particular BankSave may
-    # occur while building a table but must never execute during replay.
-    allowed = {
-        "BankSave","BankValueGetAsInt","BankValueSetFromInt","Color","ColorWithAlpha",
-        "FixedToText","IntToFixed","IntToText","PlayerGetColorIndex","PlayerName",
-        "PlayerGroupAll","PlayerStatus","PlayerType","StringExternal","StringToText",
-        "TextWithColor","libNtve_gf_ConvertPlayerColorToColor",
-    } | {name for name in core if name.startswith("Board")}
-    if allowed.intersection(excluded):
+    arities = _frontend().boards(list(excluded))
+    if arities is None:
         return set()
-    arities = [[name,len(core[name])-1] for name in sorted(allowed) if name in core]
-    result = json.loads(_query("umsBoardFamilies", _parser_input(source), json.dumps(arities)))
+    result = json.loads(_query("umsBoardFamilies", _parser_input(source), arities))
     if any(field.split("[")[0] in excluded for field in result):
         return set()
     return set(result)

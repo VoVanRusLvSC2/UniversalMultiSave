@@ -11,8 +11,7 @@ from ..templates import galaxy
 @lru_cache(maxsize=1)
 def _parser():
     # Keep this rare proof independent of ordinary worker and project caches.
-    js = (recovery.SDK / "parked_parent.js").read_text(encoding="utf-8")
-    bundle = "\n".join((*recovery._sdk_chunks(), js))
+    bundle = recovery._standalone("parked_parent")
     return RecoveryQueries(bundle, True)
 
 

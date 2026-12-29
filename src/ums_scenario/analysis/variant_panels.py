@@ -4,7 +4,7 @@ from hashlib import sha256
 import json
 import re
 
-from ..frontend.recovery_ast import SDK, _parser_input, _sdk_chunks
+from ..frontend.recovery_ast import _parser_input, _standalone
 from ..frontend.query_cache import RecoveryQueries
 from ..parser.lexer import tokens
 from ..presentation import binding_key
@@ -22,7 +22,7 @@ def retain_variants(source, facts, others):
     available = isolated_windows(facts, others)
     if not available:
         return source, {}, []
-    bundle = "\n".join((*_sdk_chunks(), (SDK/"variant_panels.js").read_text(encoding="utf-8")))
+    bundle = _standalone("variant_panels")
     query = RecoveryQueries(bundle, False).get("umsVariantPanels")
     text = _parser_input(source)
     raw = query(text, json.dumps(sorted(available)))
