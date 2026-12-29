@@ -165,9 +165,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inp
     if not panel_replay:
         from .visual_waits import panel_sequence
         panel_replay = panel_sequence(panel, dict(fields))
-    bookmark = bool(film and "EventCutsceneBookmark" in body and re.search(
-        rf"\bTriggerAddEventCutsceneBookmarkFired\(\s*{re.escape(name)}\s*,", clean(code)
-    ))
+    bookmark = bool(film and "EventCutsceneBookmark" in body
+                    and current_effects().bookmark_count(code, name))
     if staging is not None:
         staging.pop(owner,None)
         if handoffs:

@@ -34,7 +34,7 @@ def prototypes(bindings, dispatch=""):
 
 
 def bind_local_entries(
-    files, entries, helpers, workers, first, source, cinema, flatten, compile_worker, control_locals=None, live_controls=None
+    files, entries, helpers, workers, first, source, cinema, recursion, compile_worker, control_locals=None, live_controls=None
 ):
     """Assign a separate resumable worker to each stable registration of a callback."""
     if not files or not entries:
@@ -71,6 +71,8 @@ def bind_local_entries(
         if not all(handles) or not definitions.get(name):
             continue
         path, fn = definitions[name]
+        previous = recursion.entries.copy() if recursion else None
+        estimates = []
         try:
             private = len(handles) == 1 and lazy.get(name) == handles[0]
             project_bindings.verify(
@@ -98,7 +100,7 @@ def bind_local_entries(
             if any(wait_calls(checks)) or core.callback_invokes(checks, helper_names):
                 raise ValueError("condition itself can suspend")
             if core.callback_invokes(body, helper_names):
-                body, _ = flatten(body, helpers)
+                body, _ = recursion.expand(body, helpers)
             pending = {}
             control_slots = []
             for owner, handle in enumerate(handles, first):
@@ -110,11 +112,14 @@ def bind_local_entries(
                 if len(worker.encode("utf8")) > 256 * 1024:
                     raise ValueError("callback worker exceeds 256 KiB")
                 if fields.get("actor"):
-                    reports.append(f"EstimatedActor\t{fields['actor']}\t{name} factory only, animation phase unavailable")
+                    estimates.append(f"EstimatedActor\t{fields['actor']}\t{name} factory only, animation phase unavailable")
                 pending[owner] = (handle, worker, count, fields)
         except (ValueError, RecursionError) as exc:
+            if recursion:
+                recursion.entries = previous
             reports.append(f"CustomRisk\t{fn.line}\t{path.as_posix()} {name} ({exc})")
             continue
+        reports.extend(estimates)
         if private:
             reports.append(f"PrivateCallback\t{first}\t{name}")
         for owner, variable, cell in control_slots:

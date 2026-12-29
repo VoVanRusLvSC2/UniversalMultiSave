@@ -216,13 +216,15 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     """Replace supported trigger actions only in the generated components copy."""
     overlays={}
     staging={}
+    from .analysis.globals import StagedBindings
+    trial_bindings = StagedBindings() if staged_bindings is not None else None
     from .analysis.frame_controls import FrameBindings
     inferred_slots = FrameBindings()
     scroll_checks = []
     timed_markers = set()
     screens = {}
     def bound_worker(*args,**kwargs):
-        result=wait_worker(*args, readers=helpers.region_readers, shape_inputs=shape_inputs, markers=markers, timed_markers=timed_markers, staging=staging, overlays=overlays, staged_bindings=staged_bindings, frame_controls=frame_controls, inferred_slots=inferred_slots, **kwargs)
+        result=wait_worker(*args, readers=helpers.region_readers, shape_inputs=shape_inputs, markers=markers, timed_markers=timed_markers, staging=staging, overlays=overlays, staged_bindings=trial_bindings, frame_controls=frame_controls, inferred_slots=inferred_slots, **kwargs)
         if result[2].get("doodad") and not doodads:
             raise ValueError("unresolved placed doodad")
         return result
@@ -278,7 +280,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         len(names) + len(library) + len(standalone) + 1,
         source,
         cinema,
-        recursion.expand,
+        recursion,
         bound_worker,
         control_locals=control_locals, live_controls=live_controls,
     )
@@ -354,44 +356,18 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
                 raise ValueError("suspension before trigger actions")
             expanded, chain = recursion.expand(body, helpers) if nested else (body, [])
             expanded = lower_blocking_fades(expanded)
-            waits = list(wait_calls(expanded))
-            if cinema:
-                cinema_count = sum(n in ("UMS_FilmCampaign", "WaitForCutsceneToEnd") for n, _ in waits)
-            count = sum(n == "Wait" for n, _ in waits)
+            effects = current_effects()
+            count, cinema_count, barriers = effects.wait_inventory(expanded, cinema)
             expanded, converted = core.lower_timer_waits(expanded, code)
             count += converted
             from .compiler.screen_wait import eligible_include
             plans = screens if screen_callbacks is not None and eligible_include(local_code, expanded) else None
             worker, num, counts = bound_worker(name, expanded, owner, code, cinema, screen_plans=plans)
-            if converted:
-                report.append(f"TimerCondition\t{converted}\t{name}")
-            joins = worker.count("UMSW_Call(uwSlot,")
-            barriers = current_effects().barrier_count(expanded)
-            if counts.get("actor"):
-                report.append(f"EstimatedActor\t{counts['actor']}\t{name} factory only, animation phase unavailable")
-            audio = worker.count("uwDelay=SoundLengthSync(")
-            if audio:
-                report.append(f"EstimatedAudio\t{audio}\t{name} (remaining time only)")
-            if "if (!UMS_FilmEvent(" in worker:
-                marks = len(re.findall(rf"\bTriggerAddEventCutsceneBookmarkFired\(\s*{re.escape(name)}\s*,", clean(code)))
-                report.append(f"BookmarkGuard\t{marks}\t{name}")
-            dialogue = worker.count("UMSW_LineTime(uwSlot,")
-            if dialogue:
-                report.append(f"TransmissionContinuation\t{dialogue}\t{name} (estimated remaining speech)")
-            # Each original SoundWait already contributes one barrier.
-            # Adjacent play/wait pairs add exactly one length-query step.
-            if num != count + cinema_count + joins + barriers + audio + dialogue:
-                raise ValueError("unmatched waits")
-            if chain and len(worker.encode("utf8")) > MAX_WORKER_BYTES:
-                raise ValueError(f"worker exceeds {MAX_WORKER_BYTES} bytes")
-            if "unit uwLastUnit47;" in worker:
-                report.append(f"LastUnitContinuation\t{owner}\t{name}\tSaved live unit register in straight-line wait runs")
-            if "bool uwSkip47Active=false;" in worker:
-                report.append(f"SkipContinuation\t{owner}\t{name}\tRestore active skip scope and audience. Prior skip votes unavailable.")
-            if "bool uwScreenResume=false;" in worker:
-                report.append(f"ScreenContinuation50\t{owner}\t{name}\tNativeLib slot rebound for delayed fade. Visual timing approximate.")
-            if "bool uwMarkerResume=false;" in worker:
-                report.append(f"MarkerContinuation\t{owner}\t{name}\tResume with stored marker instead of the native last-created ID")
+            before, after = effects.worker_notes(
+                code, worker, name, (count, cinema_count, barriers),
+                (owner, num, counts.get("actor", 0), converted, bool(chain)),
+            )
+            report.extend(before)
             for target, depth in chain:
                 specialized.add(target)
                 report.append(f"InlinedCall\t{depth}\t{name} -> {target}")
@@ -435,18 +411,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
             )
         )
         workers[owner] = (name, worker, num, counts)
-        if barriers:
-            report.append(
-                f"LoadBarrier\t{barriers}\t{name} (requires restored resources)"
-            )
-        if joins:
-            report.append(
-                f"ChildContinuation\t{joins}\t{name} (requires one managed child)"
-            )
-        if cinema_count:
-            report.append(f"FilmContinuation\t{cinema_count}\t{name}")
-        if count:
-            report.append(f"ResumableWait\t{count}\t{name}")
+        report.extend(after)
     # Declaration order defines owners, but patches use source offsets.
     patches.sort(key=lambda patch: patch[0])
     from .analysis.residual import helper_waits
@@ -513,6 +478,8 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         runtime += "\n" + GUARD_RUNTIME
     if callbacks:
         runtime += "\n" + "\n".join(callbacks)
+    if trial_bindings is not None:
+        trial_bindings.publish(staged_bindings, workers)
     return code, runtime, "\n".join(report) + "\n"
 
 

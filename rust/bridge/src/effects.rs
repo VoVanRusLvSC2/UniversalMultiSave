@@ -4,6 +4,7 @@ use pyo3::prelude::*;
 use ums_galaxy::effects::{self, Declaration, OwnedCall, Range, Site, Summary};
 
 use ums_galaxy::frames::{
+    accounting::{self, Inventory, Worker},
     allocation::Lines,
     continuation::{self, Banks, Row},
 };
@@ -47,12 +48,44 @@ impl Effects {
     fn verify_suspensions(&self, actions: &str, sites: usize) -> PyResult<()> {
         ums_galaxy::frames::barriers::verify(&self.0, actions, sites).map_err(PyValueError::new_err)
     }
-    fn barrier_count(&self, actions: &str) -> PyResult<usize> {
-        let calls = self.0.wait_calls(actions).map_err(PyValueError::new_err)?;
-        Ok(calls
-            .iter()
-            .filter(|(name, _)| ums_galaxy::frames::barriers::barrier(name))
-            .count())
+    fn wait_inventory(&self, source: &str, film: bool) -> PyResult<(usize, usize, usize)> {
+        let v = accounting::inventory(&self.0, source, film).map_err(PyValueError::new_err)?;
+        Ok((v.waits, v.films, v.barriers))
+    }
+    #[staticmethod]
+    fn bookmark_count(code: &str, handle: &str) -> PyResult<usize> {
+        accounting::bookmarks(code, handle).map_err(PyValueError::new_err)
+    }
+    #[staticmethod]
+    fn worker_notes(
+        code: &str,
+        worker: &str,
+        name: &str,
+        counts: (usize, usize, usize),
+        details: (usize, usize, usize, usize, bool),
+    ) -> PyResult<(Vec<String>, Vec<String>)> {
+        let (waits, films, barriers) = counts;
+        let (owner, sites, actors, converted, inlined) = details;
+        let input = Worker {
+            name,
+            owner,
+            sites,
+            actors,
+            converted,
+            inlined,
+        };
+        let audit = accounting::audit(
+            code,
+            worker,
+            input,
+            Inventory {
+                waits,
+                films,
+                barriers,
+            },
+        )
+        .map_err(PyValueError::new_err)?;
+        Ok((audit.before_calls, audit.after_calls))
     }
     fn entry_only_timer(&self, source: &str) -> PyResult<bool> {
         ums_galaxy::frames::entry::direct_timer(source, &self.0).map_err(PyValueError::new_err)

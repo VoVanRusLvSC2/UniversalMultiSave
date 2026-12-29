@@ -31,6 +31,21 @@ class StagedBindings(dict):
         self.frames = {}
         self.staged_images = {}
 
+    def __setitem__(self, owner, value):
+        # A rejected callback can release an owner for an unrelated retry.
+        self.frames.pop(owner, None)
+        self.staged_images.pop(owner, None)
+        super().__setitem__(owner, value)
+
+    def publish(self, target, workers):
+        """Only emitted owners may supply evidence to UI recovery."""
+        for owner, binding in self.items():
+            if owner not in workers or workers[owner][0] != binding[0]:
+                continue
+            target[owner] = binding
+            if owner in self.frames and hasattr(target, "record"):
+                target.record(owner, *self.frames[owner], self.staged_images[owner])
+
     def record(self, owner, destinations, fields, cases=()):
         self.staged_images[owner] = tuple(cases)
         self.frames[owner] = (tuple(destinations), dict(fields))

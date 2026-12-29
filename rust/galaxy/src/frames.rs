@@ -4,6 +4,7 @@ use crate::schema::Worker;
 use std::collections::{BTreeSet, HashMap};
 
 use crate::templates::sections;
+pub mod accounting;
 pub mod action_section;
 pub mod allocation;
 pub mod barriers;

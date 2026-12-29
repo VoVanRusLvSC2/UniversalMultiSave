@@ -104,13 +104,7 @@ pub fn inspect(code: &str) -> Result<HashMap<String, Scope>, String> {
             scopes.entry(id.into()).or_default().names.push(name.into());
         }
     }
-    let mut listeners = HashMap::<&str, usize>::new();
-    for call in syntax.calls("TriggerAddEventCutsceneBookmarkFired") {
-        if call.name == "TriggerAddEventCutsceneBookmarkFired" && call.spans.len() >= 2 {
-            let (start, stop) = call.spans[0];
-            *listeners.entry(source.slice(start, stop)).or_default() += 1;
-        }
-    }
+    let listeners = crate::frames::accounting::listeners(&syntax, &source);
     let mut i = 0;
     while i < ts.len() {
         if ts[i].text != "{" {
