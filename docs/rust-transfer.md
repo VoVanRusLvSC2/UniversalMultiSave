@@ -78,6 +78,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Dynamic trigger observation | [observer](../rust/galaxy/src/frames/dynamic.rs), [registration identity](../rust/galaxy/src/frames/registrations.rs) |
 | Emitted worker identity and step coverage | [parking verifier](../rust/galaxy/src/frames/parking.rs), [packed checks](../tools/check_compiled.py) |
 | External GUI declarations, owner aliases and retirement sites | [library metadata](../rust/map/src/library.rs), [UI evidence](../rust/map/src/library/widgets.rs) |
+| External field selection, mixed structures and clock access | [library transfer plan](../rust/map/src/library/fields.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

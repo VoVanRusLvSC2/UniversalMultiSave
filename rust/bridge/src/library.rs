@@ -47,7 +47,74 @@ fn library_retirements(
 ) -> ByName {
     widgets::reasons(owners, drops, header, body, library)
 }
+use ums_map::library::fields::{self, Evidence, Hooks, Row};
+#[pyfunction]
+fn library_values(record: Vec<Row>, gui: library::Members) -> bool {
+    fields::values(&record, &gui)
+}
+#[pyfunction]
+fn library_mixed(root: &str, record: Vec<Row>, gui: library::Members, hooks: Hooks) -> Vec<String> {
+    fields::mixed(root, &record, &gui, &hooks)
+}
+
+#[pyfunction]
+fn library_plan<'py>(
+    py: Python<'py>,
+    facts: &Bound<'py, pyo3::types::PyDict>,
+) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+    macro_rules! field {
+        ($name:ident) => {
+            facts
+                .get_item(stringify!($name))?
+                .ok_or_else(|| {
+                    PyValueError::new_err(concat!("Missing library evidence ", stringify!($name)))
+                })?
+                .extract()?
+        };
+    }
+    let input = Evidence {
+        library: field!(library),
+        provider: field!(provider),
+        rows: field!(rows),
+        names: field!(names),
+        known: field!(known),
+        types: field!(types),
+        members: field!(members),
+        declarations: field!(declarations),
+        records: field!(records),
+        handlers: field!(handlers),
+        callbacks: field!(callbacks),
+        durable: field!(durable),
+        retired: field!(retired),
+        hooks: field!(hooks),
+        targets: field!(targets),
+        vision: field!(vision),
+        private: field!(private),
+        blocked_records: field!(blocked_records),
+        profiles: field!(profiles),
+        project: field!(project),
+        header_lines: field!(header_lines),
+        clock_sites: field!(clock_sites),
+    };
+    let plan = py.allow_threads(|| input.plan());
+    let result = pyo3::types::PyDict::new(py);
+    result.set_item("declarations", plan.declarations)?;
+    result.set_item("known", plan.known)?;
+    result.set_item("reports", plan.reports)?;
+    result.set_item("callbacks", plan.callbacks)?;
+    result.set_item("widgets", plan.widgets)?;
+    result.set_item("layouts", plan.layouts)?;
+    result.set_item("projected", plan.projected)?;
+    result.set_item("references", plan.references)?;
+    result.set_item("clocks", plan.clocks)?;
+    result.set_item("vision", plan.vision)?;
+    result.set_item("private", plan.private)?;
+    Ok(result)
+}
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(library_plan, module)?)?;
+    module.add_function(wrap_pyfunction!(library_values, module)?)?;
+    module.add_function(wrap_pyfunction!(library_mixed, module)?)?;
     module.add_function(wrap_pyfunction!(library_paths, module)?)?;
     module.add_function(wrap_pyfunction!(library_component, module)?)?;
     module.add_function(wrap_pyfunction!(library_types, module)?)?;
