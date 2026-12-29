@@ -1,4 +1,5 @@
 //! Read-only projection of an allocation registry for pending host passes.
+mod audit;
 use super::live_owners::{names, triples};
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -217,6 +218,7 @@ impl WidgetRegistry {
 }
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(isolated_windows, module)?)?;
+    audit::register(module)?;
     module.add_class::<ObjectEvidence>()?;
     module.add_class::<WidgetRegistry>()
 }

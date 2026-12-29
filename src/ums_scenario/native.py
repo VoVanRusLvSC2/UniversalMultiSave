@@ -77,7 +77,7 @@ required = (
     "METER_ART", "control_operations", "sample_bits", "meter_contract", "METER_RANGE", "METER_SETUP", "METER_ALLOWED",
     "startup_grids", "verify_widget_fades",
     "PublicationSites", "render_publications",
-    "WidgetRegistry", "ObjectEvidence", "live_parents", "split_children", "cursor_parents", "guarded_children", "retained_labels",
+    "WidgetAudit", "unique_effects", "WidgetRegistry", "ObjectEvidence", "live_parents", "split_children", "cursor_parents", "guarded_children", "retained_labels",
     "private_panels", "startup_geometry", "LinkedControls", "selection_transfer",
     "selected_pages", "emit_selections", "certify_selections",
     "runtime_helpers", "runtime_world", "motion_runtime", "ai_workers",
