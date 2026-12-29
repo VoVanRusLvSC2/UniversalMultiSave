@@ -39,6 +39,7 @@ flowchart TD
 | Region codes, immutable scopes and bounded geometry families | [keys](../rust/galaxy/src/inventory/region_keys.rs), [claims](../rust/galaxy/src/inventory/shapes.rs), [helpers](../rust/galaxy/src/transfer/region_helpers.rs) |
 | Startup clocks, event filtering and unique UI initializers | [proofs](../rust/galaxy/src/inventory/startup.rs), [Recovery inputs](../rust/bridge/src/transfer/startup.rs) |
 | Timer window origins, private countdown ownership and clearing retired handles | [ownership](../rust/galaxy/src/transfer/window_owners.rs), [release edits](../rust/galaxy/src/transfer/retirements.rs) |
+| Suspended dialog locals and unique reload sites | [worker relinking](../rust/galaxy/src/frames/panels.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

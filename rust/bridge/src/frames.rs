@@ -104,7 +104,18 @@ fn empty_handle(py: Python<'_>, source: &str, name: &str, kind: &str) -> PyResul
         .map_err(PyValueError::new_err)
 }
 
+#[pyfunction]
+fn rebind_panels(
+    py: Python<'_>,
+    source: &str,
+    locals: Vec<frames::panels::Local>,
+) -> PyResult<String> {
+    py.allow_threads(|| frames::panels::rebind(source, &locals))
+        .map_err(PyValueError::new_err)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(rebind_panels, module)?)?;
     module.add_function(wrap_pyfunction!(live_after_wait, module)?)?;
     module.add_function(wrap_pyfunction!(empty_handle, module)?)?;
     module.add_function(wrap_pyfunction!(statement_tree, module)?)?;

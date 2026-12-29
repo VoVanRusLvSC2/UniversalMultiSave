@@ -12,6 +12,7 @@ pub mod entry;
 pub mod gui;
 pub mod handlers;
 pub mod models;
+pub mod panels;
 pub mod players;
 pub mod recursive;
 pub mod residual;
