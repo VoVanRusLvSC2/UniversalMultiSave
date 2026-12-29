@@ -22,6 +22,7 @@ required = (
     "library_scripts", "library_risks", "library_passive",
     "library_descriptors", "library_layouts",
     "library_dispatch", "library_candidates", "library_bindings",
+    "ACTION_PROPERTIES", "action_effect", "action_evidence", "consequence_graph",
     "OBSERVER_API", "OBSERVER_GUI", "OBSERVER_TARGETS", "observer_id",
     "observer_sites", "observer_route", "observer_targets", "observer_report", "observer_audit",
     "library_paths", "library_component", "library_types", "library_widgets", "library_retirements",

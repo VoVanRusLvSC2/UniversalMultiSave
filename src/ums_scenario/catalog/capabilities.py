@@ -2,35 +2,13 @@
 from pathlib import Path
 import json
 from ..analysis.actions import ACTION_IDS
-from ..analysis.state_effects import PROPERTIES, READS, EFFECTS, evidence
-from ..analysis.call_graph import functions, NATIVE_WAITS, LIBRARY_WAITS
+from ..analysis.state_effects import evidence
+from ..native import core
+from ..analysis.call_graph import functions
 from ..frontend.calls import calls
 
 DATA = Path(__file__).with_name("signatures.json")
-READ = {"UnitGetPosition", "RegionGetCenter", "RegionContainsPoint", "TimerGetRemaining",
-        "TimerGetElapsed", "TimerLastStarted", "TimerIsPaused", "TimerGetDuration"}
-CREATE = {"TimerCreate", "TimerWindowCreate", "BoardCreate", "DialogCreate", "TriggerCreate"}
-DESTROY = {"BoardDestroy", "TimerWindowDestroy", "DialogDestroy", "UnitRemove"}
-CHANGE = {"TimerStart", "TimerPause", "UnitSetScale", "UnitSetHeight", "VisFillArea", "VisExploreArea",
-          "PlayerSetSkin", "UISetMode", "DialogControlSetPosition"}
-
-
-def effect(name):
-    if name in NATIVE_WAITS or name in LIBRARY_WAITS:
-        return "MayWait"
-    if name.startswith("TriggerAddEvent"):
-        return "Registration"
-    if name in READ or name in READS:
-        return "Read"
-    if name in CREATE:
-        return "Create"
-    if name in DESTROY:
-        return "Destroy"
-    if name in CHANGE or (name in PROPERTIES and name!="DialogControlFadeTransparency"):
-        return "Mutation"
-    if name == "DialogControlFadeTransparency":
-        return "VisualTransition"
-    return EFFECTS.get(name,"Unclassified")
+effect = core.action_effect
 
 
 def generate(editor, sdk, triggerlib=None):

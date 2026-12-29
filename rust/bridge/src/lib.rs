@@ -201,6 +201,7 @@ mod build;
 mod cache;
 mod catalog;
 mod cinema;
+mod consequences;
 mod declarations;
 mod effects;
 mod entry;
@@ -250,6 +251,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     build::register(module)?;
     cache::register(module)?;
     catalog::register(module)?;
+    consequences::register(module)?;
     declarations::register(module)?;
     frames::register(module)?;
     transfer::register(module)?;

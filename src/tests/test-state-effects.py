@@ -45,6 +45,11 @@ report = audit(project)
 trees = analyze_project(project)
 graph = dependency_graph(project, trees, report["catalog"])
 assert not graph["parseErrors"], graph["parseErrors"]
+# Synthetic type facts in real maps have no corresponding Recovery node.
+from copy import deepcopy
+synthetic = deepcopy(trees)
+synthetic["MapScript.galaxy"]["semantic"]["types"].append([None, "integer"])
+assert dependency_graph(project, synthetic, report["catalog"]) == graph
 rows = {r["name"]: r for r in graph["functions"].values()}
 buy = rows["Buy"]
 expected = {"Control.Enabled","Upgrade.Level","Player.c_playerPropMinerals","variable slots[p].level"}
