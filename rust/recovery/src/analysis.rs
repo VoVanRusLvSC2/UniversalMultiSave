@@ -16,6 +16,7 @@ mod events;
 mod labels;
 pub mod markers;
 pub mod objects;
+pub mod regions;
 mod rewind;
 pub mod sight;
 pub mod triggers;
@@ -220,6 +221,110 @@ mod tests {
         )
         .unwrap()
     }
+    #[test]
+    fn regional_observers_keep_authored_orders_separate() {
+        use ums_galaxy::{inventory::policy::Field, transfer::listeners::ownership::Inventory};
+        let api = frontend();
+        let cache = Cache::default();
+        let mut session = Session::new(api.bundle("worker").unwrap(), false);
+        let mut reader = Analysis {
+            frontend: &api,
+            worker: &mut session,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let source = r#"/* 🚀 */struct Stage { bool first; region pad; };
+Stage gv_stage;
+trigger gt_Left;
+trigger gt_Right;
+bool Left(bool a,bool b){return true;}
+bool Right(bool a,bool b){return true;}
+void InitGlobals(){gv_stage.first=true;}
+void InitMap(){
+ InitGlobals();
+ gt_Right=TriggerCreate("Right");
+ gt_Left=TriggerCreate("Left");
+}
+void Start(){
+    if (gv_stage.first) {
+        gv_stage.pad = RegionRect(-1.0,2.0,3.0,4.0);
+        TriggerAddEventUnitRegion(gt_Left,null,gv_stage.pad,true);
+        TriggerAddEventUnitRegion(gt_Right,null,gv_stage.pad,false);
+        gv_stage.first = false;
+    }
+}
+"#;
+        let inventory = || {
+            let fields = [
+                ("gv_stage.first", "bool"),
+                ("gv_stage.pad", "region"),
+                ("gt_Left", "trigger"),
+                ("gt_Right", "trigger"),
+            ]
+            .into_iter()
+            .map(|(name, ty)| Field {
+                path: name.into(),
+                kind: ty.into(),
+                axes: vec![],
+            })
+            .collect();
+            Inventory::new(fields, Default::default(), Default::default())
+        };
+        let build = |reader: &mut Analysis<'_>, extra: &str| {
+            reader
+                .region_batches(inventory(), &[extra.into(), source.into()], [1].into())
+                .unwrap()
+        };
+        for guard in [
+            "gv_stage.first == true",
+            "true == gv_stage.first",
+            "false != gv_stage.first",
+            "!(!gv_stage.first)",
+            "!(gv_stage.first == false)",
+        ] {
+            let form = source.replace("if (gv_stage.first)", &format!("if ({guard})"));
+            let groups = reader
+                .region_batches(inventory(), &[form], [0].into())
+                .unwrap();
+            assert_eq!(groups.batches.len(), 1, "{guard}");
+        }
+        for guard in [
+            "!gv_stage.first",
+            "gv_stage.first == false",
+            "gv_stage.first && SideEffect()",
+            "SideEffect() == true",
+        ] {
+            let form = source.replace("if (gv_stage.first)", &format!("if ({guard})"));
+            let groups = reader
+                .region_batches(inventory(), &[form], [0].into())
+                .unwrap();
+            assert!(groups.batches.is_empty(), "{guard}");
+        }
+        let result = build(&mut reader, "");
+        assert_eq!(result.batches.len(), 1);
+        assert_eq!(result.batches[0].handlers[0].0, "gt_Right");
+        let observed = reader
+            .observe_regions(
+                &[String::new(), source.into()],
+                &result.batches,
+                &[],
+                &Default::default(),
+            )
+            .unwrap();
+        assert_eq!(observed.batches, [1]);
+        let [(1, code)] = observed.text.as_slice() else {
+            panic!("Only the declaring component should change")
+        };
+        assert!(code.find("gt_Left,null").unwrap() < code.find("gt_Right,null").unwrap());
+        assert!(code.contains("UMS.listen50.1.2"));
+        for other in [
+            "void Other(){TriggerDestroy(gt_Left);}",
+            "void RegionRect(){}",
+        ] {
+            assert!(build(&mut reader, other).batches.is_empty())
+        }
+    }
+
     #[test]
     fn native_positions_and_shadowed_calls() {
         let api = frontend();

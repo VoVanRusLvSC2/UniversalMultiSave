@@ -1,6 +1,5 @@
 """Use one ordered registration plan for foreground calls and rollback."""
-import json
-from ..frontend.recovery_ast import _query, call_sites, index, permanent_triggers
+from ..frontend.recovery_ast import _analysis, index
 from ..native import core
 
 EVENT = "TriggerAddEventUnitRegion"
@@ -19,14 +18,7 @@ def discover(state, sources, readers):
         tree = index(source)
         return () if tree["errors"] else list(map(tuple, tree.get("privateShapes", ())))
 
-    def registrations(name, text, *args):
-        rows = json.loads(_query(name, text, *map(json.dumps, args)))
-        return list(map(tuple, rows))
-
-    core.discover_listeners(
-        state, sources, shapes, readers, registrations,
-        lambda text: permanent_triggers(text, replacement_owners=True),
-    )
+    core.discover_listeners(state, sources, shapes, readers, _analysis())
 
 
 def observe(runtime, libraries, scripts):
@@ -34,7 +26,7 @@ def observe(runtime, libraries, scripts):
         return runtime
     paths = [None, *libraries]
     numbers, unions, changes = core.observe_regions(
-        [runtime, *libraries.values()], scripts, call_sites
+        [runtime, *libraries.values()], scripts, _analysis()
     )
     scripts.observed_batches.update(numbers)
     for area in unions:

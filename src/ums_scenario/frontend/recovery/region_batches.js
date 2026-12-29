@@ -1,3 +1,31 @@
+// Normalize only boolean expressions with one field and literal operands.
+// The native inventory still has to prove its bool type and lifetime.
+function umsRegionGuard(test,tag,text,field) {
+    const unwrap=n=>tag(n)==="ParenthesizedExpression" ? unwrap(n.expression) : n;
+    let inverted=false;
+    for(let depth=0;depth<32;depth++) {
+        test=unwrap(test);
+        if(field(test)) return {node:test,inverted};
+        if(tag(test)==="PrefixUnaryExpression" && text(test.operator)==="!") {
+            inverted=!inverted;
+            test=test.operand;
+            continue;
+        }
+        if(tag(test)!=="BinaryExpression") return;
+        const op=text(test.operatorToken);
+        if(!["==","!="].includes(op)) return;
+        let value=unwrap(test.right), expr=test.left;
+        const boolean=n=>["TrueKeyword","FalseKeyword"].includes(tag(n));
+        if(!boolean(value)) {
+            value=unwrap(test.left);
+            expr=test.right;
+        }
+        if(!boolean(value)) return;
+        if((tag(value)==="FalseKeyword") !== (op==="!=")) inverted=!inverted;
+        test=expr;
+    }
+}
+
 // A region may be shared by multiple subscribers. Keep constructor,
 // union and subscription order together, including enter/leave polarity.
 // This is an inventory of a block, not a proof of lifetime or isolation.
@@ -7,7 +35,6 @@ function umsRegionBatches(source, sealed=false) {
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const text=n=>n ? source.slice(n.pos,n.end).trim() : "";
     const call=n=>tag(n)==="CallExpression" ? text(n.expression) : "";
-    const unwrap=n=>tag(n)==="ParenthesizedExpression" ? unwrap(n.expression) : n;
     const cell=n=>tag(n)==="ElementAccessExpression" &&
         (tag(n.expression)==="Identifier" || (tag(n.expression)==="PropertyAccessExpression" &&
          tag(n.expression.expression)==="Identifier")) &&
@@ -25,11 +52,10 @@ function umsRegionBatches(source, sealed=false) {
             return ["circle",...a[0].arguments.map(text),text(a[1])];
     }
     function batch(n) {
-        const test=unwrap(n.expression);
-        if(n.elseStatement || tag(n.thenStatement)!=="Block" || tag(test)!=="BinaryExpression" ||
-           text(test.operatorToken)!=="==" || !field(test.left) || !["TrueKeyword","FalseKeyword"].includes(tag(test.right))) return;
-        const inverted=tag(test.right)==="FalseKeyword";
-        const guard=text(test.left), ops=[], made=new Set(), listeners=new Set();
+        if(n.elseStatement || tag(n.thenStatement)!=="Block") return;
+        const test=umsRegionGuard(n.expression,tag,text,field);
+        if(!test) return;
+        const guard=text(test.node), inverted=test.inverted, ops=[], made=new Set(), listeners=new Set();
         for(const stmt of n.thenStatement.statements) {
             if(tag(stmt)!=="ExpressionStatement") return;
             const x=stmt.expression, a=x.arguments;

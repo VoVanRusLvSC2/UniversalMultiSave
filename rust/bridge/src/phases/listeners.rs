@@ -1,13 +1,13 @@
 //! Convert Recovery rows once per generation. Keep insertion order for
 //! handler creation and the independently ordered registration statements.
+use crate::queries::analysis::RecoveryAnalysis;
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
 use std::collections::{HashMap, HashSet};
 use ums_galaxy::transfer::{
     dispatch::Table,
     listeners::{
         self, circles,
-        observation::{self, Component},
-        ownership::{self, Inventory},
+        ownership::Inventory,
         replay::{self, Batch},
         Callbacks, Entry, Local, Schedule, Union,
     },
@@ -105,41 +105,16 @@ type Changes = (Vec<usize>, Vec<String>, Vec<(usize, String)>);
 fn observe_regions(
     texts: Vec<String>,
     scripts: &Bound<'_, PyAny>,
-    sites: &Bound<'_, PyAny>,
+    analysis: &RecoveryAnalysis,
 ) -> PyResult<Changes> {
-    if texts.iter().any(|text| !observation::eligible(text)) {
-        return Ok(Changes::default());
-    }
     let plans = batches(scripts)?;
     let candidates = ordered(&scripts.getattr("union_candidates")?)?;
     let circles = super::keys(&scripts.getattr("circle_events")?)?
         .into_iter()
         .collect();
-    let Some(targets) = observation::targets(&plans, &candidates, &circles) else {
-        return Ok(Changes::default());
-    };
-    let mut units = vec![];
-    for text in &texts {
-        let mut calls = HashSet::new();
-        if text.contains(observation::EVENT) && targets.iter().any(|handler| text.contains(handler))
-        {
-            let locations = sites.call1((text, [observation::EVENT, observation::WRAPPED]))?;
-            if locations.is_none() {
-                return Ok(Changes::default());
-            }
-            for location in locations.try_iter()? {
-                if !calls.insert(location?.get_item(0)?.extract()?) {
-                    return Ok(Changes::default());
-                }
-            }
-        }
-        units.push(Component {
-            source: text,
-            calls,
-        });
-    }
-    let changes = observation::observe(&units, &plans, &candidates, &targets)
-        .map_err(PyValueError::new_err)?;
+    let changes = analysis.with(scripts.py(), move |reader| {
+        reader.observe_regions(&texts, &plans, &candidates, &circles)
+    })?;
     Ok((changes.batches, changes.unions, changes.text))
 }
 
@@ -241,7 +216,7 @@ fn instrument_circles(
         .map_err(PyValueError::new_err)
 }
 
-type Discovered<'py> = (String, Bound<'py, PyAny>, Bound<'py, PyDict>);
+type Discovered<'py> = (String, Vec<Vec<String>>, Bound<'py, PyDict>);
 type Discoveries<'py> = (Vec<Discovered<'py>>, Vec<(String, String)>);
 
 pub(super) fn inventory(state: &Bound<'_, PyAny>) -> PyResult<Inventory> {
@@ -259,83 +234,26 @@ pub(super) fn inventory(state: &Bound<'_, PyAny>) -> PyResult<Inventory> {
     Ok(Inventory::new(fields, private, occupied))
 }
 
-pub(super) fn proven(owners: &Bound<'_, PyAny>, closure: &str) -> PyResult<Callbacks> {
-    let fixed = owners.call1((closure,))?;
-    let mut proven = Vec::new();
-    for (key, value) in fixed.downcast::<PyDict>()?.iter() {
-        if value.len()? == 2
-            && value
-                .get_item(1)?
-                .downcast::<pyo3::types::PyList>()
-                .is_ok_and(|items| items.is_empty())
-        {
-            proven.push((key.extract()?, value.get_item(0)?.extract()?));
-        }
-    }
-    Ok(proven)
-}
-
 #[pyfunction]
 fn discover_batches<'py>(
     state: &Bound<'py, PyAny>,
     sources: Vec<String>,
     candidates: std::collections::BTreeSet<usize>,
-    recipes: &Bound<'py, PyAny>,
-    definitions: &Bound<'py, PyAny>,
-    owners: &Bound<'py, PyAny>,
+    analysis: &RecoveryAnalysis,
 ) -> PyResult<Discoveries<'py>> {
-    let mut inventory = inventory(state)?;
+    let inv = inventory(state)?;
+    let tables = analysis.with(state.py(), move |reader| {
+        reader.region_batches(inv, &sources, candidates)
+    })?;
     let mut result = vec![];
-    let mut regions = vec![];
-    for index in candidates {
-        let source = sources
-            .get(index)
-            .ok_or_else(|| PyValueError::new_err("Missing region batch source"))?;
-        let others: Vec<_> = sources
-            .iter()
-            .enumerate()
-            .filter_map(|(i, s)| (i != index).then_some(s.as_str()))
-            .collect();
-        for row in recipes.call1((source,))?.try_iter()? {
-            let row = row?;
-            let ops = row.get_item(2)?;
-            let Some(plan) = inventory.candidate(&ops.extract::<Vec<Vec<String>>>()?, &others)
-            else {
-                continue;
-            };
-            // Re-query with this block removed. Any other use that invalidates
-            // replacement of a trigger must prevent the batch from owning it.
-            let mut closure: String = row.get_item(3)?.extract()?;
-            for other in &others {
-                closure.push('\n');
-                closure.push_str(other);
-            }
-            let Some(names) = definitions
-                .call1((&closure,))?
-                .extract::<Option<Vec<String>>>()?
-            else {
-                continue;
-            };
-            if !ownership::unshadowed(&names) {
-                continue;
-            }
-            let proven = proven(owners, &closure)?;
-            let Some(handlers) = inventory.commit(&plan, proven) else {
-                continue;
-            };
-            let callbacks = PyDict::new(state.py());
-            for (key, value) in handlers {
-                callbacks.set_item(key, value)?;
-            }
-            regions.extend(
-                plan.names
-                    .into_iter()
-                    .map(|name| (name, format!("Batch49:{}", plan.guard))),
-            );
-            result.push((plan.guard, ops, callbacks));
+    for batch in tables.batches {
+        let callbacks = PyDict::new(state.py());
+        for (key, value) in batch.handlers {
+            callbacks.set_item(key, value)?
         }
+        result.push((batch.guard, batch.ops, callbacks));
     }
-    Ok((result, regions))
+    Ok((result, tables.regions))
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {

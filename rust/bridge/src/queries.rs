@@ -1,6 +1,6 @@
 //! The native session owns its VM and the cache stores only typed results.
 //! Keep the process lock outside the Python GIL, including lazy construction.
-mod analysis;
+pub(crate) mod analysis;
 use super::vm::{arguments, error, output};
 use pyo3::{
     prelude::*,

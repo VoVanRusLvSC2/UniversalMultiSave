@@ -32,6 +32,10 @@ def scan(text):
 
 scripts=scan(source)
 assert scripts.local_events=={"gv_first":("gt_exit","Exit","tmp","false")}
+for guard in ("gv_first", "true==gv_first", "false!=gv_first", "!(!gv_first)"):
+    assert scan(source.replace("gv_first==true",guard)).local_events==scripts.local_events
+for guard in ("!gv_first", "gv_first==false", "gv_first || Other()", "Other()==true"):
+    assert not scan(source.replace("gv_first==true",guard)).local_events
 for bad in ("Other(tmp);","gv_first=true;","TriggerExecute(gt_exit,true,false); TriggerDestroy(gt_exit);",
             "TriggerAddEventUnitRegion(gt_exit,null,tmp,true);"):
     assert not scan(source.replace("    region tmp;","    region tmp;"+bad)).local_events

@@ -15,7 +15,7 @@ use ums_recovery::{
 };
 
 #[pyclass(frozen, module = "_ums_native")]
-pub(super) struct RecoveryAnalysis {
+pub(crate) struct RecoveryAnalysis {
     api: Py<RecoveryFrontend>,
     session: Py<RecoverySession>,
     disabled: bool,
@@ -35,7 +35,7 @@ fn decode_error(e: serde_json::Error) -> PyErr {
 }
 
 impl RecoveryAnalysis {
-    fn with<T: Send>(
+    pub(crate) fn with<T: Send>(
         &self,
         py: Python<'_>,
         fnc: impl FnOnce(&mut Analysis<'_>) -> Result<T, Failure> + Send,
