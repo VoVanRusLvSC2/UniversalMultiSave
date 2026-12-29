@@ -76,5 +76,7 @@ flowchart TD
 9. Fill the field summary in the owned lifecycle template before adding any map data. Expand callback slots once, on dedicated lines. Quoted labels, Data Table keys and comments may legitimately contain marker names.
 10. Resolve editor callbacks in their own library, using global declarations and executable tokens. Keep unrelated timer writes and captions observable when a trigger waits for another trigger. Validate pause guard IDs across all libraries before editing the XML tree.
 11. Treat computed handle indices as potentially effectful. A guard may reread only a known stable slot or an approved read-only event expression. Never re-evaluate a custom selector to clear a retired handle.
+12. Invalidate unsafe control alias families before selecting any child for retirement. A copy path cannot outlive its canonical source. Never qualify ambiguous evidence by filtering for a preferred origin first.
+13. Require a closed roster before removing a shared window. Only apply inferred artwork after every sibling has an owner and broadcast chains agree on the startup callback. Derive event coverage and construction from the same descriptor.
 
 The [coverage log](pre-1.0-coverage.md) distinguishes compiler equivalence, simulations and packed output. For a release, validate the resulting gameplay separately. A byte-identical archive can retain the same limitations as the reference build.
