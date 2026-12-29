@@ -25,6 +25,89 @@ fn slot(value: &Bound<'_, PyAny>) -> PyResult<Slot> {
     })
 }
 
+type SlotInfo = (
+    String,
+    String,
+    usize,
+    bool,
+    String,
+    Option<(String, String, String)>,
+    Option<usize>,
+    String,
+);
+type Lines = Vec<String>;
+type PlanResult = (Vec<(String, SlotInfo)>, Lines, Lines, Lines, Lines);
+#[pyfunction]
+fn widget_plan(
+    rows: &Bound<'_, PyAny>,
+    scripts: &Bound<'_, PyAny>,
+    observed: &Bound<'_, PyAny>,
+    isolated: &Bound<'_, PyAny>,
+    gaps: &Bound<'_, PyAny>,
+    scalar: &Bound<'_, PyAny>,
+    conflicts: &Bound<'_, PyAny>,
+) -> PyResult<PlanResult> {
+    use ums_galaxy::transfer::{registered::panels::Evidence, Names};
+    fn names(seq: &Bound<'_, PyAny>) -> PyResult<Names> {
+        seq.try_iter()?
+            .map(|entry| entry?.extract::<String>())
+            .collect()
+    }
+    let fields = super::fields(rows)?;
+    let mut input = Evidence::default();
+    for owner in scalar.try_iter()? {
+        let owner = owner?;
+        let recipes = scripts.getattr("scalar_widgets")?;
+        if recipes.contains(&owner)? {
+            input.scalar.push((
+                owner.extract()?,
+                recipes.get_item(&owner)?.get_item(2)?.extract()?,
+            ));
+        }
+    }
+    if !scripts.is_none() {
+        input.direct = names(&scripts.getattr("direct_claims")?)?;
+        input.borrowed = names(&scripts.getattr("borrowed_controls")?)?;
+        input.cells = names(&scripts.getattr("observed_cells")?)?;
+        input.branches = scripts.getattr("branch_claims")?.extract()?;
+        if scripts.hasattr("panel_templates")? {
+            input.templates = scripts.getattr("panel_templates")?.extract()?;
+        }
+        if scripts.hasattr("panel_roots")? {
+            input.roots = scripts.getattr("panel_roots")?.extract()?;
+        }
+    }
+    let mut plan = input
+        .plan(
+            &fields,
+            &names(observed)?,
+            &isolated.extract()?,
+            &names(gaps)?,
+            &names(conflicts)?,
+        )
+        .map_err(PyValueError::new_err)?;
+    let mut slots = vec![];
+    for (path, _, _) in fields {
+        if let Some(s) = plan.slots.remove(&path) {
+            let rank = plan.order.remove(&path);
+            slots.push((
+                path,
+                (
+                    s.kind,
+                    s.parent,
+                    s.branches,
+                    s.borrowed,
+                    s.replay_parent,
+                    s.panel,
+                    rank,
+                    s.root_dialog,
+                ),
+            ));
+        }
+    }
+    Ok((slots, plan.notes, plan.preflight, plan.verify, plan.links))
+}
+
 #[pyfunction]
 fn slot_guard(value: &Bound<'_, PyAny>, stmt: &str, handle: &str, save: bool) -> PyResult<String> {
     Ok(slot(value)?.guard(stmt, handle, save))
@@ -218,6 +301,7 @@ pub(super) fn registered_widget(
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(variant_guard, module)?)?;
     module.add_function(wrap_pyfunction!(borrowed_guard, module)?)?;
+    module.add_function(wrap_pyfunction!(widget_plan, module)?)?;
     module.add_function(wrap_pyfunction!(slot_guard, module)?)?;
     module.add_function(wrap_pyfunction!(slot_owns, module)?)?;
     Ok(())

@@ -42,7 +42,7 @@ def verify_panel_repairs(stream, ends, rows):
         suffix = kind.removeprefix("c_triggerControlType")
         if (role!="Control" or path in seen or parent==path or not {path,parent}<=claims
                 or kind!="c_triggerControlType"+suffix or suffix not in {"Image","Label"}
-                or layout!=f'"TriggerDialogFrame/TriggerControl{suffix}Template"'):
+                or layout not in {'""', f'"TriggerDialogFrame/TriggerControl{suffix}Template"'}):
             raise ValueError("Invalid panel template "+path)
         seen.add(path)
         key = '"'+binding_key(path,role)+'"+"_"+IntToString(i0)'

@@ -1,5 +1,11 @@
 # Pre-1.0 coverage check
 
+## Registration and UI transfer
+
+R2903 at 549468f6 rebuilt and verified the twelve packed maps. Against R2846, Unitazophobia went from 28 to 27 partial fields. Eleven maps retained their counts. The two manifests have identical field identities and multiplicities, with 8,992 supported and 261 partial fields, no blocked or unsupported rows and three external skips. Archive and report hashes were verified. This is a package check, not an in-game result.
+
+R2908 passed 406 host suites. R2911 passed 547 Rust tests with two ignored integration tests. The native conversion reader matched every coverage and risk row from all twelve R2903 reports. These checks cover different revisions. Subsequent panel work still needs a fresh package comparison.
+
 ## Rust migration checks
 
 The reference set contains 8,991 supported fields and 262 partial fields.

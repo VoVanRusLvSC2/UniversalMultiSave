@@ -640,10 +640,11 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
             panelRoots.push([id,spell(create.arguments[0]),assignment.right.expression.pos,
                 assignment.parent.parent.pos,spell(assignment.left.argumentExpression)]);
         }
-        if(call(create)!=="DialogControlCreateInPanelFromTemplate") return;
+        const raw=call(create)==="DialogControlCreateInPanel";
+        if(!raw && call(create)!=="DialogControlCreateInPanelFromTemplate") return;
         const [host,type,layout]=create.arguments, kind=spell(type);
         if(!["c_triggerControlTypeImage","c_triggerControlTypeLabel"].includes(kind) ||
-           shadowedConstants.has(kind) || tag(layout)!=="StringLiteral") return;
+           shadowedConstants.has(kind) || (!raw && (tag(layout)!=="StringLiteral" || spell(layout)==='""'))) return;
         let owner=host;
         if(call(host)==="DialogControlLastCreated" && sdkUI(host)) {
             const prev=list[i-1]?.expression;
@@ -659,7 +660,9 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
            axes[0]!==parents[0] || path(owner)===id || tag(owner)!=="ElementAccessExpression" ||
            tag(owner.expression)!=="Identifier" || tag(assignment.left)!=="ElementAccessExpression" ||
            tag(axes.length===2 ? assignment.left.expression?.expression : assignment.left.expression)!=="Identifier") return;
-        panelSites.push([id,path(owner),kind,spell(layout),assignment.right.expression.pos,create.pos,assignment.parent.parent.pos,axes]);
+        // Reserve the empty layout for native creation. Empty author templates
+        // were rejected above and cannot be replayed as raw children.
+        panelSites.push([id,path(owner),kind,raw?'""':spell(layout),assignment.right.expression.pos,create.pos,assignment.parent.parent.pos,axes]);
     }
     function claimIndices(lhs, allowMember=false) {
         const names=[];
@@ -1391,7 +1394,12 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                         listControls.push([widgetOwners.length,spell(expr.arguments[1]),proof.symbols,proof.labels,proof.selected,proof.publication,...(proof.placement.length?[proof.placement]:[])]);
                     }
                 }
-                const nativeType=bar ? "c_triggerControlTypeProgressBar" : origin?.kind || stockType(expr);
+                // A raw panel child has a native type, but its parent is a
+                // control. Keep it out of stockType's window cursor proofs.
+                const panelChild=c && factory==="DialogControlCreateInPanel" && sdkUI(expr) &&
+                    tag(expr.arguments[1])==="Identifier" && !shadowedConstants.has(spell(expr.arguments[1]));
+                const panelKind=panelChild ? umsRawControlType(spell(expr.arguments[1])) : undefined;
+                const nativeType=bar ? "c_triggerControlTypeProgressBar" : origin?.kind || panelKind || stockType(expr);
                 if (nativeType) {
                     const between=list.slice(i+1,at);
                     const scratch=between.some(s=>!call(s.expression))
@@ -1419,7 +1427,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                     }
                 }
                 if(c) {
-                    const kindArg=factory==="DialogControlCreate" ? expr.arguments[1] : null;
+                    const kindArg=factory==="DialogControlCreate" || panelChild ? expr.arguments[1] : null;
                     const declared=kindArg && tag(kindArg)==="Identifier" &&
                         umsUIConstants.has(spell(kindArg)) ? spell(kindArg) : "";
                     factoryOrigins.push([widgetOwners.length,{factory,declared:declared||origin?.declared||"",

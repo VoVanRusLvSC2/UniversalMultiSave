@@ -37,3 +37,25 @@ groups = list(investigation_keys([dict(kind="Control", items=items)]))
 assert len(groups) == 2 and sorted(g["fields"] for g in groups) == [1, 2]
 assert all(g["basis"] == "constructor" for g in groups)
 print("PASS custom constructors grouped by declared class with per-site lines, no promotion")
+
+for kind in ("Label", "Image", "ListBox"):
+    source = f"""
+int gv_host;
+int gv_cell;
+void Create() {{
+    DialogControlCreateInPanel(gv_host, c_triggerControlType{kind});
+    gv_cell = DialogControlLastCreated();
+}}
+"""
+    facts = index(source)["widgets"]
+    result = ObjectRegistry.registered(facts, "").describe("Control", "gv_cell")
+    assert result["origins"] == ["gv_host"], result
+    if kind == "ListBox":
+        origin, = result["factory_origins"]
+        assert origin["declared"] == "c_triggerControlTypeListBox" and not origin["inferred"]
+    else:
+        assert result["kinds"] == ["c_triggerControlType" + kind]
+    dynamic = source.replace("c_triggerControlType" + kind, "Kind()")
+    untyped = ObjectRegistry.registered(index(dynamic)["widgets"], "").describe("Control", "gv_cell")
+    assert not untyped["kinds"]
+print("PASS panel child typing retains the owner and excludes dynamic classes")

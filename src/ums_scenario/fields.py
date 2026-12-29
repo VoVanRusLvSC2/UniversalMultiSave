@@ -651,15 +651,13 @@ def generate(
             raw, startup_callbacks, stock_checks, handoffs, conditional, retained, set(paired) | set(seat_pairs),
         )
     from .compiler import transfer_plan as emit
-    from .compiler.widget_slots import bind_panels, resolve_slots
-    widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar)
-    panel_plans = bind_panels(fade_rows,scripts,widget_slots,conflicts,report)
-    if panel_plans:
+    from .compiler.widget_slots import resolve_slots
+    widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar,
+                                 conflicts, report, checks, stock_checks, position_links)
+    if any(slot.panel for slot in widget_slots.values()):
         if not any("void UMSL47_ForgetControl(" in line for line in lines):
             lines.append(galaxy("ForgetControl"))
-        from .compiler.widget_slots import panel_checks
         lines.extend((galaxy("PanelRepair49"), galaxy("PanelAudit50"), galaxy("PanelSeats50")))
-        panel_checks(fade_rows, widget_slots, checks, stock_checks, position_links)
         from .compiler import panel_shells
         graph.panel_shells = panel_shells.emit(scripts,widget_slots,isolated,conflicts,lines,report,checks,stock_checks,fade_rows)
         if graph.panel_shells:

@@ -40,6 +40,17 @@ assert "Template child repair under a surviving panel" in report
 assert "PanelRoot49\tControl\tgv_hosts[i0]\tgv_window" in report
 assert "gv_hosts[i0]=UMSP49_Root(" in code
 
+# A raw child must be rebuilt by the original native constructor. An
+# explicitly empty template is still a template and is not interchangeable.
+for suffix in ("Image","Label"):
+    raw=source.replace("FromTemplate","").replace(',"TriggerDialogFrame/TriggerControlImageTemplate"','').replace("TypeImage","Type"+suffix)
+    _,raw_code,raw_report=compile_ui(raw)
+    assert verify(raw_code,raw_report)==1
+    assert f'c_triggerControlType{suffix},"",false);' in raw_code
+    assert 'id=UMSL47_DialogControlCreateInPanel(panel,kind);' in raw_code
+    assert not compile_ui(raw.replace("gv_hosts[i],","gv_hosts[i+1],"))[0].panel_templates
+assert not compile_ui(source.replace("TriggerDialogFrame/TriggerControlImageTemplate",""))[0].panel_templates
+
 # Recovery uses UTF-16 offsets. A supplementary character in a comment must
 # not detach an otherwise identical panel template from its assignment.
 for prefix in ("// \U0001f308\U0001f680\n", "// \U0001f4a1\r\n"):

@@ -110,7 +110,8 @@ impl Input {
             }
             let suffix = kind.strip_prefix("c_triggerControlType").unwrap_or(kind);
             if matches!(suffix, "Label" | "Image")
-                && layout == &format!("\"TriggerDialogFrame/TriggerControl{suffix}Template\"")
+                && (layout == "\"\""
+                    || layout == &format!("\"TriggerDialogFrame/TriggerControl{suffix}Template\""))
             {
                 result.templates.insert(
                     name.clone(),

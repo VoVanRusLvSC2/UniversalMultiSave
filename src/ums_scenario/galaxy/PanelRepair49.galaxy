@@ -44,7 +44,12 @@ int UMSP49_Transfer(string key,int id,string owner,int panel,int kind,string lay
             return id;
         }
         if (!owns) {
-            id=UMSL47_DialogControlCreateInPanelFromTemplate(panel,kind,layout);
+            if (layout=="") {
+                id=UMSL47_DialogControlCreateInPanel(panel,kind);
+            }
+            else {
+                id=UMSL47_DialogControlCreateInPanelFromTemplate(panel,kind,layout);
+            }
             if (id<=0 || !UMSP49_Link(id,panel,kind)) {
                 DataTableSetString(true,"UMS.VerifyError","Panel child creation failed "+key);
                 return 0;

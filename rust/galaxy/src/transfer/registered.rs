@@ -2,6 +2,7 @@
 //! gap, a grid cell or an owned widget. Never follow a handle before its
 //! generation and, for controls, its parent have been checked.
 mod factory;
+pub mod panels;
 mod validation;
 use super::{owners::indexed, Output, Row};
 use crate::keys::binding_key;
@@ -12,11 +13,19 @@ fn scoped(
     indent: &str,
     body: impl IntoIterator<Item = String>,
 ) {
-    for (i, size) in &row.axes {
+    scoped_axes(lines, &row.axes, indent, body)
+}
+fn scoped_axes(
+    lines: &mut Vec<String>,
+    axes: &super::Axes,
+    indent: &str,
+    body: impl IntoIterator<Item = String>,
+) {
+    for (i, size) in axes {
         lines.push(format!("{indent}{i}=0; while ({i}<{size}) {{"));
     }
     lines.extend(body);
-    for (i, _) in row.axes.iter().rev() {
+    for (i, _) in axes.iter().rev() {
         lines.push(format!("{indent}{i}+=1; }}"));
     }
 }

@@ -2,6 +2,10 @@
 
 The working branch still uses Python for orchestration and parts of the analysis. The Rust bridge converts the results into typed inputs. Only the generated Galaxy runs in StarCraft II.
 
+### Registered interface controls
+
+The Recovery query records constructors, indices and native types. [Panel discovery](../rust/galaxy/src/inventory/widget_sites/panels.rs) matches all assignments to an owner. The [slot planner](../rust/galaxy/src/transfer/registered/panels.rs) joins those facts with dimensions and publication order, then emits preflight, index and readback checks. A live numeric ID alone never establishes ownership. The [Galaxy helper](../src/ums_scenario/galaxy/PanelRepair49.galaxy) checks the parent generation and recreates missing children using the original raw or template constructor. An unmatched owner, unknown type or expression with side effects cannot authorize repair.
+
 ```mermaid
 flowchart TD
     A["Map script and local libraries"] --> B["Recovery syntax tree"]

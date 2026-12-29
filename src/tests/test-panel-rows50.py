@@ -207,6 +207,23 @@ for(let n=0;n<100;n++){
     assert(!errors.length);
 }
 """)
+vm.eval("""
+let rawRebuilds=0;
+function DialogControlCreateInPanel(panel,kind){
+    rawRebuilds++;
+    return DialogControlCreate(DialogControlGetDialog(panel),kind);
+}
+for (let n=0;n<100;n++){
+    const old=gv_items[1][1];
+    assert(shell(1)&&shell(2));
+    gv_rows[1]=UMSP49_Root(r,gv_rows[1],k,gv_frame,false);
+    gv_names[1]=UMSP49_Transfer(label,gv_names[1],r,gv_rows[1],3,"",false);
+    gv_items[1][1]=UMSP49_Transfer(icon,gv_items[1][1],r,gv_rows[1],2,"",false);
+    assert(!pictures.has(old)&&pictures.size===3&&!errors.length);
+    assert(shell(3)&&shell(4));
+}
+assert(rawRebuilds===200);
+""")
 print("PASS 100 template resets, mapped seat, sparse layout, stale overrides and corrupted anchor")
 
 # A script-only installation renames its entry point. The proof must see
