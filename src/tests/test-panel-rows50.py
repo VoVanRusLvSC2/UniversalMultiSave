@@ -80,8 +80,35 @@ def check(script, evidence):
 
 assert "PanelRows50\tControl\tgv_rows[i0]" in report
 assert report.count("Closed template row.")==3
+assert "Supported\tDialog\tgv_frame\tClosed panel host." in report
+assert "Partial\tDialog\tgv_stack[i0]" in report
 assert not index(code)["errors"]
 check(code,report)
+for slot in ("gv_frame","gv_stack[i0]"):
+    altered = code.replace("UMSL47_Widget(k,"+slot+",false,false)", "UMSL47_Widget(k,0,false,false)")
+    assert altered != code
+    try:
+        check(altered,report)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Missing dialog projection accepted")
+raw = SOURCE.replace("DialogControlCreateInPanelFromTemplate(", "DialogControlCreateInPanel(")
+for kind in ("Label","Image"):
+    raw = raw.replace(',"TriggerDialogFrame/TriggerControl'+kind+'Template"', '')
+_,raw_code,raw_report = compile_grid(raw)
+assert raw_report.count("Closed template row.") == 3, raw_report
+assert 'c_triggerControlTypeImage,"",false);' in raw_code
+check(raw_code,raw_report)
+# Keep save and validation intact while truncating only the restore loop.
+pos = code.index("gv_items[i0][i1]=UMSP49_Transfer")
+at = code.rindex("i1<4",0,pos)
+try:
+    check(code[:at]+"i1<3"+code[at+4:],report)
+except ValueError:
+    pass
+else:
+    raise AssertionError("Truncated panel restore accepted")
 check(index_table_names(code),report)
 verify(code,startup=report.splitlines())
 for old,new in (("UMSP50_Rows"+key+"(phase)","true"),("gv_items[row50][1]","gv_items[row50][0]"),

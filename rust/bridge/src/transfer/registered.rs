@@ -94,12 +94,10 @@ fn inventory(scripts: &Bound<'_, PyAny>) -> PyResult<Inventory> {
     Ok(data)
 }
 #[pyfunction]
-fn panel_guard(key: &str, phase: usize) -> String {
-    registered::panels::hosts::guard(key, phase)
-}
-#[pyfunction]
-fn panel_digest(text: &str) -> PyResult<String> {
-    registered::panels::hosts::digest(text).map_err(PyValueError::new_err)
+fn verify_panel_repairs(words: Vec<String>, rows: Vec<String>) -> PyResult<usize> {
+    let words = words.iter().map(String::as_str).collect::<Vec<_>>();
+    ums_galaxy::transfer::registry::packed::panels::verify(&words, &rows)
+        .map_err(PyValueError::new_err)
 }
 #[pyfunction]
 fn widget_plan(
@@ -382,8 +380,7 @@ pub(super) fn registered_widget(
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(variant_guard, module)?)?;
     module.add_function(wrap_pyfunction!(borrowed_guard, module)?)?;
-    module.add_function(wrap_pyfunction!(panel_guard, module)?)?;
-    module.add_function(wrap_pyfunction!(panel_digest, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_panel_repairs, module)?)?;
     module.add_function(wrap_pyfunction!(widget_plan, module)?)?;
     module.add_function(wrap_pyfunction!(slot_guard, module)?)?;
     module.add_function(wrap_pyfunction!(slot_owns, module)?)?;

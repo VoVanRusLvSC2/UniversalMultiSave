@@ -83,7 +83,7 @@ required = (
     "runtime_helpers", "runtime_world", "motion_runtime", "ai_workers",
     "dispatch_select", "dispatch_emit", "dispatch_call", "compile_transfer", "worker_transfer",
     "window_styles", "window_templates", "window_startup", "guarded_constructor",
-    "panel_digest", "panel_guard", "widget_plan", "slot_guard", "slot_owns", "variant_guard", "borrowed_guard",
+    "verify_panel_repairs", "widget_plan", "slot_guard", "slot_owns", "variant_guard", "borrowed_guard",
     "shared_construct", "attached_button", "shared_bindings", "shared_families", "SharedRoutes", "shared_transfer", "shared_window", "image_cells", "image_unused", "owner_key", "grid_key", "branch_repairs",
     "finish_fields", "bind_lifecycle", "field_counts", "TransferSetup", "field_labels", "rename_fields",
     "FIELD_DEFAULTS",

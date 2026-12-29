@@ -99,6 +99,12 @@ bool UMSP50_Shell@key(int phase) {
         if (windowId<=0) { return false; }
         @host=UMSL47_Claim(key,false,windowId);
         @alias=UMSL47_Claim(peer,false,windowId);
+        // Confirm both generations before publishing any child. Otherwise a
+        // failed second claim could attach a row to the wrong live window.
+        if (@host!=windowId || @alias!=windowId || !UMSL47_Owns(key,false,windowId) || !UMSL47_Owns(peer,false,windowId)) {
+            UMSL47_DialogDestroy(windowId);
+            return false;
+        }
         UMSP50_New@key=true;
         // @before
         return true;

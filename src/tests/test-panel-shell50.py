@@ -73,7 +73,8 @@ const live=new Set([1]), claims={}, images=[], bank={};
 const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
 const c_anchorTop=1,c_triggerImageTypeNormal=2,c_triggerBlendModeNormal=0;
 const StringToText=String,Color=()=>0,PlayerGroupAll=()=>1;
-function UMSL47_Claim(k,_,v){claims[k]=v;return v;}
+let dropClaim="";
+function UMSL47_Claim(k,_,v){if(dropClaim===k)return 0;claims[k]=v;return v;}
 function UMSL47_Owns(k,_,v){return claims[k]===v&&live.has(v);}
 function UMSL47_DialogLive(v){return live.has(v);}
 function UMSL47_DialogDestroy(v){if(!live.delete(v))throw Error('double retire')}
@@ -142,6 +143,14 @@ const checkpoint={...bank};
 live.clear();gv_window=0;gv_pages[3]=-1;
 must(io(0));bank["B"+k+"UILive"]=bank["B"+p+"UILive"]=false;
 const vacancy={...bank};
+Object.assign(bank,checkpoint);
+for (const missing of [k,p]){
+    dropClaim=missing;
+    must(io(1)&&!io(2));
+    must(live.size===0&&images.length===0);
+    gv_window=0;gv_pages[3]=-1;
+}
+dropClaim="";
 for(let i=0;i<100;i++){
     Object.assign(bank,checkpoint);
     must(io(1)&&io(2));

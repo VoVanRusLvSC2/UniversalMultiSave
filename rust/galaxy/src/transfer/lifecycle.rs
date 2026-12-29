@@ -75,9 +75,10 @@ pub fn bind(source: &str, mut hooks: Hooks) -> Result<String, String> {
 
 pub fn finish(
     mut lines: Vec<String>,
-    report: Vec<String>,
+    mut report: Vec<String>,
     inline: Option<Hooks>,
 ) -> Result<(String, String), String> {
+    super::registry::packed::panels::finalize(&lines, &mut report)?;
     let counts = field_counts(&report)?;
     let count = |state: &str| counts.get(state).copied().unwrap_or_default();
     let summary = format!(

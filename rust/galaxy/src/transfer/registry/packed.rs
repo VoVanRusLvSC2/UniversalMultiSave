@@ -18,6 +18,7 @@ pub mod indexed;
 pub mod journals;
 pub mod lists;
 pub mod owners;
+pub mod panels;
 pub mod parked;
 pub mod private;
 pub mod selections;

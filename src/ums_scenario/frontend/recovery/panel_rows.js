@@ -59,20 +59,25 @@ function umsPanelRows(file,create,assignment,ctx) {
     for(const stmt of statements.slice(2)) {
         const e=expr(stmt);
         if(!e) return;
-        if(!current && e!==create && call(e)!=="DialogControlCreateInPanelFromTemplate") {
+        // Raw and XML children share the row proof. Their constructors are
+        // still recorded separately by panelSite and replayed without substitution.
+        const raw=call(e)==="DialogControlCreateInPanel";
+        const allocate=e===create || raw || call(e)==="DialogControlCreateInPanelFromTemplate";
+        if(!current && !allocate) {
             if(tag(e)!=="BinaryExpression" || !["+=","="].includes(spell(e.operatorToken)) || !value(e.right) ||
                !value(e.left) || [axis,spell(group.left)].includes(spell(e.left))) return;
             closed=true;
             continue;
         }
-        if(e===create || call(e)==="DialogControlCreateInPanelFromTemplate") {
+        if(allocate) {
             if(closed || current || !sdkUI(e)) return;
             const [owner,type,template]=e.arguments;
             kind=spell(type).replace("c_triggerControlType","");
             if(e!==create) {
                 if(spell(owner)!==parent && !(rows.length===1 && last(owner))) return;
-                if(!["Label","Image"].includes(kind) ||
-                   spell(template)!=='"TriggerDialogFrame/TriggerControl'+kind+'Template"') return;
+                if(!["Label","Image"].includes(kind) || spell(type)!=="c_triggerControlType"+kind ||
+                   shadowedConstants.has(spell(type)) ||
+                   (!raw && spell(template)!=='"TriggerDialogFrame/TriggerControl'+kind+'Template"')) return;
                 uses.add(owner);
             }
             anchor="";
