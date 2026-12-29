@@ -31,6 +31,11 @@ wait_keys = tuple(scripts.startup_regions)
 changed = observe(source,{},scripts)
 assert wait_keys and wait_keys == scripts.startup_regions
 assert scripts.union_events, changed
+duplicate={Path("other.galaxy"):source}
+assert observe(source,duplicate,scripts)==source
+assert not scripts.union_events
+assert observe(source,{},scripts)==changed
+assert scripts.union_events
 code,report=generate("",[],[],expanded=True,scripts=scripts)
 assert "UnionListener50\tgv_s.area\tgt_test\tCheck" in report
 assert not index(code)["errors"]

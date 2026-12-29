@@ -42,6 +42,12 @@ assert len(s.region_batches)==1
 libs={Path("zones.galaxy"):source}
 assert observe("",libs,s)==""
 assert s.observed_batches=={1}
+# Reusing the same inventory must replace proof, including a failed match.
+changed_source=source.replace("pad,false","pad,true")
+assert observe(changed_source,{},s)==changed_source
+assert not s.observed_batches
+assert observe(source,{},s)==libs[Path("zones.galaxy")]
+assert s.observed_batches=={1}
 instrumented=next(iter(libs.values()))
 assert observe(source,{},state())==instrumented
 assert observe(source,{Path("more.galaxy"):source},state())==source

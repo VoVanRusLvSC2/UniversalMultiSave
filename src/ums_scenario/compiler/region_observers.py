@@ -22,6 +22,10 @@ def discover(state, sources, readers):
 
 
 def observe(runtime, libraries, scripts):
+    # A previous scan may have seen a different direction, owner or include.
+    # Invalidate first so even an exception cannot reuse its registration proof.
+    scripts.observed_batches.clear()
+    scripts.union_events.clear()
     if not scripts.region_batches and not scripts.union_candidates:
         return runtime
     paths = [None, *libraries]
