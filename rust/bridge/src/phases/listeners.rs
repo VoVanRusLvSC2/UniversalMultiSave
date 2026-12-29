@@ -73,6 +73,33 @@ fn region_replay(
         .map_err(PyValueError::new_err)
 }
 
+#[pyfunction]
+fn verify_region_replay(
+    py: Python<'_>,
+    words: Vec<String>,
+    rows: Vec<String>,
+    packed: bool,
+) -> PyResult<()> {
+    py.allow_threads(move || {
+        let text = words.iter().map(String::as_str).collect::<Vec<_>>();
+        listeners::packed::verify(&text, &rows, packed)
+    })
+    .map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn verify_region_observers(
+    py: Python<'_>,
+    sources: Vec<String>,
+    rows: Vec<String>,
+) -> PyResult<usize> {
+    py.allow_threads(move || listeners::packed::observers(&sources, &rows))
+        .map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn expand_region_claims(rows: Vec<String>, claims: Vec<String>) -> PyResult<Vec<String>> {
+    listeners::packed::expand(&rows, &claims).map_err(PyValueError::new_err)
+}
+
 type Changes = (Vec<usize>, Vec<String>, Vec<(usize, String)>);
 #[pyfunction]
 fn observe_regions(
@@ -322,6 +349,9 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(region_bindings, module)?)?;
     module.add_function(wrap_pyfunction!(region_journal, module)?)?;
     module.add_function(wrap_pyfunction!(region_replay, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_region_replay, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_region_observers, module)?)?;
+    module.add_function(wrap_pyfunction!(expand_region_claims, module)?)?;
     module.add_function(wrap_pyfunction!(observe_regions, module)?)?;
     Ok(())
 }

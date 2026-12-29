@@ -118,6 +118,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Vacant handles, shared triggers and localized list replay | [Lifetime](../rust/galaxy/src/inventory/widget_sites/lifetime.rs), [constructor scope](../rust/galaxy/src/transfer/registry/cursor.rs), [pending slot diagnostics](../rust/galaxy/src/inventory/widget_sites/diagnostics.rs) |
 | Native visibility hooks, deadlines, region links and packed transaction | [Recovery rules](../rust/recovery/src/analysis/sight.rs), [map planning](../rust/recovery/src/analysis/sight/project.rs), [packed proof](../rust/galaxy/src/vision/packed.rs) |
 | Global declarations, structure arrays and isolated fragments | [Recovery declaration analysis](../rust/recovery/src/analysis/declarations.rs) |
+| Ordered region subscriptions, empty cells and physical component checks | [Native verifier](../rust/galaxy/src/transfer/listeners/packed.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

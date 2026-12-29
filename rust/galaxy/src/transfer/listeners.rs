@@ -4,6 +4,7 @@ pub mod circles;
 pub mod discovery;
 pub mod observation;
 pub mod ownership;
+pub mod packed;
 pub mod replay;
 #[cfg(test)]
 mod tests;
