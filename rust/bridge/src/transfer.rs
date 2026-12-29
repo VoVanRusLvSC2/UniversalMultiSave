@@ -1,5 +1,6 @@
 //! Copy routing data once per map. Native UI emitters and scalar transfers
 //! share a checked array envelope and the same plan for resolving owners.
+mod area_audit;
 mod art_order;
 mod bindings;
 mod cells;
@@ -160,6 +161,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     registry::register(module)?;
     origins::register(module)?;
     readers::register(module)?;
+    area_audit::register(module)?;
     region_keys::register(module)?;
     startup::register(module)?;
     startup_controls::register(module)?;

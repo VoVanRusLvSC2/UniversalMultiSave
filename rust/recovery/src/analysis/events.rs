@@ -1,7 +1,7 @@
 //! Pair the same Recovery session with the native event compiler. Query
 //! failures stay distinct from a negative eligibility result.
-use super::{input, invalid, Analysis};
-use crate::{Failure, Scalar};
+use super::Analysis;
+use crate::Failure;
 use std::collections::HashSet;
 use ums_galaxy::{
     events::{self, clocks, EditedScripts, Output},
@@ -37,13 +37,7 @@ impl Analysis<'_> {
         entry: Option<String>,
     ) -> Result<clocks::Plan, Failure> {
         let startup: Option<HashSet<String>> = if let Some(name) = entry {
-            let text = self
-                .request(
-                    "umsStartupChain",
-                    &[Scalar::Text(input(source.into())), Scalar::Text(name)],
-                )?
-                .ok_or_else(|| invalid("Missing startup chain"))?;
-            Some(serde_json::from_str(&text).map_err(|e| Failure::Query(e.to_string()))?)
+            Some(self.startup_chain(source, name)?)
         } else {
             None
         };

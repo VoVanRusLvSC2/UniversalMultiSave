@@ -95,25 +95,13 @@ impl Plan {
         }
         if let Some(codes) = self.region_args.get(path) {
             // A forwarded argument owns the identity only. Its source owns the geometry.
-            let guard = |body: &str, read: &str| {
-                let valid = std::iter::once(&1)
-                    .chain(codes)
-                    .map(|n| format!("{read}=={n}"))
-                    .collect::<Vec<_>>()
-                    .join(" || ");
-                body.trim().replace("@valid", &valid).replace("@field", v)
-            };
+            use super::region_arguments::{guard, Phase};
             return Ok(Some(if save {
-                out.checks.extend([
-                    row.key_line.clone(),
-                    guard(galaxy!("RegionArgumentCheck49"), "UMS_LoadInt(k)"),
-                ]);
-                guard(
-                    galaxy!("RegionArgumentSave49"),
-                    &format!("UMSF47_RegionKey({v})"),
-                )
+                out.checks
+                    .extend([row.key_line.clone(), guard(Phase::Check, v, codes)]);
+                guard(Phase::Save, v, codes)
             } else {
-                guard(galaxy!("RegionArgumentLoad49"), "UMS_LoadInt(k)")
+                guard(Phase::Load, v, codes)
             }));
         }
         if self.placed_fields.contains(path) {

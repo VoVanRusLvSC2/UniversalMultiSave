@@ -17,6 +17,7 @@ mod labels;
 pub mod markers;
 pub mod objects;
 pub mod readers;
+pub mod region_diagnostics;
 pub mod regions;
 mod rewind;
 pub mod sight;

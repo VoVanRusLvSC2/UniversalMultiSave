@@ -201,6 +201,7 @@ establish that a mission resumes after a checkpoint.
 | R2643–R2646 | Compact shared-region records from one Recovery walk | Star Party returned 7148 UTF-8 bytes for three records. The old sealed response alone used 7197448 bytes. All three reconstructed closures and diagnostic recipes matched. 450 Rust tests passed with two packaged tests ignored. Clippy clean. Both differential runs matched all 434 cases. R2642 passed 400 host suites. |
 | R2648–R2653 | Region parameter escape and signature checks | Reproduced acceptance of a shadowed geometry call leaking a region and an extra argument. The new reader rejects both while accepting a safe local body. 451 Rust tests passed with two packaged tests ignored. Clippy clean. All 434 differential cases matched. R2645 passed 400 host suites. |
 | R2657 | Public SC2 client catalog 96921 and region proof inventory | All 2874 editor registrations matched the client. Seven region argument positions matched the editor and SDK. Ten SDK differences elsewhere remain listed separately. Three example tests passed with clean Clippy. |
+| R2654–R2656 | Native startup diagnostics, moved regions and forwarded argument transfer | 452 Rust tests passed. Two packaged tests ignored. Clippy clean. All 434 differential cases matched. Targeted region tests passed, including 100 motion restores across 736 sparse IDs. R2652 passed 400 host suites. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies
