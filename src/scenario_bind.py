@@ -12,7 +12,6 @@ from map_io.publication import write_copy
 from ums_scenario.analysis.build_report import library_diagnostics, emitted_diagnostics, require_strict
 from map_io.metadata import PLAYER_SLOTS, bank_names, player_slots
 from ums_scenario.analysis import vision
-from ums_scenario.analysis.actions import observer_sites
 from ums_scenario.analysis.dependencies import dependency_files, dependency_scope, library_cinema
 from ums_scenario.analysis.call_graph import functions, suspending
 from ums_scenario.analysis.globals import scan_scripts
@@ -26,7 +25,6 @@ from ums_scenario.films import CINEMA, film_source, instrument, local_films
 from ums_scenario.presentation import (
     gate_events,
     observe_actions,
-    observed_adapter,
     observed_calls,
     visual_bindings,
 )
@@ -554,31 +552,15 @@ def expand(
     tree.insert(position, ET.Element("Item", Type="CustomScript", Id="AB170000"))
     script = ET.SubElement(root, "Element", Type="CustomScript", Id="AB170000")
     if expanded:
-        # Keep the loader's own full-screen controls outside map observation.
-        if cinema:
-            original_film = film_source(films)
-            adapter = observed_adapter(adapter).replace(
-                observed_calls(original_film), original_film
-            )
-        else:
-            adapter = observed_adapter(adapter)
-        for elem in root.findall("Element/ScriptCode"):
-            if elem.text:
-                elem.text = observed_calls(elem.text)
-        # Exclude embedded libraries, including UMS itself, from call rewriting.
-        start = code.find(
-            "// Global Structures", max(0, code.find("void libA55E0401_InitLib ("))
+        from ums_scenario.frontend.recovery_ast import _analysis
+        nodes = [elem for elem in root.findall("Element/ScriptCode") if elem.text]
+        code, adapter, updates, counts = core.observe_export(
+            _analysis(), code, adapter, bool(films) if cinema else None,
+            [elem.text for elem in nodes],
         )
-        if start < 0:
-            start = max(0, code.find("trigger gt_"))
-        tail = code[start:]
-        import collections
-
-        for fn, n in sorted(
-            collections.Counter(name for _,_,name in observer_sites(tail)).items()
-        ):
-            review += f"ObservedCall\t{n}\t{fn}\n"
-        code = code[:start] + observed_calls(tail)
+        for node, updated in zip(nodes, updates, strict=True):
+            node.text = updated
+        review += counts
         from ums_scenario.analysis.actions import route_libraries
         code = route_libraries(root, code)
     code, gui = core.link_scenario(

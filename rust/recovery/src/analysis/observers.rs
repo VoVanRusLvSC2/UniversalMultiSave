@@ -49,6 +49,49 @@ impl Analysis<'_> {
         observers::route(&text, &sites).map_err(Failure::InvalidPlan)
     }
 
+    /// Count calls before rewriting and reuse their Recovery spans whenever
+    /// the property pass leaves the code unchanged. Embedded loader controls
+    /// and movie helpers must never journal their own restore operations.
+    pub fn observe_export(
+        &mut self,
+        code: &str,
+        adapter: &str,
+        campaign: Option<bool>,
+        snippets: Vec<String>,
+    ) -> Result<(String, String, Vec<String>, String), Failure> {
+        use std::{collections::BTreeMap, fmt::Write};
+        use ums_galaxy::frames::{cinema, dynamic};
+
+        let mut installed = self.observed_adapter(adapter)?;
+        if let Some(flag) = campaign {
+            let film = cinema::module(flag);
+            let observed = self.observed_calls(&film)?;
+            installed = installed.replace(&observed, &film);
+        }
+        let custom = snippets
+            .iter()
+            .map(|s| self.observed_calls(s))
+            .collect::<Result<Vec<_>, _>>()?;
+        let (libraries, body) = dynamic::map_body(code).map_err(Failure::InvalidPlan)?;
+        let sites = self.observer_sites(body, &TARGETS)?;
+        let mut counts = BTreeMap::new();
+        for (_, _, name) in &sites {
+            *counts.entry(name).or_insert(0usize) += 1;
+        }
+        let mut report = String::new();
+        for (name, count) in counts {
+            writeln!(report, "ObservedCall\t{count}\t{name}").unwrap();
+        }
+        let rewritten = rewrite(body, Pass::Observed).map_err(Failure::InvalidPlan)?;
+        let sites = if body == rewritten {
+            sites
+        } else {
+            self.observer_sites(&rewritten, &TARGETS)?
+        };
+        let routed = observers::route(&rewritten, &sites).map_err(Failure::InvalidPlan)?;
+        Ok((libraries.to_owned() + &routed, installed, custom, report))
+    }
+
     pub fn observed_adapter(&mut self, source: &str) -> Result<String, Failure> {
         if !source.contains("void UMSF49_RestoreTransparent(") {
             return self.observed_calls(source);

@@ -52,6 +52,21 @@ fn observe_actions(
 }
 
 #[pyfunction]
+#[pyo3(signature=(ast,code,adapter,campaign,snippets))]
+fn observe_export(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    code: &str,
+    adapter: &str,
+    campaign: Option<bool>,
+    snippets: Vec<String>,
+) -> PyResult<(String, String, Vec<String>, String)> {
+    ast.with(py, move |a| {
+        a.observe_export(code, adapter, campaign, snippets)
+    })
+}
+
+#[pyfunction]
 fn observed_calls(
     py: Python<'_>,
     ast: &RecoveryAnalysis,
@@ -171,6 +186,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(unit_animations, module)?)?;
     module.add_function(wrap_pyfunction!(index_table_names, module)?)?;
     module.add_function(wrap_pyfunction!(placed_actions, module)?)?;
+    module.add_function(wrap_pyfunction!(observe_export, module)?)?;
     module.add_function(wrap_pyfunction!(observed_calls, module)?)?;
     Ok(())
 }

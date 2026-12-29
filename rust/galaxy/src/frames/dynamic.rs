@@ -62,6 +62,47 @@ pub fn scope(code: &str) -> Result<usize, String> {
     Ok(0)
 }
 
+/// Prefer the editor's global section. Hand-written scripts may omit it,
+/// so locate the first top-level trigger declaration, ignoring decoys in
+/// comments, strings and locals. Both anchors use Galaxy scalar offsets.
+pub fn map_body(code: &str) -> Result<(&str, &str), String> {
+    let mut at = scope(code)?;
+    if at == 0 && !code.starts_with("// Global Structures") {
+        let mut depth = 0usize;
+        let mut start = None;
+        for token in tokens(code) {
+            let t = token.map_err(|e| e.to_string())?;
+            if let Some(pos) = start {
+                if t.kind == Kind::Name && t.text.starts_with("gt_") {
+                    at = pos;
+                    break;
+                }
+            }
+            match t.text {
+                "{" => depth += 1,
+                "}" => depth = depth.checked_sub(1).ok_or("unbalanced map scope")?,
+                _ => {}
+            }
+            start = (depth == 0 && t.text == "trigger").then_some(t.start);
+        }
+    }
+    let byte = ScalarText::new(code).byte(at);
+    Ok(code.split_at(byte))
+}
+
+#[test]
+fn export_boundary_skips_fake_declarations_and_keeps_unicode() {
+    let head="// trigger gt_decoy;\nstring example=\"trigger gt_foo\";\nvoid f(){trigger gt_local;}\n// 📍\n";
+    for body in [
+        "trigger /* stub */ gt_start;",
+        "// Global Structures\nint gv_a;",
+    ] {
+        let full = format!("{head}{body}");
+        assert_eq!(map_body(&full).unwrap(), (head, body));
+    }
+    assert_eq!(map_body("void boot(){}").unwrap(), ("", "void boot(){}"));
+}
+
 pub struct Observer {
     pub unstable: Names,
     pub shadowed: Names,
