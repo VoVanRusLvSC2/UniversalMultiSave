@@ -38,32 +38,41 @@ MAX_EXPANDED_BYTES = core.MAX_EXPANDED_BYTES
 flatten_calls = core.flatten_calls
 
 
-def guard_waits(root, node, body):
-    """Keep the original GUI flow, cancelling a stale invocation at its next direct Wait."""
-    steps = []
-    calls = {e.get("Id"): e for e in root.findall("Element[@Type='FunctionCall']")}
+def _call_ids(node, owner):
+    return [ref.get("Id", "") for ref in node
+            if ref.get("Type") == "FunctionCall" and ref.get("Library", "") in ("", owner)]
 
-    def walk(e, depth=0):
-        if depth > 64:
-            raise ValueError("cyclic GUI calls")
-        for ref in e:
-            if ref.get("Type") != "FunctionCall" or ref.get("Library"):
-                continue
-            action = calls.get(ref.get("Id"))
-            if action is None or action.find("Disabled") is not None:
-                continue
-            if action.find("FunctionDef[@Library='Ntve'][@Id='00000242']") is not None:
-                steps.append(action)
-            else:
-                walk(action, depth + 1)
 
-    walk(node)
-    if not steps or len({id(e) for e in steps}) != len(steps):
-        return body, 0
-    edits = core.guarded_waits(body, len(steps))
-    if not edits:
-        return body, 0
-    for action, (start, end, statement) in reversed(list(zip(steps, edits, strict=True))):
+def _calls(root):
+    calls = root.findall("Element[@Type='FunctionCall']")
+    owner = root.get("Id", "")
+    return calls, core.GuiCalls([
+        (e.get("Id", ""), e.find("Disabled") is not None,
+         [d.get("Id", "") for d in e.findall("FunctionDef[@Library='Ntve']")],
+         _call_ids(e, owner))
+        for e in calls
+    ])
+
+
+def _guard_graph(root):
+    from collections import Counter
+    calls, graph = _calls(root)
+    owner = root.get("Id", "")
+    uses = Counter(
+        ref.get("Id", "") for definition in root.findall("Element")
+        for ref in definition.iter() if ref is not definition
+        and ref.get("Type") == "FunctionCall" and ref.get("Library", "") in ("", owner)
+    )
+    shared = {key for key, count in uses.items() if count > 1}
+    return calls, graph, shared
+
+
+def guard_waits(root, node, body, snapshot=None):
+    """Apply guards to unshared editor calls only after the script and XML agree."""
+    calls, graph, shared = snapshot or _guard_graph(root)
+    edits = graph.guarded(_call_ids(node, root.get("Id", "")), shared, body)
+    for index, (start, end, statement) in reversed(edits):
+        action = calls[index]
         branch = action.find("SubFunctionType")
         action[:] = []
         ET.SubElement(action, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123")
@@ -71,13 +80,12 @@ def guard_waits(root, node, body):
             action.append(branch)
         ET.SubElement(action, "ScriptCode").text = block(statement)
         body = body[:start] + statement + body[end:]
-    return body, len(steps)
+    return body, len(edits)
 
 
-def _native(call, key):
-    return call is not None and call.find(
-        f"FunctionDef[@Library='Ntve'][@Id='{key}']"
-    ) is not None
+def _references(elements, owner):
+    return [ref.get("Id", "") if ref.get("Library", "") in ("", owner) else ""
+            for ref in elements]
 
 
 def delayed_library_entries(root, code, next_owner, readers=None, shape_inputs=None):
@@ -94,17 +102,14 @@ def delayed_library_entries(root, code, next_owner, readers=None, shape_inputs=N
         nodes = gui_order(lib)
         if len(rows) != len(nodes):
             continue
-        calls = {e.get("Id"): e for e in lib.findall("Element[@Type='FunctionCall']")}
+        _, graph = _calls(lib)
+        owner_id = lib.get("Id", "")
         moved = False
         for node, plan in zip(nodes, rows):
             if plan is None or node.find("InitiallyOff") is not None or node.find("Condition") is not None:
                 continue
             events, actions = node.findall("Event"), node.findall("Action")
-            if len(events) != 1 or len(actions) < 2:
-                continue
-            if not _native(calls.get(events[0].get("Id")), "00000120"):
-                continue
-            if not _native(calls.get(actions[0].get("Id")), "00000242"):
+            if not graph.delayed(_references(events, owner_id), _references(actions, owner_id)):
                 continue
             owner = next_owner + len(extra)
             if owner > MAX_OWNERS:
@@ -130,11 +135,9 @@ def helper_entries(root, code, helpers, next_owner, shape_inputs=None):
     nodes = gui_actions(root)
     if not nodes:
         return code, []
-    calls = {e.get("Id"): e for e in root.findall("Element[@Type='FunctionCall']")}
+    _, graph = _calls(root)
     shapes = [
-        (len(node.findall("Parameter")), sum(
-            _native(calls.get(ref.get("Id")), "00000242") for ref in node.findall("FunctionCall")
-        ) if node.find("FlagAction") is not None else 0)
+        (len(node.findall("Parameter")), graph.direct(_references(node.findall("FunctionCall"), root.get("Id", ""))) if node.find("FlagAction") is not None else 0)
         for node in nodes
     ]
     if not any(waits for _, waits in shapes):
@@ -307,6 +310,15 @@ def expand_waits(
         plans = screens if screen_callbacks is not None and eligible_include(local_code, body) else None
         return bound_worker(name, body, owner, code, cinema, screen_plans=plans)
 
+    # Each successful guard changes a private definition. Shared definitions
+    # are read-only, so all fallback handlers can use the same graph.
+    snapshot = None
+    def guard(node, body):
+        nonlocal snapshot
+        if snapshot is None:
+            snapshot = _guard_graph(root)
+        return guard_waits(root, node, body, snapshot)
+
     patches = []
     present = {e.get("Id") for e in root.findall("Element")}
     for job in jobs:
@@ -319,7 +331,7 @@ def expand_waits(
             )
         except (ValueError, RecursionError) as exc:
             recursion.entries = previous_entries
-            count, n, edit, notes = job.fallback(str(exc), lambda body: guard_waits(root, node, body))
+            count, n, edit, notes = job.fallback(str(exc), lambda body: guard(node, body))
             skipped += count
             unsafe.append(name)
             if edit:
@@ -401,26 +413,21 @@ def expand_waits(
 
 
 def prune_actions(root):
-    """Remove detached action trees that make SC2 mark a clean copy dirty on open."""
-    ephemeral = {"FunctionCall", "Param", "Comment"}
-    nodes = {(e.get("Type"), e.get("Id")): e for e in root.findall("Element")}
-    pending = [root.find("Root")] + [
-        n for (kind, _), n in nodes.items() if kind not in ephemeral
-    ]
-    used = set()
-    while pending:
-        parent = pending.pop()
-        for ref in parent.iter():
-            if ref is parent or (
-                ref.get("Library") and ref.get("Library") != root.get("Id")
-            ):
-                continue
-            key = (ref.get("Type"), ref.get("Id"))
-            if key[0] in ephemeral and key in nodes and key not in used:
-                used.add(key)
-                pending.append(nodes[key])
-    stale = [e for key, e in nodes.items() if key[0] in ephemeral and key not in used]
+    """Only detach nodes unreachable from every permanent editor definition."""
+    roots = root.findall("Root")
+    if not roots:
+        return 0
+
+    def edges(node):
+        return [(e.get("Library", ""), e.get("Type"), e.get("Id", ""))
+                for e in node.iter() if e is not node and e.get("Type")]
+
+    nodes = root.findall("Element")
+    stale = core.detached_actions(
+        root.get("Id", ""), [edge for tree in roots for edge in edges(tree)],
+        [((e.get("Type", ""), e.get("Id", "")), edges(e)) for e in nodes],
+    )
     if stale:
-        removed = set(stale)
+        removed = {nodes[i] for i in stale}
         root[:] = [e for e in root if e not in removed]
     return len(stale)

@@ -94,9 +94,52 @@ use ums_galaxy::frames::gui as workers;
 fn trigger_names(code: &str) -> PyResult<Vec<String>> {
     ums_galaxy::frames::handlers::names(code).map_err(PyValueError::new_err)
 }
+use gui::actions::{Call, Calls, Definition, Edge};
+
 #[pyfunction]
-fn guarded_waits(body: &str, expected: usize) -> PyResult<Vec<workers::Edit>> {
-    workers::guarded(body, expected).map_err(PyValueError::new_err)
+fn detached_actions(
+    py: Python<'_>,
+    library: &str,
+    roots: Vec<Edge>,
+    definitions: Vec<Definition>,
+) -> Vec<usize> {
+    py.allow_threads(|| gui::actions::detached(library, &roots, &definitions))
+}
+
+#[pyclass(frozen)]
+struct GuiCalls(Calls);
+
+#[pymethods]
+impl GuiCalls {
+    #[new]
+    fn new(rows: Vec<Call>) -> Self {
+        Self(Calls::new(rows))
+    }
+    fn delayed(&self, events: Vec<String>, actions: Vec<String>) -> bool {
+        self.0.delayed(&events, &actions)
+    }
+    fn direct(&self, ids: Vec<String>) -> usize {
+        self.0.direct(&ids)
+    }
+    fn guarded(
+        &self,
+        roots: Vec<String>,
+        shared: HashSet<String>,
+        body: &str,
+    ) -> PyResult<Vec<(usize, workers::Edit)>> {
+        let indices = self
+            .0
+            .waits(&roots, &shared)
+            .map_err(PyValueError::new_err)?;
+        if indices.is_empty() {
+            return Ok(vec![]);
+        }
+        let edits = workers::guarded(body, indices.len()).map_err(PyValueError::new_err)?;
+        if indices.len() != edits.len() {
+            return Ok(vec![]);
+        }
+        Ok(indices.into_iter().zip(edits).collect())
+    }
 }
 #[pyfunction]
 fn library_delays(source: &str, prefixes: Vec<String>) -> PyResult<Vec<workers::Library>> {
@@ -128,7 +171,8 @@ fn extra_entry(
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(trigger_names, module)?)?;
-    module.add_function(wrap_pyfunction!(guarded_waits, module)?)?;
+    module.add_class::<GuiCalls>()?;
+    module.add_function(wrap_pyfunction!(detached_actions, module)?)?;
     module.add_function(wrap_pyfunction!(library_delays, module)?)?;
     module.add_function(wrap_pyfunction!(standalone_actions, module)?)?;
     module.add_function(wrap_pyfunction!(bind_action, module)?)?;
