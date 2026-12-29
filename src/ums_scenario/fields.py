@@ -269,31 +269,23 @@ def generate(
         geometries=geometries, region_args=region_args, region_sources=region_sources,
         placed_fields=placed_fields, dynamic_regions=dynamic_regions,
     )
-    for path, t, loops in gui_rows + scripts.rows:
-        if inventory.skip_declaration(path, t, loops, decl, out):
+    inputs = gui_rows + scripts.rows
+    decisions = core.classify_fields(inputs, decl, life, widgets)
+    for (path, _, loops), (t, note, managed, route) in zip(inputs, decisions, strict=True):
+        if note:
+            report.append(note)
+        if t is None:
             continue
-        if t == "int":
-            t = "Control" if path in stock else hints.get(shape(path), t)
-            for name in list(manual):
-                if shape(name) == shape(path):
-                    t = manual.pop(name)
-        managed = (
-            expanded
-            and t == "Objective"
-            and shape(path) in goals
-            and t not in destroyed_all
-        )
         if inventory.skip_handle(path, t, loops, managed, decl, life, out):
             continue
         if t == "trigger" and inventory.trigger(path, t, loops, decl, events_plan, out):
             continue
-        if inventory.widget(path, t, loops, decl, widgets, out):
+        if route is not None:
+            inventory.widget(path, t, loops, route, out)
             continue
         if inventory.region_or_identity(path, t, loops, decl, regions, out):
             continue
         inventory.value(path, t, loops, managed, decl, life, widgets, out)
-    if manual:
-        raise ValueError("Unknown integer handle: " + next(iter(manual)))
 
     from .field_emit import slots
 

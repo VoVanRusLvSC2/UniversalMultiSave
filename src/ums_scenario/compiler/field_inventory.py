@@ -10,7 +10,6 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ..analysis.field_names import library_credential
 from .ui_candidates import registered, window
 from ..source import PARTIAL, TYPES, UI, shape
 
@@ -109,43 +108,6 @@ class Inventory:
     placed_fields: set
     dynamic_regions: set
     dispatch_candidates: dict[int, int] = field(default_factory=dict)
-
-
-def skip_declaration(path, t, loops, decl: Declarations, out: Inventory) -> bool:
-    if path.lower().startswith("gt_ums"):
-        return True
-    # Unowned revealers still need the live null guard for opaque writes.
-    if path in decl.unused and (t!="revealer" or shape(path) in decl.owners):
-        out.report.append(f"Unused\t{t}\t{path}\tAST declaration only, no parent copies or escapes")
-        return True
-    if t=="bank" and path.split("[",1)[0] in decl.scripts.unused_banks:
-        out.report.append(f"Unused\t{t}\t{path}\tAST declaration only, no initializer, reads or writes")
-        return True
-    if library_credential(path, t):
-        if path in decl.scripts.private_phases and path in decl.owners:
-            out.report.append(f"Partial\t{t}\t{path}\t{decl.owners[path]}")
-            return True
-        out.report.append(f"Unsupported\t{t}\t{path}\tLibrary credential retained by the live library, excluded from portable banks")
-        return True
-    # Independent exports take precedence over a display-name match.
-    anonymous = any(
-        kind == "gt" or name not in decl.named
-        for kind, name in re.findall(r"\b(gv|lv|gt)_([a-z]{16})\b", path)
-    )
-    if path in decl.script_paths:
-        out.report.append(f"ScriptGlobal\t{t}\t{path}\tMap-owned Galaxy declaration")
-    elif path in decl.pins:
-        identity = "PinnedTrigger" if t == "trigger" else "PinnedMember"
-        binding="Map revision" if str(decl.pins[path]).startswith("script:") else "GUI ID"
-        out.report.append(f"{identity}\t{t}\t{path}\t{binding} {decl.pins[path]}")
-    elif (decl.other is not None and decl.other.get(path) != (t, loops)) or (
-        decl.other is None and anonymous
-    ):
-        out.report.append(
-            f"Unstable\t{t}\t{path}\tDeclaration changed or name is unstable"
-        )
-        return True
-    return False
 
 
 def skip_handle(path, t, loops, managed, decl: Declarations, life: Lifetime, out: Inventory) -> bool:
@@ -282,77 +244,33 @@ def trigger(path, t, loops, decl: Declarations, events_plan: Subscriptions, out:
     return False
 
 
-def widget(path, t, loops, decl: Declarations, widgets: Widgets, out: Inventory) -> bool:
-    if path in decl.script_paths and t=="Control" and path in widgets.image_recipes:
-        out.report.append(f"ImageRebind\tControl\t{path}\tRecreate literal image on surviving dialog")
-        out.rows.append((path,t,loops))
-        return True
-    if decl.expanded and decl.scripts.external_widgets.get(shape(path)) == t:
-        out.report.append(f"Partial\t{t}\t{path}\tExternal UI until global reset. No recreation after lifetime ends")
-        out.rows.append((path,t,loops))
-        return True
-    parent = decl.scripts.guarded_widgets.get(shape(path))
-    if decl.expanded and parent and ((t=="Dialog" and parent==path) or (t=="Control" and parent!=path)):
-        out.isolated[path]=parent
-        out.report.append(f"Partial\t{t}\t{path}\tLive UI only. Skip retired parent {parent}")
-        out.rows.append((path,t,loops))
-        return True
-    if (decl.expanded and t in UI and decl.scripts.widgets.get(shape(path)) == t
-            and shape(path) not in decl.scripts.scalar_widgets and shape(path) not in widgets.shell_claims
-            and path not in decl.stock and path not in widgets.image_recipes
-            and not (t == "Control" and loops and re.match(r"lib\w+_gv_", path))):
-        # A separately tracked child may share an indexed window.
-        # resolve() validates the projection and bounds before using it.
-        # An unrelated Destroy activates the isolation scan. Keep the
-        # same typed ownership proof for local children in either case.
-        if t=="Dialog" and path in widgets.art_windows and path in widgets.builders and path in widgets.private:
-            out.report.append(window(path))
-        else:
-            root = path.split(".", 1)[0].split("[", 1)[0]
-            if t == "Dialog" or root not in decl.scripts.include_names:
-                out.live_fields[path] = t
-            out.report.append(window(path, isolated=True) if t == "Dialog" else
-                              f"Partial\t{t}\t{path}\tAST isolated UI lifetime, live properties only")
-        out.rows.append((path,t,loops))
-        return True
-    if (decl.expanded and t=="Control" and not loops and path not in decl.stock
-            and path in decl.scripts.sentinel_reads):
+def widget(path, t, loops, route, out: Inventory) -> None:
+    """Apply the native decision, retaining typed report slots for later proofs."""
+    mode, parent, notes = route
+    out.report.extend(notes)
+    if mode == "unsupported":
+        return
+    if mode == "guarded":
+        out.isolated[path] = parent
+    elif mode == "builder":
+        out.report.append(window(path))
+    elif mode == "live":
+        out.live_fields[path] = t
+        if t == "Dialog":
+            out.report.append(window(path, isolated=True))
+    elif mode == "sentinel":
         out.empty_controls.add(path)
-        out.report.append(f"Supported\tControl\t{path}\tEmpty handle. No reachable constructor. Value checked after load.")
-        out.report.append(f"EmptyControl50\tControl\t{path}\t{','.join(decl.scripts.sentinel_reads[path])}")
-        out.rows.append((path,"int",loops))
-        return True
-    if decl.expanded and path in decl.script_paths and t in UI and path in decl.scripts.dormant_widgets:
-        kind,wrapper=decl.scripts.dormant_widgets[path]
-        if t==kind:
-            out.report.append(f"DefaultOnly\t{t}\t{path}\tAST uncalled library action {wrapper}, verify sentinel")
-            out.dormant[path]=kind
-            out.rows.append((path,"int",loops))
-            return True
-    if decl.expanded and t in UI and path not in decl.stock and decl.scripts.vacant_widgets.get(shape(path))==t:
-        out.report.append(f"Supported\t{t}\t{path}\tAST default only. No constructor, escape or other write.")
-        out.rows.append((path,"int",loops))
-        return True
-    if decl.expanded and path in decl.script_paths and t in UI and path not in decl.stock and decl.scripts.observed_widgets.get(shape(path))==t:
+    elif mode == "dormant":
+        out.dormant[path] = t
+    elif mode == "registered":
         out.observed.add(path)
         out.report.append(registered(path, t))
-        out.rows.append((path,t,loops))
-        return True
-    if path in decl.script_paths and t in UI and path not in decl.stock and widgets.ui_retirement["script"]:
-        out.report.append(f"Unsupported\t{t}\t{path}\tUntracked script UI lifetime")
-        return True
-    if t in UI and path not in decl.stock and widgets.ui_retirement["global_ui"]:
-        out.report.append(
-            f"Unsupported\t{t}\t{path}\tUnsafeLifetime: the map destroys UI handles"
-        )
-        return True
-    if decl.expanded and path in decl.script_paths and re.match(r"lib\w+_gv_",path) and t=="Control" and loops:
-        # Keep large menu grids out of the mod's fixed-size widget registry.
+    elif mode == "grid":
         out.grids.add(path)
-        out.report.append(f"Partial\tControl\t{path}\tPlacement, size, flags, live inputs, fades and recorded properties on live library controls")
-        out.rows.append((path,t,loops))
-        return True
-    return False
+    elif mode not in {"image", "external", "included", "vacant"}:
+        raise ValueError(f"Unknown widget disposition {mode!r} for {path}")
+    storage = "int" if mode in {"sentinel", "dormant", "vacant"} else t
+    out.rows.append((path, storage, loops))
 
 
 def region_or_identity(path, t, loops, decl: Declarations, regions: Regions, out: Inventory) -> bool:

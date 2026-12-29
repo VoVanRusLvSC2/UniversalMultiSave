@@ -2,13 +2,9 @@
 import re
 from ..source import read
 
-def library_credential(path, kind):
-    """Library credentials belong to the live installation, never a portable checkpoint."""
-    if kind != "string" or not re.match(r"^lib\w+_gv_", path, re.I):
-        return False
-    name = re.sub(r"\[[^\]]*\]|_", "", path.rsplit(".", 1)[-1]).casefold()
-    return name.endswith(("password", "passphrase", "privatekey", "clientsecret",
-                          "accesstoken", "authtoken", "apikey"))
+from ..native import core
+
+library_credential = core.library_credential
 
 
 def named_variables(source, root):
