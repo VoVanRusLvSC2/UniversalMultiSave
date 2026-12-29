@@ -1,5 +1,6 @@
 //! Custom scripts, external libraries and GUI storage all terminate in
 //! storage::expand. Only collection of declarations differs by source.
+pub mod dialogs;
 pub mod domains;
 pub mod lifetime;
 pub mod policy;

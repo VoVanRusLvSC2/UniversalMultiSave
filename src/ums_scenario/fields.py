@@ -552,12 +552,13 @@ def generate(
         control_copies.filter_families(copies,rows,private,children,scripts.include_names,shared,staged_images)
         from .compiler.dialogs import retirement
         private = retirement(lines, report, private, children, scripts.include_names)
-        from .compiler.dialogs import startup_controls
-        verified_controls = startup_controls(flag_controls, out.initializers, children, private)
-        staged = {}
-        if staged_images and transformed:
-            from .compiler.dialogs import staged_controls
-            staged = staged_controls(staged_images,scripts,out.initializers,children,private,flag_panels,report)
+        direct, pending, staged_panels, notes = core.dialog_evidence(
+            scripts, out.initializers, children, private, flag_controls,
+            staged_images if transformed else {},
+        )
+        verified_controls, staged = dict(direct), dict(pending)
+        flag_panels.update(staged_panels)
+        report.extend(notes)
         if staged:
             moving_children.intersection_update(staged)
             if moving_children and not positioned:

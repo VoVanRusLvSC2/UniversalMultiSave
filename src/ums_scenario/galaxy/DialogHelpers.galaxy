@@ -1,0 +1,9 @@
+// Helpers emitted by the private dialog planner.
+// @reset
+UMSX_ResetLabel47("$key",$child)
+// @child
+void UMSX_Child$key() { $body }
+// @window
+// Rebuild the window without replaying scenario actions.
+void UMSX_UI$key($parameters) {$body
+}

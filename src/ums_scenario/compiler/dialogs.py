@@ -1,33 +1,16 @@
 """Retire only complete, unaliased dialog families proven by the Recovery AST."""
 
-from ..presentation import binding_key
+from ..native import core
 from ..templates import galaxy
 
 
 def retirement(lines, report, private, children, include_names, *, cell_keys=None, indexed=False):
-    # Includes can take an implicit alias without mentioning the global.
-    if include_names.intersection({"DialogDestroy", "DialogDestroyAll", "DialogControlDestroy",
-                                   "DialogControlDestroyAll", "DialogLastCreated", "DialogControlLastCreated",
-                                   "EventDialogControl", "DialogControlGetDialog"}):
-        return set()
-    suffix = '+"_"+IntToString(i0)' if indexed else ''
-    eligible = set()
-    for parent, members in private.items():
-        if parent.split(".")[0] in include_names or parent in include_names or any(child not in children or child in include_names for child in members):
-            continue
-        key = binding_key(parent, "Dialog")
-        verify, release = [], []
-        for child in members:
-            identity = (cell_keys or {}).get(child) or binding_key(child, "Control")
-            for part, output in (("Check", verify), ("Release", release)):
-                output.append(galaxy("DialogChild" + part).strip().replace("@child", child)
-                              .replace("@owner", parent).replace("@id", identity).replace("@suffix", suffix))
-        lines.append(galaxy("RetireDialog").replace("@key", key).replace("@owner", parent)
-                     .replace("@parameters", "int i0" if indexed else "").replace("@suffix", suffix)
-                     .replace("@checks", "\n    ".join(verify)).replace("@release", "\n    ".join(release)))
-        eligible.add(parent)
-        report.append(f"DialogLifetime\tDialog\t{parent}\tPrivate constructor, {len(members)} children, explicit absence")
-    return eligible
+    owners, code, notes = core.retire_dialogs(
+        private, set(children), set(include_names), cell_keys or {}, indexed
+    )
+    lines.extend(code)
+    report.extend(notes)
+    return owners
 
 
 def observed_families(recipes, observed, report, borrowed=()):
@@ -149,80 +132,10 @@ def expand_fixed_controls(rows, observed, compiled):
     return result,fallback
 
 
-def startup_controls(candidates, initializers, children, private):
-    """Intersect the private control proof with the final startup binding inventory."""
-    return {key: (kind, writes) for key, (callback, trigger, kind, writes) in candidates.items()
-            if initializers.get(trigger) == callback
-            and key in children and children[key][0] in private}
-
-
-def staged_controls(candidates, scripts, initializers, children, private, panels, report):
-    """Require one worker owning every child and the parent, including pending IDs."""
-    from collections import defaultdict
-    workers = defaultdict(list)
-    for trigger, edges in scripts.staged_bindings.values():
-        if edges:
-            workers[trigger].append(tuple(edges))
-    result = {}
-    for child, (callback, trigger, _, _, _, members, _, *profile) in candidates.items():
-        if members[0] != child or child not in children:
-            continue
-        parent = children[child][0]
-        if parent in scripts.include_names or parent not in private:
-            continue
-        expected = ((parent,False), *((key,True) for key in members))
-        if profile:
-            if profile != [members[-1]]:
-                continue
-            expected += ((profile[0], "profile"),)
-        if workers[trigger] != [expected]:
-            continue
-        family = {}
-        for key in members:
-            row = candidates.get(key)
-            if (not row or row[:2] != [callback,trigger] or row[5] != members or row[7:] != profile or
-                    key in scripts.include_names or key not in children or children[key][0] != parent):
-                break
-            family[key] = row[:4]
-        if len(family) != len(members):
-            continue
-        certified = startup_controls(family, initializers, children, private)
-        if len(certified) != len(members):
-            continue
-        panels[parent] = members
-        for key, (kind, count) in certified.items():
-            result[key] = ("staged_"+kind, count)
-            if candidates[key][4]:
-                report.append(f"Estimated\tControl.Fade\t{key}\tInterpolated transparency. Saved target and remaining time checked.")
-    return result
-
-
 def label_resets(lines, staged, panels):
     """Emit after child constructors and before the ordinary per-seat pass."""
-    labels = {key for key, (kind, _) in staged.items() if kind == "staged_label"}
-    if not labels:
-        return set()
-    lines.append(galaxy("StagedLabel"))
-    owners = set()
-    for parent, members in panels.items():
-        targets = [name for name in members if name in labels]
-        if not targets:
-            continue
-        owners.add(parent)
-        # Recreate in original z order even if declarations are shuffled.
-        suffix = members[members.index(targets[0]):]
-        def emit(template, child):
-            return (galaxy(template).strip().replace("@owner", parent).replace("@child", child)
-                    .replace("@key", binding_key(child,"Control")))
-        def needs(child):
-            return f'UMSX_ResetLabel47("{binding_key(child,"Control")}",{child})'
-        lines.append(galaxy("StagedSuffix")
-                     .replace("@id", binding_key(parent,"Dialog"))
-                     .replace("@needed", " || ".join(map(needs,targets)))
-                     .replace("@guards", "\n    ".join(emit("DialogChildCheck", c)
-                         .replace("@id",binding_key(c,"Control")) for c in suffix))
-                     .replace("@release", "\n    ".join(emit("StagedRelease", c) for c in reversed(suffix)))
-                     .replace("@make", "\n    ".join(emit("StagedMake", c) for c in suffix)))
+    owners, code = core.reset_labels(staged, panels)
+    lines.extend(code)
     return owners
 
 
@@ -325,34 +238,14 @@ def bind_presets(rows, presets, builders, children, blocked, report):
 
 
 def inherited_labels(scripts, scalar, checks, report):
-    labels = {}
-    for field, owner in sorted(scripts.inherited_labels.items()):
-        if field not in scalar or scalar[field][0]!=owner or owner not in scalar:
-            continue
-        key = binding_key(field,"Control")
-        checks.append(galaxy("LabelCheck").replace("@key",key).replace("@path",field)
-                      .replace("@owner",binding_key(owner,"Dialog")).rstrip())
-        report.append(f"InheritedLabel\t{field}\t{owner}\tSingle owned label, automatic tint, guarded template reset")
-        labels[field]=owner
+    labels, guards, notes = core.inherited_labels(scripts.inherited_labels, scalar)
+    checks.extend(guards)
+    report.extend(notes)
     return labels
 
 
 def emit_constructors(lines, report, children, builders, eligible, paired):
-    for child, (parent, create) in children.items():
-        ident = binding_key(child, "Control")
-        lines.append(f"void UMSX_Child{ident}() {{ {guarded_recipe(create, ident)} }}")
-        report.append(f"ChildRebind\tControl\t{child}\tSingle constructor on {parent}, verify parent before restore")
-    for path, body in builders.items():
-        if path not in eligible:
-            continue
-        param = "int i0" if "[i0]" in path else ""
-        lines.append(
-            "// Rebuild the window without replaying scenario actions.\nvoid UMSX_UI"
-            + binding_key(path, "Dialog")
-            + f"({param}) {{"
-            + guarded_recipe(body, binding_key(path, "Dialog"), path in paired)
-            + "\n}"
-        )
+    core.dialog_constructors(lines, report, children, builders, eligible, paired, guarded_recipe)
 
 
 def dialog_templates(code):
@@ -364,6 +257,5 @@ def dialog_projection(code):
 
 
 def field_names(scripts, code):
-    from ..native import core
     labels = core.field_labels(scripts.roots, code)
     return set(labels), labels

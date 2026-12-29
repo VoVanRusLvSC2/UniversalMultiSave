@@ -139,26 +139,10 @@ impl Candidates {
             panels,
             producers,
         } = self;
-        let foreign = |name: &&str| imports.contains(*name);
-        if [
-            "DialogDestroy",
-            "DialogControlDestroy",
-            "DialogDestroyAll",
-            "DialogControlDestroyAll",
-        ]
-        .iter()
-        .any(foreign)
-        {
+        if super::dialogs::destruction_escapes(&imports) {
             return result;
         }
-        let allow_arrays = ![
-            "DialogControlGetDialog",
-            "EventDialogControl",
-            "DialogControlLastCreated",
-            "DialogLastCreated",
-        ]
-        .iter()
-        .any(foreign);
+        let allow_arrays = !super::dialogs::ui_escapes(&imports);
         let mut owners = HashMap::new();
         for (i, name) in workers.iter().enumerate() {
             unique(&mut owners, name, i);
