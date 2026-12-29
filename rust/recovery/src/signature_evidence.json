@@ -1,0 +1,15 @@
+{
+  "build": 96921,
+  "records": {
+    "BehaviorAddToSharedTrackedUnitList": {"index": 2447, "client": ["bool", "string", "unit"], "sdk": ["void", "string", "unit"]},
+    "TriggerAddEventGameTimeEvent": {"index": 1237, "client": ["void", "trigger", "int"], "sdk": ["void", "int"]},
+    "TriggerAddEventUnitSpendVital": {"index": 2548, "client": ["void", "trigger", "unitref", "int"], "sdk": ["void", "unitref", "int"]},
+    "UnitAbilityAdd": {"index": 2350, "client": ["bool", "unit", "string"], "sdk": ["void", "unit", "string"]},
+    "UnitAbilityChangeCardId": {"index": 2352, "client": ["bool", "unit", "string", "string"], "sdk": ["void", "unit", "string", "string"]},
+    "UnitAbilityChangeLink": {"index": 2366, "client": ["bool", "unit", "string", "string"], "sdk": ["void", "unit", "string", "string"]},
+    "UnitAbilityRemove": {"index": 2351, "client": ["bool", "unit", "string"], "sdk": ["void", "unit", "string"]},
+    "UnitInventoryAdd": {"index": 2477, "client": ["bool", "unit", "unit"], "sdk": ["void", "unit", "unit"]},
+    "UnitLootDropPoint": {"index": 2488, "client": ["bool", "int", "point", "string", "int"], "sdk": ["void", "int", "point", "string", "int"]},
+    "UnitLootDropUnit": {"index": 2487, "client": ["bool", "unit", "string", "int"], "sdk": ["void", "unit", "string", "int"]}
+  }
+}

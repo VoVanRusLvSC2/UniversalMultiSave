@@ -66,6 +66,40 @@ fn compare(input: &Value, catalog: &Value) -> Result<Value, String> {
     )
 }
 
+// Only compare a snapshot to its source build. A newer client can still
+// be audited against the editor without silently replacing our evidence.
+fn validate_evidence(
+    input: &Value,
+    catalog: &Value,
+    report: &Value,
+) -> Result<Option<usize>, String> {
+    let proof: Value =
+        serde_json::from_str(include_str!("../../recovery/src/signature_evidence.json"))
+            .map_err(|e| e.to_string())?;
+    if proof["build"] != input["build"] {
+        return Ok(None);
+    }
+    let mut actual = json!({});
+    for item in report["sdk_differences"]
+        .as_array()
+        .ok_or("Missing disagreement list")?
+    {
+        let name = item.as_str().ok_or("Invalid declaration name")?;
+        let native = input["natives"]
+            .as_array()
+            .and_then(|v| v.iter().find(|r| r["name"] == name))
+            .ok_or("Public registration missing")?;
+        let mut signature = vec![native["return"].clone()];
+        signature.extend_from_slice(native["params"].as_array().ok_or("Missing parameters")?);
+        actual[name] =
+            json!({"index":native["index"],"client":signature,"sdk":catalog[name]["sdk"]});
+    }
+    if actual != proof["records"] {
+        return Err("Client evidence differs from the checked SDK and client registrations".into());
+    }
+    Ok(Some(actual.as_object().unwrap().len()))
+}
+
 // Reader proofs use name, arity and slot. The SDK and editor tables may
 // agree with each other while a hand-maintained slot in the compiler drifts.
 fn validate_region_slots<'a>(
@@ -195,6 +229,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ))?;
     use ums_galaxy::inventory::readers::{DIRECT, GEOMETRY};
     let mut result = compare(&input, &catalog)?;
+    result["verified_signature_discrepancies"] =
+        json!(validate_evidence(&input, &catalog, &result)?);
     let checked = validate_region_slots(&catalog, DIRECT.into_iter().chain(GEOMETRY))?;
     result["mod_calls"] = check_mod(&catalog)?;
     let mut scripts = Vec::new();

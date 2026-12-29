@@ -27,6 +27,16 @@ assert "TriggerAddEventUnitSelected" not in replay("int c_playerAny;"+code)
 assert "TriggerAddEventUnitRange" not in replay(code+"void TriggerAddEventUnitRange(){}")
 print("PASS startup range centers and placed unit event signatures, excluding computed filters and shadows")
 
+# SDK metadata omits the trigger. Both the client and the editor include it.
+spend = code.replace("TriggerAddEventUnitCargo(gt_watch,UnitRefFromUnit(UnitFromId(43)),false)",
+                     "TriggerAddEventUnitSpendVital(gt_watch,UnitRefFromUnit(UnitFromId(43)),2)")
+assert "TriggerAddEventUnitSpendVital(gt_watch,UnitRefFromUnit(u), 2)" in replay(spend)
+for bad in (spend.replace(")),2)", ")),Next())"),
+            spend.replace("SpendVital(gt_watch,", "SpendVital("),
+            spend+"void TriggerAddEventUnitSpendVital(){}"):
+    assert "TriggerAddEventUnitSpendVital" not in replay(bad)
+print("PASS corroborated unit event signature preserves its trigger, placed unit and filter")
+
 pair = """
 trigger gt_A;
 trigger gt_Z;
@@ -57,6 +67,31 @@ for(let i=1;i<=100;i++){
 assert vm.eval("events.length===200 && events.every((x,i)=>x===(i%2===0?2:1))")
 print("PASS generated listener replay x100 follows replacements without duplicate registrations")
 
+vital_replay = replay("""
+trigger gt_watch;
+void Watch(){
+    gt_watch=TriggerCreate("gt_watch_Func");
+    TriggerAddEventUnitSpendVital(gt_watch,UnitRefFromUnit(UnitFromId(42)),2);
+}
+void InitMap(){Watch();}
+""")
+vital_vm = quickjs.Context()
+vital_vm.eval("""
+let gt_watch=7, generation=0, events=[];
+function UMS_Placed(id){return generation ? generation+'_'+id : null;}
+function UnitRefFromUnit(u){return u;}
+function TriggerAddEventUnitSpendVital(t,u,filter){events.push([t,u,filter]);}
+""" + vital_replay.split("void Capture()")[0].replace("void ", "function ").replace("unit ", "let "))
+assert vital_vm.eval("""
+for(let i=1;i<=100;i++){
+    generation=i; UMSR_Rebind(); UMSR_Rebind();
+    generation=0; UMSR_Rebind();
+    generation=i; UMSR_Rebind();
+}
+events.length===100 && events.every(([t,u,f],i)=>t===7 && u===(i+1)+'_42' && f===2)
+""")
+print("PASS 100 replacement units each receive one spend-vital listener with the original filter")
+
 from ums_scenario.frontend.recovery_ast import permanent_triggers
 from ums_scenario.rewind import rewind_facts
 from ums_scenario.compiler.regions import placed_points
@@ -73,6 +108,21 @@ void Watch(){
 }
 void InitMap(){Watch();}
 """
+day = closed.replace("TriggerAddEventUnitRange(gt_watch,null,UnitFromId(55),2.5,true);",
+                     "TriggerAddEventGameTimeEvent(gt_watch,1);").replace(
+    "TriggerAddEventUnitDied(gt_watch,UnitRefFromUnit(UnitFromId(42)));", "")
+assert permanent_triggers(day)["gt_watch"][1] == ["TriggerAddEventGameTimeEvent"]
+for rejected in (day.replace("gt_watch,1", "gt_watch,Day()"),
+                 day.replace("gt_watch,1", "gt_watch,1,1"),
+                 day + "void TriggerAddEventGameTimeEvent(){}"):
+    assert not permanent_triggers(rejected)
+vital = day.replace("GameTimeEvent(gt_watch,1)", "UnitSpendVital(gt_watch,UnitRefFromUnit(UnitFromId(42)),2)")
+vital_events = rewind_facts(vital)[-1]
+assert vital_events == [["UnitSpendVital", "gt_watch", "42", ", 2", False]]
+assert not permanent_triggers(vital)
+assert permanent_triggers(vital, placed_listeners=vital_events)["gt_watch"][1] == ["TriggerAddEventUnitSpendVital"]
+print("PASS confirmed event arities still require stable filters and exact ownership")
+
 plan=rewind_facts(closed)
 events=plan[-1]
 assert len(events)==2

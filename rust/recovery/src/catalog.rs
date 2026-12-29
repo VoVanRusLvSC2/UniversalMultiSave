@@ -9,6 +9,27 @@ pub const RULES: &str = include_str!("dialog_rules.json");
 static DATA: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(RULES).expect("checked dialog rules"));
 
+// Retain the original SDK column for diagnostics. A discrepancy is resolved
+// only while both observations still match the independently audited pair.
+static EVIDENCE: LazyLock<Value> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("signature_evidence.json"))
+        .expect("client signature evidence")
+});
+
+fn corroborated(name: &str, row: &Value) -> bool {
+    let Some(proof) = EVIDENCE["records"].get(name) else {
+        return false;
+    };
+    proof["client"] == row["editor97563"] && proof["sdk"] == row["sdk"]
+}
+
+pub(crate) fn confirmed<'a>(name: &str, row: &'a Value) -> Option<&'a Value> {
+    let sig = &row["editor97563"];
+    (sig.as_array().is_some_and(|t| !t.is_empty())
+        && (*sig == row["sdk"] || corroborated(name, row)))
+    .then_some(sig)
+}
+
 fn words(value: &Value) -> impl Iterator<Item = &str> {
     value.as_str().unwrap_or("").split_whitespace()
 }
@@ -73,10 +94,15 @@ impl<'a> Catalog<'a> {
         let mut names = BTreeSet::new();
         if let Some(editor) = self.editor.as_object() {
             for (name, row) in editor {
-                if !name.starts_with("TriggerAddEvent") || !self.native(name) {
+                if !name.starts_with("TriggerAddEvent") {
                     continue;
                 }
-                let sig = &row["sdk"];
+                let Some(sig) = confirmed(name, row) else {
+                    continue;
+                };
+                if self.core[name] != *sig || !(self.native(name) || corroborated(name, row)) {
+                    continue;
+                }
                 if sig[0] == "void"
                     && sig[1] == "trigger"
                     && !sig
@@ -318,8 +344,8 @@ impl<'a> Catalog<'a> {
     }
 }
 
-/// Prefer SDK declarations where the editor and SDK disagree. Evidence
-/// that requires agreement explicitly checks both observations again.
+/// Keep the SDK fallback for unresolved declarations. Signature evidence
+/// alone does not grant a replay strategy or property read permission.
 pub fn merge(types: &mut Value, records: &Value) -> Result<(), String> {
     let records = records.as_object().ok_or("missing editor declarations")?;
     let core = types
@@ -327,7 +353,9 @@ pub fn merge(types: &mut Value, records: &Value) -> Result<(), String> {
         .and_then(Value::as_object_mut)
         .ok_or("SDK is missing core")?;
     for (name, row) in records {
-        if let Some(sig) = [&row["sdk"], &row["editor97563"]]
+        if let Some(sig) = confirmed(name, row) {
+            core.insert(name.clone(), sig.clone());
+        } else if let Some(sig) = [&row["sdk"], &row["editor97563"]]
             .into_iter()
             .find(|s| s.as_array().is_some_and(|v| !v.is_empty()))
         {
@@ -374,5 +402,36 @@ mod tests {
             json!({"Y":{"sdk":["bool"],"editor97563":["void"]},"Z":{"editor97563":["int"]}});
         merge(&mut data, &records).unwrap();
         assert_eq!(data["core"], json!({"X":"int","Y":["bool"],"Z":["int"]}));
+    }
+    #[test]
+    fn client_confirmation_is_exact_and_preserves_the_original_sdk_evidence() {
+        let records: Value = serde_json::from_str(include_str!(
+            "../../../src/ums_scenario/catalog/signatures.json"
+        ))
+        .unwrap();
+        let mut data = json!({"core":{}});
+        merge(&mut data, &records).unwrap();
+        for (name, row) in EVIDENCE["records"].as_object().unwrap() {
+            assert_eq!(data["core"][name], row["client"]);
+            assert_eq!(records[name]["sdk"], row["sdk"]);
+            let mut changed = records[name].clone();
+            changed["sdk"] = json!(["fixed", "int"]);
+            assert!(confirmed(name, &changed).is_none());
+            changed = records[name].clone();
+            changed["editor97563"] = json!(["unit"]);
+            assert!(confirmed(name, &changed).is_none());
+            assert!(confirmed("Other", &records[name]).is_none());
+        }
+        let cat = Catalog::new(&data["core"], &records, &Value::Null);
+        let subscriptions = cat.subscriptions();
+        for (name, n) in [
+            ("TriggerAddEventGameTimeEvent", 2),
+            ("TriggerAddEventUnitSpendVital", 3),
+        ] {
+            assert!(subscriptions
+                .as_array()
+                .unwrap()
+                .contains(&json!([name, n])));
+        }
     }
 }

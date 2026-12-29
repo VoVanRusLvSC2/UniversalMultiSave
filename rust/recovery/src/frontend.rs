@@ -82,10 +82,9 @@ fn startup(core: &Value, editor: &Value) -> Result<String, String> {
     let mut constructors = json!({});
     let mut borrowed = json!({});
     for (name, row) in editor.as_object().ok_or("missing editor declarations")? {
-        let sig = &row["sdk"];
-        if *sig != row["editor97563"] || sig.as_array().is_none_or(Vec::is_empty) {
+        let Some(sig) = catalog::confirmed(name, row) else {
             continue;
-        }
+        };
         if name.starts_with("TriggerAddEvent")
             && !matches!(
                 name.as_str(),

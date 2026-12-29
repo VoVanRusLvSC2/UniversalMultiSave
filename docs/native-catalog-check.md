@@ -27,6 +27,14 @@ Eight SDK entries declare a void return where both registration tables record a 
 
 Signature agreement establishes arity and types for these builds. It cannot establish property safety on an individual control, runtime side effects, or save/load equivalence. For example, [DialogControlGetDialog](https://mapster.talv.space/galaxy/reference/dialog-control-get-dialog) and [DialogControlGetType](https://mapster.talv.space/galaxy/reference/dialog-control-get-type) accept an integer handle. A recreated object must still belong to the correct parent and match the expected control type. [DialogControlIsEnabled](https://mapster.talv.space/galaxy/reference/dialog-control-is-enabled) also requires the player. A single shared boolean cannot represent per-player state.
 
+## Applying independent signature evidence
+
+The [checked observations](../rust/recovery/src/signature_evidence.json) record the client registration index, decoded signature and conflicting SDK declaration for each of the ten differences. For client 96921 the checker reconstructs these observations and fails on drift. A different client build is compared to the editor separately. The original columns stay available for diagnostics.
+
+The [Rust resolver](../rust/recovery/src/catalog.rs) uses the editor signature when the editor and client agree and the SDK still matches the recorded discrepancy. A change to either declaration invalidates that exception. A return type is insufficient evidence of the side effects of a call.
+
+For example, the [day and night event reference](https://mapster.talv.space/galaxy/reference/trigger-add-event-game-time-event) omits the trigger in its declaration, while its examples supply the trigger first. The [vital expenditure reference](https://mapster.talv.space/galaxy/reference/trigger-add-event-unit-spend-vital) also omits that parameter. Recovery can now check both event shapes with the trigger in slot zero. Rebinding still requires a stable listener, a supported filter and evidence for the referenced unit. [Regression tests](../src/tests/test-placed-events47.py) exercise the generated registration on 100 successive replacements and reject ambiguous or shadowed calls.
+
 ## Checking region argument positions
 
 The Rust check also validates seven [reader signatures](../rust/galaxy/src/inventory/readers.rs) against both catalog columns. An argument is identified by its zero-based index and the exact arity. The result field `verified_region_parameters` should be 7 for the current inventory. The R2657 reference run passed all seven checks. This verifies argument types and positions only.
