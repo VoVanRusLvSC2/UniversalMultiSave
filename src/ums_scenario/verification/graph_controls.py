@@ -4,7 +4,7 @@ from ..source import shape
 from ..native import core
 
 from ..analysis.cursor_flow import linked_widgets
-from ..analysis.control_plan import ControlPlan, covered_operations, retained_meter
+from ..analysis.control_plan import covered_operations
 
 
 def verified_routes(report, *, projected_only=False):
@@ -117,8 +117,6 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
         branches.add(child)
         kinds[key] = {raw[child]}
         uses[key] = ([maker], effects.split(","), [], [], [])
-    single = {r.split("\t")[2] for r in report if r.startswith("DialogLifetime\tDialog\t")
-              and r.endswith("Private constructor, 1 children, explicit absence")}
     staged_routes = staged_children(facts, children, staged, triggers, uses, kinds)
     # Resolve scalar hosts first. Both the preset projection and the original
     # cursor analysis must identify the same, independently proven sibling.
@@ -135,101 +133,30 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
                 projected[item]==projected[sibling] and host not in dict(facts["gridAnchors"]) and
                 raw[sibling]=="c_triggerControlTypeButton"):
             grids[item] = sibling
-    links = {}
-    for row in report:
-        if row.startswith("WindowPreset\t"):
-            _, owner, _, _, pairs = row.split("\t")
-            for pair in pairs.split(","):
-                if ">" in pair:
-                    child, target = pair.split(">")
-                    links[child] = (owner, target)
-    ordered = sorted(enumerate(report.copy()), key=lambda pair: len(pair[1].split("\t"))>2 and
-                     pair[1].split("\t")[2] in links)
-    for i, line in ordered:
-        parts = line.split("\t", 3)
-        if parts[:2] != ["Partial", "Control"]:
-            continue
-        path = parts[2]
-        if path in guarded and parts[3].startswith("Stock decoration with separate window"):
-            continue
-        if path in guarded:
-            report[i]=f"Partial\tControl\t{path}\tTyped child with runtime parent check. External call may change dialog cursor."
-        if path in projected and path in raw:
-            parent, codec = projected[path], "Raw48"
-        elif path in children and parts[3].startswith("Recreate under "):
-            parent, codec = children[path][0], "Child"
-        else:
+    # Resolve host dependencies, property baselines and event bindings once,
+    # against the same report snapshot for all children of this factory.
+    data = dict(
+        projected=projected, raw=raw, children={p: item[0] for p, item in children.items()},
+        guarded=guarded, staged=staged_routes, excluded=ui_excluded, branches=branches,
+        external=includes, grids=grids, hosts=hosts, lists={p: item[0] for p, item in lists.items()},
+        retained={(parent, path) for parent, item in (retained or {}).items() for path in item[2]},
+    )
+    for i, path, parent, codec, action, proof in core.builder_controls(report, graph, uses, kinds, data):
+        if action == "guard":
+            report[i] = (f"Partial\tControl\t{path}\tTyped child with runtime parent check. "
+                         "External call may change dialog cursor.")
             continue
         name = shape(path)
-        if (codec=="Raw48" and name in uses and len(kinds.get(name, ()))>1 and
-                path not in guarded and path not in branches and path not in ui_excluded and
-                not any(ref.split("[")[0].split(".")[0] in includes for ref in (path,parent))):
+        if action == "mixed":
             from .mixed_controls import bind
-            if bind(facts,path,parent,raw[path],uses[name],report,graph,routes):
+            if bind(facts, path, parent, raw[path], uses[name], report, graph, routes):
                 report[i] = (f"Supported\tControl\t{path}\tBuilder stock control. Per-slot type, "
                              "property journal, placement and event routes checked. Fade interpolation approximate.")
             continue
-        if name not in uses or len(kinds.get(name, ())) != 1:
-            continue
-        if any(ref.split("[")[0].split(".")[0] in includes for ref in (path, parent)):
-            continue
-        native, = kinds[name]
-        if codec == "Raw48" and raw[path] != native:
-            continue
+        native, target, sample, reset, checkbox, archived, journal = proof
         kind = native.removeprefix("c_triggerControlType")
-        makers, writes, events, escapes, baseline = uses[name]
-        escapes = unresolved_uses(graph, path, escapes)
-        checkbox = kind == "CheckBox" and makers == ["libNtve_gf_CreateDialogItemCheckBox"]
-        plan = ControlPlan.from_effects(path, native, (makers, writes, events, escapes, baseline))
-        archived = (parent in (retained or {}) and path in retained[parent][2] and
-                    path not in guarded and path not in staged_routes and codec=="Child" and retained_meter(plan))
-        from ..analysis.control_plan import projected_meter
-        split_meter = (codec=="Raw48" and path not in guarded and path not in staged_routes
-                       and path not in branches and projected_meter(plan))
-        progress = archived or split_meter or (kind=="ProgressBar" and codec=="Child" and makers==["DialogControlCreate"]
-                    and not events and path not in staged_routes and parent in single
-                    and {"DialogControlSetPosition","DialogControlSetSize"} <= set(writes))
-        journal = (codec=="Child" and path in lists and native==lists[path][0]
-                   and path not in guarded and path not in staged_routes)
-        if (not checkbox and not progress and not journal and kind not in {"Label", "Button", "Image"}) or escapes or len(makers)!=1:
-            continue
-        if not plan.routable(routes):
-            continue
-        allowed = plan.operations()
-        if archived or journal:
-            allowed.update(plan.writes)
-        # A delay between allocation and style can leave an inherited value.
-        # Only a single unaliased child can be replaced without affecting z-order.
-        reset = (codec=="Child" and parent in single and not events and path in staged_routes
-                 and makers==["libNtve_gf_CreateDialogItemLabel"]
-                 and set(writes) <= {"libNtve_gf_SetDialogItemText","libNtve_gf_SetDialogItemStyle",
-                                     "libNtve_gf_SetDialogItemColor","DialogControlFadeTransparency"}
-                 and bool(set(writes)-allowed))
-        if reset:
-            allowed.update({"libNtve_gf_SetDialogItemStyle","libNtve_gf_SetDialogItemColor"})
-        if "DialogControlSetPositionRelative" in writes:
-            owner, target = links.get(path, (None, None))
-            if codec=="Raw48" and path in grids and kind=="Image" and set(writes)<={
-                    "DialogControlSetPositionRelative","DialogControlSetVisible","DialogControlSetEnabled",
-                    "libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemDesaturated"}:
-                target = grids[path]
-            elif (codec != "Child" or owner != parent or hosts.get(name) != [target]
-                    or target not in graph.built or graph.built[target][1:] != (parent, "Child")
-                    or target in graph.builder_anchors):
-                continue
-            allowed.add("DialogControlSetPositionRelative")
-        # A projected builder child uses the same keyed Raw48 record as
-        # an independent allocation. Child-only and displaced slots do not.
-        sample = 0
-        if (codec == "Raw48" and path not in guarded and path not in branches
-                and path not in staged_routes and path not in ui_excluded):
-            sample = plan.sample_mask(allowed)
-        if plan.missing(allowed) and not sample:
-            continue
-        if checkbox and any(not any(r.startswith(f"ChildChecked49\tControl\t{path}\t") and
-                                     r.split("\t")[4]==fn for r in report) for fn in events):
-            continue
-        if "DialogControlSetPositionRelative" in writes:
+        makers, writes, events, _, _ = uses[name]
+        if target is not None:
             if codec=="Raw48":
                 graph.grid_anchors[path] = target
             else:

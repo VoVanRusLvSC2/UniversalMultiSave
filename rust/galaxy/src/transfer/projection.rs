@@ -9,7 +9,7 @@ use super::{
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 const RELATIVE: &str = "DialogControlSetPositionRelative";
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Clone)]
 pub struct Effects {
     pub makers: Vec<String>,
     pub writes: Vec<String>,

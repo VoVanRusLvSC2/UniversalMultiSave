@@ -2,6 +2,7 @@
 //! bank preflight, nested loops and read/write statement.
 mod arrays;
 pub mod art;
+pub mod builder;
 pub mod closing;
 pub mod contracts;
 pub mod copies;

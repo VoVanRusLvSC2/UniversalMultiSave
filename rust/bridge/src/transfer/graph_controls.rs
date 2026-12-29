@@ -8,17 +8,17 @@ use ums_galaxy::transfer::{
     Names, Routes,
 };
 
+fn read_effects(row: &Bound<'_, PyAny>, start: usize) -> PyResult<Effects> {
+    Ok(Effects {
+        makers: strings(&row.get_item(start)?)?,
+        writes: strings(&row.get_item(start + 1)?)?,
+        events: strings(&row.get_item(start + 2)?)?,
+        escapes: strings(&row.get_item(start + 3)?)?,
+        baseline: names(&row.get_item(start + 4)?)?,
+    })
+}
 fn effects(row: &Bound<'_, PyAny>) -> PyResult<(String, Effects)> {
-    Ok((
-        row.get_item(0)?.extract()?,
-        Effects {
-            makers: strings(&row.get_item(1)?)?,
-            writes: strings(&row.get_item(2)?)?,
-            events: strings(&row.get_item(3)?)?,
-            escapes: strings(&row.get_item(4)?)?,
-            baseline: names(&row.get_item(5)?)?,
-        },
-    ))
+    Ok((row.get_item(0)?.extract()?, read_effects(row, 1)?))
 }
 fn locations(rows: &Bound<'_, PyAny>) -> PyResult<Vec<(usize, String)>> {
     rows.try_iter()?
@@ -146,7 +146,96 @@ fn unresolved_uses(
 ) -> Vec<String> {
     projection::unresolved(&delayed, path, &reasons)
 }
+
+// Preserve the original effect rows in the host for the mixed-kind verifier.
+// Read the five common columns into the same representation as graph planning.
+type ChildProof = (String, Option<String>, u32, bool, bool, bool, bool);
+type ChildEdit = (
+    usize,
+    String,
+    String,
+    &'static str,
+    &'static str,
+    Option<ChildProof>,
+);
+#[pyfunction]
+fn builder_controls(
+    report: Vec<String>,
+    g: &Bound<'_, PyAny>,
+    uses: &Bound<'_, PyDict>,
+    kinds: &Bound<'_, PyDict>,
+    data: &Bound<'_, PyDict>,
+) -> PyResult<Vec<ChildEdit>> {
+    use ums_galaxy::transfer::builder::{self, Decision, Evidence};
+    let read = |field: &str| {
+        data.get_item(field)?
+            .ok_or_else(|| PyValueError::new_err(format!("Missing builder input: {field}")))
+    };
+    let mut facts = Evidence {
+        projected: read("projected")?.extract()?,
+        raw: read("raw")?.extract()?,
+        children: read("children")?.extract()?,
+        external: names(&read("external")?)?,
+        guarded: names(&read("guarded")?)?,
+        staged: names(&read("staged")?)?,
+        excluded: names(&read("excluded")?)?,
+        branches: names(&read("branches")?)?,
+        lists: read("lists")?.extract()?,
+        retained: read("retained")?.extract()?,
+        hosts: read("hosts")?.extract()?,
+        grids: read("grids")?.extract()?,
+        delayed: g.getattr("delayed_clicks")?.extract()?,
+        anchored: names(&g.getattr("builder_anchors")?)?,
+        ..Evidence::default()
+    };
+    for (key, row) in uses.iter() {
+        facts.effects.insert(key.extract()?, read_effects(&row, 0)?);
+    }
+    for (key, set) in kinds.iter() {
+        facts.kinds.insert(key.extract()?, names(&set)?);
+    }
+    for (key, row) in g.getattr("built")?.downcast::<PyDict>()?.iter() {
+        facts.built.insert(
+            key.extract()?,
+            (row.get_item(1)?.extract()?, row.get_item(2)?.extract()?),
+        );
+    }
+    let edits = g
+        .py()
+        .allow_threads(move || builder::plan(facts, &report))
+        .map_err(PyValueError::new_err)?;
+    Ok(edits
+        .into_iter()
+        .map(|edit| {
+            let (action, proof) = match edit.decision {
+                Decision::Guarded => ("guard", None),
+                Decision::Mixed => ("mixed", None),
+                Decision::Stock(p) => (
+                    "stock",
+                    Some((
+                        p.native,
+                        p.anchor,
+                        p.sample,
+                        p.inherited,
+                        p.checkbox,
+                        p.archived,
+                        p.journal,
+                    )),
+                ),
+            };
+            (
+                edit.index,
+                edit.path,
+                edit.parent,
+                if edit.projected { "Raw48" } else { "Child" },
+                action,
+                proof,
+            )
+        })
+        .collect())
+}
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(builder_controls, module)?)?;
     module.add_function(wrap_pyfunction!(selection_bindings, module)?)?;
     module.add_function(wrap_pyfunction!(project_controls, module)?)?;
     module.add_function(wrap_pyfunction!(verified_routes, module)?)?;

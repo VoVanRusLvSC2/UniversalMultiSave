@@ -97,6 +97,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Placed units | [Stop and rebind handover](../rust/galaxy/src/events/rewind.rs), [callback conditions](../rust/galaxy/src/events/conditions.rs), [GUI references](../rust/map/src/gui/placed.rs) |
 | Click and hover dispatch | [AST route inventory](../rust/galaxy/src/clicks.rs), [packed callbacks](../rust/galaxy/src/clicks/packed.rs), [frame slots](../rust/galaxy/src/clicks/dispatch.rs) and [selection loops](../rust/galaxy/src/clicks/selection.rs) |
 | Projected controls | [Control eligibility, aliases and placement proofs](../rust/galaxy/src/transfer/projection.rs) |
+| Controls created inside a dialog factory | [Sibling order, placement, property sampling and checkbox events](../rust/galaxy/src/transfer/builder.rs), [bridge](../rust/bridge/src/transfer/graph_controls.rs) and [host graph edits](../src/ums_scenario/verification/graph_controls.py) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |
@@ -112,6 +113,13 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Timer windows | [Recovery query](../src/ums_scenario/frontend/recovery/scenario_effects.js), [recipe validation](../rust/galaxy/src/transfer/window_recipes.rs) |
 | Modifiable custom data | [XML](../rust/map/src/user_fields.rs), [selectors](../rust/galaxy/src/transfer/user_selectors.rs), [value codecs](../rust/galaxy/src/transfer/user_fields.rs) |
 | Upgrade effects | [catalog targets](../rust/map/src/catalog_targets.rs) |
+
+## Following a dialog control through the planner
+
+1. Recovery records the allocation site, its effects, and the callback that consumes the control. Selection aliases must point back to the same declaration. The native planner keeps the source row index through filtering so a discarded neighbor cannot donate its property history.
+2. The projection pass compares those facts with the field inventory. It plans changes on a private copy for candidate layout groups. It publishes the group only when every required field has a profile.
+3. For children created in a factory, the builder processes independent siblings first. A relative scalar placement requires a proven sibling in the same window and an identical target in the preset and the AST. Grid images use a separate sibling proof. A checkbox requires the corresponding checked subscription in addition to the callback route.
+4. The host applies the resulting edits in order. A mixed grid still needs the per-slot checks in [mixed_controls.py](../src/ums_scenario/verification/mixed_controls.py). The packed-script verifier independently checks event routes. A passing static check cannot establish what the game engine rendered.
 
 ## Review invariants
 
