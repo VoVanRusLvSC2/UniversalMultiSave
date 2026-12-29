@@ -1,0 +1,73 @@
+// Compact ownership for static per-player and scalar sources.
+// @forward
+// Forward releases when other writes cannot be observed.
+void UMSR_DropVision(revealer h) { if (h!=null) { VisRevealerDestroy(h); } }
+// @workers
+// Retire the matching owner even when the map used LastCreated.
+void UMSR_DropVision(revealer h) {
+    int i;
+    if (h==null) { return; }
+@drop
+    VisRevealerDestroy(h);
+}
+// Persist live vision only. Engine handles never enter the bank.
+void UMSR_SaveVision() {
+    int i;
+    int mask;
+@save
+}
+// Remove future regions and recreate missing ones for mapped owners.
+void UMSR_LoadVision() {
+    int i;
+    int p;
+    int mask;
+    int target;
+@load
+}
+// @scalarDrop
+    if (@field==h) { @field=null; }
+// @scalarSave
+    UMS_SaveBool(@key,@field!=null);
+// @positive
+    if (UMS_LoadBool(@key) && p<=0) { DataTableSetString(true,"UMS.Block","Invalid vision owner"); return; }
+// @scalarLoad
+    if (@field!=null) { VisRevealerDestroy(@field); @field=null; }
+    p=UMS_GetMappedPlayer(@player);@check
+    if (UMS_LoadBool(@key)) {
+        if (@field==null) { @field=VisRevealerCreate(p,@area); }
+        if (@field==null) { DataTableSetString(true,"UMS.Block","Cannot restore vision "+@key); }
+    } else if (@field!=null) { VisRevealerDestroy(@field); @field=null; }
+// @gridDrop
+    i=0;
+    while (i<@size) {
+        if (@field==h) { @field=null; }
+        i+=1;
+    }
+// @gridSave
+    mask=0;
+    i=0;
+    while (i<@size) {
+        if (@field!=null) { mask=mask | (1<<i); }
+        i+=1;
+    }
+    UMS_SaveInt(@key,mask);
+// @gridLoad
+    mask=UMS_LoadInt(@key);
+    target=0;
+    i=0;
+    while (i<@size) {
+        if ((mask & (1<<i))!=0) {
+            p=UMS_GetMappedPlayer(i);
+            if (p<0 || p>=@size || (p==0 && i!=0)) { DataTableSetString(true,"UMS.Block","Invalid vision owner"); return; }
+            target=target | (1<<p);
+        }
+        i+=1;
+    }
+    i=0;
+    while (i<@size) {
+        if ((target & (1<<i))!=0) {
+            if (@field==null) { @field=VisRevealerCreate(i,@area); }
+            if (@field==null) { DataTableSetString(true,"UMS.Block","Cannot restore vision "+@key); }
+        } else if (@field!=null) { VisRevealerDestroy(@field); @field=null; }
+        i+=1;
+    }

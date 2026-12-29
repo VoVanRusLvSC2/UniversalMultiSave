@@ -6,6 +6,7 @@ use pyo3::{
     types::{PyDict, PyTuple},
 };
 use std::collections::{HashMap, HashSet};
+use ums_galaxy::vision::{camera, fixed};
 use ums_galaxy::{
     inventory::policy::Field,
     vision::{
@@ -205,9 +206,81 @@ impl VisionRegistry {
     }
 }
 
+#[pyfunction]
+fn vision_fixed<'py>(
+    rows: &Bound<'py, PyAny>,
+    query: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let out = PyDict::new(rows.py());
+    let fields = fields(rows)?;
+    let names = fixed::candidates(&fields);
+    if names.is_empty() {
+        return Ok(out);
+    }
+    let keys = serde_json::to_string(&names).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let sites = query.call1((keys,))?.extract::<String>()?;
+    let result: Vec<fixed::Factory> =
+        serde_json::from_str(&sites).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    for (field, recipe) in fixed::resolve(&fields, &result) {
+        out.set_item(field, recipe)?;
+    }
+    Ok(out)
+}
+
+#[pyfunction]
+fn fixed_vision_workers(
+    recipes: &Bound<'_, PyDict>,
+    transformed: &str,
+) -> PyResult<(String, HashMap<String, String>)> {
+    let inputs = recipes
+        .iter()
+        .map(|(key, value)| Ok((key.extract()?, value.extract()?)))
+        .collect::<PyResult<_>>()?;
+    let result = fixed::emit(inputs, transformed);
+    Ok((result.source, result.owners))
+}
+
+#[pyfunction]
+fn camera_bounds(
+    units: Vec<String>,
+    sites: &Bound<'_, PyAny>,
+) -> PyResult<Option<(Vec<String>, usize)>> {
+    let Some(anchor) = units.first().and_then(|code| camera::native_header(code)) else {
+        return Ok(None);
+    };
+    let mut output = vec![];
+    let mut count = 0;
+    for (i, src) in units.into_iter().enumerate() {
+        if src.contains("UMS49_Camera") || src.contains("ums49Camera") {
+            return Ok(None);
+        }
+        let positions = if src.contains("CameraSetBounds") {
+            let Some(found) = sites.call1((&src,))?.extract::<Option<Vec<Site>>>()? else {
+                return Ok(None);
+            };
+            found
+        } else {
+            vec![]
+        };
+        count += positions.len();
+        if i != 0 && positions.is_empty() {
+            output.push(src);
+            continue;
+        }
+        let Some(code) = camera::instrument(&src, positions, (i == 0).then_some(anchor)) else {
+            return Ok(None);
+        };
+        output.push(code);
+    }
+    Ok((count > 0).then_some((output, count)))
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("VISION_HOOKS", hooks::HOOKS.to_vec())?;
     module.add_class::<VisionRegistry>()?;
+    module.add_function(wrap_pyfunction!(vision_fixed, module)?)?;
+    module.add_function(wrap_pyfunction!(fixed_vision_workers, module)?)?;
+    module.add_function(wrap_pyfunction!(camera_bounds, module)?)?;
     module.add_function(wrap_pyfunction!(vision_registry, module)?)?;
     module.add_function(wrap_pyfunction!(vision_sources, module)?)?;
     module.add_function(wrap_pyfunction!(vision_codec, module)?)?;

@@ -316,7 +316,7 @@ function umsPingDrops(text) {
 
 // Collect persistent fields directly from top-level declarations. Fold only
 // integral expressions in the parsed syntax tree. No map code is executed.
-function umsStorage(text,sizes) {
+function umsStorage(text,sizes,allGlobals=false) {
     const file=umsAnalysisFile("storage.galaxy",text);
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -366,7 +366,7 @@ function umsStorage(text,sizes) {
     for(const n of file.statements) {
         if(tag(n)==="StructDeclaration") records.push([spell(n.name),n.members.map(declaration)]);
         if(tag(n)==="TypedefDeclaration") aliases.push(declaration(n));
-        if(tag(n)==="VariableDeclaration" && /^(?:gv|gt)_/.test(spell(n.name)) &&
+        if(tag(n)==="VariableDeclaration" && (allGlobals || /^(?:gv|gt)_/.test(spell(n.name))) &&
            !n.modifiers?.some(m=>tag(m)==="ConstKeyword")) globals.push(declaration(n));
     }
     return JSON.stringify([globals,records,aliases]);

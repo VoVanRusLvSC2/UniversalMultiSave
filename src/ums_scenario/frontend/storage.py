@@ -7,9 +7,11 @@ from .recovery_ast import _parser_input, _worker_parser
 
 
 @lru_cache(maxsize=3)
-def storage(source, external_sizes=()):
+def storage(source, external_sizes=(), *, all_globals=False):
     vm,_=_worker_parser()
-    encoded=vm.get("umsStorage")(_parser_input(source),json.dumps(external_sizes))
+    # Keep the editor-only cache key independent of the full script projection.
+    args = (True,) if all_globals else ()
+    encoded = vm.get("umsStorage")(_parser_input(source), json.dumps(external_sizes), *args)
     if not encoded:
         return None
     rows = core.expand_fields(encoded)

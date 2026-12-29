@@ -1,6 +1,6 @@
 // Placed handles may be retired only when no subsequent use needs their identity.
 // Whole-map handles can be toggled but must remain live.
-function umsVisionIds(source, spec, motionCovered=false, trace=false, lowered=false) {
+function umsVisionIds(source, spec, motionCovered=false, trace=false, lowered=false, fixed=false) {
     const file=new sdk_parser.Parser().parseFile("vision.galaxy",source);
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -32,6 +32,7 @@ function umsVisionIds(source, spec, motionCovered=false, trace=false, lowered=fa
         }
         if(tag(n)!=="Identifier") continue;
         const key=text(n);
+        if(fixed && key==="VisRevealerEnable") return "[]";
         if(names.has(key) && n.parent.expression!==n) return "[]";
         if(/^Region(?:Set|Add|Remove|Attach|Detach|Offset|Move|FromName|Replace|Clear|Destroy)/.test(key)) {
             // Moving a placed region does not invalidate its stable ID when
@@ -120,7 +121,7 @@ function umsVisionIds(source, spec, motionCovered=false, trace=false, lowered=fa
     fields: for(const path of JSON.parse(spec)) {
         const root=path.split(/[.\[]/)[0];
         if(!globals.has(root)||shadows.has(root)) continue;
-        const sites=[], operations=new Map();
+        const sites=[], operations=new Map(), factories=[];
         // Extraction can reorder functions, never operations inside one body.
         function record(item,kind,value) {
             if(!trace) return;
@@ -160,6 +161,7 @@ function umsVisionIds(source, spec, motionCovered=false, trace=false, lowered=fa
                 continue;
             }
             if(tag(e)!=="BinaryExpression"||text(e.operatorToken)!=="="||e.left!==item) continue fields;
+            if(fixed && text(e.right)==="null") continue fields;
             if(text(e.right)==="null") {
                 record(item,"clear","");
                 continue;
@@ -169,6 +171,13 @@ function umsVisionIds(source, spec, motionCovered=false, trace=false, lowered=fa
                make.arguments.length!==2||!pure(make.arguments[0])||
                call(e.right)!=="VisRevealerLastCreated"||e.right.arguments.length) continue fields;
             const region=make.arguments[1];
+            if(fixed) {
+                // Capture expressions only from the verified adjacent statements.
+                // The compact bank identifies a cell by its owning player.
+                const index=tag(item)==="ElementAccessExpression"?text(item.argumentExpression):"";
+                if(!["NumericLiteral","Identifier"].includes(tag(make.arguments[0]))) continue fields;
+                factories.push([path,text(make.arguments[0]),index,call(region),region.arguments?.length===1?text(region.arguments[0]):""]);
+            }
             if(call(region)==="RegionEntireMap" && !region.arguments.length && entireSafe) {
                 record(item,"create",text(make.arguments[0]));
                 sites.push("entire");
@@ -177,6 +186,10 @@ function umsVisionIds(source, spec, motionCovered=false, trace=false, lowered=fa
             if(mutable || call(region)!=="RegionFromId"||region.arguments.length!==1||
                !/^[1-9][0-9]*$/.test(text(region.arguments[0]))) continue fields;
             sites.push(Number(text(region.arguments[0])));
+        }
+        if(fixed) {
+            if(factories.length===1 && sites.length===1) result.push(factories[0]);
+            continue;
         }
         // For a direct struct member the root is uninitialized and every
         // access was to a sibling. A whole-record escape rejected it above.

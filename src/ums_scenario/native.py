@@ -24,6 +24,7 @@ required = (
     "late_widgets", "WIDGET_CREATORS", "widget_families", "WidgetSites", "indexed_families", "delayed_siblings", "suspended_dialogs", "helper_diagnostics",
     "shared_retirements",
     "ui_layouts", "ui_widgets", "ui_live", "ui_slots", "ui_player_images", "filter_copies", "certify_copies",
+    "vision_fixed", "fixed_vision_workers", "camera_bounds",
     "VISION_HOOKS", "vision_observe", "vision_registry", "vision_sources", "vision_release",
     "vision_codec", "vision_describe",
     "placed_regions", "placed_points", "placed_manifest", "region_scope", "region_readers", "region_origins",

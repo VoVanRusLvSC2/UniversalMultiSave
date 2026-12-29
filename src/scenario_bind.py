@@ -505,10 +505,7 @@ def expand(
             variables, trigger_names = global_ids(source, root, code, revision)
             pins.update(variables)
             pins.update(trigger_ids(root, original, trigger_names, revision))
-        recipes = vision.regions(original)
-        if recipes and any(kind=="revealer" and path not in recipes for path,kind,_ in fields(original)):
-            # One dynamic owner requires a shared registry across all aliases.
-            recipes = {}
+        recipes = vision.regions(original, require_complete=True)
         marker_origin = code
         marker_source, markers = objective_pings(marker_origin, lifecycle)
         from ums_scenario.rewind import marker_preflight

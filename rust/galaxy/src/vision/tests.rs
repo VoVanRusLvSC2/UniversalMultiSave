@@ -125,3 +125,47 @@ fn scoped_plan_preserves_lifecycle_order_and_collisions() {
     ctx.namespace = "void UMSR47_VisRevealerEnable()";
     assert!(run(&ctx).is_none());
 }
+
+#[test]
+fn compact_source_requires_unique_player_identity() {
+    let rows = vec![field("state.view[i0]", 8)];
+    let make = |i: &str| {
+        (
+            "state.view[]".into(),
+            "who".into(),
+            i.to_string(),
+            "RegionFromId".into(),
+            "7".into(),
+        )
+    };
+    let resolved = fixed::resolve(&rows, &[make("who")]);
+    assert_eq!(resolved.len(), 1);
+    assert!(fixed::resolve(&rows, &[make("ally")]).is_empty());
+    assert!(fixed::resolve(&rows, &[make("who"), make("who")]).is_empty());
+    let fallback = fixed::emit(
+        resolved.clone(),
+        "VisRevealerDestroy(h); UMSR_DropVision(h);",
+    );
+    assert!(fallback.owners.is_empty());
+    assert!(fallback.source.contains("void UMSR_DropVision("));
+    let active = fixed::emit(resolved, "// VisRevealerDestroy(h);");
+    assert_eq!(active.owners.len(), 1);
+    assert!(active.source.contains("RegionFromId(7)"));
+}
+
+#[test]
+fn bounds_follow_the_real_native_include() {
+    let source="/* include \"oops\" */\ninclude \"TriggerLibs/NativeLib\"\r\n// 🟢\nCameraSetBounds(a,b,true);";
+    let pos = source
+        .split("CameraSetBounds")
+        .next()
+        .unwrap()
+        .chars()
+        .count();
+    let call = (pos, pos + 15, "CameraSetBounds".into());
+    let at = camera::native_header(source).unwrap();
+    let output = camera::instrument(source, vec![call.clone()], Some(at)).unwrap();
+    assert!(output.ends_with("UMS49_CameraSetBounds(a,b,true);"));
+    assert!(camera::instrument(source, vec![call.clone(), call], Some(at)).is_none());
+    assert!(camera::native_header(&format!("include \"another\"\n{source}")).is_none());
+}
