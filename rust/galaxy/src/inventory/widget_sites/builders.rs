@@ -40,7 +40,7 @@ pub struct Output {
     pub equivalent: Vec<(String, usize)>,
     pub repairs: Vec<Loop>,
 }
-fn single(name: &str, owner: &str, source: String, members: Vec<String>) -> Recipe {
+pub(super) fn single(name: &str, owner: &str, source: String, members: Vec<String>) -> Recipe {
     Recipe {
         name: name.into(),
         owner: owner.into(),
@@ -48,7 +48,7 @@ fn single(name: &str, owner: &str, source: String, members: Vec<String>) -> Reci
         members,
     }
 }
-fn fragment(required: Vec<String>, indexed: bool) -> Fragment {
+pub(super) fn fragment(required: Vec<String>, indexed: bool) -> Fragment {
     let indexed = if indexed {
         required.iter().cloned().collect()
     } else {

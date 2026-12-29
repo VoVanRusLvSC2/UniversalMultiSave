@@ -520,7 +520,7 @@ impl WidgetSites {
             .call_method1("update", (counts,))?;
         obj.getattr("direct_claims")?
             .call_method1("update", (added,))?;
-        for name in isolated {
+        for name in isolated.into_values() {
             obj.getattr("observed_widgets")?.set_item(name, "Control")?;
         }
         Ok(result)

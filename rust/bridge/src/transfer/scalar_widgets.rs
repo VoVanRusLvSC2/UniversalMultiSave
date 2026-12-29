@@ -15,6 +15,7 @@ use ums_galaxy::{
         builders::{Builders, Scope},
         dimensions::{self, Counts, Dimensions, Handles, Type},
         fragment::{Fragment, CREATORS},
+        late::Late,
     },
     transfer::{Names, Routes},
 };
@@ -242,18 +243,7 @@ fn widget_families<'py>(
     let equivalent = outputs.get_item(0)?;
     let repairs = outputs.get_item(1)?;
     let builders = read_builders(plan, registered, !repairs.is_none())?;
-    let mut scope = Scope {
-        counts: evidence.get_item("counts")?.extract()?,
-        observed: evidence.get_item("observed")?.extract()?,
-        eligible: evidence.get_item("eligible")?.extract()?,
-        candidates: evidence.get_item("candidates")?.extract()?,
-        borrowed: evidence.get_item("borrowed")?.extract()?,
-        workers: names(&evidence.get_item("workers")?)?,
-        ..Default::default()
-    };
-    for (name, slots) in cells.iter() {
-        scope.slots.push((name.extract()?, slots.extract()?));
-    }
+    let scope = read_scope(evidence, cells)?;
     let compiled = builders.bind(&scope, |query, code| project(query, code, parse))?;
     let result = PyDict::new(plan.py());
     for row in compiled.recipes {
@@ -271,8 +261,104 @@ fn widget_families<'py>(
     }
     Ok((result, repeated))
 }
+fn read_scope(evidence: &Bound<'_, PyAny>, cells: &Bound<'_, PyDict>) -> PyResult<Scope> {
+    let mut scope = Scope {
+        counts: evidence.get_item("counts")?.extract()?,
+        observed: evidence.get_item("observed")?.extract()?,
+        eligible: evidence.get_item("eligible")?.extract()?,
+        candidates: evidence.get_item("candidates")?.extract()?,
+        borrowed: evidence.get_item("borrowed")?.extract()?,
+        workers: names(&evidence.get_item("workers")?)?,
+        ..Default::default()
+    };
+    for (name, slots) in cells.iter() {
+        scope.slots.push((name.extract()?, slots.extract()?));
+    }
+    Ok(scope)
+}
+#[pyfunction]
+fn late_widgets(
+    tree: &Bound<'_, PyAny>,
+    plan: &Bound<'_, PyAny>,
+    result: &Bound<'_, PyDict>,
+    evidence: &Bound<'_, PyAny>,
+    outputs: &Bound<'_, PyTuple>,
+    parse: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    let delayed = outputs.get_item(0)?;
+    let repairs = outputs.get_item(1)?;
+    let facts = tree.get_item("widgets")?;
+    let scope = read_scope(
+        evidence,
+        &evidence.get_item("slots")?.downcast_into::<PyDict>()?,
+    )?;
+    let mut late = Late {
+        registrations: rows(&facts, "registrations")?,
+        delayed: rows(&facts, "delayedChildren")?,
+        repeated: evidence.get_item("repeated")?.extract()?,
+        dimensions: evidence.get_item("dimensions")?.extract()?,
+        ..Default::default()
+    };
+    if !delayed.is_none() && !late.repeated.is_empty() {
+        late.explicit = rows(&facts, "explicitChildren")?;
+        late.eligible = scope.eligible.clone();
+        for row in tree.get_item("state")?.get_item("globals")?.try_iter()? {
+            let row = row?;
+            let key = row.get_item(0)?.extract::<String>()?;
+            if row.get_item(1)?.eq("int")?
+                && !row.get_item(2)?.is_truthy()?
+                && scope.candidates.contains(&key)
+                && scope.counts.get(&key) == Some(&1)
+            {
+                late.eligible.insert(key);
+            }
+        }
+    }
+    if !repairs.is_none() {
+        late.repairs = names(&repairs)?;
+        late.detached = rows(plan, "detachedRows")?;
+    }
+    for (field, row) in result.iter() {
+        let key = field.extract::<String>()?;
+        if !row.get_item(0)?.is_truthy()? && !row.get_item(1)?.is_instance_of::<PyDict>() {
+            late.hosts.insert(key.clone(), row.get_item(2)?.extract()?);
+        }
+        late.fields.insert(key);
+    }
+    let additions = late.bind(&scope, |query, code| project(query, code, parse))?;
+    for (owner, member) in additions.members {
+        let row = result
+            .get_item(&owner)?
+            .ok_or_else(|| PyValueError::new_err("Missing constructor owner"))?;
+        let mut members = row.get_item(2)?.extract::<Vec<String>>()?;
+        members.push(member);
+        result.set_item(
+            owner,
+            (
+                row.get_item(0)?,
+                row.get_item(1)?,
+                PyTuple::new(result.py(), members)?,
+            ),
+        )?;
+    }
+    for row in additions.controls {
+        if !delayed.is_none() {
+            let targets = match &row.body {
+                Body::Single(_) => vec![&row.name],
+                Body::Indexed(cells) => cells.iter().map(|c| &c.target).collect(),
+            };
+            delayed.set_item(&row.name, (&row.owner, PyTuple::new(result.py(), targets)?))?;
+        }
+        save_recipe(result, row)?;
+    }
+    for (field, owner, lo, hi, text) in additions.loops {
+        repairs.set_item(field, (owner, lo, hi, text))?;
+    }
+    Ok(())
+}
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("WIDGET_CREATORS", PyTuple::new(module.py(), CREATORS)?)?;
+    module.add_function(wrap_pyfunction!(late_widgets, module)?)?;
     module.add_function(wrap_pyfunction!(widget_families, module)?)?;
     module.add_function(wrap_pyfunction!(widget_dimensions, module)?)?;
     module.add_function(wrap_pyfunction!(fixed_widget_slots, module)?)?;

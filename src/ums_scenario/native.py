@@ -21,7 +21,7 @@ required = (
     "borrowed_actors", "worker_models", "worker_layout", "worker_code", "MAX_WORKER_BYTES",
     "checkpoint_ref", "area_witness", "null_statement",
     "project_widgets", "widget_dimensions", "fixed_widget_slots", "widget_loop_members",
-    "WIDGET_CREATORS", "widget_families", "WidgetSites", "indexed_families", "delayed_siblings", "suspended_dialogs", "helper_diagnostics",
+    "late_widgets", "WIDGET_CREATORS", "widget_families", "WidgetSites", "indexed_families", "delayed_siblings", "suspended_dialogs", "helper_diagnostics",
     "shared_retirements",
     "ui_layouts", "ui_widgets", "ui_live", "ui_slots", "ui_player_images", "filter_copies", "certify_copies",
     "copy_statement", "check_listeners", "CATALOG_WRITERS", "catalog_writes", "catalog_overlaps", "catalog_prime",

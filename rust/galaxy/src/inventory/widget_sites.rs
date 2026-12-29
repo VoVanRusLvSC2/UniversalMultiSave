@@ -4,6 +4,7 @@ pub mod builders;
 pub mod diagnostics;
 pub mod dimensions;
 pub mod fragment;
+pub mod late;
 pub mod panels;
 pub mod projection;
 pub mod rewrite;
@@ -98,7 +99,8 @@ pub struct Assignments {
     pub branches: Sites,
     pub counts: BTreeMap<String, usize>,
     pub added: Names,
-    pub isolated: Names,
+    // Use the first source site for deterministic publication across processes.
+    pub isolated: Sites,
 }
 
 impl Syntax {
@@ -388,12 +390,41 @@ impl Syntax {
                 for start in pending.keys() {
                     out.sites.insert(*start, getter("Control").into());
                 }
-                out.isolated.insert(field.clone());
+                if let Some(first) = pending.keys().next() {
+                    out.isolated.insert(*first, field.clone());
+                }
             }
             out.claims.extend(pending);
             out.added.insert(field.clone());
         }
         state.claimed.extend(out.added.iter().cloned());
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn guarded_children_follow_first_claim_not_hash_or_identifier_order() {
+        let mut syntax = Syntax::default();
+        let mut state = State::default();
+        state.observed.insert("window".into(), "Dialog".into());
+        for (field, pos) in [("alpha", 80), ("zeta", 11), ("zeta", 42)] {
+            syntax
+                .registrations
+                .push((field.into(), "Control".into(), pos));
+            syntax
+                .owners
+                .push((field.into(), "Control".into(), "window".into()));
+            syntax.ends.insert(pos, pos + 2);
+            state.guarded.insert(field.into(), "window".into());
+        }
+        let result = syntax.assign(&mut state, &[], Assignments::default());
+        assert_eq!(
+            result.isolated.into_iter().collect::<Vec<_>>(),
+            vec![(11, "zeta".into()), (80, "alpha".into())]
+        );
+        assert_eq!(result.claims.len(), 3);
     }
 }

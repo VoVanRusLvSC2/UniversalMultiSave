@@ -5,7 +5,6 @@ import json
 from ..frontend.recovery_ast import _parser_input, _worker_parser, index
 from ..native import core
 from ..presentation import binding_key
-from ..source import shape
 from .widget_handles import handle_dimensions, map_records, record_handles
 
 
@@ -66,20 +65,12 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
         from .relative_windows import retain_complete_links
         retain_complete_links(result, anchors, plan.get("deferredWindows", ()), links)
     if plan.get("genericEvents"):
-        # The window may have multiple equivalent constructors while a
-        # detached child has just one writer. Its own exact site set is
-        # checked separately and never added to the window constructor.
-        single = {name for name, kind, dims, _ in tree["state"]["globals"]
-                  if kind == "int" and not dims and name in candidates and counts[name] == 1}
-        _repeated_children(tree["widgets"], result, repeated, eligible | single, observed, delayed)
-        _delayed_children(tree, result, dimensions, observed, slots, counts, delayed)
-        if loop_children is not None:
-            # Detached factories cannot acquire a borrowed worker handle.
+        scope.update(slots=slots, dimensions=dimensions, repeated=repeated)
+        core.late_widgets(tree, plan, result, scope, (delayed, loop_children), index)
+        if loop_children is not None and plan.get("layerRows"):
+            from .layer_rows import layered_rows
             owned = {k: v for k, v in dimensions.items() if k not in borrowed} if borrowed else dimensions
-            _detached_rows(plan, result, owned, observed, counts, loop_children)
-            if plan.get("layerRows"):
-                from .layer_rows import layered_rows
-                layered_rows(tree, plan["layerRows"], owned, observed, counts, result, loop_children)
+            layered_rows(tree, plan["layerRows"], owned, observed, counts, result, loop_children)
     if labels is not None:
         for field, owner in plan.get("inheritedLabels", {}).items():
             if (owner in result and field in result and result[field][0]==owner
@@ -126,83 +117,6 @@ def _journal_rows(tree, plan, candidates, counts, observed, payloads):
             plan["loopFamilies"][owner] = ([[members, low, high]], [])
             plan["loopChildren"].extend(fragments)
             payloads.update(markers)
-
-
-def _detached_rows(plan, result, dimensions, observed, counts, repairs):
-    """Attach independent indexed repairs without creating future cells on parent replay."""
-    for name, owner, low, high, code in plan.get("detachedRows", ()):
-        dims = dimensions.get(name, ())
-        if (len(dims) != 1 or observed.get(name) != "Control" or counts[name] != 1
-                or owner not in result or name in repairs or name in result
-                or not 0 <= low < high <= dims[0]):
-            continue
-        parent, initial, members = result[owner]
-        if parent or isinstance(initial, dict) or name in members:
-            continue
-        fragment = _project(code, [name], bounded_loop=True)
-        if fragment:
-            result[owner] = (parent, initial, (*members, name))
-            repairs[name] = (owner, low, high, fragment)
-
-
-def _repeated_children(facts, result, repeated, eligible, observed, delayed):
-    """Late children must not be constructed by a restore before their first claim."""
-    if not repeated or delayed is None:
-        return
-    writes = {}
-    for key, kind, pos in facts["registrations"]:
-        if key in eligible and kind=="Control":
-            writes.setdefault(key, set()).add(pos)
-    groups = {}
-    for owner, key, pos, recipe in facts.get("explicitChildren", ()):
-        if owner in repeated and key in writes and key not in result and observed[key]=="Control":
-            groups.setdefault((owner,key,recipe),set()).add(pos)
-    for (owner,key,recipe), sites in groups.items():
-        if sites != writes[key]:
-            continue
-        fragment = _project(recipe,[key])
-        if fragment:
-            parent, initial, members = result[owner]
-            result[owner] = (parent, initial, (*members,key))
-            result[key] = (owner,fragment,())
-            delayed[key] = (owner,(key,))
-
-
-def _delayed_children(tree, result, dimensions, observed, slots, counts, delayed):
-    """Attach independent child factories without extending the parent's initial body.
-
-    A load before the wait must leave these controls absent. Match the exact
-    registered writer and require all cells of an array to share one owner.
-    """
-    facts = tree["widgets"]
-    registrations = {(name, pos) for name, kind, pos in facts["registrations"] if kind == "Control"}
-    grouped = {}
-    for owner, target, pos, recipe in facts.get("delayedChildren", ()):
-        name = shape(target)
-        if (owner not in result or result[owner][0] or isinstance(result[owner][1], dict)
-                or name in result or name not in dimensions or observed.get(name) != "Control"
-                or (name, pos) not in registrations):
-            continue
-        if target != name and target not in slots.get(name, ()):
-            continue
-        if target == name and dimensions[name]:
-            continue
-        grouped.setdefault((owner, name), {})[target] = recipe
-
-    for (owner, name), recipes in grouped.items():
-        if len(recipes) != counts[name] or set(recipes) != set(slots.get(name, {name})):
-            continue
-        bodies = {key: _project(recipe, [name], {name} if name in slots else ())
-                  for key, recipe in recipes.items()}
-        if not all(bodies.values()):
-            continue
-        parent, initial, members = result[owner]
-        if name in members:
-            continue
-        result[owner] = (parent, initial, (*members, name))
-        result[name] = (owner, bodies if name in slots else bodies[name], ())
-        if delayed is not None:
-            delayed[name] = (owner, tuple(bodies))
 
 
 def map_record_handles(source, include_names=(), preset_scalars=None):
