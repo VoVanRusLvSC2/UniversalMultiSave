@@ -23,6 +23,7 @@ required = (
     "copy_statement", "check_listeners", "CATALOG_WRITERS", "catalog_writes", "catalog_overlaps", "catalog_prime",
     "user_writers", "user_selectors_for_map",
     "user_routine", "user_calls", "USER_CODECS",
+    "selection_target", "selection_transfer", "selection_readback",
     "surface_widget", "worker_transfer",
     "window_styles", "window_templates", "window_startup", "guarded_constructor",
     "registered_widget", "slot_guard", "slot_owns", "variant_guard", "borrowed_guard",

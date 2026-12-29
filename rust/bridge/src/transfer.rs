@@ -2,6 +2,7 @@
 //! share a checked array envelope and the same plan for resolving owners.
 mod events;
 mod registered;
+mod selections;
 mod shared;
 mod shared_hosts;
 mod shared_routes;
@@ -189,6 +190,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     windows::register(module)?;
     surface::register(module)?;
     widgets::register(module)?;
+    selections::register(module)?;
     shared::register(module)?;
     shared_hosts::register(module)?;
     shared_routes::register(module)?;

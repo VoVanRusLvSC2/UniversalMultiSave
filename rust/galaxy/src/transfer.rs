@@ -10,6 +10,7 @@ pub mod owners;
 pub mod phases;
 pub mod registered;
 pub mod router;
+pub mod selections;
 pub mod shared;
 pub mod shared_factory;
 pub mod shared_hosts;

@@ -3,6 +3,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from math import prod
 
+from ..native import core
 from ..presentation import binding_key
 from ..templates import galaxy
 from ..source import shape
@@ -17,79 +18,15 @@ class Selection:
 
     dialog: bool = field(default=False, repr=False)
 
-    @property
-    def target_key(self):
-        return binding_key(self.target, "Dialog" if self.dialog else "Control")
-
-    @property
-    def address(self):
-        return '"' + self.target_key + '"' + "".join(
-            f'+"_"+IntToString(slot{j})' for j in range(len(self.dimensions)))
-
-    @property
-    def decode(self):
-        return " ".join(f"slot{j}=p%{size}; p=p/{size};"
-                        for j, (_, size) in reversed(list(enumerate(self.dimensions))))
-
+    # Keep this frozen dataclass in the UMS12 schema signature. The values
+    # used for capture, reconstruction and peer checks are compiled in Rust.
     def target_check(self):
-        locals_ = "\n    ".join(f"int slot{j};" for j in range(len(self.dimensions)))
-        return render("SelectionTarget48", name=self.target_key, locals=locals_, decode=self.decode,
-                      address=self.address, condition=(f'!UMS_LoadBool({self.address}+"Live")' if self.dialog
-                          else f'UMS_LoadInt({self.address}+"Raw48")!={self.native}+2'), size=str(self.size))
-
-    @property
-    def size(self):
-        return prod(int(size) for _, size in self.dimensions)
+        return core.selection_target(self)
 
     def transfer(self, action, field, loops, key_line, checks, conflicts):
-        if action not in ("Save", "Prepare"):
-            return ""
-        cell = self.target
-        if cell.split("[", 1)[0] in conflicts:
-            cell = "@global@" + cell
-        for j, (index, _) in enumerate(self.dimensions):
-            cell = cell.replace("[" + index + "]", f"[slot{j}]")
-        if action == "Save":
-            for i, size in loops:
-                checks.append(f"        {i}=0; while ({i}<{size}) {{")
-            checks.extend([key_line, f'        if (!UMSF48_CheckSelection(k,UMS_LoadInt(k+"Alias"),{self.size})) {{ DataTableSetString(true,"UMS.Block","Invalid selection slot "+k); return false; }}'])
-            if self.dialog:
-                checks.append("        "+galaxy("DialogVacancyCheck50").strip())
-            if self.native or self.dialog:
-                checks.append(f'        if (!UMSF48_Selected{self.target_key}(k)) {{ DataTableSetString(true,"UMS.Block","Missing selection target "+k); return false; }}')
-            for i, _ in reversed(loops):
-                checks.append(f"        {i}+=1; }}")
-            return self.capture(field, cell)
-        return self.restore(field, cell)
-
-    def capture(self, field, cell):
-        # The first match is canonical. A terminal key also guards against truncated
-        # snapshots. On rollback all of those slots must still agree.
-        begin = " ".join(f"slot{j}=0; while (slot{j}<{size}) {{"
-                         for j, (_, size) in enumerate(self.dimensions))
-        end = " ".join(f"slot{j}+=1; }}" for j in reversed(range(len(self.dimensions))))
-        return render("SelectionCapture48", field=field, cell=cell, begin=begin, end=end,
-                      vacant=galaxy("DialogVacancy50").strip().replace("@field", field) if self.dialog else "")
-
-    def restore(self, field, cell):
-        owner = ""
-        if self.parent:
-            # A selection has its own indices. Only decoded owner slots belong
-            # in the dialog projection, including swapped dimensions.
-            parent = self.parent.replace("[i", "[slot")
-            owner = f" || !UMSF48_SelectionOwner({self.address},{cell},{parent})"
-        return render("SelectionRestore48", field=field, cell=cell, owner=owner,
-                      empty='UMS_LoadInt(k+"Empty50")' if self.dialog else "c_invalidDialogControlId",
-                      decode=self.decode, size=str(self.size))
-
-
-def render(template, **values):
-    body = galaxy(template)
-    if template not in {"SelectionTarget48", "SelectionVerify50"}:
-        body = " ".join(line.strip() for line in body.splitlines())
-    for name, value in values.items():
-        body = body.replace("@" + name, value)
-    return body
+        code, guards = core.selection_transfer(self, action, field, loops, key_line, conflicts)
+        checks.extend(guards)
+        return code
 
 
 def compile_selections(aliases, links, lines, report, raw, pages=None):
@@ -238,27 +175,10 @@ def certify_selections(plans, rows, report, lines, stock_checks):
     dims = {field: axes for field, kind, axes in rows if kind in ("Control", "Dialog")}
 
     def readback(field, plan, owner, dialog, role):
-        axes = dims[field]
-        if plan.size * prod(int(size) for _,size in axes)>4096:
+        helper = core.selection_readback(plan, field, dims[field])
+        if helper is None:
             return False
-        key = binding_key(field,role)
-        locals_ = [axis for axis,_ in axes] + [f"slot{i}" for i in range(len(plan.dimensions))]
-        names = set(locals_) | {"savedKey","selectedItem","expectedSlot","scanSlot","p"}
-        if any(path.split("[")[0].split(".")[0] in names for path in (field,owner,dialog)):
-            return False
-        if plan.dialog:
-            vacancy = 'selectedItem>0 || selectedItem!=UMS_LoadInt(savedKey+"Empty50")'
-            invalid = f'!UMS_LoadBool({plan.address}+"Live")'
-        else:
-            vacancy = "selectedItem!=c_invalidDialogControlId"
-            invalid = f'!UMSF48_SelectionOwner({plan.address},selectedItem,{dialog.replace("[i","[slot")})'
-        helper = render("SelectionVerify50", name=key,
-                        locals="\n    ".join(f"int {x};" for x in locals_),
-                        begin=" ".join(f"{i}=0; while ({i}<{n}) {{" for i,n in axes),
-                        end=" ".join(f"{i}+=1; }}" for i,_ in reversed(axes)),
-                        key='"'+key+'"'+"".join(f'+"_"+IntToString({i})' for i,_ in axes),
-                        field=field, size=str(plan.size), decode=plan.decode, vacancy=vacancy,
-                        cell=owner.replace("[i","[slot"), invalid=invalid)
+        key = binding_key(field, role)
         lines.append(helper)
         digest = _fingerprint([t.text for t in tokens(helper)])
         stock_checks.append(f'    if (!UMSF50_Selection{key}()) {{ DataTableSetString(true,"UMS.VerifyError","Selection mismatch "+"{key}"); return false; }}')
