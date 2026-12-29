@@ -80,8 +80,8 @@ fn widgets(input: &Bound<'_, PyAny>, scripts: &Bound<'_, PyAny>) -> PyResult<Wid
     })
 }
 
-type RouteRow = (&'static str, Option<String>, Vec<String>);
-type DecisionRow = (Option<String>, Option<String>, bool, Option<RouteRow>);
+pub(super) type RouteRow = (&'static str, Option<String>, Vec<String>);
+type DecisionRow = (Option<String>, Option<String>, Option<RouteRow>);
 
 fn handles(
     decl: &Bound<'_, PyAny>,
@@ -196,6 +196,7 @@ fn classify_fields(
     life: &Bound<'_, PyAny>,
     ui: &Bound<'_, PyAny>,
     events: &Bound<'_, PyAny>,
+    regions: &Bound<'_, PyAny>,
 ) -> PyResult<(Vec<DecisionRow>, Routes)> {
     let scripts = decl.getattr("scripts")?;
     let policy = declarations(decl, life, &scripts)?;
@@ -217,15 +218,17 @@ fn classify_fields(
         .map(|pair| pair?.extract())
         .collect::<PyResult<_>>()?;
     let subscriptions = super::bindings::project(events, &scripts)?;
-    let (decisions, targets) = selection::select(
-        &fields,
-        &policy,
-        &widgets,
-        &lifetimes,
-        &subscriptions,
-        manual,
-    )
-    .map_err(PyValueError::new_err)?;
+    let facts = selection::Facts {
+        declarations: policy,
+        widgets,
+        handles: lifetimes,
+        events: subscriptions,
+        values: super::values::values(life, &scripts)?,
+        regions: super::values::regions(regions, &scripts)?,
+    };
+    let (decisions, targets) = facts
+        .select(&fields, manual)
+        .map_err(PyValueError::new_err)?;
     let output = fields
         .iter()
         .zip(decisions)
@@ -236,8 +239,10 @@ fn classify_fields(
                 }
                 Route::Handle(h) => handle_row(h),
                 Route::Trigger(t) => trigger_row(t),
+                Route::Region(r) => super::values::region_row(r),
+                Route::Value(v) => super::values::value_row(v),
             });
-            (decision.kind, decision.note, decision.managed, route)
+            (decision.kind, decision.note, route)
         })
         .collect();
     Ok((output, targets))

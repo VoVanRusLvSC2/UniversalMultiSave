@@ -130,6 +130,7 @@ pub struct Lifetime {
     pub destroyed_all: HashSet<&'static str>,
     pub objectives: HashSet<String>,
     pub retired_triggers: HashSet<String>,
+    pub single_use: HashSet<String>,
 }
 impl Lifetime {
     fn observe(&mut self, tree: &Syntax<'_>, i: usize, scripts: &HashSet<String>) {
@@ -236,6 +237,22 @@ impl Evidence {
     ) -> Result<(), String> {
         let tree = Syntax::parse(source)?;
         let ts = &tree.items;
+        if let Some((_, facts)) = lifetime.as_mut() {
+            // Count identifiers, including declarations. A one-use revealer
+            // still needs a runtime null guard for unobserved external writes.
+            let mut counts = std::collections::HashMap::new();
+            for item in ts.iter().filter(|item| item.kind == Kind::Name) {
+                counts
+                    .entry(item.text)
+                    .and_modify(|seen| *seen = false)
+                    .or_insert(true);
+            }
+            facts.single_use = counts
+                .into_iter()
+                .filter(|(_, unique)| *unique)
+                .map(|(key, _)| key.to_string())
+                .collect();
+        }
         let token = |i: usize| ts.get(i).map_or("", |t| t.text);
         let canonical = |i| {
             let name = token(i);

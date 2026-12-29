@@ -1,17 +1,12 @@
-"""Inventory map fields before binding and emitting their transfers.
-
-Classifiers return True when a declaration has a final disposition, including
-an explicit exclusion. Only portable rows are appended to the transfer list.
-"""
+"""Project native inventory decisions into ordered inputs for the emitters."""
 from __future__ import annotations
 
-import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from .ui_candidates import registered, window
-from ..source import PARTIAL, TYPES, UI, shape
+from ..native import core
 
 if TYPE_CHECKING:
     from ..analysis.globals import ScriptState
@@ -22,7 +17,6 @@ if TYPE_CHECKING:
 @dataclass(frozen=True, slots=True)
 class Declarations:
     source: str
-    code: str
     expanded: bool
     scripts: ScriptState
     script_paths: Collection
@@ -40,6 +34,7 @@ class Declarations:
 
 @dataclass(frozen=True, slots=True)
 class Lifetime:
+    single_use: Collection
     destroyed: Collection
     destroyed_all: Collection
     empty_handles: Mapping
@@ -80,6 +75,7 @@ class Widgets:
 
 @dataclass(frozen=True, slots=True)
 class Regions:
+    sources: Mapping
     startup_fields: Mapping
     batch_fields: Collection
     handoffs: Handoffs | None
@@ -104,15 +100,27 @@ class Inventory:
     bindings: dict
     geometries: dict
     region_args: dict
-    region_sources: dict
     placed_fields: set
     dynamic_regions: set
     dispatch_candidates: dict[int, int] = field(default_factory=dict)
 
 
-def apply_route(path, t, loops, route, scripts: ScriptState, events: Subscriptions, out: Inventory) -> None:
+def apply_route(path, t, loops, route, decl: Declarations, events: Subscriptions,
+                regions: Regions, out: Inventory) -> None:
     """Apply the native decision, retaining typed report slots for later proofs."""
+    scripts = decl.scripts
     mode, dependency, notes = route
+    if mode == "probe_rectangle":
+        # Only commit instrumentation after the source editor confirms
+        # every constructor site in the rewritten include.
+        from .rectangle_sites import bind
+        recipe = bind(path, decl.source, regions.handoffs, scripts, out.report)
+        if recipe:
+            mode, dependency, notes = core.rectangle_route(path, *recipe)
+        else:
+            mode, dependency = dependency, None
+    if mode == "dispatch":
+        out.dispatch_candidates[len(out.rows)] = len(out.report)
     out.report.extend(notes)
     if mode in {"unsupported", "excluded"}:
         return
@@ -135,6 +143,24 @@ def apply_route(path, t, loops, route, scripts: ScriptState, events: Subscriptio
     elif mode == "area_alias":
         from .region_aliases import verdict
         verdict(path, scripts.static_refs[path], out.report)
+    elif mode == "identity":
+        out.bindings[t] = scripts.identities[t]
+    elif mode == "private_shape":
+        out.geometries[path] = dependency
+    elif mode in {"region", "mixed_shape", "placed", "argument", "dynamic"}:
+        out.bindings[t] = scripts.region_ids
+        if mode == "mixed_shape":
+            out.geometries[path] = dependency
+        elif mode == "placed":
+            out.placed_fields.add(path)
+        elif mode == "argument":
+            out.region_args[path] = regions.sources[path][1]
+        elif mode == "dynamic":
+            out.dynamic_regions.add(path)
+    elif mode in {"live_value", "builder_value"}:
+        out.live_fields[path] = t
+        if mode == "builder_value":
+            out.report.append(window(path))
     elif mode == "guarded":
         out.isolated[path] = dependency
     elif mode == "builder":
@@ -152,143 +178,7 @@ def apply_route(path, t, loops, route, scripts: ScriptState, events: Subscriptio
         out.report.append(registered(path, t))
     elif mode == "grid":
         out.grids.add(path)
-    elif mode not in {"image", "external", "included", "vacant", "reference", "unresolved"}:
+    elif mode not in {"image", "external", "included", "vacant", "reference", "unresolved", "dispatch", "ordinary"}:
         raise ValueError(f"Unknown field disposition {mode!r} for {path}")
     storage = "int" if mode in {"sentinel", "dormant", "vacant"} else t
     out.rows.append((path, storage, loops))
-
-
-def region_or_identity(path, t, loops, decl: Declarations, regions: Regions, out: Inventory) -> bool:
-    if decl.expanded and t=="region" and path in decl.scripts.union_events:
-        out.bindings[t]=decl.scripts.region_ids
-        out.report.append(f"Supported\tregion\t{path}\tOwned union. Literal base, extension, bounds and subscription identity checked.")
-        out.rows.append((path,t,loops))
-        return True
-    if decl.expanded and t=="region" and shape(path) in decl.scripts.private_shapes:
-        form=decl.scripts.private_shapes[shape(path)]
-        out.geometries[path]=form
-        out.report.append(f"Supported\tregion\t{path}\tPrivate {form} bounds, null and readback. AST excludes escaping handles.")
-        out.rows.append((path,t,loops))
-        return True
-    if decl.expanded and t=="region":
-        out.bindings[t]=decl.scripts.region_ids
-        recipe = decl.scripts.mixed_regions.get(path)
-        if not loops and path not in regions.startup_fields and path not in regions.batch_fields and not recipe:
-            from .rectangle_sites import bind as bind_rectangle
-            recipe = bind_rectangle(path,decl.source,regions.handoffs,decl.scripts,out.report)
-        if not loops and recipe and path not in regions.startup_fields and path not in regions.batch_fields:
-            ids, surfaces=recipe
-            out.geometries[path]="MixedRect49:"+",".join(map(str,ids))
-            status="Partial" if surfaces else "Supported"
-            detail=" External effects need separate verification." if surfaces else ""
-            out.report.append(f"{status}\tregion\t{path}\tPlaced ID or constructed rectangle, bounds and null checked.{detail}")
-            out.report.append("\t".join(("MixedRect49","region",path,out.geometries[path].partition(":")[2],*surfaces)))
-            out.rows.append((path,t,loops))
-            return True
-        if (not loops and path in regions.batch_fields) or (path.endswith("[i0]") and
-                any(name.startswith(path[:-4]+"[") for name in regions.batch_fields)):
-            out.report.append(f"Supported\tregion\t{path}\tOrdered shared registration, immutable geometry, bounds readback and stable frame identity. Handler delivery assessed separately")
-            out.rows.append((path,t,loops))
-            return True
-        if not loops and path in regions.startup_fields:
-            out.placed_fields.add(path)
-            status="Partial" if path in decl.scripts.mutable_geometry else "Supported"
-            note=" Additive geometry may change." if path in decl.scripts.mutable_geometry else ""
-            out.report.append(f"{status}\tregion\t{path}\tStartup identity, host and offset.{note}")
-            out.rows.append((path,t,loops))
-            return True
-        if not loops and path in out.region_sources:
-            fn, codes = out.region_sources[path]
-            out.region_args[path] = codes
-            out.report.append(f"Supported\tregion\t{path}\tStartup argument via {fn}. Verified source set and null.")
-            out.report.append("\t".join(("RegionArgument49","region",path,fn,*map(str,codes))))
-            out.rows.append((path,t,loops))
-            return True
-        if shape(path) in decl.scripts.placed_origins:
-            out.placed_fields.add(path)
-            out.report.append(f"Supported\tregion\t{path}\tManifest-only reference, null, host and offset. Subscription lifetime checked separately.")
-            out.rows.append((path,t,loops))
-            return True
-        out.dynamic_regions.add(path)
-        placed="Placed ID, " if decl.scripts.region_ids else ""
-        out.report.append(f"Partial\tregion\t{path}\t{placed}null and same-session dynamic identity with offset. Foreign dynamic regions remain unverified")
-        out.rows.append((path,t,loops))
-        return True
-    if decl.expanded and t in decl.scripts.identities:
-        out.bindings[t]=decl.scripts.identities[t]
-        out.report.append(f"Partial\t{t}\t{path}\tVerified reference by map identity only. External state stays live.")
-        out.rows.append((path,t,loops))
-        return True
-    return False
-
-
-def value(path, t, loops, managed, decl: Declarations, life: Lifetime, widgets: Widgets, out: Inventory) -> None:
-    if managed:
-        if shape(path) in life.member_goals:
-            slots, objective_factories, chain = life.member_goals[shape(path)]
-            out.report.append(f"ObjectiveMember50\tObjective\t{path}\t{','.join(map(str,slots))}\t{','.join(objective_factories)}\t{','.join(chain)}")
-        mode, reason = (
-            "Supported",
-            "Managed objective with text, state, visibility and lifetime",
-        )
-    elif decl.expanded and t=="Objective":
-        mode,reason="Partial","Live objective text, state, priority, primary, audience and visibility. Lifetime not proven"
-    elif decl.expanded and t=="actor" and shape(path) in life.visual_paths:
-        mode,reason="Partial","AST factory and observed transform messages. Animation phase and actor lifetime estimated."
-        if shape(path) in decl.scripts.conditional_actors:
-            reason += " Conditional factory. Unregistered last actor reported at capture."
-    elif decl.expanded and t == "sound":
-        mode, reason = "Partial", "Tracked playback and host or position. Offset estimated. Expired and untracked handles become null."
-    elif t == "revealer":
-        # Never infer absence from the declaration alone. Check the live handle
-        # during both capture passes and reject surprises from external code.
-        leaf = path.rsplit(".", 1)[-1].split("[")[0]
-        if decl.expanded and len(re.findall(r"\b" + re.escape(leaf) + r"\b", decl.code)) == 1:
-            out.absent.add(path)
-            mode, reason = (
-                "Partial",
-                "Absent only. A non-null handle blocks capture.",
-            )
-        else:
-            mode, reason = "Unsupported", PARTIAL[t]
-    elif t in PARTIAL:
-        if decl.expanded and t == "trigger":
-            # Remember the precise row and diagnostic while the generic
-            # transfer is provisional. Variable unit bindings already have a final decision.
-            out.dispatch_candidates[len(out.rows)] = len(out.report)
-        mode, reason = "Partial", PARTIAL[t]
-        if decl.expanded and t in UI:
-            out.live_fields[path] = t
-    elif t in TYPES or t in {"playergroup","bitmask"}:
-        mode, reason = "Supported", "Typed checkpoint value"
-    elif t == "Cutscene" and life.cinema:
-        mode, reason = (
-            "Partial",
-            "Tracked scene slot, estimated cursor or named bookmark",
-        )
-    else:
-        mode, reason = "Unsupported", "No safe value decoder or live handle binding"
-    if t == "int" and shape(path) in life.boards:
-        mode, reason = "Partial", "Board slots and observed text, header, icon, font, color, anchor and visibility"
-    if path in life.retiring_boards:
-        out.report.append(f"BoardRelease50\tint\t{path}\t{shape(path)}")
-    if t=="int" and path in life.checked_boards:
-        mode, reason = "Supported", "Private board slot. Checked identity, observed cells, sort and per-player flags"
-    if decl.expanded and t == "timer":
-        reason = (
-            "Observed start, clock and period. Unobserved timers retain pause only."
-        )
-    if decl.expanded and t=="fixed" and path in decl.scripts.clock_ages:
-        reason = "Relative timestamp restored against the provider's native clock"
-        out.report.append(f"ClockAge50\tfixed\t{path}\t{decl.scripts.clock_ages[path]}\t{loops[0][1]}")
-    if decl.expanded and t=="timer" and path in life.startup_timers:
-        mode, reason = "Supported", ("Startup timer array" if loops else "Single startup timer") + ". Observed interval, clock, remaining time and logical pause checked"
-    if decl.expanded and t=="timer" and path in life.timer_ui.retired:
-        mode, reason = "Supported", "Private countdown timer. Recreate or retire, verify presence, duration, remaining time and logical pause"
-    if t == "TimerWindow":
-        mode, reason = life.timer_ui.describe(path, mode, reason, out.report)
-    if mode == "Partial" and t == "Dialog" and path in widgets.builders:
-        out.report.append(window(path))
-    else:
-        out.report.append(f"{mode}\t{t}\t{path}\t{reason}")
-    out.rows.append((path, t, loops))

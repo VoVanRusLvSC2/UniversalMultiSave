@@ -17,6 +17,7 @@ mod shared_hosts;
 mod shared_routes;
 mod subscriptions;
 mod surface;
+mod values;
 mod widgets;
 mod windows;
 use pyo3::{exceptions::PyValueError, prelude::*};
@@ -134,6 +135,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     subscriptions::register(module)?;
     windows::register(module)?;
     surface::register(module)?;
+    values::register(module)?;
     widgets::register(module)?;
     selections::register(module)?;
     shared::register(module)?;

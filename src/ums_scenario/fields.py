@@ -93,7 +93,7 @@ def generate(
     ) if expanded else ({}, {}, {})
     paired = image_pairs.extend_builders(source, builders) if expanded else {}
     # Resolve handle types and lifetime operations on the same syntax tree.
-    hints_and_boards, destroyed, destroyed_all, goals, retired_triggers = core.map_handle_facts(source, scripts.roots)
+    hints_and_boards, destroyed, destroyed_all, goals, retired_triggers, single_use = core.map_handle_facts(source, scripts.roots)
     hints, boards, creates_board = hints_and_boards
     if not expanded:
         boards.clear()
@@ -222,12 +222,13 @@ def generate(
             checked_boards.update(members)
     from .compiler import field_inventory as inventory
     decl = inventory.Declarations(
-        source=source, code=code, expanded=expanded, scripts=scripts, script_paths=script_paths,
+        source=source, expanded=expanded, scripts=scripts, script_paths=script_paths,
         named=named, pins=pins, unused=unused, other=other, owners=owners, hints=hints, stock=stock,
         managed_fields=managed_fields, unit_fields=unit_fields, manual=manual,
     )
     life = inventory.Lifetime(
         destroyed=destroyed, destroyed_all=destroyed_all, empty_handles=empty_handles,
+        single_use=single_use,
         reset_members=reset_members, goals=goals, member_goals=member_goals, visual_paths=visual_paths,
         startup_timers=startup_timers, timer_ui=timer_ui, boards=boards, retiring_boards=retiring_boards,
         checked_boards=checked_boards, cinema=cinema,
@@ -243,29 +244,23 @@ def generate(
         shell_claims=shell_claims, image_recipes=image_recipes,
     )
     regions = inventory.Regions(
-        startup_fields=startup_fields, batch_fields=batch_fields, handoffs=handoffs,
+        startup_fields=startup_fields, batch_fields=batch_fields, handoffs=handoffs, sources=region_sources,
     )
     out = inventory.Inventory(
         report=report, rows=rows, absent=absent, derived=derived, fixed_triggers=fixed_triggers,
         immediate=immediate, tick_triggers=tick_triggers,
         managed_triggers=managed_triggers, isolated=isolated, live_fields=live_fields, dormant=dormant,
         empty_controls=empty_controls, observed=observed, grids=grids, bindings=bindings,
-        geometries=geometries, region_args=region_args, region_sources=region_sources,
+        geometries=geometries, region_args=region_args,
         placed_fields=placed_fields, dynamic_regions=dynamic_regions,
     )
     inputs = gui_rows + scripts.rows
-    decisions, event_units = core.classify_fields(inputs, decl, life, widgets, events_plan)
-    for (path, _, loops), (t, note, managed, route) in zip(inputs, decisions, strict=True):
+    decisions, event_units = core.classify_fields(inputs, decl, life, widgets, events_plan, regions)
+    for (path, _, loops), (kind, note, route) in zip(inputs, decisions, strict=True):
         if note:
             report.append(note)
-        if t is None:
-            continue
-        if route is not None:
-            inventory.apply_route(path, t, loops, route, scripts, events_plan, out)
-            continue
-        if inventory.region_or_identity(path, t, loops, decl, regions, out):
-            continue
-        inventory.value(path, t, loops, managed, decl, life, widgets, out)
+        if kind is not None:
+            inventory.apply_route(path, kind, loops, route, decl, events_plan, regions, out)
 
     from .field_emit import slots
 

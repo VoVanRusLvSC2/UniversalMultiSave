@@ -98,6 +98,7 @@ type MapFacts = (
     HashSet<&'static str>,
     HashSet<String>,
     HashSet<String>,
+    HashSet<String>,
 );
 
 #[pyfunction]
@@ -112,6 +113,7 @@ fn map_handle_facts(source: &str, script_roots: HashSet<String>) -> PyResult<Map
         life.destroyed_all,
         life.objectives,
         life.retired_triggers,
+        life.single_use,
     ))
 }
 

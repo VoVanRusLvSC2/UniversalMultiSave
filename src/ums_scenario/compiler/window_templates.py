@@ -1,7 +1,6 @@
 """Recognize compatible timer window constructors across map restarts."""
 
 from ..native import core
-from ..source import shape
 
 
 def window_templates(code):
@@ -141,27 +140,3 @@ class WindowPlan:
         for family in self.records:
             if self.origins[family] in startup_timers:
                 self.clocks[family.replace("[]","[i0]")] = self.origins[family]
-
-    def describe(self, path, mode, reason, report):
-        if path in self.direct:
-            reason = "AST guarded window, timer binding, existence and per-player visibility"
-        if path in self.checked:
-            mode, reason = "Supported", "Private countdown window. Presence and per-player visibility checked against "+self.checked[path]
-        if shape(path) in self.recipes and self.recipes[shape(path)] is None and path not in self.direct:
-            reason = "Conflicting timer window constructors. Cannot choose a clock or layout for recreation."
-        if self.recipes.get(shape(path)):
-            reason = "Generated builder and per-player visibility"
-            if shape(path) in self.owned:
-                report.append(f"WindowVacancy49\tTimerWindow\t{path}\t{shape(path)}")
-                reason = "Owned window. Constructor, vacancy and visibility checked. Clock and property closure pending"
-                if path in self.clocks:
-                    if shape(path) in self.records:
-                        import json
-                        recipe = json.dumps(self.records[shape(path)], ensure_ascii=True)
-                        report.append(f"WindowRecord50\tTimerWindow\t{path}\t{recipe}")
-                    if path in self.layouts:
-                        report.append(f"WindowLayout49\tTimerWindow\t{path}\t{self.layouts[path]}")
-                    report.append(f"WindowClock49\tTimerWindow\t{path}\t{self.clocks[path]}")
-                    mode = "Supported"
-                    reason = "Owned window. Fixed localized constructor, startup timer binding, vacancy and per-seat visibility checked. Timer binding verified through constructor journal"
-        return mode, reason
