@@ -22,6 +22,7 @@ pub mod parked;
 pub mod private;
 pub mod selections;
 pub mod selectors;
+pub mod shared;
 pub mod staged;
 pub mod stock;
 pub mod workers;

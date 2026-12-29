@@ -91,7 +91,22 @@ fn separate_window_claims(
     .map_err(PyValueError::new_err)
 }
 
+#[pyfunction]
+fn verify_shared_windows(
+    py: Python<'_>,
+    stream: Vec<Py<crate::Token>>,
+    rows: Vec<String>,
+    factories: ums_galaxy::transfer::registry::packed::shared::Factories,
+) -> PyResult<()> {
+    py.allow_threads(|| {
+        let words: Vec<_> = stream.iter().map(|t| t.get().text.as_str()).collect();
+        ums_galaxy::transfer::registry::packed::shared::verify(&words, &rows, &factories)
+    })
+    .map_err(PyValueError::new_err)
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(verify_shared_windows, module)?)?;
     module.add_function(wrap_pyfunction!(verify_selections, module)?)?;
     module.add_function(wrap_pyfunction!(verify_image_cells, module)?)?;
     module.add_function(wrap_pyfunction!(verify_wait_ui, module)?)?;

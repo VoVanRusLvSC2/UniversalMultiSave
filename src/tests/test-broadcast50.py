@@ -50,6 +50,8 @@ assert audit(code,report)==2
 assert "Supported\tDialog\tgv_box\tClosed shared window." in report
 assert "SharedRetire49\tDialog\tgv_box\tBoot\t1" in report
 for original, change in (
+    ("int membership)", "string membership)"),
+    ("int membership)", "intmembership)"),
     ("UMSL47_ForgetControl(p);", ""),
     ("UMSX_DialogDestroy(", "Other("),
     ("UMSF49_VerifyWindow(key,id)", "true"),
@@ -62,6 +64,13 @@ for original, change in (
     except ValueError:
         continue
     raise AssertionError(original)
+
+try:
+    audit(code + "\nvoid UMSF49_SharedWindowSpoof() {}\n", report)
+except ValueError:
+    pass
+else:
+    raise AssertionError("an undeclared shared validator escaped the packed check")
 
 for original, change in (
     ("i=-1;", "i=0;"),

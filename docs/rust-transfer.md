@@ -199,6 +199,12 @@ The compiler uses the original source positions and lexical owners from Recovery
 3. For children created in a factory, the builder processes independent siblings first. A relative scalar placement requires a proven sibling in the same window and an identical target in the preset and the AST. Grid images use a separate sibling proof. A checkbox requires the corresponding checked subscription in addition to the callback route.
 4. The host applies the resulting edits in order. A mixed grid still needs the per-slot checks in [mixed_controls.py](../src/ums_scenario/verification/mixed_controls.py). The packed-script verifier independently checks event routes. A passing static check cannot establish what the game engine rendered.
 
+### Distinguish a cursor, a parent and a player's view
+
+[DialogControlLastCreated](https://mapster.talv.space/galaxy/reference/dialog-control-last-created) returns the most recently created item. The compiler requires a proven route between its creation and publication. After a wait or unresolved call, the [file-local audit](../rust/galaxy/src/transfer/registry/audit.rs) keeps the read and its source location for investigation. It cannot grant a reconstruction recipe. Reports retain distinct candidate routes on each site even when several share a declaration.
+
+[DialogControlGetDialog](https://mapster.talv.space/galaxy/reference/dialog-control-get-dialog) identifies the containing dialog. [DialogControlIsVisible](https://mapster.talv.space/galaxy/reference/dialog-control-is-visible) reads visibility for a specific player. The [runtime owner check](../src/ums_scenario/galaxy/SharedUIOwner.galaxy) therefore cannot certify player-specific visibility. The [packed window verifier](../rust/galaxy/src/transfer/registry/packed/shared.rs) checks the validator signature and token stream, membership guards and removal order separately. Test the returned handle and the per-player state after a seat change.
+
 ### Following an imported call between creation and publication
 
 Galaxy maps can create a button, call a library and then publish the last control handle. A library may dispatch an event that creates a different control. Repeating the constructor on load would then bind the wrong button.
