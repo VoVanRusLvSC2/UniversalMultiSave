@@ -1,10 +1,8 @@
 """Compile one handler to a resumable worker. Map-wide dispatch lives in waits."""
-import re
 
 from ..analysis.call_graph import current_effects
-from ..analysis.liveness import unit_cells
 from ..films import instrument
-from ..source import clean, fields
+from ..source import fields
 from ..native import core
 from ..frontend.recovery_ast import _analysis
 from .entry import entry_values, event_values
@@ -75,40 +73,15 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
         actions = "\n".join(motion["code"])
     tree, count, sleep_lines, bank_lines = effects.wait_tree(actions, ast)
     declarations += "\n" + "\n".join(inline)
-    from ..frontend.recovery_ast import dialog_group
-    group = dialog_group(declarations, actions) if count == 3 else None
-    locals_, data, reset, scalars, audiences, initial = core.worker_prepare(
-        declarations, initial, actions, visual_plan, dict(
+    locals_, data, reset, scalars, audiences, initial, group, image = core.worker_prepare(
+        declarations, initial, actions, visual_plan, code, dict(
             series=bool(series), rectangles=rectangles, timers=set(timers), sounds=set(sounds),
             borrowed={actor for actor, _ in borrowed}, actor_locals=actor_locals, actor_cells=actor_cells,
             motion=(motion["pose"], list(map(tuple, motion["inputs"]))) if motion else None,
-            group=(group["owner"], list(map(tuple, group["inputs"])), group["dialogs"]) if group else None,
-            sound_flags=sound_flags, parked=parked,
+            analysis=ast, count=count, timer=bool(timer_init),
+            events=events, skip=list(skip_fields), sound_flags=sound_flags, parked=parked,
         ),
     )
-    from ..frontend.recovery_ast import image_plan
-    image = image_plan(locals_, actions)
-    if image and re.search(r"\b(?:UMSL47_)?DialogDestroy(?:All\s*\(|\s*\(\s*"+re.escape(image["parent"])+r"\b)", clean(code)):
-        from ..frontend.recovery_ast import parent_recipe
-        parent = image["parent"]
-        proof = parent_recipe(code,parent,with_claim=True)
-        if not proof:
-            raise ValueError("temporary image parent may be destroyed")
-        build, claim = proof
-        foreign = f' || !UMSL47_Owns("{claim}",false,{parent})' if claim else ""
-        key = f'"UMS47.D."+IntToString({parent})'
-        image["registered"] = True
-        image["recreate"][:0] = [
-            f"if ({parent}<=0 || !DataTableValueExists(true,{key}) || !DataTableGetBool(true,{key}){foreign}) {{",
-            *build, "}",
-        ]
-    context, data, keep_image = core.worker_context(actions, data, dict(
-        image=(image["id"], image["inputs"]) if image else None, timer=bool(timer_init),
-        events=events, skip=list(skip_fields),
-    ))
-    locals_.extend(context)
-    if not keep_image:
-        image = None
     # A constructor may be the last lexical use of a local before Wait.
     if code and ("BankLastCreated" in actions or ("LastCreated" in actions and "Dialog" in actions)):
         from .pending_ui import scope
@@ -132,7 +105,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
         analysis=ast, scope=(declarations, initial), owner=owner, bind=control_slots is not None,
         lines=sleep_lines, bank=bank_lines, count=count, required=required, models=bool(visual_plan.names()),
         borrowed=borrowed,
-    ), unit_cells)
+    ))
     counts = dict(sizes)
     flags = []
     if "UMSL48_OwnsChild(" in actions:
@@ -157,10 +130,10 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
         events=events, bookmark=bookmark, parent=shared_parent or "", screen=bool(screen_bound),
         marker=bool(marker_bound), profile=bool(profile_label), skip=bool(skip_fields),
         flags=flags, reset=reset,
-        group=(group["recipe"], group["blend"], group["fade"], group["dialogs"]) if group else None,
+        group=group,
         actors=actor_replay, models=visual_plan.replay(fields),
         motion=motion["replay"] if motion else None, panel=panel_replay,
-        image=(image["recreate"], image["id"], bool(image.get("registered"))) if image else None,
+        image=image,
     ))
     verify_worker(worker)
     if staged_bindings is not None and staging is not None:

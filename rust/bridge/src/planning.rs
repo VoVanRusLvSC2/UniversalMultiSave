@@ -1,7 +1,8 @@
 //! Native worker storage stages. The host supplies Recovery projections for
 //! syntax that depends on the surrounding map, never the order of bank cells.
-use super::models::ModelPlan;
+use super::{models::ModelPlan, queries::analysis::RecoveryAnalysis};
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
+use ums_galaxy::frames::resume::{DialogGroup, Image};
 use ums_galaxy::{
     frames::{
         allocation::{self, Active, Counts, Lines},
@@ -27,6 +28,8 @@ type Prepared = (
     Vec<Pair>,
     Vec<String>,
     String,
+    Option<DialogGroup>,
+    Option<Image>,
 );
 #[pyfunction]
 fn worker_prepare(
@@ -35,15 +38,30 @@ fn worker_prepare(
     initial: String,
     actions: &str,
     visual: &ModelPlan,
+    source: &str,
     input: &Bound<'_, PyDict>,
 ) -> PyResult<Prepared> {
+    let ast: PyRef<'_, RecoveryAnalysis> = row!(input, "analysis");
+    let count: usize = row!(input, "count");
+    let group = if count == 3 {
+        ast.with(py, |a| a.dialog_group(pre, actions))?
+    } else {
+        None
+    };
+    let (binding, group) = match group {
+        Some(g) => (
+            Some((g.owner, g.inputs, g.replay.3.clone())),
+            Some(g.replay),
+        ),
+        None => (None, None),
+    };
     let captures = Captures {
         series: row!(input, "series"),
         rectangles: row!(input, "rectangles"),
         actor_locals: row!(input, "actor_locals"),
         actor_cells: row!(input, "actor_cells"),
         motion: row!(input, "motion"),
-        group: row!(input, "group"),
+        group: binding,
         sound_flags: row!(input, "sound_flags"),
         parked: row!(input, "parked"),
     };
@@ -53,9 +71,23 @@ fn worker_prepare(
         borrowed: row!(input, "borrowed"),
         ..Default::default()
     };
-    let (s, initial) = py
+    let (mut s, initial) = py
         .allow_threads(|| captures.prepare(pre, initial, actions, &visual.0, handles))
         .map_err(PyValueError::new_err)?;
+    let image = ast.with(py, |a| {
+        a.floating_image(&s.declarations.join("\n"), actions, source)
+    })?;
+    let (binding, image) = match image {
+        Some(i) => (Some((i.replay.1.clone(), i.inputs)), Some(i.replay)),
+        None => (None, None),
+    };
+    let entry = Entry {
+        image: binding,
+        timer: row!(input, "timer"),
+        events: row!(input, "events"),
+        skip: row!(input, "skip"),
+    };
+    let used = entry.bind(actions, &mut s).map_err(PyValueError::new_err)?;
     Ok((
         s.declarations,
         s.variables,
@@ -63,27 +95,9 @@ fn worker_prepare(
         s.scalars,
         s.audiences,
         initial,
+        group,
+        if used { image } else { None },
     ))
-}
-
-#[pyfunction]
-fn worker_context(
-    actions: &str,
-    data: Vec<Pair>,
-    input: &Bound<'_, PyDict>,
-) -> PyResult<(Vec<String>, Vec<Pair>, bool)> {
-    let mut s = Storage {
-        variables: data,
-        ..Default::default()
-    };
-    let entry = Entry {
-        image: row!(input, "image"),
-        timer: row!(input, "timer"),
-        events: row!(input, "events"),
-        skip: row!(input, "skip"),
-    };
-    let used = entry.bind(actions, &mut s).map_err(PyValueError::new_err)?;
-    Ok((s.declarations, s.variables, used))
 }
 
 #[pyfunction]
@@ -116,7 +130,6 @@ fn worker_slots(
     actions: &str,
     data: Vec<Pair>,
     input: &Bound<'_, PyDict>,
-    project: &Bound<'_, PyAny>,
 ) -> PyResult<Placed> {
     let controls = row!(input, "controls");
     let handles = crate::control_slots::classify(input, actions, &data, &controls)?;
@@ -140,8 +153,8 @@ fn worker_slots(
     if !live.is_empty() {
         let aliases = allocation::aliases(actions, &plan.fields);
         if !aliases.is_empty() {
-            let split: Option<(String, Vec<String>)> =
-                project.call1((actions, &aliases))?.extract()?;
+            let ast: PyRef<'_, RecoveryAnalysis> = row!(input, "analysis");
+            let split = ast.with(py, |a| a.unit_cells(actions, &aliases))?;
             if let Some((source, roots)) = split {
                 allocation::refine(
                     &source,
@@ -219,7 +232,6 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(worker_extents, module)?)?;
     module.add_function(wrap_pyfunction!(bank_locals, module)?)?;
     module.add_function(wrap_pyfunction!(worker_prepare, module)?)?;
-    module.add_function(wrap_pyfunction!(worker_context, module)?)?;
     module.add_function(wrap_pyfunction!(worker_reads, module)?)?;
     module.add_class::<crate::control_slots::FrameControls>()?;
     module.add_function(wrap_pyfunction!(worker_slots, module)?)?;

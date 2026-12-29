@@ -1,5 +1,4 @@
 """Project Recovery subscript proofs onto the native control-flow graph."""
-import json
 from ..native import core
 
 empty_handle = core.empty_handle
@@ -29,7 +28,5 @@ def refine_unit_cells(source, fields, sleep_lines, live, required):
 
 def unit_cells(source, aliases):
     """Provide one Recovery projection for the native allocation pass."""
-    from ..frontend.recovery_ast import _parser_input, _worker_parser
-    vm, _ = _worker_parser()
-    split = json.loads(vm.get("umsUnitCells")(_parser_input(source), json.dumps(aliases)))
-    return tuple(split) if split else None
+    from ..frontend.recovery_ast import _analysis
+    return _analysis().unit_cells(source, aliases)

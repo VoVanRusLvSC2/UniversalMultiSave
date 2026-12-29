@@ -219,6 +219,7 @@ establish that a mission resumes after a checkpoint.
 | R2714–R2716 | Rust editor handler selection and checked source edits | 467 native tests passed, two packaged checks ignored, Clippy clean. All 400 host suites passed. All 434 differential field checks matched. |
 | R2717–R2719 | Move control aliases, liveness and per-step UI bindings to Rust | 470 Rust tests passed, two packaged checks ignored, Clippy clean. All 400 host suites passed and 434 outputs matched the baseline. Separate frame and scroll checks passed. |
 | R2720–R2722 | Publish verified frame owners, shared routes and UI evidence together. Reproduced a Python type error for a local and global trigger sharing one callback. The compiler now leaves the ambiguous callback under dynamic observation and reports the missing handle. | 474 Rust tests passed, 2 ignored. Clippy clean. All 400 host suites passed. Targeted registrations covered both orders and struct members. All 434 field comparisons matched. |
+| R2726–R2728 | Project live unit cells and private dialog groups in the native worker pass. Check image owners on nested and multiline destruction calls. | 477 Rust tests passed, 2 ignored. Clippy clean. All 400 host suites passed and all 434 field comparisons matched. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

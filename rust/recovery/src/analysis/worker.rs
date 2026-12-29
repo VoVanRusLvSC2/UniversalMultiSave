@@ -5,7 +5,7 @@ use serde_json::json;
 use std::collections::HashSet;
 use ums_galaxy::{
     effects::Effects,
-    frames::{audio, barriers, control_slots, cursor, entry, players},
+    frames::{audio, barriers, control_slots, cursor, entry, players, popup},
     inline,
     liveness::locals::Pair,
     statements,
@@ -185,6 +185,56 @@ impl Analysis<'_> {
             }
         }
         Ok(result)
+    }
+
+    pub fn unit_cells(
+        &mut self,
+        actions: &str,
+        aliases: &[Pair],
+    ) -> Result<Option<(String, Vec<String>)>, Failure> {
+        let raw = self.request(
+            "umsUnitCells",
+            &[
+                Scalar::Text(input(actions.into())),
+                Scalar::Text(literal(&json!(aliases))),
+            ],
+        )?;
+        serde_json::from_str(raw.as_deref().unwrap_or("null")).map_err(decode)
+    }
+
+    pub fn dialog_group(
+        &mut self,
+        declarations: &str,
+        actions: &str,
+    ) -> Result<Option<popup::Popup>, Failure> {
+        let group = self.popup(declarations, actions, false)?;
+        if group.is_null() {
+            return Ok(None);
+        }
+        popup::Popup::from_query(group)
+            .map(Some)
+            .map_err(Failure::InvalidPlan)
+    }
+
+    pub fn floating_image(
+        &mut self,
+        declarations: &str,
+        actions: &str,
+        source: &str,
+    ) -> Result<Option<popup::FloatingImage>, Failure> {
+        let record = self.popup(declarations, actions, true)?;
+        if record.is_null() {
+            return Ok(None);
+        }
+        let mut image =
+            popup::FloatingImage::from_query(record, source).map_err(Failure::InvalidPlan)?;
+        if let Some(parent) = &image.parent {
+            let recipe = self.parent(source.to_owned(), parent)?;
+            image
+                .register(serde_json::from_value(recipe).map_err(decode)?)
+                .map_err(Failure::InvalidPlan)?;
+        }
+        Ok(Some(image))
     }
 
     pub fn control_aliases(

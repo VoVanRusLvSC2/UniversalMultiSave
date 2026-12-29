@@ -280,6 +280,14 @@ impl RecoveryAnalysis {
     ) -> PyResult<(String, ums_galaxy::frames::entry::Prologue)> {
         self.with(py, |a| a.guarded_entry(kind, args, body))
     }
+    fn unit_cells(
+        &self,
+        py: Python<'_>,
+        actions: &str,
+        aliases: Vec<(String, String)>,
+    ) -> PyResult<Option<(String, Vec<String>)>> {
+        self.with(py, |a| a.unit_cells(actions, &aliases))
+    }
     fn sound_references(
         &self,
         py: Python<'_>,

@@ -29,3 +29,7 @@ $conditions
     if (!runActions) { return true; }
     $invoke
     return true;
+// @image_claim
+ || !UMSL47_Owns("$claim",false,$parent)
+// @image_guard
+if ($parent<=0 || !DataTableValueExists(true,"UMS47.D."+IntToString($parent)) || !DataTableGetBool(true,"UMS47.D."+IntToString($parent))$ownership) {

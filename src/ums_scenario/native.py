@@ -41,7 +41,7 @@ required = (
     "film_module", "film_instrument", "campaign_sites", "film_waits",
     "worker_section", "worker_initial",
     "callback_actions", "callback_prototypes", "idle_statements", "worker_extents", "bank_locals",
-    "worker_prepare", "worker_context", "worker_reads", "worker_slots", "FrameControls",
+    "worker_prepare", "worker_reads", "worker_slots", "FrameControls",
     "borrowed_actors", "worker_models", "worker_layout", "worker_code", "MAX_WORKER_BYTES",
     "checkpoint_ref", "area_witness", "null_statement",
     "project_widgets", "widget_dimensions", "fixed_widget_slots", "widget_loop_members",
