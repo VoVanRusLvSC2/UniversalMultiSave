@@ -5,6 +5,7 @@ pub mod camera;
 pub mod codec;
 pub mod fixed;
 pub mod hooks;
+pub mod packed;
 pub mod proofs;
 #[cfg(test)]
 mod tests;

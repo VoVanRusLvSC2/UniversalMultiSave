@@ -11,11 +11,13 @@ use ums_galaxy::{
     positions::{self, Positions},
     recovery,
 };
+mod declarations;
 mod events;
 mod labels;
 pub mod markers;
 pub mod objects;
 mod rewind;
+pub mod sight;
 pub mod triggers;
 
 pub struct Analysis<'a> {
@@ -277,6 +279,78 @@ mod tests {
         );
         assert_eq!(reader.statements("Wait(1.0,1);").unwrap()[0].0, 0);
     }
+    #[test]
+    fn native_vision_project_reads_original_and_publishes_one_file() {
+        use sight::Project;
+        let api = frontend();
+        let cache = Cache::default();
+        let mut session = Session::new(api.bundle("worker").unwrap(), false);
+        let mut analysis = Analysis {
+            frontend: &api,
+            worker: &mut session,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let prefix = "/* 🚀 */\nrevealer[2] gv_signal;\n";
+        let handler="bool gt_Start_Func(bool testConds,bool runActions){VisRevealerCreate(1,RegionFromId(7));gv_signal[1]=VisRevealerLastCreated();return true;}";
+        let original = format!("{prefix}{handler}");
+        let project = Project {
+            code: original.clone(),
+            original: Some(original),
+            ids: vec![7],
+            ..Project::default()
+        };
+        let (file, patch) = analysis.map_vision(project).unwrap().unwrap();
+        assert_eq!(file, None);
+        assert!(patch.source.starts_with(prefix));
+        assert!(patch.source.contains("UMSR47_VisRevealerCreate("));
+        assert_eq!(patch.program.entries[0].0, "gv_signal[i0]");
+        assert_eq!(patch.program.entries[0].1, [("i0".to_string(), 2)]);
+        assert!(patch.runtime.contains("void UMSR47_LoadVision()"));
+        let include="include \"TriggerLibs/NativeLib\"\nvoid Run(){VisRevealerCreate(1,RegionEntireMap());}".to_owned();
+        let project = Project {
+            includes: vec!["void Init(){}".into(), include.clone()],
+            ..Default::default()
+        };
+        let (file, patch) = analysis.map_vision(project).unwrap().unwrap();
+        assert_eq!(file, Some(1));
+        assert!(patch
+            .source
+            .starts_with("include \"TriggerLibs/NativeLib\""));
+        assert!(patch.source.contains("UMSR47_VisRevealerCreate("));
+        let two = Project {
+            includes: vec![include.clone(), include],
+            ..Default::default()
+        };
+        assert!(analysis.map_vision(two).unwrap().is_none());
+    }
+
+    #[test]
+    fn storage_keeps_map_scope_and_library_scope_separate() {
+        let api = frontend();
+        let cache = Cache::default();
+        let mut session = Session::new(api.bundle("worker").unwrap(), false);
+        let mut reader = Analysis {
+            frontend: &api,
+            worker: &mut session,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let code="struct Item { int count; }; Item[4] gv_set; int localLibraryId; void Run(){int gv_local;}";
+        let map = reader
+            .declarations(code, vec![], false, true)
+            .unwrap()
+            .unwrap();
+        assert_eq!(map[0].0, "gv_set[i0].count");
+        assert!(!map.iter().any(|(p, _, _)| p == "gv_local"));
+        let all = reader
+            .declarations(code, vec![], true, false)
+            .unwrap()
+            .unwrap();
+        assert!(all.iter().any(|(p, _, _)| p == "localLibraryId"));
+        assert!(!all.iter().any(|(p, _, _)| p == "gv_local"));
+    }
+
     #[test]
     fn recovery_error_is_distinct_from_a_missing_proof() {
         let cache = Cache::default();

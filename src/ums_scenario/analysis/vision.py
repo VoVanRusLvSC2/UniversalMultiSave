@@ -1,6 +1,6 @@
 """Match compact per-player vision factories and check presentation owners."""
 
-from ..frontend.recovery_ast import _parser_input
+from ..frontend.recovery_ast import _analysis
 from ..native import core
 from ..frontend.storage import storage
 
@@ -9,18 +9,8 @@ def regions(source, *, require_complete=False):
     """Use the same Recovery reference walk as the sparse revealer registry."""
     if "VisRevealerCreate" not in source:
         return {}
-    from .vision_release import _query
-
-    def factories(keys):
-        return _query()(_parser_input(source), keys, False, False, False, True)
-
-    # A user script can declare globals without the editor naming convention.
-    # A mixed static/dynamic family must use the shared registry as a whole.
     rows = storage(source, all_globals=True) or ()
-    recipes = core.vision_fixed(rows, factories)
-    if require_complete and any(kind == "revealer" and path not in recipes for path, kind, _ in rows):
-        return {}
-    return recipes
+    return _analysis().fixed_vision(source, rows, require_complete)
 
 
 def emit(recipes, transformed, lifecycle):

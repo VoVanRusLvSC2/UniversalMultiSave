@@ -1,18 +1,8 @@
 //! Follow the event cursor through direct calls, guarded arms and frame
 //! storage. Delimiters, comparisons and assignments are exact token runs.
 use super::{decimal, word};
-pub type Words<'a> = &'a [&'a str];
-
-pub(super) fn tokens(text: &str) -> Result<Vec<&str>, String> {
-    crate::tokens(text)
-        .map(|t| t.map(|x| x.text).map_err(|e| e.to_string()))
-        .collect()
-}
-pub(super) fn positions<'a>(w: Words<'a>, pat: Words<'a>) -> impl Iterator<Item = usize> + 'a {
-    w.windows(pat.len().max(1))
-        .enumerate()
-        .filter_map(move |(i, row)| (row == pat).then_some(i))
-}
+pub use crate::packed::Words;
+pub(super) use crate::packed::{positions, tokens};
 fn at(w: Words, i: usize, p: Words) -> bool {
     w.get(i..i + p.len()) == Some(p)
 }

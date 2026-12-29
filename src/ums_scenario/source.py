@@ -32,9 +32,7 @@ def fields(code, external_sizes=None):
     """Walk map declarations only. Exclude locals and imported library internals."""
     from .frontend.storage import storage
     sizes = tuple(sorted((external_sizes or {}).items()))
-    rows = storage(code, sizes)
-    if rows is None:
-        rows = core.fragment_fields(code, dict(sizes))
+    rows = storage(code, sizes, allow_fragment=True)
     for path, kind, loops in rows:
         yield path, kind, list(loops)
 

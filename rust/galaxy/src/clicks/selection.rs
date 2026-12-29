@@ -2,8 +2,9 @@
 //! and its matching if arm. Seeing the same variable names is insufficient.
 use super::{
     dispatch::{positions, tokens, Words},
-    packed::{delimiters, Route, Script},
+    packed::{Route, Script},
 };
+use crate::packed::delimiters;
 use std::collections::HashSet;
 
 fn locate(w: Words, path: &str, expr: &str) -> Result<usize, String> {

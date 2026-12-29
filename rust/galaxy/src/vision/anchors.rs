@@ -116,6 +116,15 @@ pub fn trigger_span(code: &str) -> Option<(usize, usize)> {
     None
 }
 
+/// Prefix for declaration discovery, untouched head, then editable suffix.
+/// The two boundaries differ when an earlier helper needs prototypes.
+pub fn trigger_parts(code: &str) -> Option<(&str, &str, &str)> {
+    let (boundary, split) = trigger_span(code)?;
+    let positions = ScalarText::new(code);
+    let at = positions.byte(split);
+    Some((&code[..positions.byte(boundary)], &code[..at], &code[at..]))
+}
+
 pub fn prototypes(runtime: &str) -> String {
     let mut out = galaxy!("VisionHeader").to_string();
     let optional = sections(galaxy!("VisionExtraHeaders"));

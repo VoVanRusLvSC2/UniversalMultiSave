@@ -254,6 +254,92 @@ impl RecoveryAnalysis {
         let placed = serde_json::from_str(placed).map_err(decode_error)?;
         self.json(py, |a| a.vision(source, placed, anonymous))
     }
+    fn map_vision<'py>(
+        &self,
+        args: &Bound<'py, pyo3::types::PyDict>,
+    ) -> PyResult<Option<crate::vision::Patch<'py>>> {
+        let request = crate::vision::project(args)?;
+        let py = args.py();
+        self.with(py, |a| a.map_vision(request))?
+            .map(|(key, out)| Ok((key, crate::vision::bound(py, out)?)))
+            .transpose()
+    }
+
+    fn declarations(
+        &self,
+        py: Python<'_>,
+        source: &str,
+        sizes: Vec<(String, i32)>,
+        all_globals: bool,
+        allow_fragment: bool,
+    ) -> PyResult<Option<Vec<ums_galaxy::storage::Field>>> {
+        self.with(py, |a| {
+            a.declarations(source, sizes, all_globals, allow_fragment)
+        })
+    }
+
+    fn named_vision(
+        &self,
+        py: Python<'_>,
+        source: String,
+        labels: Vec<String>,
+    ) -> PyResult<Vec<(String, Vec<String>)>> {
+        self.with(py, |a| a.named_vision(source, labels))
+    }
+
+    fn fixed_vision<'py>(
+        &self,
+        py: Python<'py>,
+        source: String,
+        rows: &Bound<'py, PyAny>,
+        complete: bool,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let fields = crate::vision::fields(rows)?;
+        let result = self.with(py, |a| a.fixed_vision(source, &fields, complete))?;
+        let out = pyo3::types::PyDict::new(py);
+        for (field, recipe) in result {
+            out.set_item(field, recipe)?;
+        }
+        Ok(out)
+    }
+
+    fn vision_rules<'py>(
+        &self,
+        py: Python<'py>,
+        source: &str,
+        rows: &Bound<'py, PyAny>,
+        regions: (Vec<i32>, Vec<i32>),
+        whole: bool,
+        lowered: Option<Vec<String>>,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        use ums_recovery::analysis::sight::Check;
+        let fields = crate::vision::fields(rows)?;
+        let mode = match lowered.as_deref() {
+            Some(s) if whole => Check::Whole(s),
+            Some(s) => Check::Lowered(s),
+            None => Check::Original,
+        };
+        let result = self.with(py, |a| {
+            a.vision_rules(source, &fields, &regions.0, &regions.1, mode)
+        })?;
+        let out = pyo3::types::PyDict::new(py);
+        for (name, count, recipe) in result {
+            out.set_item(name, (count, crate::vision::codes(py, &recipe)?))?;
+        }
+        Ok(out)
+    }
+
+    fn bind_vision<'py>(
+        &self,
+        registry: &crate::vision::VisionRegistry,
+        args: &Bound<'py, pyo3::types::PyDict>,
+    ) -> PyResult<Option<crate::vision::Program<'py>>> {
+        let input = crate::vision::binding_input(args)?;
+        let py = args.py();
+        self.with(py, |a| a.bind_vision(&registry.0, input))?
+            .map(|output| crate::vision::bound(py, output))
+            .transpose()
+    }
     fn trigger_sites(&self, py: Python<'_>, source: &str) -> PyResult<Registrations> {
         self.with(py, |a| a.trigger_sites(source))
     }

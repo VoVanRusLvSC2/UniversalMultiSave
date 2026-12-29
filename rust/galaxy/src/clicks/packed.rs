@@ -5,20 +5,8 @@ use super::{
     dispatch::{self, positions, tokens, Words},
     indexed_path, selection,
 };
-use crate::{delimiters::Delimiters, transfer::registry::subscriptions::signature};
+use crate::{packed::delimiters, transfer::registry::subscriptions::signature};
 use std::collections::{HashMap, HashSet};
-
-pub(super) fn delimiters(words: Words) -> Result<Vec<usize>, String> {
-    let mut pairs = vec![0; words.len()];
-    let mut stack = Delimiters::default();
-    for (i, t) in words.iter().enumerate() {
-        if let Some(open) = stack.push(t, 1, i).map_err(|e| e.to_string())? {
-            pairs[open] = i;
-        }
-    }
-    stack.finish().map_err(|e| e.to_string())?;
-    Ok(pairs)
-}
 
 #[derive(Default)]
 pub(super) struct Script<'a> {

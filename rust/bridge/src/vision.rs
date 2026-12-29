@@ -12,12 +12,11 @@ use ums_galaxy::{
     vision::{
         codec::{self, Codec, Entry, Recipes, Rule},
         hooks::{self, Site},
-        proofs::{self, Candidates, Proof},
-        Context, Mixed, Registry,
+        Registry,
     },
 };
 
-fn fields(rows: &Bound<'_, PyAny>) -> PyResult<Vec<Field>> {
+pub(crate) fn fields(rows: &Bound<'_, PyAny>) -> PyResult<Vec<Field>> {
     let mut fields = vec![];
     for row in rows.try_iter()? {
         let row = row?;
@@ -37,7 +36,7 @@ fn rule(value: &Bound<'_, PyAny>) -> PyResult<Rule> {
     Rule::from_codes(codes).map_err(PyValueError::new_err)
 }
 
-fn codes(py: Python<'_>, value: &Rule) -> PyResult<Py<PyAny>> {
+pub(crate) fn codes(py: Python<'_>, value: &Rule) -> PyResult<Py<PyAny>> {
     let single = match value {
         Rule::Empty => 0,
         Rule::Entire => 1,
@@ -84,45 +83,8 @@ fn vision_observe(
     hooks::observe(source, sites, &playable, timed)
 }
 
-type Rows = Vec<serde_json::Value>;
-#[pyfunction]
-fn vision_sources<'py>(
-    rows: &Bound<'py, PyAny>,
-    ids: Vec<i32>,
-    query: &Bound<'py, PyAny>,
-    whole: bool,
-) -> PyResult<Bound<'py, PyDict>> {
-    let candidates = Candidates::new(&fields(rows)?);
-    let out = PyDict::new(rows.py());
-    if candidates.keys.is_empty() {
-        return Ok(out);
-    }
-    let records = |keys: &[String], lifted: bool| -> PyResult<Rows> {
-        let input =
-            serde_json::to_string(keys).map_err(|e| PyValueError::new_err(e.to_string()))?;
-        let raw = query.call1((input, lifted))?.extract::<String>()?;
-        serde_json::from_str(&raw).map_err(|e| PyValueError::new_err(e.to_string()))
-    };
-    let initial = records(&candidates.keys, false)?;
-    let proofs = if whole {
-        let before = candidates.trace(&initial);
-        if before.is_empty() {
-            return Ok(out);
-        }
-        let keys = before.iter().map(|v| v.key.clone()).collect::<Vec<_>>();
-        let after = candidates.trace(&records(&keys, true)?);
-        proofs::matching(before, &after)
-    } else {
-        candidates.placed(&ids, &initial)
-    };
-    for (name, count, recipe) in proofs {
-        out.set_item(name, (count, codes(rows.py(), &recipe)?))?;
-    }
-    Ok(out)
-}
-
 #[pyclass(module = "_ums_native", frozen)]
-struct VisionRegistry(Registry);
+pub(crate) struct VisionRegistry(pub(crate) Registry);
 
 #[pyfunction]
 fn vision_registry(
@@ -140,7 +102,7 @@ fn vision_registry(
     .map(VisionRegistry))
 }
 
-type Program<'py> = (
+pub(crate) type Program<'py> = (
     String,
     String,
     Vec<Entry>,
@@ -150,83 +112,84 @@ type Program<'py> = (
     Vec<&'static str>,
 );
 
-#[pymethods]
-impl VisionRegistry {
-    fn __bool__(&self) -> bool {
-        !self.0.fields.is_empty()
-    }
+pub(crate) type Patch<'py> = (Option<usize>, Program<'py>);
 
-    fn generate<'py>(
-        &self,
-        namespace: &str,
-        other: &str,
-        options: (bool, bool, bool),
-        mixed: Mixed,
-        named: &Bound<'py, PyDict>,
-        placed: &Bound<'py, PyDict>,
-    ) -> PyResult<Option<Program<'py>>> {
-        let (table, timed, playable) = options;
-        let ctx = Context {
-            namespace,
-            other,
-            table,
-            timed,
-            playable,
-        };
-        let counts = named
-            .iter()
-            .map(|(k, v)| Ok((k.extract()?, v.len()?)))
-            .collect::<PyResult<_>>()?;
-        let fixed: Vec<Proof> = placed
-            .iter()
-            .map(|(k, v)| {
-                Ok((
-                    k.extract()?,
-                    v.get_item(0)?.extract()?,
-                    rule(&v.get_item(1)?)?,
-                ))
-            })
-            .collect::<PyResult<_>>()?;
-        let Some(p) = self
-            .0
-            .generate(&ctx, &counts, &fixed, &mixed)
-            .map_err(PyValueError::new_err)?
-        else {
-            return Ok(None);
-        };
-        let recipes = PyDict::new(placed.py());
-        for (path, _, _) in &p.entries {
-            if let Some(value) = p.recipes.get(path) {
-                recipes.set_item(path, codes(placed.py(), value)?)?;
-            }
+pub(crate) fn project(
+    data: &Bound<'_, PyDict>,
+) -> PyResult<ums_recovery::analysis::sight::Project> {
+    let read = |field: &str| {
+        data.get_item(field)?
+            .ok_or_else(|| PyValueError::new_err(format!("Missing map vision input {field}")))
+    };
+    Ok(ums_recovery::analysis::sight::Project {
+        code: read("code")?.extract()?,
+        runtime: read("runtime")?.extract()?,
+        includes: read("includes")?.extract()?,
+        original: read("original")?.extract()?,
+        fields: fields(&read("rows")?)?,
+        ids: read("ids")?.extract()?,
+        external: read("external")?.extract()?,
+        labels: read("labels")?.extract()?,
+        motion: read("motion")?.extract()?,
+        mixed: read("mixed")?.extract()?,
+    })
+}
+
+pub(crate) fn binding_input(
+    data: &Bound<'_, PyDict>,
+) -> PyResult<ums_recovery::analysis::sight::Input> {
+    let read = |field: &str| {
+        data.get_item(field)?
+            .ok_or_else(|| PyValueError::new_err(format!("Missing vision input {field}")))
+    };
+    let placed = read("placed")?
+        .downcast_into::<PyDict>()?
+        .iter()
+        .map(|(key, value)| {
+            Ok((
+                key.extract()?,
+                value.get_item(0)?.extract()?,
+                rule(&value.get_item(1)?)?,
+            ))
+        })
+        .collect::<PyResult<_>>()?;
+    let named = read("named")?
+        .downcast_into::<PyDict>()?
+        .iter()
+        .map(|(key, value)| Ok((key.extract()?, value.len()?)))
+        .collect::<PyResult<_>>()?;
+    Ok(ums_recovery::analysis::sight::Input {
+        source: read("source")?.extract()?,
+        runtime: read("runtime")?.extract()?,
+        other: read("other")?.extract()?,
+        declarations: read("declarations")?.extract()?,
+        mixed: read("mixed")?.extract()?,
+        placed,
+        named,
+    })
+}
+
+pub(crate) fn bound(
+    py: Python<'_>,
+    out: ums_recovery::analysis::sight::Binding,
+) -> PyResult<Program<'_>> {
+    let p = out.program;
+    let recipes = PyDict::new(py);
+    for (path, _, _) in &p.entries {
+        if let Some(value) = p.recipes.get(path) {
+            recipes.set_item(path, codes(py, value)?)?;
         }
-        Ok(Some((
-            p.header, p.state, p.entries, recipes, p.owners, p.capture, p.restore,
-        )))
     }
+    Ok((
+        out.source,
+        out.runtime,
+        p.entries,
+        recipes,
+        p.owners,
+        p.capture,
+        p.restore,
+    ))
 }
-
-#[pyfunction]
-fn vision_fixed<'py>(
-    rows: &Bound<'py, PyAny>,
-    query: &Bound<'py, PyAny>,
-) -> PyResult<Bound<'py, PyDict>> {
-    let out = PyDict::new(rows.py());
-    let fields = fields(rows)?;
-    let names = fixed::candidates(&fields);
-    if names.is_empty() {
-        return Ok(out);
-    }
-    let keys = serde_json::to_string(&names).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let sites = query.call1((keys,))?.extract::<String>()?;
-    let result: Vec<fixed::Factory> =
-        serde_json::from_str(&sites).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    for (field, recipe) in fixed::resolve(&fields, &result) {
-        out.set_item(field, recipe)?;
-    }
-    Ok(out)
-}
-
 #[pyfunction]
 fn fixed_vision_workers(
     recipes: &Bound<'_, PyDict>,
@@ -288,17 +251,56 @@ fn vision_prototypes(runtime: &str) -> String {
     anchors::prototypes(runtime)
 }
 
+use ums_galaxy::vision::packed;
+
+#[pyfunction]
+fn verify_vision(py: Python<'_>, words: Vec<String>, rows: Vec<String>) -> PyResult<usize> {
+    py.allow_threads(move || {
+        let text = words.iter().map(String::as_str).collect::<Vec<_>>();
+        packed::transaction(&text, &rows).map(usize::from)
+    })
+    .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn verify_vision_cursor(
+    py: Python<'_>,
+    sources: Vec<String>,
+    durations: Option<usize>,
+) -> PyResult<usize> {
+    py.allow_threads(move || packed::cursor(&sources, durations))
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn verify_vision_table(py: Python<'_>, sources: Vec<String>, declared: bool) -> PyResult<usize> {
+    py.allow_threads(move || packed::table_writes(&sources, declared))
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn vision_area_routes(
+    py: Python<'_>,
+    sources: Vec<String>,
+    declared: bool,
+) -> PyResult<HashMap<&'static str, usize>> {
+    py.allow_threads(move || packed::area_routes(&sources, declared))
+        .map_err(PyValueError::new_err)
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(verify_vision, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_vision_cursor, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_vision_table, module)?)?;
+    module.add_function(wrap_pyfunction!(vision_area_routes, module)?)?;
     module.add("VISION_HOOKS", hooks::HOOKS.to_vec())?;
     module.add_class::<VisionRegistry>()?;
     module.add_function(wrap_pyfunction!(vision_include, module)?)?;
     module.add_function(wrap_pyfunction!(vision_span, module)?)?;
     module.add_function(wrap_pyfunction!(vision_prototypes, module)?)?;
-    module.add_function(wrap_pyfunction!(vision_fixed, module)?)?;
     module.add_function(wrap_pyfunction!(fixed_vision_workers, module)?)?;
     module.add_function(wrap_pyfunction!(camera_bounds, module)?)?;
     module.add_function(wrap_pyfunction!(vision_registry, module)?)?;
-    module.add_function(wrap_pyfunction!(vision_sources, module)?)?;
     module.add_function(wrap_pyfunction!(vision_codec, module)?)?;
     module.add_function(wrap_pyfunction!(vision_describe, module)?)?;
     module.add_function(wrap_pyfunction!(vision_observe, module)?)?;
