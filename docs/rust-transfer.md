@@ -100,6 +100,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Controls created inside a dialog factory | [Sibling order, placement, property sampling and checkbox events](../rust/galaxy/src/transfer/builder.rs), [bridge](../rust/bridge/src/transfer/graph_controls.rs) and [host graph edits](../src/ums_scenario/verification/graph_controls.py) |
 | Mixed control arrays | [Total intervals and generated selectors](../rust/galaxy/src/transfer/cells.rs) and [per-interval property and click evidence](../rust/galaxy/src/transfer/mixed.rs) |
 | Packed control ownership | [Window and child inventory](../rust/galaxy/src/transfer/registry/packed/owners.rs), [key assignment and phase checks](../rust/galaxy/src/transfer/registry/packed/owners/phases.rs) and [interleaved repair order](../rust/galaxy/src/transfer/registry/packed/owners/branches.rs) |
+| UMS12 schema, ordered field bindings and event identities | [wire encoding](../rust/galaxy/src/field_schema.rs), [host adapter](../rust/bridge/src/field_schema.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

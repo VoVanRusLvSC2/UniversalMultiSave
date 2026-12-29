@@ -8,7 +8,7 @@ use unicode_general_category::{get_general_category, GeneralCategory::*};
 
 pub type Worker = (u32, String, String, u32, Vec<(String, u32)>);
 
-fn quoted(out: &mut String, text: &str) {
+pub(crate) fn quoted(out: &mut String, text: &str) {
     let quote = if text.contains('\'') && !text.contains('"') {
         '"'
     } else {

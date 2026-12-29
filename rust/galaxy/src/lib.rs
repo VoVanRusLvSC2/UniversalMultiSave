@@ -11,6 +11,7 @@ pub mod declarations;
 pub mod delimiters;
 pub mod effects;
 pub mod events;
+pub mod field_schema;
 pub mod fragment;
 pub mod frames;
 pub mod handles;

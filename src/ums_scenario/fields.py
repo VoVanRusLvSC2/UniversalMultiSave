@@ -1,6 +1,5 @@
 """Generate typed checkpoint readers, writers and UI bindings."""
 
-import hashlib
 import re
 
 from .analysis.ownership import ownership
@@ -212,168 +211,101 @@ def generate(
     # inside the trigger registry. Preserve slot order and explicit nulls.
     if expanded and any(t == "trigger" for _, t, _ in rows):
         tables = dispatch.extract(rows, source, report, fixed_triggers, out.dispatch_candidates)
-    signature = (
-        (rows, sorted(pins.items()), sorted(owners.items()), sorted(absent))
-        if expanded
-        else rows
-    )
-    if empty_controls:
-        signature=(signature,"empty-controls50",sorted(empty_controls))
+    signature = core.FieldSchema(expanded, pins, owners, absent)
     if expanded and scripts.camera_sites:
-        signature=(signature,"camera-box49",scripts.camera_sites)
         checks.append('    if (!UMS49_CameraIO(false)) { DataTableSetString(true,"UMS.Block","Invalid camera bounds"); return false; }')
         report.append(f"CameraBounds49\t{scripts.camera_sites}\tPer-seat bounds. Initial bounds without an observed setter are estimated.")
     from .frontend.recovery_ast import control_origin_dimensions
     aliases, click_ids, sparse, color_runs = core.field_layout(
         rows, report, decl, boards, absent, control_origin_dimensions
     )
-    families=[]
+    declarations, families = [], []
     if expanded and lifecycle is not None:
         from .frontend.recovery_ast import table_schema
         declarations,families=table_schema(source)
         if declarations:
-            signature=(signature,"table-literals47",declarations[:8192])
             for name,kind in declarations[:8192]:
                 lifecycle.install.append(f'UMSX_DeclareTable("{name}",c_dataType{kind});')
             report.append(f"TableDeclarations\t{min(len(declarations),8192)}\tGlobal literal keys with explicit absence")
             if len(declarations)>8192:
                 report.append(f"Partial\tDataTable\t{len(declarations)-8192}\tDeclaration limit, live entries only")
     if families:
-        signature=(signature,"table-families47",families)
         lifecycle.install.append("ums47StaticKeys=UMSX_DeclaredCount();")
         lifecycle.capture.append("UMST47_Save();")
         lifecycle.bind(17,"UMST47_Prepare")
         report.append(f"TableFamilies\t{len(families)}\tAST global key prefixes with decimal suffixes")
-    if immediate:
-        signature=(signature,"eventless47",sorted(immediate.items()))
-    if managed_triggers:
-        signature=(signature,"trigger-factories47",sorted(managed_triggers.items()))
-    if click_ids:
-        signature=(signature,"event-token",sorted(click_ids))
-    if aliases:
-        signature=(signature,"control-alias-presence47",sorted(aliases.items()))
-    if sparse:
-        signature = (signature, "occupancy30", sorted(sparse))
-    if color_runs:
-        signature = (signature, "rgba-change-mask47")
-    if scripts.external_widgets:
-        signature=(signature,"external-ui47",sorted(scripts.external_widgets.items()))
-    if isolated:
-        signature = (signature,"live-ui",sorted(isolated.items()))
-    if observed:
-        signature = (signature,"registered-ui",sorted(observed))
+    signature.roots(
+        out, scripts, scripts.camera_sites if expanded else 0, declarations[:8192], families,
+        click_ids, aliases, sparse, color_runs,
+    )
     rebuild, family_plan, needs_artwork = core.indexed_families(rows, observed, scripts, report)
     from .compiler.dialogs import field_names
     conflicts, labels = field_names(scripts, code)
+    cells = set()
     scalar = {}
     unbound_cells = {}
     if expanded and scripts.scalar_widgets:
         scalar = core.observed_families(rows, scripts, observed, conflicts, report)
         cells = scripts.observed_cells
-        if cells:
-            signature=(signature,"observed-cells48",sorted(cells))
         rows, unbound_cells = core.expand_fixed_controls(rows, observed, set(scalar) | cells)
         if scalar:
-            signature=(signature,"registered-scalar47",sorted(scalar.items()))
-            if scripts.delayed_siblings:
-                signature=(signature,"delayed-siblings49",scripts.delayed_siblings)
-                for group in scripts.delayed_siblings:
-                    if all(path in scalar for path in group):
-                        report.append("SiblingOrder49\t" + "\t".join(group))
+            for group in scripts.delayed_siblings:
+                if all(path in scalar for path in group):
+                    report.append("SiblingOrder49\t" + "\t".join(group))
     fade_rows = list(rows)
     from .compiler.dialogs import inherited_labels
     reset_labels = inherited_labels(scripts, scalar, checks, report)
-    if reset_labels:
-        signature=(signature, "inherited-label47", sorted(reset_labels.items()))
     if rebuild:
         # Absolute source offsets are diagnostics, not bank identifiers.
-        signature=(signature,"widget-slot48",family_plan)
         for field, parent, creator, args in family_plan:
             inputs = ",".join(a for a in args if a.startswith("@")) or "-"
             report.append(f"IndexedWidget48\t{field}\t{parent or '-'}\t{creator}\t{inputs}")
 
-    if derived:
-        signature=(signature,"unit-derived47",sorted(derived.items()))
     area_slots = core.bind_region_shapes(scripts, rows, report, dynamic_regions, geometries)
-    if geometries:
-        signature=(signature,"private-shapes47",sorted(geometries.items()))
-        for path in sorted(geometries.keys() & scripts.rectangle_candidates.keys()):
-            signature = signature, "rectangle-witness50", path, scripts.rectangle_candidates[path][2]
-    if scripts.literal_handles:
-        signature=(signature,"literal-handles47",sorted(scripts.literal_handles.items()))
-    if scripts.external_triggers:
-        signature=(signature,"library-startup47",sorted(scripts.external_triggers.items()),sorted(scripts.session_modes.items()))
-    if scripts.area_aliases:
-        signature=(signature,"region-alias50",sorted(scripts.area_aliases))
-    if scripts.static_refs:
-        signature=(signature,"reference-targets47",sorted(scripts.static_refs.items()))
-    if bindings:
-        signature=(signature,"identity47",sorted(bindings.items()))
-    if expanded and any(t=="sound" for _,t,_ in rows):
-        signature=(signature,"sound-ref47")
     table_visuals=bool(expanded and transformed and "void UMSV47_DataTableSetActor(" in transformed)
     visuals=expanded and (table_visuals or any(t=="actor" and shape(path) in visual_paths for path,t,_ in rows))
     if table_visuals:
-        signature=(signature,"actor-table47")
         report.append("ActorTable\tactor\tProven shared factories only. Playback offsets estimated.")
-    if visuals:
-        signature=(signature,"visual-ref47-speed",sorted(visual_paths))
-    if tables:
-        signature=(signature,"trigger-tables47",tables)
+    signature.handles(
+        out, scripts, cells, scalar, reset_labels, family_plan if rebuild else None,
+        expanded and any(kind == "sound" for _, kind, _ in rows), table_visuals,
+        visual_paths if visuals else None,
+    )
     reconnect={name:key for name,key in clock_keys.items() if name in managed_triggers}
-    if event_units:
-        signature=(signature,"event-units47",sorted(event_units.items()))
-    if reconnect:
-        signature=(signature,"trigger-clocks47",sorted(reconnect.items()))
-    if expanded and scripts.region_batches:
-        # Creation order belongs to runtime replay. Keep the compatible
-        # on-disk schema in the original canonical field order.
-        batches=[(guard,ops,dict(sorted(handlers.items()))) for guard,ops,handlers in scripts.region_batches]
-        signature=(signature,"region-batches49-bounds1",batches)
-    if expanded and scripts.startup_regions:
-        signature=(signature,"startup-regions47",scripts.startup_regions)
-    if region_args:
-        signature=(signature,"region-args49",sorted(region_args.items()))
-    if placed_fields:
-        signature=(signature,"placed-fields47",sorted(placed_fields))
     motion = scripts.motion_ids if expanded else ()
-    if motion:
-        signature=(signature,"placed-motion47",motion)
-    if expanded and lifecycle and "UMSR47_LoadVision();" in lifecycle.restore:
+    vision = bool(expanded and lifecycle and "UMSR47_LoadVision();" in lifecycle.restore)
+    durations = vision and "UMSR50_SaveDurations();" in lifecycle.capture
+    playable = vision and "revealer UMSR47_CreatePlayableVision(" in (transformed or "")
+    vision_table = expanded and "void UMSR47_SaveTableSight()" in (transformed or "")
+    if vision:
         from .analysis.vision_grids import describe as describe_vision
         describe_vision(scripts.vision_grids, report, scripts.vision_recipes)
-        signature=(signature,"vision-cursor50")
-        if "UMSR50_SaveDurations();" in lifecycle.capture:
-            signature=(signature,"vision-durations50")
+        if durations:
             report.append("VisionDuration50\trevealer\tPrivate revealers, permanent or timed, without cliff checks")
             report.append("Estimated\tVisibility.Duration\tVisRevealArea\tSimulation tick resolution. Playable bounds use a rectangle.")
-        if transformed and "revealer UMSR47_CreatePlayableVision(" in transformed:
-            signature=(signature,"playable-vision50")
+        if playable:
             report.append("Estimated\trevealer.Bounds\tRegionPlayableMap\tSnapshot uses rectangular playable bounds")
         report.append("VisionCursor50\trevealer\tLast live source, including staged rollback")
-    if expanded and transformed and "void UMSR47_SaveTableSight()" in transformed:
-        signature=(signature,"vision-table47")
+    if vision_table:
         report.append("VisionTable\trevealer\tDataTableSetRevealer")
     from .compiler import user_fields
     user_rows, notices = user_fields.selectors(source,data_folder) if expanded else ([], [])
     report.extend(notices)
     if user_rows:
-        signature=(signature,"user-data47",user_rows)
         checks.extend(user_fields.calls(user_rows,1))
-    if track_boards and any(name in code for name in ("BoardSetName","BoardItemSetBackgroundColor","libNtve_gf_ShowHideLeaderboard")):
-        signature=(signature,"board-appearance50")
-    if checked_boards:
-        signature=(signature,"private-board47",tuple(sorted(checked_boards)))
-    if timer_ui.owned:
-        signature=(signature,"window-vacancy49",sorted(timer_ui.owned))
-    if timer_ui.checked:
-        signature=(signature,"private-window47",tuple(sorted(timer_ui.checked.items())))
+    appearance = track_boards and any(name in code for name in (
+        "BoardSetName", "BoardItemSetBackgroundColor", "libNtve_gf_ShowHideLeaderboard",
+    ))
     # Two layouts can have identical field types and dimensions but route
     # a saved slot to different controls. Validate the paths before replay.
     routes = sorted((path, sorted(frames[path])) for path, kind, _ in rows
                     if kind == "Control" and path in frames)
+    signature.events(
+        out, scripts, expanded, tables, event_units, reconnect, motion,
+        vision, durations, playable, vision_table, user_rows, appearance, checked_boards,
+        timer_ui, routes,
+    )
     if routes:
-        signature = (signature, "stock-routes47", routes)
         from .verification.ui_contracts import describe_layouts
         describe_layouts(report, routes)
         from .compiler.startup_windows import static_bindings
@@ -788,7 +720,9 @@ def generate(
     if member_goals:
         lines.append(galaxy("ObjectiveMember50"))
         signature = (signature, "owned-objective-members50", sorted(member_goals.items()))
-    schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
+    # Alias resolution retypes inventory rows. Shared factories can add
+    # implicit parents. Hash this final inventory before cell expansion.
+    schema = core.field_signature(signature, out.rows)
     from .compiler.adapter import render
     return render(lines,
         emit.FieldLayout(

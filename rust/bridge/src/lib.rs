@@ -205,6 +205,7 @@ mod consequences;
 mod declarations;
 mod effects;
 mod entry;
+mod field_schema;
 mod frames;
 mod gui;
 mod inline;
@@ -257,6 +258,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     catalog::register(module)?;
     consequences::register(module)?;
     declarations::register(module)?;
+    field_schema::register(module)?;
     stock::register(module)?;
     frames::register(module)?;
     transfer::register(module)?;
