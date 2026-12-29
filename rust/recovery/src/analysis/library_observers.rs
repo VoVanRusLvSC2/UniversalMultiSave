@@ -66,7 +66,7 @@ impl Analysis<'_> {
         &self,
         effects: &Effects,
         sources: Sources,
-        generated: Sources,
+        generated: &[(String, String)],
         libraries: &HashSet<String>,
     ) -> Result<String, Failure> {
         let mut project = self.project_session()?;
@@ -78,8 +78,8 @@ impl Analysis<'_> {
             }
         }
         for (path, source) in generated {
-            if observers::has_targets(&source) {
-                for f in self.functions_for(&mut project, effects, &source)? {
+            if observers::has_targets(source) {
+                for f in self.functions_for(&mut project, effects, source)? {
                     output.push((path.clone(), f.name, f.calls));
                 }
             }

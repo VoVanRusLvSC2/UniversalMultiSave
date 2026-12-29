@@ -18,6 +18,7 @@ pub mod cursors;
 mod declarations;
 mod doodads;
 mod events;
+pub mod finish;
 mod geometry;
 mod grids;
 mod handoff;

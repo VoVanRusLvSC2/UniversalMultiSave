@@ -51,8 +51,8 @@ def unused_windows(source, candidates, excluded):
 
 def close_releases(code, report):
     """Clear destroyed handles in game-only helper bodies and wait workers."""
-    from ..frontend.recovery_ast import _query
-    return core.close_releases(code, report, _query)
+    from ..frontend.recovery_ast import _analysis
+    return core.close_releases(_analysis(), code, report)
 
 
 class WindowPlan:

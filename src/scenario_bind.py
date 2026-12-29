@@ -9,7 +9,7 @@ from pathlib import Path
 
 from map_io.preloads import load_site, prepare_startup, register_banks, literal_preloads
 from map_io.publication import write_copy
-from ums_scenario.analysis.build_report import library_diagnostics, emitted_diagnostics, require_strict
+from ums_scenario.analysis.build_report import library_diagnostics
 from map_io.metadata import PLAYER_SLOTS, bank_names, player_slots
 from ums_scenario.analysis import vision
 from ums_scenario.analysis.dependencies import dependency_files, dependency_scope, library_cinema
@@ -531,23 +531,15 @@ def expand(
         (load.get("Id", ""), {key for key in required if key is not None},
          inspect, WATCH_ID, list(external_libs.items()), expanded, bool(films)),
     )
-    # The final link no longer needs live references into the author's tree.
-    parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True, insert_pis=True))
-    root = ET.fromstring(xml, parser=parser)
-    del xml
-    review += counts
-    local_files = {path: observed_calls(instrument(text)) for path, text in locals_.items()}
-    if expanded:
-        from ums_scenario.compiler.window_templates import close_releases
-        code = close_releases(code, review)
-        review += emitted_diagnostics(audit_sources, code, local_files)
-    if strict:
-        require_strict(review)
-    for path in locals_:
-        review += f"LocalScript\t{path.as_posix()}\tRead and instrument local calls\n"
-    write_copy(
-        source, target, root, code, map_id, bank_review + review, True, local_files, slots
+    from ums_scenario.analysis.dependencies import library_helpers
+
+    core.publish_linked(
+        _analysis(), current_effects(), (source, target, map_id, list(slots)),
+        xml, code, bank_review + review + counts,
+        [(path.as_posix(), text) for path, text in locals_.items()],
+        (list(audit_sources.items()), set(library_helpers()), expanded, strict),
     )
+    print(target, target.with_suffix(".tsv"), sep="\n")
 
 
 if __name__ == "__main__":

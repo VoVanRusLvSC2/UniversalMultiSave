@@ -2,7 +2,6 @@
 //! validation and constructor emission use the same Rust recipe reader.
 use pyo3::{exceptions::PyValueError, prelude::*};
 use ums_galaxy::transfer::{
-    retirements,
     window_owners::{self, Constructors},
     window_recipes::{self, Clocks, Templates},
     Names,
@@ -61,17 +60,13 @@ fn checked_windows(direct: Constructors, retired: Constructors) -> PyResult<(Nam
 }
 
 #[pyfunction]
-fn close_releases(code: &str, report: &str, query: &Bound<'_, PyAny>) -> PyResult<String> {
-    retirements::close(code, report, |fragment, paths, op| {
-        let requested = serde_json::to_string(paths).map_err(|e| e.to_string())?;
-        let rows: Option<String> = query
-            .call1(("umsWindowRetirements", fragment, requested, op))
-            .and_then(|value| value.extract())
-            .map_err(|e| e.to_string())?;
-        let rows = rows.ok_or("Cannot verify owned handle releases in the game script")?;
-        serde_json::from_str(&rows).map_err(|e| e.to_string())
-    })
-    .map_err(PyValueError::new_err)
+fn close_releases(
+    py: Python<'_>,
+    ast: &crate::queries::analysis::RecoveryAnalysis,
+    code: &str,
+    report: &str,
+) -> PyResult<String> {
+    ast.with(py, |a| a.close_releases(code, report))
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {

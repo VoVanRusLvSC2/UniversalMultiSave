@@ -57,6 +57,28 @@ pub fn bank_document(input: &str, id: &str, slots: &[u8]) -> io::Result<String> 
     Ok(out)
 }
 
+pub fn publish_linked(
+    source: &Path,
+    target: &Path,
+    id: &str,
+    slots: &[u8],
+    xml: &str,
+    compiled: &ums_recovery::analysis::finish::Output,
+) -> io::Result<()> {
+    let (triggers, helper) = crate::gui::format::triggers(xml)?;
+    Scenario {
+        id,
+        slots,
+        triggers: &triggers,
+        code: &compiled.code,
+        review: &compiled.review,
+        locals: &compiled.locals,
+        helper,
+        adapter: true,
+    }
+    .publish(source, target)
+}
+
 pub struct Scenario<'a> {
     pub id: &'a str,
     pub slots: &'a [u8],

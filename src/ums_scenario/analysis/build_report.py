@@ -1,10 +1,10 @@
 """Read the source evidence once, then audit the exact emitted script set."""
-from .actions import action_report, call_audit
+from .actions import action_report
 from .data_classes import data_inventory
 from .dependencies import effect_report
 from .widget_lifetime import helper_diagnostics
 from ..compiler.regions import region_diagnostics, startup_event_diagnostics
-from ..frontend.recovery_ast import index as syntax_index, check_binding_order
+from ..frontend.recovery_ast import index as syntax_index
 
 
 def library_diagnostics(audit_sources, scripts, observed_source):
@@ -25,33 +25,3 @@ def library_diagnostics(audit_sources, scripts, observed_source):
     parts.append(effect_report(observed_source))
     parts.append(action_report(observed_source))
     return "".join(parts)
-
-
-def emitted_diagnostics(audit_sources, code, local_files):
-    emitted = {"MapScript.galaxy": code}
-    emitted.update((path.as_posix(), text) for path, text in local_files.items())
-    return check_binding_order(emitted) + call_audit(audit_sources, emitted)
-
-
-def require_strict(review):
-    blockers = [
-        line
-        for line in review.splitlines()
-        if line.split("\t")[0]
-        in {
-            "Blocked",
-            "AdapterBypass",
-            "GuardedWait",
-            "NativeWait",
-            "LibraryWait",
-            "Unstable",
-            "Unsupported",
-        }
-    ]
-    if blockers:
-        raise ValueError(
-            "Strict coverage rejected "
-            + str(len(blockers))
-            + " risks: "
-            + " | ".join(blockers[:8])
-        )

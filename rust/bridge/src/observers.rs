@@ -43,7 +43,7 @@ fn observer_audit(
     libraries: HashSet<String>,
 ) -> PyResult<String> {
     ast.with(py, move |a| {
-        a.observer_audit(&effects.0, source, generated, &libraries)
+        a.observer_audit(&effects.0, source, &generated, &libraries)
     })
 }
 

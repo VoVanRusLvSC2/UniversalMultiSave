@@ -299,6 +299,45 @@ fn write_scenario(
     .map_err(error)
 }
 
+type ScenarioFiles = (PathBuf, PathBuf, String, Vec<u8>);
+type AuditInputs = (
+    ums_recovery::analysis::library_observers::Sources,
+    std::collections::HashSet<String>,
+    bool,
+    bool,
+);
+
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+fn publish_linked(
+    py: Python<'_>,
+    ast: &crate::queries::analysis::RecoveryAnalysis,
+    effects: &crate::effects::Effects,
+    files: ScenarioFiles,
+    xml: &str,
+    code: String,
+    review: String,
+    locals: ums_recovery::analysis::library_observers::Sources,
+    audit: AuditInputs,
+) -> PyResult<()> {
+    let (source, target, id, slots) = files;
+    let (originals, helpers, expanded, strict) = audit;
+    let input = ums_recovery::analysis::finish::Input {
+        code,
+        review,
+        locals,
+        originals,
+        helpers,
+        expanded,
+        strict,
+    };
+    let compiled = ast.with(py, move |a| a.finish(&effects.0, input))?;
+    py.allow_threads(|| {
+        ums_map::publication::publish_linked(&source, &target, &id, &slots, xml, &compiled)
+    })
+    .map_err(error)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(startup_actions, module)?)?;
     module.add_function(wrap_pyfunction!(load_site, module)?)?;
@@ -310,6 +349,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("NATIVE_WAITS", ums_galaxy::effects::NATIVE_WAITS)?;
     module.add_function(wrap_pyfunction!(expose_script, module)?)?;
     module.add_function(wrap_pyfunction!(bank_document, module)?)?;
+    module.add_function(wrap_pyfunction!(publish_linked, module)?)?;
     module.add_function(wrap_pyfunction!(write_scenario, module)?)?;
     module.add_function(wrap_pyfunction!(prepare_map, module)?)?;
     module.add_function(wrap_pyfunction!(author_folder, module)?)?;
