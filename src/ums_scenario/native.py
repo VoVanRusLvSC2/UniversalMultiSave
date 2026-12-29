@@ -55,7 +55,7 @@ required = (
     "cell_selector", "cell_definition", "cell_candidates", "cell_emit", "startup_roots", "cursor_links", "cursor_relink", "cursor_library", "cursor_evidence", "cursor_witness",
     "verify_dialog_roots", "verify_owners",
     "mixed_contracts", "bind_mixed", "verify_mixed",
-    "startup_windows", "guarded_dialog", "bounded_guards", "emit_window_slots", "verify_startup_windows", "verify_cursor_owner", "verify_branch_order",
+    "link_scenario", "builder_surfaces", "startup_windows", "guarded_dialog", "bounded_guards", "emit_window_slots", "verify_startup_windows", "verify_cursor_owner", "verify_branch_order",
     "dormant_handles", "pending_slots", "private_vacant", "list_prefixes",
     "builder_guards", "builder_controls", "selection_bindings", "project_controls", "verified_routes", "unresolved_uses",
     "click_report", "indexed_path", "verify_click_routes", "resumed_local_hits",

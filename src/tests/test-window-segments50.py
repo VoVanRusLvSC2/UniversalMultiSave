@@ -76,3 +76,48 @@ for extra in ("Alias(DialogControlLastCreated());", "Unknown(gv_icon);",
 assert "gv_notice" not in groups(source + "void Reopen(){TriggerExecute(gt_show,true,false);}")
 assert "gv_notice" not in groups(source.replace("if(selected==gv_options)", "if(Unknown(selected))"))
 print("PASS adjacent windows, cursor barrier, disjoint waits, alias and trigger rejection")
+
+# A detached paint loop may outlive the window. Keep it on its own wait
+# frame and only reconstruct the UI. No trigger dispatch in the builder.
+def animated_window(script):
+    script = "trigger gt_paint;\n" + script
+    script = script.replace("void ShowInit(){", """
+bool Paint(bool testConds,bool runActions){
+    fixed delay;
+    delay=0.25;
+    if(!runActions){return true;}
+    while(true){
+        libNtve_gf_SetDialogItemImage(gv_icon,"a",PlayerGroupAll());
+        Wait(delay,c_timeGame);
+    }
+    return true;
+}
+void ShowInit(){gt_paint=TriggerCreate("Paint");""")
+    return script.replace("DialogCreate(200", "TriggerExecute(gt_paint,true,false);\n    DialogCreate(200")
+
+
+animated=animated_window(source)
+assert groups(animated).get("gv_notice")==["Show","gt_show",["gv_icon"]]
+result={}
+project_families(animated, conditional=result, include_names={"Paint"})
+assert "gv_notice" not in result
+for old, new in [
+    ('"Paint"', '"Unbound"'),
+    ("gt_paint,true,false", "gt_paint,true,true"),
+    ("Wait(delay", "Escape(DialogControlLastCreated()); Wait(delay"),
+    ("Wait(delay", "Read(DialogLastCreated()); Wait(delay"),
+    ("Wait(delay", "DialogCreate(40,40,0,0,0,false); Wait(delay"),
+    ("Wait(delay", "Opaque(); Wait(delay"),
+    ("Wait(delay", "gt_paint=null; Wait(delay"),
+    ("Wait(delay", "gv_icon=0; Wait(delay"),
+    ("gv_icon,\"a\"", "gv_options,\"a\""),
+    ('gt_show=TriggerCreate', 'gt_paint=TriggerCreate("Paint");gt_show=TriggerCreate'),
+]:
+    assert old in animated and "gv_notice" not in groups(animated.replace(old,new)),new
+
+adapter,report=generate(animated, ("gv_notice","gv_other"), ("gv_icon","gv_options"), expanded=True)
+assert "ConditionalWindow50\tDialog\tgv_notice" in report
+assert "TriggerExecute(gt_paint," not in adapter
+stream=list(tokens(adapter))
+verify(stream,pairs(stream),report.splitlines())
+print("PASS asynchronous paint dispatch, imported and unknown callbacks, cursor escapes and duplicate factories")

@@ -117,6 +117,10 @@ pub struct Statement<'s> {
 
 pub fn statements<'s>(source: &'s str, name: &str) -> Result<Vec<Statement<'s>>, String> {
     let syntax = Syntax::parse(source)?;
+    Ok(direct(&syntax, name))
+}
+
+pub(crate) fn direct<'s>(syntax: &Syntax<'s>, name: &str) -> Vec<Statement<'s>> {
     let ts = &syntax.items;
     let mut result = Vec::new();
     for call in syntax.calls(name) {
@@ -142,7 +146,7 @@ pub fn statements<'s>(source: &'s str, name: &str) -> Result<Vec<Statement<'s>>,
             literal,
         });
     }
-    Ok(result)
+    result
 }
 
 /// Preserve the original argument text, including comments and whitespace

@@ -586,40 +586,16 @@ def expand(
         code = code[:start] + observed_calls(tail)
         from ums_scenario.analysis.actions import route_libraries
         code = route_libraries(root, code)
-    if events:
-        runtime = events + runtime
-    if runtime:
-        # Keep cinematic helpers before the workers that reference them.
-        film = film_source(films) if cinema else ""
-        gui = film + "\n" + runtime + "\n" + adapter.replace(film, "")
-        at = re.search(
-            r"^bool gt_\w+_Func\s*\([^;\n]*\)\s*\{", code, re.MULTILINE
-        ).start()
-        code = code[:at] + runtime + "\n" + code[at:]
-    else:
-        gui = adapter
+    from ums_scenario.native import core
+    code, gui = core.link_scenario(
+        code, map_id, adapter, runtime, events, bool(films) if cinema else None,
+    )
     ET.SubElement(script, "ScriptCode").text = block(gui)
     call = ET.SubElement(root, "Element", Type="FunctionCall", Id="AB170001")
     ET.SubElement(
         call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123"
     )
     ET.SubElement(call, "ScriptCode").text = block("UMS_BindScenario();")
-    mark = load_site(code, map_id)[1]
-    code = code[:mark] + "\n    UMS_BindScenario();" + code[mark:]
-    starts = list(
-        re.finditer(r"^\w+\s+\w+\s*\([^;\n]*\)\s*\{", clean(code[:mark]), re.MULTILINE)
-    )
-    if not starts:
-        raise ValueError("Cannot find the initialization function.")
-    at = starts[-1].start()
-    if cinema:
-        adapter = adapter.replace(film_source(films), "")
-        code = code[:at] + adapter + code[at:]
-        # An embedded UMS library must be declared before its consumers.
-        library_end = code.find("void libA55E0401_InitLib (")
-        at = next(m.start() for m in starts if m.start() > library_end)
-        adapter = film_source(films)
-    code = code[:at] + adapter + "\n" + code[at:]
     if expanded or films:
         review += f"Cleanup\tDetached GUI nodes\t{prune_actions(root)}\n"
         if call not in root or trigger.find("Action[@Id='AB170001']") is None:

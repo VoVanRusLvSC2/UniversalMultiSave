@@ -650,6 +650,54 @@ function umsFamilyExit(list,stable,ctx,depth=0) {
     return true;
 }
 
+// An asynchronously dispatched animation can sit between two constructors.
+// Follow its unique registration and prove the callback cannot read, replace
+// or export either LastCreated cursor. It remains in the original handler;
+// replaying the dialog must never dispatch the animation a second time.
+function umsIndependentDispatch(invoke,members,ctx) {
+    const {tag,text,call,binary,functions,references,activations,shadow,collisions,imports}=ctx;
+    const available=name=>!shadow.has(name) && !collisions.has(name) && !imports.has(name);
+    if(!references || call(invoke)!=="TriggerExecute" || invoke.arguments.length!==3 ||
+       !available("TriggerExecute") || !available("TriggerCreate")) return false;
+    const [handle,conditions,wait]=invoke.arguments;
+    if(tag(handle)!=="Identifier" || tag(wait)!=="FalseKeyword" ||
+       !["TrueKeyword","FalseKeyword"].includes(tag(conditions)) || !available(text(handle))) return false;
+    const refs=references.get(text(handle));
+    if(!refs || refs.length!==3 || !refs.includes(handle)) return false;
+    const declaration=refs.find(n=>tag(n.parent)==="VariableDeclaration" &&
+        n.parent.name===n && text(n.parent.type)==="trigger" && !n.parent.initializer);
+    const target=refs.find(n=>binary(n.parent)==="=" && n.parent.left===n &&
+        tag(n.parent.parent)==="ExpressionStatement");
+    const make=target?.parent.right;
+    if(!declaration || call(make)!=="TriggerCreate" || make.arguments.length!==1 ||
+       tag(make.arguments[0])!=="StringLiteral") return false;
+    const callback=text(make.arguments[0]).slice(1,-1);
+    const bodies=functions.filter(fn=>text(fn.name)===callback);
+    if(bodies.length!==1 || activations.get(callback)!==1 || imports.has(callback) ||
+       !references.get(callback)?.every(n=>tag(n.parent)==="FunctionDeclaration")) return false;
+    const fn=bodies[0];
+    if(text(fn.type)!=="bool" || fn.parameters.length!==2 ||
+       !fn.parameters.every(p=>text(p.type)==="bool")) return false;
+    const locals=new Set(fn.body.statements.filter(s=>tag(s)==="VariableDeclaration" &&
+        ["fixed","int","bool"].includes(text(s.type))).map(s=>text(s.name)));
+    const paint=new Set(["libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemImage2",
+        "DialogControlSetVisible","DialogControlSetEnabled","DialogControlFadeTransparency"]);
+    let consumed=false;
+    const safe=umsEveryNode(fn.body,n=>{
+        if(binary(n)==="=") return tag(n.left)==="Identifier" && locals.has(text(n.left));
+        if(tag(n)!=="CallExpression") return true;
+        const id=call(n);
+        if(!available(id)) return false;
+        if(id==="Wait") return n.arguments.length===2;
+        if(id==="PlayerGroupAll") return !n.arguments.length;
+        if(!paint.has(id) || n.arguments.length!==umsUIArities.get(id) ||
+           !members.includes(text(n.arguments[0]))) return false;
+        consumed=true;
+        return true;
+    });
+    return safe && consumed;
+}
+
 // A map-init callback may construct several complete groups before a later
 // Wait. Inspect a contiguous group, then prove that neither implicit cursor
 // can escape before the next allocation. An empty loop is not a boundary.
@@ -685,7 +733,8 @@ function umsStartupSegment(fn, block, start, stop, members, stable, ctx) {
                     "DialogControlSetVisible","DialogControlSetEnabled"].includes(call(e))) return false;
     }
     if(pending || published!==members.length) return false;
-    const next=begin+stop-start;
+    let next=begin+stop-start;
+    while (next<original.length && umsIndependentDispatch(expr(original[next]),members,ctx)) next++;
     return umsNextFamily(original,next,stable,{...ctx,graphWrite:windowOp});
 }
 

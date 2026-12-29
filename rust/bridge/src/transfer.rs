@@ -3,6 +3,7 @@
 mod area_audit;
 mod art_order;
 mod bindings;
+mod builder_surfaces;
 mod cells;
 mod clicks;
 mod contracts;
@@ -172,6 +173,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     startup_controls::register(module)?;
     cursor::register(module)?;
     dialog_projection::register(module)?;
+    builder_surfaces::register(module)?;
     dialogs::register(module)?;
     domains::register(module)?;
     factories::register(module)?;

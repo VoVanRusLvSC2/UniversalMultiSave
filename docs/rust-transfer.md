@@ -191,6 +191,7 @@ The compiler uses the original source positions and lexical owners from Recovery
 | Timer windows | [Recovery query](../src/ums_scenario/frontend/recovery/scenario_effects.js), [recipe validation](../rust/galaxy/src/transfer/window_recipes.rs) |
 | Modifiable custom data | [XML](../rust/map/src/user_fields.rs), [selectors](../rust/galaxy/src/transfer/user_selectors.rs), [value codecs](../rust/galaxy/src/transfer/user_fields.rs) |
 | Upgrade effects | [catalog targets](../rust/map/src/catalog_targets.rs) |
+| Dialog builders and scenario linking | [Startup family proof](../rust/galaxy/src/transfer/builder_surfaces.rs), [editor and game insertion points](../rust/galaxy/src/linker.rs) |
 
 ## Following a dialog control through the planner
 

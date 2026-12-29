@@ -17,6 +17,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     // Map and include proofs both supply typed, non-escaping leaves. Only
     // stamped includes may defer constructor arguments to their journal.
     const membersAllowed=new Set(recordFields!==null ? JSON.parse(recordFields) : []);
+    const imports=new Set(JSON.parse(externalNames));
     const anchors=new Set(JSON.parse(relativeFields)), deferredWindows=[];
     const presetSlots=new Set([...membersAllowed,...JSON.parse(presetScalars)]);
     const bindable=name=>scalar.has(name) || membersAllowed.has(name);
@@ -852,7 +853,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                         if(closed && destructive && !stamped && !branch && genericEvents &&
                            members.every(id=>children.get(id)?.[0]===key) &&
                            umsStartupSegment(fn,block,i,stop,members,stable,
-                               {tag,text,expr,call,binary,create,shadow,collisions,graphWrite}))
+                               {tag,text,expr,call,binary,create,shadow,collisions,graphWrite,
+                                functions,references,activations,imports}))
                             segmentSites.set(key,[text(fn.name),members]);
                         if (closed && destructive && !stamped && !suspends &&
                             ctor.arguments.length===6 && ctor.arguments.every(stable) &&
@@ -1145,7 +1147,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         if (activations.get(callback)===1 && owners.get(callback)) flagControls[id]=[callback,owners.get(callback),kind,setters.length];
     }
     // External declarations can hide a NativeLib setter or its SDK constant.
-    for(const id of JSON.parse(externalNames)) {
+    for(const id of imports) {
         if(id==="libNtve_gf_SetDialogItemBlendMode" || id==="PlayerGroupAll" ||
            id.startsWith("c_triggerBlendMode")) collisions.add(id);
     }

@@ -21,6 +21,7 @@ pub mod inventory;
 pub mod keys;
 pub mod layout;
 pub mod libraries;
+pub mod linker;
 pub mod liveness;
 pub mod markers;
 pub mod observers;

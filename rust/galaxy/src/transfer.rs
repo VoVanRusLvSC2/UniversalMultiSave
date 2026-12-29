@@ -4,6 +4,7 @@ mod arrays;
 pub mod art;
 pub mod art_order;
 pub mod builder;
+pub mod builder_surfaces;
 pub mod cells;
 pub mod clicks;
 pub mod closing;
