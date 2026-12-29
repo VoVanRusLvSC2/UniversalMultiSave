@@ -5,28 +5,6 @@ from ..presentation import binding_key
 from ..templates import galaxy
 
 
-def _verify_retained(words, ends, rows, paths):
-    # A same-named replacement that destroys the owner invalidates the
-    # startup guarantee even when the new control IDs look plausible.
-    claims = [line.split("\t") for line in rows if line.startswith("FixedHide50\t")]
-    helper = "UMSL47_HideDialog"
-    if not claims and helper not in words:
-        return
-    origins = []
-    observed = set()
-    for i, word in enumerate(words):
-        if word!=helper or words[i+1:i+2]!=["("]:
-            continue
-        close = ends[i+1]
-        if words[close+1:close+2]==["{"]:
-            origins.append(words[i-1:ends[close+1]+1])
-        elif words[i-1]!="void":
-            observed.add("".join(words[i+2:close]))
-    expected = sorted([["FixedHide50","Dialog",name] for name in paths & observed])
-    if sorted(claims)!=expected or (claims and origins!=[[t.text for t in tokens(galaxy("RetainDialog"))]]):
-        raise ValueError("Invalid retained startup dialog helper or owner")
-
-
 def verify(words, ends, rows, roots, *, packed_script=False):
     eager = {}
     bounded = {}
@@ -101,11 +79,10 @@ def verify(words, ends, rows, roots, *, packed_script=False):
     if projections or bounded:
         raise ValueError("Unbound projected family")
     roots = {**roots, **eager}
-    verify_slots(words, ends, rows, roots)
     records = [row.split("\t") for row in rows if row.startswith("FixedWindow49\t")]
     paths = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
              and "\tFixed startup window." in r}
-    _verify_retained(words, ends, rows, paths)
+    core.verify_window_slots(words, rows, set(roots), paths)
     families = [row.split("\t") for row in rows if row.startswith("AtomicWindow50\t")]
     atomic = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
               and "\tAtomic startup family." in r}
@@ -198,37 +175,3 @@ def verify(words, ends, rows, roots, *, packed_script=False):
                 or bodies.get("UMS_AutoCheckFields","").count(before)!=1
                 or bodies.get("UMS_AutoRestore","").count(after)!=1):
             raise ValueError("Invalid fixed window binding "+path)
-
-
-def verify_slots(words, ends, rows, roots):
-    """Match the exact set of saved coordinates to the pre-mutation scan."""
-    records = [r.split("\t") for r in rows if r.startswith("WindowSlots50\t")]
-    if len(records)!=len(roots) or {r[2] for r in records}!=set(roots):
-        raise ValueError("Incomplete dialog preflight inventory")
-    if not records:
-        return
-    phases = {}
-    for i, word in enumerate(words[:-2]):
-        if word not in {"UMS_AutoCheckFields","UMS_AutoSave"} or words[i+1]!="(":
-            continue
-        brace = ends[i+1]+1
-        if words[brace]=="{":
-            if word in phases:
-                raise ValueError("Duplicate dialog phase "+word)
-            phases[word] = core.normalized_owner(words[brace:ends[brace]])
-    check = phases.get("UMS_AutoCheckFields","")
-    save = phases.get("UMS_AutoSave","")
-    guard = "".join(t.text for t in tokens(galaxy("WindowSlot50")))
-    for _, role, parent, shape in records:
-        sizes = [] if shape=="-" else shape.split(",")
-        if (role!="Dialog" or len(sizes)!=parent.count("[")
-                or any(not n.isdecimal() or int(n)<1 for n in sizes)):
-            raise ValueError("Invalid dialog dimensions "+parent)
-        axes = [f"i{i}" for i in range(len(sizes))]
-        prefix = "".join(f"{axis}=0;while({axis}<{n}){{" for axis,n in zip(axes,sizes))
-        prefix += 'k="'+binding_key(parent,"Dialog")+'"'
-        prefix += "".join('+"_"+IntToString('+axis+')' for axis in axes)+";"
-        suffix = "".join(axis+"+=1;}" for axis in reversed(axes))
-        if (check.count(prefix+guard+suffix)!=1
-                or save.count(prefix+f'UMS_SaveBool(k+"Live",{parent}>0);')!=1):
-            raise ValueError("Missing or misbound dialog preflight "+parent)

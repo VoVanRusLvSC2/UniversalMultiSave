@@ -8,7 +8,7 @@ use crate::{
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-pub type Fields = Vec<(String, String, Axes)>;
+pub use crate::transfer::Fields;
 pub type Plans = Vec<(String, Selection)>;
 pub type Links = BTreeMap<String, String>;
 pub type Uses = HashMap<String, Vec<String>>;

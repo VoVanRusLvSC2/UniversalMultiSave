@@ -242,3 +242,17 @@ fn area_witness(name: &str, ids: &Bound<'_, PyAny>, line: &str) -> PyResult<(Str
 fn null_statement(phase: &str, kind: &str, value: &str) -> PyResult<String> {
     references::empty(phase, kind, value).map_err(PyValueError::new_err)
 }
+
+fn fields(input: &Bound<'_, PyAny>) -> PyResult<ums_galaxy::transfer::Fields> {
+    input
+        .try_iter()?
+        .map(|item| {
+            let row = item?;
+            Ok((
+                row.get_item(0)?.extract()?,
+                row.get_item(1)?.extract()?,
+                selections::axes(&row.get_item(2)?)?,
+            ))
+        })
+        .collect()
+}

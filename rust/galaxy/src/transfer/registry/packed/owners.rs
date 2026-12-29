@@ -11,6 +11,7 @@ use crate::{
 use std::collections::{HashMap, HashSet};
 pub mod branches;
 mod phases;
+pub mod slots;
 pub use phases::{normalized, verify_cursor};
 
 type Pair = (String, String);

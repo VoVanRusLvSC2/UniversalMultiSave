@@ -46,20 +46,6 @@ fn plans(input: &Bound<'_, PyDict>) -> PyResult<proof::Plans> {
         .collect()
 }
 
-fn fields(input: &Bound<'_, PyAny>) -> PyResult<proof::Fields> {
-    input
-        .try_iter()?
-        .map(|item| {
-            let row = item?;
-            Ok((
-                row.get_item(0)?.extract()?,
-                row.get_item(1)?.extract()?,
-                axes(&row.get_item(2)?)?,
-            ))
-        })
-        .collect()
-}
-
 #[pyfunction]
 fn selected_pages(
     ast: &RecoveryAnalysis,
@@ -69,7 +55,7 @@ fn selected_pages(
     report: Vec<String>,
 ) -> PyResult<Vec<proof::PageEdit>> {
     let (windows, excluded, reserved) = filters;
-    let input = fields(rows)?;
+    let input = super::fields(rows)?;
     ast.with(rows.py(), move |a| {
         a.selected_pages(source, &input, &windows, excluded, &reserved, &report)
     })
@@ -87,8 +73,8 @@ fn certify_selections(
     rows: &Bound<'_, PyAny>,
     report: Vec<String>,
 ) -> PyResult<Certification> {
-    let out =
-        proof::certify(&plans(input)?, &fields(rows)?, &report).map_err(PyValueError::new_err)?;
+    let out = proof::certify(&plans(input)?, &super::fields(rows)?, &report)
+        .map_err(PyValueError::new_err)?;
     Ok((out.edits, out.notes, out.helpers, out.checks))
 }
 

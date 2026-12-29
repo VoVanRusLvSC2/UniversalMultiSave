@@ -127,22 +127,12 @@ def bind(source, graph, report, triggers, includes, rows=(), lines=None, builder
 
 def check_window_slots(rows, windows, checks, report):
     """Validate each saved constructor once, even for an already live dialog."""
-    from ..analysis.ui_graph import OwnerEdge
-    from ..templates import galaxy
-
+    from ..native import core
     from ..verification.bounded_roster import guards
+
+    code, notes = core.emit_window_slots(rows, set(windows))
     for record in report:
         if record.startswith("FixedBounded50\t"):
             checks.extend(guards(record, report))
-    guard = "\n".join("    "+s for s in galaxy("WindowSlot50").strip().splitlines())
-    for path, kind, dims in rows:
-        if path not in windows or kind!="Dialog":
-            continue
-        key = OwnerEdge(path, path, tuple(axis for axis,_ in dims)).bank_key()
-        for axis, size in dims:
-            checks.append(f"    {axis}=0; while ({axis}<{size}) {{")
-        checks.extend((f"    k={key};", guard))
-        for axis, _ in reversed(dims):
-            checks.append(f"    {axis}+=1; }}")
-        sizes = ",".join(str(size) for _,size in dims) or "-"
-        report.append(f"WindowSlots50\tDialog\t{path}\t{sizes}")
+    checks.extend(code)
+    report.extend(notes)

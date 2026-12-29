@@ -43,6 +43,7 @@ pub mod surface;
 pub mod user_fields;
 pub mod user_selectors;
 pub mod validation;
+pub mod window_slots;
 pub use arrays::DEFAULTS;
 pub mod references;
 pub mod region_arguments;
@@ -81,6 +82,7 @@ pub fn ascii_json(plan: &serde_json::Value) -> String {
 pub type Names = HashSet<String>;
 pub type Routes = HashMap<String, String>;
 pub type Axes = Vec<(String, String)>;
+pub type Fields = Vec<(String, String, Axes)>;
 
 #[derive(Default)]
 pub struct Plan {

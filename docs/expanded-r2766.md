@@ -6,6 +6,20 @@ R2766 rebuilt the twelve local maps from the R2553 inputs using three workers in
 
 The follow-up R2777 comparison used the two implementations of the editor pass on the same eleven original TriggerData documents and their original scripts. All output script, XML and worker digests matched, including owner numbers, argument defaults and slot counts. Seven extra handlers with 14 sites were emitted across Boss, Roleplaying and KSP 3. The other eight inputs emitted none in this isolated pass. Star Party has no original TriggerData document.
 
+## Reproducing the checks
+
+Use a configured Windows development checkout with the native extension built, the archive adapter available and the compiler dependencies on the Python path. Keep the private inputs outside the checkout. Run from the repository root with the same unique file stems for both batches. Set `$maps` to an array of absolute paths to the original maps, `$baseline` to the earlier manifest CSV, `$out` to a new output directory and `$cache` to the AST cache directory.
+
+```powershell
+$env:UMS_REQUIRE_RUST = "1"
+python -B tools/batch_recovery.py @maps --out $out --cache $cache --baseline $baseline --jobs 3
+if ($LASTEXITCODE) { throw "Batch failed" }
+python -B tools/recheck_archives.py "$out/manifest.csv" --baseline $baseline --out "$out/recheck.json" --jobs 3
+if ($LASTEXITCODE) { throw "Archive check failed" }
+```
+
+For the first run omit both `--baseline $baseline` arguments. The baseline check compares fields. For strict byte identity also compare the recalculated SHA-256 digests of the files referenced by each manifest's `archive` and `report` columns.
+
 ## Packed components
 
 The independent checker reopens each packed copy. [Editor readback](../rust/map/src/gui/readback.rs) resolves trigger ownership and standalone action order in the Triggers root, compares the full call with its Galaxy counterpart and checks each generated worker implementation in the runtime Custom Script. It ignores formatting and comments. The checks include deliberate changes to argument captures, owner references and worker bodies.
@@ -65,7 +79,33 @@ The generated owner check reads the [containing dialog](https://mapster.talv.spa
 
 R2828 removed the second plan from a pair of aliases. R2818 promoted the first field before failing. R2826 left the status rows, validation helpers and preparation guards untouched. Regression cases are in [selection readback](../src/tests/test-selection-readback50.py) and [grid selection](../src/tests/test-grid-selection50.py).
 
+## Window slots and retained dialogs
+
+R2832 replayed the 47 WindowSlots50 inventory entries in R2809 through the R2826 and R2831 emitters. All per-map byte digests of the preflight code and all report rows matched. Boss supplied 23 entries, Fallen 9, Zealot 6, Mercs 5, Unitazo 3 and KSP 1. R2834 used the new checker on all twelve R2809 archives against R2787 in 57.60 seconds. KSP also exercised a retained startup dialog. These are isolated pass comparisons and checks on existing archives.
+
+R2830 split the name of the bank write or preflight function into two tokens. R2826 accepted both corruptions. R2831 rejected them. The [array test](../rust/galaxy/src/transfer/registry/packed/owners/slots.rs) also checks swapped indices, a shortened loop, a duplicated bank coordinate, repeated checks and repeated inventory rows. The [startup window test](../src/tests/test-fixed-window49.py) covers the generated script.
+
 ## Remaining limits
+
+The following breakdown uses the R2809 reports. The entries count fields with limited restoration evidence, so a field with several limitations still appears once. Zero entries do not establish full game coverage.
+
+| Map | Controls | Dialogs | Other | Partial |
+| --- | ---: | ---: | ---: | ---: |
+| Party | 25 | 9 | 31 | 65 |
+| Boss | 30 | 18 | 9 | 57 |
+| Unitazo | 9 | 7 | 12 | 28 |
+| Mercs | 10 | 13 | 3 | 26 |
+| Zealot | 5 | 15 | 2 | 22 |
+| Escape | 3 | 2 | 16 | 21 |
+| KSP | 8 | 4 | 8 | 20 |
+| Fallen | 7 | 10 | 1 | 18 |
+| Roleplay | 2 | 1 | 2 | 5 |
+| Fortress | 0 | 0 | 0 | 0 |
+| Station | 0 | 0 | 0 | 0 |
+| World | 0 | 0 | 0 | 0 |
+| Total | 99 | 79 | 84 | 262 |
+
+Two groups account for 104 of the 178 interface entries. The first 75 require an existing handle (39 windows and 36 controls). Recreating the parent, children and listeners in dependency order is the first behavior to test if a handle disappears. The next 29 involve registered instances (7 windows and 22 controls). Here the first check is whether each restored slot can be matched to the correct instance after recreation and a seat change. These counts group report descriptions. They do not prove that one fix clears every row.
 
 The largest groups are 99 controls and 79 dialogs. The rest are sounds (22), triggers (17), actors (14), banks (8), cutscenes (7), doodads (6), revealers (4), regions (2), pings (2), one string and one timer. Reports still list seven LibraryWait and three ExternalSkipped entries. No Blocked, Unsupported or Unstable rows were found.
 

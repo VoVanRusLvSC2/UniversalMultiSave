@@ -94,9 +94,35 @@ fn normalized_owner(words: Vec<String>) -> String {
     let words: Vec<_> = words.iter().map(String::as_str).collect();
     owners::normalized(&words)
 }
+#[pyfunction]
+fn emit_window_slots(
+    rows: &Bound<'_, PyAny>,
+    windows: Names,
+) -> PyResult<(Vec<String>, Vec<String>)> {
+    Ok(ums_galaxy::transfer::window_slots::emit(
+        &super::fields(rows)?,
+        &windows,
+    ))
+}
+#[pyfunction]
+fn verify_window_slots(
+    py: Python<'_>,
+    words: Vec<String>,
+    rows: Vec<String>,
+    roots: Names,
+    paths: Names,
+) -> PyResult<()> {
+    py.allow_threads(|| {
+        let tokens: Vec<_> = words.iter().map(String::as_str).collect();
+        owners::slots::verify(&tokens, &rows, &roots, &paths)
+    })
+    .map_err(PyValueError::new_err)
+}
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(verify_cursor_owner, module)?)?;
     module.add_function(wrap_pyfunction!(verify_branch_order, module)?)?;
+    module.add_function(wrap_pyfunction!(emit_window_slots, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_window_slots, module)?)?;
     module.add_function(wrap_pyfunction!(normalized_owner, module)?)?;
     module.add_function(wrap_pyfunction!(verify_owners, module)?)?;
     module.add_function(wrap_pyfunction!(verify_indexed_families, module)?)?;

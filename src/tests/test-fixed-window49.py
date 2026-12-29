@@ -31,6 +31,8 @@ def check(c):
  verify_live_owners(stream,pairs(stream),r.splitlines())
 check(code)
 for damaged in (code.replace("Invalid saved window ", "Lost "),
+                code.replace('!UMSF49_WindowRecord(k)', '!UMSF49_Window Record(k)'),
+                code.replace('UMS_SaveBool(k+"Live",gv_window', 'UMS_Save Bool(k+"Live",gv_window'),
                 code.replace('+"Live") || !UMSF49_WindowRecord(k)', '+"Other") || !UMSF49_WindowRecord(k)')):
     assert damaged!=code
     try:
