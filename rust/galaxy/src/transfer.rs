@@ -4,6 +4,7 @@ mod arrays;
 pub mod art;
 pub mod closing;
 pub mod events;
+pub mod linked;
 pub mod names;
 pub mod order;
 pub mod owners;

@@ -1,6 +1,7 @@
 //! Copy routing data once per map. Native UI emitters and scalar transfers
 //! share a checked array envelope and the same plan for resolving owners.
 mod events;
+mod linked;
 mod registered;
 mod selections;
 mod shared;
@@ -186,6 +187,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(checkpoint_ref, module)?)?;
     module.add_function(wrap_pyfunction!(area_witness, module)?)?;
     module.add_function(wrap_pyfunction!(null_statement, module)?)?;
+    linked::register(module)?;
     registered::register(module)?;
     windows::register(module)?;
     surface::register(module)?;

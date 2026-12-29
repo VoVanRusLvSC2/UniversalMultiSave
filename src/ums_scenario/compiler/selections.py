@@ -1,5 +1,4 @@
 """Compile non-owning references after their owning arrays have been replayed."""
-from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from math import prod
 
@@ -57,74 +56,19 @@ def linked_constructors(tree, owners, dimensions, raw, aliases, builders):
     later still. Start at recoverable leaves and work toward the anchors.
     Cycles without a proven leaf stay on the existing-handle path.
     """
-    facts = tree.get("widgets") or {}
-    sites = facts.get("widgetOwners", ())
-    writers = Counter(name for name, _, _ in sites)
-    paths = {shape(path): path for path in owners}
-    selected = {shape(dest): src for dest, (src, _) in aliases.items()}
-    anchors = defaultdict(set)
-    for site, host in facts.get("relativeControls", ()):
-        anchors[site].add(paths.get(host))
-    # A host read after the assignment can span two windows. Both
-    # endpoints still require independent owner checks and equal cell axes.
-    named = {(index, host) for index, host in facts.get("namedAnchors", ())}
-    pending = {}
-    from ..analysis.fixed_meters import fixed_links
-    fixed = fixed_links(facts, owners, dimensions)
-    for site, kind, axes, (children, copies) in facts.get("linkedControls", ()):
-        name, role, _ = sites[site]
-        path = paths.get(name)
-        # A scalar anchor has no selectors. Admit it only for relative
-        # placement, never as an unindexed source of a selected array cell.
-        if path and not dimensions[path] and children and not copies and all(part.isidentifier() for part in path.split(".")):
-            axes = ()
-        if (role != "Control" or not path or writers[name] != 1
-                or owners[path] in builders or axes is None or len(axes) != len(dimensions[path])
-                or not (children or copies)):
-            continue
-        if any(selected.get(dest) != path for dest in copies):
-            continue
-        dependents = {paths.get(sites[index][0]) for index in children}
-        # A wider consumer can still use absolute positions outside a
-        # shorter anchor array. Never index the host from the child's loop.
-        def compatible(index):
-            other = paths.get(sites[index][0])
-            if not other:
-                return False
-            if dimensions[other] == dimensions[path] or (index,name) in fixed:
-                return True
-            return ((index,name) in named and len(dimensions[other]) == len(dimensions[path]) == 1
-                    and all(axis == "i0" and str(size).isdecimal() and int(size)>0
-                            for field in (other,path) for axis,size in dimensions[field]))
-        if (not all(compatible(index) for index in children)
-                or any(other is None or (dimensions[other] != dimensions[path] and (site,shape(other)) not in fixed) for other in anchors[site])):
-            continue
-        if any(owners[other] != owners[path] for other in anchors[site]):
-            continue
-        if any(owners[paths[sites[index][0]]] != owners[path] and (index, name) not in named
-               for index in children):
-            continue
-        if (kind == "c_triggerControlTypeProgressBar" and dimensions[path]
-                and not dimensions.get(owners[path]) and not any(p == path for p, _ in fixed.values())):
-            continue
-        pending[path] = kind, dependents
-    while pending:
-        ready = [path for path, (_, children) in pending.items() if children.issubset(raw)]
-        if not ready:
-            break
-        for path in ready:
-            raw[path] = pending.pop(path)[0]
+    from ..analysis.fixed_meters import fixed_links, linked_graph
 
-    # Admission is bottom-up. A rejected host must also retract the
-    # scalar caption that provisionally qualified through its meter.
-    if fixed:
-        edges = [(paths[sites[site][0]], paths[target]) for site, target in fixed]
-        while True:
-            dangling = {child for child, host in edges if child in raw and host not in raw}
-            if not dangling:
-                break
-            for child in dangling:
-                del raw[child]
+    facts = tree.get("widgets") or {}
+    if not facts.get("linkedControls"):
+        return
+    graph = linked_graph(facts, owners, dimensions)
+    fixed = fixed_links(facts, owners, dimensions, graph)
+    selected = {shape(dest): src for dest, (src, _) in aliases.items()}
+    resolved = graph.resolve(facts, raw, selected, set(builders), fixed)
+    # Preserve the order of earlier independent claims in the report.
+    for field in raw.keys() - resolved.keys():
+        del raw[field]
+    raw.update(resolved)
 
 
 def dialog_pages(source, rows, windows, excluded, report, reserved=()):

@@ -2,7 +2,7 @@
 use pyo3::{exceptions::PyValueError, prelude::*};
 use ums_galaxy::transfer::{selections::Selection, Axes, Names, Phase};
 
-fn axes(input: &Bound<'_, PyAny>) -> PyResult<Axes> {
+pub(super) fn axes(input: &Bound<'_, PyAny>) -> PyResult<Axes> {
     input
         .try_iter()?
         .map(|item| {
