@@ -12,6 +12,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
 pub mod clocks;
+pub mod conditions;
+pub mod rewind;
 static PARTS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| sections(galaxy!("EventBindings")));
 pub type EventSite = (usize, usize, String, Vec<String>);
 pub type EditedScripts = Vec<(usize, String)>;

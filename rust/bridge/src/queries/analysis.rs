@@ -109,6 +109,38 @@ impl RecoveryAnalysis {
         py.allow_threads(|| ums_galaxy::events::clocks::names(source))
             .map_err(PyValueError::new_err)
     }
+    fn rewind_facts(&self, py: Python<'_>, source: &str, points: Vec<i64>) -> PyResult<String> {
+        self.json(py, |a| {
+            a.rewind_facts(source, points)
+                .map(|facts| serde_json::json!(facts))
+        })
+    }
+
+    fn rewind_handlers(
+        &self,
+        py: Python<'_>,
+        adapter: &str,
+        request: &str,
+        modes: std::collections::HashMap<String, String>,
+    ) -> PyResult<events::RewindResult> {
+        let (facts, required): (
+            ums_galaxy::events::rewind::Facts,
+            Vec<ums_galaxy::events::rewind::Listener>,
+        ) = serde_json::from_str(request).map_err(decode_error)?;
+        let registered = self.with(py, |a| a.registered_handlers(adapter))?;
+        let patch = py
+            .allow_threads(|| {
+                ums_galaxy::events::rewind::plan(adapter, registered, facts, &required, &modes)
+            })
+            .map_err(PyValueError::new_err)?;
+        Ok((
+            patch.code,
+            patch.report,
+            patch.before,
+            patch.restore,
+            patch.install,
+        ))
+    }
     fn bind_events(
         &self,
         py: Python<'_>,

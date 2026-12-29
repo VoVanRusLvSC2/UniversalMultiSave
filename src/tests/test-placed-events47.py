@@ -219,3 +219,46 @@ for shape in ("RegionRect(1,2,Next(),4)", "RegionRect(1,2,3,524288)",
 assert not permanent_triggers(region_event("RegionCircle(Point(2,3),1)",
            "point Point(fixed x,fixed y){return null;}"))
 print("PASS literal region listeners require private geometry and read-only event use")
+
+# A collision on the last expression must leave earlier parameters untouched.
+import hashlib
+import xml.etree.ElementTree as ET
+from ums_scenario.rewind import rewrite_conditions
+
+def condition_tree():
+    return ET.fromstring("""<TriggerData>
+        <Element Type="Trigger" Id="T"><Condition Type="FunctionCall" Id="F"/></Element>
+        <Element Type="FunctionCall" Id="F">
+            <Parameter Type="Param" Id="A"/>
+            <Parameter Type="Param" Id="B"/>
+            <Parameter Type="Param" Id="C" Library="Other"/>
+        </Element>
+        <Element Type="Param" Id="A"><ValueType Type="unit"/><ValueId Id="12"/></Element>
+        <Element Type="Param" Id="B"><ValueType Type="unit"/><ValueId Id="13"/></Element>
+        <Element Type="Param" Id="C"><ValueType Type="unit"/><ValueId Id="14"/></Element>
+    </TriggerData>""")
+
+condition_source = """bool gt_Entry_Func(bool testConds, bool runActions) {
+    string desc = "// Actions";
+    if(testConds){Check(UnitFromId(12),UnitFromId (13));}
+    // Actions
+    Run(UnitFromId(14));
+}"""
+gui = condition_tree()
+collision = hashlib.sha256(b"argA").hexdigest()[:8].upper()
+ET.SubElement(gui, "Element", Type="Param", Id=collision)
+before = ET.tostring(gui)
+try:
+    rewrite_conditions(gui, condition_source)
+except ValueError as exc:
+    assert "already exists" in str(exc)
+else:
+    raise AssertionError("an editor parameter was overwritten")
+assert ET.tostring(gui) == before
+gui = condition_tree()
+edited, changed = rewrite_conditions(gui, condition_source)
+assert changed == 2 and edited.count("UMS_Placed") == 2
+assert "Run(UnitFromId(14))" in edited
+assert gui.find("Element[@Id='C']/ValueId").get("Id") == "14"
+assert rewrite_conditions(gui, edited) == (edited, 0)
+print("PASS atomic placed parameter collisions, imported references and literal condition scope")

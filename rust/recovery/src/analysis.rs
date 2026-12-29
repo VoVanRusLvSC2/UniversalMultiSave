@@ -14,6 +14,7 @@ use ums_galaxy::{
 mod events;
 mod labels;
 pub mod objects;
+mod rewind;
 pub mod triggers;
 
 pub struct Analysis<'a> {

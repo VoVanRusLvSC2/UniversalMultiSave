@@ -2,6 +2,7 @@
 //! owning document. Return indices into it so editor metadata is untouched.
 use std::collections::{HashMap, HashSet};
 
+pub mod placed;
 pub type Item = (String, String);
 pub type Definition = (Item, bool, String, Vec<Item>);
 

@@ -1,0 +1,171 @@
+//! Intersect the live registration set with the original map's placed-unit
+//! listeners. Only the generated adapter knows which handlers were retained.
+use crate::templates::{fill, sections};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::LazyLock;
+
+static PARTS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| sections(galaxy!("Rewind")));
+pub type Listener = (String, String, String, String, bool);
+pub type Facts = (Vec<String>, Vec<String>, Vec<String>, Vec<Listener>);
+#[derive(Default, Debug)]
+pub struct Patch {
+    pub code: String,
+    pub report: String,
+    pub before: Vec<String>,
+    pub restore: Vec<String>,
+    pub install: Vec<String>,
+}
+
+pub fn plan(
+    adapter: &str,
+    registered: Vec<String>,
+    facts: Facts,
+    required: &[Listener],
+    modes: &HashMap<String, String>,
+) -> Result<Patch, String> {
+    let (_, destroyed, mut ids, listeners) = facts;
+    let removed: HashSet<_> = destroyed.into_iter().collect();
+    let targets: BTreeSet<_> = registered
+        .into_iter()
+        .filter(|t| !removed.contains(t) && !t.to_ascii_lowercase().starts_with("gt_ums"))
+        .collect();
+    let mut seen = HashSet::new();
+    let mut events = Vec::new();
+    for row in &listeners {
+        if targets.contains(&row.1) && seen.insert(row) {
+            events.push(row);
+        }
+    }
+    for event in required {
+        if !seen.contains(event) || !ids.contains(&event.2) {
+            return Err(format!(
+                "Missing generated subscription {} {} on placed unit {}",
+                event.1, event.0, event.2
+            ));
+        }
+    }
+    // Sort by numeric value with no machine-integer limit. Keep the editor's spelling.
+    if ids
+        .iter()
+        .any(|id| id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Err("Invalid placed unit identifier".into());
+    }
+    ids.sort_by(|a, b| {
+        let (a, b) = (a.trim_start_matches('0'), b.trim_start_matches('0'));
+        (a.len(), a).cmp(&(b.len(), b))
+    });
+    let mut out = Patch::default();
+    let mut hooks = vec![];
+    if !targets.is_empty() {
+        let rows = targets
+            .iter()
+            .map(|t| {
+                let guard = modes
+                    .get(t)
+                    .filter(|s| !s.is_empty())
+                    .map(|s| format!("{s} && "))
+                    .unwrap_or_default();
+                fill(PARTS["stop_row"], &[("guard", &guard), ("target", t)])
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        hooks.push(fill(PARTS["stop"], &[("rows", &rows)]));
+        out.before.push(PARTS["stop_hook"].into());
+        out.report.push_str(&format!(
+            "StopOnLoad\t{}\tMap-owned handlers after emergency capture\n",
+            targets.len()
+        ));
+    }
+    for chunk in ids.chunks(40) {
+        out.install
+            .push(fill(PARTS["batch"], &[("ids", &chunk.join(" "))]));
+    }
+    if !ids.is_empty() {
+        out.report
+            .push_str(&format!("PlacedUnits\t{}\tStable editor IDs\n", ids.len()));
+    }
+    // Replay in InitMap order, even when two handlers share a unit.
+    let mut rows = vec![];
+    for (i, (kind, target, id, tail, center)) in events.into_iter().enumerate() {
+        let slot = format!("umsrLast{i}");
+        let args = [
+            ("slot", slot.as_str()),
+            ("target", target),
+            ("id", id),
+            ("kind", kind),
+            ("tail", tail),
+            ("ref", PARTS[if *center { "center" } else { "unit" }]),
+        ];
+        hooks.push(fill(PARTS["slot"], &args));
+        out.install.push(fill(PARTS["initial"], &args));
+        rows.push(fill(PARTS["listener"], &args));
+    }
+    if !rows.is_empty() {
+        hooks.push(fill(PARTS["rebind"], &[("rows", &rows.join("\n"))]));
+        out.restore.push(PARTS["rebind_hook"].into());
+        out.report.push_str(&format!(
+            "PlacedEvents\t{}\tPlaced unit listeners with fixed filters\n",
+            rows.len()
+        ));
+    }
+    if adapter.contains("void UMSR_Stage()") {
+        out.restore.push(PARTS["stage_hook"].into());
+    }
+    out.code = hooks.join("\n");
+    out.code.push('\n');
+    out.code.push_str(adapter);
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn row(id: &str, t: &str) -> Listener {
+        ("UnitDied".into(), t.into(), id.into(), String::new(), false)
+    }
+    #[test]
+    fn replay_in_startup_order_once_with_gated_stop() {
+        let ids = (1..=42).rev().map(|n| n.to_string()).collect();
+        let subs = vec![
+            row("2", "gt_Z"),
+            row("2", "gt_Z"),
+            row("2", "gt_A"),
+            row("3", "gt_Removed"),
+        ];
+        let live = ["gt_A", "gt_Z", "gt_Removed", "gt_UMS"]
+            .map(str::to_string)
+            .to_vec();
+        let state = (vec![], vec!["gt_Removed".into()], ids, subs);
+        let modes = HashMap::from([("gt_A".into(), "isActive".into())]);
+        let out = plan(
+            "void UMSR_Stage(){}",
+            live,
+            state,
+            &[row("2", "gt_A")],
+            &modes,
+        )
+        .unwrap();
+        assert_eq!(out.code.matches("TriggerAddEventUnitDied(").count(), 2);
+        assert!(out.code.find("UnitDied(gt_Z") < out.code.find("UnitDied(gt_A"));
+        assert!(out.code.contains("if (isActive && gt_A!=null"));
+        assert!(!out.code.contains("gt_Removed") && !out.code.contains("gt_UMS"));
+        assert_eq!(out.install.len(), 4);
+        assert_eq!(out.install[1], "    UMS_BindBatch(\"41 42\");");
+        assert_eq!(out.restore, ["UMSR_Rebind();", "UMSR_Stage();"]);
+    }
+    #[test]
+    fn required_listener_needs_both_registration_and_unit() {
+        let facts = (vec![], vec![], vec!["3".into()], vec![row("2", "gt_A")]);
+        let result = plan(
+            "",
+            vec!["gt_A".into()],
+            facts,
+            &[row("2", "gt_A")],
+            &HashMap::new(),
+        );
+        assert!(result
+            .unwrap_err()
+            .contains("Missing generated subscription"));
+    }
+}

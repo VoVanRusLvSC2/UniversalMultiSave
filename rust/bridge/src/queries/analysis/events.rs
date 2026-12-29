@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use ums_galaxy::events::clocks::{self, Editor, EventRef, Registration, Tree};
 
 pub type RefFacts = HashMap<String, Vec<(String, bool, usize, bool)>>;
+pub type RewindResult = (String, String, Vec<String>, Vec<String>, Vec<String>);
 pub type ClockResult = (
     String,
     String,

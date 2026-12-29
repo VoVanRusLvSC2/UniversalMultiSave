@@ -1,0 +1,36 @@
+// Restore map-owned handlers only after the emergency checkpoint is safe.
+// @stop
+// Called only after approval and emergency capture. Saving never kills live work.
+void UMSR_Stop() {
+$rows
+}
+// @stop_row
+    if ($guard$target!=null && TriggerActiveCount($target)>0) { TriggerStop($target); }
+// @stop_hook
+UMSR_Stop();
+// @batch
+    UMS_BindBatch("$ids");
+// @slot
+unit $slot;
+// @initial
+    $slot=UnitFromId($id);
+// @rebind
+// Keep the initial event binding when a placed object survived the rewind.
+void UMSR_Rebind() {
+    unit u;
+$rows
+}
+// @listener
+    u=UMS_Placed($id);
+    if (u!=null && u!=$slot && $target!=null) {
+        TriggerAddEvent$kind($target,$ref$tail);
+        $slot=u;
+    }
+// @center
+null,u
+// @unit
+UnitRefFromUnit(u)
+// @rebind_hook
+UMSR_Rebind();
+// @stage_hook
+UMSR_Stage();
