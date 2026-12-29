@@ -16,12 +16,11 @@ def retirement(lines, report, private, children, include_names, *, cell_keys=Non
 def guarded_recipe(body, identity, release_pair=False):
     """Stop failed native constructors before replaying setters on stale handles."""
     import json
-    from ..analysis.scalar_widgets import _CREATORS
     from ..frontend.recovery_ast import _parser_input, _worker_parser
 
     vm, _ = _worker_parser()
     from ..analysis.actions import SCRIPT_ACTIONS
-    names = _CREATORS | {"UMSX_"+name for name in _CREATORS if name in SCRIPT_ACTIONS}
+    names = set(core.WIDGET_CREATORS) | {"UMSX_"+name for name in core.WIDGET_CREATORS if name in SCRIPT_ACTIONS}
     guarded = vm.get("umsGuardDialogRecipe")(_parser_input(body), identity, json.dumps(sorted(names)), release_pair)
     if guarded is None:
         raise ValueError(f"Recovery rejected dialog projection {identity}")

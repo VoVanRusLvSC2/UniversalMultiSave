@@ -49,6 +49,7 @@ flowchart TD
 | Shared control constructors, seat property validation and event evidence | [native projection](../rust/galaxy/src/transfer/shared_projection.rs), [bridge](../rust/bridge/src/transfer/shared_projection.rs) |
 | Include-local control claims and panel ownership | [sites](../rust/galaxy/src/inventory/widget_sites.rs), [panel templates](../rust/galaxy/src/inventory/widget_sites/panels.rs), [span edits](../rust/galaxy/src/inventory/widget_sites/rewrite.rs) |
 | Indexed UI families | [anonymous children](../rust/galaxy/src/inventory/widget_sites/slots.rs), [bank layout](../rust/galaxy/src/inventory/widget_sites/projection.rs), [source evidence](../rust/galaxy/src/inventory/widget_sites/diagnostics.rs) |
+| UI constructor fragments and ownership | [dimensions](../rust/galaxy/src/inventory/widget_sites/dimensions.rs), [constructor guards](../rust/galaxy/src/inventory/widget_sites/fragment.rs), [family proofs](../rust/galaxy/src/inventory/widget_sites/builders.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

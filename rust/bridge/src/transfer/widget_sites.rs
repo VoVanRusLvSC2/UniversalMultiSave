@@ -15,10 +15,13 @@ use ums_galaxy::{
     transfer::{Names, Routes},
 };
 
-fn records<'py>(data: &Bound<'py, PyAny>, key: &str) -> PyResult<Bound<'py, PyAny>> {
+pub(super) fn records<'py>(data: &Bound<'py, PyAny>, key: &str) -> PyResult<Bound<'py, PyAny>> {
     data.call_method1("get", (key, PyTuple::empty(data.py())))
 }
-fn rows<T: for<'a> FromPyObject<'a>>(data: &Bound<'_, PyAny>, key: &str) -> PyResult<Vec<T>> {
+pub(super) fn rows<T: for<'a> FromPyObject<'a>>(
+    data: &Bound<'_, PyAny>,
+    key: &str,
+) -> PyResult<Vec<T>> {
     records(data, key)?
         .try_iter()?
         .map(|row| {
@@ -32,7 +35,7 @@ fn rows<T: for<'a> FromPyObject<'a>>(data: &Bound<'_, PyAny>, key: &str) -> PyRe
         })
         .collect()
 }
-fn syntax(tree: &Bound<'_, PyAny>) -> PyResult<Syntax> {
+pub(super) fn syntax(tree: &Bound<'_, PyAny>) -> PyResult<Syntax> {
     let facts = tree.get_item("widgets")?;
     let mut syntax = Syntax {
         registrations: rows(&facts, "registrations")?,
@@ -168,10 +171,6 @@ fn state(obj: &Bound<'_, PyAny>) -> PyResult<State> {
         locals: obj.getattr("control_locals")?.extract()?,
         cells: super::names(obj, "observed_cells")?,
     })
-}
-#[pyfunction]
-fn widget_address(name: &str, kind: &str, axes: Vec<String>) -> String {
-    sites::address(name, kind, &axes)
 }
 #[pyfunction]
 fn helper_diagnostics(
@@ -391,11 +390,6 @@ impl WidgetSites {
     fn new(tree: &Bound<'_, PyAny>) -> PyResult<Self> {
         Ok(Self(syntax(tree)?))
     }
-    fn stamps(&self, fields: &Bound<'_, PyAny>, indexed: &Bound<'_, PyAny>) -> PyResult<Claims> {
-        self.0
-            .stamps(&names(fields)?, &names(indexed)?)
-            .map_err(PyValueError::new_err)
-    }
     fn observe(&self, obj: &Bound<'_, PyAny>) -> PyResult<Initial> {
         let obs = self.0.observe(&obj.getattr("guarded_widgets")?.extract()?);
         obj.getattr("observed_widgets")?
@@ -539,6 +533,5 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(suspended_dialogs, module)?)?;
     module.add_function(wrap_pyfunction!(helper_diagnostics, module)?)?;
 
-    module.add_function(wrap_pyfunction!(widget_address, module)?)?;
     Ok(())
 }

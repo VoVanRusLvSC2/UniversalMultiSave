@@ -1,6 +1,9 @@
 //! Widget registrations and generation claims for a single Recovery tree.
 //! Positions are Unicode scalar offsets and are never shared across files.
+pub mod builders;
 pub mod diagnostics;
+pub mod dimensions;
+pub mod fragment;
 pub mod panels;
 pub mod projection;
 pub mod rewrite;

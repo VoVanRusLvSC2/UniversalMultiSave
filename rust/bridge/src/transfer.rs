@@ -18,6 +18,7 @@ mod projection;
 mod region_keys;
 mod registered;
 mod registry;
+mod scalar_widgets;
 mod selections;
 mod shared;
 mod shared_hosts;
@@ -157,6 +158,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     surface::register(module)?;
     widgets::register(module)?;
     widget_sites::register(module)?;
+    scalar_widgets::register(module)?;
     selections::register(module)?;
     shared::register(module)?;
     shared_hosts::register(module)?;

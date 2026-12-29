@@ -5,147 +5,12 @@ import json
 from ..frontend.recovery_ast import _parser_input, _worker_parser, index
 from ..native import core
 from ..presentation import binding_key
-from ..parser.lexer import tokens
 from ..source import shape
 from .widget_handles import handle_dimensions, map_records, record_handles
 
 
-_CREATORS = {"DialogCreate", "DialogControlCreate"} | {
-    "libNtve_gf_CreateDialogItem"+kind for kind in
-    ("Button", "CheckBox", "Image", "Label")
-}
-
-
-def stamp_edits(tree, fields, indexed=()):
-    return core.WidgetSites(tree).stamps(fields, indexed)
-
-
 def _project(body, required, indexed=(), *, bounded_loop=False, borrowed=(), layered=False):
-    # Parse the emitted fragment afresh. Offsets in the original file need
-    # not agree after dropping comments, rewriting fades or moving prefixes.
-    # Standalone projections lack the surrounding declarations needed to
-    # resolve handwritten globals. Materialize only known scalar handles
-    # in the analysis copy. The returned body never contains this prologue.
-    declarations = "".join(f"int {name};" for name in sorted(set(required))
-                           if name.isascii() and name.isidentifier() and not name.startswith("gv_"))
-    code = declarations + "void UMSL47_Project() {" + body + "\n}"
-    tree = index(code)
-    sites = tree["widgets"]["registrations"]
-    if tree["errors"] or Counter(x[0] for x in sites) != Counter(required):
-        return None
-    edits = {start:(end, prefix+"UMSL47_"+code[start:end]+")")
-             for start,(end,prefix) in stamp_edits(tree, required, indexed).items()}
-    # Array members are bound by the constructor as one family. Record their
-    # actual owner without inventing an independent slot factory.
-    axes = {start:indices for _,indices,start in tree["widgets"].get("claimSlots", ())}
-    for field, kind, start in sites:
-        if "[" in field and field not in indexed:
-            if kind!="Control":
-                return None
-            if bounded_loop or field in borrowed:
-                # Direct and worker-held cells share the allocation key.
-                # A bare LastCreated observer cannot prove slot ownership
-                # after the original window has been destroyed.
-                rank = field.count("[]")
-                if not bounded_loop or rank not in ((1, 2) if layered else (1,)) or len(axes.get(start) or ()) != rank:
-                    return None
-                key = core.widget_address(field, kind, axes[start])
-                end = next(b for a,b,*_ in tree["calls"] if a==start)
-                edits[start] = (end, f'UMSL47_Claim({key},true,UMSL47_{code[start:end]})')
-            else:
-                edits[start] = (start,"UMSL47_")
-    # A failed constructor may leave LastCreated pointing to an unrelated ID.
-    # Check its result before any setter, getter or claim can touch that ID.
-    stream = list(tokens(code))
-    before = {b.start:a.text for a,b in zip(stream, stream[1:])}
-    after = {a.end:b for a,b in zip(stream, stream[1:])}
-    for start,end,_,name,_ in tree["calls"]:
-        if name=="DialogControlFadeTransparency":
-            edits[start]=(start+len(name),"UMSX_Fade")
-            continue
-        if name not in _CREATORS:
-            if name.startswith("libNtve_gf_CreateDialogItem"):
-                return None
-            continue
-        terminator = after.get(end)
-        allowed = (";", "{", "}") if bounded_loop else (";", "{")
-        if before.get(start) not in allowed or not terminator or terminator.text!=";":
-            return None
-        edits[start] = (terminator.end, 'if ('+code[start:end]+'<=0) { '
-                        'DataTableSetString(true,"UMS.VerifyError","Widget constructor failed '
-                        +required[0]+'"); return; }')
-    for start,(end,replacement) in sorted(edits.items(), reverse=True):
-        code = code[:start] + replacement + code[end:]
-    return code.partition("{")[2][:-1]
-
-
-def _fixed_slots(tree, dimensions, counts, observed):
-    """Keep control arrays atomic. A dialog array can have independent windows."""
-    sizes = {name: dims[0] for name, dims in dimensions.items()
-             if name.endswith("[]") and len(dims) == 1}
-    sites = {}
-    for name,slot,_ in tree["widgets"].get("literalSlots", ()):
-        if len(slot)>10 or not 0<=int(slot)<sizes.get(name,0) or str(int(slot))!=slot:
-            continue
-        sites.setdefault(name,Counter())[name[:-2]+"["+slot+"]"]+=1
-    return {name:slots for name,slots in sites.items() if sum(slots.values())==counts[name]
-            and (observed[name]=="Dialog" or len(slots)==counts[name])}
-
-
-def _indexed_families(plan, slots, observed, candidates):
-    """Bind each literal child to its proven owner, including uneven groups."""
-    result = {}
-    for owner, windows in slots.items():
-        if observed[owner] != "Dialog":
-            continue
-        parents, children = {}, {}
-        claimed = set()
-        for window, writers in sorted(windows.items()):
-            members = plan.get("registered", {}).get(window)
-            if writers!=1 or not members or window not in plan["dialogs"]:
-                # These windows still need their own capture and generation
-                # checks. Never treat another writer as an unused array cell.
-                continue
-            names = [shape(m) for m in members]
-            if len(set(members)) != len(members) or claimed.intersection(members):
-                break
-            if any(n not in candidates or observed.get(n)!="Control" or
-                   (m!=n and m not in slots.get(n, ())) or
-                   plan["children"].get(m, ("",))[0] != window for m,n in zip(members,names)):
-                break
-            body = _project(plan["dialogs"][window], [owner,*names], {owner,*names})
-            if not body:
-                break
-            parents[window] = body
-            claimed.update(members)
-            for m,n in zip(members,names):
-                child = _project(plan["children"][m][1], [n], {n})
-                children.setdefault(n,{})[m] = (window, child)
-        else:
-            if not parents or any(set(slots.get(n,{n})) != set(bodies) or
-                                  not all(code for _,code in bodies.values())
-                                  for n,bodies in children.items()):
-                continue
-            result[owner] = ("", parents, tuple(children))
-            for n,bodies in children.items():
-                result[n] = (owner, bodies, ())
-    return result
-
-
-def _loop_members(plan, leaves, observed, counts):
-    """Count source writers once while checking every emitted loop index."""
-    for owner, (groups, extra) in plan.get("loopFamilies", {}).items():
-        if owner not in plan["dialogs"] or not groups or any(not 0 <= lo < hi <= 512 for _,lo,hi in groups):
-            continue
-        members = [name+"[]" for axes,_,_ in groups for name in axes] + extra
-        if any(name not in leaves or counts[name]!=1 or observed[name]!="Control" for name in members):
-            continue
-        if any(leaves[name] for name in extra):
-            continue
-        dimensions = [(leaves[name+"[]"],hi) for axes,_,hi in groups for name in axes]
-        if all(len(dims)==1 and dims[0] >= end
-               for dims,end in dimensions):
-            yield owner, members
+    return core.project_widgets(body, required, indexed, bounded_loop, borrowed, layered, index)
 
 
 def scalar_families(source, tree, observed, others, labels=None, delayed=None, links=None, equivalent=None, *, borrowed=(), loop_children=None, loop_payloads=None):
@@ -179,7 +44,7 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
     vm, _ = _worker_parser()
     dimensions = handle_dimensions(tree, candidates)
     fields = record_handles(dimensions.items())
-    slots = _fixed_slots(tree, dimensions, counts, observed)
+    slots = core.fixed_widget_slots(tree["widgets"], dimensions, counts, observed)
     for targets in slots.values():
         fields.extend(sorted(targets))
     from .list_plan import list_prefixes
@@ -189,75 +54,14 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
         json.dumps(sorted(anchors.keys() & candidates)), "[]", json.dumps(lists)))
     from .registered_effects import worker_profiles
     worker_rows = worker_profiles(tree["widgets"], others) if borrowed else {}
-    result = _indexed_families(plan, slots, observed, candidates - borrowed)
-    repeated = set()
-    for owner, count, recipe, children in plan.get("repeated", ()):
-        members = tuple(key for key, _ in children)
-        if observed.get(owner)!="Dialog" or any(observed.get(key)!="Control" for key in members):
-            continue
-        if any(key not in eligible or counts[key]!=count for key in (owner,*members)):
-            continue
-        # Validate a single reconstructed family, but stamp every source site.
-        body = _project(recipe, [owner,*members])
-        repairs = {key:_project(fragment,[key]) for key,fragment in children}
-        if body and all(repairs.values()):
-            repeated.add(owner)
-            if equivalent is not None:
-                # Recovery compared every constructor, child list and setter.
-                # Preserve the count so a missing registration invalidates it.
-                equivalent[owner] = count
-            result[owner] = ("",body,members)
-            for key, fragment in repairs.items():
-                result[key] = (owner,fragment,())
     if loop_children is not None and loop_payloads is not None and plan.get("genericEvents") and plan.get("journalRows"):
         _journal_rows(tree, plan, candidates - borrowed, counts, observed, loop_payloads)
     registered = dict(plan.get("registered", {}))
     if plan.get("loopFamilies"):
-        registered.update(_loop_members(plan, dimensions, observed, counts))
-    for owner, members in registered.items():
-        if owner not in candidates or owner not in plan["dialogs"] or observed[owner]!="Dialog":
-            continue
-        exact = set(members)
-        members = [shape(child) for child in members]
-        if any(counts[child]!=count for child,count in Counter(members).items()):
-            continue
-        if any(child not in candidates or observed[child]!="Control" for child in members):
-            continue
-        indexed = {}
-        for name in sorted(set(members).intersection(slots)):
-            if not set(slots[name]).issubset(exact):
-                continue
-            bodies = {}
-            for target in sorted(slots[name]):
-                parent,recipe = plan["children"].get(target,("",""))
-                if parent==owner:
-                    child = _project(recipe,[name],{name})
-                    if child:
-                        bodies[target]=child
-            if len(bodies)==len(slots[name]):
-                indexed[name]=bodies
-        if borrowed.intersection(members) and (owner not in plan.get("loopFamilies", {}) or borrowed.intersection(indexed)):
-            continue
-        family = _project(plan["dialogs"][owner], [owner, *members], indexed,
-                          bounded_loop=owner in plan.get("loopFamilies", {}), borrowed=borrowed)
-        if not family:
-            continue
-        result[owner] = ("",family,tuple(members))
-        if loop_children is not None and owner in plan.get("loopFamilies", {}):
-            for name, parent, lo, hi, code in plan.get("loopChildren", ()):
-                if parent!=owner or name not in members or name in indexed or (name in borrowed and name not in worker_rows):
-                    continue
-                body=_project(code,[name],bounded_loop=True)
-                if body:
-                    loop_children[name]=(parent,lo,hi,body)
-        for name,bodies in indexed.items():
-            result[name]=(owner,bodies,())
-        for child in members:
-            parent, recipe = plan["children"].get(child, ("",""))
-            if parent == owner:
-                body = _project(recipe, [child])
-                if body:
-                    result[child] = (owner,body,())
+        registered.update(core.widget_loop_members(plan, dimensions, observed, counts))
+    scope = dict(counts=counts, observed=observed, eligible=eligible, candidates=candidates,
+                 borrowed=borrowed, workers=worker_rows)
+    result, repeated = core.widget_families(plan, registered, slots, scope, (equivalent, loop_children), index)
     if anchors:
         from .relative_windows import retain_complete_links
         retain_complete_links(result, anchors, plan.get("deferredWindows", ()), links)
