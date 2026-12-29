@@ -22,12 +22,25 @@ pub struct Syntax<'s> {
 
 impl<'s> Syntax<'s> {
     pub fn parse(source: &'s str) -> Result<Self, String> {
+        Self::parse_context(source, false)
+    }
+
+    /// The GUI editor can split a block across adjacent Custom Script
+    /// nodes. Only outer braces may be incomplete, never an expression.
+    pub(crate) fn fragment(source: &'s str) -> Result<Self, String> {
+        Self::parse_context(source, true)
+    }
+
+    fn parse_context(source: &'s str, fragment: bool) -> Result<Self, String> {
         let items = tokens(source)
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
         let mut closes = vec![0; items.len()];
         let mut stack = Delimiters::default();
         for (i, t) in items.iter().enumerate() {
+            if fragment && stack.is_empty() && matches!(t.text, "{" | "}") {
+                continue;
+            }
             if let Some(open) = stack.push(t.text, t.line, i).map_err(|e| e.to_string())? {
                 closes[open] = i;
                 closes[i] = open;

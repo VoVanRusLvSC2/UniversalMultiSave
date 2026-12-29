@@ -1,6 +1,7 @@
 """Track map-owned visual state and protect trigger entry points."""
 
 from .keys import binding_key, fingerprint
+from .native import core
 from functools import lru_cache
 from .frontend.recovery_ast import _vm
 import re
@@ -86,14 +87,7 @@ def presentation_token(fn, args):
     return None
 
 
-def placed_actions(body):
-    """Resolve literal placements in code while preserving quoted text and comments."""
-    # Resolve editor placements inside executable actions, including resumed workers.
-    # Masked spans keep quoted script samples and comments byte-for-byte intact.
-    spans = list(re.finditer(r"\bUnitFromId(?=\(\d+\))", clean(body)))
-    for m in reversed(spans):
-        body = body[: m.start()] + "UMS_Placed" + body[m.end() :]
-    return body
+placed_actions = core.placed_actions
 
 
 def _placed_replay(fn, values, doodads, recipes, pad):
@@ -581,62 +575,8 @@ from .analysis.actions import SCRIPT_ACTIONS
 OBSERVERS = frozenset(SCRIPT_ACTIONS)
 
 
-def unit_animations(source):
-    """Keep arbitrary unit expressions single-evaluation, even inside another call."""
-    pattern = re.compile(
-        r"\blibNtve_gf_(PlayAnimation|ClearAnimation|SetAnimationTimeScale|SetAnimationTime|SetAnimationDuration|SetAnimationCompletion|TurnAnimationPropertiesOn|TurnAnimationPropertiesOnWithBlendInOut|TurnAnimationPropertiesOff|TurnAllAnimationPropertiesOff)"
-        r"\s*\(\s*(?:libNtve_gf_MainActorofUnit|(?P<scope>ActorFromScope\s*\(\s*ActorScopeFromUnit))\s*\("
-    )
-    masked = clean(source)
-    edits = []
-    for m in pattern.finditer(masked):
-        depth = 1
-        for end in range(m.end(), len(masked)):
-            if masked[end] == "(":
-                depth += 1
-            elif masked[end] == ")":
-                depth -= 1
-                if not depth:
-                    if m["scope"]:
-                        tail = re.match(r'\s*,\s*"::Main"\s*\)', source[end + 1:])
-                        if not tail:
-                            break
-                        close = end + 1 + tail.end()
-                    else:
-                        close = end + 1
-                    if re.match(r"\s*[),]", masked[close:]) and not re.search(r"/[/*]",source[m.start():m.end()]):
-                        edits.extend([(m.start(), m.end(), "UMSX_" + m[1] + "("), (end, close, "")])
-                    break
-    for start,end,value in reversed(sorted(edits)):
-        source = source[:start] + value + source[end:]
-    return source
-
-
-def index_table_names(source):
-    """Preserve the evaluation of the name argument, including computed names."""
-    if "DataTableSet" not in source:
-        return source
-    from .frontend.calls import calls
-
-    edits = []
-    for call in calls(source, prefix="DataTableSet"):
-        if len(call.args) != 3 or call.args[0] != "true":
-            continue
-        if call.args[1].startswith(('"UMS', 'UMSX_TableKey(')):
-            continue
-        # The same expression can occur in a preceding comment. Only the
-        # argument tokens identify the key, even for nested calls.
-        start, end = call.spans[1]
-        edits.extend(((start, "UMSX_TableKey("), (end, ")")))
-    if not edits:
-        return source
-    parts = []
-    cursor = 0
-    for pos, text in sorted(edits):
-        parts.extend((source[cursor:pos], text))
-        cursor = pos
-    parts.append(source[cursor:])
-    return "".join(parts)
+unit_animations = core.unit_animations
+index_table_names = core.index_table_names
 
 
 def observed_adapter(source):
@@ -653,46 +593,6 @@ def observed_adapter(source):
 
 
 def observed_calls(source):
-    """Apply library wrappers once without re-evaluating the original arguments."""
-    source = index_table_names(source)
-    if "MainActorofUnit" in source or "ActorScopeFromUnit" in source:
-        source = unit_animations(source)
-    # Keep unit resolution and random choices single-evaluation, even for empty groups.
-    for pattern, replacement in (
-        (
-            r"^([ \t]*)CameraPan\((\w+),\s*UnitGetPosition\(([\w.\[\]]+)\),([^\n;]+)\);",
-            r"\1UMSX_PanToUnit(\2,\3,\4);",
-        ),
-        (
-            r'^([ \t]*)UnitGroupIssueOrder\(([\w.\[\]]+),\s*OrderTargetingPoint\((AbilityCommand\("[\w]+",\s*\d+\)),\s*UnitGetPosition\((UnitGroupRandomUnit\([^\n;]*\))\)\),\s*(c_orderQueue\w+)\);',
-            r"\1UMSX_GroupOrderAtUnit(\2,\3,\4,\5);",
-        ),
-        (
-            r'^([ \t]*)UnitIssueOrder\((\w+),\s*OrderTargetingPoint\((AbilityCommand\("[\w]+",\s*\d+\)),\s*UnitGetPosition\((UnitGroupRandomUnit\([^\n;]*\))\)\),\s*(c_orderQueue\w+)\);',
-            r"\1UMSX_OrderAtUnit(\2,\3,\4,\5);",
-        ),
-    ):
-        masked = clean(source)
-        source = re.sub(
-            pattern,
-            lambda m, template=replacement, code=masked: (
-                m.expand(template) if code[m.start() : m.end()].strip() else m[0]
-            ),
-            source,
-            flags=re.MULTILINE,
-        )
-    simple = re.compile(
-        r'(?m)^([ \t]*)UnitIssueOrder\((\w+),\s*Order\(AbilityCommand\(("[A-Za-z0-9_]+"),\s*(\d+)\)\),\s*(c_orderQueue\w+)\);'
-    )
-    # Rewrite standalone orders without duplicating expressions or touching comments.
-    tokens = clean(source)
-    source = simple.sub(
-        lambda m: (
-            m.expand(r"\1UMSX_IssueSimple(\2,\3,\4,\5);")
-            if "UnitIssueOrder" in tokens[m.start() : m.end()]
-            else m[0]
-        ),
-        source,
-    )
+    """Use typed call arguments before routing the remaining Recovery observers."""
     from .analysis.actions import route_observers
-    return route_observers(source)
+    return route_observers(core.presentation_actions(source))

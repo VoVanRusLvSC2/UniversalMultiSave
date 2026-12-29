@@ -2315,6 +2315,7 @@ Compiler revision `1452aa8` built all 12 maps. All 12 packed scripts passed stat
 | R2108–R2109 | Marker verification independent of report wording | 214 Rust tests passed, one ignored, Clippy clean, 38 focused scripts passed. Removing worker history or excluding an owner clears the proof. Supplying a success label alone cannot promote a field. |
 | R2110–R2112 | Native startup trigger, factory and unit-event selection | 217 Rust tests passed, one ignored, Clippy clean. All 428 generation pairs matched Preview 3 and 246 regression scripts passed, including 100 simulated unit binding restores and negative checks for missing or stale references. |
 | R2113–R2116 | Unified field selection, regions, timer windows, objectives and scalar codecs | 220 Rust tests passed, one ignored, Clippy clean after naming the objective member record. All 428 generation pairs and 250 focused scripts passed. Unknown external geometry remains partial. |
+| R2118–R2121 | Rust placement and presentation rewrites | 225 Rust tests passed, one ignored, Clippy clean, 54 regression scripts passed. Two passes on each of 12 original scripts matched the previous implementation and remained idempotent. Local paired timing of those passes was 6.87 s before and 0.91 s after. This is not a map load benchmark. |
 | Mining Station Rescue | 2 | 2 |
 | Zombie World | 1 | 1 |
 | StarCraft Fortress | 1 | 1 |
