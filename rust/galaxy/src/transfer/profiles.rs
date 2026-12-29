@@ -97,20 +97,23 @@ pub fn covered(kind: &str, makers: &[String], baseline: &Names) -> Names {
     ops
 }
 
+static LIST_REQUIRED: LazyLock<Names> =
+    LazyLock::new(|| control(&["SetSize", "SetPosition", "AddItem"]));
+static LIST_ALLOWED: LazyLock<Names> =
+    LazyLock::new(|| &*LIST_REQUIRED | &control(&["SelectItem", "SetVisible", "GetSelectedItem"]));
+pub fn list_contract(writes: &Names, dynamic: bool) -> bool {
+    LIST_REQUIRED.is_subset(writes)
+        && writes
+            .iter()
+            .all(|op| LIST_ALLOWED.contains(op) || dynamic && op == "DialogControlRemoveAllItems")
+}
+
 /// Registered stock widgets have constructor defaults which are not
 /// guaranteed by arbitrary XML controls or by a borrowed native ID.
 pub fn registered(kind: &str, writes: &Names, baseline: &Names) -> Names {
     let mut ops = match kind {
         "EditBox" => &control(&["SetSize", "SetPosition"]) | &item(&["EditorValue"]),
-        "ListBox" | "Pulldown" => control(&[
-            "SetSize",
-            "SetPosition",
-            "AddItem",
-            "SelectItem",
-            "SetVisible",
-            "GetSelectedItem",
-            "FadeTransparency",
-        ]),
+        "ListBox" | "Pulldown" => &*LIST_ALLOWED | &control(&["FadeTransparency"]),
         _ => covered(
             kind,
             &[format!("libNtve_gf_CreateDialogItem{kind}")],

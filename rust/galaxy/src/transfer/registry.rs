@@ -4,6 +4,7 @@ pub mod coverage;
 pub mod cursor;
 pub mod factories;
 pub mod layout;
+pub mod packed;
 pub mod subscriptions;
 use super::Names;
 use std::collections::{BTreeMap, HashMap, HashSet};

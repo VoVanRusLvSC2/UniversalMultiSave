@@ -32,7 +32,36 @@ fn verify_sequences(rows: Vec<String>) -> PyResult<()> {
 fn relative_checks(rows: Vec<String>, windows: Names) -> PyResult<Routes> {
     coverage::relative_checks(&rows, &windows).map_err(PyValueError::new_err)
 }
+type Checked = (bool, bool, Names, Routes);
+#[pyfunction]
+fn verify_registered(
+    rows: Vec<String>,
+    mixed: Names,
+    routes: std::collections::HashSet<(String, String)>,
+    words: &Bound<'_, pyo3::types::PyList>,
+) -> PyResult<Checked> {
+    let plan = ums_galaxy::transfer::registry::packed::Witness::from_rows(&rows, &mixed, &routes)
+        .map_err(PyValueError::new_err)?;
+    let result = (
+        plan.private_only,
+        plan.check_lists,
+        plan.selections.clone(),
+        plan.child_lists.clone(),
+    );
+    if !plan.private_only {
+        // Hold references during the scan instead of copying every Galaxy
+        // token into a second owned string on large maps.
+        let objects: Vec<_> = words.iter().collect();
+        let text = objects
+            .iter()
+            .map(|t| t.extract::<&str>())
+            .collect::<PyResult<Vec<_>>>()?;
+        plan.verify(&text).map_err(PyValueError::new_err)?;
+    }
+    Ok(result)
+}
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(verify_registered, module)?)?;
     module.add_function(wrap_pyfunction!(registered_report, module)?)?;
     module.add_function(wrap_pyfunction!(registered_families, module)?)?;
     module.add_function(wrap_pyfunction!(verify_sequences, module)?)?;
