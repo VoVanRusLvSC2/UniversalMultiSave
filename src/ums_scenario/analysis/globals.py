@@ -218,17 +218,10 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         result, sources, paths, index, proven_readers,
         lambda: scope_sources(shape_functions()),
     )
-    region_candidates=[]
-    for i,src in enumerate(sources):
-        if "RegionRect" not in src and "RegionCircle" not in src:
-            continue
-        if "TriggerAddEventUnitRegion" in src:
-            from ..frontend.recovery_ast import region_batches
-            import json
-            for owner, line, ops in region_batches(src):
-                region_candidates.append(i)
-                recipe = json.dumps(ops, ensure_ascii=True, separators=(",",":"))
-                result.warnings.append(f"RegionBatch49\t{paths[i]}:{line}\t{owner}\t{recipe}")
+    region_report = len(result.warnings)
+    region_candidates = {i for i, src in enumerate(sources)
+                         if "TriggerAddEventUnitRegion" in src and
+                         ("RegionRect" in src or "RegionCircle" in src)}
     if any("RegionRect" in src or "RegionCircle" in src for src in sources):
         # The editor wrapper can put InitMap and the startup assignments in
         # different translation units. Resolve ownership over the reachable
@@ -308,7 +301,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     # semantic handle type proven before instrumentation for every consumer.
     if region_candidates:
         from ..compiler.region_batches import discover_batches
-        discover_batches(result, sources, region_candidates)
+        discover_batches(result, sources, region_candidates, paths, region_report)
     if any("TriggerAddEventUnitRegion" in src for src in sources):
         from ..compiler.region_observers import discover
         discover(result, sources, proven_readers)

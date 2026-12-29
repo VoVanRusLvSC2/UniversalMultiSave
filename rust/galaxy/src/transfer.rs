@@ -65,7 +65,7 @@ use std::{
 
 static PARTS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| sections(galaxy!("FieldTransfer")));
 // Preserve the compact ASCII diagnostic consumed by older archive readers.
-fn ascii_json(plan: &serde_json::Value) -> String {
+pub fn ascii_json(plan: &serde_json::Value) -> String {
     use std::fmt::Write;
     let mut out = String::new();
     for unit in plan.to_string().encode_utf16() {

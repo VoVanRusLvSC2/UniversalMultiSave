@@ -72,6 +72,14 @@ impl<'a> RegistrationSource<'a> {
     }
 
     pub fn without(&self, start: usize, end: usize, others: &[&str]) -> Option<String> {
+        self.excluding(start, end, others, false)
+    }
+
+    pub fn without_block(&self, start: usize, end: usize, others: &[&str]) -> Option<String> {
+        self.excluding(start, end, others, true)
+    }
+
+    fn excluding(&self, start: usize, end: usize, others: &[&str], block: bool) -> Option<String> {
         let boundary = |offset| {
             let at = self.offsets.scalar(offset);
             // Reject offsets inside a surrogate pair, including at the end of a statement.
@@ -83,7 +91,15 @@ impl<'a> RegistrationSource<'a> {
             return None;
         }
         let mut rest = self.text[..self.scalars.byte(a)].to_owned();
-        rest.push(';');
+        if block {
+            let original = self.text[self.scalars.byte(a)..self.scalars.byte(b)].trim();
+            if !original.starts_with('{') || !original.ends_with('}') {
+                return None;
+            }
+            rest.push_str("{}");
+        } else {
+            rest.push(';');
+        }
         rest.push_str(&self.text[self.scalars.byte(b)..]);
         for source in others {
             rest.push('\n');
@@ -96,6 +112,16 @@ impl<'a> RegistrationSource<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn block_removal_keeps_both_neighbors_and_rejects_bad_offsets() {
+        let src = RegistrationSource::new("// 🚀\nif(b){f();}g();");
+        assert_eq!(
+            src.without_block(11, 17, &["h();"]).as_deref(),
+            Some("// 🚀\nif(b){}g();\nh();")
+        );
+        assert!(src.without_block(11, 16, &[]).is_none());
+        assert!(src.without_block(4, 17, &[]).is_none());
+    }
     #[test]
     fn registration_uses_recovery_offsets() {
         let script = RegistrationSource::new("x\u{1f4a1}r();\u{441}");

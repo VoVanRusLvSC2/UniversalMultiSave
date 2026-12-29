@@ -226,7 +226,11 @@ fn instrument_circles(
 }
 
 type Discovered<'py> = (String, Vec<Vec<String>>, Bound<'py, PyDict>);
-type Discoveries<'py> = (Vec<Discovered<'py>>, Vec<(String, String)>);
+type Discoveries<'py> = (
+    Vec<Discovered<'py>>,
+    Vec<(String, String)>,
+    Vec<(usize, usize, String, String)>,
+);
 
 pub(super) fn inventory(state: &Bound<'_, PyAny>) -> PyResult<Inventory> {
     let fields = state
@@ -262,7 +266,7 @@ fn discover_batches<'py>(
         }
         result.push((batch.guard, batch.ops, callbacks));
     }
-    Ok((result, tables.regions))
+    Ok((result, tables.regions, tables.records))
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {

@@ -22,6 +22,7 @@ use ums_galaxy::transfer::listeners::{
 
 #[derive(Default)]
 pub struct Discovered {
+    pub records: Vec<(usize, usize, String, String)>,
     pub batches: Vec<Batch>,
     pub regions: Vec<(String, String)>,
 }
@@ -67,27 +68,52 @@ impl Analysis<'_> {
                 .enumerate()
                 .filter_map(|(i, s)| (i != index).then_some(s.as_str()))
                 .collect();
-            let raw = self.result(
-                "umsRegionBatches",
-                &[Scalar::Text(input(source.clone())), Scalar::Boolean(true)],
-            )?;
+            // The unsealed inventory and replay proof share a syntax tree.
+            // Retaining the source in each JSON row scales quadratically.
+            let args = [
+                Scalar::Text(input(source.clone())),
+                Scalar::Text("spans".into()),
+            ];
+            let raw = self.result("umsRegionBatches", &args)?;
+            let Scalar::Text(text) = &args[0] else {
+                unreachable!()
+            };
+            let mut view = None;
             let rows = raw
                 .as_array()
                 .ok_or_else(|| invalid("Missing region batch recipes"))?;
             for row in rows {
-                let ops: Vec<Vec<String>> = serde_json::from_value(row[2].clone())
+                let Some([Value::String(owner), line, ops, span @ ..]) =
+                    row.as_array().map(Vec::as_slice)
+                else {
+                    return Err(invalid("Invalid region batch inventory"));
+                };
+                let number = |v: &Value| {
+                    v.as_u64()
+                        .and_then(|n| usize::try_from(n).ok())
+                        .ok_or_else(|| invalid("Invalid region coordinate"))
+                };
+                out.records.push((
+                    index,
+                    number(line)?,
+                    owner.clone(),
+                    ums_galaxy::transfer::ascii_json(ops),
+                ));
+                if span.is_empty() {
+                    continue;
+                }
+                let [start, end] = span else {
+                    return Err(invalid("Invalid region block coordinates"));
+                };
+                let ops: Vec<Vec<String>> = serde_json::from_value(ops.clone())
                     .map_err(|e| Failure::Query(e.to_string()))?;
                 let Some(plan) = inventory.candidate(&ops, &others) else {
                     continue;
                 };
-                let mut closure = row[3]
-                    .as_str()
-                    .ok_or_else(|| invalid("Missing region registration closure"))?
-                    .to_owned();
-                for other in &others {
-                    closure.push('\n');
-                    closure.push_str(other);
-                }
+                let closure = view
+                    .get_or_insert_with(|| RegistrationSource::new(text))
+                    .without_block(number(start)?, number(end)?, &others)
+                    .ok_or_else(|| invalid("Invalid region block span"))?;
                 let raw = self.result(
                     "umsDefinedFunctions",
                     &[Scalar::Text(input(closure.clone()))],

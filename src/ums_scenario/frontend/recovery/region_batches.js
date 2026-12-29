@@ -193,10 +193,19 @@ function umsRegionBatches(source, sealed=false) {
         for(const n of fn.body.statements) {
             if(tag(n)!=="IfStatement") continue;
             const ops=batch(n);
-            if(sealed && ops && isolated(n,ops)) {
-                result.push([text(fn.name),source.slice(0,n.expression.pos).split("\n").length,ops,
-                    source.slice(0,n.thenStatement.pos)+"{}"+source.slice(n.thenStatement.end)]);
-            } else if(!sealed && ops) result.push([text(fn.name),source.slice(0,n.expression.pos).split("\n").length,ops]);
+            if(!ops) continue;
+            const row=[text(fn.name),source.slice(0,n.expression.pos).split("\n").length,ops];
+            if(sealed==="spans") {
+                // Keep unproven rows for diagnostics. A missing span prevents
+                // promotion. The source remains in the host exactly once.
+                if(isolated(n,ops)) row.push(n.thenStatement.pos,n.thenStatement.end);
+                result.push(row);
+            } else if(!sealed) {
+                result.push(row);
+            } else if(isolated(n,ops)) {
+                row.push(source.slice(0,n.thenStatement.pos)+"{}"+source.slice(n.thenStatement.end));
+                result.push(row);
+            }
         }
     }
     return JSON.stringify(result);

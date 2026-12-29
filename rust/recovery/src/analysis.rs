@@ -303,6 +303,16 @@ void Start(){
         let result = build(&mut reader, "");
         assert_eq!(result.batches.len(), 1);
         assert_eq!(result.batches[0].handlers[0].0, "gt_Right");
+        assert_eq!(result.records.len(), 1);
+        assert_eq!(result.records[0].0, 1);
+        assert_eq!(result.records[0].2, "Start");
+        let escaped = format!("{source}\nvoid Alter(){{gv_stage.first=true;}}");
+        let unsealed = reader
+            .region_batches(inventory(), &[escaped], [0].into())
+            .unwrap();
+        assert!(unsealed.batches.is_empty());
+        assert_eq!(unsealed.records.len(), 1);
+        assert_eq!(result.records[0].3, unsealed.records[0].3);
         let observed = reader
             .observe_regions(
                 &[String::new(), source.into()],
