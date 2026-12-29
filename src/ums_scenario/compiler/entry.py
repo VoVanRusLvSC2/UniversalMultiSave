@@ -1,8 +1,6 @@
 """Query Recovery for initializer ownership and forward typed facts to Rust."""
-import json
-
 from ..analysis.call_graph import current_effects
-from ..frontend.recovery_ast import _catalog, _parser_input, _worker_parser
+from ..frontend.recovery_ast import _analysis, _catalog
 from ..native import core
 
 event_catalog = core.EventCatalog(_catalog())
@@ -19,22 +17,13 @@ def entry_only_timer(actions):
 def entry_values(name, owner, declarations, initial, actions, timers=(), rectangles=None):
     if "(" not in initial:
         return initial
-    vm, _ = _worker_parser()
-    source = "bool Entry(){\n" + declarations + "\n" + initial + "\n}"
-    parsed = vm.get("umsEntryAssignments")(_parser_input(source))
-    if not parsed or not name.startswith("gt_"):
-        raise ValueError("dynamic local initializer")
-    if rectangles is not None and "RegionRect" in initial:
-        both = source + "\nbool Worker(){\n" + actions + "\n}"
-        rectangles.update(json.loads(vm.get("umsEntryRectangles")(_parser_input(both)) or "[]"))
-    return core.entry_init(owner, actions, parsed, set(timers), set(rectangles or ()))
+    value, areas = _analysis().entry_values(
+        (name, owner), (declarations, initial, actions), set(timers), rectangles is not None
+    )
+    if rectangles is not None:
+        rectangles.update(areas)
+    return value
 
 
 def guarded_entry(fn):
-    check, run = core.entry_flags(fn.kind, fn.arguments)
-    vm, _ = _worker_parser()
-    source = _parser_input("bool Test(){\n" + fn.body + "\n}")
-    parsed = vm.get("umsGuardedEntry")(source, check, run)
-    if not parsed:
-        raise ValueError("unresolved callback initialization")
-    return core.entry_guard(parsed, check, run)
+    return _analysis().guarded_entry(fn.kind, fn.arguments, fn.body)

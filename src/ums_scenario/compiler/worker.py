@@ -4,14 +4,10 @@ import re
 from ..analysis.call_graph import current_effects
 from ..analysis.liveness import unit_cells
 from ..films import instrument
-from ..parser.statements import canonical, parse
 from ..source import clean, fields
 from ..native import core
 from ..frontend.recovery_ast import _analysis
-from .custom import action_locals
 from .entry import entry_values, event_values
-from .parked import constant_extents, idle_calls, private_timers
-from .sound import sound_references, sound_waits
 from .visual_waits import pin_scroll_controls
 
 
@@ -40,33 +36,26 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
     actions, _ = core.lower_timer_waits(actions, code)
     from .parked_parent import pin as pin_shared_parent
     actions, shared_parent = pin_shared_parent(actions, code, owner)
-    inline, actions = action_locals("\n".join(canonical(parse(actions))))
-    from .loop_cursor import player_loops
-    actions = sound_waits(player_loops(actions, inline, body))
-    actions, parked = idle_calls(actions, body)
-    from .loop_cursor import pin_bounds
-    actions = pin_bounds(actions,body,parked)
     effects = current_effects()
-    effects.validate_suspensions(actions, bool(film))
+    ast = _analysis()
+    inline, actions, parked, direct_timer = effects.lower_worker(ast, actions, body, bool(film))
     timer_init = []
-    from .entry import entry_only_timer
-    direct_timer = entry_only_timer(actions)
     if "EventTimer(" in actions and not direct_timer:
         actions, timer_init = timer_context(actions, code)
     if film:
         actions = core.film_waits(instrument(actions), False)
     actions, initial = core.worker_initial(actions, initial, direct_timer)
+    from .parked import constant_extents
     declarations = constant_extents(declarations, code)
     overlay = None
     if overlays is not None:
         from .overlay import lower_overlay
         actions, declarations, overlay = lower_overlay(actions, declarations, owner, code, initial)
-    timers = private_timers(declarations, initial, actions)
+    timers = ast.private_timers(declarations, initial, actions)
     rectangles = set()
     initial = entry_values(name, owner, declarations, initial, actions, timers, rectangles)
     actions, events = event_values(actions, direct_timer)
-    from .parked import bank_aliases
-    actions = bank_aliases(actions,declarations,code)
+    actions = ast.bank_aliases(actions, declarations, code)
     actions, declarations = pin_scroll_controls(actions, declarations)
     from .visual_waits import pin_portrait_controls, transient_panel
     actions, panel_replay = transient_panel(actions,body,parked)
@@ -75,8 +64,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
     actions, visual_plan = model_plans(actions, declarations + "\n" + "\n".join(inline))
     actions, borrowed, actor_locals, actor_cells, actor_replay = borrowed_actors(
         actions, declarations + "\n" + "\n".join(inline))
-    sound_flags=[]
-    actions, sounds = sound_references(actions,declarations+"\n"+"\n".join(inline),sound_flags)
+    actions, sounds, sound_flags = ast.sound_references(actions, declarations + "\n" + "\n".join(inline))
     from .unit_register import pin_unit
     actions, declarations = pin_unit(actions, declarations, code)
     from .skip_scope import skip_scope
@@ -85,7 +73,6 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
     motion = motion_plan(actions, declarations, code)
     if motion:
         actions = "\n".join(motion["code"])
-    ast = _analysis()
     tree, count, sleep_lines, bank_lines = effects.wait_tree(actions, ast)
     declarations += "\n" + "\n".join(inline)
     from ..frontend.recovery_ast import dialog_group

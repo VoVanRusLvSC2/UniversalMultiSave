@@ -12,7 +12,7 @@ except ModuleNotFoundError as error:
     ) from error
 
 required = (
-    "lower_blocking_fades", "bind_sequence", "PendingScope", "index_checks", "emit_staging",
+    "sound_waits", "lower_blocking_fades", "bind_sequence", "PendingScope", "index_checks", "emit_staging",
     "verify_indexed_families", "verify_wait_ui",
     "verify_factory_claims", "verify_observed_claims", "verify_guarded_transfers",
     "separate_window_claims", "bind_decorations", "describe_decorations", "verify_stock",
@@ -103,7 +103,8 @@ required = (
 missing = [name for name in required if not hasattr(core, name)]
 analysis = getattr(core, "RecoveryAnalysis", None)
 if analysis is not None:
-    for method in ("pin_scroll", "pin_portraits", "transient_panel",
+    for method in ("idle_calls", "bank_aliases", "private_timers", "entry_values",
+                   "guarded_entry", "sound_references", "pin_scroll", "pin_portraits", "transient_panel",
                    "clock_names", "bind_clocks", "bind_events", "rewind_facts", "rewind_handlers",
                    "marker_inventory", "objective_pings", "marker_drops"):
         if not hasattr(analysis, method):

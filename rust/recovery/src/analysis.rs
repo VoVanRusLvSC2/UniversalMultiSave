@@ -25,6 +25,7 @@ mod rewind;
 pub mod sight;
 pub mod triggers;
 mod visual;
+pub mod worker;
 
 pub struct Analysis<'a> {
     pub frontend: &'a Frontend,

@@ -7,6 +7,7 @@ use crate::templates::sections;
 pub mod accounting;
 pub mod action_section;
 pub mod allocation;
+pub mod audio;
 pub mod barriers;
 pub mod bind;
 pub mod callback;

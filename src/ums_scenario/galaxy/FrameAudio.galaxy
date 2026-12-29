@@ -1,0 +1,8 @@
+// Derive the remaining deadline from the original playback link.
+// @wait
+SoundLengthQuery($link);
+SoundLengthQueryWait();
+$play
+UMSW_Audio($link,$offset);
+// @presence
+ $flag=($name!=null);

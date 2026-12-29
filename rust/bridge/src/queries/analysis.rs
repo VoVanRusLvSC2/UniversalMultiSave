@@ -5,6 +5,7 @@ use crate::catalog::RecoveryFrontend;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use serde_json::Value;
 use std::path::PathBuf;
+use ums_recovery::analysis::worker;
 use ums_recovery::{
     analysis::{
         objects::{Clocks, Objects},
@@ -228,6 +229,64 @@ impl RecoveryAnalysis {
         event: &str,
     ) -> PyResult<Option<Periodic>> {
         self.with(py, |a| a.periodic_site(source, owner, event))
+    }
+    fn idle_calls(&self, py: Python<'_>, actions: &str, body: &str) -> PyResult<worker::Parked> {
+        self.with(py, |a| a.idle_calls(actions, body))
+    }
+    fn bank_aliases(
+        &self,
+        py: Python<'_>,
+        actions: &str,
+        decl: &str,
+        source: &str,
+    ) -> PyResult<String> {
+        self.with(py, |a| a.bank_aliases(actions, decl, source))
+    }
+    fn private_timers(
+        &self,
+        py: Python<'_>,
+        decl: &str,
+        initial: &str,
+        actions: &str,
+    ) -> PyResult<std::collections::HashSet<String>> {
+        self.with(py, |a| a.private_timers(decl, initial, actions))
+    }
+    fn entry_values(
+        &self,
+        py: Python<'_>,
+        identity: (String, u32),
+        parts: (String, String, String),
+        timers: std::collections::HashSet<String>,
+        rectangles: bool,
+    ) -> PyResult<worker::Initial> {
+        let (decl, initial, actions) = parts;
+        self.with(py, |a| {
+            a.initialize(
+                (&identity.0, identity.1),
+                &decl,
+                &initial,
+                &actions,
+                &timers,
+                rectangles,
+            )
+        })
+    }
+    fn guarded_entry(
+        &self,
+        py: Python<'_>,
+        kind: &str,
+        args: &str,
+        body: &str,
+    ) -> PyResult<(String, ums_galaxy::frames::entry::Prologue)> {
+        self.with(py, |a| a.guarded_entry(kind, args, body))
+    }
+    fn sound_references(
+        &self,
+        py: Python<'_>,
+        actions: &str,
+        decl: &str,
+    ) -> PyResult<ums_galaxy::frames::audio::Bound> {
+        self.with(py, |a| a.sound_references(actions, decl))
     }
     fn pin_scroll(&self, py: Python<'_>, actions: &str, decl: &str) -> PyResult<(String, String)> {
         self.with(py, |a| a.scrolling(actions, decl))

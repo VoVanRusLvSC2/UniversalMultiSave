@@ -40,6 +40,10 @@ fn replayable_query(line: &str) -> bool {
     else {
         return false;
     };
+    replayable_link(value)
+}
+
+pub(super) fn replayable_link(value: &str) -> bool {
     let Ok(syntax) = Syntax::parse(value) else {
         return false;
     };

@@ -9,6 +9,7 @@ use ums_galaxy::frames::{
     allocation::Lines,
     continuation,
 };
+type Lowered = (Vec<String>, String, Vec<(String, String)>, bool);
 type Input = (Vec<Declaration>, Vec<OwnedCall>);
 type Output = (
     String,
@@ -40,6 +41,17 @@ impl Effects {
     ) -> PyResult<ums_galaxy::frames::handlers::Inventory> {
         ums_galaxy::frames::handlers::handlers(&self.0, source, &names, identifiers, &helpers.0)
             .map_err(PyValueError::new_err)
+    }
+    fn lower_worker(
+        &self,
+        py: Python<'_>,
+        ast: &RecoveryAnalysis,
+        actions: &str,
+        body: &str,
+        film: bool,
+    ) -> PyResult<Lowered> {
+        let out = ast.with(py, |a| a.lower_worker(&self.0, actions, body, film))?;
+        Ok((out.inline, out.actions, out.parked, out.direct_timer))
     }
     fn validate_suspensions(&self, actions: &str, film: bool) -> PyResult<()> {
         ums_galaxy::frames::barriers::validate(&self.0, actions, film)
