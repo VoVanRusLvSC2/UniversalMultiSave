@@ -403,6 +403,16 @@ mod tests {
         assert_eq!(rewrite(&nested, Pass::Observed).unwrap(), nested);
     }
     #[test]
+    fn generated_order_spacing_preserves_the_original_operands() {
+        let source = r#"    UnitIssueOrder( target, Order(AbilityCommand("SetMode", 3)), c_orderQueueAddToEnd);"#;
+        let expected = r#"    UMSX_IssueSimple(target,"SetMode",3,c_orderQueueAddToEnd);"#;
+        let actual = rewrite(source, Pass::Observed).unwrap();
+        assert_eq!(actual, expected);
+        assert_eq!(rewrite(&actual, Pass::Observed).unwrap(), actual);
+        let dynamic = source.replace(" target,", " PickNext(),");
+        assert_eq!(rewrite(&dynamic, Pass::Observed).unwrap(), dynamic);
+    }
+    #[test]
     fn pan_keeps_nested_tail_and_does_not_consume_adjacent_statements() {
         let source = "CameraPan(p, UnitGetPosition(gv_hero[i]), D(), S(), 2.0, true); Run();";
         assert_eq!(

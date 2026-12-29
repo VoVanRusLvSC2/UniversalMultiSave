@@ -20,24 +20,19 @@ def owned_windows(source, windows, excluded=(), *, origins=None, records=None):
     """Only retire local handles with one non-escaping creator in this project."""
     import json
     from ..frontend.recovery_ast import _worker_parser, _parser_input
-    candidates = [path for path, body in windows.items()
-                  if body and path.split("[")[0] not in excluded]
-    # Let the AST compare every branch even when textual templates differ.
-    record_candidates = [path for path in windows if "." in path and
-                         path.split(".")[0].split("[")[0] not in excluded] if records is not None else []
-    if not (candidates or record_candidates) or set(excluded).intersection({"TimerWindowLastCreated","TimerWindowDestroyAll"}):
+    imported = set(excluded)
+    candidates, record_candidates = core.window_candidates(windows, imported, records is not None)
+    if not (candidates or record_candidates):
         return set()
     vm, _ = _worker_parser()
     result = dict(json.loads(vm.get("umsOwnedWindows")(_parser_input(source), json.dumps(candidates), json.dumps(sorted(excluded)))))
     if record_candidates:
         query = vm.get("umsRecordWindows")
         proven = query(_parser_input(source), json.dumps(record_candidates), json.dumps(sorted(excluded)))
-        for family, timer, recipe in json.loads(proven):
-            if timer.split(".")[0].split("[")[0] in excluded:
-                continue
-            windows[family] = recipe
-            records[family] = recipe
-            result[family] = timer
+        members, clocks = core.window_records(proven, imported)
+        windows.update(members)
+        records.update(members)
+        result.update(clocks)
     if origins is not None:
         origins.update(result)
     return set(result)
@@ -56,60 +51,8 @@ def unused_windows(source, candidates, excluded):
 
 def close_releases(code, report):
     """Clear destroyed handles in game-only helper bodies and wait workers."""
-    paths = sorted({row.split("\t")[3] for row in report.splitlines()
-                    if row.startswith("WindowVacancy49\tTimerWindow\t")})
-    boards = sorted({row.split("\t")[3] for row in report.splitlines()
-                     if row.startswith("BoardRelease50\tint\t")})
-    families = [("TimerWindowDestroy", paths), ("BoardDestroy", boards), ("UMSX_BoardDestroy", boards)]
-    families = [(name, fields) for name, fields in families if fields and name in code]
-    if not families:
-        return code
-    # Parsing the full embedded mod here would allocate a second map AST.
-    # Isolate complete top-level bodies, then query only matching bodies.
-    from ..parser.lexer import tokens
-    depth = 0
-    pieces = []
-    cursor = 0
-    for token in tokens(code):
-        if token.text == "{":
-            if depth == 0:
-                start = token.start
-            depth += 1
-        elif token.text == "}":
-            depth -= 1
-            if depth == 0:
-                body = code[start:token.end]
-                for name, fields in families:
-                    if name in body and any(p.split("[")[0].split(".")[0] in body for p in fields):
-                        body = _release_body(body, fields, name)
-                if body != code[start:token.end]:
-                    pieces.append(code[cursor:start])
-                    pieces.append(body)
-                    cursor = token.end
-    if depth:
-        raise ValueError("Unbalanced game script during window release verification")
-    return "".join(pieces) + code[cursor:]
-
-
-def _release_body(body, paths, destroy="TimerWindowDestroy"):
-    import json
-    from ..frontend.recovery_ast import SourcePositions
-    from ..frontend.recovery_ast import _query, _parser_input
-    header = "void WindowRelease() "
-    code = header + body
-    masked = _parser_input(code)
-    sites = _query("umsWindowRetirements", masked, json.dumps(paths), destroy)
-    if sites is None:
-        raise ValueError("Cannot verify owned handle releases in the game script")
-    positions = SourcePositions(masked)
-    for start, end, address in sorted(json.loads(sites), reverse=True):
-        start = positions(start)
-        end = positions(end)
-        if not code.startswith(destroy, start):
-            raise ValueError("Handle release source range changed")
-        code = (code[:start] + f"{{ if ({address}>0) {{ {destroy}({address}); {address}=0; }} }}"
-                + code[end:])
-    return code[len(header):]
+    from ..frontend.recovery_ast import _query
+    return core.close_releases(code, report, _query)
 
 
 class WindowPlan:
@@ -124,19 +67,15 @@ class WindowPlan:
         self.owned = owned_windows(source, self.recipes, scripts.include_names,
                                    origins=self.origins, records=self.records)
         private = private_countdowns(source) if expanded else {}
-        self.direct = {w: args for w, args in private.items() if w not in scripts.include_names
-                       and args[0] not in scripts.include_names}
-        self.timers = {args[0] for args in self.direct.values()}
+        self.direct, self.timers = core.direct_windows(private, set(scripts.include_names))
         retired = private_countdowns(source, retire=True) if self.timers else {}
-        self.retired = {args[0] for args in retired.values()} & self.timers
-        self.checked = {w: args[0] for w, args in self.direct.items() if args[0] in self.retired}
+        self.retired, self.checked = core.checked_windows(self.direct, retired)
         self.idle = unused_windows(source, self.recipes.keys() - self.owned - self.direct.keys(),
                                    scripts.include_names | scripts.include_actions)
         self.layouts = {}
         self.clocks = {}
 
     def bind(self, startup_timers):
-        self.clocks, self.layouts = core.window_startup(self.origins, self.recipes, set(startup_timers))
-        for family in self.records:
-            if self.origins[family] in startup_timers:
-                self.clocks[family.replace("[]","[i0]")] = self.origins[family]
+        self.clocks, self.layouts = core.window_startup(
+            self.origins, self.recipes, set(startup_timers), set(self.records)
+        )
