@@ -20,7 +20,7 @@ required = (
     "flatten_calls", "first_result", "action_locals", "MAX_EXPANDED_BYTES", "HelperIndex", "helper_effects",
     "borrowed_actors", "worker_models", "worker_layout", "worker_code", "MAX_WORKER_BYTES",
     "checkpoint_ref", "area_witness", "null_statement",
-    "WidgetSites", "widget_address",
+    "WidgetSites", "widget_address", "indexed_families", "delayed_siblings", "suspended_dialogs", "helper_diagnostics",
     "shared_retirements",
     "ui_layouts", "ui_widgets", "ui_live", "ui_slots", "ui_player_images", "filter_copies", "certify_copies",
     "copy_statement", "check_listeners", "CATALOG_WRITERS", "catalog_writes", "catalog_overlaps", "catalog_prime",

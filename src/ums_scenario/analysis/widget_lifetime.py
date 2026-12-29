@@ -1,5 +1,4 @@
 """Register UI identities in editable includes, using Recovery call spans."""
-from collections import defaultdict
 
 from ..frontend.recovery_ast import index
 from ..native import core
@@ -9,88 +8,12 @@ def helper_diagnostics(path, source, tree, captured=()):
     """Report source evidence independently of runtime ownership and replay."""
     if tree["errors"] or not tree.get("widgets"):
         return ""
-    records=tree["widgets"].get("helperControls", ())
-    anonymous = tree["widgets"].get("unboundChildren", ())
-    if not records and not anonymous:
-        return ""
-    from bisect import bisect_left
-    lines=[i for i,c in enumerate(source) if c=="\n"]
-    result=[]
-    affected={}
-    for parent, creator, pos, owner in sorted(anonymous, key=lambda row: row[2]):
-        if (parent, creator, bisect_left(lines,pos)+1) in captured:
-            continue
-        result.append(f"UnboundDialogChild\t{path}\t{owner}\t{parent}\t{creator}\tline {bisect_left(lines,pos)+1}\n")
-    placements={name:(pos,x,y) for name,pos,x,y in tree["widgets"].get("placements", ())}
-    for field, helper, slot, parent, created, assigned, owner in sorted(records,key=lambda r:r[5]):
-        if not source.startswith(helper,created) or not source.startswith("DialogControlLastCreated",assigned):
-            raise ValueError(f"Mismatched helper assignment span in {path}")
-        tag="ControlHelperBinding" if parent and "?" not in parent else "ControlHelperOrigin"
-        result.append(f"{tag}\t{path}\t{owner}\t{field}\t{helper}\targ {slot}\t{parent}"
-                      f"\tcall line {bisect_left(lines,created)+1}\tbinding line {bisect_left(lines,assigned)+1}\n")
-        if helper in placements and "[]" in field:
-            affected.setdefault(helper,[]).append((owner,field,bisect_left(lines,created)+1))
-    for helper,sites in affected.items():
-        pos,x,y=placements[helper]
-        locations=", ".join(f"{owner}.{field} (line {line})" for owner,field,line in sites)
-        result.append(f"ControlPositionBranch\t{path}\t{helper}\tif line {bisect_left(lines,pos)+1}"
-                      f"\tEmpty true branch keeps ({x}, {y}). Repeated controls may overlap."
-                      f"\t{len(sites)} indexed assignments\t{locations}\n")
-    return "".join(result)
-
-
-def _delayed_siblings(tree, delayed, families):
-    """Use only top-level, single-site claims in one construction sequence.
-
-    Separate callbacks can interleave. Their positions in a file do not
-    establish a stacking order. Repeated factories have no unique site.
-    """
-    targets = {target: owner for name, (owner, slots) in delayed.items()
-               if name in families for target in slots}
-    sites = sorted((pos, owner, target)
-                   for owner, target, pos, _ in tree["widgets"]["delayedChildren"]
-                   if targets.get(target) == owner)
-    if not sites:
-        return []
-    groups = defaultdict(list)
-    functions = iter(sorted(tree["functions"]))
-    current = next(functions, None)
-    for pos, owner, target in sites:
-        while current and current[1] <= pos:
-            current = next(functions, None)
-        if current and current[0] <= pos:
-            groups[current[0], owner].append(target)
-    return [tuple(group) for group in groups.values() if len(group) > 1]
+    return core.helper_diagnostics(str(path), source, tree["widgets"], set(captured))
 
 
 def suspended_dialogs(tree, source, filename):
     """Report source-order dependencies, without claiming a path is reachable."""
-    facts = tree.get("widgets", {})
-    if not facts.get("localRetirements") or tree["errors"]:
-        return
-    children = defaultdict(set)
-    origins = defaultdict(set)
-    aliases = dict(facts["dialogAliases"])
-    for index_, (field, kind, parent) in enumerate(facts["widgetOwners"]):
-        if kind == "Control":
-            host = aliases.get(index_, parent)
-            children[host].add(field)
-            origins[field].add(host)
-    waits = defaultdict(list)
-    for position, _, function, action, _ in tree["calls"]:
-        if action == "Wait" and 0 <= function < len(tree["functions"]):
-            waits[tree["functions"][function][2]].append(position)
-    for index_, host in sorted(facts["localRetirements"]):
-        local, _, stop, function = facts["widgetRetirements"][index_]
-        start = int(host[1:])
-        pauses = [pos for pos in waits[function] if start < pos < stop]
-        if not pauses or not children[host]:
-            continue
-        first, last = (source.count("\n", 0, pos) + 1 for pos in (start, stop))
-        for field in sorted(children[host]):
-            evidence = "multiple parent sites" if len(origins[field]) > 1 else "single parent site"
-            yield (f"SuspendedDialog49\tControl\t{field}\t{function}\t{local}\t"
-                   f"{filename}:{first}-{last}\t{len(pauses)} Wait sites\t{evidence}")
+    return core.suspended_dialogs(tree, source, str(filename))
 
 
 def observe_widgets(exported, files, state):
@@ -155,13 +78,13 @@ def observe_widgets(exported, files, state):
         if base not in exported and all(base not in other for key,other in files.items() if key!=path):
             state.vacant_widgets[field]=kind
     from .delayed_labels import retain_labels
-    other_files = [exported, *(v for k,v in files.items() if k != path)]
-    source, countdowns, handles = ((source, {}, []) if any("TriggerAddEventDialogControl" in s for s in other_files)
-                                    else retain_labels(source, other_files))
+    others = [exported, *(v for k,v in files.items() if k != path)]
+    source, countdowns, handles = ((source, {}, []) if any("TriggerAddEventDialogControl" in s for s in others)
+                                    else retain_labels(source, others))
     from .variant_panels import retain_variants
     variants = []
-    if not any("TriggerAddEventDialogControl" in s for s in other_files):
-        source, panels, variants = retain_variants(source, facts, other_files)
+    if not any("TriggerAddEventDialogControl" in s for s in others):
+        source, panels, variants = retain_variants(source, facts, others)
         countdowns.update(panels)
     if countdowns:
         updated = index(source)
@@ -181,7 +104,6 @@ def observe_widgets(exported, files, state):
     # Freeze effects before instrumenting this include. The main script
     # alone cannot see private constructors, aliases or callback reads.
     from .registered_effects import isolated_effects, isolated_windows
-    others = [exported, *(v for k,v in files.items() if k != path)]
     state.registered_effects.update(isolated_effects(
         facts, others, state.registered_clicks,
         remember=lambda registry: remember_private(state, path, facts, registry, source)))
@@ -202,43 +124,15 @@ def observe_widgets(exported, files, state):
             state.registered_effects[child] = ("c_triggerControlTypeImage", ["DialogControlSetSize"], [])
     if not sites and not factories:
         return
-    recipes = {}
-    from ..presentation import binding_key
-    slot_calls = {}
-    for key, parent, args, index_name, end, factory in facts.get("recipes", ()):
-        base = key.split("[",1)[0].split(".",1)[0]
-        if (key not in direct and key in state.observed_widgets and base not in exported
-                and all(base not in other for f,other in files.items() if f!=path)):
-            recipes[key] = (parent,(factory,tuple(args),end))
-            slot_calls[key] = (index_name,end)
-    from .anonymous_slots import plan_anonymous
-    edits, covered = plan_anonymous(facts, recipes, state, source, [exported, *files.values()])
-    # Never introduce an empty window in place of anonymous artwork.
-    # Preserve the old observation route until its children are captured.
-    for key, *_ in facts.get("unboundChildren", ()):
-        if key not in covered and key in recipes:
-            del recipes[key]
-    state.widget_recipes = {key: pair for key,pair in recipes.items()
-                            if not pair[0] or recipes.get(pair[0],(None,))[0]==""}
-    # Record the observed generation in the original assignment. Only a
-    # simple array index is allowed, so this never repeats a computed call.
-    suffixes = {}
-    for field,kind,pos in facts["registrations"]:
-        if field not in state.widget_recipes:
-            continue
-        slot, end = slot_calls[field]
-        key = binding_key(field.replace("[]","[i0]"),kind)
-        target = field.replace("[]",f"[{slot}]")
-        suffixes[end] = f' UMSL47_Claim("{key}_"+IntToString({slot}),{str(kind=="Control").lower()},{target});'
+    edits, suffixes = lifecycle.slots(facts, state, source, others, direct)
     from .scalar_widgets import scalar_families
-    other_sources = [exported, *(text for key,text in files.items() if key!=path)]
     state.scalar_widgets = {}
     state.inherited_labels = {}
-    if not any("TriggerAddEventDialogControl" in text for text in other_sources):
+    if not any("TriggerAddEventDialogControl" in text for text in others):
         delayed = {}
         links = {}
         equivalent = {}
-        borrowed = lifecycle.preview(state, other_sources)
+        borrowed = lifecycle.preview(state, others)
         # A journaled list writer consumes the current handle without exporting
         # it. Narrow this exception to proven private scalar factory candidates.
         journaled = {name for name, family in state.registered_clicks.items()
@@ -246,12 +140,12 @@ def observe_widgets(exported, files, state):
         factory_tree = tree
         if journaled:
             factory_tree = dict(tree, widgets=dict(facts, unsafeScalar=set(facts["unsafeScalar"])-journaled))
-        families = scalar_families(source, factory_tree, available, other_sources, state.inherited_labels,
+        families = scalar_families(source, factory_tree, available, others, state.inherited_labels,
                                    delayed, links, equivalent, borrowed=borrowed, loop_children=state.loop_children,
                                    loop_payloads=state.loop_payloads)
         if borrowed:
             from .registered_effects import worker_profiles
-            profiles = worker_profiles(facts, other_sources)
+            profiles = worker_profiles(facts, others)
             state.registered_effects.update({n: profiles[n] for n in borrowed
                                              if n in state.loop_children and n in profiles})
         for name, recipe in countdowns.items():
@@ -286,10 +180,10 @@ def observe_widgets(exported, files, state):
                         parent, targets = delayed[name]
                         for target in targets:
                             state.warnings.append(f"DelayedFactory48\tControl\t{target}\t{parent}")
-        state.delayed_siblings = _delayed_siblings(tree, delayed, state.scalar_widgets)
+        state.delayed_siblings = [tuple(g) for g in core.delayed_siblings(tree, delayed, state.scalar_widgets)]
         for field,kind,pos in facts["registrations"]:
             if field in state.observed_widgets and field not in state.guarded_widgets:
                 sites[pos] = "DialogControlLastCreated" if kind=="Control" else "DialogLastCreated"
     edits = dict(insertions=edits, sites=sites, calls=dict(calls), constructors=constructors,
                  factories=factories, suffixes=suffixes)
-    files[path] = lifecycle.instrument(source, str(path), facts, state, other_sources, edits)
+    files[path] = lifecycle.instrument(source, str(path), facts, state, others, edits)

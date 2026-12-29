@@ -93,7 +93,11 @@ if(errors.length)throw Error(JSON.stringify(errors[0]))
 """)
 print("PASS anonymous button slots x100 with conditional creation and duplicate restore")
 
-from ums_scenario.compiler.widget_factory import indexed_families
+from ums_scenario.native import core
+
+def indexed_families(rows, observed, state, report):
+    return core.indexed_families(rows, observed, state, report)[0]
+
 rows=[(key.replace("[]","[i0]"),kind,(3,)) for key,kind in state.observed_widgets.items()]
 observed={path for path,_,_ in rows}
 assert len(indexed_families(rows,observed,state,[]))==3

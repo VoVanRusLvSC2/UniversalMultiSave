@@ -262,8 +262,7 @@ def generate(
         signature = (signature,"live-ui",sorted(isolated.items()))
     if observed:
         signature = (signature,"registered-ui",sorted(observed))
-    from .compiler.widget_factory import indexed_families
-    rebuild = indexed_families(rows, observed, scripts, report)
+    rebuild, family_plan, needs_artwork = core.indexed_families(rows, observed, scripts, report)
     from .compiler.dialogs import field_names
     conflicts, labels = field_names(scripts, code)
     scalar = {}
@@ -288,8 +287,6 @@ def generate(
         signature=(signature, "inherited-label47", sorted(reset_labels.items()))
     if rebuild:
         # Absolute source offsets are diagnostics, not bank identifiers.
-        from .compiler.widget_factory import manifest, needs_artwork
-        family_plan = manifest(rebuild)
         signature=(signature,"widget-slot48",family_plan)
         for field, parent, creator, args in family_plan:
             inputs = ",".join(a for a in args if a.startswith("@")) or "-"
@@ -496,7 +493,7 @@ def generate(
         lines.append(galaxy("WidgetOffsets48"))
     private_images = scripts.private_images.keys() & rebuild.keys() & factory_positions
     payloads = {marker for path,marker in scripts.loop_payloads.items() if path in loop_children}
-    if "@artwork" in payloads or (rebuild and (private_images or needs_artwork(rebuild))):
+    if "@artwork" in payloads or (rebuild and (private_images or needs_artwork)):
         lines.append(galaxy("WidgetArtwork48"))
     if "@caption" in payloads or any({"@caption","@tint"}.intersection(args) for _, (_, args, _) in rebuild.values()):
         lines.append(galaxy("WidgetContent48"))

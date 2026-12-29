@@ -4,12 +4,13 @@ use super::live_owners::names;
 use pyo3::{
     exceptions::PyValueError,
     prelude::*,
-    types::{PyList, PyTuple},
+    types::{PyDict, PyList, PyTuple},
 };
 use std::collections::{HashMap, HashSet};
 use ums_galaxy::{
     inventory::widget_sites::{
-        self as sites, panels, rewrite::Rewrite, Assignments, Claims, Sites, State, Syntax,
+        self as sites, diagnostics, panels, projection, rewrite::Rewrite, slots, Assignments,
+        Claims, Sites, State, Syntax,
     },
     transfer::{Names, Routes},
 };
@@ -172,6 +173,214 @@ fn state(obj: &Bound<'_, PyAny>) -> PyResult<State> {
 fn widget_address(name: &str, kind: &str, axes: Vec<String>) -> String {
     sites::address(name, kind, &axes)
 }
+#[pyfunction]
+fn helper_diagnostics(
+    path: &str,
+    source: &str,
+    facts: &Bound<'_, PyAny>,
+    captured: HashSet<sites::Publication>,
+) -> PyResult<String> {
+    diagnostics::Diagnostics {
+        anonymous: rows(facts, "unboundChildren")?,
+        helpers: rows(facts, "helperControls")?,
+        placements: rows(facts, "placements")?,
+    }
+    .render(path, source, &captured)
+    .map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn suspended_dialogs(
+    tree: &Bound<'_, PyAny>,
+    source: &str,
+    filename: &str,
+) -> PyResult<Vec<String>> {
+    if tree.get_item("errors")?.is_truthy()? {
+        return Ok(vec![]);
+    }
+    let facts = tree.call_method1("get", ("widgets",))?;
+    if facts.is_none() || !records(&facts, "localRetirements")?.is_truthy()? {
+        return Ok(vec![]);
+    }
+    let mut audit = diagnostics::Suspended {
+        owners: rows(&facts, "widgetOwners")?,
+        aliases: rows::<(usize, String)>(&facts, "dialogAliases")?
+            .into_iter()
+            .collect(),
+        retirements: rows(&facts, "widgetRetirements")?,
+        locals: rows(&facts, "localRetirements")?,
+        ..Default::default()
+    };
+    let functions = tree.get_item("functions")?;
+    for call in tree.get_item("calls")?.try_iter()? {
+        let call = call?;
+        if call.get_item(3)?.eq("Wait")? {
+            let index = call.get_item(2)?.extract::<i64>()?;
+            if index >= 0 && (index as usize) < functions.len()? {
+                let name = functions.get_item(index)?.get_item(2)?.extract()?;
+                audit
+                    .waits
+                    .entry(name)
+                    .or_default()
+                    .push(call.get_item(0)?.extract()?);
+            }
+        }
+    }
+    audit
+        .render(source, filename)
+        .map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn delayed_siblings(
+    tree: &Bound<'_, PyAny>,
+    delayed: &Bound<'_, PyDict>,
+    fields: &Bound<'_, PyAny>,
+) -> PyResult<Vec<Vec<String>>> {
+    let mut targets = HashMap::new();
+    for (name, row) in delayed.iter() {
+        if fields.contains(&name)? {
+            let owner = row.get_item(0)?.extract::<String>()?;
+            for target in names(&row.get_item(1)?)? {
+                targets.insert(target, owner.clone());
+            }
+        }
+    }
+    if targets.is_empty() {
+        return Ok(vec![]);
+    }
+    Ok(diagnostics::siblings(
+        rows(tree, "functions")?,
+        rows(&tree.get_item("widgets")?, "delayedChildren")?,
+        &targets,
+    ))
+}
+fn anonymous_plans(facts: &Bound<'_, PyAny>) -> PyResult<slots::Candidates> {
+    let mut candidates = slots::Candidates {
+        recipes: rows(facts, "recipes")?,
+        unbound: rows::<diagnostics::Site>(facts, "unboundChildren")?
+            .into_iter()
+            .map(|r| r.0)
+            .collect(),
+        ..Default::default()
+    };
+    for row in records(facts, "anonymousPlans")?.try_iter()? {
+        let row = row?;
+        let mut sites = vec![];
+        for child in row.get_item(4)?.try_iter()? {
+            let child = child?;
+            let proof = if child.len()? > 6 && child.get_item(6)?.is_instance_of::<PyList>() {
+                Some(child.get_item(6)?.extract()?)
+            } else {
+                None
+            };
+            sites.push(slots::Child {
+                creator: child.get_item(0)?.extract()?,
+                args: child.get_item(1)?.extract()?,
+                start: child.get_item(2)?.extract()?,
+                end: child.get_item(3)?.extract()?,
+                stop: child.get_item(4)?.extract()?,
+                mode: child.get_item(5)?.extract()?,
+                proof,
+            });
+        }
+        let mut transfers = vec![];
+        for pair in row.get_item(5)?.try_iter()? {
+            let pair = pair?;
+            transfers.push((pair.get_item(0)?.extract()?, pair.get_item(1)?.extract()?));
+        }
+        candidates.families.push(slots::Family {
+            owner: row.get_item(0)?.extract()?,
+            index: row.get_item(1)?.extract()?,
+            decl: row.get_item(2)?.extract()?,
+            size: row.get_item(3)?.extract()?,
+            sites,
+            transfers,
+            private: row.get_item(6)?.extract()?,
+        });
+    }
+    Ok(candidates)
+}
+
+type FamilyProjection<'py> = (Bound<'py, PyDict>, Bound<'py, PyList>, bool);
+
+#[pyfunction]
+fn indexed_families<'py>(
+    fields: &Bound<'py, PyList>,
+    observed: Names,
+    obj: &Bound<'py, PyAny>,
+    report: &Bound<'py, PyList>,
+) -> PyResult<FamilyProjection<'py>> {
+    let py = obj.py();
+    let rebuild = PyDict::new(py);
+    let manifest = PyList::empty(py);
+    let source = obj.getattr("widget_recipes")?.downcast_into::<PyDict>()?;
+    if source.is_empty() {
+        return Ok((rebuild, manifest, false));
+    }
+    let mut recipes = vec![];
+    for (key, value) in source.iter() {
+        let ctor = value.get_item(1)?;
+        recipes.push(projection::Recipe {
+            key: key.extract()?,
+            parent: value.get_item(0)?.extract()?,
+            creator: ctor.get_item(0)?.extract()?,
+            args: ctor.get_item(1)?.extract()?,
+            offset: ctor.get_item(2)?.extract()?,
+        });
+    }
+    // Intern equal layouts. Legacy verification uses integer extents and
+    // real plans use named axes. Keep their exact equality semantics.
+    let mut layouts: Vec<Bound<'py, PyAny>> = vec![];
+    let mut selected = vec![];
+    for row in fields.iter() {
+        let path: String = row.get_item(0)?.extract()?;
+        if !observed.contains(&path) {
+            continue;
+        }
+        let axes = row.get_item(2)?;
+        let mut layout = 0;
+        while layout < layouts.len() && !layouts[layout].eq(&axes)? {
+            layout += 1;
+        }
+        if layout == layouts.len() {
+            layouts.push(axes);
+        }
+        selected.push(projection::Field {
+            path,
+            kind: row.get_item(1)?.extract()?,
+            layout,
+        });
+    }
+    let compiled = projection::Projection::build(
+        &selected,
+        &recipes,
+        &obj.getattr("anonymous_widgets")?.extract()?,
+    );
+    for note in compiled.diagnostics {
+        report.append(note)?;
+    }
+    for binding in &compiled.bindings {
+        let r = &recipes[binding.recipe];
+        rebuild.set_item(
+            &binding.path,
+            (
+                &binding.parent,
+                (&r.creator, PyTuple::new(py, &r.args)?, r.offset),
+            ),
+        )?;
+    }
+    for i in compiled.order {
+        let binding = &compiled.bindings[i];
+        let r = &recipes[binding.recipe];
+        manifest.append((
+            &binding.path,
+            &binding.parent,
+            &r.creator,
+            PyTuple::new(py, &r.args)?,
+        ))?;
+    }
+    Ok((rebuild, manifest, compiled.artwork))
+}
+
 #[pyclass(module = "_ums_native", frozen)]
 struct WidgetSites(Syntax);
 
@@ -192,6 +401,46 @@ impl WidgetSites {
         obj.getattr("observed_widgets")?
             .call_method1("update", (obs.fields,))?;
         Ok((obs.sites, obs.factories, obs.direct, obs.available))
+    }
+    fn slots(
+        &self,
+        facts: &Bound<'_, PyAny>,
+        obj: &Bound<'_, PyAny>,
+        source: &str,
+        others: Vec<String>,
+        direct: Names,
+    ) -> PyResult<(Sites, Sites)> {
+        let observed = obj.getattr("observed_widgets")?;
+        let plan = anonymous_plans(facts)?
+            .plan(&self.0, source, &others, &direct, &names(&observed)?)
+            .map_err(PyValueError::new_err)?;
+        let recipes = PyDict::new(obj.py());
+        for (field, parent, args, _, end, factory) in plan.recipes {
+            recipes.set_item(
+                field,
+                (parent, (factory, PyTuple::new(obj.py(), args)?, end)),
+            )?;
+        }
+        obj.setattr("widget_recipes", recipes)?;
+        for (field, _) in &plan.anonymous {
+            observed.set_item(field, "Control")?;
+        }
+        obj.getattr("anonymous_widgets")?
+            .call_method1("update", (plan.anonymous,))?;
+        obj.getattr("private_images")?
+            .call_method1("update", (plan.images,))?;
+        obj.getattr("registered_effects")?
+            .call_method1("update", (plan.effects,))?;
+        let locals = obj.getattr("control_locals")?;
+        for (callback, local) in plan.transfers {
+            locals
+                .call_method1(
+                    "setdefault",
+                    (callback, pyo3::types::PySet::empty(obj.py())?),
+                )?
+                .call_method1("add", (local,))?;
+        }
+        Ok((plan.edits, plan.suffixes))
     }
     fn preview(&self, obj: &Bound<'_, PyAny>, others: Vec<String>) -> PyResult<Names> {
         Ok(self
@@ -285,6 +534,11 @@ impl WidgetSites {
 }
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<WidgetSites>()?;
+    module.add_function(wrap_pyfunction!(indexed_families, module)?)?;
+    module.add_function(wrap_pyfunction!(delayed_siblings, module)?)?;
+    module.add_function(wrap_pyfunction!(suspended_dialogs, module)?)?;
+    module.add_function(wrap_pyfunction!(helper_diagnostics, module)?)?;
+
     module.add_function(wrap_pyfunction!(widget_address, module)?)?;
     Ok(())
 }

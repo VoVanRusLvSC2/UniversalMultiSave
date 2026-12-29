@@ -118,6 +118,7 @@ establish that a mission resumes after a checkpoint.
 | R2196 | Rust CLI standalone_build_and_undo, run explicitly | Both GUI and script-only fixtures passed in basic mode. The test inspected bank declarations, unpacked the game copy and compared every restored source component. |
 | R2197 | Independent checks on the R2182 archives using f9914a5 against R2154 | All 12 archives verified in 66.97 s. No missing or added fields and no lost UI bindings. This did not rebuild the other 11 maps with f9914a5. |
 | R2198–R2202 | Include-local widget claims, borrowed coordinates, panel siblings, delayed rewrites. Reproduced a missing panel root after two supplementary characters and fixed UTF-16 offsets on both panel records. | 271 Rust tests passed, Clippy clean. 205 scripts passed. 428 source/report pairs matched Preview 3. All 44 standalone library cases matched f9914a5 in rewritten source, generated code and report, including 39 rewritten libraries. No gameplay result. |
+| R2203–R2207 | Plan indexed constructors, observe private image setters and local transfers, reject incomplete bank families. The first run exposed a lexical sort of numeric siblings and a mixed host/extension run. Preserved creation order and rebuilt both components. | 278 Rust tests passed, one ignored, Clippy clean. The anonymous widget simulation passed after the ordering fix. The first mixed run is excluded from coverage. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies
