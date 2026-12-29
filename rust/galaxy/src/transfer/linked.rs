@@ -35,7 +35,7 @@ fn width(axes: &Axes) -> Option<usize> {
 }
 
 impl Graph {
-    fn counts(&self, controls_only: bool) -> HashMap<&str, usize> {
+    pub(super) fn counts(&self, controls_only: bool) -> HashMap<&str, usize> {
         let mut counts = HashMap::new();
         for (name, kind) in &self.sites {
             if !controls_only || kind == "Control" {

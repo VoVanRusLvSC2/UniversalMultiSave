@@ -44,3 +44,16 @@ assert not sequence(widgetOwners=[["slot","Control","other"],["slot","Control","
 assert not sequence(rawControls=[[0,"Label"],[1,"Button"]])
 assert not sequence(controlEffects=facts["controlEffects"]*2)
 print("PASS property plans, independent event routes, stock sampling, exact publication sets")
+
+# Two entries from the same site cannot establish a second writer, even
+# when the literal columns and total number of entries look correct.
+from ums_scenario.compiler.live_owners import raw_kinds
+tree = {"widgets": {
+    "widgetOwners": [("slots[]", "Control", "window")] * 2,
+    "rawControls": [(0, "Button", ["0"], 15), (0, "Button", ["1"], 33)],
+}}
+args = (tree, {"slots[i0]": "window"}, {"slots[i0]": [("i0", 2)]})
+assert not dict(raw_kinds(*args))
+tree["widgets"]["rawControls"][1] = (1, "Button", ["1"], 33)
+assert dict(raw_kinds(*args)) == {"slots[i0]": "Button"}
+print("PASS distinct fixed columns require evidence for each physical writer")

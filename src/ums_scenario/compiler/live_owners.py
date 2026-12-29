@@ -17,116 +17,18 @@ def resolve(tree, fields, dimensions=None, include_names=()):
     return dict(core.live_parents(tree, candidates, dimensions or {}, include_names))
 
 
-def _distinct_slots(slots, dimensions):
-    """Prove disjoint assignments even when a menu row is dynamic.
-
-    Compare the fixed columns common to all writers. Projecting away every
-    dynamic axis lets different players use the same physical menu layout.
-    """
-    if not dimensions or not slots:
-        return False
-    fixed = set(range(len(dimensions)))
-    for slot in slots:
-        if not slot or len(slot) != len(dimensions):
-            return False
-        for axis, (literal, (_, bound)) in enumerate(zip(slot, dimensions)):
-            if literal.isidentifier():
-                fixed.discard(axis)
-            elif (not literal.isdecimal() or len(literal) > 9 or
-                  str(int(literal)) != literal or int(literal) >= int(bound)):
-                return False
-    columns = sorted(fixed)
-    return len(slots) == len({tuple(slot[i] for i in columns) for slot in slots})
-
-
 def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=None, stock_anchors=()):
-    """All writers must prove the same native type and resolved owner.
-
-    A single loop writer can cover an entire family. For separate writer
-    sites require disjoint fixed columns, never assume that two dynamic
-    expressions select different controls.
-    """
+    """Verify all allocation sites before installing a handoff in source."""
+    if not owners:
+        return
+    from ..analysis.fixed_meters import fixed_links, linked_graph
     facts = tree.get("widgets") or {}
-    sites = facts.get("widgetOwners", ())
-    writers = Counter(name for name, _, _ in sites)
-    paths = {shape(path): path for path in owners}
-    slots = defaultdict(list)
-    kinds = defaultdict(list)
-    replacements = set(facts.get("replacedControls", ()))
-    # A relative layout stores a stable key, never the transient engine ID.
-    # A scalar stock frame with an immutable layout path is rebound by
-    # the layout pass. Other anchors must participate in this owner pass.
-    anchors = defaultdict(set)
-    for index, anchor in facts.get("relativeControls", ()):
-        anchors[index].add(anchor)
-    initial = Counter()
-    seat_pairs = {frozenset(pair) for pair in facts.get("exclusiveSeats", ())}
-    site_ids = defaultdict(set)
-    from ..analysis.fixed_meters import fixed_links
-    fixed = fixed_links(facts, owners, dimensions)
-    raw = list(facts.get("rawControls", ()))
-    for row, callers in facts.get("waitBorrows", ()):
-        field = sites[row[0]][0]
-        if callers and Counter(callers) == Counter((wait_sites or {}).get(field, ())):
-            raw.append(row)
-    for index, kind, indices, _ in raw:
-        name, role, _ = sites[index]
-        if role == "Control" and name in paths:
-            child = paths[name]
-            # A split builder can remove the anchor from the live pass.
-            if anchors[index] and owners[child] in builders:
-                continue
-            if any(anchor not in paths or owners[paths[anchor]] != owners[child]
-                   or (dimensions.get(paths[anchor]) != dimensions.get(child) and (index,anchor) not in fixed)
-                   for anchor in anchors[index] if anchor not in stock_anchors):
-                continue
-            if index not in replacements:
-                initial[name] += 1
-            kinds[name].append(kind)
-            site_ids[name].add(index)
-            slots[name].append(indices)
-    for name, family in kinds.items():
-        path = paths[name]
-        if family[0]=="c_triggerControlTypeProgressBar" and not dimensions.get(path):
-            from ..analysis.control_plan import ControlPlan, projected_meter
-            effects = [row[1:] for row in facts.get("controlEffects", ()) if row[0]==name]
-            if (len(family)!=1 or owners[path] not in builders or "[" in owners[path]
-                    or len(effects)!=1 or not projected_meter(ControlPlan.from_effects(path,family[0],effects[0]))):
-                continue
-        if family[0]=="c_triggerControlTypeProgressBar" and dimensions.get(path):
-            from ..verification.graph_controls import seat_meter
-            facts_for_name = [entry for entry in facts["controlEffects"] if entry[0]==name]
-            if (len(family)!=1 or not site_ids[name] <= set(facts.get("seatMeters", ()))
-                    or len(facts_for_name)!=1 or not seat_meter(*facts_for_name[0][1:5])
-                    or owners[path] in builders or not owners[path].endswith("[i0]") or not path.endswith("[i0]")
-                    or len(dimensions[path])!=1):
-                continue
-        if writers[name] != len(family) or len(set(family)) != 1:
-            continue
-        # Repeated assignments can share one physical slot if all but
-        # the initial writer demonstrably retire the same indexed handle.
-        if len(family) > 1:
-            axes = dimensions.get(path)
-            repeated = initial[name] <= 1 and axes and all(
-                slot and len(slot) == len(axes) and all(axis.isidentifier() for axis in slot)
-                for slot in slots[name]
-            )
-            # Two complementary branches publish one value per visited
-            # player. Parent, property, routing and lifetime proofs still apply.
-            exclusive = (axes and len(axes) == 1 and len(family) == 2
-                         and family[0] == "c_triggerControlTypeButton"
-                         and slots[name][0] == slots[name][1] and slots[name][0]
-                         and len(slots[name][0]) == 1 and slots[name][0][0].isidentifier()
-                         and frozenset(site_ids[name]) in seat_pairs)
-            if not repeated and not exclusive and not _distinct_slots(slots[name], axes):
-                # A cross-slot transition may overwrite a still-visible
-                # button. Capture its previous ID at every real assignment.
-                if (handoffs is None or owners[path] in builders or not axes or len(axes) != 1
-                        or initial[name] == len(family) or family[0] != "c_triggerControlTypeButton"
-                        or not all(slot and len(slot) == 1 and slot[0].isidentifier() for slot in slots[name])
-                        or not handoffs.bind(path, slots[name], owners[path])):
-                    continue
-        yield path, family[0]
+    graph = linked_graph(facts, owners, dimensions)
+    fixed = fixed_links(facts, owners, dimensions, graph)
+    for path, native, slots in graph.writers(
+            facts, set(builders), set(stock_anchors), fixed, wait_sites or {}):
+        if slots is None or (handoffs is not None and handoffs.bind(path, slots, owners[path])):
+            yield path, native
 
 
 def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
