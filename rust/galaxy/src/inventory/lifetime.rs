@@ -19,6 +19,7 @@ pub struct Handles {
     pub literals: Names,
     pub targets: HashMap<String, usize>,
     pub areas: Names,
+    pub markers: Names,
     pub vision: HashMap<String, Vision>,
     pub grids: Names,
 }
@@ -46,23 +47,23 @@ pub struct Disposition {
 
 impl Handles {
     fn owner<'a>(&self, path: &str, kind: &str, reason: &'a str) -> (&'static str, &'a str) {
-        if kind == "Ping"
-            && (reason.starts_with("Checked permanent marker ")
-                || reason.starts_with("Checked marker generations."))
-        {
+        if kind == "Ping" && self.markers.contains(&declaration(path)) {
             return ("Supported", reason);
         }
         if kind == "revealer" {
             let recipe = self.vision.get(path);
             if matches!(recipe, Some(Vision::Empty)) {
-                return ("Supported","Verified empty vision field. No source or record escape. Null required on capture and load.");
+                return (
+                    "Supported",
+                    "Verified empty vision field. No source or record escape. Null required on capture and load.",
+                );
             }
             if self.grids.contains(path) {
-                let label=match recipe{
-                Some(Vision::World)=>"Whole-map region source. Sparse aliases, mapped owner and enabled journal checked.",
-                Some(_)=>"Fixed region source. Sparse aliases, placed identity, mapped owner and enabled journal checked.",
-                None=>"Named region source. Sparse aliases, placed identity, mapped owner and enabled journal checked.",
-            };
+                let label = match recipe {
+                    Some(Vision::World) => "Whole-map region source. Sparse aliases, mapped owner and enabled journal checked.",
+                    Some(_) => "Fixed region source. Sparse aliases, placed identity, mapped owner and enabled journal checked.",
+                    None => "Named region source. Sparse aliases, placed identity, mapped owner and enabled journal checked.",
+                };
                 return ("Supported", label);
             }
         }
@@ -113,7 +114,15 @@ impl Handles {
         if kind == "TimerWindow" {
             if let Some((owner, size)) = self.idle.get(&name) {
                 if (scalar && size == "-") || matches!(field.axes.as_slice(),[(_,n)] if n==size) {
-                    return Some(Disposition{storage:Storage::Absent,notes:vec![note("Supported","AST invariant zero. Disconnected action, explicit marker and readback."),note("IdleWindow50",&format!("{owner}\t{size}"))]});
+                    let detail =
+                        "AST invariant zero. Disconnected action, explicit marker and readback.";
+                    return Some(Disposition {
+                        storage: Storage::Absent,
+                        notes: vec![
+                            note("Supported", detail),
+                            note("IdleWindow50", &format!("{owner}\t{size}")),
+                        ],
+                    });
                 }
             }
         }
@@ -185,6 +194,20 @@ impl Handles {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn marker_verification_is_family_specific_and_independent_of_report_wording() {
+        let mut h = Handles::default();
+        let stale = "Checked permanent marker with static model and scoped destruction";
+        assert_eq!(h.owner("hud[i].marker", "Ping", stale).0, "Partial");
+        h.markers.insert("hud[].marker".into());
+        assert_eq!(
+            h.owner("hud[i].marker", "Ping", "new report label").0,
+            "Supported"
+        );
+        assert_eq!(h.owner("hud[i].other", "Ping", stale).0, "Partial");
+        assert_eq!(h.owner("hud[i].marker", "actor", stale).0, "Partial");
+    }
+
     fn classify(facts: &Handles, ui: &Widgets, kind: &str) -> Option<Storage> {
         let decl = Declarations {
             expanded: true,

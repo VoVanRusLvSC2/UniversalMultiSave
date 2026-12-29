@@ -55,15 +55,37 @@ for a,b in (("uwMarkerSerial=uwDataint1", "uwMarkerSerial=uwDataint2"),
         continue
     raise AssertionError(a)
 
+verified = set()
 def verdict(runtime, module, excluded=()):
     return presentation_owners(source, 'PingDestroy(gv_pin); gv_pin=0;', "", fields,
-                               module, excluded, clocks=clocks,workers=runtime)["gv_pin"]
+                               module, excluded, clocks=clocks,workers=runtime,verified=verified)["gv_pin"]
 history=adapter+marker_preflight(fields,None,clocks)
 assert verdict(workers, history).startswith("Checked marker generations.")
+assert verified == {"gv_pin"}
 assert not verdict(workers,history,{"gv_pin"}).startswith("Checked")
+assert not verified
 assert not verdict(workers.replace("UMSM50_Resolve","Missing"),history).startswith("Checked")
 assert not verdict(workers,history.replace("UMSM50_History","Missing")).startswith("Checked")
+assert not verified
 print("PASS marker history cross-checks both worker directions, payload, links and expiry")
+
+# Classification must use the producer's evidence, never the label.
+from ums_scenario.fields import generate
+from ums_scenario.analysis.globals import ScriptState
+
+for checked, label in [
+    (False, "Checked permanent marker with static model and scoped destruction"),
+    (True, "A revised diagnostic"),
+]:
+    scripts = ScriptState()
+    if checked:
+        scripts.verified_markers.add("gv_pin")
+    _, report = generate(
+        "int gv_pin;\nvoid Begin(){gv_pin=PingLastCreated();}\n", (), (),
+        expanded=True, scripts=scripts, owners={"gv_pin": label},
+    )
+    status = "Supported" if checked else "Partial"
+    assert f"{status}\tPing\tgv_pin\t{label}" in report.splitlines()
 
 vm=quickjs.Context()
 vm.eval("""

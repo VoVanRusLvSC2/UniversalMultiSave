@@ -96,6 +96,7 @@ fn handles(
         unit_handles: scripts.getattr("unit_handles")?.extract()?,
         literals: names(scripts, "literal_handles")?,
         areas: names(scripts, "area_aliases")?,
+        markers: names(scripts, "verified_markers")?,
         ..Default::default()
     };
     let recipes = window.getattr("recipes")?;

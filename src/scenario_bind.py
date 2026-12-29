@@ -599,7 +599,7 @@ def expand(
         # wait-frame identities. Earlier projections cannot see either one.
         owners.update(vision.presentation_owners(
             original, transformed, repaint, markers, marker_source, scripts.include_names,
-            clocks=scripts.marker_clocks, workers=runtime))
+            clocks=scripts.marker_clocks, workers=runtime, verified=scripts.verified_markers))
         from ums_scenario.compiler.camera_bounds import observe as observe_camera_bounds
         code,runtime,scripts.camera_sites=observe_camera_bounds(code,runtime,locals_)
         from ums_scenario.compiler.key_inputs import observe as observe_key_inputs

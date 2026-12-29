@@ -145,8 +145,12 @@ def emit(recipes, transformed, lifecycle):
     return "\n".join([*drop, *save, "}", *load, "}", ""]), managed
 
 
-def presentation_owners(original, transformed, repaint, markers, marker_source="", excluded=(), *, clocks=None, workers=""):
+def presentation_owners(original, transformed, repaint, markers, marker_source="", excluded=(), *, clocks=None, workers="", verified=None):
     """Credit a handle family only if all actual slots have matching lifetime hooks."""
+    # Collect evidence for this exact worker build. A later pass may omit
+    # a factory or a readback, invalidating a former success.
+    if verified is not None:
+        verified.clear()
     source = clean(original)
     final = clean(transformed)
     actors = set(
@@ -213,12 +217,16 @@ def presentation_owners(original, transformed, repaint, markers, marker_source="
                                 and f"UMSM50_Valid{key}()" in marker_source
                                 and f"UMSM50_History{key}(true)" in marker_source
                                 and f"UMSM50_History{key}(false)" in marker_source):
+                            if verified is not None:
+                                verified.add(family)
                             result[family] = ("Checked marker generations. Active and displaced slots, "
                                               "remaining game time, worker identities and position readback.")
                             continue
                     result[family] = ("Timed marker properties checked. Earlier generations unverified" if spec else
                                       "Timed marker properties checked. Remaining expiry clock unverified")
                     continue
+                if strict and verified is not None:
+                    verified.add(family)
                 result[family] = ("Checked permanent marker with static model and scoped destruction"
                                   if strict else "Persistent objective marker factories and tracked destruction")
             elif all(f"{v}=null;" in final for v in uses):

@@ -46,6 +46,7 @@ class ScriptState:
     rows: list = field(default_factory=list)
     named_inputs: dict = field(default_factory=dict, init=False)
     marker_clocks: dict = field(default_factory=dict, init=False)
+    verified_markers: set = field(default_factory=set, init=False)
     unit_inputs: dict = field(default_factory=dict, init=False)
     key_inputs: dict = field(default_factory=dict, init=False)
     circle_events: dict = field(default_factory=dict, init=False)
