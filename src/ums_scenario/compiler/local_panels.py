@@ -1,12 +1,11 @@
 """Bind a suspended window local to a control that survives for the whole match."""
-from collections import Counter
 import re
 
 from ..presentation import binding_key
 from ..templates import galaxy
 
 
-def certify(scripts, rows, persistent, fixed, report, checks, lines, producers):
+def certify(scripts, rows, initializers, report, checks, lines, producers):
     candidates = scripts.local_panels[:]
     scripts.local_panels.clear()
     if not candidates or scripts.include_names.intersection({
@@ -14,13 +13,11 @@ def certify(scripts, rows, persistent, fixed, report, checks, lines, producers):
         return ()
     sizes = {path: int(dims[0][1]) for path, kind, dims in rows
              if kind=="Control" and len(dims)==1 and str(dims[0][1]).isdigit()}
-    counts = Counter(entry[0] for entry in persistent.values())
     for trigger,callback,local,base,slot,kind,groups in candidates:
         path=base+"[i0]"
         owners=[n for n,(name,_) in scripts.staged_bindings.items() if name==trigger]
-        if (len(owners)!=1 or fixed.get(trigger)!=callback or counts[callback]!=1
-                or persistent.get(trigger,(None,()))[1]!=["TriggerAddEventMapInit"]
-                or scripts.include_names.intersection((trigger,callback,base))
+        if (len(owners)!=1 or initializers.get(trigger) != callback
+                or base in scripts.include_names
                 or int(slot)>=sizes.get(path,0)
                 or f"Partial\tControl\t{path}\tExisting control" not in report):
             continue

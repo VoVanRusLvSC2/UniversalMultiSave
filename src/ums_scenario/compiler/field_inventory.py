@@ -94,6 +94,9 @@ class Inventory:
     absent: set
     derived: dict
     fixed_triggers: dict
+    initializers: dict
+    dispatchable: dict
+    startup_callbacks: set
     immediate: dict
     tick_triggers: set
     managed_triggers: dict

@@ -37,6 +37,7 @@ flowchart TD
 | GUI and script declaration precedence, escaped members and timer families | [domains](../rust/galaxy/src/inventory/domains.rs), [source rows](../rust/bridge/src/transfer/domains.rs) |
 | Selection references, registration capacity and sparse arrays | [slots](../rust/galaxy/src/inventory/slots.rs) |
 | Region codes, immutable scopes and bounded geometry families | [keys](../rust/galaxy/src/inventory/region_keys.rs), [claims](../rust/galaxy/src/inventory/shapes.rs), [helpers](../rust/galaxy/src/transfer/region_helpers.rs) |
+| Startup clocks, event filtering and unique UI initializers | [proofs](../rust/galaxy/src/inventory/startup.rs), [Recovery inputs](../rust/bridge/src/transfer/startup.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

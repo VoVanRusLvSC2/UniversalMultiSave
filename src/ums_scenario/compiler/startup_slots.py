@@ -1,18 +1,16 @@
 """Join anonymous slot producers to the final startup and UI registries."""
-from collections import Counter
 import re
 
 from ..presentation import binding_key
 from ..templates import galaxy
 
 
-def certify(producers, rows, persistent, fixed, includes, report, checks, lines):
+def certify(producers, rows, initializers, includes, report, checks, lines):
     if not producers or includes.intersection({
         "DialogDestroy", "DialogControlDestroy", "DialogDestroyAll", "DialogControlDestroyAll",
         "DialogControlGetDialog", "EventDialogControl", "DialogControlLastCreated", "DialogLastCreated",
     }):
         return ()
-    counts = Counter(entry[0] for entry in persistent.values())
     size = {path: int(dims[0][1]) for path, kind, dims in rows
             if kind=="Control" and len(dims)==1 and str(dims[0][1]).isdigit()}
     certified = []
@@ -21,9 +19,7 @@ def certify(producers, rows, persistent, fixed, includes, report, checks, lines)
     for field, (callback, trigger, slots, *parents) in sorted(producers.items()):
         path = field + "[i0]"
         if (not slots or len(slots)>32 or path not in size or size[path]>64
-                or set(includes).intersection((field, callback, trigger))
-                or trigger not in persistent or counts[callback]!=1 or fixed.get(trigger)!=callback
-                or persistent[trigger][1]!=["TriggerAddEventMapInit"]
+                or field in includes or initializers.get(trigger) != callback
                 or not re.fullmatch(r"[a-zA-Z_]\w*",field)):
             continue
         label = f"Partial\tControl\t{path}\tExisting control"

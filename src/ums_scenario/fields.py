@@ -140,9 +140,6 @@ def generate(
     roots = domains.roots
     managed_fields = ownership(transformed, roots) if transformed and roots else {}
     startup_fields, batch_fields, region_sources = core.region_owners(scripts, expanded)
-    batch_handlers={name:callback for _,_,handlers in scripts.region_batches for name,callback in handlers.items()}
-    for group in (scripts.union_events, scripts.local_events):
-        batch_handlers.update({plan[0]:plan[1] for plan in group.values()})
     checks=[]
     from .frontend.recovery_ast import permanent_triggers, trigger_factories
     clock_keys=clock_keys or {}
@@ -155,23 +152,10 @@ def generate(
                                     variable_units=True,timer_fields=timer_fields,placed_listeners=scripts.placed_listeners,
                                     startup_timers=startup_timers, timer_filters=timer_filters, unit_ids=scripts.unit_ids, range_points=range_points, player_events=player_events,
                                     region_events=region_events, unused_actions=scripts.unused_actions, screen_callbacks=scripts.screen_callbacks) if expanded else {}
-    if expanded:
-        startup_timers.update(scripts.external_clocks & timer_fields)
-        persistent.update(scripts.external_triggers)
-        persistent.update({k:(v[1],["TriggerAddEventUnitRegion"]*v[2]) for k,v in scripts.named_inputs.items()})
-        persistent.update({k:(v[1],["TriggerAddEventUnitRegion"]) for k,v in scripts.unit_inputs.items()})
-        persistent.update({k:(v[1],["TriggerAddEventKeyPressed"]) for k,v in scripts.key_inputs.items()})
-        persistent.update({k:(v,[]) for k,v in batch_handlers.items()})
-        persistent.update({k:(v[1],[]) for k,v in scripts.circle_events.items()})
-        for plan in scripts.library_loops.values():
-            if plan.owner:
-                for name in set(plan.clocks) & timer_fields:
-                    startup_timers.add(name)
-                    report.append(f"LibraryClockRead\ttimer\t{name}\tUMSW_Run{plan.owner}")
-    startup_timers.difference_update(scripts.include_names)
-    for listener, targets in timer_filters.items():
-        if not set(targets)<=startup_timers or set(targets).intersection(timer_ui.retired):
-            persistent.pop(listener, None)
+    startup_timers, batch_handlers, clock_notes = core.startup_bindings(
+        domains, scripts, expanded, persistent, timer_filters, startup_timers, timer_ui.retired,
+    )
+    report.extend(clock_notes)
     timer_ui.bind(startup_timers)
     from .compiler import field_inventory as inventory
     decl = inventory.Declarations(
@@ -417,16 +401,8 @@ def generate(
     from .compiler import shared_ui
     shared = shared_ui.bindings(source, rows, scripts, set(grids) | set(observed) | set(isolated)
                                 | set(aliases) | set(frames) | set(rebuild), report) if expanded else {}
-    from collections import Counter as CallbackCounts
-    registrations=CallbackCounts(value[0] for value in persistent.values())
-    startup_callbacks={cb for trigger,(cb,events,*_) in persistent.items()
-                       if fixed_triggers.get(trigger)==cb and registrations[cb]==1
-                       and events==["TriggerAddEventMapInit"]
-                       and not scripts.include_names.intersection({cb,trigger,"DialogControlLastCreated",
-                           "DialogLastCreated","DialogDestroy","DialogControlDestroy","DialogDestroyAll"})}
-    dispatchable = {t:cb for t,(cb,events,*_) in persistent.items()
-                    if (not events or events==["TriggerAddEventMapInit"]) and fixed_triggers.get(t)==cb
-                    and registrations[cb]==1}
+    startup_callbacks = out.startup_callbacks
+    dispatchable = out.dispatchable
     shared_recipes = shared_ui.factories(source, shared, rows, report,
                        set(scripts.include_names) | set(scalar) | set(isolated) | set(aliases) | set(rebuild)
                        | set(grids) | set(observed) | set(frames) | set(private) | set(staged_images) | set(image_recipes),
@@ -531,8 +507,8 @@ def generate(
         lines.append(galaxy("WidgetArtwork48"))
     if "@caption" in payloads or any({"@caption","@tint"}.intersection(args) for _, (_, args, _) in rebuild.values()):
         lines.append(galaxy("WidgetContent48"))
-    hosts=local_panels.certify(scripts,rows,persistent,fixed_triggers,report,checks,lines,slot_arrays)
-    startup_arrays = startup_slots.certify(slot_arrays,rows,persistent,fixed_triggers,scripts.include_names,report,checks,lines)
+    hosts=local_panels.certify(scripts,rows,out.initializers,report,checks,lines,slot_arrays)
+    startup_arrays = startup_slots.certify(slot_arrays,rows,out.initializers,scripts.include_names,report,checks,lines)
     if hosts:
         signature=(signature,"local-panels47",hosts)
     if startup_arrays:
@@ -576,11 +552,11 @@ def generate(
         from .compiler.dialogs import retirement
         private = retirement(lines, report, private, children, scripts.include_names)
         from .compiler.dialogs import startup_controls
-        verified_controls = startup_controls(flag_controls, persistent, fixed_triggers, children, private, scripts.include_names)
+        verified_controls = startup_controls(flag_controls, out.initializers, children, private)
         staged = {}
         if staged_images and transformed:
             from .compiler.dialogs import staged_controls
-            staged = staged_controls(staged_images,scripts,persistent,fixed_triggers,children,private,flag_panels,report)
+            staged = staged_controls(staged_images,scripts,out.initializers,children,private,flag_panels,report)
         if staged:
             moving_children.intersection_update(staged)
             if moving_children and not positioned:
@@ -605,7 +581,7 @@ def generate(
     seat_pairs={}
     if seat_candidates and transformed:
         blocked=set(observed)|set(shared)|set(isolated)|set(frames)|set(grids)|set(aliases)|set(paired)|set(builders)|set(image_recipes)
-        seat_pairs=player_images.certify(seat_candidates,scripts,rows,persistent,fixed_triggers,blocked,checks,report,lines,handoffs,stock_checks)
+        seat_pairs=player_images.certify(seat_candidates,scripts,rows,out.initializers,blocked,checks,report,lines,handoffs,stock_checks)
         if seat_pairs:
             signature=(signature,"player-images48",sorted(seat_pairs.items()))
             if handoffs and handoffs.histories:

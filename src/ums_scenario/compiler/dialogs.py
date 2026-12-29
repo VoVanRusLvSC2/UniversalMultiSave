@@ -149,19 +149,14 @@ def expand_fixed_controls(rows, observed, compiled):
     return result,fallback
 
 
-def startup_controls(candidates, persistent, fixed, children, private, includes):
+def startup_controls(candidates, initializers, children, private):
     """Intersect the private control proof with the final startup binding inventory."""
-    from collections import Counter
-    counts = Counter(record[0] for record in persistent.values())
-    startup = {callback for trigger, callback in fixed.items()
-               if trigger in persistent and counts[callback] == 1 and persistent[trigger][1] == ["TriggerAddEventMapInit"]
-               and trigger not in includes and callback not in includes}
-    return {key:(kind,writes) for key, (callback, trigger, kind, writes) in candidates.items()
-            if callback in startup and fixed.get(trigger)==callback
+    return {key: (kind, writes) for key, (callback, trigger, kind, writes) in candidates.items()
+            if initializers.get(trigger) == callback
             and key in children and children[key][0] in private}
 
 
-def staged_controls(candidates, scripts, persistent, fixed, children, private, panels, report):
+def staged_controls(candidates, scripts, initializers, children, private, panels, report):
     """Require one worker owning every child and the parent, including pending IDs."""
     from collections import defaultdict
     workers = defaultdict(list)
@@ -191,7 +186,7 @@ def staged_controls(candidates, scripts, persistent, fixed, children, private, p
             family[key] = row[:4]
         if len(family) != len(members):
             continue
-        certified = startup_controls(family,persistent,fixed,children,private,scripts.include_names)
+        certified = startup_controls(family, initializers, children, private)
         if len(certified) != len(members):
             continue
         panels[parent] = members

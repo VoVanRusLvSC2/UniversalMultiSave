@@ -12,6 +12,7 @@ use ums_galaxy::inventory::{
     projection::{Identity, Notice, Pairs, Projection},
     regions,
     selection::{Facts, Route, Selected},
+    startup::Callbacks,
 };
 
 fn mapping(py: Python<'_>, pairs: Pairs) -> PyResult<Bound<'_, PyDict>> {
@@ -70,13 +71,17 @@ impl<'py> Host<'_, 'py> {
         }
         let output = Projection::build(fields, selected, &facts.events, &ids)
             .map_err(PyValueError::new_err)?;
-        self.export(fields, output, &scripts)
+        let callbacks = facts
+            .events
+            .callbacks(&output.fixed, &facts.widgets.include_names);
+        self.export(fields, output, callbacks, &scripts)
     }
 
     fn export(
         &self,
         fields: &[Field],
         out: Projection,
+        callbacks: Callbacks,
         scripts: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyDict>> {
         let py = scripts.py();
@@ -130,7 +135,10 @@ impl<'py> Host<'_, 'py> {
             )?;
         }
         data.set_item("region_args", arguments)?;
+        data.set_item("startup_callbacks", callbacks.ui)?;
         for (key, pairs) in [
+            ("initializers", callbacks.initializers),
+            ("dispatchable", callbacks.dispatchable),
             ("derived", out.derived),
             ("fixed_triggers", out.fixed),
             ("immediate", out.immediate),

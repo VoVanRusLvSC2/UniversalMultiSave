@@ -1,5 +1,4 @@
 """Prove the two handoffs of a player-indexed window before owning its lifetime."""
-from collections import Counter
 import re
 
 from ..presentation import binding_key
@@ -11,9 +10,8 @@ def placement(image, size):
             .replace("@width",str(size)).replace("@array",image.removesuffix("[i0]")))
 
 
-def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report, lines, handoffs=None, readback=None):
+def certify(plans, scripts, rows, initializers, blocked, checks, report, lines, handoffs=None, readback=None):
     fields = {name:(kind,dims) for name,kind,dims in rows}
-    counts = Counter(item[0] for item in persistent.values())
     result = {}
     if scripts.include_names.intersection({"DialogDestroy","DialogDestroyAll","DialogControlDestroy",
                                            "DialogControlDestroyAll","DialogLastCreated","DialogControlLastCreated"}):
@@ -31,9 +29,8 @@ def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report
             mode = []
         if scripts.include_names.intersection(writes):
             continue
-        if (callbacks.get(trigger)!=callback or counts[callback]!=1 or trigger not in persistent or
-                persistent[trigger][1]!=["TriggerAddEventMapInit"] or
-                scripts.include_names.intersection({trigger,callback,parent,child})):
+        if (initializers.get(trigger) != callback or
+                scripts.include_names.intersection({parent, child})):
             continue
         if any(re.fullmatch(r"k|mask|p|i[0-9]+|slot[0-9]+",name) for name in (parent,child)):
             continue
