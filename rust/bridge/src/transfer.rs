@@ -35,6 +35,7 @@ mod shared_hosts;
 mod shared_projection;
 mod shared_retirement;
 mod shared_routes;
+mod staged;
 mod startup;
 mod startup_controls;
 mod stock;
@@ -173,6 +174,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     owner_checks::register(module)?;
     packed_ui::register(module)?;
     stock::register(module)?;
+    staged::register(module)?;
     windows::register(module)?;
     surface::register(module)?;
     widgets::register(module)?;
