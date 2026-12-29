@@ -20,6 +20,13 @@ def describe(report, profiles, windows=None):
 
 
 def verify(stream, ends, rows):
+    # The full owner pass verifies ordered branches while it computes the
+    # excluded replay spans. Standalone callers still need the same check.
+    core.verify_branch_order([t.text for t in stream], rows)
+    verify_profiles(stream, ends, rows)
+
+
+def verify_profiles(stream, ends, rows):
     """Match the typed plan to packed calls before validating auxiliary routes."""
     from .variant_panels import verify as verify_variants
     from .mixed_controls import verify as verify_mixed
@@ -37,9 +44,7 @@ def verify(stream, ends, rows):
     if lists:
         from .list_controls import verify_rows
         verify_rows(words, rows, selections, children)
-    from .branch_order import verify_runs
     from .staged_children import verify_staged
     from .selector_arrays import verify_selectors
-    verify_runs(words, ends, rows, built)
     verify_staged(words, ends, rows, built)
     verify_selectors(words, ends, rows, built)

@@ -50,7 +50,7 @@ required = (
     "shared_retirements",
     "ui_layouts", "ui_widgets", "ui_live", "ui_slots", "ui_player_images", "filter_copies", "certify_copies",
     "fixed_vision_workers", "camera_bounds",
-    "cell_selector", "cell_definition", "cell_candidates", "cell_emit", "verify_owners",
+    "cell_selector", "cell_definition", "cell_candidates", "cell_emit", "verify_dialog_roots", "verify_owners",
     "mixed_contracts", "bind_mixed", "verify_mixed",
     "startup_windows", "guarded_dialog", "bounded_guards", "emit_window_slots", "verify_startup_windows", "verify_cursor_owner", "verify_branch_order",
     "dormant_handles", "pending_slots", "private_vacant", "list_prefixes",

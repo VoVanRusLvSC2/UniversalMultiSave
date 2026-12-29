@@ -173,6 +173,7 @@ The compiler uses the original source positions and lexical owners from Recovery
 | Child ownership and startup UI | [projected controls and guarded cursors](../rust/galaxy/src/transfer/live_owners/children.rs), [private windows and stock geometry](../rust/galaxy/src/transfer/panels.rs), [replacement label callbacks](../rust/galaxy/src/transfer/registry/labels.rs) |
 | Displaced controls | [publication sites and Unicode-safe edits](../rust/galaxy/src/transfer/publications.rs), [packed producers, bank keys and phase checks](../rust/galaxy/src/transfer/registry/packed/owners/displaced.rs) |
 | Startup array history and fades | [Recovery queries](../rust/recovery/src/analysis/grids.rs), [typed grid plans](../rust/galaxy/src/transfer/grids.rs), [packed history](../rust/galaxy/src/transfer/registry/packed/grids/history.rs), [animation guards](../rust/galaxy/src/transfer/registry/packed/grids.rs) |
+| Dialog startup proof | [trigger and import verification](../rust/galaxy/src/transfer/registry/packed/owners/roots.rs), [shared owner verification](../rust/galaxy/src/transfer/registry/packed/owners.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

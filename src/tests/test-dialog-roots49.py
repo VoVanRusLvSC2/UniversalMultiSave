@@ -49,7 +49,10 @@ def check(code, manifest):
 
 assert check(source,rows)=={"button"}
 assert check(source,rows[:-1])==set()
-for script, entries in ((source,rows[1:]),(source,rows[:1]+rows[2:]),
+for script, entries in ((source.replace("Start(bool c,bool r)", "Start(bool c,int r)"), rows),
+                        (source.replace("TriggerAddEventMapInit(start);",
+                                        "TriggerAddEventMapInit(start);TriggerAddEventUnitCreated((launch),null);"), rows),
+                        (source,rows[1:]),(source,rows[:1]+rows[2:]),
                         (source.replace('"Start"', '"Different"'),rows),
                         (source.replace('MapInit','UnitCreated'),rows),
                         (source.replace('bool Launch','bool Changed'),rows),

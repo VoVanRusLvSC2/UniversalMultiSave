@@ -1,18 +1,9 @@
 //! Bind packed owner verification to immutable token objects from this
 //! invocation. No caller-supplied delimiter or body offsets are trusted.
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyList};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use ums_galaxy::transfer::registry::packed::owners;
-use ums_galaxy::transfer::{registry::packed::owners::Inventory, Names, Routes};
-
-type Verified = (
-    usize,
-    bool,
-    HashMap<String, usize>,
-    HashMap<String, (String, String, String)>,
-    Routes,
-    Routes,
-);
+use ums_galaxy::transfer::{Names, Routes};
 
 #[pyfunction]
 fn verify_indexed_families(
@@ -39,24 +30,23 @@ fn verify_owners(
     py: Python<'_>,
     stream: &Bound<'_, PyAny>,
     rows: Vec<String>,
-    proven: Names,
-    repairs: HashSet<usize>,
-) -> PyResult<Verified> {
+    packed: bool,
+) -> PyResult<usize> {
     let tokens: Vec<Py<crate::Token>> = stream.extract()?;
-    let result = py
-        .allow_threads(|| {
-            let words: Vec<_> = tokens.iter().map(|t| t.get().text.as_str()).collect();
-            Inventory::verify(&words, &rows, &proven, &repairs)
-        })
-        .map_err(PyValueError::new_err)?;
-    Ok((
-        result.count,
-        result.active,
-        result.roots,
-        result.raw,
-        result.split,
-        result.guarded,
-    ))
+    py.allow_threads(|| {
+        let words: Vec<_> = tokens.iter().map(|t| t.get().text.as_str()).collect();
+        owners::verify_graph(&words, &rows, packed)
+    })
+    .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn verify_dialog_roots(py: Python<'_>, words: Vec<String>, rows: Vec<String>) -> PyResult<Names> {
+    py.allow_threads(|| {
+        let text = words.iter().map(String::as_str).collect::<Vec<_>>();
+        owners::roots::verify(&text, &rows)
+    })
+    .map_err(PyValueError::new_err)
 }
 #[pyfunction]
 fn verify_cursor_owner(
@@ -123,6 +113,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(emit_window_slots, module)?)?;
     module.add_function(wrap_pyfunction!(verify_startup_windows, module)?)?;
     module.add_function(wrap_pyfunction!(bounded_guards, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_dialog_roots, module)?)?;
     module.add_function(wrap_pyfunction!(verify_owners, module)?)?;
     module.add_function(wrap_pyfunction!(verify_indexed_families, module)?)?;
     Ok(())

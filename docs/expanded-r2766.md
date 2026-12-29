@@ -95,6 +95,8 @@ R2850 rebuilt Zombie Fallen, Unitazophobia and Probes vs Zealot 2 after the chil
 
 R2854 ran the R2851 archive verifier on all 12 R2846 maps in 66.98 seconds. Comparison with R2809 found zero missing or added fields and zero removed UI records. The verifier did not run the game.
 
+R2862 rebuilt KSP and Zealot in 252.48 seconds of wall time. Both archives and reports match R2846 byte for byte. R2865 then independently checked the twelve existing R2846 archives using the Rust startup and imported callback verifier. Comparison with R2809 found no missing or added fields and no lost UI bindings. This was an offline check.
+
 ## Remaining limits
 
 The following breakdown uses the byte-identical R2809 and R2846 reports. The entries count fields with limited restoration evidence, so a field with several limitations still appears once. Zero entries do not establish full game coverage.

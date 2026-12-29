@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 pub mod branches;
 mod displaced;
 pub(super) mod phases;
+pub mod roots;
 mod slots;
 pub mod startup;
 pub use phases::verify_cursor;
@@ -328,4 +329,27 @@ fn verify_template(words: &[&str], ends: &[usize]) -> Result<(), String> {
         return Err("Changed window property readback".into());
     }
     Ok(())
+}
+
+/// A single token slice addresses both the script proof and all phase checks.
+/// Never accept an externally supplied exclusion range or dependency allowlist.
+pub fn verify_graph(words: &[&str], rows: &[String], packed: bool) -> Result<usize, String> {
+    let proven = roots::verify(words, rows)?;
+    let repairs = if rows
+        .iter()
+        .any(|r| r.starts_with("BranchOwner49\t") || r.starts_with("BranchRun49\t"))
+    {
+        branches::verify(words, rows)?
+    } else {
+        HashSet::new()
+    };
+    let inventory = Inventory::verify(words, rows, &proven, &repairs)?;
+    if inventory.active {
+        if !inventory.guarded.is_empty() || rows.iter().any(|r| r.starts_with("CursorOwner49\t")) {
+            verify_cursor(words, rows, &inventory.guarded)?;
+        }
+        super::stock::verify(words, rows, &inventory.raw, &inventory.split, false)?;
+        startup::verify(words, rows, inventory.roots.into_keys().collect(), packed)?;
+    }
+    Ok(inventory.count)
 }
