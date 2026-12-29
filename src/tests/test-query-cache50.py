@@ -34,20 +34,25 @@ with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder
     assert query(large, False) == expected
     assert _vm().get("umsWorkerErrors")(large) != expected
     assert cache.statistics()["calls"] == 3
-    assert cache._key(b"x","a",("1",)) != cache._key(b"x","a",(1,))
-    assert cache._key(b"x","a",("ab","c")) != cache._key(b"x","a",("a","bc"))
-    assert cache._key(b"x","a",(False,)) != cache._key(b"x","a",(0,))
     changed = cache.RecoveryQueries(vm.bundle+"\n// changed rules", False)
     assert changed.get("umsTree")(large, False) == expected
     assert cache.statistics()["calls"] == 4
     first = {"entry.galaxy":large,"lib.galaxy":"void F(){}"}
     assert analyze_project(first) != analyze_project(first | {"lib.galaxy":"void G(){}"})
     cache.reset()
-    with patch.object(cache, "_LIMIT", 520):
-        for i in range(10):
-            cache._remember(str(i), str(i))
-        assert cache.statistics()["memory_bytes"] <= 520
-        assert cache.statistics()["entries"] == 1
+    # Exercise the actual native key encoder through observable results.
+    echo = cache.RecoveryQueries("function umsEcho(...args){return JSON.stringify(args);}", False)
+    query_echo = echo.get("umsEcho")
+    assert query_echo("1") != query_echo(1)
+    assert query_echo("ab","c") != query_echo("a","bc")
+    assert query_echo(False) != query_echo(0)
+    assert cache.statistics()["entries"] == 6
+    # The Rust cache unit test also checks precise eviction with a 520-byte budget.
+    big = cache.RecoveryQueries("function umsLarge(n){return 'x'.repeat(4194304)+n;}", False)
+    for i in range(10):
+        assert big.get("umsLarge")(i).endswith(str(i))
+    assert cache.statistics()["memory_bytes"] <= 32*1024*1024
+    assert cache.statistics()["entries"] == 7
     cache.reset()
     with patch.dict(os.environ, UMS_AST_CACHE="off"):
         assert query(large, False) == expected
@@ -82,7 +87,10 @@ with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder
         assert f"function {name}(" not in normal.bundle
     assert "function umsWidgets(" not in worker.bundle
     assert "function umsIndex(" not in worker.bundle
-    symbols = set(re.findall(r"\bums[A-Z]\w*", worker.bundle))
+    # The window query embeds a Galaxy function header in a JS string.
+    # Exclude only the header, so a call to a missing SDK helper still fails.
+    js = worker.bundle.replace('"void umsWindowFragment() {', '"void fragment() {')
+    symbols = set(re.findall(r"\bums[A-Z]\w*", js))
     declared = set(re.findall(r"(?:function|let|const) (ums[A-Z]\w*)", worker.bundle))
     assert symbols - declared <= {"umsSourceInit", "umsSourceInitGlobals", "umsPair"}, symbols - declared
     queries = [
@@ -127,12 +135,15 @@ assert _large_call_sites(long_code+"void Bad(){",["Wait"],True) is None
 with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder):
     cache.reset()
     original = threading.stack_size()
-    vm = cache.RecoveryQueries("function umsProbe(x){return x.length;}",False)
-    with patch.object(vm, "_invoke",side_effect=cache.core.RecoveryStackError("deep")) as invoke:
-        assert vm.get("umsProbe")("x"*20_000)==20_000
-        cache.reset()
-        assert vm.get("umsProbe")("x"*20_000)==20_000
-        assert invoke.call_count==1
+    script = "function umsProbe(x,n){return n ? 1+umsProbe(x,n-1) : x.length;}"
+    vm = cache.RecoveryQueries(script, False)
+    vm.set_stack_limit(64 * 1024)
+    assert vm.get("umsProbe")("x"*20_000, 500)==20_500
+    assert vm.context is None
+    cache.reset()
+    assert vm.get("umsProbe")("x"*20_000, 500)==20_500
+    assert cache.statistics()["disk_hits"] == 1
+    assert vm.context is None
     assert threading.stack_size()==original
 print("PASS cross-chunk shadowing, syntax rejection and isolated native stack retry")
 
@@ -160,7 +171,7 @@ print("PASS shared Recovery VM serializes concurrent host queries")
 # changed QuickJS error messages or a missing windowless CLI exception base.
 assert issubclass(cache.core.RecoveryError, RuntimeError)
 vm = cache.RecoveryQueries("function umsDepth(n){return n ? 1+umsDepth(n-1) : 0;}", False)
-vm.stack = 64 * 1024
+vm.set_stack_limit(64 * 1024)
 with patch.dict(os.environ, UMS_AST_CACHE="off"):
     assert vm.get("umsDepth")(500) == 500
     assert vm.context is None

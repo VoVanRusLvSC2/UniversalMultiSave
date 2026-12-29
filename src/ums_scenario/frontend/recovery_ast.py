@@ -121,11 +121,18 @@ def analyze_project(files):
     return {path: _ranges(source, tree) for (path,source), tree in zip(files.items(), results, strict=True)}
 
 
+@lru_cache(maxsize=1)
+def _tree_parser():
+    # Keep one private session for independent, read-only syntax queries.
+    # Semantic projects and developer probes must always get their own VM.
+    return _vm().get("umsTree")
+
+
 def parse_tree(source, full=False):
     if full:
         return analyze_project({"input.galaxy":source})["input.galaxy"]
     source = _parser_input(source)
-    return _ranges(source, json.loads(_vm().get("umsTree")(source, False)))
+    return _ranges(source, json.loads(_tree_parser()(source, False)))
 
 
 def _ranges(source, tree):

@@ -212,6 +212,7 @@ mod models;
 mod phases;
 mod positions;
 mod presentation;
+mod queries;
 mod recovery;
 mod transfer;
 mod vm;
@@ -253,6 +254,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     gui::register(module)?;
     recovery::register(module)?;
     vm::register(module)?;
+    queries::register(module)?;
     module.add_function(wrap_pyfunction!(arguments, module)?)?;
     module.add_class::<Token>()?;
     module.add_class::<positions::SourcePositions>()?;

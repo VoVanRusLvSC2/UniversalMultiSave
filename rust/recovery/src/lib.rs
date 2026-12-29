@@ -2,10 +2,11 @@
 //! bundles and developer probes are evaluated. Galaxy is always data.
 pub mod bundle;
 pub mod catalog;
+pub mod query;
 use rquickjs::{function::Args, CatchResultExt, CaughtError, Context, Function, Runtime, Value};
 use std::time::{Duration, Instant};
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Scalar {
     Null,
     Boolean(bool),

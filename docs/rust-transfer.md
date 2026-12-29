@@ -51,6 +51,7 @@ flowchart TD
 | Indexed UI families | [anonymous children](../rust/galaxy/src/inventory/widget_sites/slots.rs), [bank layout](../rust/galaxy/src/inventory/widget_sites/projection.rs), [source evidence](../rust/galaxy/src/inventory/widget_sites/diagnostics.rs) |
 | UI constructor fragments and ownership | [dimensions](../rust/galaxy/src/inventory/widget_sites/dimensions.rs), [constructor guards](../rust/galaxy/src/inventory/widget_sites/fragment.rs), [family proofs](../rust/galaxy/src/inventory/widget_sites/builders.rs) |
 | Delayed child repairs | [writer checks](../rust/galaxy/src/inventory/widget_sites/late.rs), [12-map verification](expanded-r2211.md) |
+| Isolated Recovery sessions and bounded caches | [query execution](../rust/recovery/src/query.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

@@ -9,14 +9,14 @@ use ums_recovery::{self as vm, Engine, Failure, Scalar};
 create_exception!(_ums_native, RecoveryError, PyRuntimeError);
 create_exception!(_ums_native, RecoveryStackError, RecoveryError);
 
-fn error(err: Failure) -> PyErr {
+pub(super) fn error(err: Failure) -> PyErr {
     match err {
         Failure::Stack(msg) => RecoveryStackError::new_err(msg),
         Failure::Query(msg) => RecoveryError::new_err(msg),
     }
 }
 
-fn arguments(args: &Bound<'_, PyTuple>) -> PyResult<Vec<Scalar>> {
+pub(super) fn arguments(args: &Bound<'_, PyTuple>) -> PyResult<Vec<Scalar>> {
     args.iter()
         .map(|arg| {
             if arg.is_none() {
@@ -40,7 +40,7 @@ fn arguments(args: &Bound<'_, PyTuple>) -> PyResult<Vec<Scalar>> {
         .collect()
 }
 
-fn output(py: Python<'_>, value: Scalar) -> PyResult<PyObject> {
+pub(super) fn output(py: Python<'_>, value: Scalar) -> PyResult<PyObject> {
     match value {
         Scalar::Null => Ok(py.None()),
         Scalar::Text(s) => s.into_py_any(py),
