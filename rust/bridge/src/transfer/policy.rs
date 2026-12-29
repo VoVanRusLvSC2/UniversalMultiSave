@@ -1,10 +1,11 @@
 //! Only adapt the existing map facts here. The same Rust policy handles
 //! the GUI rows and script exports in declaration order.
-use super::{names, selections::axes};
+use super::{domains::SourceFields, names, selections::axes};
 use pyo3::types::{PyDict, PyList};
 use pyo3::{exceptions::PyValueError, prelude::*};
+use ums_galaxy::inventory::domains::Domains;
 use ums_galaxy::inventory::lifetime::{Handles, Vision};
-use ums_galaxy::inventory::policy::{self, Declarations, Field, Widgets};
+use ums_galaxy::inventory::policy::{self, Declarations, Widgets};
 use ums_galaxy::inventory::selection;
 use ums_galaxy::transfer::Routes;
 
@@ -14,6 +15,7 @@ fn library_credential(path: &str, kind: &str) -> bool {
 }
 
 fn declarations(
+    domains: &Domains,
     input: &Bound<'_, PyAny>,
     life: &Bound<'_, PyAny>,
     scripts: &Bound<'_, PyAny>,
@@ -41,10 +43,10 @@ fn declarations(
     }
     Ok(Declarations {
         expanded: input.getattr("expanded")?.is_truthy()?,
-        exports: names(input, "script_paths")?,
+        exports: domains.exports.clone(),
         named: names(input, "named")?,
         pins,
-        unused: names(input, "unused")?,
+        unused: domains.unused.clone(),
         unused_banks: names(scripts, "unused_banks")?,
         other,
         owners: input.getattr("owners")?.extract()?,
@@ -79,6 +81,7 @@ fn widgets(input: &Bound<'_, PyAny>, scripts: &Bound<'_, PyAny>) -> PyResult<Wid
 }
 
 fn handles(
+    domains: &Domains,
     decl: &Bound<'_, PyAny>,
     life: &Bound<'_, PyAny>,
     scripts: &Bound<'_, PyAny>,
@@ -91,7 +94,7 @@ fn handles(
         reset: life.getattr("reset_members")?.extract()?,
         idle: window.getattr("idle")?.extract()?,
         bindings: decl.getattr("managed_fields")?.extract()?,
-        units: names(decl, "unit_fields")?,
+        units: domains.units.clone(),
         unit_handles: scripts.getattr("unit_handles")?.extract()?,
         literals: names(scripts, "literal_handles")?,
         areas: names(scripts, "area_aliases")?,
@@ -136,7 +139,7 @@ fn handles(
 
 #[pyfunction]
 fn classify_fields<'py>(
-    rows: &Bound<'py, PyAny>,
+    input: &SourceFields,
     decl: &Bound<'py, PyAny>,
     life: &Bound<'py, PyAny>,
     ui: &Bound<'py, PyAny>,
@@ -145,18 +148,10 @@ fn classify_fields<'py>(
     report: &Bound<'py, PyList>,
 ) -> PyResult<(Bound<'py, PyDict>, Routes)> {
     let scripts = decl.getattr("scripts")?;
-    let policy = declarations(decl, life, &scripts)?;
+    let policy = declarations(&input.domains, decl, life, &scripts)?;
     let widgets = widgets(ui, &scripts)?;
-    let lifetimes = handles(decl, life, &scripts)?;
-    let mut fields = Vec::new();
-    for row in rows.try_iter()? {
-        let row = row?;
-        fields.push(Field {
-            path: row.get_item(0)?.extract()?,
-            kind: row.get_item(1)?.extract()?,
-            axes: axes(&row.get_item(2)?)?,
-        });
-    }
+    let lifetimes = handles(&input.domains, decl, life, &scripts)?;
+    let fields = &input.domains.fields;
     let manual = decl
         .getattr("manual")?
         .call_method0("items")?
@@ -169,21 +164,21 @@ fn classify_fields<'py>(
         widgets,
         handles: lifetimes,
         events: subscriptions,
-        values: super::values::values(life, &scripts)?,
+        values: super::values::values(life, &scripts, &input.domains)?,
         regions: super::values::regions(regions, &scripts)?,
     };
     let (decisions, targets) = facts
-        .select(&fields, manual)
+        .select(fields, manual)
         .map_err(PyValueError::new_err)?;
     let host = super::projection::Host {
         decl,
         regions,
         ui,
         events,
-        inputs: rows,
+        inputs: input.rows.bind(scripts.py()).as_any(),
         report,
     };
-    let output = host.project(&fields, decisions, &facts)?;
+    let output = host.project(fields, decisions, &facts)?;
     Ok((output, targets))
 }
 

@@ -117,6 +117,7 @@ def generate(
     if expanded:
         from .analysis.profile_ui import profile_ui_rows
         report.extend(profile_ui_rows(source))
+    handle_tree = None
     empty_handles = {}
     reset_members = {}
     if expanded:
@@ -128,13 +129,15 @@ def generate(
             if key.split(".",1)[0].split("[",1)[0] not in scripts.include_names:
                 reset_members[key] = kind
     report.extend(scripts.warnings)
-    # A hand-written record may also match the GUI naming pattern. Give the
-    # parsed declaration exclusive ownership and never serialize a field twice.
-    gui_rows = [
-        row for row in fields(source, scripts.external_sizes)
-        if re.match(r"\w+", row[0])[0] not in scripts.roots
-    ]
-    roots = {p.split("[", 1)[0] for p, _, _ in gui_rows if "[]." in shape(p)}
+    families = set()
+    if any("[]" in b for b in boards):
+        from .frontend.recovery_ast import board_families
+        families = board_families(source, scripts.include_names - scripts.private_include_names)
+    domains = core.field_domains(
+        fields(source, scripts.external_sizes), scripts, handle_tree, boards, families
+    )
+    checked_boards.update(domains.retiring)
+    roots = domains.roots
     managed_fields = ownership(transformed, roots) if transformed and roots else {}
     region_sources = {}
     if expanded and scripts.startup_regions:
@@ -153,21 +156,10 @@ def generate(
         batch_handlers.update({plan[0]:plan[1] for plan in group.values()})
     batch_fields={k for k,v in scripts.startup_regions if str(v).startswith("Batch49:")}
     checks=[]
-    from .analysis.records import unused_members
-    unused = unused_members(source, gui_rows + scripts.rows) if expanded else set()
-    unit_fields = {p for p,t,d in gui_rows + scripts.rows if t=="unit" and not d}
-    script_paths = {name for name,_,_ in scripts.rows}
     from .frontend.recovery_ast import permanent_triggers, trigger_factories
     clock_keys=clock_keys or {}
     factories=trigger_factories(source,clock_keys) if expanded else {}
-    timer_fields = {p for p,t,d in gui_rows + scripts.rows if t=="timer" and not d and p not in unused}
-    for path,kind,dims in gui_rows + scripts.rows:
-        if kind=="timer" and len(dims)==1 and path.endswith("[i0]") and path[:-4].isidentifier() and path not in unused:
-            if path[:-4] not in scripts.include_names:
-                timer_fields.add(path[:-4]+"["+str(dims[0][1])+"]")
-        if kind=="timer" and len(dims)==1 and "." in path and path.count("[i0]")==1 and path not in unused:
-            timer_fields.add(path.replace("[i0]", "["+str(dims[0][1])+"]"))
-    timer_fields = {path for path in timer_fields if path.split(".",1)[0].split("[",1)[0] not in scripts.include_names}
+    timer_fields = domains.timers
     startup_timers = set()
     timer_filters = {}
     range_points, player_events, region_events = {}, {}, {}
@@ -193,26 +185,17 @@ def generate(
         if not set(targets)<=startup_timers or set(targets).intersection(timer_ui.retired):
             persistent.pop(listener, None)
     timer_ui.bind(startup_timers)
-    retiring_boards = set()
-    if any("[]" in b for b in boards):
-        from .frontend.recovery_ast import board_families
-        families = board_families(source, scripts.include_names - scripts.private_include_names)
-        members = {path for path, kind, _ in gui_rows + scripts.rows
-                   if kind == "int" and shape(path) in boards and path not in unused}
-        if families == boards == {shape(path) for path in members}:
-            retiring_boards = members
-            checked_boards.update(members)
     from .compiler import field_inventory as inventory
     decl = inventory.Declarations(
-        source=source, expanded=expanded, scripts=scripts, script_paths=script_paths,
-        named=named, pins=pins, unused=unused, other=other, owners=owners, hints=hints, stock=stock,
-        managed_fields=managed_fields, unit_fields=unit_fields, manual=manual,
+        source=source, expanded=expanded, scripts=scripts,
+        named=named, pins=pins, other=other, owners=owners, hints=hints, stock=stock,
+        managed_fields=managed_fields, manual=manual,
     )
     life = inventory.Lifetime(
         destroyed=destroyed, destroyed_all=destroyed_all, empty_handles=empty_handles,
         single_use=single_use,
         reset_members=reset_members, goals=goals, member_goals=member_goals, visual_paths=visual_paths,
-        startup_timers=startup_timers, timer_ui=timer_ui, boards=boards, retiring_boards=retiring_boards,
+        startup_timers=startup_timers, timer_ui=timer_ui, boards=boards,
         checked_boards=checked_boards, cinema=cinema,
     )
     events_plan = inventory.Subscriptions(
@@ -229,7 +212,7 @@ def generate(
         startup_fields=startup_fields, batch_fields=batch_fields, handoffs=handoffs, sources=region_sources,
     )
     out, event_units = inventory.project(
-        gui_rows + scripts.rows, decl, life, widgets, events_plan, regions, report,
+        domains, decl, life, widgets, events_plan, regions, report,
     )
     rows = out.rows
     absent = out.absent
@@ -250,8 +233,6 @@ def generate(
     placed_fields = out.placed_fields
     dynamic_regions = out.dynamic_regions
 
-    from .field_emit import slots
-
     from .compiler import dispatch
     if scripts.external_triggers:
         from .compiler.static_refs import verified_callbacks
@@ -261,8 +242,6 @@ def generate(
     # inside the trigger registry. Preserve slot order and explicit nulls.
     if expanded and any(t == "trigger" for _, t, _ in rows):
         tables = dispatch.extract(rows, source, report, fixed_triggers, out.dispatch_candidates)
-    if sum(slots(a) for _, t, a in rows if t == "trigger") > 1024:
-        raise ValueError("More than 1024 trigger registrations.")
     signature = (
         (rows, sorted(pins.items()), sorted(owners.items()), sorted(absent))
         if expanded
@@ -274,41 +253,10 @@ def generate(
         signature=(signature,"camera-box49",scripts.camera_sites)
         checks.append('    if (!UMS49_CameraIO(false)) { DataTableSetString(true,"UMS.Block","Invalid camera bounds"); return false; }')
         report.append(f"CameraBounds49\t{scripts.camera_sites}\tPer-seat bounds. Initial bounds without an observed setter are estimated.")
-    # A selected button is a reference into a control collection. Replaying
-    # properties against the later selection would modify the wrong button.
-    controls = {path.split("[")[0]: (path, dims) for path, kind, dims in rows
-                if kind == "Control" and "." not in path}
-    aliases = {}
-    click_ids = set()
-    if expanded and controls:
-        from .frontend.recovery_ast import control_origins
-        # GUI exports erase handle types. A selected image, for example,
-        # may be declared as an ordinary int and only passed to a library.
-        # Infer the destination from a proven control array, never its name.
-        candidates = dict(controls)
-        candidates.update({path.split("[")[0]: (path, dims) for path, kind, dims in rows
-                           if kind=="int" and "." not in path and shape(path) not in boards})
-        inferred = set()
-        for dest, src in sorted(control_origins(source, candidates, scripts.include_names).items()):
-            path=candidates[dest][0]
-            if src not in controls and not (src=="EventDialogControl" and dest in controls):
-                continue
-            if dest not in controls:
-                inferred.add(path)
-            if src=="EventDialogControl":
-                click_ids.add(path)
-                report.append(f"EventToken\tControl\t{path}\tSame-session click ID only")
-            else:
-                aliases[path]=controls[src]
-                report.append(f"ControlAlias\tControl\t{path}\tIndex into {src}")
-        if inferred:
-            for i,(path,kind,dims) in enumerate(rows):
-                if path in inferred:
-                    rows[i]=(path,"Control",dims)
-            for i,line in enumerate(report):
-                columns=line.split("\t",3)
-                if len(columns)==4 and columns[1]=="int" and columns[2] in inferred:
-                    report[i]=f"Partial\tControl\t{columns[2]}\tAST selection reference, depends on the owning control array"
+    from .frontend.recovery_ast import control_origin_dimensions
+    aliases, click_ids, sparse, color_runs = core.field_layout(
+        rows, report, decl, boards, absent, control_origin_dimensions
+    )
     families=[]
     if expanded and lifecycle is not None:
         from .frontend.recovery_ast import table_schema
@@ -334,10 +282,6 @@ def generate(
         signature=(signature,"event-token",sorted(click_ids))
     if aliases:
         signature=(signature,"control-alias-presence47",sorted(aliases.items()))
-    sparse_defaults = dict(core.FIELD_DEFAULTS)
-    sparse = {path for path, kind, dims in rows if expanded and kind in sparse_defaults
-              and slots(dims) >= 512 and path not in absent}
-    color_runs = any(t=="color" and path in sparse for path,t,_ in rows)
     if sparse:
         signature = (signature, "occupancy30", sorted(sparse))
     if color_runs:

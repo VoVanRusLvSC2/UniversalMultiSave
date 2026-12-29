@@ -34,6 +34,8 @@ flowchart TD
 | Animation, order and Data Table call sites | [source edits](../rust/galaxy/src/presentation.rs) |
 | Visual commands, owner lookups and replay eligibility | [statement journal](../rust/galaxy/src/presentation/journal.rs), [replay](../rust/galaxy/src/presentation/replay.rs), [Galaxy templates](../src/ums_scenario/galaxy/PresentationActions.galaxy) |
 | GUI callback ranges, bookmark events, pause guards and replay | [native GUI pass](../rust/galaxy/src/presentation/gui.rs), [XML adapter](../src/ums_scenario/presentation.py) |
+| GUI and script declaration precedence, escaped members and timer families | [domains](../rust/galaxy/src/inventory/domains.rs), [source rows](../rust/bridge/src/transfer/domains.rs) |
+| Selection references, registration capacity and sparse arrays | [slots](../rust/galaxy/src/inventory/slots.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

@@ -512,10 +512,14 @@ def private_countdowns(source, *, retire=False):
 
 
 def control_origins(source, controls, external=(), *, dialog=False, page_uses=None):
-    if not controls:
+    dimensions = [(name, len(dims)) for name, (_, dims) in controls.items()]
+    return control_origin_dimensions(source, dimensions, external, dialog, page_uses)
+
+
+def control_origin_dimensions(source, dimensions, external, dialog=False, page_uses=None):
+    if not dimensions:
         return {}
     vm, _ = _worker_parser()
-    dimensions = [(name,len(dims)) for name, (_,dims) in controls.items()]
     links = json.loads(vm.get("umsControlOrigins")(
         _parser_input(source), json.dumps(dimensions), json.dumps(sorted(external)), dialog, page_uses is not None
     ))

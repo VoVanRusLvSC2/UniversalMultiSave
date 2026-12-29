@@ -12,7 +12,11 @@ pub(super) fn strings(input: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
         .map(|entry| entry?.str()?.extract())
         .collect()
 }
-pub(super) fn values(life: &Bound<'_, PyAny>, scripts: &Bound<'_, PyAny>) -> PyResult<Values> {
+pub(super) fn values(
+    life: &Bound<'_, PyAny>,
+    scripts: &Bound<'_, PyAny>,
+    domains: &ums_galaxy::inventory::domains::Domains,
+) -> PyResult<Values> {
     let windows = life.getattr("timer_ui")?;
     let mut facts = Values {
         actors: names(life, "visual_paths")?,
@@ -20,7 +24,7 @@ pub(super) fn values(life: &Bound<'_, PyAny>, scripts: &Bound<'_, PyAny>) -> PyR
         single_use: names(life, "single_use")?,
         cinema: life.getattr("cinema")?.is_truthy()?,
         boards: names(life, "boards")?,
-        retiring: names(life, "retiring_boards")?,
+        retiring: domains.retiring.clone(),
         checked: names(life, "checked_boards")?,
         startup: names(life, "startup_timers")?,
         retired: names(&windows, "retired")?,

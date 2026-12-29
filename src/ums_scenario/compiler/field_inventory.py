@@ -19,16 +19,13 @@ class Declarations:
     source: str
     expanded: bool
     scripts: ScriptState
-    script_paths: Collection
     named: Collection
     pins: Mapping
-    unused: Collection
     other: Mapping | None
     owners: Mapping
     hints: Mapping
     stock: Collection
     managed_fields: Mapping
-    unit_fields: Collection
     manual: dict
 
 
@@ -45,7 +42,6 @@ class Lifetime:
     startup_timers: Collection
     timer_ui: WindowPlan
     boards: Collection
-    retiring_boards: Collection
     checked_boards: Collection
     cinema: bool
 

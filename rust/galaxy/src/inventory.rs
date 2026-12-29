@@ -1,10 +1,12 @@
 //! Custom scripts, external libraries and GUI storage all terminate in
 //! storage::expand. Only collection of declarations differs by source.
+pub mod domains;
 pub mod lifetime;
 pub mod policy;
 pub mod projection;
 pub mod regions;
 pub mod selection;
+pub mod slots;
 pub mod subscriptions;
 pub mod values;
 use crate::declarations::{self, Detail};

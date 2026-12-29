@@ -3,6 +3,7 @@
 mod bindings;
 mod coverage;
 mod cursor;
+mod domains;
 mod events;
 mod linked;
 mod live_owners;
@@ -132,6 +133,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     registered::register(module)?;
     registry::register(module)?;
     cursor::register(module)?;
+    domains::register(module)?;
     coverage::register(module)?;
     subscriptions::register(module)?;
     windows::register(module)?;
