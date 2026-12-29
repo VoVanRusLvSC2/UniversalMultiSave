@@ -2,6 +2,7 @@
 //! share a checked array envelope and the same plan for resolving owners.
 mod events;
 mod linked;
+mod pipeline;
 mod registered;
 mod selections;
 mod shared;
@@ -13,8 +14,8 @@ mod windows;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use ums_galaxy::transfer::{
     references,
-    router::{Route, Router, Widgets},
-    Axes, Names, Phase, Plan, Row, Statement, DEFAULTS,
+    router::{Router, Widgets},
+    Names, Plan, DEFAULTS,
 };
 
 fn names(obj: &Bound<'_, PyAny>, key: &str) -> PyResult<Names> {
@@ -23,13 +24,10 @@ fn names(obj: &Bound<'_, PyAny>, key: &str) -> PyResult<Names> {
         .map(|k| k?.extract::<String>())
         .collect()
 }
-#[pyclass(frozen, module = "_ums_native")]
 struct TransferPlan(Plan, Router);
 type Lines = Vec<String>;
 
-#[pymethods]
 impl TransferPlan {
-    #[new]
     fn new(
         layout: &Bound<'_, PyAny>,
         ui: &Bound<'_, PyAny>,
@@ -113,76 +111,8 @@ impl TransferPlan {
         };
         Ok(Self(plan, router))
     }
-    fn route(
-        &self,
-        path: &str,
-        kind: &str,
-        axes: Axes,
-        action: &str,
-    ) -> PyResult<Option<TransferStep>> {
-        let phase = Phase::parse(action).map_err(PyValueError::new_err)?;
-        let row = self
-            .0
-            .row(path, kind, axes, phase)
-            .map_err(PyValueError::new_err)?;
-        let (route, mut stmt) = self.1.route(&self.0, &row).map_err(PyValueError::new_err)?;
-        let mode = match route {
-            Route::Skip => return Ok(None),
-            Route::Inline(_) => "Inline",
-            Route::Shared => "Shared",
-            Route::Alias => "Alias",
-            Route::Registered => "Registered",
-            Route::IndexGrid => "IndexGrid",
-            Route::Prepare => "Prepare",
-            Route::Control => "Control",
-            Route::Window => "Window",
-            Route::Native => "Native",
-        };
-        let opening = match route {
-            Route::Inline(code) => vec![code],
-            Route::Shared => vec![],
-            _ => self
-                .1
-                .opening(&self.0, &row, &mut stmt)
-                .map_err(PyValueError::new_err)?,
-        };
-        Ok(Some(TransferStep {
-            row,
-            mode,
-            opening,
-            stmt,
-        }))
-    }
 }
-#[pyclass(frozen, module = "_ums_native")]
-struct TransferStep {
-    row: Row,
-    #[pyo3(get)]
-    mode: &'static str,
-    #[pyo3(get)]
-    opening: Lines,
-    stmt: Statement,
-}
-#[pymethods]
-impl TransferStep {
-    fn payload(&self) -> (&str, &str, &str, &str, Lines, Lines) {
-        (
-            &self.row.key,
-            &self.row.field,
-            &self.row.pad,
-            &self.stmt.code,
-            self.stmt.checks.clone(),
-            self.stmt.report.clone(),
-        )
-    }
-    #[getter]
-    fn compact(&self) -> bool {
-        self.row.compact()
-    }
-    fn finish(&self, stmt: &str) -> PyResult<Lines> {
-        self.row.finish(stmt).map_err(PyValueError::new_err)
-    }
-}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(checkpoint_ref, module)?)?;
     module.add_function(wrap_pyfunction!(area_witness, module)?)?;
@@ -196,8 +126,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     shared::register(module)?;
     shared_hosts::register(module)?;
     shared_routes::register(module)?;
-    module.add_class::<TransferPlan>()?;
-    module.add_class::<TransferStep>()?;
+    pipeline::register(module)?;
     module.add("FIELD_DEFAULTS", DEFAULTS.to_vec())
 }
 

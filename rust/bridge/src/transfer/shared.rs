@@ -2,7 +2,7 @@
 use pyo3::{exceptions::PyValueError, prelude::*};
 use ums_galaxy::transfer::shared::{self, Factory, Pass, Shared, Stock};
 
-fn projection(f: &Bound<'_, PyAny>, path: &str) -> PyResult<Shared> {
+pub(super) fn projection(f: &Bound<'_, PyAny>, path: &str) -> PyResult<Shared> {
     if !f.is_truthy()? {
         return Ok(Shared::default());
     }

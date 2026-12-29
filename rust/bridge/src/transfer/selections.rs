@@ -14,7 +14,7 @@ pub(super) fn axes(input: &Bound<'_, PyAny>) -> PyResult<Axes> {
         })
         .collect()
 }
-fn plan(input: &Bound<'_, PyAny>) -> PyResult<Selection> {
+pub(super) fn plan(input: &Bound<'_, PyAny>) -> PyResult<Selection> {
     Ok(Selection {
         target: input.getattr("target")?.extract()?,
         axes: axes(&input.getattr("dimensions")?)?,

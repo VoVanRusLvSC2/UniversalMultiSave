@@ -71,6 +71,7 @@ establish that a mission resumes after a checkpoint.
 | R2039–R2042 | Linked controls and fixed progress cells | 184 Rust tests passed, one ignored, Clippy clean. 89 integration scripts passed. Results matched on 800 generated graphs and on three synthetic seed sets for each original map's AST. Only Boss and Fallen exposed linked constructor rows in that projection. A single synthetic 2,048-node chain took 25,277 ms in the prior resolver and 19 ms in Rust. This is a microbenchmark, not a map build time |
 | R2028 | Packed maps through UI surface migration at 4b707f8 | 12/12 passed in 843.45 s. Every archive and report digest matched R1961. 262 Partial |
 | R2043 | Packed subset at 614dde6 | Station, Fallen and KSP passed in 93.70 s. All three archive and report digests matched R1961. The other nine maps have not been repacked at this revision |
+| R2045–R2047 | Native transfer pipeline | 185 Rust tests passed, one ignored, Clippy clean. 215 Python regression scripts passed. 428/428 generated adapters and reports matched the previous implementation across 214 cases in both modes. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

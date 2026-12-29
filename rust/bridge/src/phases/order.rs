@@ -8,17 +8,14 @@ use ums_galaxy::transfer::{
     Names,
 };
 
-#[pyclass(module = "_ums_native", frozen)]
-pub(super) struct FieldOrder {
-    common: Vec<usize>,
-    prepare: Vec<usize>,
-    bounds: Bounds,
+pub(crate) struct FieldOrder {
+    pub(crate) common: Vec<usize>,
+    pub(crate) prepare: Vec<usize>,
+    pub(crate) bounds: Bounds,
 }
 
-#[pymethods]
 impl FieldOrder {
-    #[new]
-    fn new(layout: &Bound<'_, PyAny>, ui: &Bound<'_, PyAny>) -> PyResult<Self> {
+    pub(crate) fn new(layout: &Bound<'_, PyAny>, ui: &Bound<'_, PyAny>) -> PyResult<Self> {
         let mut plan = Order::default();
         for row in layout.getattr("rows")?.try_iter()? {
             let row = row?;
@@ -107,13 +104,5 @@ impl FieldOrder {
             prepare,
             bounds,
         })
-    }
-
-    fn indices(&self, prepare: bool) -> (Vec<usize>, Bounds) {
-        if prepare {
-            (self.prepare.clone(), self.bounds.clone())
-        } else {
-            (self.common.clone(), Bounds::new())
-        }
     }
 }

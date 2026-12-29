@@ -9,6 +9,7 @@ pub mod names;
 pub mod order;
 pub mod owners;
 pub mod phases;
+pub mod pipeline;
 pub mod registered;
 pub mod router;
 pub mod selections;

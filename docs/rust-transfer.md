@@ -24,7 +24,7 @@ flowchart TD
 
 | Concern | Implementation |
 | --- | --- |
-| Rows and phase orchestration | [field_emit.py](../src/ums_scenario/field_emit.py) |
+| Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |
 | Array keys, sparse values and phase ordering | [transfer](../rust/galaxy/src/transfer.rs), [order](../rust/galaxy/src/transfer/order.rs), [closing](../rust/galaxy/src/transfer/closing.rs) |
 | Choosing an emitter | [router](../rust/galaxy/src/transfer/router.rs) |

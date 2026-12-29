@@ -1,8 +1,8 @@
 //! Translate resolved UI plans, never raw Galaxy source. Factory analysis is
 //! complete before any of the save, preflight or repair passes are emitted.
-use super::{Lines, TransferStep};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use ums_galaxy::transfer::registered::{self, Creator, Slot, Target, Widget};
+use ums_galaxy::transfer::{pipeline::Site, router::Route, Output};
 
 fn slot(value: &Bound<'_, PyAny>) -> PyResult<Slot> {
     let panel = value.getattr("panel")?;
@@ -90,14 +90,8 @@ fn creator(ui: &Bound<'_, PyAny>, path: &str) -> PyResult<Option<(String, Creato
     )))
 }
 
-fn observed(
-    step: &TransferStep,
-    plan: &Bound<'_, PyAny>,
-    ui: &Bound<'_, PyAny>,
-    repairs: &Bound<'_, PyAny>,
-    indexed: &Bound<'_, PyAny>,
-) -> PyResult<Widget> {
-    let row = &step.row;
+fn observed(site: &Site, plan: &Bound<'_, PyAny>, ui: &Bound<'_, PyAny>) -> PyResult<Widget> {
+    let row = site.row;
     let p = &row.path;
     let Some((parent, creator)) = creator(ui, p)? else {
         return Ok(Widget::default());
@@ -142,8 +136,8 @@ fn observed(
             .getattr("variant_panels")?
             .call_method1("get", (p,))?
             .extract()?,
-        indexed_repair: indexed.call_method1("get", (p,))?.extract()?,
-        repair: repairs.call_method1("get", (p,))?.extract()?,
+        indexed_repair: site.bounds.get(p).copied(),
+        repair: site.repairs.get(p).cloned(),
         reset: ui.getattr("reset_labels")?.contains(p)?,
         ..Default::default()
     };
@@ -180,25 +174,20 @@ fn observed(
     Ok(widget)
 }
 
-type Emission = (String, Lines, Lines, Lines, Lines);
-#[pyfunction]
-fn registered_widget(
-    step: &TransferStep,
+pub(super) fn registered_widget(
+    site: &Site,
     plan: &Bound<'_, PyAny>,
     ui: &Bound<'_, PyAny>,
-    key_line: &str,
-    repairs: &Bound<'_, PyAny>,
-    indexed: &Bound<'_, PyAny>,
-) -> PyResult<Emission> {
-    let path = &step.row.path;
+) -> PyResult<Output> {
+    let path = &site.row.path;
     let has = |attr: &str| ui.getattr(attr)?.contains(path);
     let target = if has("unbound_cells")? {
         Target::Vacant(ui.getattr("unbound_cells")?.get_item(path)?.extract()?)
     } else if has("observed")? {
-        Target::Observed(Box::new(observed(step, plan, ui, repairs, indexed)?))
+        Target::Observed(Box::new(observed(site, plan, ui)?))
     } else if has("isolated")? {
         Target::Isolated(ui.getattr("isolated")?.get_item(path)?.extract()?)
-    } else if step.mode == "IndexGrid" {
+    } else if site.route == Route::IndexGrid {
         Target::IndexGrid
     } else if has("grids")? {
         let graph = ui.getattr("graph")?;
@@ -221,13 +210,12 @@ fn registered_widget(
             None
         };
     let out = target
-        .emit(&step.row, key_line, claim.as_ref())
+        .emit(site.row, site.key, claim.as_ref())
         .map_err(PyValueError::new_err)?;
-    Ok((out.code, out.checks, out.readback, out.links, out.report))
+    Ok(out)
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(registered_widget, module)?)?;
     module.add_function(wrap_pyfunction!(variant_guard, module)?)?;
     module.add_function(wrap_pyfunction!(borrowed_guard, module)?)?;
     module.add_function(wrap_pyfunction!(slot_guard, module)?)?;

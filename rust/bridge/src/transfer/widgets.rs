@@ -1,6 +1,7 @@
-use super::{Lines, TransferStep};
+use super::Lines;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use std::collections::HashMap;
+use ums_galaxy::transfer::Row;
 use ums_galaxy::transfer::{art, owners};
 
 #[pyfunction]
@@ -13,14 +14,12 @@ fn owner_key(path: &str, axes: Vec<String>) -> String {
     owners::indexed(path, "Dialog", &axes)
 }
 
-#[pyfunction]
-fn live_control(
-    step: &TransferStep,
+pub(super) fn live_control(
+    row: &Row,
     stmt: &str,
     key: &str,
     ui: &Bound<'_, PyAny>,
 ) -> PyResult<(String, Lines)> {
-    let row = &step.row;
     let p = &row.path;
     let graph = ui.getattr("graph")?;
     let parent = ui.getattr("live_links")?.get_item(p)?.extract::<String>()?;
@@ -77,7 +76,7 @@ fn image_unused(cells: art::Cells, path: &str, value: &str, empty: &str, save: b
     art::idle(&cells, path, value, empty, save)
 }
 #[pyfunction]
-fn image_cells(
+pub(super) fn image_cells(
     cells: art::Cells,
     path: &str,
     value: &str,
@@ -89,7 +88,7 @@ fn image_cells(
 }
 
 #[pyfunction]
-fn branch_repairs(
+pub(super) fn branch_repairs(
     order: Vec<String>,
     graph: &Bound<'_, PyAny>,
 ) -> PyResult<HashMap<String, Lines>> {
@@ -126,7 +125,6 @@ fn branch_repairs(
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(live_control, module)?)?;
     module.add_function(wrap_pyfunction!(image_cells, module)?)?;
     module.add_function(wrap_pyfunction!(image_unused, module)?)?;
     module.add_function(wrap_pyfunction!(branch_repairs, module)?)?;

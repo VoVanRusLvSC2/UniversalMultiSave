@@ -1,7 +1,8 @@
 //! Project the selected field only. Keep the saved code, checks and report in
 //! the same order as the transfer plan, including callbacks for stock slots.
-use super::{Lines, TransferPlan, TransferStep};
+use super::{Lines, TransferPlan};
 use pyo3::{exceptions::PyValueError, prelude::*};
+use ums_galaxy::transfer::Row;
 use ums_galaxy::transfer::{
     surface::{self, Control, Dialog, Frame, Panel, Position},
     Output, Phase,
@@ -206,16 +207,13 @@ fn worker_transfer(child: &str, recipe: (String, String), capture: Option<&str>)
     surface::worker_image(child, &recipe, capture)
 }
 
-type Emission = (String, Lines, Lines, Lines);
-#[pyfunction]
-fn surface_widget(
+pub(super) fn surface_widget(
     backend: &TransferPlan,
-    step: &TransferStep,
+    row: &Row,
     ui: &Bound<'_, PyAny>,
     world: &Bound<'_, PyAny>,
     key_line: &str,
-) -> PyResult<Emission> {
-    let row = &step.row;
+) -> PyResult<Output> {
     let plan = &backend.0;
     let path = &row.path;
     let facts = Facts {
@@ -258,11 +256,10 @@ fn surface_widget(
             )))
         }
     }
-    Ok((out.code, out.checks, out.readback, out.report))
+    Ok(out)
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(surface_widget, module)?)?;
     module.add_function(wrap_pyfunction!(worker_transfer, module)?)?;
     Ok(())
 }

@@ -1,16 +1,16 @@
 //! Project resolved field and widget plans onto the native phase barriers.
-mod order;
+pub(crate) mod order;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use ums_galaxy::transfer::{
     closing::{self, Closing},
     names as locals,
     phases::Setup,
     user_fields::{self, Field},
-    Names, Phase, Routes,
+    Names, Routes,
 };
 
 #[pyclass(frozen, module = "_ums_native")]
-struct TransferSetup(Setup, Closing);
+pub(crate) struct TransferSetup(pub(crate) Setup, pub(crate) Closing);
 
 fn keys(seq: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     seq.try_iter()?
@@ -22,11 +22,10 @@ fn column(seq: &Bound<'_, PyAny>, index: i32) -> PyResult<Vec<String>> {
         .map(|entry| entry?.get_item(index)?.extract::<String>())
         .collect()
 }
-type Prefix = (Vec<String>, usize, Routes);
 #[pymethods]
 impl TransferSetup {
     #[new]
-    fn new(
+    pub(crate) fn new(
         layout: &Bound<'_, PyAny>,
         ui: &Bound<'_, PyAny>,
         world: &Bound<'_, PyAny>,
@@ -137,11 +136,6 @@ impl TransferSetup {
             closing,
         ))
     }
-    fn header(&self, action: &str) -> PyResult<Prefix> {
-        let phase = Phase::parse(action).map_err(PyValueError::new_err)?;
-        let header = self.0.header(phase).map_err(PyValueError::new_err)?;
-        Ok((header.lines, header.links, header.repairs))
-    }
     fn prepare(&self, stock: Vec<String>, shared: bool, labels: Routes) -> PyResult<String> {
         self.0
             .prepare(&stock, shared, &labels)
@@ -157,19 +151,6 @@ impl TransferSetup {
     ) -> PyResult<Vec<String>> {
         self.0
             .validation(checks, &labels, shared, references, vision)
-            .map_err(PyValueError::new_err)
-    }
-    fn finish(
-        &self,
-        action: &str,
-        lines: Vec<String>,
-        start: usize,
-        links: Vec<String>,
-        prime: Vec<String>,
-    ) -> PyResult<Vec<String>> {
-        let phase = Phase::parse(action).map_err(PyValueError::new_err)?;
-        self.1
-            .finish(&self.0, phase, lines, start, links, prime)
             .map_err(PyValueError::new_err)
     }
 }
@@ -211,7 +192,6 @@ fn prune_fields(mut lines: Vec<String>) -> PyResult<Vec<String>> {
     Ok(lines)
 }
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_class::<order::FieldOrder>()?;
     module.add_function(wrap_pyfunction!(copy_statement, module)?)?;
     module.add_function(wrap_pyfunction!(check_listeners, module)?)?;
     module.add_function(wrap_pyfunction!(user_calls, module)?)?;
