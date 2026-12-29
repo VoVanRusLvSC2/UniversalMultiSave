@@ -52,3 +52,14 @@ assert len(root.findall("Element/FunctionDef[@Id='72C1FB76']")) == 1
 assert len(root.findall("Element/FunctionDef[@Id='E37ACA0E']")) == 1
 verify_worker(changed)
 print("PASS atomic GUI retention, local IDs, cutscene controls, library scope and single evaluation")
+
+
+# The editor may leave comments next to an action or inside its definition.
+with_comments = doc.replace("<Library", "<!-- author note --><Library").replace(
+    '<Parameter Id="P"/>', '<!-- note in action --><Parameter Id="P"/>')
+root = ET.fromstring(with_comments, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
+retain(root, source)
+assert b"<!-- author note -->" in ET.tostring(root)
+assert b"<!-- note in action -->" in ET.tostring(root)
+assert len(root.findall("Element/Value[.='false']")) == 2
+print("PASS comments do not shift retention targets or disappear from actions")

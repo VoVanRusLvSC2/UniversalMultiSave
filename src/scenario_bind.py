@@ -103,14 +103,20 @@ def retain(root, code):
     if changes:
         # Keep the existing startup trigger and library objects live. A root
         # replacement would silently detach later insertions from the export.
-        patches = [(index, ET.fromstring(xml)) for index, xml in changes]
-        added = ET.fromstring("<TriggerData>" + extra + "</TriggerData>")
-        for index, node in patches:
-            node.tail = root[index].tail
-            if node.tag != root[index].tag or node.attrib != root[index].attrib:
+        # Native positions count elements. Editor comments occupy extra
+        # ElementTree slots and may also occur inside a changed action.
+        elements = [child for child in root if isinstance(child.tag, str)]
+        patches = []
+        for index, xml in changes:
+            original = elements[index]
+            parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True, insert_pis=True))
+            node = ET.fromstring(xml, parser=parser)
+            if node.tag != original.tag or node.attrib != original.attrib:
                 raise ValueError("Stale UI retention target")
-        for index, node in patches:
-            root[index] = node
+            patches.append((original, node))
+        added = ET.fromstring("<TriggerData>" + extra + "</TriggerData>")
+        for original, node in patches:
+            original[:] = node
         root.extend(added)
     return code
 
