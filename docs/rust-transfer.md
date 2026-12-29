@@ -103,6 +103,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | UMS12 schema, ordered field bindings and event identities | [wire encoding](../rust/galaxy/src/field_schema.rs), [host adapter](../rust/bridge/src/field_schema.rs) |
 | Widget constructors, payloads, position owners and required helpers | [widget modules](../rust/galaxy/src/transfer/modules/widgets.rs) |
 | Scalar candidates, journal loops and ordered layer allocation | [journals](../rust/galaxy/src/inventory/widget_sites/journals.rs), [layers](../rust/galaxy/src/inventory/widget_sites/layers.rs), [Galaxy constructor](../src/ums_scenario/galaxy/LayerConstructor.galaxy) |
+| Packed indexed control guards, parent identities and sibling order | [indexed verifier](../rust/galaxy/src/transfer/registry/packed/indexed.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

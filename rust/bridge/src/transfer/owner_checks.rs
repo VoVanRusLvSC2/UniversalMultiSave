@@ -15,6 +15,26 @@ type Verified = (
 );
 
 #[pyfunction]
+fn verify_indexed_families(
+    py: Python<'_>,
+    stream: &Bound<'_, PyAny>,
+    rows: Vec<String>,
+) -> PyResult<usize> {
+    if !rows
+        .iter()
+        .any(|r| r.starts_with("IndexedWidget48\t") || r.starts_with("IndexedImageCheck49\t"))
+    {
+        return Ok(0);
+    }
+    let tokens: Vec<Py<crate::Token>> = stream.extract()?;
+    py.allow_threads(|| {
+        let words: Vec<_> = tokens.iter().map(|t| t.get().text.as_str()).collect();
+        ums_galaxy::transfer::registry::packed::indexed::verify(&words, &rows)
+    })
+    .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 fn verify_owners(
     py: Python<'_>,
     stream: &Bound<'_, PyAny>,
@@ -79,5 +99,6 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(verify_branch_order, module)?)?;
     module.add_function(wrap_pyfunction!(normalized_owner, module)?)?;
     module.add_function(wrap_pyfunction!(verify_owners, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_indexed_families, module)?)?;
     Ok(())
 }

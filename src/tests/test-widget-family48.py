@@ -177,10 +177,21 @@ print("PASS foreign owner rejected before child creation and anonymous UI report
 # These failures leave a syntactically valid function and an otherwise
 # complete register/claim/restore sequence. Only dataflow checks catch them.
 from ums_scenario.verification.widget_factory import verify_indexed_families
+stream = list(tokens(code))
+expected = sum(row.startswith("IndexedWidget48\t") for row in report.splitlines())
+assert expected > 0
+assert verify_indexed_families(stream, pairs(stream), report.splitlines()) == expected
+creator = "libNtve_gf_CreateDialogItemImage("
+assert creator in code
+wrapped = list(tokens(code.replace(creator, "UMSX_" + creator)))
+assert verify_indexed_families(wrapped, pairs(wrapped), report.splitlines()) == expected
 host_literal = '"' + binding_key("gv_hud.lv_box[i0]", "Dialog") + '"'
 for old, new in (('"UMS49.repair."+' + host_literal, '"UMS49.repair."+"other"'),
                  ('DataTableSetBool(true,"UMS49.repair."', 'DataTableSetInt(true,"UMS49.repair."'),
+                 (creator, "Custom_" + creator),
                  ("!UMSL48_HasOffsets(k)", "false"),
+                 ("UMSL48_Artwork(k)", "OtherUMSL48_Artwork(k)"),
+                 ("UMSL48_Artwork(k)", '"UMSL48_Artwork(k)"'),
                  ('UMS_LoadInt(k+"surfx")', 'UMS_LoadInt(k+"surfy")'),
                  ("UMSL48_Artwork(k)", '""'),
                  ("UMSL47_Owns(" + host_literal, "Wrong(" + host_literal)):

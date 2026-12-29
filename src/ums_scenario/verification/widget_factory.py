@@ -1,126 +1,13 @@
 """Cross-check the packed prepare/preflight routes against indexed UI plans."""
 from .packed_tokens import compact_script
-from collections import defaultdict
+from ..native import core
 
 from ..presentation import binding_key
 
 
-def _check_stacking(section, path, group, owner_key, call):
-    """Check that the marker belongs to this parent and this row only."""
-    if len(group) < 2:
-        return
-    marker = f'"UMS49.repair."+"{owner_key}"+"_"+IntToString(i0)'
-    # The table observer may wrap dynamic keys when the map is packed.
-    section = section.replace(f"UMSX_TableKey({marker})", marker)
-    before, _, after = section.partition(call)
-    clear = f"DataTableValueRemove(true,{marker})"
-    check = f"DataTableValueExists(true,{marker})"
-    write = f"DataTableSetBool(true,{marker},true)"
-    if path == group[0]:
-        valid = clear in before
-    else:
-        valid = f"if({check}&&" in before and f"UMSL47_DialogControlDestroy({path})" in before
-    if not valid or (clear if path == group[-1] else write) not in after:
-        raise ValueError(f"Incorrect sibling repair route for {path}")
-
-
-def _verify_images(words, ends, plans, rows):
-    images = {}
-    for row in rows:
-        if not row.startswith("IndexedImageCheck49\t"):
-            continue
-        _, kind, path, mode = row.split("\t")
-        key = '"' + binding_key(path, kind) + '"'
-        if (key in images or key not in plans or kind != "Control" or mode not in {"fixed", "fade"}
-                or plans[key][2] != "libNtve_gf_CreateDialogItemImage"):
-            raise ValueError(f"Invalid indexed image route for {path}")
-        images[key] = path
-    if not images:
-        return
-    phases = {"UMS_AutoSave": "UMSL48_CheckArtwork(k,{})",
-              "UMS_AutoCheckFields": "!UMSL48_HasArtwork(k)",
-              "UMSX_Prepare": "UMSX_CheckStock47(k,{0});UMSX_CheckStartupImage47(k,{0})"}
-    pending = {(phase, key) for phase in phases for key in images}
-    for i, fn in enumerate(words):
-        if fn not in phases or words[i+1:i+2] != ["("]:
-            continue
-        start = ends[i+1]+1
-        if words[start] != "{":
-            continue
-        positions = [j for j in range(start+2, ends[start])
-                     if words[j-1] == "=" and words[j].startswith('"A')]
-        for pos, stop in zip(positions, positions[1:]+[ends[start]]):
-            key = words[pos]
-            if key not in images:
-                continue
-            section = words[pos:stop]
-            native = phases[fn].lstrip("!").split("(")[0]
-            if native in section and phases[fn].format(images[key]) in "".join(section):
-                pending.discard((fn, key))
-    if pending:
-        raise ValueError(f"Missing indexed image checks {sorted(pending)}")
-
-
 def verify_indexed_families(stream, ends, rows):
-    plans = {}
-    siblings = defaultdict(list)
-    for row in rows:
-        if not row.startswith("IndexedWidget48\t"):
-            continue
-        _, path, parent, constructor, dynamic = row.split("\t")
-        kind = "Dialog" if parent == "-" else "Control"
-        key = '"' + binding_key(path, kind) + '"'
-        if key in plans:
-            raise ValueError(f"Duplicate indexed UI route for {path}")
-        plans[key] = (path, parent, constructor, dynamic.split(","))
-        if parent != "-":
-            siblings[parent].append(path)
-    words = [token.text for token in stream]
-    _verify_images(words, ends, plans, rows)
-    if not plans:
-        return 0
-    actual = defaultdict(list)
-    phases = ("UMS_AutoPrepareFields", "UMS_AutoCheckFields")
-    seen = set()
-    for i, fn in enumerate(words):
-        if fn not in phases or words[i+1:i+2] != ["("]:
-            continue
-        start = ends[i+1] + 1
-        if words[start] != "{":
-            continue
-        positions = [j for j in range(start+2, ends[start])
-                     if words[j-1] == "=" and words[j].startswith('"A')]
-        for pos, stop in zip(positions, positions[1:]+[ends[start]]):
-            key = words[pos]
-            if key not in plans:
-                continue
-            path, parent, constructor, dynamic = plans[key]
-            if (fn, key) in seen:
-                raise ValueError(f"Repeated {fn} for {path}")
-            seen.add((fn, key))
-            section = "".join(words[pos+1:stop])
-            if fn == phases[1]:
-                for item, test in (("@offsetX","HasOffsets"), ("@offsetY","HasOffsets"), ("@artwork","HasArtwork"), ("@caption","HasCaption"), ("@tint","HasTint")):
-                    if item in dynamic and f"!UMSL48_{test}(k)" not in section:
-                        raise ValueError(f"Unchecked {item} for {path}")
-                continue
-            if parent != "-":
-                actual[parent].append(path)
-                prefix = binding_key(parent, "Dialog")
-                stamp = f'UMSL47_Owns("{prefix}"+"_"+IntToString(i0),false,{parent})'
-                call = f"{constructor}({parent},"
-                _check_stacking(section, path, siblings[parent], prefix, call)
-                if call not in section or stamp not in section.partition(call)[0]:
-                    raise ValueError(f"Missing generation guard for {path}")
-                if f"UMSL47_ChildLive({path},{parent})" not in section.partition(call)[2]:
-                    raise ValueError(f"Missing child check for {path}")
-            for item, value in (("@offsetX",'UMS_LoadInt(k+"surfx")'), ("@offsetY",'UMS_LoadInt(k+"surfy")'),
-                                ("@artwork","UMSL48_Artwork(k)"), ("@caption","UMSL48_Caption(k)"), ("@tint","UMSL48_Tint(k)")):
-                if item in dynamic and value not in section:
-                    raise ValueError(f"Missing {item} for {path}")
-    if actual != siblings or len(seen) != 2 * len(plans):
-        raise ValueError("Missing or reordered indexed UI factory")
-    return len(plans)
+    """The native verifier derives phase boundaries from the packed tokens."""
+    return core.verify_indexed_families(stream, rows)
 
 
 def verify_anonymous_call(words, claim, target, creator):
