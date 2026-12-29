@@ -4,6 +4,7 @@
 mod templates;
 pub mod audit;
 pub mod calls;
+pub mod clicks;
 pub mod codecs;
 pub mod consequences;
 pub mod declarations;

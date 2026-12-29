@@ -28,7 +28,7 @@ impl EventProof {
             .unwrap_or_default()
     }
 }
-fn pairs(seq: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String)>> {
+pub(super) fn pairs(seq: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String)>> {
     seq.try_iter()?
         .map(|pair| {
             let pair = pair?;
@@ -39,7 +39,7 @@ fn pairs(seq: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String)>> {
 pub(super) fn rows<'py>(facts: &Bound<'py, PyAny>, key: &str) -> PyResult<Bound<'py, PyAny>> {
     facts.call_method1("get", (key, Vec::<String>::new()))
 }
-fn counts(seq: &Bound<'_, PyAny>) -> PyResult<HashMap<String, usize>> {
+pub(super) fn counts(seq: &Bound<'_, PyAny>) -> PyResult<HashMap<String, usize>> {
     let mut result = HashMap::new();
     for item in seq.try_iter()? {
         *result.entry(item?.extract()?).or_default() += 1;
@@ -66,6 +66,22 @@ fn wildcard_subscriptions(facts: &Bound<'_, PyAny>) -> PyResult<Routes> {
     ))
 }
 
+pub(super) fn events(facts: &Bound<'_, PyAny>) -> PyResult<Events> {
+    let clicks = rows(facts, "clicks")?;
+    Ok(Events {
+        pointers: wildcard_subscriptions(facts)?.into(),
+        checks: counts(&rows(facts, "checkedListeners")?)?.into(),
+        selections: counts(&rows(facts, "selectionChanged")?)?.into(),
+        scalar: if clicks.len()? > 1 {
+            triples(&clicks.get_item(1)?)?
+        } else {
+            vec![]
+        },
+        indexed: pairs(&rows(facts, "indexedClicks")?)?,
+        reverse: pairs(&rows(facts, "reverseClicks")?)?,
+    })
+}
+
 type Journal = (String, i32, usize, Option<String>, Option<String>);
 type Accepted = (String, Origin, Option<EventProof>);
 
@@ -79,19 +95,7 @@ fn control_claims(
     occupied: Option<Names>,
     worker: bool,
 ) -> PyResult<Vec<Accepted>> {
-    let clicks = rows(facts, "clicks")?;
-    let events = Events {
-        pointers: wildcard_subscriptions(facts)?.into(),
-        checks: counts(&rows(facts, "checkedListeners")?)?.into(),
-        selections: counts(&rows(facts, "selectionChanged")?)?.into(),
-        scalar: if clicks.len()? > 1 {
-            triples(&clicks.get_item(1)?)?
-        } else {
-            vec![]
-        },
-        indexed: pairs(&rows(facts, "indexedClicks")?)?,
-        reverse: pairs(&rows(facts, "reverseClicks")?)?,
-    };
+    let events = events(facts)?;
     let lists = lists
         .into_iter()
         .map(|(key, (labels, selected, publication, layout, writers))| {

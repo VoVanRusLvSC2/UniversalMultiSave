@@ -38,6 +38,7 @@ required = (
     "shared_retirements",
     "ui_layouts", "ui_widgets", "ui_live", "ui_slots", "ui_player_images", "filter_copies", "certify_copies",
     "vision_fixed", "fixed_vision_workers", "camera_bounds",
+    "click_report", "indexed_path", "verify_click_routes", "resumed_local_hits",
     "placed_parameters", "placed_conditions", "marker_key", "marker_template", "marker_preflight",
     "marker_resume", "marker_clocks", "presentation_owners",
     "VISION_HOOKS", "vision_observe", "vision_registry", "vision_sources", "vision_release",

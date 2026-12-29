@@ -176,10 +176,10 @@ impl Owners {
         }
         Self(unique)
     }
-    fn owner(&self, f: &str) -> Option<&str> {
+    pub(crate) fn owner(&self, f: &str) -> Option<&str> {
         self.0.get(f).map(String::as_str).filter(|s| !s.is_empty())
     }
-    fn listener(&self, f: &str, counts: &Counts) -> Option<&str> {
+    pub(crate) fn listener(&self, f: &str, counts: &Counts) -> Option<&str> {
         let name = self.owner(f)?;
         (counts.get(name) == Some(&1)).then_some(name)
     }
