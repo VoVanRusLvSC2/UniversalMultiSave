@@ -28,14 +28,14 @@ Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts
 ## Project architecture
 
 The diagram follows the development branch. Downloadable 0.49 builds predate
-the Rust migration. The expanded compiler still uses Python and QuickJS. The standalone Rust CLI handles basic builds, repacking and recovery.
+the Rust migration. The expanded compiler still uses Python and QuickJS. The standalone Rust CLI handles source coverage, basic builds, repacking and recovery.
 Rust runs during map preparation. The game runs Galaxy.
 
 ```mermaid
 flowchart TD
     Map["Editable SC2Map"] --> Host["Windows wizard / CLI"]
     Host --> Request["Rust project settings and private workspace"]
-    Map --> Native["Rust CLI for basic builds and recovery"]
+    Map --> Native["Rust CLI for source coverage, basic builds and recovery"]
     Native --> Request
     Request --> IO["Component reader and archive adapter"]
     IO --> Sectors["Rust inventory and StormLib extraction"]
@@ -170,8 +170,8 @@ The installer build invokes the native build before freezing the wizard.
 
 ### Standalone Rust CLI
 
-The Windows CLI creates basic world checkpoints. Use the expanded wizard
-for mission variables, event bindings and wait continuations. The CLI
+The Windows CLI analyzes Galaxy and creates basic world checkpoints. Use the expanded wizard
+for mission variables, event bindings and wait continuations. The prepare command
 requires an explicit `--basic` flag to prevent accidental loss of coverage.
 
 Run the following from the repository root in PowerShell with a Windows MSVC
@@ -180,11 +180,19 @@ test on both a GUI project and a script-only map before copying the files.
 
 ```powershell
 ./tools/build_map_cli.ps1 -Output ./dist/ums-map
+./dist/ums-map/ums-map.exe --coverage ./Example.SC2Map --dependency ./Library.SC2Mod
 ./dist/ums-map/ums-map.exe --prepare ./Example.SC2Map --basic
 ./dist/ums-map/ums-map.exe --remove ./Example_UMS.SC2Map
 ```
 
-Keep `ums-map.exe`, `packer` and `UniversalMultiSave.SC2Mod` together.
+Keep `ums-map.exe`, `ums_scenario`, `packer` and `UniversalMultiSave.SC2Mod` together.
+The read-only `--coverage` command accepts a packed map or component directory, follows local
+includes and prints JSON to standard output. Repeat the optional `--dependency`
+argument for external Galaxy source directories. The report lists functions,
+suspension paths, observed calls, layout bindings and unresolved includes.
+It does not build Expanded or verify saved game state. Only use
+`--compiler-data` with a trusted UMS installation containing the bundled
+Recovery language tools.
 The CLI publishes a separate map next to the original and stores its private
 recovery ZIP and report in the wizard cache. For a different computer pass
 `--backup ./recovery.zip` to `--remove`. A packed output is extracted and

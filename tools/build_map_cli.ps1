@@ -19,7 +19,25 @@ try {
     foreach ($asset in 'packer','UniversalMultiSave.SC2Mod') {
         Copy-Item -LiteralPath (Join-Path $root "src/$asset") -Destination $destination -Recurse
     }
-    & (Join-Path $destination 'ums-map.exe') --help
+    # Load trusted language tools from the package, never from a map include.
+    $compiler = Join-Path $destination 'ums_scenario'
+    $frontend = Join-Path $compiler 'frontend'
+    $catalog = Join-Path $compiler 'catalog'
+    New-Item -ItemType Directory -Path $frontend, $catalog | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root 'src/ums_scenario/frontend/recovery') -Destination $frontend -Recurse
+    foreach ($table in 'sdk_types.json','signatures.json') {
+        Copy-Item -LiteralPath (Join-Path $root "src/ums_scenario/catalog/$table") -Destination $catalog
+    }
+    Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $destination
+    $binary = Join-Path $destination 'ums-map.exe'
+    $sample = Join-Path $root 'src/UniversalMultiSave_Test.SC2Map'
+    $coverage = & $binary --coverage $sample
+    if ($LASTEXITCODE) { throw 'Packaged Recovery analysis failed.' }
+    $report = $coverage | ConvertFrom-Json -AsHashtable
+    if ($report.waitCapacity -lt 512 -or $report.functions.Count -eq 0) {
+        throw 'Packaged Recovery returned incomplete coverage.'
+    }
+    & $binary --help
     if ($LASTEXITCODE) { throw 'Standalone tool did not start.' }
     Get-FileHash -LiteralPath (Join-Path $destination 'ums-map.exe') -Algorithm SHA256
 } finally {

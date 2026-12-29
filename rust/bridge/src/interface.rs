@@ -1,38 +1,28 @@
-//! Thin adapter for the map-level interface coverage report.
+//! Host entry point for the same read-only report as the standalone CLI.
+use crate::{catalog::RecoveryFrontend, effects::Effects};
 use pyo3::prelude::*;
 use std::path::PathBuf;
-use ums_map::layout_report::{Function, Report};
+use ums_galaxy::inline::Names;
+use ums_map::{coverage::Compiler, dependencies::Sources};
 
-#[pyclass]
-struct InterfaceReport(Report);
-
-#[pymethods]
-impl InterfaceReport {
-    #[new]
-    fn new(py: Python<'_>, root: PathBuf) -> PyResult<Self> {
-        Ok(Self(py.allow_threads(|| Report::read(&root))?))
-    }
-
-    fn dependency(&mut self, py: Python<'_>, path: String, source: &str) {
-        py.allow_threads(|| self.0.dependency(path, source));
-    }
-
-    fn script(
-        &mut self,
-        py: Python<'_>,
-        path: String,
-        source: &str,
-        functions: Vec<Function>,
-        observers: Vec<String>,
-    ) {
-        py.allow_threads(|| self.0.script(path, source, functions, observers));
-    }
-
-    fn json(&self, py: Python<'_>) -> String {
-        py.allow_threads(|| self.0.as_json().to_string())
-    }
+#[pyfunction]
+fn scenario_coverage(
+    py: Python<'_>,
+    root: PathBuf,
+    tools: &RecoveryFrontend,
+    inputs: Sources,
+    engine: &Effects,
+    extra: Names,
+) -> PyResult<String> {
+    py.allow_threads(|| {
+        let mut compiler = Compiler::new(&tools.0)?;
+        compiler
+            .report(&root, &inputs, &engine.0, &extra)
+            .map(|data| data.to_string())
+    })
+    .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
 }
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_class::<InterfaceReport>()
+    module.add_function(wrap_pyfunction!(scenario_coverage, module)?)
 }

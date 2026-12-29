@@ -6,6 +6,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+ums-recovery = { path = "../recovery" }
 ums-galaxy = { path = "../galaxy" }
 bzip2 = "0.6"
 flate2 = "1"

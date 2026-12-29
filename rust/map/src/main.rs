@@ -8,14 +8,16 @@ use ums_map::build::{self, Environment};
 use ums_map::project::{Options, Project};
 
 const USAGE:&str="ums-map --prepare <editable.SC2Map> --basic [--runtime <UniversalMultiSave.SC2Mod>] [--id <id>]\n\
+ums-map --coverage <editable.SC2Map> [--compiler-data <trusted ums_scenario>] [--dependency <folder>]...\n\
 ums-map --check-startup <expanded.SC2Map>\n\
 ums-map --repack <UMS component directory>\n\
 ums-map --remove <game.SC2Map> [--backup <recovery.zip>]\n\
-All operations accept --adapter <sc2-mcp-archive.exe>.\n\
+Archive operations accept --adapter <sc2-mcp-archive.exe>.\n\
 Basic builds add world checkpoints only. Use the wizard for expanded scenario support.";
 
 #[derive(PartialEq, Eq)]
 enum Operation {
+    Coverage,
     CheckStartup,
     Prepare,
     Repack,
@@ -31,18 +33,27 @@ fn run() -> io::Result<()> {
     let mut runtime = None;
     let mut id = None;
     let mut basic = false;
+    let mut data = None;
+    let mut dependencies = Vec::new();
     while let Some(flag) = args.next() {
         match flag.to_str() {
-            Some(op @ ("--remove" | "--prepare" | "--repack" | "--check-startup"))
-                if action.is_none() =>
-            {
+            Some(
+                op @ ("--remove" | "--prepare" | "--repack" | "--coverage" | "--check-startup"),
+            ) if action.is_none() => {
                 let mode = match op {
+                    "--coverage" => Operation::Coverage,
                     "--check-startup" => Operation::CheckStartup,
                     "--remove" => Operation::Remove,
                     "--repack" => Operation::Repack,
                     _ => Operation::Prepare,
                 };
                 action = Some((mode, std::path::absolute(args.next().ok_or_else(invalid)?)?));
+            }
+            Some("--compiler-data") if data.is_none() => {
+                data = Some(std::path::absolute(args.next().ok_or_else(invalid)?)?);
+            }
+            Some("--dependency") => {
+                dependencies.push(PathBuf::from(args.next().ok_or_else(invalid)?));
             }
             Some("--backup") if backup.is_none() => {
                 backup = Some(PathBuf::from(args.next().ok_or_else(invalid)?))
@@ -72,6 +83,7 @@ fn run() -> io::Result<()> {
     let (mode, source) = action.ok_or_else(invalid)?;
     if basic != (mode == Operation::Prepare)
         || (!basic && (id.is_some() || runtime.is_some()))
+        || ((data.is_some() || !dependencies.is_empty()) && mode != Operation::Coverage)
         || (backup.is_some() && mode != Operation::Remove)
     {
         return Err(invalid());
@@ -79,6 +91,22 @@ fn run() -> io::Result<()> {
     let exe = env::current_exe()?;
     let adapter =
         adapter.unwrap_or_else(|| exe.with_file_name("packer").join("sc2-mcp-archive.exe"));
+    if mode == Operation::Coverage {
+        let data = data.unwrap_or_else(|| exe.with_file_name("ums_scenario"));
+        let base = exe.parent().ok_or_else(invalid)?;
+        let report = if source.is_dir() {
+            ums_map::coverage::standalone(&source, &data, base, dependencies)?
+        } else {
+            // The archive adapter compares pre/post extraction inventories.
+            // Keep the staging folder private and discard it before reporting.
+            let temp = tempfile::tempdir()?;
+            let folder = temp.path().join("input.SC2Map");
+            ums_map::archive::stage(&source, &folder, &adapter)?;
+            ums_map::coverage::standalone(&folder, &data, base, dependencies)?
+        };
+        serde_json::to_writer(std::io::stdout().lock(), &report)?;
+        return Ok(());
+    }
     if mode == Operation::CheckStartup {
         linkage::check(&source, &adapter)?;
         println!("Verified GUI and Galaxy startup in {}", source.display());

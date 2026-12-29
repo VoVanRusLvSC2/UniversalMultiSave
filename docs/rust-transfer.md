@@ -157,6 +157,7 @@ The compiler uses the original source positions and lexical owners from Recovery
 | Match editor structure members, global names and inclusive array bounds to Recovery declarations | [Editor identities](../rust/map/src/gui/records.rs), [declaration query](../rust/recovery/src/analysis/declarations.rs) |
 | Reject destroyed or reassigned triggers and track escapes of record arrays | [Script ownership](../rust/galaxy/src/inventory/identity.rs) |
 | Read dependency roots once and compute transitive suspension and cinema effects | [Dependency files](../rust/map/src/dependencies.rs), [library graph](../rust/galaxy/src/effects/dependencies.rs) |
+| Analyze Galaxy and layout coverage on packed or component input without a Python host | [Standalone compiler](../rust/map/src/coverage.rs), [Recovery projection](../rust/recovery/src/projection.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

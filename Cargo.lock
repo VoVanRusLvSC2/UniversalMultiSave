@@ -597,6 +597,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "ums-galaxy",
+ "ums-recovery",
  "unicode-casefold",
  "zip",
 ]

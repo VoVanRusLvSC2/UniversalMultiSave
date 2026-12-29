@@ -13,8 +13,8 @@ from ums_scenario.analysis.build_report import library_diagnostics, emitted_diag
 from map_io.metadata import PLAYER_SLOTS, bank_names, player_slots
 from ums_scenario.analysis import vision
 from ums_scenario.analysis.actions import observer_sites
-from ums_scenario.analysis.dependencies import dependency_files, dependency_scope, effect_report, library_cinema
-from ums_scenario.analysis.call_graph import describe, functions, suspending
+from ums_scenario.analysis.dependencies import dependency_files, dependency_scope, library_cinema
+from ums_scenario.analysis.call_graph import functions, suspending
 from ums_scenario.analysis.globals import after_scripts, scan_scripts
 from ums_scenario.analysis.ownership import trigger_ids
 from ums_scenario.analysis.records import pin_fields
@@ -130,30 +130,16 @@ def local_sources(source):
 
 @dependency_scope
 def coverage(source, dependencies=()):
-    """Combine the Recovery call graph with the read-only native layout report."""
+    """Run the same read-only report as the standalone Rust CLI."""
     import json
+    from ums_scenario.analysis.call_graph import DEPENDENCY_WAITS, current_effects
+    from ums_scenario.frontend.recovery_ast import _frontend
     from ums_scenario.native import core
 
-    files, external = local_sources(source)
-    project = {path.relative_to(source).as_posix(): text for path, text in files.items()}
-    report = core.InterfaceReport(source)
-    for number, name, text in dependency_files():
-        report.dependency(dependencies[number].name + "/" + name, text)
-    for path, raw in project.items():
-        # Keep the generated observer library out of the author's call totals.
-        marker = f"void lib{core.OBSERVER_API}_InitLib ("
-        if Path(path).name.lower() == "mapscript.galaxy" and marker in raw:
-            pos = raw.find("// Global Structures", raw.index(marker))
-            if pos >= 0:
-                raw = raw[pos:]
-        report.script(path, raw, [(fn.name, fn.calls, fn.waits) for fn in functions(raw)],
-                      [name for _, _, name in observer_sites(raw)])
-    result = json.loads(report.json())
-    result["externalIncludes"] = external
-    result["waitCapacity"] = CAPACITY
-    result["libraryEffects"] = effect_report("\n".join(files.values())).splitlines()
-    result["functions"] = describe(project)
-    return result
+    inputs = (list(dependencies), list(dependency_files()))
+    return json.loads(core.scenario_coverage(
+        source, _frontend(), inputs, current_effects(), set(DEPENDENCY_WAITS.get())
+    ))
 
 
 @dependency_scope

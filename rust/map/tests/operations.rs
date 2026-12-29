@@ -53,6 +53,7 @@ fn standalone_build_and_undo() {
                 .args(args)
                 .current_dir(dir)
                 .env_remove("PYTHONPATH")
+                .env_remove("UMS_GALAXY_SOURCES")
                 .env("PYTHONHOME", dir.join("absent"))
                 .env("LOCALAPPDATA", dir.join("storage"))
                 .arg("--adapter")
@@ -88,6 +89,27 @@ fn standalone_build_and_undo() {
                 .count(),
             1
         );
+        // A packaged map and its extracted components must yield the same
+        // coverage even when Python is absent from the child environment.
+        let inspect = |path: &str| {
+            let data = src.join("ums_scenario");
+            let result = invoke(&[
+                "--coverage",
+                path,
+                "--compiler-data",
+                data.to_str().unwrap(),
+            ]);
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            serde_json::from_slice::<serde_json::Value>(&result.stdout).unwrap()
+        };
+        let report = inspect("Source_UMS.SC2Map");
+        assert_eq!(report, inspect("play"));
+        assert_eq!(report["waitCapacity"], 512);
+        assert!(report["files"]["MapScript.galaxy"].is_object());
         let undo = invoke(&["--remove", "Source_UMS.SC2Map"]);
         assert!(
             undo.status.success(),
