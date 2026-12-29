@@ -26,6 +26,18 @@ fn placed_conditions(py: Python<'_>, source: &str) -> PyResult<String> {
         .map_err(PyValueError::new_err)
 }
 
+#[pyfunction]
+fn gui_binding_slot(
+    items: Vec<gui::Item>,
+    definitions: Vec<gui::Definition>,
+    required: HashSet<String>,
+    scripts: Vec<gui::Item>,
+    watcher: &str,
+) -> PyResult<usize> {
+    gui::binding::position(&items, &definitions, required, scripts, watcher)
+        .map_err(PyValueError::new_err)
+}
+
 type GuiProjection = (Vec<usize>, usize, Vec<(String, usize)>, Vec<usize>);
 
 #[pyfunction]
@@ -215,6 +227,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(placed_groups, module)?)?;
     module.add_function(wrap_pyfunction!(placed_parameters, module)?)?;
     module.add_function(wrap_pyfunction!(placed_conditions, module)?)?;
+    module.add_function(wrap_pyfunction!(gui_binding_slot, module)?)?;
     module.add_function(wrap_pyfunction!(gui_tree, module)?)?;
     module.add_function(wrap_pyfunction!(campaign_includes, module)?)?;
     Ok(())

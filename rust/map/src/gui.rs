@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 pub mod actions;
+pub mod binding;
 pub mod guards;
 pub mod placed;
 pub mod presentation;

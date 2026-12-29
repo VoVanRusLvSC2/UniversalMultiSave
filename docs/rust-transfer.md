@@ -192,6 +192,7 @@ The compiler uses the original source positions and lexical owners from Recovery
 | Modifiable custom data | [XML](../rust/map/src/user_fields.rs), [selectors](../rust/galaxy/src/transfer/user_selectors.rs), [value codecs](../rust/galaxy/src/transfer/user_fields.rs) |
 | Upgrade effects | [catalog targets](../rust/map/src/catalog_targets.rs) |
 | Dialog builders and scenario linking | [Startup family proof](../rust/galaxy/src/transfer/builder_surfaces.rs), [editor and game insertion points](../rust/galaxy/src/linker.rs) |
+| GUI script placement | [Editor tree ordering](../rust/map/src/gui/binding.rs) uses lexical dependencies and nested categories. Python still supplies XML nodes and applies the insertion. |
 
 ## Following a dialog control through the planner
 

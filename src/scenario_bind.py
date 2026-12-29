@@ -15,7 +15,7 @@ from ums_scenario.analysis import vision
 from ums_scenario.analysis.actions import observer_sites
 from ums_scenario.analysis.dependencies import dependency_files, dependency_scope, library_cinema
 from ums_scenario.analysis.call_graph import functions, suspending
-from ums_scenario.analysis.globals import after_scripts, scan_scripts
+from ums_scenario.analysis.globals import scan_scripts
 from ums_scenario.analysis.ownership import trigger_ids
 from ums_scenario.analysis.records import pin_fields
 from ums_scenario.compiler.custom import gate_callbacks
@@ -539,23 +539,18 @@ def expand(
     tree = root.find("Root")
     from ums_scenario.compiler.dynamic import WATCH_ID
 
-    position = int(len(tree) > 0 and tree[0].get("Id") == WATCH_ID)
+    from ums_scenario.source import editor_snapshot
+    from ums_scenario.native import core
+
+    _, (items, _, definitions) = editor_snapshot(root)
+    required = scripts.scripts if scripts and scripts.rows else ()
+    custom = []
     if "CustomWait\t" in review or (locals_ and "Blocked\t" in review):
-        # The editor emits custom scripts in tree order. A converted callback's
-        # include supplies its trigger handle and a forward worker declaration.
-        for index, item in enumerate(tree):
-            if item.get("Type") != "CustomScript":
-                continue
-            text = (
-                root.findtext(
-                    f"Element[@Type='CustomScript'][@Id='{item.get('Id')}']/ScriptCode"
-                )
-                or ""
-            )
-            if "bool UMSW_Run" in text or re.search(r'(?m)^\s*include\s+"', text):
-                position = index + 1
-    if scripts and scripts.rows:
-        position = max(position,after_scripts(root,scripts.scripts))
+        custom = [(node.get("Id"), node.findtext("ScriptCode") or "")
+                  for node in root.findall("Element[@Type='CustomScript']") if node.get("Id")]
+    position = core.gui_binding_slot(
+        items, definitions, {key for key in required if key is not None}, custom, WATCH_ID,
+    )
     tree.insert(position, ET.Element("Item", Type="CustomScript", Id="AB170000"))
     script = ET.SubElement(root, "Element", Type="CustomScript", Id="AB170000")
     if expanded:
@@ -586,7 +581,6 @@ def expand(
         code = code[:start] + observed_calls(tail)
         from ums_scenario.analysis.actions import route_libraries
         code = route_libraries(root, code)
-    from ums_scenario.native import core
     code, gui = core.link_scenario(
         code, map_id, adapter, runtime, events, bool(films) if cinema else None,
     )
