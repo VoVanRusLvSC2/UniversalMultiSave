@@ -1,5 +1,4 @@
 """Windows UI. Tk is accessed only by the main thread."""
-import json
 import os
 from pathlib import Path
 import queue
@@ -11,6 +10,7 @@ from tkinter import filedialog, messagebox
 import scenario_bind as bind
 
 from map_io.archive import has_runtime
+from ums_scenario.native import core
 from ums_scenario.outputs import records, recovery, storage, store_file
 
 BG, PANEL, FG, DIM, GREEN, ERROR = "#111318", "#1B1E25", "#F1F3F6", "#9299A8", "#58D6B2", "#F17474"
@@ -59,28 +59,13 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
     expanded=tk.BooleanVar(value=True)
     mods=[]
     messages=queue.Queue()
-    cancel=threading.Event()
-    publishing=threading.Event()
+    job=core.WizardJob()
     busy=False
-    history=Path(os.getenv("LOCALAPPDATA",Path.home()))/"UniversalMultiSave"/"recent.json"
-    try:
-        recent=json.loads(history.read_text("utf8"))
-        if not isinstance(recent,list) or not all(isinstance(s,str) for s in recent):
-            recent=[]
-    except (OSError,ValueError):
-        recent=[]
-    def remember():
-        try:
-            history.parent.mkdir(parents=True,exist_ok=True)
-            history.write_text(json.dumps(recent[:6]),"utf8")
-        except OSError:
-            pass
+    recent=core.RecentProjects(storage())
     def choose(path, remove_only=False):
         if busy or not path:
             return
-        path=Path(path)
-        if path.name.lower()=="componentlist.sc2components":
-            path=path.parent
+        path=Path(core.wizard_selection(Path(path)))
         src.set(str(path))
         bank.set("")
         slots.set("")
@@ -112,9 +97,9 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
         return "copy"
     def recent_menu():
         menu=tk.Menu(root,tearoff=False,bg=PANEL,fg=FG)
-        for path in recent:
+        for path in recent.items():
             menu.add_command(label=path,command=lambda p=path:choose(p))
-        menu.add_command(label="Clear recent projects",command=lambda:(recent.clear(),remember()))
+        menu.add_command(label="Clear recent projects",command=recent.update)
         menu.tk_popup(root.winfo_pointerx(),root.winfo_pointery())
     heading=row()
     label(heading,"Map",FG,11,True).pack(side="left")
@@ -180,17 +165,14 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
     status=label(panel,"Drop a map to build a playable copy next to the original.",DIM)
     status.config(wraplength=px(610),justify="left")
     status.pack(fill="x",pady=px(9))
-    def worker(mode,source,mid,ids,full,assets,backup):
+    def worker(mode,source,mid,ids,full,assets,backup,request):
         def progress(text):
-            if text=="Publishing files":
-                publishing.set()
-            if cancel.is_set():
-                raise InterruptedError("Cancelled before publication.")
+            request.progress(text)
             messages.put(("stage",text))
         try:
             progress("Reading map")
             if mode=="remove":
-                publishing.set()
+                request.progress("Publishing files")
                 target=remove(source,backup)
                 result=("Clean copy created — "+target.name,target,None,None)
             elif mode=="analyze":
@@ -201,7 +183,6 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
                     progress("Analyzing calls, waits and conversion risks")
                     staged=Path(tmp)/"analysis.json"
                     bind.analyze(folder,staged,audit_all=True)
-                    from ums_scenario.native import core
                     html = Path(tmp)/"tree.html"
                     functions,calls,waiting,unknown=core.scenario_tree(folder,staged,html)
                     progress("Publishing files")
@@ -211,7 +192,7 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
                     result=(f'{functions} functions    /    {calls:,} calls    /    '
                             f'{waiting} may wait    /    {unknown} conversion risks',None,path.with_suffix(".html"),path)
             else:
-                players=[int(x.strip()) for x in ids.split(",")] if ids else None
+                players=core.wizard_slots(ids)
                 target=prepare(source,mid,players,full,local_mods=assets,progress=progress)
                 report=records(target)/"report.tsv"
                 result=("Ready: "+target.name,target,None,report if report.is_file() else None)
@@ -219,7 +200,7 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
         except Exception as exc:
             messages.put(("error",str(exc) or type(exc).__name__))
     def start(mode):
-        nonlocal busy
+        nonlocal busy,job
         if busy:
             return
         if not src.get():
@@ -238,18 +219,16 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
         busy=True
         status.config(text="Reading map…",fg=GREEN)
         build.config(text="Cancel",command=stop_job)
-        cancel.clear()
-        publishing.clear()
+        job=core.WizardJob()
         clear_links()
         for widget in controls:
             widget.config(state="disabled")
         build.config(state="normal" if mode!="remove" else "disabled")
         threading.Thread(target=worker,args=(mode,source,bank.get().strip(),slots.get().strip(),
-                         expanded.get(),tuple(mods),backup),daemon=True).start()
+                         expanded.get(),tuple(mods),backup,job),daemon=True).start()
         root.after(100,poll)
     def stop_job():
-        if not publishing.is_set():
-            cancel.set()
+        if job.cancel():
             status.config(text="Cancelling at the next stage…",fg=DIM)
     build=button(panel,"Choose map and build",primary,True)
     build.pack(fill="x",ipady=px(4))
@@ -298,9 +277,9 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
         while not messages.empty():
             kind,data=messages.get()
             if kind=="stage":
-                if not cancel.is_set():
+                if not job.cancelled:
                     status.config(text=data+"…",fg=GREEN)
-                if publishing.is_set():
+                if job.publishing:
                     build.config(state="disabled",text="Finishing…")
                 continue
             busy=False
@@ -315,8 +294,7 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
                 continue
             text,*targets=data
             status.config(text=text,fg=GREEN)
-            recent[:]=[src.get()]+[p for p in recent if p!=src.get()][:5]
-            remember()
+            recent.update(src.get())
             if targets[0] and targets[0].is_file() and not advanced.winfo_manager():
                 reveal(targets[0])
             if targets[0] and has_runtime(targets[0]):

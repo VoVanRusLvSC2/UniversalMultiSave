@@ -236,6 +236,7 @@ mod transfer;
 mod vision;
 mod visual;
 mod vm;
+mod wizard;
 
 #[pyfunction]
 #[pyo3(signature=(data,size,shift,has_crc))]
@@ -289,6 +290,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     library::register(module)?;
     recovery::register(module)?;
     interface::register(module)?;
+    wizard::register(module)?;
     retention::register(module)?;
     vision::register(module)?;
     vm::register(module)?;

@@ -30,6 +30,7 @@ pub mod sources;
 pub mod startup;
 pub mod tree;
 pub mod user_fields;
+pub mod wizard;
 mod xml;
 
 /// Preload the same literal filenames as the Galaxy runtime. Escape zero

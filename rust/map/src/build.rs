@@ -64,7 +64,7 @@ pub fn run(project: &Project, env: Environment<'_>, host: &impl Compiler) -> io:
     archive::stage(&project.source, &input, env.adapter)?;
     if project.repack {
         let game = pack_game(&input, dir, env.adapter, |s| host.progress(s))?;
-        host.progress("Publishing files")?;
+        host.progress(crate::wizard::PUBLISH)?;
         return publish::publish(
             &game,
             &project.target,
@@ -99,11 +99,11 @@ pub fn run(project: &Project, env: Environment<'_>, host: &impl Compiler) -> io:
     host.progress("Creating recovery archive")?;
     recovery::write(&edit, &result, &undo)?;
     if project.components {
-        host.progress("Publishing files")?;
+        host.progress(crate::wizard::PUBLISH)?;
         publish_components(project, &edit, &result, &report, &undo)
     } else {
         let game = pack_game(&result, dir, env.adapter, |s| host.progress(s))?;
-        host.progress("Publishing files")?;
+        host.progress(crate::wizard::PUBLISH)?;
         publish::publish(&game, &project.target, &undo, &report, env.storage)
     }
 }
