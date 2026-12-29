@@ -110,68 +110,6 @@ class Inventory:
     dispatch_candidates: dict[int, int] = field(default_factory=dict)
 
 
-def skip_handle(path, t, loops, managed, decl: Declarations, life: Lifetime, out: Inventory) -> bool:
-    root = path.split("[", 1)[0]
-    if (t in ("sound","region") and path not in decl.scripts.static_refs
-            and path not in decl.scripts.literal_handles and path not in decl.scripts.private_phases
-            and (life.reset_members.get(shape(path))==t or
-                 ("." not in path and life.empty_handles.get(root)==t and root not in decl.scripts.include_names
-                  and ("SoundStop" if t=="sound" else "RegionSetCenter") not in decl.scripts.include_names))):
-        out.absent.add(path)
-        out.report.append(f"Supported	{t}	{path}	AST invariant null. Explicit bank marker, preflight and restore readback.")
-        out.rows.append((path,t,loops))
-        return True
-    if t=="TimerWindow" and shape(path) in life.timer_ui.idle:
-        owner, size = life.timer_ui.idle[shape(path)]
-        if (not loops and size=="-") or (len(loops)==1 and str(loops[0][1])==size):
-            out.absent.add(path)
-            out.report.append(f"Supported\tTimerWindow\t{path}\tAST invariant zero. Disconnected action, explicit marker and readback.")
-            out.report.append(f"IdleWindow50\tTimerWindow\t{path}\t{owner}\t{size}")
-            out.rows.append((path,t,loops))
-            return True
-    evidence = decl.managed_fields.get(shape(path))
-    if evidence and evidence[0] == t:
-        out.report.append(f"{evidence[1]}\t{t}\t{path}\t{evidence[2]}")
-        return True
-    if decl.expanded and shape(path) in decl.owners and t in ("Ping", "actor", "revealer"):
-        from ..analysis.vision_grids import owner_status
-        status, reason = owner_status(t, path, decl.owners[shape(path)], decl.scripts)
-        out.report.append(f"{status}\t{t}\t{path}\t{reason}")
-        return True
-    if (
-        not managed
-        and t in {"Ping", "TimerWindow", "Objective"}
-        and (shape(path) in life.destroyed or t in life.destroyed_all)
-        and not (
-            t == "TimerWindow"
-            and life.timer_ui.recipes.get(shape(path))
-            and t not in life.destroyed_all
-        )
-    ):
-        out.report.append(
-            f"Unsupported\t{t}\t{path}\tUnsafeLifetime: the map destroys this handle"
-        )
-        return True
-    if decl.expanded and not loops and t in ("actorscope","wave") and decl.scripts.unit_handles.get(path) in decl.unit_fields:
-        out.derived[path]=decl.scripts.unit_handles[path]
-        out.report.append(f"Partial\t{t}\t{path}\tAST unit reference via {out.derived[path]}, engine internals not captured")
-        out.rows.append((path,t,loops))
-        return True
-    if decl.expanded and path in decl.scripts.literal_handles and not loops:
-        out.report.append(f"Partial\t{t}\t{path}\tAST literal factory, null or one immutable value. No engine internals")
-        out.rows.append((path,t,loops))
-        return True
-    if decl.expanded and path in decl.scripts.static_refs and t in ("trigger","region") and not loops:
-        if t=="region" and path in decl.scripts.area_aliases:
-            from .region_aliases import verdict
-            verdict(path,decl.scripts.static_refs[path],out.report)
-        else:
-            out.report.append(f"Partial\t{t}\t{path}\tAST reference from {len(decl.scripts.static_refs[path])} validated targets, null preserved")
-        out.rows.append((path,t,loops))
-        return True
-    return False
-
-
 def trigger(path, t, loops, decl: Declarations, events_plan: Subscriptions, out: Inventory) -> bool:
     if decl.expanded and t=="trigger" and not loops and path in decl.scripts.worker_triggers:
         callback,worker = decl.scripts.worker_triggers[path]
@@ -244,13 +182,20 @@ def trigger(path, t, loops, decl: Declarations, events_plan: Subscriptions, out:
     return False
 
 
-def widget(path, t, loops, route, out: Inventory) -> None:
+def apply_route(path, t, loops, route, scripts: ScriptState, out: Inventory) -> None:
     """Apply the native decision, retaining typed report slots for later proofs."""
     mode, parent, notes = route
     out.report.extend(notes)
-    if mode == "unsupported":
+    if mode in {"unsupported", "excluded"}:
         return
-    if mode == "guarded":
+    if mode == "absent":
+        out.absent.add(path)
+    elif mode == "derived":
+        out.derived[path] = parent
+    elif mode == "area_alias":
+        from .region_aliases import verdict
+        verdict(path, scripts.static_refs[path], out.report)
+    elif mode == "guarded":
         out.isolated[path] = parent
     elif mode == "builder":
         out.report.append(window(path))
@@ -267,8 +212,8 @@ def widget(path, t, loops, route, out: Inventory) -> None:
         out.report.append(registered(path, t))
     elif mode == "grid":
         out.grids.add(path)
-    elif mode not in {"image", "external", "included", "vacant"}:
-        raise ValueError(f"Unknown widget disposition {mode!r} for {path}")
+    elif mode not in {"image", "external", "included", "vacant", "reference"}:
+        raise ValueError(f"Unknown field disposition {mode!r} for {path}")
     storage = "int" if mode in {"sentinel", "dormant", "vacant"} else t
     out.rows.append((path, storage, loops))
 

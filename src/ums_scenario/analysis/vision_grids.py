@@ -57,17 +57,3 @@ def readback(entries, recipes=None):
                 item = item.replace("umsr47Area[slot]!=UMSR47_Placed(recipe)", "umsr47Area[slot]==null")
         chunks.append(item)
     return "\n".join(chunks)
-
-
-def owner_status(kind, path, reason, scripts):
-    if kind=="Ping" and reason.startswith(("Checked permanent marker ", "Checked marker generations.")):
-        return "Supported", reason
-    if kind=="revealer" and scripts.vision_recipes.get(path)==0:
-        return "Supported", "Verified empty vision field. No source or record escape. Null required on capture and load."
-    if kind=="revealer" and any(name==path and sites for name,_,sites in scripts.vision_grids):
-        if scripts.vision_recipes.get(path)==1:
-            return "Supported", "Whole-map region source. Sparse aliases, mapped owner and enabled journal checked."
-        label = "Fixed" if path in scripts.vision_recipes else "Named"
-        return "Supported", (f"{label} region source. Sparse aliases, placed identity, "
-                             "mapped owner and enabled journal checked.")
-    return "Partial", reason

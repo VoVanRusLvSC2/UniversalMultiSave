@@ -1,5 +1,6 @@
 //! Custom scripts, external libraries and GUI storage all terminate in
 //! storage::expand. Only collection of declarations differs by source.
+pub mod lifetime;
 pub mod policy;
 use crate::declarations::{self, Detail};
 use crate::storage::{expand, Decl, Field};

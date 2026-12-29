@@ -260,12 +260,10 @@ def generate(
             report.append(note)
         if t is None:
             continue
-        if inventory.skip_handle(path, t, loops, managed, decl, life, out):
+        if route is not None:
+            inventory.apply_route(path, t, loops, route, scripts, out)
             continue
         if t == "trigger" and inventory.trigger(path, t, loops, decl, events_plan, out):
-            continue
-        if route is not None:
-            inventory.widget(path, t, loops, route, out)
             continue
         if inventory.region_or_identity(path, t, loops, decl, regions, out):
             continue

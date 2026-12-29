@@ -6,7 +6,10 @@ The working branch still uses Python for orchestration and parts of the analysis
 flowchart TD
     A["Map script and local libraries"] --> B["Recovery syntax tree"]
     B --> C["Field inventory, owners, event and lifetime evidence"]
-    C --> D["Transfer plan and ordered rows"]
+    C --> P["Native declaration policy and field types"]
+    P --> Q["Handle lifetime and ownership"]
+    Q --> D["Transfer plan and ordered rows"]
+    Q --> X["Excluded or delegated with a reason"]
     D --> E["Route for this field and phase"]
     E --> F["Scalar or object reference"]
     E --> G["Registered widget or grid"]
@@ -24,6 +27,9 @@ flowchart TD
 
 | Concern | Implementation |
 | --- | --- |
+| Handle assignments, nested indices and destruction | [syntax evidence](../rust/galaxy/src/handles.rs) |
+| Export stability and widget routing | [policy](../rust/galaxy/src/inventory/policy.rs), [bridge](../rust/bridge/src/transfer/policy.rs) |
+| Invariant slots, object lifetimes and derived references | [lifetime](../rust/galaxy/src/inventory/lifetime.rs), [field adapter](../src/ums_scenario/compiler/field_inventory.py) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |
 | Array keys, sparse values and phase ordering | [transfer](../rust/galaxy/src/transfer.rs), [order](../rust/galaxy/src/transfer/order.rs), [closing](../rust/galaxy/src/transfer/closing.rs) |
@@ -48,6 +54,7 @@ flowchart TD
 5. The UMS12 schema includes the Python representation of selection plans. Preserve it until a deliberate bank migration. Treat a missing presence marker separately from a saved empty slot.
 6. Dynamic catalog selectors can have side effects. Capturing a candidate must never evaluate a player expression again.
 7. Project trigger aliases from ownership facts. The human-readable verdict is output only. A table cannot supply a stable callback to another table once its own registration is removed.
-8. Fill the field summary in the owned lifecycle template before adding any map data. Expand callback slots once, on dedicated lines. Quoted labels, Data Table keys and comments may legitimately contain marker names.
+8. Distinguish a missing object from an unsafe reference. Proved empty slots still require a marker and readback. A global destroy operation invalidates a local timer-window recipe. An owner that already serializes a field retains that responsibility.
+9. Fill the field summary in the owned lifecycle template before adding any map data. Expand callback slots once, on dedicated lines. Quoted labels, Data Table keys and comments may legitimately contain marker names.
 
 The [coverage log](pre-1.0-coverage.md) distinguishes compiler equivalence, simulations and packed output. For a release, validate the resulting gameplay separately. A byte-identical archive can retain the same limitations as the reference build.

@@ -2,6 +2,7 @@
 //! the GUI rows and script exports in declaration order.
 use super::{names, selections::axes};
 use pyo3::{exceptions::PyValueError, prelude::*};
+use ums_galaxy::inventory::lifetime::{Disposition, Handles, Storage, Vision};
 use ums_galaxy::inventory::policy::{self, Declarations, Field, Widget, Widgets};
 use ums_galaxy::transfer::Routes;
 
@@ -75,10 +76,80 @@ fn widgets(input: &Bound<'_, PyAny>, scripts: &Bound<'_, PyAny>) -> PyResult<Wid
     })
 }
 
-type WidgetRow = (&'static str, Option<String>, Vec<String>);
-type DecisionRow = (Option<String>, Option<String>, bool, Option<WidgetRow>);
+type RouteRow = (&'static str, Option<String>, Vec<String>);
+type DecisionRow = (Option<String>, Option<String>, bool, Option<RouteRow>);
 
-fn widget_row(path: &str, kind: &str, route: Widget) -> WidgetRow {
+fn handles(
+    decl: &Bound<'_, PyAny>,
+    life: &Bound<'_, PyAny>,
+    scripts: &Bound<'_, PyAny>,
+) -> PyResult<Handles> {
+    let window = life.getattr("timer_ui")?;
+    let mut facts = Handles {
+        destroyed: names(life, "destroyed")?,
+        destroyed_all: names(life, "destroyed_all")?,
+        empty: life.getattr("empty_handles")?.extract()?,
+        reset: life.getattr("reset_members")?.extract()?,
+        idle: window.getattr("idle")?.extract()?,
+        bindings: decl.getattr("managed_fields")?.extract()?,
+        units: names(decl, "unit_fields")?,
+        unit_handles: scripts.getattr("unit_handles")?.extract()?,
+        literals: names(scripts, "literal_handles")?,
+        areas: names(scripts, "area_aliases")?,
+        ..Default::default()
+    };
+    let recipes = window.getattr("recipes")?;
+    for key in recipes.try_iter()? {
+        let key = key?;
+        if recipes.get_item(&key)?.is_truthy()? {
+            facts.recipes.insert(key.extract()?);
+        }
+    }
+    let targets = scripts.getattr("static_refs")?;
+    for key in targets.try_iter()? {
+        let key = key?;
+        facts
+            .targets
+            .insert(key.extract()?, targets.get_item(&key)?.len()?);
+    }
+    let vision = scripts.getattr("vision_recipes")?;
+    for key in vision.try_iter()? {
+        let key = key?;
+        let recipe = vision.get_item(&key)?;
+        let role = if recipe.eq(0)? {
+            Vision::Empty
+        } else if recipe.eq(1)? {
+            Vision::World
+        } else {
+            Vision::Fixed
+        };
+        facts.vision.insert(key.extract()?, role);
+    }
+    for row in scripts.getattr("vision_grids")?.try_iter()? {
+        let row = row?;
+        if row.get_item(2)?.is_truthy()? {
+            facts.grids.insert(row.get_item(0)?.extract()?);
+        }
+    }
+    Ok(facts)
+}
+
+fn handle_row(disposition: Disposition) -> RouteRow {
+    let mut dependency = None;
+    let mode = match disposition.storage {
+        Storage::Absent => "absent",
+        Storage::Derived(value) => {
+            dependency = Some(value);
+            "derived"
+        }
+        Storage::AreaAlias => "area_alias",
+        Storage::Reference => "reference",
+        Storage::Excluded => "excluded",
+    };
+    (mode, dependency, disposition.notes)
+}
+
+fn widget_row(path: &str, kind: &str, route: Widget) -> RouteRow {
     let notes = route.report(path, kind);
     let mut parent = None;
     let mode = match route {
@@ -111,6 +182,7 @@ fn classify_fields(
     let scripts = decl.getattr("scripts")?;
     let policy = declarations(decl, life, &scripts)?;
     let widgets = widgets(ui, &scripts)?;
+    let lifetimes = handles(decl, life, &scripts)?;
     let mut fields = Vec::new();
     for row in rows.try_iter()? {
         let row = row?;
@@ -133,14 +205,17 @@ fn classify_fields(
         .iter()
         .zip(decisions)
         .map(|(field, decision)| {
-            let widget = decision.widget.map(|route| {
-                widget_row(
-                    &field.path,
-                    decision.kind.as_deref().unwrap_or_default(),
-                    route,
-                )
+            let route = decision.kind.as_deref().and_then(|kind| {
+                lifetimes
+                    .select(&policy, &widgets, field, kind, decision.managed)
+                    .map(handle_row)
+                    .or_else(|| {
+                        decision
+                            .widget
+                            .map(|route| widget_row(&field.path, kind, route))
+                    })
             });
-            (decision.kind, decision.note, decision.managed, widget)
+            (decision.kind, decision.note, decision.managed, route)
         })
         .collect())
 }
