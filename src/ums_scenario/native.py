@@ -91,7 +91,7 @@ required = (
     "frame_ui", "independent_screen", "finish_frames", "frame_routes", "frame_evidence", "independent_clock",
     "frame_scroll", "frame_any", "loop_end", "pin_bounds",
     "WizardJob", "RecentProjects", "wizard_slots", "wizard_selection",
-    "FIELD_TYPES", "FIELD_LIVE", "FIELD_LIMITS", "FIELD_UI", "widget_bindings", "guard_dialogs", "retention_plan", "retain_handles", "scenario_coverage", "scenario_tree", "observe_export",
+    "FIELD_TYPES", "FIELD_LIVE", "FIELD_LIMITS", "FIELD_UI", "widget_bindings", "guard_dialogs", "retention_plan", "retain_handles", "scenario_coverage", "scenario_tree", "conversion_ledger", "observe_export",
     "checked_stock", "stock_arrays", "stock_children", "stock_layout_symbol", "stock_layout", "stock_attachment",
     "script_scope", "script_project",
     "trigger_identities", "member_ownership",

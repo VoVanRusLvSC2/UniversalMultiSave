@@ -182,15 +182,16 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
                     progress("Reading declarations and includes")
                     progress("Analyzing calls, waits and conversion risks")
                     staged=Path(tmp)/"analysis.json"
-                    bind.analyze(folder,staged,audit_all=True)
+                    counts=bind.analyze(folder,staged,audit_all=True)
                     html = Path(tmp)/"tree.html"
                     functions,calls,waiting,unknown=core.scenario_tree(folder,staged,html)
                     progress("Publishing files")
                     path=storage()/"reports"/(Path(tmp).name+".analysis.json")
                     store_file(staged,path)
                     store_file(html,path.with_suffix(".html"))
+                    partial=f"{counts['Partial']} partial fields" if counts else "Field coverage unavailable"
                     result=(f'{functions} functions    /    {calls:,} calls    /    '
-                            f'{waiting} may wait    /    {unknown} conversion risks',None,path.with_suffix(".html"),path)
+                            f'{waiting} may wait    /    {partial}    /    {unknown} conversion risks',None,path.with_suffix(".html"),path)
             else:
                 players=core.wizard_slots(ids)
                 target=prepare(source,mid,players,full,local_mods=assets,progress=progress)

@@ -1,5 +1,6 @@
 //! Read-only scenario inventory. All Galaxy and layout inputs are map data.
 //! Only the compiler installation may supply the Recovery language tools.
+pub mod conversion;
 mod linked;
 use crate::{
     components::{invalid, relative},

@@ -26,6 +26,11 @@ fn scenario_coverage(
 }
 
 #[pyfunction]
+fn conversion_ledger(py: Python<'_>, text: &str) -> String {
+    py.allow_threads(|| ums_map::coverage::conversion::inspect(text).to_string())
+}
+
+#[pyfunction]
 fn scenario_tree(
     py: Python<'_>,
     root: PathBuf,
@@ -45,6 +50,7 @@ fn scenario_tree(
 }
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(conversion_ledger, module)?)?;
     module.add_function(wrap_pyfunction!(scenario_tree, module)?)?;
     module.add_function(wrap_pyfunction!(scenario_coverage, module)?)
 }

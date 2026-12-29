@@ -164,33 +164,15 @@ def analyze(source, destination=None, dependencies=(), verify=None, audit_all=Fa
                 shutil.copytree(source,build_input)
                 add_start(build_input,default_id(source),"Analysis")
             expand(build_input, probe, keep=True, expanded=True, verify=verify,dependencies=dependencies)
-            result["coverage"] = [
-                line.split("\t")
-                for line in read(probe.with_suffix(".tsv")).splitlines()
-            ]
-            result["risks"] += [
-                row
-                for row in result["coverage"]
-                if any(
-                    s in row
-                    for s in (
-                        "Unsupported",
-                        "Unstable",
-                        "AdapterBypass",
-                        "TypeAuditIncomplete",
-                        "ExternalSkipped",
-                        "RegionFrame",
-                        "GuardedWait",
-                        "NativeWait",
-                        "LibraryWait",
-                        "Blocked",
-                    )
-                )
-            ]
+            from ums_scenario.native import core
+            ledger = json.loads(core.conversion_ledger(read(probe.with_suffix(".tsv"))))
+            result["risks"].extend(ledger.pop("risks"))
+            result.update(ledger)
         except (ValueError, ET.ParseError) as exc:
             result["risks"].append(str(exc))
     target.write_text(json.dumps(result, ensure_ascii=False, indent=2), "utf8")
     print(target)
+    return result.get("fieldCounts")
 
 
 @dependency_scope
