@@ -30,14 +30,8 @@ def render(lines: list[str], plan: FieldLayout, ui: UiBindings, world: WorldBind
             checks, labels, bool(ui.shared), bool(scripts.static_refs), vision
         ))
         callbacks.bind(24, "UMS_AutoCheckFields")
-        from ..verification.ui_contracts import describe_registered_widgets
-        describe_registered_widgets(report)
-        if graph.registered_windows:
-            from ..verification.registered_controls import describe_windows
-            describe_windows(report, graph.registered_windows)
-        if graph.registered:
-            from ..verification.registered_controls import describe
-            describe(report, graph.registered)
+        from ..verification.registered_controls import describe
+        describe(report, graph.registered, graph.registered_windows)
         for key in sorted(private_images):
             report.append(f"IndexedImageCheck49\tControl\t{key}\t{scripts.private_images[key]}")
         from ..analysis.object_registry import describe_partial

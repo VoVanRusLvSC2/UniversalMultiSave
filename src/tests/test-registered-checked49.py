@@ -1,5 +1,6 @@
 """Match registered checkbox families to their wildcard listener and resumed event."""
 from types import SimpleNamespace
+from ums_scenario.compiler.ui_candidates import registered
 from ums_scenario.frontend.recovery_ast import index
 from ums_scenario.analysis.registered_effects import isolated_effects, registered_profiles
 from ums_scenario.verification.graph_controls import covered_operations
@@ -34,7 +35,7 @@ def bind(code):
     facts=index(code)["widgets"]
     clicks={}
     state=SimpleNamespace(registered_effects=isolated_effects(facts,[],clicks),registered_clicks=clicks)
-    report=["Partial\tControl\tgv_boxes[i0]\tAST registered instances. Reconstruction routes: 2.",
+    report=[registered("gv_boxes[i0]","Control"),
             "VacantSlot48\tControl\tgv_boxes[i0]\ti0!=1 && i0!=2"]
     profiles=registered_profiles([(x,"Control",()) for x in cells],state,
         {"gv_host":("",),**{x:("gv_host",) for x in cells}}, {},set(cells),covered_operations,{"gt_pick":"Pick"},report)
@@ -63,3 +64,10 @@ for old in ("TypeChecked","gv_boxes[i]","uwDatacontrol1[uwSlot]=","UMSW_Parent(g
         continue
     raise AssertionError(old)
 print("PASS registered checked family, listener identity, resumed event, and corruption")
+
+# Free text may survive serialization, but cannot confer registration.
+plain = ["Partial\tControl\tgv_boxes[i0]\tAST registered instances. Reconstruction routes: 2.",
+         "VacantSlot48\tControl\tgv_boxes[i0]\ti0!=1 && i0!=2"]
+describe(plain, {cell: ("c_triggerControlTypeCheckBox","gv_host","constructor") for cell in cells})
+assert plain[0].startswith("Partial")
+print("PASS a diagnostic string alone cannot establish registered ownership")

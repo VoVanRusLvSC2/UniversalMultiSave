@@ -12,17 +12,24 @@ class Origin(Enum):
     ISOLATED = auto()
     LIVE_CHILD = auto()
     REBUILD_CHILD = auto()
+    REGISTERED_CONTROL = auto()
+    REGISTERED_DIALOG = auto()
 
 
 class Candidate(str):
     """Expose the legacy TSV view to existing report consumers only."""
 
     def __new__(cls, origin: Origin, path: str, reason: str):
-        kind = "Dialog" if origin in (Origin.BUILDER, Origin.ISOLATED) else "Control"
+        kind = "Dialog" if origin in (Origin.BUILDER, Origin.ISOLATED, Origin.REGISTERED_DIALOG) else "Control"
         row = super().__new__(cls, f"Partial\t{kind}\t{path}\t{reason}")
         row.origin = origin
         row.path = path
         return row
+
+
+def registered(path, kind):
+    origin = Origin.REGISTERED_CONTROL if kind == "Control" else Origin.REGISTERED_DIALOG
+    return Candidate(origin, path, "AST registered instances. See WidgetFactory for available recreation.")
 
 
 def window(path, *, isolated=False):

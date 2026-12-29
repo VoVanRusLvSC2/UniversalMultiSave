@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from ..analysis.field_names import library_credential
-from .ui_candidates import window
+from .ui_candidates import registered, window
 from ..source import PARTIAL, TYPES, UI, shape
 
 if TYPE_CHECKING:
@@ -335,7 +335,7 @@ def widget(path, t, loops, decl: Declarations, widgets: Widgets, out: Inventory)
         return True
     if decl.expanded and path in decl.script_paths and t in UI and path not in decl.stock and decl.scripts.observed_widgets.get(shape(path))==t:
         out.observed.add(path)
-        out.report.append(f"Partial\t{t}\t{path}\tAST registered instances. See WidgetFactory for available recreation.")
+        out.report.append(registered(path, t))
         out.rows.append((path,t,loops))
         return True
     if path in decl.script_paths and t in UI and path not in decl.stock and widgets.ui_retirement["script"]:

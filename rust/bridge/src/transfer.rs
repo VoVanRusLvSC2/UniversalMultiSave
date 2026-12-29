@@ -1,5 +1,6 @@
 //! Copy routing data once per map. Native UI emitters and scalar transfers
 //! share a checked array envelope and the same plan for resolving owners.
+mod coverage;
 mod cursor;
 mod events;
 mod linked;
@@ -127,6 +128,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     registered::register(module)?;
     registry::register(module)?;
     cursor::register(module)?;
+    coverage::register(module)?;
     subscriptions::register(module)?;
     windows::register(module)?;
     surface::register(module)?;

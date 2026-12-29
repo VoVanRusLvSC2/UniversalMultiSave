@@ -3,78 +3,24 @@ import re
 from collections import Counter
 
 from ..presentation import binding_key
+from ..native import core
+from ..compiler.ui_candidates import Origin, slots
 
 
-def verify_sequences(rows):
-    if not any(row.startswith("RetainedLabel50\t") for row in rows):
-        return
-    counts = Counter(rows)
-    bindings = Counter((r[2],r[3].split(".",1)[0]) for row in rows
-                       if row.startswith("Supported\ttrigger\t") for r in [row.split("\t",3)])
-    seen = set()
-    for entry in rows:
-        if not entry.startswith("RetainedLabel50\t"):
-            continue
-        _,role,path,parent,*steps = entry.split("\t")
-        contract = f"{path}\t{parent}\tc_triggerControlTypeLabel\tRaw48\tDialogControlSetVisible"
-        if (role!="Control" or path in seen or len(steps)<2 or len(set(steps))!=len(steps)
-                or counts[f"BuilderControl49\tControl\t{contract}"]!=1
-                or counts[f"SplitChild48\tControl\t{path}\t{parent}"]!=1):
-            raise ValueError(f"Incomplete retained publication sequence for {path}")
-        seen.add(path)
-        for step in steps:
-            callback, handle = step.split(":")
-            detail = f"Single startup binding {callback}, TriggerAddEventPlayerPropChange"
-            if bindings[handle,detail]!=1:
-                raise ValueError(f"Unverified retained publication for {path} in {callback}")
+verify_sequences = core.verify_sequences
+relative_checks = core.relative_checks
+_families = core.registered_families
 
 
-def _families(report, covered, role="Control"):
-    """Literal expansion is complete only with an exact proof of all other cells."""
-    result = set()
-    for line in report:
-        if not line.startswith(f"VacantSlot48\t{role}\t"):
-            continue
-        _, _, path, guard = line.split("\t")
-        cells = guard.replace(" ", "").split("&&")
-        if not path.endswith("[i0]") or not all(re.fullmatch("i0!=[0-9]+", cell) for cell in cells):
-            continue
-        required = {path[:-4] + "[" + cell[4:] + "]" for cell in cells}
-        if required and required <= covered:
-            result.add(path)
-    return result
-
-
-def describe(report, profiles):
-    candidates = {line.split("\t")[2]: i for i, line in enumerate(report)
-                  if line.startswith("Partial\tControl\t") and "\tAST registered instances." in line}
-    for path in _families(report, profiles.keys()):
-        if path in candidates:
-            details = report[candidates[path]].split("instances. ",1)[1].split(". ",1)[0]
-            report[candidates[path]] = (
-                f"Supported\tControl\t{path}\tRegistered stock control. {details}. All literal cells checked. "
-                "Vacant slots guarded. Text payload presence only. Fade interpolation approximate.")
-    for path, (native, parent, effects) in sorted(profiles.items()):
-        # Literal cells are checked individually, but only a complete declaration
-        # can receive a new verdict. Never assume that unclaimed cells are vacant.
-        report.append(f"RegisteredControl49\tControl\t{path}\t{parent}\t{native}\t{effects}")
-        if path in candidates:
-            details = report[candidates[path]].split("instances. ",1)[1].split(". ",1)[0]
-            report[candidates[path]] = (
-                f"Supported\tControl\t{path}\tRegistered stock control. {details}. Owned factory, seat properties "
-                "and placement checked. Text payload presence only. Fade interpolation approximate.")
-
-
-def describe_windows(report, profiles):
-    covered = profiles.keys() | _families(report, profiles.keys(), "Dialog")
-    for i, line in enumerate(report):
-        if line.startswith("Partial\tDialog\t") and "\tAST registered instances." in line:
-            path = line.split("\t")[2]
-            if path in covered:
-                report[i] = (f"Supported\tDialog\t{path}\tRegistered window surface. Owned factory, layout, "
-                             "routing, flags and per-seat visibility checked. Children assessed separately.")
-    for path, effects in sorted(profiles.items()):
-        report.append(f"RegisteredWindow49\tDialog\t{path}\t{effects}")
+def describe(report, profiles, windows=None):
+    """Only registered field slots are eligible, including during report rewrites."""
+    pending = slots(report, Origin.REGISTERED_CONTROL, Origin.REGISTERED_DIALOG)
+    candidates = [(i, "Control" if report[i].origin is Origin.REGISTERED_CONTROL else "Dialog", path)
+                  for path, i in pending.items()]
+    edits, records = core.registered_report(report, candidates, profiles, windows or {})
+    for index, value in edits:
+        report[index] = value
+    report.extend(records)
 
 
 def verify(stream, ends, rows):
@@ -400,20 +346,3 @@ def verify_refresh_meters(rows, built):
             raise ValueError(f"Incorrect meter coverage {name}")
         meters[name] = parent
     return meters
-
-
-def relative_checks(rows, windows):
-    edges = Counter(tuple(row.split("\t")[2:]) for row in rows
-                    if row.startswith("RelativeWindow48\tDialog\t"))
-    guards = Counter(tuple(row.split("\t")[2:]) for row in rows
-                     if row.startswith("RelativeHost50\tDialog\t"))
-    expected = Counter({edge: count for edge, count in edges.items() if edge[1] in windows})
-    if guards != expected:
-        raise ValueError("Missing relative dialog ownership evidence")
-    result = {}
-    for (child, parent), count in guards.items():
-        key = '"' + binding_key(child, "Dialog") + '"'
-        if count != 1 or key in result or child not in windows or child == parent:
-            raise ValueError("Ambiguous relative dialog host")
-        result[key] = 'k,"' + binding_key(parent, "Dialog") + '"'
-    return result
