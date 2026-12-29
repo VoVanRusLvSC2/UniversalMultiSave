@@ -38,6 +38,9 @@ def verify(script, inventory):
 verify(code,report)
 for script, inventory in (
         (code.replace("scanSlot<=12","scanSlot<12"),report),
+        (code.replace("DialogControlGetDialog(child)!=parent","DialogControlGetDialog(child)!=child"),report),
+        (code.replace("UMSF48_CheckSelection(k,", "UMSF48_Check Selection(k,"),report),
+        (code,report.replace("SelectionUse50\tControl", "SelectionUse50\tDialog")),
         (code.replace("if (!UMSF50_Selection","if (UMSF50_Selection"),report),
         (code,report.replace("SelectionReadback50","Missing")),
         (code,report.replace("SelectionBinding48","Missing")),

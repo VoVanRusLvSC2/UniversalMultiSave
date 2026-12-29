@@ -3,6 +3,8 @@
 use super::{binding_key, Axes, Names, Phase};
 use crate::templates::render;
 
+pub mod proof;
+
 pub struct Selection {
     pub target: String,
     pub axes: Axes,

@@ -3,6 +3,7 @@ use super::{input, invalid, literal, Analysis};
 use crate::{Failure, Scalar};
 use serde_json::{json, Value};
 use ums_galaxy::keys::binding_key;
+use ums_galaxy::transfer::{selections::proof, Names};
 
 pub enum Objects {
     BoardFamilies(Vec<String>),
@@ -119,6 +120,29 @@ impl Analysis<'_> {
             }
             _ => Ok(result),
         }
+    }
+
+    pub fn selected_pages(
+        &mut self,
+        source: String,
+        rows: &proof::Fields,
+        windows: &Names,
+        excluded: Vec<String>,
+        reserved: &Names,
+        report: &[String],
+    ) -> Result<Vec<proof::PageEdit>, Failure> {
+        let Some(pages) = proof::Pages::new(rows, windows, reserved) else {
+            return Ok(vec![]);
+        };
+        let (links, uses): (proof::Links, proof::Uses) = serde_json::from_value(self.origins(
+            source,
+            pages.dimensions(rows),
+            excluded,
+            true,
+            true,
+        )?)
+        .map_err(|e| Failure::Query(e.to_string()))?;
+        Ok(pages.edits(rows, windows, report, links, uses))
     }
 
     pub fn origins(

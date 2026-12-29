@@ -1,5 +1,6 @@
 """An event token, its grid and the durable selection must agree."""
 from ums_scenario.analysis.ui_graph import UIGraph
+from ums_scenario.compiler.selections import Selection, certify_selections
 from ums_scenario.native import core
 from ums_scenario.verification.graph_controls import built_controls
 
@@ -66,3 +67,29 @@ assert "SelectionUse50" not in check(source.replace("    libNtve_gf_SetDialogIte
 for edit in ("Other(selected);", "selected=0;", "gv_win=selected;", "DialogControlDestroy(selected);"):
     assert "SelectionUse50" not in check(source.replace("    for(", "    "+edit+" for(")), edit
 print("PASS grid click color, selection references and unknown local uses")
+
+
+def late_failure():
+    # The second alias has no plan. It must not publish the first one's
+    # status or a verification helper before the entire group is accepted.
+    plans = {"current": Selection("buttons[i0]", (("i0", 3),), "host", "c_triggerControlTypeButton")}
+    rows = [("current", "Control", []), ("other", "Control", [])]
+    report = [
+        "Partial\tControl\tcurrent\tSelected button",
+        "Partial\tControl\tother\tSelected button",
+        "SelectionUse50\tControl\tcurrent\tbuttons[i0]\thost",
+        "SelectionUse50\tControl\tother\tbuttons[i0]\thost",
+    ]
+    original = list(report)
+    helpers, guards = [], []
+    try:
+        certify_selections(plans, rows, report, helpers, guards)
+    except ValueError as exc:
+        assert "other" in str(exc), exc
+    else:
+        raise AssertionError("Missing second selection plan accepted")
+    assert report == original and not helpers and not guards, "Leaked partial selection publication"
+
+
+late_failure()
+print("PASS invalid second alias leaves the complete group untouched")

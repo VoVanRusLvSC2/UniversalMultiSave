@@ -57,6 +57,14 @@ R2809 rebuilt all 12 inputs in 825.90 seconds with three workers. We recalculate
 
 R2818 moved image array analysis and verification into Rust. Roleplaying, the only map in the batch using that path, was rebuilt again (288.58 seconds). Both the archive and report matched R2809. [Image cell tests](../src/tests/test-image-cells50.py) exercise 100 parent retirements and 100 cell rollbacks with adjacent slots. R2819 split two identifiers in generated Galaxy, one in the saved slot guard and one at handoff. R2809 incorrectly accepted both. R2818 rejected both. R2820 then ran the R2818 verifier on the 12 R2809 archives against R2787 in 45.90 seconds.
 
+## Selected controls and pages
+
+R2826 rebuilt Zombie Fallen in 81.08 seconds. Its two page aliases and three selected controls cover all five selection readbacks in the R2809 corpus. Both the new archive and the report matched R2809 byte for byte. R2827 separately verified the twelve R2809 archives against R2787 in 58.07 seconds. This later pass reused the existing archives.
+
+The generated owner check reads the [containing dialog](https://mapster.talv.space/galaxy/reference/dialog-control-get-dialog) and [control type](https://mapster.talv.space/galaxy/reference/dialog-control-get-type). Static verification now checks the implementation of this helper as well as the call site. R2825 changed its parent comparison, split an identifier in the preflight call and substituted a dialog for a control in the evidence. R2822 accepted all three changes. R2826 rejected each one. The references describe the native signatures. In-game behavior still needs a game run.
+
+R2828 removed the second plan from a pair of aliases. R2818 promoted the first field before failing. R2826 left the status rows, validation helpers and preparation guards untouched. Regression cases are in [selection readback](../src/tests/test-selection-readback50.py) and [grid selection](../src/tests/test-grid-selection50.py).
+
 ## Remaining limits
 
 The largest groups are 99 controls and 79 dialogs. The rest are sounds (22), triggers (17), actors (14), banks (8), cutscenes (7), doodads (6), revealers (4), regions (2), pings (2), one string and one timer. Reports still list seven LibraryWait and three ExternalSkipped entries. No Blocked, Unsupported or Unstable rows were found.

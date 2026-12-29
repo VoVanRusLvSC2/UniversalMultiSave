@@ -19,6 +19,7 @@ pub mod lists;
 pub mod owners;
 pub mod parked;
 pub mod private;
+pub mod selections;
 pub mod selectors;
 pub mod staged;
 pub mod stock;
