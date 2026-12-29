@@ -555,51 +555,11 @@ def journal_sites(stream, ends):
 
 def verify_startup_regions(stream, ends, rows, manifest=None):
     """Check both directions of the generated dispatch against the packed map."""
-    claims=[line.split("\t")[2] for line in rows if line.startswith(("Supported\tregion\t","Partial\tregion\t"))
-            and ("\tStartup identity," in line or "\tOrdered shared registration" in line or "\tOwned union." in line)]
-    if not claims:
+    rows = list(rows)
+    if not any(row.startswith(("Supported\tregion\t","Partial\tregion\t")) for row in rows):
         return 0
-    tables={}
-    for i,t in enumerate(stream[:-2]):
-        if t.text not in {"UMSF47_RegionValue","UMSW_RegionValue","UMSF47_FindPlaced","UMSW_FindPlaced"}:
-            continue
-        if stream[i+1].text!="(":
-            continue
-        start=ends[i+1]+1
-        if start>=len(stream) or stream[start].text!="{":
-            continue
-        if t.text in tables:
-            raise ValueError(f"Duplicate startup region dispatcher {t.text}")
-        table=tables[t.text]={}
-        for j in range(start+1,ends[start]):
-            if stream[j].text!="if" or stream[j+1].text!="(":
-                continue
-            close=ends[j+1]
-            if [x.text for x in stream[close+1:close+3]]!=["{","return"]:
-                continue
-            finish=ends[close+1]
-            if stream[j+3].text!="==" or stream[finish-1].text!=";":
-                continue
-            left="".join(x.text for x in stream[j+4:close])
-            right="".join(x.text for x in stream[close+3:finish-1])
-            if left in table:
-                raise ValueError(f"Duplicate region case {left}")
-            table[left]=right
-    from ums_scenario.verification.region_batches import expand_region_claims
-    claims=expand_region_claims(rows,claims)
-    used={str(i+2) for i in manifest or ()}
-    for path in claims:
-        key=tables.get("UMSF47_FindPlaced",{}).get(path,"")
-        if not key.isdecimal() or not 1<int(key)<=2147483647 or key in used:
-            raise ValueError(f"Invalid startup region key for {path}")
-        used.add(key)
-        for prefix in ("UMSF47_", "UMSW_"):
-            if prefix=="UMSW_" and not any(k.startswith(prefix) for k in tables):
-                continue
-            if (tables.get(prefix+"RegionValue",{}).get(key)!=path or
-                    tables.get(prefix+"FindPlaced",{}).get(path)!=key):
-                raise ValueError(f"Inconsistent startup region key for {path} in {prefix}")
-    return len(claims)
+    return core.verify_region_inventory([t.text for t in stream], rows, False,
+                                        None if manifest is None else list(manifest))
 
 
 def verify_staged_ui(stream,ends):
@@ -656,48 +616,11 @@ def verify_staged_ui(stream,ends):
 
 def verify_region_motion(stream, ends, rows, manifest=None):
     """Match encoded slots to actual editor IDs and all three lifecycle hooks."""
-    claims = [line.split("\t") for line in rows if line.startswith("PlacedMotion\t")]
-    if not claims:
+    rows = list(rows)
+    if not any(row.startswith("PlacedMotion\t") for row in rows):
         return 0
-    if len(claims)!=1 or len(claims[0])<3 or claims[0][1]!="region":
-        raise ValueError("Malformed placed region inventory")
-    count=int(claims[0][2])
-    if count<=0 or (manifest is not None and count>len(manifest)):
-        raise ValueError("Invalid placed region count")
-    ids=[]
-    calls=[]
-    owner=""
-    end=-1
-    definitions=0
-    for i, t in enumerate(stream[:-2]):
-        if t.kind!="name" or stream[i+1].text!="(":
-            continue
-        after=ends[i+1]+1
-        if after>=len(stream):
-            continue
-        if i>end and stream[after].text=="{":
-            owner=t.text
-            end=ends[after]
-            if owner=="UMSF47_MotionId":
-                definitions+=1
-                cursor=after+1
-                while cursor<end and stream[cursor].text=="if":
-                    block=[x.text for x in stream[cursor:cursor+13]]
-                    if len(block)!=13 or block[:4]!=["if","(","slot","<="] or block[5:10]!=[")","{","return","slot","+"] or block[11:]!=[";","}"]:
-                        raise ValueError("Malformed placed region ID range")
-                    last,delta=int(block[4]),int(block[10])
-                    if not len(ids)<=last<count:
-                        raise ValueError("Invalid placed region interval")
-                    ids.extend(slot+delta for slot in range(len(ids),last+1))
-                    cursor+=13
-        elif i<end and t.text=="UMSF47_RegionMotion":
-            calls.append((owner,"".join(x.text for x in stream[i+2:after-1])))
-    required=[("UMS_AutoSave","0"),("UMS_AutoCheckFields","1"),("UMS_AutoRestore","2")]
-    if definitions!=1 or len(ids)!=count or ids!=sorted(set(ids)) or sorted(calls)!=sorted(required):
-        raise ValueError("Placed region projection or lifecycle mismatch")
-    if manifest is not None and not set(ids).issubset(manifest):
-        raise ValueError("Placed region missing from packaged Regions")
-    return count
+    return core.verify_region_inventory([t.text for t in stream], rows, True,
+                                        None if manifest is None else list(manifest))
 
 
 def verify_capture_routes(stream, ends, rows):

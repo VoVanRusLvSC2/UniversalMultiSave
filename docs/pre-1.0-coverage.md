@@ -205,6 +205,7 @@ establish that a mission resumes after a checkpoint.
 | R2645 / R2672 | All 12 maps rebuilt again from untouched sources in 948.82 seconds, then rechecked with the revised verifier in 85.11 seconds | All 12 archives and TSVs matched R2626 by SHA-256. 8991 Supported, 262 Partial. No missing or added fields. Static checks only. |
 | R2658–R2668 | Mixed geometry bindings | R2655 passed 400 suites. R2663 identified a duplicate export hiding the mixed region verifier behind an unrelated control verifier. The live R2668 run was interrupted by the binding change and is excluded. |
 | R2669–R2672 | Separate region and control bindings and reject any duplicate PyO3 export during import | All 468 exported names unique. 452 Rust tests passed, two packaged tests ignored. Clippy clean. All 400 host suites passed and 434 comparisons matched. The frozen package checked all 12 archives. |
+| R2673–R2677 | Native verification of startup region identity tables, physical ID collisions, sparse projections and all three motion hooks | 454 Rust tests passed with two packaged tests ignored. Clippy clean. All 400 host suites passed. All 434 differential cases matched. All 12 R2645 archives passed the frozen checker in 81.8 seconds with unchanged evidence and zero missing or added fields. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

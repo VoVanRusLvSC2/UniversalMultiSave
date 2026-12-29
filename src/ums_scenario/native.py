@@ -61,7 +61,7 @@ required = (
     "verify_vision", "verify_vision_cursor", "verify_vision_table", "vision_area_routes",
     "vision_codec", "vision_describe",
     "placed_regions", "placed_points", "placed_manifest", "region_diagnostics", "startup_event_diagnostics", "region_motion_ids", "verify_region_arguments",
-    "verify_scopes", "verify_mixed_regions", "scope_region",
+    "verify_region_inventory", "verify_scopes", "verify_mixed_regions", "scope_region",
     "region_scope", "local_shapes", "region_readers", "region_origins",
     "closed_shapes", "forwarded_shapes", "STOCK_REGION_READERS", "NATIVE_REGION_READERS",
     "verify_region_listeners", "verify_region_replay", "verify_region_observers", "expand_region_claims",

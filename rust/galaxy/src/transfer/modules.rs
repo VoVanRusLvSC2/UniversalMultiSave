@@ -32,7 +32,7 @@ pub struct Output {
 /// Manifest IDs can have gaps. Compress only consecutive runs, keeping the
 /// original slot index even after a gap or a new range.
 pub fn motion_runtime(ids: &[u32]) -> String {
-    let mut rules = vec![];
+    let mut intervals = vec![];
     for (i, &id) in ids.iter().enumerate() {
         if id
             .checked_add(1)
@@ -41,14 +41,19 @@ pub fn motion_runtime(ids: &[u32]) -> String {
             continue;
         }
         let delta = i64::from(id) - i as i64;
-        rules.push(format!("    if (slot<={i}) {{ return slot+{delta}; }}"));
+        intervals.push((i, delta));
     }
+    motion_codec(ids.len(), &intervals)
+}
+
+pub(super) fn motion_codec(count: usize, intervals: &[(usize, i64)]) -> String {
+    let rules: Vec<_> = intervals
+        .iter()
+        .map(|(i, delta)| format!("    if (slot<={i}) {{ return slot+{delta}; }}"))
+        .collect();
     render(
         galaxy!("PlacedMotion"),
-        &[
-            ("ids", &rules.join("\n")),
-            ("count", &ids.len().to_string()),
-        ],
+        &[("ids", &rules.join("\n")), ("count", &count.to_string())],
     )
 }
 
