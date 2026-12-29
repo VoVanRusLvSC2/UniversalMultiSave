@@ -53,7 +53,7 @@ pub struct Evidence {
 }
 
 impl Evidence {
-    fn methods(&self, required: &[&str], optional: &[&str]) -> bool {
+    pub(super) fn methods(&self, required: &[&str], optional: &[&str]) -> bool {
         required
             .iter()
             .all(|&m| self.setters.iter().any(|(s, _)| s == m))
@@ -128,7 +128,7 @@ impl Routes {
         Some((callback.clone(), handle.clone()))
     }
 
-    fn allows(&self, uses: &[String], allowed: &[&str]) -> bool {
+    pub(super) fn allows(&self, uses: &[String], allowed: &[&str]) -> bool {
         uses.iter()
             .all(|m| (self.startup && m == "initialize") || allowed.contains(&m.as_str()))
     }

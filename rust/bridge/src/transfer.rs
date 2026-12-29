@@ -21,6 +21,7 @@ mod registry;
 mod selections;
 mod shared;
 mod shared_hosts;
+mod shared_projection;
 mod shared_retirement;
 mod shared_routes;
 mod startup;
@@ -157,6 +158,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     selections::register(module)?;
     shared::register(module)?;
     shared_hosts::register(module)?;
+    shared_projection::register(module)?;
     shared_retirement::register(module)?;
     shared_routes::register(module)?;
     profiles::register(module)?;

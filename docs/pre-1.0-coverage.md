@@ -112,6 +112,7 @@ establish that a mission resumes after a checkpoint.
 | R2177–R2181 | Rust normalization of ordered Recovery projections and preset eligibility. Consolidated compiler input for dialog families. | 262 Rust tests passed, Clippy clean. 182 scripts passed. 428 source/report pairs matched Preview 3. All 12 original scripts matched the R2154 dialog inventory and retirement output with default imports. No game run. |
 | R2183–R2187 | Typed UI proof selection, family-wide alias checks and paired player images. Duplicate proofs, conflicting parents and permutation of unsafe siblings tested. | 267 Rust tests passed, Clippy clean. 197 scripts passed. 428 source/report pairs matched Preview 3. No gameplay or new map counts inferred. |
 | R2188–R2190 | Rust shared-window ownership graph. Indexed parent rosters, decorated checkboxes, fixed lists and inferred siblings. Missing owners and ambiguous broadcast callbacks remain ineligible. | 269 Rust tests passed, Clippy clean. 101 scripts passed. 428 source/report pairs matched Preview 3. |
+| R2191–R2194 | Shared constructors, edit boxes, labels and routed buttons. Scope includes negative tests for unknown parents, partial player groups and earlier sibling decorations. | 270 Rust tests passed, Clippy clean. 105 scripts passed. 428 source/report pairs matched Preview 3. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

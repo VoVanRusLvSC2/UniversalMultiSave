@@ -46,6 +46,7 @@ flowchart TD
 | Recovery dialog projection and ordered presets | [families](../rust/galaxy/src/inventory/dialog_projection.rs), [bridge](../rust/bridge/src/transfer/dialog_projection.rs) |
 | UI evidence and private aliases | [contracts](../rust/galaxy/src/transfer/contracts.rs), [copies](../rust/galaxy/src/transfer/copies.rs) |
 | Retirement of array, scalar and inferred shared dialogs | [ownership graph](../rust/galaxy/src/transfer/shared_retirement.rs), [bridge](../rust/bridge/src/transfer/shared_retirement.rs) |
+| Shared control constructors, seat property validation and event evidence | [native projection](../rust/galaxy/src/transfer/shared_projection.rs), [bridge](../rust/bridge/src/transfer/shared_projection.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

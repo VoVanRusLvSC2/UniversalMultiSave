@@ -1,7 +1,7 @@
 //! Borrow the Recovery call records once for each shared UI family pass.
 use pyo3::prelude::*;
 use ums_galaxy::transfer::shared_factory::{emit, Constructor, Parent};
-use ums_galaxy::transfer::shared_routes::{Evidence, Listener, Registration, Routes};
+use ums_galaxy::transfer::shared_routes::{Evidence, Registration, Routes};
 
 pub(super) fn evidence(
     info: &Bound<'_, PyAny>,
@@ -88,61 +88,6 @@ impl SharedRoutes {
     fn attached(&self, field: &str, uses: Vec<String>) -> Option<(String, String, String)> {
         self.0.attached(field, &uses)
     }
-    fn fixed_list(
-        &self,
-        info: &Bound<'_, PyAny>,
-        effects: Vec<String>,
-    ) -> PyResult<Option<(String, usize)>> {
-        Ok(evidence(info, effects, vec![])?.list())
-    }
-    fn button(
-        &self,
-        field: &str,
-        info: &Bound<'_, PyAny>,
-        effects: Vec<String>,
-        parent: Vec<String>,
-    ) -> PyResult<Option<Listener>> {
-        Ok(self.0.button(field, &evidence(info, effects, parent)?))
-    }
-    fn checkbox(
-        &self,
-        field: &str,
-        info: &Bound<'_, PyAny>,
-        effects: Vec<String>,
-        parent: Vec<String>,
-    ) -> PyResult<Option<Listener>> {
-        Ok(self.0.checkbox(field, &evidence(info, effects, parent)?))
-    }
-    fn label(
-        &self,
-        info: &Bound<'_, PyAny>,
-        effects: Vec<String>,
-        parent: Vec<String>,
-    ) -> PyResult<bool> {
-        Ok(self.0.label(&evidence(info, effects, parent)?))
-    }
-}
-
-#[pyfunction]
-fn shared_factory(
-    path: &str,
-    kind: &str,
-    info: &Bound<'_, PyAny>,
-    parent: Option<(String, usize, bool)>,
-) -> PyResult<(String, String, String)> {
-    let data = evidence(info, vec![], vec![])?;
-    let ctor = Constructor {
-        name: info.get_item("create")?.extract()?,
-        args: data.args,
-        setters: data.setters,
-    };
-    let owner = parent.as_ref().map(|(path, width, derived)| Parent::Seats {
-        path,
-        width: *width,
-        derived: *derived,
-    });
-    let recipe = emit(path, kind, ctor, owner);
-    Ok((recipe.body, recipe.guard, recipe.function))
 }
 #[pyfunction]
 fn attached_button(
@@ -169,7 +114,6 @@ fn attached_button(
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(shared_factory, module)?)?;
     module.add_function(wrap_pyfunction!(attached_button, module)?)?;
     module.add_class::<SharedRoutes>()
 }

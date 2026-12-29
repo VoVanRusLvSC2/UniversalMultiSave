@@ -121,10 +121,6 @@ fn apply(recipes: &Bound<'_, PyAny>, report: &Bound<'_, PyList>, plan: Update) -
 }
 
 #[pyfunction]
-fn shared_local(name: &str) -> bool {
-    ums_galaxy::transfer::shared_retirement::reserved(name)
-}
-#[pyfunction]
 fn shared_retirements(
     routes: &SharedRoutes,
     tree: &Bound<'_, PyAny>,
@@ -164,7 +160,6 @@ fn shared_retirements(
     )
 }
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(shared_local, module)?)?;
     module.add_function(wrap_pyfunction!(shared_retirements, module)?)?;
     Ok(())
 }
