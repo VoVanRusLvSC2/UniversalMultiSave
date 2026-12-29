@@ -121,7 +121,7 @@ pub(super) struct WidgetRegistry(pub(super) Registry);
 #[pymethods]
 impl WidgetRegistry {
     #[new]
-    fn new(facts: &Bound<'_, PyAny>, extras: &Bound<'_, PyAny>) -> PyResult<Self> {
+    pub(super) fn new(facts: &Bound<'_, PyAny>, extras: &Bound<'_, PyAny>) -> PyResult<Self> {
         let rows = |key: &str| facts.call_method1("get", (key, Vec::<String>::new()));
         let mut data = Inventory {
             sites: triples(&rows("widgetOwners")?)?,

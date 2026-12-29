@@ -13,6 +13,23 @@ use ums_galaxy::transfer::{
 type Owners = (Routes, Routes, Vec<staged::Edge>);
 type Fields = Vec<(String, Axes)>;
 
+pub(super) fn stages(
+    facts: &Bound<'_, PyAny>,
+) -> PyResult<Vec<ums_galaxy::transfer::builder::bind::Stage>> {
+    let mut builders = Vec::new();
+    for row in items(facts, "stagedControls")?.try_iter()? {
+        let row = row?;
+        let effect = row.get_item(2)?;
+        builders.push((
+            row.get_item(0)?.extract()?,
+            row.get_item(1)?.extract()?,
+            effect.get_item(0)?.extract()?,
+            read_effects(&effect, 1)?,
+        ));
+    }
+    Ok(builders)
+}
+
 #[pyfunction]
 fn selector_plans(
     facts: &Bound<'_, PyAny>,
@@ -36,17 +53,7 @@ fn selector_plans(
             tests,
         ));
     }
-    let mut builders = Vec::new();
-    for row in items(facts, "stagedControls")?.try_iter()? {
-        let row = row?;
-        let effect = row.get_item(2)?;
-        builders.push((
-            row.get_item(0)?.extract()?,
-            row.get_item(1)?.extract()?,
-            effect.get_item(0)?.extract()?,
-            read_effects(&effect, 1)?,
-        ));
-    }
+    let builders = stages(facts)?;
     let (parents, triggers, edges) = owners;
     let controls = fields
         .into_iter()

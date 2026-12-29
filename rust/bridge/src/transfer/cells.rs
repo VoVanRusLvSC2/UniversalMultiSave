@@ -105,7 +105,7 @@ fn cell_emit(
         .collect::<PyResult<_>>()?;
     Ok(cells::emit(options, &names(active)?))
 }
-fn evidence(facts: &Bound<'_, PyAny>) -> PyResult<Evidence> {
+pub(super) fn evidence(facts: &Bound<'_, PyAny>) -> PyResult<Evidence> {
     let mut data = Evidence {
         sites: sites(facts)?,
         writes: triples(&rows(facts, "slotWrites")?)?,

@@ -20,20 +20,7 @@ pub type Emitted = (Vec<String>, Vec<String>, Vec<String>);
 pub const BUTTON: &str = "c_triggerControlTypeButton";
 
 /// Recovery erases indices, but preserves the entire owning record.
-pub fn shape(path: &str) -> String {
-    let mut result = String::new();
-    let mut tail = path;
-    while let Some((head, rest)) = tail.split_once('[') {
-        let Some((_, suffix)) = rest.split_once(']') else {
-            break;
-        };
-        result.push_str(head);
-        result.push_str("[]");
-        tail = suffix;
-    }
-    result.push_str(tail);
-    result
-}
+pub use super::registry::layout::declaration as shape;
 
 pub fn valid_layout(path: &str, dims: &Axes, targets: &[String]) -> bool {
     if dims.is_empty()

@@ -91,7 +91,7 @@ pub struct Inventory {
 pub type Objects = BTreeMap<String, Evidence>;
 #[derive(Default)]
 pub struct Registry {
-    sites: Sites,
+    pub(crate) sites: Sites,
     layout: layout::Layout,
     pub controls: Objects,
     pub dialogs: Objects,

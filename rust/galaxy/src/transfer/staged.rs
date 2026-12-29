@@ -34,6 +34,14 @@ pub fn select(
             .and_modify(|v| *v = None)
             .or_insert(Some((owner, trigger, step)));
     }
+    // Multiple constructors for a single execution edge cannot be
+    // disambiguated by their order in the syntax tree.
+    let mut seen = Names::new();
+    for (_, _, _, child, _) in &facts {
+        if !seen.insert(child.clone()) {
+            occupied.insert(child.clone());
+        }
+    }
     let mut result = Vec::new();
     for (i, callback, parent, child, makers) in facts {
         let [maker] = makers.as_slice() else { continue };

@@ -8,6 +8,8 @@ use super::{
 };
 use std::collections::{HashMap, HashSet};
 
+pub mod bind;
+
 type Keys = HashSet<(String, String)>;
 const RELATIVE: &str = "DialogControlSetPositionRelative";
 
@@ -298,6 +300,10 @@ impl Child<'_> {
 }
 
 pub fn plan(mut facts: Evidence, report: &[String]) -> Result<Vec<Edit>, String> {
+    resolve(&mut facts, report)
+}
+
+fn resolve(facts: &mut Evidence, report: &[String]) -> Result<Vec<Edit>, String> {
     let inventory = Inventory::new(report)?;
     let mut order = Vec::new();
     for (index, line) in report.iter().enumerate() {
@@ -340,7 +346,7 @@ pub fn plan(mut facts: Evidence, report: &[String]) -> Result<Vec<Edit>, String>
             path,
             parent,
             projected,
-            facts: &facts,
+            facts,
             inventory: &inventory,
         }
         .decide();

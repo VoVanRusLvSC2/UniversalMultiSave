@@ -147,94 +147,118 @@ fn unresolved_uses(
     projection::unresolved(&delayed, path, &reasons)
 }
 
-// Preserve the original effect rows in the host for the mixed-kind verifier.
-// Read the five common columns into the same representation as graph planning.
-type ChildProof = (String, Option<String>, u32, bool, bool, bool, bool);
-type ChildEdit = (
-    usize,
-    String,
-    String,
-    &'static str,
-    &'static str,
-    Option<ChildProof>,
+use ums_galaxy::transfer::builder::{
+    bind::{Placement, Scope, Source},
+    Evidence,
+};
+
+#[pyfunction]
+fn builder_guards(report: Vec<String>, raw: Routes) -> PyResult<Option<Names>> {
+    Ok(Scope::from_rows(&report)
+        .map_err(PyValueError::new_err)?
+        .cursor_guards(&raw))
+}
+
+fn positions(facts: &Bound<'_, PyAny>, key: &str) -> PyResult<Vec<Placement>> {
+    rows(facts, key)?
+        .try_iter()?
+        .map(|r| {
+            let [p, a, x, y]: [String; 4] = strings(&r?)?
+                .try_into()
+                .map_err(|_| PyValueError::new_err(format!("Invalid {key} row")))?;
+            Ok((p, a, x, y))
+        })
+        .collect()
+}
+
+type BuilderUpdate = (
+    Vec<(usize, String)>,
+    Vec<String>,
+    HashMap<String, (String, String, String)>,
+    Routes,
+    Routes,
+    Names,
+    HashMap<String, u32>,
+    HashMap<String, usize>,
+    Names,
 );
+
 #[pyfunction]
 fn builder_controls(
     report: Vec<String>,
     g: &Bound<'_, PyAny>,
-    uses: &Bound<'_, PyDict>,
-    kinds: &Bound<'_, PyDict>,
+    widgets: &Bound<'_, PyAny>,
     data: &Bound<'_, PyDict>,
-) -> PyResult<Vec<ChildEdit>> {
-    use ums_galaxy::transfer::builder::{self, Decision, Evidence};
+) -> PyResult<BuilderUpdate> {
     let read = |field: &str| {
         data.get_item(field)?
             .ok_or_else(|| PyValueError::new_err(format!("Missing builder input: {field}")))
     };
-    let mut facts = Evidence {
-        projected: read("projected")?.extract()?,
+    let mut evidence = Evidence {
         raw: read("raw")?.extract()?,
         children: read("children")?.extract()?,
         external: names(&read("external")?)?,
-        guarded: names(&read("guarded")?)?,
-        staged: names(&read("staged")?)?,
         excluded: names(&read("excluded")?)?,
-        branches: names(&read("branches")?)?,
-        lists: read("lists")?.extract()?,
         retained: read("retained")?.extract()?,
-        hosts: read("hosts")?.extract()?,
-        grids: read("grids")?.extract()?,
         delayed: g.getattr("delayed_clicks")?.extract()?,
         anchored: names(&g.getattr("builder_anchors")?)?,
-        ..Evidence::default()
+        ..Default::default()
     };
-    for (key, row) in uses.iter() {
-        facts.effects.insert(key.extract()?, read_effects(&row, 0)?);
-    }
-    for (key, set) in kinds.iter() {
-        facts.kinds.insert(key.extract()?, names(&set)?);
+    for row in rows(widgets, "placementHosts")?.try_iter()? {
+        let r = row?;
+        let key: String = r.get_item(0)?.extract()?;
+        evidence
+            .hosts
+            .entry(key)
+            .or_default()
+            .extend(strings(&r.get_item(1)?)?);
     }
     for (key, row) in g.getattr("built")?.downcast::<PyDict>()?.iter() {
-        facts.built.insert(
+        evidence.built.insert(
             key.extract()?,
             (row.get_item(1)?.extract()?, row.get_item(2)?.extract()?),
         );
     }
-    let edits = g
+    let mut grid_links = Vec::new();
+    for row in rows(widgets, "gridAnchors")?.try_iter()? {
+        let r = row?;
+        grid_links.push((r.get_item(0)?.extract()?, r.get_item(1)?.extract()?));
+    }
+    let source = Source {
+        evidence,
+        sites: sites(widgets)?,
+        fields: read("fields")?.extract()?,
+        grid_links,
+        aliases: aliases(g.getattr("selection_sources")?.downcast::<PyDict>()?)?,
+        scroll: read("scroll")?.extract()?,
+        stages: super::selectors::stages(widgets)?,
+        edges: read("edges")?.extract()?,
+        triggers: read("triggers")?.extract()?,
+        layouts: positions(widgets, "stagedPositions")?,
+        priors: positions(widgets, "priorPositions")?,
+        lists: read("lists")?.extract()?,
+        mixed: super::cells::evidence(widgets)?,
+    };
+    let registry =
+        super::registry::WidgetRegistry::new(widgets, &pyo3::types::PyTuple::empty(g.py()))?.0;
+    let out = g
         .py()
-        .allow_threads(move || builder::plan(facts, &report))
+        .allow_threads(move || source.compile(&registry, &report))
         .map_err(PyValueError::new_err)?;
-    Ok(edits
-        .into_iter()
-        .map(|edit| {
-            let (action, proof) = match edit.decision {
-                Decision::Guarded => ("guard", None),
-                Decision::Mixed => ("mixed", None),
-                Decision::Stock(p) => (
-                    "stock",
-                    Some((
-                        p.native,
-                        p.anchor,
-                        p.sample,
-                        p.inherited,
-                        p.checkbox,
-                        p.archived,
-                        p.journal,
-                    )),
-                ),
-            };
-            (
-                edit.index,
-                edit.path,
-                edit.parent,
-                if edit.projected { "Raw48" } else { "Child" },
-                action,
-                proof,
-            )
-        })
-        .collect())
+    Ok((
+        out.edits,
+        out.records,
+        out.built,
+        out.grids,
+        out.anchors,
+        out.inherited,
+        out.samples,
+        out.lists,
+        out.scroll,
+    ))
 }
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(builder_guards, module)?)?;
     module.add_function(wrap_pyfunction!(builder_controls, module)?)?;
     module.add_function(wrap_pyfunction!(selection_bindings, module)?)?;
     module.add_function(wrap_pyfunction!(project_controls, module)?)?;
