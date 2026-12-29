@@ -39,7 +39,7 @@ impl DynamicObserver {
 }
 
 #[pyclass(frozen)]
-struct CallbackIndex(registrations::Index);
+pub(crate) struct CallbackIndex(pub(crate) registrations::Index);
 
 #[pymethods]
 impl CallbackIndex {

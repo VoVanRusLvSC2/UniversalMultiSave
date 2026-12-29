@@ -80,6 +80,7 @@ required = (
     "finish_fields", "bind_lifecycle", "field_counts", "TransferSetup", "field_labels", "rename_fields",
     "FIELD_DEFAULTS",
     "live_after_wait", "empty_handle", "statement_tree", "canonical_statements", "FRAME_CAPACITY", "FRAME_OWNERS", "SCROLL_CHECKS", "frame_runtime",
+    "finish_frames", "frame_routes", "frame_evidence", "independent_clock",
     "frame_scroll", "frame_any", "loop_end", "pin_bounds",
     "FIELD_TYPES", "FIELD_LIVE", "FIELD_LIMITS", "FIELD_UI", "widget_bindings", "guard_dialogs", "retention_plan", "retain_handles", "InterfaceReport",
     "checked_stock", "stock_arrays", "stock_children", "stock_layout_symbol", "stock_layout", "stock_attachment",

@@ -26,6 +26,7 @@ pub mod panels;
 pub mod parking;
 pub mod planning;
 pub mod players;
+pub mod publish;
 pub mod recursive;
 pub mod registrations;
 pub mod residual;

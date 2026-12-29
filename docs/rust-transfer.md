@@ -143,6 +143,7 @@ The compiler uses the original source positions and lexical owners from Recovery
 | TriggerCreate callback ownership, condition boundaries, registration order and source patches | [Local registrations](../rust/galaxy/src/frames/registrations/local.rs), [Recovery fallback](../rust/recovery/src/analysis/callbacks.rs) |
 | Native editor handler planning, matching Recovery guards by owner, auditing workers and applying the original action span | [Editor plan](../rust/galaxy/src/frames/editor.rs), [Galaxy entry templates](../src/ums_scenario/galaxy/FrameEntry.galaxy) |
 | Local UI aliases, control liveness at bank and sleep boundaries, explicit control slots | [Slot analysis](../rust/galaxy/src/frames/control_slots.rs), [Recovery](../rust/recovery/src/analysis/worker.rs) |
+| Publish worker routes, lifetime evidence, and verified frame code only for committed owners | [Frame publication](../rust/galaxy/src/frames/publish.rs), [local callbacks](../rust/galaxy/src/frames/registrations/local.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

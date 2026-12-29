@@ -2,7 +2,6 @@
 
 import xml.etree.ElementTree as ET
 
-from .parser.lexer import tokens
 from .analysis.call_graph import current_effects, custom_entries, functions, syntax
 from .analysis.dependencies import library_helpers
 from .compiler.worker import MAX_WORKER_BYTES, timer_context, wait_worker
@@ -21,7 +20,6 @@ from .compiler.dynamic import instrument_dynamic
 from .compiler.custom import install_lazy
 from .compiler.frames import MAX_OWNERS, frame_io
 from .source import block, gui_actions, gui_order, trigger_nodes
-from .templates import galaxy
 
 
 def helper_graph(code, local_code=""):
@@ -74,9 +72,6 @@ def guard_waits(root, node, body):
         ET.SubElement(action, "ScriptCode").text = block(statement)
         body = body[:start] + statement + body[end:]
     return body, len(steps)
-
-
-GUARD_RUNTIME = galaxy("WaitGuard")
 
 
 def _native(call, key):
@@ -199,22 +194,37 @@ def editor_preambles(code):
             for start, cond, guard, end, owner in tree["preambles"]]
 
 
-def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None, library_loops=None, control_locals=None, frame_controls=None, wait_control_sites=None, shape_inputs=None, scroll_labels=None, screen_callbacks=None):
+def expand_waits(
+    root, code, cinema=False,
+    local_code="", local_files=None, regions=(),
+    doodads=(), worker_triggers=None, startup_regions=(),
+    markers=(), staged_bindings=None, library_loops=None,
+    control_locals=None, frame_controls=None, wait_control_sites=None,
+    shape_inputs=None, scroll_labels=None, screen_callbacks=None,
+):
     """Replace supported trigger actions only in the generated components copy."""
-    overlays={}
-    staging={}
-    from .analysis.globals import StagedBindings
-    trial_bindings = StagedBindings() if staged_bindings is not None else None
     from .analysis.frame_controls import FrameBindings
+    from .analysis.globals import StagedBindings
+    from .compiler.screen_wait import eligible_include
+
+    overlays = {}
+    staging = {}
+    trial_bindings = StagedBindings() if staged_bindings is not None else None
     inferred_slots = FrameBindings()
-    scroll_checks = []
     timed_markers = set()
     screens = {}
-    def bound_worker(*args,**kwargs):
-        result=wait_worker(*args, readers=helpers.region_readers, shape_inputs=shape_inputs, markers=markers, timed_markers=timed_markers, staging=staging, overlays=overlays, staged_bindings=trial_bindings, frame_controls=frame_controls, inferred_slots=inferred_slots, **kwargs)
+
+    def bound_worker(*args, **kwargs):
+        result = wait_worker(
+            *args, readers=helpers.region_readers, shape_inputs=shape_inputs,
+            markers=markers, timed_markers=timed_markers, staging=staging,
+            overlays=overlays, staged_bindings=trial_bindings, frame_controls=frame_controls,
+            inferred_slots=inferred_slots, **kwargs,
+        )
         if result[2].get("doodad") and not doodads:
             raise ValueError("unresolved placed doodad")
         return result
+
     if local_files is not None:
         local_code = "\n".join(local_files.values())
     pin_fields(root, code)
@@ -235,9 +245,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     workers = {}
     specialized = set()
     guarded = 0
-    unsafe = []
     skipped = 0
-    report = []
     source = code + "\n" + local_code
     if markers:
         markers=tuple(field for field in markers if field not in local_code)
@@ -274,35 +282,18 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     )
     from .compiler.custom import lazy_callbacks
     private = lazy_callbacks(source, custom) if custom else {}
+    closed = []
     if worker_triggers is not None and "TriggerCreate" in source:
-        # A closed, eventless callback with no suspension has no worker
-        # slot. Its handle still owns logical execution/evaluation counts.
-        suspending = {callback for _, callback, _ in entries}
-        from .frontend.recovery_ast import index as recovery_index
-        for callback, handle in recovery_index(source).get("closedLazy", ()):
-            if callback not in suspending:
-                worker_triggers[handle]=(callback,None)
-                continue
-            if callback not in private or len(custom[callback])!=1:
-                continue
-            owner, bound = custom[callback][0]
-            if handle==bound and owner in workers and workers[owner][0]==handle:
-                worker_triggers[handle]=(callback,owner)
+        from .frontend.recovery_ast import index
+        closed = [tuple(row) for row in index(source).get("closedLazy", ())]
+    routes, unsafe, unstable, notes = core.frame_routes(
+        project_bindings, entries, custom, private,
+        {owner: w[0] for owner, w in workers.items()}, closed,
+    )
+    if worker_triggers is not None:
+        worker_triggers.update(routes)
+    report.extend(notes)
     code = sync_callbacks(code, local_files, writable, mirrors, custom)
-    unstable = set()
-    for handle, callback, line in entries:
-        if callback in custom:
-            continue
-        if handle and project_bindings.single_registration(handle, callback):
-            unsafe.append(handle)
-            report.append(
-                f"Blocked\t0\t{callback} while active on {handle} (line {line})"
-            )
-        else:
-            unstable.add(callback)
-            report.append(
-                f"Unsupported\ttrigger\t{callback}\tNo stable trigger handle at line {line}"
-            )
     code, observed = instrument_dynamic(root, code, local_files, unstable, report)
     if observed:
         helpers = helper_graph(code, "\n".join((local_files or {}).values()))
@@ -313,7 +304,6 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     )
 
     def compile_editor(name, body, owner):
-        from .compiler.screen_wait import eligible_include
         plans = screens if screen_callbacks is not None and eligible_include(local_code, body) else None
         return bound_worker(name, body, owner, code, cinema, screen_plans=plans)
 
@@ -383,44 +373,28 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     if not workers and not guarded and not unsafe and not observed:
         return code, "", "\n".join(report) + "\n"
     refresh = [pair for group in custom.values() for pair in group]
-    for owner, (name, _, _, widths) in workers.items():
-        # Report only committed workers. A trial compilation may have
-        # succeeded before a later check discarded its callback.
-        for variable, cell, source_field in inferred_slots.get(owner, ()):
-            if wait_control_sites is not None and name in names:
-                proof = (scroll_labels or {}).get(source_field)
-                if proof:
-                    steps = inferred_slots.steps.get(owner, {}).get(source_field)
-                    if steps and proof[1:3] == (name+"_Func", variable):
-                        scroll_checks.append((owner, cell, source_field, steps))
-                        wait_control_sites.setdefault(source_field, []).append(name + "_Func")
-                else:
-                    wait_control_sites.setdefault(source_field, []).append(name + "_Func")
-            report.append(f"WaitControl48\t{owner}\t{name}\t{variable}\t{cell}")
-        if widths.get("motion"):
-            report.append(f"MotionPanel48\t{owner}\t{name}\tInvocation-local timed panel and constructor inputs")
-        for shape in ("localcircle", "localrect"):
-            if shape in widths:
-                report.append(f"PortableRegion\t{owner}\t{name}\t{widths[shape]} {shape} slots by realized geometry")
-        if "region" in widths:
-            report.append(f"RegionFrame\t{owner}\t{name}\t{len(regions)} placed IDs, dynamic identities require the original match (4096 distinct regions), shape edits not rewound")
-    independent_clock = any("GameSetMissionTimePaused" in src and
-                            any(t.text=="GameSetMissionTimePaused" for t in tokens(src))
-                            for src in (code,local_code) if src)
+    scroll_checks, control_sites, notes = core.frame_evidence(
+        [(owner, name, widths) for owner, (name, _, _, widths) in workers.items()],
+        set(names), dict(inferred_slots), inferred_slots.steps, len(regions),
+        (scroll_labels or {}) if wait_control_sites is not None else None,
+    )
+    report.extend(notes)
+    independent_clock = core.independent_clock(code, local_code)
     from .compiler.overlay import active_overlays
     overlays = active_overlays(workers, overlays, report)
     from .compiler.screen_wait import finalize
     screen = finalize(screens, workers, screen_callbacks, report)
-    runtime = frame_io(workers, skipped, unsafe, install_lazy(install,mirrors,custom,private),
-                       refresh, observed, regions, independent_clock,doodads,startup_regions,staging,live_controls,overlays,window_report=report,scroll_checks=scroll_checks,screen=screen)
-    if declarations:
-        runtime = "\n".join(declarations) + "\n" + runtime
-    if guarded:
-        runtime += "\n" + GUARD_RUNTIME
-    if callbacks:
-        runtime += "\n" + "\n".join(callbacks)
-    # Validate the emitted worker table before exposing its bindings as UI evidence.
-    core.Effects.verify_parking(runtime)
+    runtime = frame_io(
+        workers, skipped, unsafe, install_lazy(install, mirrors, custom, private),
+        refresh, observed, regions, independent_clock, doodads, startup_regions,
+        staging, live_controls, overlays, window_report=report,
+        scroll_checks=scroll_checks, screen=screen,
+    )
+    # Delay UI evidence until the final dispatch table has been checked.
+    runtime = core.finish_frames(declarations, runtime, bool(guarded), callbacks)
+    if wait_control_sites is not None:
+        for field, handlers in control_sites.items():
+            wait_control_sites.setdefault(field, []).extend(handlers)
     if trial_bindings is not None:
         trial_bindings.publish(staged_bindings, workers)
     return code, runtime, "\n".join(report) + "\n"

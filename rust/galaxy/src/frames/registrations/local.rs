@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 pub type Preamble = (usize, usize, usize, usize, usize);
 pub type Source = (String, Option<Recovery>, Vec<Preamble>, bool);
-pub type Request = (String, String, usize);
+pub type Request = crate::triggers::Registration;
 pub type Edits = (String, Option<Prologue>, bool, Vec<Edit>);
 
 pub struct Local {
@@ -35,12 +35,19 @@ pub fn collect(
 ) -> Result<Vec<Local>, String> {
     let mut order = vec![];
     let mut requests = HashMap::<String, Vec<String>>::new();
+    let mut unbound = Names::new();
     for (handle, name, _) in entries {
-        let group = requests.entry(name.clone()).or_default();
-        if group.is_empty() {
-            order.push(name);
+        let group = requests.entry(name.clone()).or_insert_with(|| {
+            order.push(name.clone());
+            vec![]
+        });
+        // An unbound site invalidates the entire dispatch, even if a different
+        // occurrence of this callback has a stable global trigger.
+        if let Some(h) = handle.filter(|h| !h.is_empty()) {
+            group.push(h);
+        } else {
+            unbound.insert(name);
         }
-        group.push(handle);
     }
     let mut resolved = HashMap::new();
     for (file, (source, tree, preambles, lazy)) in files.into_iter().enumerate() {
@@ -54,7 +61,7 @@ pub fn collect(
             let Some(handles) = requests.get(&f.name) else {
                 continue;
             };
-            if handles.iter().any(String::is_empty) {
+            if unbound.contains(&f.name) {
                 continue;
             }
             // A second definition invalidates the first, even across files.
@@ -182,7 +189,7 @@ void Register() { left=TriggerCreate("Click"); right=TriggerCreate("Click"); }"#
     fn requests() -> Vec<Request> {
         ["right", "left"]
             .into_iter()
-            .map(|name| (name.into(), "Click".into(), 3))
+            .map(|name| (Some(name.into()), "Click".into(), 3))
             .collect()
     }
     #[test]
@@ -219,5 +226,19 @@ void Register() { left=TriggerCreate("Click"); right=TriggerCreate("Click"); }"#
             .edits(&effects, &Names::from(["Nested".into()]), 1, checks, None)
             .unwrap_err();
         assert_eq!(err, "condition itself can suspend");
+    }
+    #[test]
+    fn one_unbound_registration_keeps_every_site_with_the_author() {
+        let effects = Effects::catalog();
+        let mut calls = requests();
+        calls.push((None, "Click".into(), 8));
+        for _ in 0..2 {
+            assert!(
+                collect(&effects, vec![file()], calls.clone(), HashMap::new())
+                    .unwrap()
+                    .is_empty()
+            );
+            calls.reverse();
+        }
     }
 }

@@ -65,3 +65,18 @@ direct = shared + "\nvoid Direct(){OnReward(false,true);}"
 bound, log, workers, code = bind(direct)
 assert code == direct and not bound and not workers and "direct callers" in log[0]
 print("PASS pause guards, GUI mirror and independent registrations without double dispatch")
+
+# Member and local registrations have no global ID. Keeping all sites in the
+# source also preserves the dynamic observer's ability to see the invocation.
+from ums_scenario.analysis.call_graph import custom_entries
+
+for site in ('trigger local = TriggerCreate("OnReward");', 'record.member = TriggerCreate("OnReward");'):
+    mixed = shared + "\nvoid Extra() { " + site + " }"
+    registrations = list(custom_entries(mixed, {"OnReward"}))
+    assert registrations[-1][0] is None
+    for requests in (registrations, registrations[::-1]):
+        files = {Path("Example.galaxy"): mixed}
+        buffer = {}
+        selected, _ = bind_local_entries(files, requests, {}, buffer, 1, mixed, False, None, wait_worker)
+        assert not selected and not buffer and next(iter(files.values())) == mixed
+print("PASS a local or member trigger keeps every registration of the same callback unmodified")
