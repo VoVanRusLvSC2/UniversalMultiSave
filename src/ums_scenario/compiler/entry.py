@@ -38,11 +38,3 @@ def guarded_entry(fn):
     if not parsed:
         raise ValueError("unresolved callback initialization")
     return core.entry_guard(parsed, check, run)
-
-
-def bank_barriers(actions):
-    if "BankWait" not in actions:
-        return {}
-    vm, _ = _worker_parser()
-    pairs = vm.get("umsBankBarriers")("bool Test(){\n" + actions + "\n}")
-    return dict(json.loads(pairs)) if pairs else {}

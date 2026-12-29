@@ -11,6 +11,7 @@ create_exception!(_ums_native, RecoveryStackError, RecoveryError);
 
 pub(super) fn error(err: Failure) -> PyErr {
     match err {
+        Failure::InvalidPlan(msg) => pyo3::exceptions::PyValueError::new_err(msg),
         Failure::Stack(msg) => RecoveryStackError::new_err(msg),
         Failure::Query(msg) => RecoveryError::new_err(msg),
     }

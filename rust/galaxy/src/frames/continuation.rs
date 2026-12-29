@@ -8,6 +8,7 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
+pub mod edit;
 pub mod emit;
 
 /// With no payload, zero denotes a statement and a positive value is the

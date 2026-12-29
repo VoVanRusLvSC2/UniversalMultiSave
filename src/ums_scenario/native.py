@@ -12,7 +12,7 @@ except ModuleNotFoundError as error:
     ) from error
 
 required = (
-    "lower_blocking_fades", "bind_sequence",
+    "lower_blocking_fades", "bind_sequence", "PendingScope", "index_checks", "emit_staging",
     "verify_indexed_families", "verify_wait_ui",
     "verify_factory_claims", "verify_observed_claims", "verify_guarded_transfers",
     "separate_window_claims", "bind_decorations", "describe_decorations", "verify_stock",

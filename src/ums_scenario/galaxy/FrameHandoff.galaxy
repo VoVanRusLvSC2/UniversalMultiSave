@@ -1,0 +1,11 @@
+// The normal path keeps the original implicit getter.
+// @caption
+uwHandoffText=$text;
+// @constructor
+$captionuwHandoffNew=$ctor;
+// @resume
+if (uwHandoffResume) { $setup $target=uwHandoffNew; uwHandoffResume=false; } else { $original }
+// @profile
+if (uwProfileResume) { $setter } else { $original }
+// @route
+    if (owner==$owner) { return UMSW_StageUI$owner(i,step); }

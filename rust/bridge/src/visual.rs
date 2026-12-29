@@ -1,17 +1,10 @@
-//! The host retains nested continuation nodes. A successful native plan only
-//! replaces statements and inserts captures at approved top-level indices.
+//! The same native preorder tree is used before and after the edits.
+use crate::handoff::WaitTree;
 use crate::queries::analysis::RecoveryAnalysis;
-use pyo3::{
-    exceptions::PyValueError,
-    prelude::*,
-    types::{PyList, PyString},
-};
+use pyo3::{exceptions::PyValueError, prelude::*};
 use std::collections::{BTreeSet, HashMap};
 use ums_galaxy::{
-    frames::visual::{
-        self,
-        sequence::{Edits, Sequence},
-    },
+    frames::visual::{self, sequence::Sequence},
     liveness::locals::Pair,
 };
 
@@ -48,46 +41,24 @@ fn bind_sequence(
     ast: &RecoveryAnalysis,
     actions: &str,
     groups: Vec<String>,
-    tree: &Bound<'_, PyList>,
+    py: Python<'_>,
+    tree: &mut WaitTree,
     data: Vec<Pair>,
     body: &str,
 ) -> PyResult<BoundPlan> {
     if !visual::sequence_candidate(actions) {
         return Ok(None);
     }
-    let nodes = tree
-        .iter()
-        .map(|n| {
-            if n.is_instance_of::<PyString>() {
-                n.extract().map(Some)
-            } else {
-                Ok(None)
-            }
-        })
-        .collect::<PyResult<Vec<Option<String>>>>()?;
-    let Some((
-        seq,
-        Edits {
-            replacements,
-            insertions,
-            declarations,
-        },
-    )) = ast.with(tree.py(), |a| {
-        a.panel(actions, &groups, &nodes, &data, body)
-    })?
+    let nodes = tree.0.roots().map_err(PyValueError::new_err)?;
+    let Some((seq, edits)) = ast.with(py, |a| a.panel(actions, &groups, &nodes, &data, body))?
     else {
         return Ok(None);
     };
+    let declarations = tree.0.apply_panel(edits).map_err(PyValueError::new_err)?;
     let data = data
         .into_iter()
         .filter(|(_, name)| !seq.samples.contains(name))
         .collect();
-    for (i, s) in replacements {
-        tree.set_item(i, s)?
-    }
-    for (i, s) in insertions.into_iter().rev() {
-        tree.insert(i + 1, s)?
-    }
     Ok(Some((SequencePlan(seq), declarations, data)))
 }
 

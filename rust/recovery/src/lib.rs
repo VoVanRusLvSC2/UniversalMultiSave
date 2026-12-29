@@ -20,6 +20,9 @@ pub enum Scalar {
 
 #[derive(Debug, PartialEq)]
 pub enum Failure {
+    /// A well-formed query that cannot support the requested rewrite.
+    /// The caller can preserve the original handler without losing the map.
+    InvalidPlan(String),
     Stack(String),
     Query(String),
 }

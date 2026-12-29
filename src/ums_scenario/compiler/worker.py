@@ -7,7 +7,7 @@ from ..films import instrument
 from ..parser.statements import canonical, parse
 from ..source import clean, fields
 from ..native import core
-from .continuations import wait_tree, special_sites, worker_rows
+from ..frontend.recovery_ast import _analysis
 from .custom import action_locals
 from .entry import entry_values, event_values
 from .parked import constant_extents, idle_calls, private_timers
@@ -85,12 +85,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
     motion = motion_plan(actions, declarations, code)
     if motion:
         actions = "\n".join(motion["code"])
-    sleep_lines = {}
-    bank_lines = {}
-    tree, count = wait_tree(actions, sleep_lines, bank_lines)
-    effects.verify_suspensions(actions, sum(
-        1 for _ in special_sites(tree, {"barrier", "join", "dialogue"})
-    ))
+    ast = _analysis()
+    tree, count, sleep_lines, bank_lines = effects.wait_tree(actions, ast)
     declarations += "\n" + "\n".join(inline)
     from ..frontend.recovery_ast import dialog_group
     group = dialog_group(declarations, actions) if count == 3 else None
@@ -127,16 +123,17 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
     if not keep_image:
         image = None
     # A constructor may be the last lexical use of a local before Wait.
-    from .pending_ui import bind_profile_label, pending_ui, profile_reads
-    destinations={}
-    handoffs = pending_ui(tree, code, declarations, scalars, destinations) if "LastCreated" in actions and "Dialog" in actions else {}
-    profiles = profile_reads(tree, code, scalars) if "BankLastCreated" in actions else {}
-    profile_label = bind_profile_label(tree, code, name, profiles, destinations)
+    if code and ("BankLastCreated" in actions or ("LastCreated" in actions and "Dialog" in actions)):
+        from .pending_ui import scope
+        tree.pending(ast, scope(code), code, (declarations, name), scalars)
+    destinations = dict(tree.targets)
+    profiles = tree.profiles
+    profile_label = tree.profile_label
     from .visual_waits import sequence
     panel = None if panel_replay else sequence(actions, audiences, tree, data, locals_, body)
     extra, data, required = core.worker_reads(data, scalars, dict(
-        steps=count, handoffs={pc: info[2] for pc, info in handoffs.items()},
-        profiles=[(pc, player) for pc, (_, player) in profiles.items()],
+        steps=count, handoffs=tree.operands,
+        profiles=[(pc, player) for pc, (_, player) in profiles],
         skips=[var for _, var, _ in skip_fields], audiences=panel.audiences if panel else [],
         samples=panel.samples if panel else set(),
     ))
@@ -164,20 +161,19 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
                     and current_effects().bookmark_count(code, name))
     if staging is not None:
         staging.pop(owner,None)
-        if handoffs:
+        if destinations:
             from .pending_ui import stage_handoffs
-            staging[owner]=stage_handoffs(handoffs,fields,body)
-            handoffs={pc:(data[0],None) for pc,data in handoffs.items()}
+            staging[owner] = stage_handoffs(tree, ast, fields, body)
     if frame_handles and not active_slots:
         from ..analysis.frame_controls import control_stores
         active_slots = control_stores(fields, frame_handles, actions, count, sleep_lines | bank_lines)
     from ..frontend.recovery_ast import verify_worker
     worker = core.worker_code(dict(
-        trigger=name, owner=owner, actions=actions, rows=worker_rows(tree), movies=tree.movies,
+        trigger=name, owner=owner, actions=actions, rows=tree.rows, movies=tree.movies,
         fields=fields, counts=list(counts.items()), active=active_slots, live=live_units,
-        handoffs={pc: (entry[0], entry[1]) for pc, entry in handoffs.items()},
+        handoffs=tree.handoffs(staging is not None),
         claims=panel.claims if panel else [],
-        profiles=list(profiles.items()), declarations=locals_, initial=initial.splitlines()+timer_init,
+        profiles=profiles, declarations=locals_, initial=initial.splitlines()+timer_init,
         events=events, bookmark=bookmark, parent=shared_parent or "", screen=bool(screen_bound),
         marker=bool(marker_bound), profile=bool(profile_label), skip=bool(skip_fields),
         flags=flags, reset=reset,

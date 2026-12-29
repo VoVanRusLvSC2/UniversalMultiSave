@@ -3,12 +3,12 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use ums_galaxy::effects::{self, Declaration, OwnedCall, Range, Site, Summary};
 
+use crate::{handoff::WaitTree, queries::analysis::RecoveryAnalysis};
 use ums_galaxy::frames::{
     accounting::{self, Inventory, Worker},
     allocation::Lines,
-    continuation::{self, Banks, Row},
+    continuation,
 };
-type Program = (Vec<Row>, usize, Lines, Lines, Vec<(usize, String)>);
 type Input = (Vec<Declaration>, Vec<OwnedCall>);
 type Output = (
     String,
@@ -95,11 +95,28 @@ impl Effects {
     fn entry_only_timer(&self, source: &str) -> PyResult<bool> {
         ums_galaxy::frames::entry::direct_timer(source, &self.0).map_err(PyValueError::new_err)
     }
-    fn wait_tree(&self, py: Python<'_>, source: &str, banks: Banks) -> PyResult<Program> {
-        let p = py
+    fn wait_tree(
+        &self,
+        py: Python<'_>,
+        source: &str,
+        ast: &RecoveryAnalysis,
+    ) -> PyResult<(WaitTree, usize, Lines, Lines)> {
+        let banks = ast.with(py, |a| a.bank_barriers(source))?;
+        let mut p = py
             .allow_threads(|| continuation::lower(source, &banks, &self.0))
             .map_err(PyValueError::new_err)?;
-        Ok((p.rows, p.count, p.sleeps, p.banks, p.movies))
+        let sites = p
+            .rows
+            .iter()
+            .filter(|(_, tag, args)| {
+                !args.is_empty() && matches!(tag.as_str(), "barrier" | "join" | "dialogue")
+            })
+            .count();
+        self.verify_suspensions(source, sites)?;
+        let n = p.count;
+        let sleeps = std::mem::take(&mut p.sleeps);
+        let banks = std::mem::take(&mut p.banks);
+        Ok((WaitTree(p, Default::default()), n, sleeps, banks))
     }
 
     fn player_loops(

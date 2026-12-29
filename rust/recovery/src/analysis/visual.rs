@@ -1,6 +1,6 @@
 //! Project visual waits through the same cached Recovery worker as ordinary
 //! events. Only the original statements may be pinned or used for replay.
-use super::{input, invalid, Analysis, Failure, Scalar};
+use super::{input, Analysis, Failure, Scalar};
 use ums_galaxy::frames::visual::{
     self,
     sequence::{Edits, Sequence},
@@ -24,7 +24,7 @@ impl Analysis<'_> {
         {
             return Ok((actions.into(), decl.into()));
         }
-        visual::scroll(actions, decl, self.scroll_targets(actions)?).map_err(Failure::Query)
+        visual::scroll(actions, decl, self.scroll_targets(actions)?).map_err(Failure::InvalidPlan)
     }
 
     pub fn portraits(&mut self, actions: &str, decl: &str) -> Result<Pair, Failure> {
@@ -33,7 +33,7 @@ impl Analysis<'_> {
             return Ok((actions.into(), decl.into()));
         }
         if actions.contains("uwPortrait47") || decl.contains("uwPortrait47") {
-            return Err(invalid("reserved portrait frame name"));
+            return Err(Failure::InvalidPlan("reserved portrait frame name".into()));
         }
         // This query returns the edited source, so keep authored trivia intact.
         let wrapper = format!("bool Test(){{\n{actions}\n}}");
@@ -42,7 +42,7 @@ impl Analysis<'_> {
         };
         let (source, names): (String, Vec<String>) =
             serde_json::from_str(&raw).map_err(|e| Failure::Query(e.to_string()))?;
-        visual::portrait(&source, &names, decl).map_err(Failure::Query)
+        visual::portrait(&source, &names, decl).map_err(Failure::InvalidPlan)
     }
 
     pub fn transient_panel(
@@ -65,7 +65,7 @@ impl Analysis<'_> {
             return Ok((actions.into(), vec![]));
         };
         let plan = serde_json::from_str(&raw).map_err(|e| Failure::Query(e.to_string()))?;
-        visual::transient(actions, plan).map_err(Failure::Query)
+        visual::transient(actions, plan).map_err(Failure::InvalidPlan)
     }
 
     pub fn panel(
@@ -84,10 +84,10 @@ impl Analysis<'_> {
         if row.is_null() {
             return Ok(None);
         }
-        let sequence = Sequence::parse(row).map_err(Failure::Query)?;
+        let sequence = Sequence::parse(row).map_err(Failure::InvalidPlan)?;
         sequence
             .bind(tree, data, body)
             .map(Some)
-            .map_err(Failure::Query)
+            .map_err(Failure::InvalidPlan)
     }
 }

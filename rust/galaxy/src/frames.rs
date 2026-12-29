@@ -17,6 +17,7 @@ pub mod dynamic;
 pub mod entry;
 pub mod gui;
 pub mod handlers;
+pub mod handoff;
 pub mod models;
 pub mod panels;
 pub mod parking;

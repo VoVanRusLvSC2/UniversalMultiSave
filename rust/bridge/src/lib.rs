@@ -208,6 +208,7 @@ mod entry;
 mod field_schema;
 mod frames;
 mod gui;
+mod handoff;
 mod inline;
 mod interface;
 mod library;
@@ -271,6 +272,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     locals::register(module)?;
     planning::register(module)?;
     visual::register(module)?;
+    handoff::register(module)?;
     cinema::register(module)?;
     script_scope::register(module)?;
     registrations::register(module)?;

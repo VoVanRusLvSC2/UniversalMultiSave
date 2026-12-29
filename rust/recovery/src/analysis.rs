@@ -14,6 +14,7 @@ use ums_galaxy::{
 mod declarations;
 mod events;
 mod geometry;
+mod handoff;
 mod labels;
 pub mod markers;
 pub mod objects;
