@@ -388,7 +388,7 @@ def expand(
         from ums_scenario.analysis.actor_owners import observe_actors
         runtime=observe_actors(locals_,runtime,scripts)
         from ums_scenario.analysis.actor_owners import observe_map_actors
-        code,runtime=observe_map_actors(locals_,code,runtime,original,scripts)
+        code,runtime=observe_map_actors(locals_,code,runtime,original,scripts,repaint)
         from ums_scenario.analysis.vision_registry import observe_map
         if not recipes:
             code, runtime, owners = observe_map(

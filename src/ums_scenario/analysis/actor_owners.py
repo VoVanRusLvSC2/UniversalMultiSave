@@ -20,11 +20,11 @@ def observe_actors(files, runtime, state):
     return runtime
 
 
-def observe_map_actors(files, code, runtime, original, state):
+def observe_map_actors(files, code, runtime, original, state, repaint=""):
     if state.actor_owners or state.conditional_actors:
         return code, runtime
     result = core.map_actors(_analysis(), list(files.values()), code, runtime, original,
-                             sorted(state.external_sizes.items()))
+                             sorted(state.external_sizes.items()), repaint)
     if result:
         code, runtime, owners, conditional = result
         _publish(state, owners, conditional)

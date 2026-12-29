@@ -19,17 +19,20 @@ fn include_actors(
         .map(|out| out.map(|(i, a)| (i, a.source, a.runtime, a.proven, a.conditional)))
 }
 #[pyfunction]
+#[pyo3(signature=(ast,files,code,runtime,original,sizes,repaint=""))]
 fn map_actors(
-    py: Python<'_>,
     ast: &RecoveryAnalysis,
     files: Vec<String>,
     code: String,
     runtime: String,
     original: &str,
     sizes: Vec<(String, i32)>,
+    repaint: &str,
 ) -> PyResult<Option<Script>> {
-    ast.with(py, move |ctx| {
-        ctx.map_actors(&files, code, runtime, original, sizes)
+    Python::with_gil(|py| {
+        ast.with(py, move |ctx| {
+            ctx.map_actors(&files, code, runtime, original, sizes, repaint)
+        })
     })
     .map(|out| out.map(|a| (a.source, a.runtime, a.proven, a.conditional)))
 }

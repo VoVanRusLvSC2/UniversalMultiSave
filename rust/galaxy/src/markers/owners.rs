@@ -246,6 +246,7 @@ fn persistent(code: &str, field: &str) -> bool {
             .all(|arg| code.contains(&format!("UMS_PingState(\"{token}\",{field},{arg});")))
 }
 
+#[derive(Default)]
 pub struct Inputs<'a> {
     pub original: &'a str,
     pub transformed: &'a str,

@@ -108,6 +108,7 @@ impl Analysis<'_> {
         runtime: String,
         original: &str,
         sizes: Vec<(String, i32)>,
+        repaint: &str,
     ) -> Result<Option<Update>, Failure> {
         if (!original.contains("libNtve_gf_ActorLastCreated")
             && !original.contains("ActorFromDoodad"))
@@ -140,6 +141,20 @@ impl Analysis<'_> {
             if !files.iter().any(|s| s.contains(root)) {
                 candidates.insert(declaration(&path));
             }
+        }
+        // A static repaint recipe already reconstructs these exact slots.
+        // Installing an independent live journal would keep stale actor IDs
+        // after repaint and allocate a second set of unused runtime tables.
+        if !candidates.is_empty() && !repaint.is_empty() {
+            let transformed = format!("{code}\n{runtime}");
+            let claims = ums_galaxy::markers::owners::Inputs {
+                original,
+                transformed: &transformed,
+                repaint,
+                ..Default::default()
+            }
+            .classify(Default::default());
+            candidates.retain(|family| !claims.owners.contains_key(family));
         }
         if tail.contains("DataTableSetActor") || runtime.contains("DataTableSetActor") {
             candidates.insert("@table".into());

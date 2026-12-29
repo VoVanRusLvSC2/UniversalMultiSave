@@ -109,6 +109,33 @@ The final R2875 build of Unitazophobia took 200.70 seconds. Both the MPQ and the
 
 R2876 rechecked all twelve packed R2846 archives in 54.60 seconds. There were no field additions, losses or missing UI bindings relative to R2809. The 8,991 Supported and 262 Partial counts are unchanged.
 
+## Actor journals and widget evidence
+
+R2882 rebuilt all twelve original maps in three processes in 923.37 seconds. R2889 independently rechecked all twelve packed archives with the new shared-window verifier in 57.15 seconds. The reports retained 8,991 Supported and 262 Partial fields, with zero missing fields, added fields, removed UI fields, Blocked or Unsupported entries. These are counts of report entries. They do not measure in-game correctness.
+
+Hashing both the reports and the archives from both batches gave identical results for eleven maps. KSP 3 changed. Its only changed report row was the script snapshot. Comparing MPQ entries isolated the changes to MapScript.galaxy and Triggers. The script installed a second actor journal on three placements already managed by a generated replay routine. The general observer now defers to the existing owner only when the complete family has matching replay and release evidence.
+
+R2891 rebuilt KSP 3 after the ownership fix. Both its report and its archive matched R2846 byte for byte. R2892 rechecked the twelve R2846 archives against R2882 in 75.43 seconds with the R2891 verifier. Eleven R2882 outputs plus the corrected KSP 3 now match this single baseline exactly. Only KSP 3 was rebuilt after the last fix.
+
+For each of the twelve original map scripts, R2888 ran both diagnostic implementations over the same file-local Recovery facts. The comparison covered all 1,401 entries in those projections, including getters without proven constructors. Separately, each of the 178 partial UI fields in the packed reports matched one ObjectEvidence50 record by role and field path, counting repeated rows. Of these, 146 came from map code and 32 carried include provenance.
+
+| Diagnostic stage | Controls | Dialogs |
+| --- | ---: | ---: |
+| Untyped allocation site | 33 | 0 |
+| Known control type | 30 | 0 |
+| Missing publication | 18 | 0 |
+| Unresolved parent | 11 | 0 |
+| Escapes | 5 | 30 |
+| Mixed types | 1 | 0 |
+| Unknown write | 1 | 0 |
+| Single window | 0 | 19 |
+| Multiple or missing constructors | 0 | 12 |
+| Child sites | 0 | 11 |
+| No summary | 0 | 7 |
+| Total | 99 | 79 |
+
+The 33 untyped fields contain 69 individual unresolved sites. Four sites have a flow candidate and one has a linked-control candidate. The other 64 have no candidate in the five diagnostic routes. The 30 typed fields include eight with event callbacks. Among the 30 escaping dialogs, 18 list a retained hide operation. Before any change in status, verify the exact handler, ownership of the retained handle, any additional escape and per-seat readback. A matching operation name alone is insufficient.
+
 ## Remaining limits
 
 The following breakdown uses the byte-identical R2809 and R2846 reports. The entries count fields with limited restoration evidence, so a field with several limitations still appears once. Zero entries do not establish full game coverage.

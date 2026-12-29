@@ -1045,6 +1045,37 @@ unknown=placed_visual.replace("275","Next()")
 assert observe_map_actors({},unknown,"",unknown,ScriptState())[0]==unknown
 print("PASS GUI record with stable placed actor host and dynamic parent rejection")
 
+# A replayed actor must have exactly one owner even if the script also
+# matches the general dynamic actor observer. A projection of one array
+# slot alone cannot suppress the observer for another slot.
+replayed = """// Global Structures
+struct Visuals { actor[2] models; };
+// Global Variables
+Visuals gv_fx;
+void Create() {
+    libNtve_gf_CreateActorAtPoint("Flare",Point(1,2));
+    gv_fx.models[0]=libNtve_gf_ActorLastCreated();
+    libNtve_gf_CreateActorAtPoint("Flare",Point(3,4));
+    gv_fx.models[1]=libNtve_gf_ActorLastCreated();
+}
+void Stop() {
+    ActorSend(gv_fx.models[0],"Destroy");
+    gv_fx.models[0]=null;
+    ActorSend(gv_fx.models[1],"Destroy");
+    gv_fx.models[1]=null;
+}
+"""
+def replay_plan(recipe):
+    actor_state = ScriptState()
+    code, _ = observe_map_actors({},replayed,"",replayed,actor_state,recipe)
+    return code, actor_state.actor_owners
+assert replay_plan(replayed) == (replayed, set())
+for recipe in ("", replayed.replace("gv_fx.models[1]","gv_other.models[1]")):
+    rewritten, owned = replay_plan(recipe)
+    assert "UMSV47_libNtve_gf_CreateActorAtPoint" in rewritten and owned == {"gv_fx.models[]"}
+print("PASS static actor ownership suppresses duplicate journals only for complete families")
+
+
 from ums_scenario.analysis.ownership import trigger_ids
 from ums_scenario.analysis.records import compatible
 import xml.etree.ElementTree as ET
