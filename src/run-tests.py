@@ -33,12 +33,20 @@ def command(suite):
     return [*runner, str(suite)]
 
 
+def suite_environment(env, work):
+    # Packed builds also persist undo data under LOCALAPPDATA. Keep test
+    # backups off the developer's profile and isolated from other suites.
+    local = Path(work) / "Local"
+    local.mkdir()
+    return dict(env, TMP=work, TEMP=work, TMPDIR=work, LOCALAPPDATA=str(local))
+
+
 def run(suite, env, logs):
     started = perf_counter()
     # Test fixtures use the same project files for input. Keep all scratch
     # files local to a suite, including temporary files made by child tools.
     with tempfile.TemporaryDirectory(prefix="ums-") as work:
-        child = dict(env, TMP=work, TEMP=work, TMPDIR=work)
+        child = suite_environment(env, work)
         result = subprocess.run(command(suite), cwd=BASE, env=child,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     seconds = round(perf_counter() - started, 3)
@@ -68,7 +76,8 @@ def main():
     env.pop("PYTHONOPTIMIZE", None)  # Assertions are part of the regression checks.
     if args.jobs == 1 and not args.out:
         for suite in suites:
-            subprocess.run(command(suite), cwd=BASE, env=env, check=True)
+            with tempfile.TemporaryDirectory(prefix="ums-") as work:
+                subprocess.run(command(suite), cwd=BASE, env=suite_environment(env, work), check=True)
         return
     rows = []
     # Each script keeps its own interpreter. Group output by suite even
