@@ -201,21 +201,15 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
                     progress("Analyzing calls, waits and conversion risks")
                     staged=Path(tmp)/"analysis.json"
                     bind.analyze(folder,staged,audit_all=True)
-                    report=json.loads(staged.read_text("utf-8-sig"))
-                    info=report["audit"]
-                    from .tree_view import write_tree
+                    from ums_scenario.native import core
                     html = Path(tmp)/"tree.html"
-                    docs = [{"file":p.relative_to(folder).as_posix(), "text":text,
-                             "tree":report["syntaxTrees"][p.relative_to(folder).as_posix()]}
-                            for p,text in bind.local_sources(folder)[0].items()]
-                    write_tree(html,docs)
+                    functions,calls,waiting,unknown=core.scenario_tree(folder,staged,html)
                     progress("Publishing files")
                     path=storage()/"reports"/(Path(tmp).name+".analysis.json")
                     store_file(staged,path)
                     store_file(html,path.with_suffix(".html"))
-                    unknown=len(report["risks"])
-                    result=(f'{info["functions"]} functions    /    {len(info["sites"]):,} calls    /    '
-                            f'{len(info["waitingFunctions"])} may wait    /    {unknown} conversion risks',None,path.with_suffix(".html"),path)
+                    result=(f'{functions} functions    /    {calls:,} calls    /    '
+                            f'{waiting} may wait    /    {unknown} conversion risks',None,path.with_suffix(".html"),path)
             else:
                 players=[int(x.strip()) for x in ids.split(",")] if ids else None
                 target=prepare(source,mid,players,full,local_mods=assets,progress=progress)

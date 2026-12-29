@@ -1,7 +1,4 @@
-"""Self-contained local browser. Source files are data, never executable code."""
-import json
-
-TEMPLATE = """<!DOCTYPE html><html lang="en"><meta charset="utf-8">
+<!DOCTYPE html><html lang="en"><meta charset="utf-8">
 <title>UMS · Galaxy tree</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111318;color:#f1f3f6;font:15px system-ui}
@@ -64,10 +61,4 @@ function filter(){const term=$('q').value.toLowerCase();$('list').replaceChildre
 functions.forEach((f,i)=>{if(labels[i].some(s=>s.toLowerCase().includes(term)))item($('list'),'button',(registered.has(f[2])?'◆  ':'')+f[2]).onclick=()=>openFn(i)})}
 $('q').oninput=filter;filter();if(functions.length)openFn(Math.max(0,functions.findIndex(f=>registered.has(f[2]))))
 }
-</script></html>"""
-
-
-def write_tree(output, documents):
-    data = json.dumps(documents,ensure_ascii=False,separators=(",",":"))
-    with output.open("x", encoding="utf-8") as out:
-        out.write(TEMPLATE.replace("PAYLOAD",data.replace("<",r"\u003c")))
+</script></html>

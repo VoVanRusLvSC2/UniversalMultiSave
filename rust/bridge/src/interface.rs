@@ -25,6 +25,26 @@ fn scenario_coverage(
     .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
 }
 
+#[pyfunction]
+fn scenario_tree(
+    py: Python<'_>,
+    root: PathBuf,
+    report: PathBuf,
+    output: PathBuf,
+) -> PyResult<(usize, usize, usize, usize)> {
+    py.allow_threads(|| -> std::io::Result<_> {
+        let data = std::fs::read(report)?;
+        let result: serde_json::Value =
+            serde_json::from_slice(data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&data))?;
+        drop(data);
+        let counts = ums_map::tree::summary(&result)?;
+        ums_map::tree::write(&root, &result, &output)?;
+        Ok(counts)
+    })
+    .map_err(Into::into)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(scenario_tree, module)?)?;
     module.add_function(wrap_pyfunction!(scenario_coverage, module)?)
 }

@@ -28,6 +28,7 @@ pub mod script;
 pub mod sectors;
 pub mod sources;
 pub mod startup;
+pub mod tree;
 pub mod user_fields;
 mod xml;
 

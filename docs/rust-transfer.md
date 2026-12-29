@@ -193,6 +193,8 @@ The compiler uses the original source positions and lexical owners from Recovery
 | Upgrade effects | [catalog targets](../rust/map/src/catalog_targets.rs) |
 | Dialog builders and scenario linking | [Startup family proof](../rust/galaxy/src/transfer/builder_surfaces.rs), [editor and game insertion points](../rust/galaxy/src/linker.rs) |
 | GUI script placement | [Editor tree ordering](../rust/map/src/gui/binding.rs) uses lexical dependencies and nested categories. Python still supplies XML nodes and applies the insertion. |
+| List recipes | [Row journals](../rust/galaxy/src/transfer/registry/lists.rs) validate selection and publication indices for library and direct controls. |
+| Offline tree viewer | [Native writer](../rust/map/src/tree.rs) and [HTML template](../rust/map/src/tree.html) shared by the wizard and standalone CLI. Use `ums-map --coverage Map.SC2Map --audit-all --tree Report.html` to create a new report. |
 
 ## Following a dialog control through the planner
 

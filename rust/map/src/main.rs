@@ -8,7 +8,7 @@ use ums_map::build::{self, Environment};
 use ums_map::project::{Options, Project};
 
 const USAGE:&str="ums-map --prepare <editable.SC2Map> --basic [--runtime <UniversalMultiSave.SC2Mod>] [--id <id>]\n\
-ums-map --coverage <editable.SC2Map> [--audit-all] [--compiler-data <trusted ums_scenario>] [--dependency <folder>]...\n\
+ums-map --coverage <editable.SC2Map> [--audit-all [--tree <new.html>]] [--compiler-data <trusted ums_scenario>] [--dependency <folder>]...\n\
 ums-map --check-startup <expanded.SC2Map>\n\
 ums-map --repack <UMS component directory>\n\
 ums-map --remove <game.SC2Map> [--backup <recovery.zip>]\n\
@@ -35,6 +35,7 @@ fn run() -> io::Result<()> {
     let mut basic = false;
     let mut data = None;
     let mut audit = false;
+    let mut tree = None;
     let mut dependencies = Vec::new();
     while let Some(flag) = args.next() {
         match flag.to_str() {
@@ -49,6 +50,9 @@ fn run() -> io::Result<()> {
                     _ => Operation::Prepare,
                 };
                 action = Some((mode, std::path::absolute(args.next().ok_or_else(invalid)?)?));
+            }
+            Some("--tree") if tree.is_none() => {
+                tree = Some(std::path::absolute(args.next().ok_or_else(invalid)?)?);
             }
             Some("--audit-all") if !audit => audit = true,
             Some("--compiler-data") if data.is_none() => {
@@ -83,7 +87,8 @@ fn run() -> io::Result<()> {
         }
     }
     let (mode, source) = action.ok_or_else(invalid)?;
-    if basic != (mode == Operation::Prepare)
+    if (tree.is_some() && !audit)
+        || basic != (mode == Operation::Prepare)
         || (!basic && (id.is_some() || runtime.is_some()))
         || ((audit || data.is_some() || !dependencies.is_empty()) && mode != Operation::Coverage)
         || (backup.is_some() && mode != Operation::Remove)
@@ -96,15 +101,30 @@ fn run() -> io::Result<()> {
     if mode == Operation::Coverage {
         let data = data.unwrap_or_else(|| exe.with_file_name("ums_scenario"));
         let base = exe.parent().ok_or_else(invalid)?;
+        let inspect = |root: &std::path::Path| -> io::Result<serde_json::Value> {
+            let report = ums_map::coverage::standalone(root, &data, base, dependencies, audit)?;
+            if let Some(output) = tree {
+                if output
+                    .parent()
+                    .ok_or_else(invalid)?
+                    .canonicalize()?
+                    .starts_with(root.canonicalize()?)
+                {
+                    return Err(io::Error::other("Choose a tree report outside the map."));
+                }
+                ums_map::tree::write(root, &report, &output)?;
+            }
+            Ok(report)
+        };
         let report = if source.is_dir() {
-            ums_map::coverage::standalone(&source, &data, base, dependencies, audit)?
+            inspect(&source)?
         } else {
             // The archive adapter compares pre/post extraction inventories.
             // Keep the staging folder private and discard it before reporting.
             let temp = tempfile::tempdir()?;
             let folder = temp.path().join("input.SC2Map");
             ums_map::archive::stage(&source, &folder, &adapter)?;
-            ums_map::coverage::standalone(&folder, &data, base, dependencies, audit)?
+            inspect(&folder)?
         };
         serde_json::to_writer(std::io::stdout().lock(), &report)?;
         return Ok(());
