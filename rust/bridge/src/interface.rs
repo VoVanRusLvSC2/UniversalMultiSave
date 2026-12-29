@@ -6,6 +6,7 @@ use ums_galaxy::inline::Names;
 use ums_map::{coverage::Compiler, dependencies::Sources};
 
 #[pyfunction]
+#[pyo3(signature=(root, tools, inputs, engine, extra, audit=None))]
 fn scenario_coverage(
     py: Python<'_>,
     root: PathBuf,
@@ -13,9 +14,10 @@ fn scenario_coverage(
     inputs: Sources,
     engine: &Effects,
     extra: Names,
+    audit: Option<PathBuf>,
 ) -> PyResult<String> {
     py.allow_threads(|| {
-        let mut compiler = Compiler::new(&tools.0)?;
+        let mut compiler = Compiler::new(&tools.0)?.audit_all(audit.as_deref());
         compiler
             .report(&root, &inputs, &engine.0, &extra)
             .map(|data| data.to_string())

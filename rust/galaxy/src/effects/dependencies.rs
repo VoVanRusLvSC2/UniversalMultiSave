@@ -165,20 +165,32 @@ pub fn report(
 }
 
 pub fn describe(engine: &Effects, files: Vec<File>) -> Result<Value, String> {
+    describe_with(engine, files, |_, _, _| {})
+}
+
+/// Reuse the same resolved bodies for the action ledger and the wait graph.
+pub fn describe_with(
+    engine: &Effects,
+    files: Vec<File>,
+    mut collect: impl FnMut(String, String, Vec<Function>),
+) -> Result<Value, String> {
     let mut graph = vec![];
     let mut result = json!({});
     for (path, source, recovery) in files {
-        if !source.contains('{') {
-            continue;
-        }
-        for f in engine.functions(&source, recovery)? {
-            graph.push(summary(&f));
+        let functions = if source.contains('{') {
+            engine.functions(&source, recovery)?
+        } else {
+            Vec::new()
+        };
+        for f in &functions {
+            graph.push(summary(f));
             result[format!("{path}:{}:{}", f.line, f.name)] = json!({
                 "name":f.name,
                 "calls":f.calls.iter().map(|c|&c.0).collect::<BTreeSet<_>>(),
                 "waitLines":f.waits.iter().map(|c|c.1).collect::<Vec<_>>()
             });
         }
+        collect(path, source, functions);
     }
     let waits = suspending(&graph);
     for row in result.as_object_mut().unwrap().values_mut() {

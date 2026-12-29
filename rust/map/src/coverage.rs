@@ -1,5 +1,6 @@
 //! Read-only scenario inventory. All Galaxy and layout inputs are map data.
 //! Only the compiler installation may supply the Recovery language tools.
+mod linked;
 use crate::{
     components::{invalid, relative},
     dependencies::{self, Sources},
@@ -63,6 +64,7 @@ pub struct Compiler<'a> {
     worker: Session,
     tools: &'a Frontend,
     cache: Cache,
+    audit: Option<&'a Path>,
 }
 
 impl<'a> Compiler<'a> {
@@ -72,7 +74,13 @@ impl<'a> Compiler<'a> {
             worker: Session::new(tools.bundle("worker").map_err(invalid)?, false),
             tools,
             cache: Cache::default(),
+            audit: None,
         })
+    }
+
+    pub fn audit_all(mut self, data: Option<&'a Path>) -> Self {
+        self.audit = data;
+        self
     }
 
     fn tree(&mut self, source: &str) -> io::Result<Option<ums_galaxy::effects::Recovery>> {
@@ -166,12 +174,27 @@ impl<'a> Compiler<'a> {
             String::new()
         };
         value["libraryEffects"] = Value::Array(library.lines().map(Value::from).collect());
-        value["functions"] = effects::describe(engine, project).map_err(invalid)?;
+        let mut audit = self.audit.map(|_| linked::Audit::default());
+        value["functions"] = effects::describe_with(engine, project, |p, s, f| {
+            if let Some(audit) = &mut audit {
+                audit.record(p, s, f);
+            }
+        })
+        .map_err(invalid)?;
+        if let Some((audit, data)) = audit.zip(self.audit) {
+            audit.attach(&mut value, data, self.tools, &self.cache, inputs)?;
+        }
         Ok(value)
     }
 }
 
-pub fn standalone(root: &Path, data: &Path, base: &Path, paths: Vec<PathBuf>) -> io::Result<Value> {
+pub fn standalone(
+    root: &Path,
+    data: &Path,
+    base: &Path,
+    paths: Vec<PathBuf>,
+    audit: bool,
+) -> io::Result<Value> {
     // The Windows executable's main stack can be as small as the entire
     // Recovery VM stack budget. Leave native headroom so the VM can signal
     // recursion limits and retry deep trees on its isolated worker.
@@ -183,7 +206,9 @@ pub fn standalone(root: &Path, data: &Path, base: &Path, paths: Vec<PathBuf>) ->
                 let tools = frontend(data)?;
                 let config = std::env::var_os("UMS_GALAXY_SOURCES");
                 let inputs = dependencies::load(base, config.as_deref(), paths)?;
-                Compiler::new(&tools)?.inspect(root, &inputs)
+                Compiler::new(&tools)?
+                    .audit_all(audit.then_some(data))
+                    .inspect(root, &inputs)
             })?
             .join()
             .map_err(|_| io::Error::other("Scenario analysis worker failed"))?
@@ -197,8 +222,8 @@ mod tests {
     fn coverage_resolves_includes_external_waits_and_unicode_offsets() {
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path();
-        let tools = frontend(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario"))
-            .unwrap();
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let tools = frontend(&data).unwrap();
         fs::write(
             root.join("MapScript.galaxy"),
             "include \"Local\"\ninclude \"Unknown\"\n// 🪐\nvoid InitMap(){Start();}",
@@ -234,6 +259,21 @@ mod tests {
             "LibraryEffect\t1\tDelay\tPossible suspension via dependency"
         );
         assert_eq!(result["externalIncludes"].as_array().unwrap().len(), 1);
+        assert!(result.get("syntaxTrees").is_none());
+        let mut linked = Compiler::new(&tools)
+            .unwrap()
+            .audit_all(Some(&data))
+            .inspect(root, &external)
+            .unwrap();
+        let trees = linked["syntaxTrees"].as_object().unwrap();
+        assert_eq!(trees.len(), 3);
+        assert!(trees.contains_key("@dependency/0/Delay.galaxy"));
+        assert!(linked["stateDependencies"].is_object());
+        assert!(linked["audit"]["catalog"]["DialogControlSetVisible"].is_object());
+        for key in ["audit", "syntaxTrees", "stateDependencies", "dataClasses"] {
+            linked.as_object_mut().unwrap().remove(key).unwrap();
+        }
+        assert_eq!(linked, result);
         assert_eq!(fs::read_dir(root).unwrap().count(), 2);
     }
 }

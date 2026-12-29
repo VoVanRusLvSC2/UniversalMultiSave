@@ -129,7 +129,7 @@ def local_sources(source):
 
 
 @dependency_scope
-def coverage(source, dependencies=()):
+def coverage(source, dependencies=(), *, audit_all=False):
     """Run the same read-only report as the standalone Rust CLI."""
     import json
     from ums_scenario.analysis.call_graph import DEPENDENCY_WAITS, current_effects
@@ -138,7 +138,8 @@ def coverage(source, dependencies=()):
 
     inputs = (list(dependencies), list(dependency_files()))
     return json.loads(core.scenario_coverage(
-        source, _frontend(), inputs, current_effects(), set(DEPENDENCY_WAITS.get())
+        source, _frontend(), inputs, current_effects(), set(DEPENDENCY_WAITS.get()),
+        Path(__file__).parent / 'ums_scenario' if audit_all else None,
     ))
 
 
@@ -153,20 +154,7 @@ def analyze(source, destination=None, dependencies=(), verify=None, audit_all=Fa
         raise ValueError("Choose a new report outside the source map.")
     if any(p.is_symlink() for p in source.rglob("*")):
         raise ValueError("Symbolic links are not supported.")
-    result = coverage(source, dependencies)
-    if audit_all:
-        from ums_scenario.catalog.capabilities import audit
-        files,_ = local_sources(source)
-        from ums_scenario.frontend.recovery_ast import analyze_project
-        project = {p.relative_to(source).as_posix():s for p,s in files.items()}
-        for number, name, text in dependency_files():
-            project[f"@dependency/{number}/{name}"] = text
-        from ums_scenario.analysis.state_effects import dependency_graph
-        from ums_scenario.analysis.data_classes import gui_catalog, native_classes
-        result["dataClasses"] = {"galaxy":native_classes(), "editor":gui_catalog()}
-        result["syntaxTrees"] = analyze_project(project)
-        result["audit"] = audit({p.relative_to(source).as_posix():s for p,s in files.items()})
-        result["stateDependencies"] = dependency_graph(project, result["syntaxTrees"], result["audit"]["catalog"])
+    result = coverage(source, dependencies, audit_all=audit_all)
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         probe = Path(temp) / "Check.SC2Map"
         try:

@@ -25,16 +25,17 @@ try {
     $catalog = Join-Path $compiler 'catalog'
     New-Item -ItemType Directory -Path $frontend, $catalog | Out-Null
     Copy-Item -LiteralPath (Join-Path $root 'src/ums_scenario/frontend/recovery') -Destination $frontend -Recurse
-    foreach ($table in 'sdk_types.json','signatures.json') {
+    foreach ($table in 'sdk_types.json','signatures.json','gui_types.json') {
         Copy-Item -LiteralPath (Join-Path $root "src/ums_scenario/catalog/$table") -Destination $catalog
     }
     Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $destination
     $binary = Join-Path $destination 'ums-map.exe'
     $sample = Join-Path $root 'src/UniversalMultiSave_Test.SC2Map'
-    $coverage = & $binary --coverage $sample
+    $coverage = & $binary --coverage $sample --audit-all
     if ($LASTEXITCODE) { throw 'Packaged Recovery analysis failed.' }
     $report = $coverage | ConvertFrom-Json -AsHashtable
-    if ($report.waitCapacity -lt 512 -or $report.functions.Count -eq 0) {
+    if ($report.waitCapacity -lt 512 -or $report.functions.Count -eq 0 -or
+        !$report.syntaxTrees.Count -or !$report.audit.catalog.Count -or !$report.stateDependencies) {
         throw 'Packaged Recovery returned incomplete coverage.'
     }
     & $binary --help

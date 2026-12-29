@@ -5,7 +5,7 @@ prepares a separate playable map. The expanded compiler uses Rust, Python
 and the Recovery syntax tree. The game runs Galaxy. See the [Preview 3 notes](docs/preview-3.md) and
 [migration checks](docs/pre-1.0-coverage.md) for coverage and known gaps.
 
-See [field transfer architecture](docs/rust-transfer.md) for the current Rust modules and verification rules.
+See [field transfer architecture](docs/rust-transfer.md) for the current Rust modules and verification rules. The [twelve-map source comparison](docs/native-coverage-r2758.md) covers the standalone CLI and its limits.
 
 ## Public build 0.49
 
@@ -181,6 +181,7 @@ test on both a GUI project and a script-only map before copying the files.
 ```powershell
 ./tools/build_map_cli.ps1 -Output ./dist/ums-map
 ./dist/ums-map/ums-map.exe --coverage ./Example.SC2Map --dependency ./Library.SC2Mod
+./dist/ums-map/ums-map.exe --coverage ./Example.SC2Map --audit-all > audit.json
 ./dist/ums-map/ums-map.exe --prepare ./Example.SC2Map --basic
 ./dist/ums-map/ums-map.exe --remove ./Example_UMS.SC2Map
 ```
@@ -190,7 +191,10 @@ The read-only `--coverage` command accepts a packed map or component directory, 
 includes and prints JSON to standard output. Repeat the optional `--dependency`
 argument for external Galaxy source directories. The report lists functions,
 suspension paths, observed calls, layout bindings and unresolved includes.
-It does not build Expanded or verify saved game state. Only use
+Add `--audit-all` to include linked syntax trees, the SDK and editor data classes,
+the action catalog and the state dependency graph. This option can produce
+large reports. Redirect the output to a file outside the map.
+Coverage does not build Expanded or verify saved game state. Only use
 `--compiler-data` with a trusted UMS installation containing the bundled
 Recovery language tools.
 The CLI publishes a separate map next to the original and stores its private
