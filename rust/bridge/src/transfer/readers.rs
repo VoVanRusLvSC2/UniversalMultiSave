@@ -7,43 +7,45 @@ use ums_galaxy::{
     transfer::Names,
 };
 
+use crate::queries::analysis::RecoveryAnalysis;
+use ums_recovery::analysis::readers::Definition;
 #[pyfunction]
 fn region_readers(
     definitions: &Bound<'_, PyAny>,
     inherited: Names,
-    query: &Bound<'_, PyAny>,
+    analysis: &RecoveryAnalysis,
 ) -> PyResult<Names> {
-    let mut names = vec![];
-    let mut count = HashMap::<String, usize>::new();
-    let mut candidates = vec![];
+    let mut inputs = vec![];
     for function in definitions.try_iter()? {
         let f = function?;
-        let name = f.getattr("name")?.extract::<String>()?;
-        *count.entry(name.clone()).or_default() += 1;
-        if f.getattr("arguments")?.contains("region")? {
-            candidates.push((name.clone(), f));
-        }
-        names.push(name);
-    }
-    let mut requests = HashMap::new();
-    for (name, f) in candidates {
-        if count[&name] != 1 {
-            continue;
-        }
         let text = |attr: &str| f.getattr(attr)?.extract::<String>();
-        let src = format!(
-            "{} {name}({}){{\n{}\n}}",
-            text("kind")?,
-            text("arguments")?,
-            text("body")?
-        );
-        requests.extend(
-            query
-                .call1((src,))?
-                .extract::<HashMap<String, Vec<String>>>()?,
-        );
+        let declaration = if f.getattr("arguments")?.contains("region")? {
+            Some((text("kind")?, text("arguments")?, text("body")?))
+        } else {
+            None
+        };
+        inputs.push(Definition {
+            name: text("name")?,
+            declaration,
+        });
     }
-    Ok(readers::readers(inherited, &names, requests))
+    analysis.with(definitions.py(), move |reader| {
+        reader.region_readers(inputs, inherited)
+    })
+}
+
+#[pyfunction(signature=(analysis,parts,names,forwarded,allowed=None))]
+fn local_shapes(
+    py: Python<'_>,
+    analysis: &RecoveryAnalysis,
+    parts: (String, String, String),
+    names: Vec<String>,
+    forwarded: std::collections::BTreeMap<String, String>,
+    allowed: Option<Names>,
+) -> PyResult<HashMap<String, String>> {
+    analysis.with(py, move |reader| {
+        reader.local_shapes((&parts.0, &parts.1, &parts.2), names, allowed, forwarded)
+    })
 }
 
 #[pyfunction]
@@ -120,7 +122,15 @@ fn region_scope(names: Vec<String>) -> bool {
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("STOCK_REGION_READERS", readers::STOCK.to_vec())?;
-    module.add("NATIVE_REGION_READERS", readers::DIRECT.to_vec())?;
+    module.add(
+        "NATIVE_REGION_READERS",
+        readers::DIRECT
+            .iter()
+            .chain(&readers::GEOMETRY)
+            .copied()
+            .collect::<Vec<_>>(),
+    )?;
+    module.add_function(wrap_pyfunction!(local_shapes, module)?)?;
     module.add_function(wrap_pyfunction!(region_readers, module)?)?;
     module.add_function(wrap_pyfunction!(closed_shapes, module)?)?;
     module.add_function(wrap_pyfunction!(forwarded_shapes, module)?)?;

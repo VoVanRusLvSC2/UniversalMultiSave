@@ -42,18 +42,15 @@ def field_regions(ids, startup=()):
     return core.region_code(ids, startup, "fields")
 
 
-def local_shapes(declarations, initial, actions, data, readers=(), shape_inputs=None):
+def local_shapes(declarations, initial, actions, data, readers=None, shape_inputs=None):
     """Prove geometry-only use before dropping a live region reference."""
-    import json
-    from ..frontend.recovery_ast import _parser_input, _worker_parser
+    from ..frontend.recovery_ast import _analysis
 
     names = [name for kind, name in data if kind == "region" and name.isidentifier()]
-    if not names or (not shape_inputs and "RegionCircle" not in actions and "RegionRect" not in actions):
+    if not names:
         return {}
-    source = "\n".join(("bool ShapeWorker(){", declarations, initial, actions, "}"))
-    vm, _ = _worker_parser()
-    return json.loads(vm.get("umsLocalShapes")(_parser_input(source), json.dumps(names),
-                                                json.dumps(sorted(readers)), json.dumps(shape_inputs or {})))
+    return core.local_shapes(_analysis(), (declarations, initial, actions), names,
+                             shape_inputs or {}, None if readers is None else set(readers))
 
 
 def region_diagnostics(path, source, tree, ids, names):

@@ -18,6 +18,13 @@ pub const STOCK: [&str; 3] = [
     "libNtve_gf_UnitInRegion/2/1",
     "libNtve_gf_WidthOfRegion/1/0",
 ];
+pub const GEOMETRY: [&str; 5] = [
+    "RegionGetBoundsMin/1/0",
+    "RegionGetBoundsMax/1/0",
+    "RegionRandomPoint/1/0",
+    "RegionContainsPoint/2/0",
+    "RegionGetCenter/1/0",
+];
 pub const DIRECT: [&str; 2] = ["UnitGroup/5/2", "UnitCount/5/2"];
 
 /// Propagate only from proven leaves. A cycle cannot certify itself.

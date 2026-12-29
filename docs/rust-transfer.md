@@ -122,6 +122,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Native Recovery registration discovery, closure analysis and region instrumentation | [Registration analysis](../rust/recovery/src/analysis/regions.rs), [boolean guard AST](../src/ums_scenario/frontend/recovery/region_batches.js) |
 | Local and composite region events, checked phase ownership and duplicate detection | [Native listener audit](../rust/galaxy/src/transfer/listeners/single.rs) |
 | Compact event spans and include-aware ownership | [AST span source](../src/ums_scenario/frontend/recovery/region_batches.js), [coordinate validation](../rust/galaxy/src/transfer/listeners/discovery.rs), [proof](../rust/recovery/src/analysis/regions.rs) |
+| Region helper signatures, local shadowing, transitive reads and wait geometry | [Recovery reader inference](../rust/recovery/src/analysis/readers.rs), [fixed point](../rust/galaxy/src/inventory/readers.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

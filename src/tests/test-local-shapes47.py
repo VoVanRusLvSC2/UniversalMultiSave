@@ -128,6 +128,14 @@ for defs in (calls+override,calls+calls):
 print("PASS AST region readers through nested calls, null guards, overrides and ambiguous signatures")
 
 from ums_scenario.analysis.region_readers import DEPENDENCY_FUNCTIONS
+sample="point Sample(region a){return RegionGetCenter(a);}"
+masked=map_readers(functions(sample+"point RegionGetCenter(region r){Leak(r);return null;}"))
+assert "Sample/1/0" in map_readers(functions(sample))
+assert "Sample/1/0" not in masked
+assert not private("RegionGetCenter(zone);",masked)
+assert not private("Sample(zone);",masked)
+assert not private("RegionGetCenter(zone,1);",map_readers([]))
+assert "Sample/1/0" not in map_readers(functions(sample.replace("(a);","(a,1);")))
 token=DEPENDENCY_FUNCTIONS.set(tuple(functions(calls)))
 try:
     assert private("Layer(zone,u);",map_readers([]))

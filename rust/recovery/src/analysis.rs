@@ -16,6 +16,7 @@ mod events;
 mod labels;
 pub mod markers;
 pub mod objects;
+pub mod readers;
 pub mod regions;
 mod rewind;
 pub mod sight;
@@ -221,6 +222,62 @@ mod tests {
         )
         .unwrap()
     }
+    #[test]
+    fn region_reader_requires_the_actual_signature_and_body() {
+        use super::readers::Definition;
+        use ums_galaxy::inventory::readers::GEOMETRY;
+        let api = frontend();
+        let cache = Cache::default();
+        let mut session = Session::new(api.bundle("worker").unwrap(), false);
+        let mut reader = Analysis {
+            frontend: &api,
+            worker: &mut session,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let define = |name: &str, body: &str| Definition {
+            name: name.into(),
+            declaration: Some(("point".into(), "region r".into(), body.into())),
+        };
+        for (expr, shadow, valid) in [
+            ("RegionGetCenter(r)", None, true),
+            ("RegionGetCenter(r,1)", None, false),
+            ("RegionGetCenter(r)", Some("Leak(r);return null;"), false),
+            ("RegionGetCenter(r)", Some("return Sample(r);"), false),
+            (
+                "RegionGetCenter(r)",
+                Some("return RegionGetBoundsMax(r);"),
+                true,
+            ),
+        ] {
+            let mut input = vec![
+                define("Outer", "return Sample(r);"),
+                define("Sample", &format!("return {expr};")),
+            ];
+            if let Some(body) = shadow {
+                input.push(define("RegionGetCenter", body))
+            }
+            let allowed = reader
+                .region_readers(input, GEOMETRY.iter().map(|s| s.to_string()).collect())
+                .unwrap();
+            assert_eq!(allowed.contains("Sample/1/0"), valid);
+            assert_eq!(allowed.contains("Outer/1/0"), valid);
+            let shapes = reader
+                .local_shapes(
+                    (
+                        "region area;",
+                        "",
+                        "area=RegionCircle(p,2);Use(Outer(area));",
+                    ),
+                    vec!["area".into()],
+                    Some(allowed),
+                    Default::default(),
+                )
+                .unwrap();
+            assert_eq!(shapes.contains_key("area"), valid);
+        }
+    }
+
     #[test]
     fn regional_observers_keep_authored_orders_separate() {
         use ums_galaxy::{inventory::policy::Field, transfer::listeners::ownership::Inventory};

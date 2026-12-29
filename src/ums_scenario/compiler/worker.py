@@ -28,7 +28,7 @@ def timer_context(actions, code):
     return core.timer_context(actions, widths)
 
 
-def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inputs=None, markers=(), timed_markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None, frame_controls=None, inferred_slots=None, screen_plans=None):
+def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_inputs=None, markers=(), timed_markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None, frame_controls=None, inferred_slots=None, screen_plans=None):
     """Build a trigger worker without reevaluating original GUI conditions."""
     declarations, initial, actions, has_cursor = core.worker_section(body)
     from .marker_wait import marker_resume

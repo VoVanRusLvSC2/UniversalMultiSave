@@ -108,7 +108,7 @@ def _native(call, key):
     ) is not None
 
 
-def delayed_library_entries(root, code, next_owner, readers=(), shape_inputs=None):
+def delayed_library_entries(root, code, next_owner, readers=None, shape_inputs=None):
     """Remove the startup registration only when the GUI and script agree."""
     libraries = [
         lib for lib in root.findall("Library")

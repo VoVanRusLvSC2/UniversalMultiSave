@@ -1,8 +1,7 @@
 """Prove which region arguments cannot leak a handle to another owner."""
 from contextvars import ContextVar
-import json
 
-from ..frontend.recovery_ast import _parser_input, _worker_parser, _catalog
+from ..frontend.recovery_ast import _analysis, _catalog
 from ..native import core
 
 DEPENDENCY_FUNCTIONS = ContextVar("ums_region_functions", default=())
@@ -12,11 +11,7 @@ STOCK_READERS = frozenset(core.STOCK_REGION_READERS)
 
 
 def region_readers(definitions, inherited=()):
-    def query(source):
-        vm, _ = _worker_parser()
-        return json.loads(vm.get("umsRegionReaders")(_parser_input(source)))
-
-    return frozenset(core.region_readers(definitions, set(inherited), query))
+    return frozenset(core.region_readers(definitions, set(inherited), _analysis()))
 
 
 def map_readers(definitions):

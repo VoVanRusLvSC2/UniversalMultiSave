@@ -87,7 +87,7 @@ function umsPlayerVision(text, candidate) {
 // A region parameter can flow only into a known geometry query, another
 // proved reader argument, or a comparison against null. Return the required
 // callees for a conservative fixed point over all supplied definitions.
-function umsShapeRead(node,spell,tag) {
+function umsShapeRead(node,spell,tag,resolve=false) {
     const p=node.parent;
     if (tag(p)==="BinaryExpression" && ["==","!="].includes(spell(p.operatorToken)) &&
         spell(p.left===node?p.right:p.left)==="null") return "";
@@ -95,7 +95,7 @@ function umsShapeRead(node,spell,tag) {
     const position=p.arguments.indexOf(node);
     if (position<0) return null;
     const name=spell(p.expression);
-    if (position===0 && ["RegionRandomPoint","RegionGetCenter","RegionContainsPoint",
+    if (!resolve && position===0 && ["RegionRandomPoint","RegionGetCenter","RegionContainsPoint",
         "RegionGetBoundsMin","RegionGetBoundsMax"].includes(name)) return "";
     return name+"/"+p.arguments.length+"/"+position;
 }
@@ -113,7 +113,7 @@ function umsRegionReaders(source) {
         let valid=true;
         function visit(node) {
             if (tag(node)==="Identifier" && spell(node)===id) {
-                const reader=umsShapeRead(node,spell,tag);
+                const reader=umsShapeRead(node,spell,tag,true);
                 if (reader===null) valid=false;
                 else if (reader) needs.add(reader);
             }
@@ -161,7 +161,7 @@ function umsLocalShapes(source, names, readers, forwarded="{}") {
                      && tag(p.parent)==="ExpressionStatement") {
                 assign(id,p.right);
             } else {
-                const reader=umsShapeRead(node,spell,tag);
+                const reader=umsShapeRead(node,spell,tag,true);
                 if (reader===null || (reader && !proven.has(reader))) unsafe.add(id);
             }
         }
