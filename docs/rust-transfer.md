@@ -91,6 +91,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Packed XML rows and anchors | [Reconstruct bindings and check ownership independently](../rust/galaxy/src/inventory/stock/report.rs) |
 | Recovery projections | [Calls, source coordinates and snippets](../rust/recovery/src/analysis.rs), [trigger registrations](../rust/recovery/src/analysis/triggers.rs) and [object lifetimes](../rust/recovery/src/analysis/objects.rs) |
 | Temporary UI handles | [Scrolling labels](../rust/galaxy/src/frames/scroll.rs), [callback evidence](../rust/recovery/src/analysis/labels.rs) and [anchors, groups and repeated writes](../rust/galaxy/src/inventory/publication.rs) |
+| Game-only UI retention | [GUI actions](../rust/map/src/retention.rs) and [call-site guards](../rust/galaxy/src/inventory/retention.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

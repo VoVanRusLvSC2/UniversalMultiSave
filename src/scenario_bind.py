@@ -93,74 +93,15 @@ def bind(source, destination, dialogs, controls, verify_export=None):
 
 
 def retain(root, code):
-    """Replace standard GUI destruction with visibility actions in the copy only."""
-    elements = {e.get("Id"): e for e in root.findall("Element")}
-    used = {e.get("Id") for e in root.iter()}
+    """Apply the game-only XML edits after all Galaxy call counts agree."""
+    from ums_scenario.compiler.retain import guard_retained
+    from ums_scenario.native import core
 
-    def allocate(kind):
-        number = 0xAB170010 + len(used)
-        while f"{number:08X}" in used:
-            number += 1
-        uid = f"{number:08X}"
-        used.add(uid)
-        return ET.SubElement(root, "Element", Type=kind, Id=uid)
-
-    # Local handles expire with the invocation. Hiding them would leak controls.
-    locals_ = {v.get("Id") for owner in elements.values()
-               if owner.get("Type") in ("Trigger","FunctionDef")
-               for v in owner.findall("Variable[@Type='Variable']")}
-    for name, old, new, first, group, visible in [
-        ("Dialog", "F4B5BEE7", "72C1FB76", "CB9F19F9", "FF091149", "25A88BC6"),
-        ("DialogControl", "6BA3F195", "E37ACA0E", "21F36F40", "0EAACCBD", "3A302059"),
-    ]:
-        count = 0
-        local_count = 0
-        cutscenes = 0
-        for e in elements.values():
-            fn = e.find(f"FunctionDef[@Library='Ntve'][@Id='{old}']")
-            if fn is None:
-                continue
-            param = elements[e.find("Parameter").get("Id")]
-            ref = param.find("Variable")
-            if (param.find("Parameter[@Type='ParamDef']") is not None
-                    or (ref is not None and ref.get("Id") in locals_ and not ref.get("Library"))):
-                local_count += 1
-                continue
-            child=param.find("FunctionCall")
-            if name=="DialogControl" and child is not None:
-                call=elements.get(child.get("Id"))
-                if call is not None and call.find("FunctionDef[@Library='Ntve'][@Id='E6F8D690']") is not None:
-                    cutscenes+=1
-            count += 1
-            fn.set("Id", new)
-            elements[e.find("Parameter").get("Id")].find("ParameterDef").set(
-                "Id", first
-            )
-            for key in [group, visible]:
-                arg = allocate("Param")
-                ET.SubElement(e, "Parameter", Type="Param", Id=arg.get("Id"))
-                ET.SubElement(
-                    arg, "ParameterDef", Type="ParamDef", Library="Ntve", Id=key
-                )
-                if key == group:
-                    call = allocate("FunctionCall")
-                    ET.SubElement(
-                        call,
-                        "FunctionDef",
-                        Type="FunctionDef",
-                        Library="Ntve",
-                        Id="00000192",
-                    )
-                    ET.SubElement(
-                        arg, "FunctionCall", Type="FunctionCall", Id=call.get("Id")
-                    )
-                else:
-                    ET.SubElement(arg, "Value").text = "false"
-                    ET.SubElement(arg, "ValueType", Type="bool")
-        if count or local_count or name+"Destroy" in code:
-            from ums_scenario.compiler.retain import guard_retained
-            libraries=[e.get("Id") for e in root.findall("Library") if e.get("Id")]
-            code = guard_retained(code, name, count, local_count, cutscenes, libraries)
+    edited, libraries, checks = core.retention_plan(ET.tostring(root, encoding="unicode"), code)
+    for kind, counts in checks:
+        code = guard_retained(code, kind, *counts, libraries=libraries)
+    if edited is not None:
+        root[:] = ET.fromstring(edited)
     return code
 
 

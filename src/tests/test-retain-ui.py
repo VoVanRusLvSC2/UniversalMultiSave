@@ -1,0 +1,48 @@
+"""GUI retention is atomic across dialog and control actions."""
+from xml.etree import ElementTree as ET
+
+from scenario_bind import retain
+from ums_scenario.frontend.recovery_ast import verify_worker
+
+doc = """<TriggerData>
+<Library Id="Z"><Element Type="Variable" Id="A"/></Library>
+<Element Type="Trigger" Id="T"><Variable Type="Variable" Id="L"/></Element>
+<Element Type="FunctionCall" Id="D"><FunctionDef Library="Ntve" Id="F4B5BEE7"/><Parameter Id="P"/></Element>
+<Element Type="Param" Id="P"><ParameterDef Id="X"/><Variable Id="V"/></Element>
+<Element Type="FunctionCall" Id="C"><FunctionDef Library="Ntve" Id="6BA3F195"/><Parameter Id="Q"/></Element>
+<Element Type="Param" Id="Q"><ParameterDef Id="Y"/><FunctionCall Id="Movie"/></Element>
+<Element Type="FunctionCall" Id="Movie"><FunctionDef Library="Ntve" Id="E6F8D690"/></Element>
+<Element Type="FunctionCall" Id="Local"><FunctionDef Library="Ntve" Id="F4B5BEE7"/><Parameter Id="S"/></Element>
+<Element Type="Param" Id="S"><ParameterDef Id="X"/><Variable Id="L"/></Element>
+</TriggerData>"""
+source = """// 📍
+void libZ_Free(){DialogDestroy(gv_keep);}
+void Apply(int lv_local){
+    DialogDestroy(gv_items[Next()].menu);
+    DialogDestroy(lv_local);
+    DialogControlDestroy(CutsceneGetTriggerControl(gv_scene));
+}
+"""
+root = ET.fromstring(doc)
+original = ET.tostring(root)
+try:
+    retain(root, source.replace("CutsceneGetTriggerControl(gv_scene)", "gv_other"))
+except ValueError as exc:
+    assert "DialogControl" in str(exc), exc
+else:
+    raise AssertionError("Mismatched call family accepted")
+assert ET.tostring(root) == original
+
+changed = retain(root, source)
+assert changed.count("Next()") == 1
+assert "DialogDestroy(lv_local)" in changed
+assert "DialogDestroy(gv_keep)" in changed
+assert "UMSL47_HideDialogControl(CutsceneGetTriggerControl(gv_scene))" in changed
+assert "UMSL47_HideDialog(gv_items[Next()].menu)" in changed
+assert len(root.findall("Element/Value[.='false']")) == 2
+assert len(root.findall("Element/FunctionDef[@Id='00000192']")) == 2
+assert len(root.findall("Element/FunctionDef[@Id='F4B5BEE7']")) == 1
+assert len(root.findall("Element/FunctionDef[@Id='72C1FB76']")) == 1
+assert len(root.findall("Element/FunctionDef[@Id='E37ACA0E']")) == 1
+verify_worker(changed)
+print("PASS atomic GUI retention, local IDs, cutscene controls, library scope and single evaluation")
