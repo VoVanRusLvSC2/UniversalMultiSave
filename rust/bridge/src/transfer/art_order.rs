@@ -68,7 +68,7 @@ fn recipe_matches(body: Vec<String>, digest: &str, packed: bool) -> bool {
     )
 }
 #[pyfunction]
-fn verify_journals(
+fn verify_builders(
     py: Python<'_>,
     words: Vec<String>,
     rows: Vec<String>,
@@ -76,7 +76,44 @@ fn verify_journals(
 ) -> PyResult<()> {
     py.allow_threads(|| {
         let refs = words.iter().map(String::as_str).collect::<Vec<_>>();
-        packed::journals::verify(&refs, &rows, packed_script)
+        packed::builders::verify(&refs, &rows, packed_script)
+    })
+    .map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn verify_builder_inputs(words: Vec<String>, rows: Vec<String>) -> PyResult<()> {
+    let refs = words.iter().map(String::as_str).collect::<Vec<_>>();
+    packed::builders::inputs(&refs, &rows).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn verify_scroll_windows(
+    words: Vec<String>,
+    rows: Vec<String>,
+    packed_script: bool,
+) -> PyResult<()> {
+    let refs = words.iter().map(String::as_str).collect::<Vec<_>>();
+    packed::builders::scroll(&refs, &rows, packed_script).map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn parked_workers(
+    py: Python<'_>,
+    source: &str,
+    questions: Vec<packed::parked::Question>,
+) -> PyResult<Vec<Option<String>>> {
+    py.allow_threads(|| packed::parked::workers(source, questions))
+        .map_err(PyValueError::new_err)
+}
+#[pyfunction]
+fn verify_list_rows(
+    py: Python<'_>,
+    words: Vec<String>,
+    rows: Vec<String>,
+    fields: Names,
+    children: Names,
+) -> PyResult<()> {
+    py.allow_threads(|| {
+        let refs = words.iter().map(String::as_str).collect::<Vec<_>>();
+        packed::lists::verify(&refs, &rows, fields, children)
     })
     .map_err(PyValueError::new_err)
 }
@@ -92,6 +129,10 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(pair_journal, module)?)?;
     module.add_function(wrap_pyfunction!(pair_sites, module)?)?;
     module.add_function(wrap_pyfunction!(recipe_matches, module)?)?;
-    module.add_function(wrap_pyfunction!(verify_journals, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_builders, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_builder_inputs, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_scroll_windows, module)?)?;
+    module.add_function(wrap_pyfunction!(parked_workers, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_list_rows, module)?)?;
     Ok(())
 }

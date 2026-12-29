@@ -1,7 +1,7 @@
 //! The packed builder, publication and journal must refer to the same
 //! dialog generation. An intact helper in the wrong field is insufficient.
 use super::{
-    calls::{endpoints, lex, locate},
+    calls::{lex, locate},
     private::dependency,
     workers::{count, rows_of, Bodies},
     CHECK, PREP, RESET, SAVE,
@@ -14,7 +14,12 @@ use std::collections::{HashMap, HashSet};
 type Check<T> = Result<T, String>;
 const RESTORE: &str = "UMS_AutoRestore";
 
-fn builder<'a>(index: &Bodies<'a>, words: &[&str], key: &str, array: bool) -> Check<&'a [&'a str]> {
+pub(super) fn builder<'a>(
+    index: &Bodies<'a>,
+    words: &[&str],
+    key: &str,
+    array: bool,
+) -> Check<&'a [&'a str]> {
     let name = format!("UMSX_UI{key}");
     let body = index.get(&name)?;
     let args = if array { "int i0" } else { "" };
@@ -171,8 +176,12 @@ fn surfaces(words: &[&str], index: &Bodies, pairs: &HashSet<(&str, &str)>) -> Ch
     Ok(())
 }
 
-pub fn verify(words: &[&str], rows: &[String], packed: bool) -> Check<()> {
-    let index = Bodies::new(words, &endpoints(words)?);
+pub(super) fn verify_index(
+    words: &[&str],
+    rows: &[String],
+    packed: bool,
+    index: &Bodies,
+) -> Check<()> {
     let mut pending = HashSet::new();
     for [parent, child, _] in rows_of(rows, "ImagePair")? {
         if !pending.insert((parent, child)) {
@@ -180,14 +189,14 @@ pub fn verify(words: &[&str], rows: &[String], packed: bool) -> Check<()> {
         }
     }
     if !pending.is_empty() {
-        surfaces(words, &index, &pending)?;
+        surfaces(words, index, &pending)?;
     }
     let families = rows_of(rows, "FamilyHistory50")?;
     let sequences = rows_of(rows, "PairHistory50")?;
     let code = match (families.is_empty(), sequences.is_empty()) {
         (true, true) => return Ok(()),
-        (true, false) => pairs(words, &index, packed, &sequences, pending)?,
-        (false, true) => family(words, rows, &index, packed, &families)?,
+        (true, false) => pairs(words, index, packed, &sequences, pending)?,
+        (false, true) => family(words, rows, index, packed, &families)?,
         _ => return Err("Conflicting history dispatchers".into()),
     };
     if count(words, "UMSF50_Publish(")? != 2 + families.len() + sequences.len() {

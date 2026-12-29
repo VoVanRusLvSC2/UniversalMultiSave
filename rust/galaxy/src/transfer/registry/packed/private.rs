@@ -159,7 +159,7 @@ impl<'a> Inventory<'a> {
     }
 }
 
-fn retirement(
+pub(super) fn retirement(
     words: &[&str],
     rows: &[String],
     parent: &str,

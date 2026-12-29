@@ -67,6 +67,14 @@ for variant in (
 ):
     assert "ParkedWindow50\t" not in make(variant)[1]
 assert "ParkedWindow50\t" not in make(workers=runtime+worker)[1]
+# A plan can decline an ambiguous owner. Existing claims in an archive
+# must still fail if a second definition of that worker appears.
+try:
+    check(full + worker)
+except ValueError:
+    pass
+else:
+    raise AssertionError("duplicate parked worker passed packed verification")
 
 # Execute generated preparation and retirement with a strict handle registry.
 import re
