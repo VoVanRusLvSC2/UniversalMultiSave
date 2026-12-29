@@ -76,6 +76,9 @@ establish that a mission resumes after a checkpoint.
 | R2049–R2052 | Typed trigger dispatch slots | 188 Rust tests passed, one ignored, Clippy clean. The first integration run caught a lookup in the wrong template. All 26 scripts passed after correction, including 100-cycle table simulations, malformed masks and independent diagnostics. |
 | R2053–R2055 | Runtime modules and campaign AI | 191 Rust tests passed, one ignored, Clippy clean. 428/428 adapter and report comparisons matched R2048. 71/72 scripts passed initially. The retry fixture still injected Python QuickJS exceptions. It passed separately with the Rust bridge error, one isolated retry and propagation of repeat failures. |
 | R2056–R2058 | Native field inventory checks and lifecycle wiring | 193 Rust tests passed, one ignored, Clippy clean. 91 scripts passed, including the updated recovery retry test. 428/428 comparisons matched. A separate failing example from R2048 now preserves authored Data Table keys containing `@FIELDS`, `$capture`, `$install` and `UMS_OnLoaded(`. |
+| R2048 | One native transfer pass at 7588670 | 12 packed maps in 856.30 s. All archive and report hashes matched R1961. |
+| R2059–R2060 | Local Preview 3 executable at 3c28bfb | Startup check passed. The Cyrillic Mining Station name and source hash survived conversion. Only the original and play copy appeared before removal. All 69 cleaned components matched, including Triggers. |
+| R2062–R2065 | Live dialog owner projection after Preview 3 | 195 Rust tests passed, one ignored, Clippy clean. 130 regression scripts passed. 348 projected owner links matched on Recovery data from 12 scripts with synthetic dimensions. Six bounds and two include sets per script plus 2,500 generated graphs also matched. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

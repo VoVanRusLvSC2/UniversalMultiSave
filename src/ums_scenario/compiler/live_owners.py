@@ -2,175 +2,19 @@
 from collections import Counter, defaultdict
 
 from ..frontend.recovery_ast import index
+from ..native import core
 from ..source import shape
 from ..templates import galaxy
 
 
-def project_parent(parent, child, projections, dimensions):
-    """Project the child loop indices onto the named parent, after bounds checks."""
-    axes = projections.get((shape(child), shape(parent)), set())
-    if len(axes) != 1 or None in axes:
-        return None
-    axes = next(iter(axes))
-    outer = dimensions.get(parent, ())
-    inner = dimensions.get(child, ())
-    if len(axes) != len(outer) or not axes:
-        return None
-    selectors = []
-    for axis, (_, size) in zip(axes, outer):
-        if isinstance(axis, str):
-            if inner or not axis.isdecimal() or len(axis)>9 or str(int(axis))!=axis or int(axis)>=int(size):
-                return None
-            selectors.append(axis)
-        elif type(axis) is int and 0 <= axis < len(inner) and int(inner[axis][1]) <= int(size):
-            selectors.append(inner[axis][0])
-        else:
-            return None
-    # Substitute simultaneously, including permutations such as [j][i].
-    parts = parent.split("[")
-    return parts[0] + "".join("[" + selector + "]" + part.split("]", 1)[1]
-                              for selector, part in zip(selectors, parts[1:]))
-
-
-def _literal_windows(facts, candidates, dimensions):
-    """Match only uniquely registered, in-bounds dialog cells.
-
-    A single computed writer can replace any literal slot. In that case
-    decline the entire array, even if the other writers all use constants.
-    """
-    registered = defaultdict(list)
-    for name, kind, pos in facts["registrations"]:
-        if kind == "Dialog":
-            registered[name].append(pos)
-    slots = {(name, pos): slot for name, slot, pos in facts.get("literalSlots", ())}
-    sites = defaultdict(list)
-    literal_sites = dict(facts.get("dialogSlots", ()))
-    for i, (name, kind, origin) in enumerate(facts["widgetOwners"]):
-        if kind == "Dialog":
-            sites[name].append((origin, literal_sites.get(i)))
-    for name, positions in registered.items():
-        if name not in candidates or not name.endswith("[]"):
-            continue
-        kind, path = candidates[name]
-        axes = dimensions.get(path, ())
-        if kind != "Dialog" or len(axes) != 1 or len(sites[name]) != len(positions):
-            continue
-        if not all(origin.startswith("#") for origin, _ in sites[name]):
-            continue
-        indices = [slots.get((name, pos)) for pos in positions]
-        if None in indices or sorted(indices) != sorted(slot or "" for _, slot in sites[name]):
-            continue
-        # Multiple LastCreated reads can name one allocation. Preserve all
-        # registrations above, then require a one-to-one site/cell relation.
-        # Collapsing by constructor text would merge distinct allocations.
-        by_cell = defaultdict(set)
-        by_site = defaultdict(set)
-        for origin, slot in sites[name]:
-            by_cell[slot].add(origin)
-            by_site[origin].add(slot)
-        for slot, origins in by_cell.items():
-            if len(origins) != 1 or len(slot) > 9 or not slot.isdecimal() or int(slot) >= int(axes[0][1]):
-                continue
-            origin = next(iter(origins))
-            if len(by_site[origin]) == 1:
-                yield origin, name[:-2] + "[" + slot + "]"
-
-
 def resolve(tree, fields, dimensions=None, include_names=()):
-    """Match typed scalar windows to controls, preserving all child indices.
-
-    wholeRecords includes ordinary uses of integer handles. Only a record
-    root can hide writes to its members via a whole-structure operation.
-    """
+    """Bind each live child to a unique parent, retaining AST encounter order."""
     facts = tree.get("widgets")
     if tree["errors"] or not facts or facts.get("unknownRetirement", facts["all"]):
         return {}
-    windows_only = facts.get("liveWindows", ())
-    valid = {name for name, _, _ in windows_only if "[]" in name} - set(facts.get("badLiveWindows", ()))
-    excluded = (set(facts["invalidWrites"]) - valid) | set(facts["destroyed"])
-    projections = defaultdict(set)
-    for child, parent, axes in facts.get("ownerIndices", ()):
-        projections[child, parent].add(tuple(axes) if axes else None)
-    whole = set(tree.get("wholeRecords", ()))
-    globals_ = {name: kind for name, kind, *_ in tree["state"]["globals"]}
-    candidates = {}
-    for path, kind in fields.items():
-        name = shape(path)
-        root = name.split(".", 1)[0].split("[", 1)[0]
-        if root in excluded or name in excluded or root not in globals_ or root in {"k","p","mask"}:
-            continue
-        if "." in name:
-            if root in whole:
-                continue
-        elif globals_[root] != "int":
-            continue
-        if kind == "Control" or kind == "Dialog":
-            candidates[name] = (kind, path)
-
-    origins = defaultdict(set)
-    windows = defaultdict(set)
-    aliases = dict(facts.get("dialogAliases", ()))
-    external_windows = {
-        tag for field, role, tag in facts["widgetOwners"]
-        if role == "Dialog" and field.split(".")[0].split("[")[0] in include_names
-    }
-    for site, parent, helper in facts.get("callerOwners", ()):
-        if parent in external_windows:
-            continue
-        name, role, owner = facts["widgetOwners"][site]
-        if (role == "Control" and owner == "?" and site not in aliases and helper not in include_names
-                and name.split(".")[0].split("[")[0] not in include_names):
-            aliases[site] = parent
-    for site, parent, axes, helper in facts.get("parameterOwners", ()):
-        name = facts["widgetOwners"][site][0]
-        if site in aliases or any(key in include_names for key in
-                (helper, parent.split(".")[0].split("[")[0], name.split(".")[0].split("[")[0])):
-            continue
-        aliases[site] = parent
-        projections[name, parent].add(tuple(axes))
-    for i, (name, kind, owner) in enumerate([*facts["widgetOwners"], *windows_only]):
-        if kind == "Control":
-            owner = aliases.get(i, owner)
-        if name in candidates and candidates[name][0] == kind:
-            origins[name].add(owner)
-    for name, owners in origins.items():
-        if candidates[name][0] == "Dialog" and len(owners) == 1:
-            site = next(iter(owners))
-            if site.startswith("#"):
-                if "[]" not in name:
-                    windows[site].add(name)
-                windows[name].add(name)
-    # A LastCreated handoff at a fixed array cell can identify a parent
-    # without projecting a child loop index. Keep collisions ambiguous.
-    if facts.get("dialogSlots"):
-        for site, path in _literal_windows(facts, candidates, dimensions or {}):
-            windows[site].add(path)
-            windows[path].add(path)
-    result = {}
-    for name, owners in origins.items():
-        kind, path = candidates[name]
-        # A heterogeneous dialog array has no unique family-wide owner.
-        # Resolve the selected cell against its independently proven origin.
-        if kind == "Control" and len(owners) == 1:
-            owner = next(iter(owners))
-            if owner in candidates and candidates[owner][0] == "Dialog" and "[]" in owner and not (dimensions or {}).get(path):
-                exact = project_parent(candidates[owner][1], path, projections, dimensions or {})
-                if exact and windows.get(exact) == {exact}:
-                    result[path] = exact
-                continue
-        if kind != "Control" or any(len(windows[owner]) != 1 for owner in owners):
-            continue
-        parents = set().union(*(windows[owner] for owner in owners))
-        if len(parents) == 1:
-            parent = parents.pop()
-            if "[]" in parent:
-                # A constructor position alone cannot identify its indexed slot.
-                if owners != {parent}:
-                    continue
-                parent = project_parent(candidates[parent][1], path, projections, dimensions or {})
-            if parent:
-                result[path] = parent
-    return result
+    candidates = [(path, shape(path), kind) for path, kind in fields.items()
+                  if kind in ("Control", "Dialog")]
+    return dict(core.live_parents(tree, candidates, dimensions or {}, include_names))
 
 
 def _distinct_slots(slots, dimensions):

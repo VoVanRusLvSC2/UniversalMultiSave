@@ -2,6 +2,7 @@
 //! share a checked array envelope and the same plan for resolving owners.
 mod events;
 mod linked;
+mod live_owners;
 mod pipeline;
 mod registered;
 mod selections;
@@ -118,6 +119,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(area_witness, module)?)?;
     module.add_function(wrap_pyfunction!(null_statement, module)?)?;
     linked::register(module)?;
+    live_owners::register(module)?;
     registered::register(module)?;
     windows::register(module)?;
     surface::register(module)?;
