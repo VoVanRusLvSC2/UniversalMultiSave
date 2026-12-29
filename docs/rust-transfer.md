@@ -87,6 +87,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Editor and SDK differences, call sites and advisory lifetime warnings | [source audit](../rust/galaxy/src/consequences/ledger.rs) |
 | Names shared by map and includes, literal handles and startup imports | [file scope](../rust/galaxy/src/inventory/scope.rs) |
 | Map-owned script storage | [Declaration owners and export visibility](../rust/galaxy/src/inventory/project.rs) |
+| Startup XML arrays and relative panel children | [Ownership, layout and phase guards](../rust/galaxy/src/inventory/stock.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

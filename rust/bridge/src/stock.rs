@@ -1,0 +1,176 @@
+//! Adapt Recovery array facts and keep legacy schema tuples at the boundary.
+use pyo3::prelude::*;
+use std::collections::{HashMap, HashSet};
+use ums_galaxy::{
+    inventory::stock::{Cells, Child, Part, Roster, Rule, Slots, Startup},
+    transfer::{Names, Routes},
+};
+
+type Scope = (Routes, Names, Names);
+type Layout = (usize, String, bool, Cells);
+type Attachment = (String, String, String, String, usize, usize, usize, usize);
+type ArrayFact = (String, usize, bool, Vec<String>);
+type ChildFact = (
+    String,
+    String,
+    String,
+    String,
+    usize,
+    Option<(usize, usize)>,
+    usize,
+    Vec<String>,
+);
+type Edit<T> = (usize, String, String, T);
+
+fn context(rows: &Bound<'_, PyAny>, scope: Scope, report: Vec<String>) -> PyResult<Startup> {
+    let mut fields = Vec::new();
+    for row in rows.try_iter()? {
+        let row = row?;
+        if row.get_item(1)?.extract::<String>()? == "Control" {
+            fields.push(crate::transfer::domains::field(&row)?);
+        }
+    }
+    let (triggers, shared, imports) = scope;
+    Ok(Startup::new(fields, triggers, shared, imports, report))
+}
+
+#[pyfunction]
+fn stock_arrays(
+    rows: &Bound<'_, PyAny>,
+    scope: Scope,
+    report: Vec<String>,
+    facts: Vec<ArrayFact>,
+    bindings: HashMap<String, Vec<Rule>>,
+    positioned: Names,
+    excluded: Names,
+) -> PyResult<Vec<Edit<(String, Layout)>>> {
+    let ctx = context(rows, scope, report)?;
+    let mut edits = vec![];
+    let mut claimed = HashSet::new();
+    for (name, width, sized, chain) in facts {
+        let Some(rules) = bindings.get(&format!("{name}[i0]")) else {
+            continue;
+        };
+        let candidate = Roster {
+            name,
+            width,
+            sized,
+            chain,
+        };
+        if let Some(change) = ctx.roster(candidate, rules, &positioned, &excluded) {
+            if !claimed.insert(change.row) {
+                continue;
+            }
+            let (
+                path,
+                Slots {
+                    width,
+                    kind,
+                    sized,
+                    cells,
+                },
+            ) = change.value;
+            edits.push((
+                change.row,
+                change.message,
+                change.note,
+                (path, (width, kind, sized, cells)),
+            ));
+        }
+    }
+    Ok(edits)
+}
+
+#[pyfunction]
+fn stock_children(
+    rows: &Bound<'_, PyAny>,
+    scope: Scope,
+    report: Vec<String>,
+    facts: Vec<ChildFact>,
+    panels: Names,
+    targets: HashMap<String, HashSet<usize>>,
+) -> PyResult<Vec<Edit<Attachment>>> {
+    let ctx = context(rows, scope, report)?;
+    let mut edits = vec![];
+    let mut claimed = HashSet::new();
+    for (name, panel, kind, base, offset, range, writes, chain) in facts {
+        let candidate = Child {
+            name,
+            panel,
+            kind,
+            base,
+            offset,
+            range,
+            writes,
+            chain,
+        };
+        if let Some(change) = ctx.child(candidate, &panels, &targets) {
+            if !claimed.insert(change.row) {
+                continue;
+            }
+            let Part {
+                path,
+                panel,
+                kind,
+                slots,
+                offset,
+                width,
+                low,
+                high,
+            } = change.value;
+            edits.push((
+                change.row,
+                change.message,
+                change.note,
+                (path, panel, kind, slots, offset, width, low, high),
+            ));
+        }
+    }
+    Ok(edits)
+}
+
+#[pyfunction]
+fn stock_layout_symbol(field: &str) -> String {
+    Slots::symbol(field)
+}
+
+#[pyfunction]
+fn stock_layout(field: &str, layout: Layout, phase: usize) -> String {
+    let (width, kind, sized, cells) = layout;
+    let plan = Slots {
+        width,
+        kind,
+        sized,
+        cells,
+    };
+    if phase == 0 {
+        plan.render(field)
+    } else {
+        plan.guard(field, phase)
+    }
+}
+
+#[pyfunction]
+fn stock_attachment(part: Attachment, before: bool) -> String {
+    let (path, panel, kind, slots, offset, width, low, high) = part;
+    Part {
+        path,
+        panel,
+        kind,
+        slots,
+        offset,
+        width,
+        low,
+        high,
+    }
+    .guard(before)
+}
+
+pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(stock_arrays, module)?)?;
+    module.add_function(wrap_pyfunction!(stock_children, module)?)?;
+    module.add_function(wrap_pyfunction!(stock_layout_symbol, module)?)?;
+    module.add_function(wrap_pyfunction!(stock_layout, module)?)?;
+    module.add_function(wrap_pyfunction!(stock_attachment, module)?)?;
+    Ok(())
+}

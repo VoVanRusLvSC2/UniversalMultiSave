@@ -18,6 +18,7 @@ pub mod shapes;
 pub mod slots;
 pub mod startup;
 pub mod startup_controls;
+pub mod stock;
 pub mod subscriptions;
 pub mod values;
 pub mod widget_sites;

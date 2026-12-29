@@ -222,6 +222,7 @@ mod queries;
 mod recovery;
 mod registrations;
 mod script_scope;
+mod stock;
 mod transfer;
 mod vision;
 mod vm;
@@ -254,6 +255,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     catalog::register(module)?;
     consequences::register(module)?;
     declarations::register(module)?;
+    stock::register(module)?;
     frames::register(module)?;
     transfer::register(module)?;
     observers::register(module)?;

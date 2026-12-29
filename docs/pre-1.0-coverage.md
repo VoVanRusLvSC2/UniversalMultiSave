@@ -158,6 +158,7 @@ establish that a mission resumes after a checkpoint.
 | R2400, R2402–R2403 | [Local Windows executable](expanded-r2380.md#local-windows-build) | Startup, Cyrillic file name, removal and 69 original components passed on Mining Station. Repeating the build with matching map identity reproduced the batch archive and report. |
 | R2404–R2406 | Single-pass include scope, handle proofs and ownership of startup calls | 365 Rust tests passed, one ignored, strict Clippy clean. All 85 host checks passed. R2404 recorded the twelve inventories before migration for a subsequent comparison. |
 | R2407–R2410 | GUI, script and library storage ownership | 367 Rust tests passed, one ignored, strict Clippy clean. All 85 host checks and the new multiple-source fixture passed. The 103 inventory digests per map matched R2404 on all twelve original maps. All 430 Preview 3 pairs matched. |
+| R2411–R2416 | XML slots, relative targets and phase guards | 369 Rust tests passed, one ignored, strict Clippy clean. All 181 host checks and 430 Preview 3 pairs passed. Rechecking the twelve R2380 archives took 84.53 s. Replaying the original Party and Boss syntax trees with the report inputs reproduced two rosters and three children. The first replay omitted the separate child owner. R2416 supplied all startup callbacks. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies
