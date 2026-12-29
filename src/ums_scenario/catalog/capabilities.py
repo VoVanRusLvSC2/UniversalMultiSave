@@ -1,11 +1,8 @@
 """Evidence ledger. A known signature or adapter does not prove a round trip."""
 from pathlib import Path
 import json
-from ..analysis.actions import ACTION_IDS
-from ..analysis.state_effects import evidence
 from ..native import core
 from ..analysis.call_graph import functions
-from ..frontend.calls import calls
 
 DATA = Path(__file__).with_name("signatures.json")
 effect = core.action_effect
@@ -34,65 +31,13 @@ def generate(editor, sdk, triggerlib=None):
 
 
 def audit(sources):
-    catalog = json.loads(DATA.read_text("utf-8"))
-    conflicts = []
-    differences = []
-    supplemental = json.loads(DATA.with_name("sdk_types.json").read_text("utf-8"))
-    for source, entries in supplemental.items():
-        for name, signature in entries.items():
-            if isinstance(signature, list) and name not in catalog:
-                catalog[name] = dict(sdk=signature, sources=[source])
-    for name, item in catalog.items():
-        flags = item.get("guiFlags",[])
-        # Editor flags describe use in the GUI. A value-returning call can mutate state.
-        category = next((flag for flag in ("Event","Action","Condition","Call","Operator")
-                         if flag in flags), "Declaration")
-        item.update(category=category, effect=effect(name), adapter=name in ACTION_IDS,
-                    recorded=None, verified=None)
-        item["evidence"] = evidence(name, item["effect"], False, True)
-        if "sdk" in item and "editor97563" in item and item["sdk"]!=item["editor97563"]:
-            conflicts.append(name)
-            editor, sdk = item["editor97563"], item["sdk"]
-            differences.append(dict(name=name, editor=editor, sdk=sdk,
-                reason="return type" if editor[1:]==sdk[1:] else
-                       "event trigger parameter" if editor[1:2]==["trigger"] and editor[2:]==sdk[1:] else "parameters",
-                confirmedInGame=False))
-    bodies = [(file,f) for file,source in sources.items() for f in functions(source)]
-    local = {f.name for _,f in bodies}
-    waiting = {f.name for _,f in bodies if f.waits}
-    while True:
-        before = len(waiting)
-        waiting.update(f.name for _,f in bodies if any(n in waiting for n,_ in f.calls))
-        if before == len(waiting):
-            break
-    from ..analysis.lifetime import call_chains, observations
-    paths = call_chains(bodies)
-    sites = []
-    for file,f in bodies:
-        base = sources[file].count("\n",0,f.body_start)
-        nodes = list(calls(f.body))
-        warnings = dict(observations(f,nodes))
-        for c in nodes:
-            if c.name in {"if","for","switch","while","return"}:
-                continue
-            entry = catalog.get(c.name,{})
-            row = dict(file=file, owner=f.name, line=base+c.line, start=f.body_start+c.start,
-                       end=f.body_start+c.end, name=c.name, arity=len(c.args),
-                       effect="Local" if c.name in local else entry.get("effect",effect(c.name)),
-                       adapter=entry.get("adapter",False))
-            if entry:
-                entry["evidence"]["parsed"] = True
-            if c.index in warnings:
-                row.update(reason=warnings[c.index],origin="Map",callChain=paths.get(f.name,[f.name]))
-            if c.name in conflicts:
-                row["signatureConflict"] = True
-            if c.name in waiting:
-                row["mayWait"] = True
-            if c.name not in local and c.name not in catalog and row["effect"]=="Unclassified":
-                row["reason"]="No declaration or implementation available"
-            sites.append(row)
-    return dict(catalog=catalog, conflicts=conflicts, signatureDifferences=differences, sites=sites,
-                functions=len(bodies), waitingFunctions=sorted(waiting))
+    files = [
+        (path, code, [(f.name, f.body_start, f.body_end, f.calls, bool(f.waits))
+                      for f in functions(code)])
+        for path, code in sources.items()
+    ]
+    return json.loads(core.action_ledger(
+        DATA.read_text("utf-8"), DATA.with_name("sdk_types.json").read_text("utf-8"), files))
 
 
 if __name__ == "__main__":

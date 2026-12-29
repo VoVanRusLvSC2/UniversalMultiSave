@@ -1,6 +1,7 @@
 //! State effects over the linked Recovery tree. Direct calls propagate waits,
 //! a background callback propagates its writes but cannot suspend its caller.
 pub mod catalog;
+pub mod ledger;
 
 use crate::source::ScalarText;
 use serde_json::{json, Value};

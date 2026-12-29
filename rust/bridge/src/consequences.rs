@@ -44,8 +44,20 @@ fn consequence_graph(sources: Vec<Source>, catalog: Ledger) -> PyResult<String> 
         .map_err(PyValueError::new_err)
 }
 
+#[pyfunction]
+fn action_ledger(
+    editor: &str,
+    sdk: &str,
+    files: Vec<consequences::ledger::Source>,
+) -> PyResult<String> {
+    consequences::ledger::audit(editor, sdk, &files)
+        .map(|report| report.to_string())
+        .map_err(PyValueError::new_err)
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("ACTION_PROPERTIES", catalog::PROPERTIES.clone())?;
+    module.add_function(wrap_pyfunction!(action_ledger, module)?)?;
     module.add_function(wrap_pyfunction!(action_effect, module)?)?;
     module.add_function(wrap_pyfunction!(action_evidence, module)?)?;
     module.add_function(wrap_pyfunction!(consequence_graph, module)?)?;
