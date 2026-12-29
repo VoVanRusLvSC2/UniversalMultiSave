@@ -228,6 +228,7 @@ mod script_scope;
 mod stock;
 mod transfer;
 mod vision;
+mod visual;
 mod vm;
 
 #[pyfunction]
@@ -269,6 +270,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     inline::register(module)?;
     locals::register(module)?;
     planning::register(module)?;
+    visual::register(module)?;
     cinema::register(module)?;
     script_scope::register(module)?;
     registrations::register(module)?;

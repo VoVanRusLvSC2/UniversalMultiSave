@@ -229,6 +229,25 @@ impl RecoveryAnalysis {
     ) -> PyResult<Option<Periodic>> {
         self.with(py, |a| a.periodic_site(source, owner, event))
     }
+    fn pin_scroll(&self, py: Python<'_>, actions: &str, decl: &str) -> PyResult<(String, String)> {
+        self.with(py, |a| a.scrolling(actions, decl))
+    }
+    fn pin_portraits(
+        &self,
+        py: Python<'_>,
+        actions: &str,
+        decl: &str,
+    ) -> PyResult<(String, String)> {
+        self.with(py, |a| a.portraits(actions, decl))
+    }
+    fn transient_panel(
+        &self,
+        py: Python<'_>,
+        actions: &str,
+        body: &str,
+    ) -> PyResult<(String, Vec<String>)> {
+        self.with(py, |a| a.transient_panel(actions, body))
+    }
     fn scroll_targets(&self, py: Python<'_>, actions: &str) -> PyResult<Vec<Vec<usize>>> {
         self.with(py, |a| a.scroll_targets(actions))
     }

@@ -23,6 +23,7 @@ pub mod regions;
 mod rewind;
 pub mod sight;
 pub mod triggers;
+mod visual;
 
 pub struct Analysis<'a> {
     pub frontend: &'a Frontend,

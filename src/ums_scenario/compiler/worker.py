@@ -132,17 +132,13 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
     handoffs = pending_ui(tree, code, declarations, scalars, destinations) if "LastCreated" in actions and "Dialog" in actions else {}
     profiles = profile_reads(tree, code, scalars) if "BankLastCreated" in actions else {}
     profile_label = bind_profile_label(tree, code, name, profiles, destinations)
-    from .visual_waits import bind_sequence_parent, panel_plan
-    panel = None if panel_replay else panel_plan(actions,audiences)
-    if panel:
-        from .visual_waits import bind_sequence_locals
-        bind_sequence_locals(panel, data, tree)
-        bind_sequence_parent(panel, tree, locals_, body)
+    from .visual_waits import sequence
+    panel = None if panel_replay else sequence(actions, audiences, tree, data, locals_, body)
     extra, data, required = core.worker_reads(data, scalars, dict(
         steps=count, handoffs={pc: info[2] for pc, info in handoffs.items()},
         profiles=[(pc, player) for pc, (_, player) in profiles.items()],
-        skips=[var for _, var, _ in skip_fields], audiences=panel["audiences"] if panel else [],
-        samples=set(panel.get("frameItems", ())) if panel else set(),
+        skips=[var for _, var, _ in skip_fields], audiences=panel.audiences if panel else [],
+        samples=panel.samples if panel else set(),
     ))
     locals_.extend(extra)
     from .regions import local_shapes
@@ -162,9 +158,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
     if "UMSL48_OwnsChild(" in actions:
         from ..analysis.variant_panels import resume_flags
         flags = list(resume_flags(locals_, actions))
-    if not panel_replay:
-        from .visual_waits import panel_sequence
-        panel_replay = panel_sequence(panel, dict(fields))
+    if panel:
+        panel_replay = panel.replay(dict(fields))
     bookmark = bool(film and "EventCutsceneBookmark" in body
                     and current_effects().bookmark_count(code, name))
     if staging is not None:
@@ -181,7 +176,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=None, shape_i
         trigger=name, owner=owner, actions=actions, rows=worker_rows(tree), movies=tree.movies,
         fields=fields, counts=list(counts.items()), active=active_slots, live=live_units,
         handoffs={pc: (entry[0], entry[1]) for pc, entry in handoffs.items()},
-        claims=[(item[0], item[2]) for item in (panel or {}).get("claimedItems", ())],
+        claims=panel.claims if panel else [],
         profiles=list(profiles.items()), declarations=locals_, initial=initial.splitlines()+timer_init,
         events=events, bookmark=bookmark, parent=shared_parent or "", screen=bool(screen_bound),
         marker=bool(marker_bound), profile=bool(profile_label), skip=bool(skip_fields),

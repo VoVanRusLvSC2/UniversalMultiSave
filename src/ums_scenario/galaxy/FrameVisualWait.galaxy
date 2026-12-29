@@ -1,0 +1,52 @@
+// Captures are live worker locals. Only properties and identity stamps persist.
+// @fade
+Wait($duration, c_timeGame);
+// @scroll
+int $name;
+// @scrollCapture
+$name=DialogControlLastCreated();
+// @retire
+if ($key>0 && $guardDataTableValueExists(true,"UMS47.D."+IntToString($key)) && DataTableGetBool(true,"UMS47.D."+IntToString($key))) { UMSL47_DialogDestroy($key); }
+// @guard
+UMSL47_Owns($claim,false,$key) &&
+// @transient
+if (uwPanel47Phase>0) {
+// @image
+uwPanel47Image=$phase;
+// @imageReplay
+    if (uwPanel47Image==$phase) { $stmt }
+// @park
+uwPanel47Phase=$phase;
+$stmt
+uwPanel47Phase=0;
+// @phaseReplay
+    if (uwPanel47Phase>$phase) { $stmt }
+// @local
+$child=UMSL47_DialogControlLastCreated();
+// @stamp
+int uwPinnedChild50_$n=0;
+string uwPinnedChild50_$nStamp="";
+// @anonymous
+int $child=0;
+// @pin
+uwPinnedChild50_$n=$child; uwPinnedChild50_$nStamp=UMSW_ChildStamp50(uwPinnedChild50_$n);
+// @owner
+int uwSequenceOwner48;
+// @ownerCapture
+uwSequenceOwner48=$key;
+// @cursor
+int uwSequenceItem50;
+// @cursorCapture
+uwSequenceItem50=DialogControlLastCreated();
+// @primary
+// Restore literal panel owner before companion workers.
+// @companion
+if ($key>0 && DataTableValueExists(true,"UMS47.Sequence."+IntToString($key)) && DataTableGetInt(true,"UMS47.Sequence."+IntToString($key))==uwEpoch) {
+// @step
+if (uwPc>=$step) {
+// @resume
+if (uwPc>=$step) { $resume($address,$child,$key,$step,uwSlot); UMSW_PinChild50(uwSlot,$address,uwPinnedChild50_$n,uwPinnedChild50_$nStamp); }
+// @spill
+$cell[uwSlot]=$local;
+// @publish
+DataTableSetInt(true,"UMS47.Sequence."+IntToString($key),uwEpoch);
