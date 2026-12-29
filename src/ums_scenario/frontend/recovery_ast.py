@@ -70,9 +70,9 @@ def _parser_input(source):
     return backend.mask_source(source, True)
 
 
-@lru_cache(maxsize=1)
-def _entry_bundle():
-    return _standalone("entry_point")
+def _analysis():
+    vm, _ = _worker_parser()
+    return backend.RecoveryAnalysis(_frontend(), vm._session, *vm._policy())
 
 
 @lru_cache(maxsize=1)
@@ -81,23 +81,11 @@ def _scroll_bundle():
 
 
 def scroll_targets(actions):
-    from .query_cache import RecoveryQueries
-    prefix = "void Test(){\n"
-    text = _parser_input(prefix+actions+"\n}")
-    raw = RecoveryQueries(_scroll_bundle(), False).get("umsScrollTargets")(text)
-    position = SourcePositions(text)
-    for row in json.loads(raw):
-        offsets = [position(p) - len(prefix) for p in row]
-        if all(0 <= p < len(actions) for p in offsets):
-            yield offsets
+    yield from _analysis().scroll_targets(actions)
 
 
 def entry_span(source):
-    """Find a single initializer without computing a disposable widget index."""
-    from .query_cache import RecoveryQueries
-    text = _parser_input(source)
-    raw = RecoveryQueries(_entry_bundle(), False).get("umsEntryPoint")(text)
-    return SourcePositions(text).entry_span(source, json.loads(raw)) if raw else None
+    return _analysis().entry(source)
 
 
 def analyze_project(files):
@@ -199,47 +187,24 @@ def _large_call_sites(text, names, exclude_local):
 
 def call_sites(source, names, *, exclude_local=False):
     """Direct identifier calls only. None means syntax diagnostics."""
-    text = _parser_input(source)
-    if len(text) > 2_621_440:
-        sites = _large_call_sites(text, names, exclude_local)
-    else:
-        sites = json.loads(_query("umsCallSites", text, json.dumps(sorted(names)), exclude_local))
-    if not sites:
-        return sites
-    return _ranges(text, {"calls": sites})["calls"]
+    return json.loads(_analysis().calls(source, list(names), exclude_local))
 
 
 def area_reveals(source, placed):
-    if "VisRevealArea" not in source:
-        return []
-    text = _parser_input(source)
-    sites = json.loads(_query("umsRevealDurations", text, json.dumps(list(placed))))
-    if not sites:
-        return sites
-    return _ranges(text, {"calls": sites})["calls"]
+    return json.loads(_analysis().vision(source, json.dumps(list(placed)), False))
 
 
 def anonymous_vision(source, placed):
-    """Return all standalone revealer constructors or None for opaque geometry."""
-    if "VisRevealerCreate" not in source:
-        return []
-    text = _parser_input(source)
-    sites = json.loads(_query("umsAnonymousVision", text, json.dumps(list(placed))))
-    if not sites:
-        return sites
-    return _ranges(text, {"calls": sites})["calls"]
+    return json.loads(_analysis().vision(source, json.dumps(list(placed)), True))
 
 
 def action_statements(source):
-    """Return direct block statement spans for a script or GUI action body."""
-    for prefix, suffix in (("void UMSFragment(){\n", "\n}"), ("", "")):
-        text = _parser_input(prefix + source + suffix)
-        rows = json.loads(_query("umsActionStatements", text))
-        if rows is None:
-            continue
-        rows = _ranges(text, {"calls": rows})["calls"]
-        return [(start-len(prefix), end-len(prefix), name) for start, end, name in rows]
-    raise ValueError("Invalid visual action syntax")
+    try:
+        return _analysis().statements(source)
+    except backend.RecoveryError as error:
+        if str(error).startswith("Invalid visual action syntax"):
+            raise ValueError(str(error)) from error
+        raise
 
 
 def dialog_retirements(source):
@@ -254,25 +219,20 @@ def dialog_retirements(source):
     return dict(script=row["script"], global_ui=row["global"], all_controls=row["allControls"])
 
 
+def _objects(source, kind, names=None, retire=False):
+    return json.loads(_analysis().objects(source, kind, names, retire))
+
+
 def region_batches(source):
-    """Return conditional region factories in their original execution order."""
-    return json.loads(_query("umsRegionBatches", _parser_input(source)))
+    return _objects(source, "regions")
 
 
 def moved_regions(source):
-    text = _parser_input(source)
-    return json.loads(_query("umsMovedRegions", text))
+    return _objects(source, "moved")
 
 
 def panel_stamps(source):
-    """Return generated generation-stamp writers and readers by dialog expression."""
-    if '"UMS47.Sequence."' not in source:
-        return (), ()
-    vm, _ = _worker_parser()
-    result = json.loads(vm.get("umsPanelStamps")(_parser_input(source)))
-    if result is None:
-        raise ValueError("Invalid panel worker syntax")
-    return result
+    return _objects(source, "panels") or ((), ())
 
 
 def verify_worker(source):
@@ -283,36 +243,17 @@ def verify_worker(source):
 
 
 def image_plan(declarations, actions):
-    """Select a re-creatable image using AST identity, never a stored engine ID."""
-    if "libNtve_gf_CreateDialogItemImage" not in actions or "DialogControlDestroy(" not in actions:
-        return None
-    vm, _ = _worker_parser()
-    source = "bool Probe(){\n" + "\n".join(declarations) + "\n" + actions + "\n}"
-    result = vm.get("umsImagePlan")(_parser_input(source))
-    return json.loads(result) if result else None
+    return json.loads(_analysis().popup("\n".join(declarations), actions, True))
 
 
 def dialog_group(declarations, actions):
-    """Prove that a private popup can be rebuilt independently of game actions."""
-    if "DialogCreate(" not in actions or "DialogSetTransparency(" not in actions:
-        return None
-    vm, _ = _worker_parser()
-    source = "bool Probe(){\n" + declarations + "\n" + actions + "\n}"
-    result = vm.get("umsDialogGroup")(_parser_input(source))
-    return json.loads(result) if result else None
+    return json.loads(_analysis().popup(declarations, actions, False))
 
 
 def parent_recipe(source, parent, *, with_claim=False):
-    if "UMSL47_DialogLastCreated(" not in source:
-        return None
-    vm, _ = _worker_parser()
-    from ..presentation import binding_key
-    key = binding_key(parent, "Dialog")
-    recipe = vm.get("umsImageParent")(_parser_input(source),parent,key)
-    if not recipe:
-        return None
-    body, claimed = json.loads(recipe)
-    return (body,key if claimed else None) if with_claim else body
+    recipe = json.loads(_analysis().parent(source, parent))
+    if recipe is not None:
+        return tuple(recipe) if with_claim else recipe[0]
 
 
 def check_binding_order(files):
@@ -324,39 +265,23 @@ def check_binding_order(files):
 
 
 def trigger_sites(source):
-    """Return Recovery callee offsets in Python code points, including GUI snippets."""
-    if "TriggerCreate" not in source and "TriggerDestroy" not in source:
-        return (), ()
-    vm, _ = _worker_parser()
-    masked = _parser_input(source)
-    raw = vm.get("umsTriggerSites")(masked)
-    if raw is None:
-        raise ValueError("Recovery could not parse trigger registrations")
-    rows, definitions = json.loads(raw)
-    position = SourcePositions(masked)
-    result = []
-    for offset, name, literal in rows:
-        at = position(offset)
-        if at < 0 or not source.startswith(name, at):
-            raise ValueError(f"Recovery trigger span mismatch at {at}")
-        result.append((at, name, literal))
-    return tuple(result), tuple(definitions)
+    """Return Recovery callee offsets in Unicode scalars, including GUI snippets."""
+    try:
+        rows, definitions = _analysis().trigger_sites(source)
+    except backend.RecoveryError as error:
+        if str(error).startswith(("Recovery could not parse trigger", "Recovery trigger span mismatch")):
+            raise ValueError(str(error)) from error
+        raise
+    return tuple(rows), tuple(definitions)
 
-def trigger_factories(source,clock_keys=()):
-    """Literal callback ownership across the map and its resolved local files."""
-    if "TriggerDestroy" not in source:
-        return {}
-    vm, _ = _worker_parser()
-    return json.loads(vm.get("umsTriggerFactories")(_parser_input(source),json.dumps(sorted(clock_keys))))
+
+def trigger_factories(source, clock_keys=()):
+    return json.loads(_analysis().factories(source, list(clock_keys)))
+
 
 @lru_cache(maxsize=1)
 def table_schema(source):
-    """Derive only literal keys and numeric families with consistent global writes."""
-    if "DataTableSet" not in source:
-        return [], []
-    vm, _ = _worker_parser()
-    fixed,families=json.loads(vm.get("umsTableDeclarations")(_parser_input(source)))
-    return sorted(fixed),sorted(families)
+    return tuple(_objects(source, "table"))
 
 
 def table_declarations(source):
@@ -369,104 +294,58 @@ def _constant_events():
 
 
 def startup_unit_inputs(source, region_ids):
-    """Require one registration on a known placed region during map startup."""
-    if not region_ids or "TriggerAddEventUnitRegion" not in source or "UnitRefFromUnit" not in source:
-        return {}
-    vm, _ = _worker_parser()
-    return json.loads(vm.get("umsTriggerFactories")(
-        _parser_input(source), "[]", _constant_events(),
-        json.dumps({"unitInputs":[1], "RegionFromId":sorted(region_ids)})))
+    return json.loads(_analysis().startup_input(source, list(region_ids)))
 
 
 def startup_key_inputs(source):
-    """Return sole startup registrations needing an observed event key."""
-    if "TriggerAddEventKeyPressed" not in source or "EventKeyPressed" not in source:
-        return {}
-    vm, _ = _worker_parser()
-    return json.loads(vm.get("umsTriggerFactories")(
-        _parser_input(source), "[]", _constant_events(), '{"keyInputs":[1]}'))
+    return json.loads(_analysis().startup_input(source))
 
 
-def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False, timer_fields=(), placed_listeners=(), startup_timers=None, unit_ids=(), range_points=None, player_events=None, region_events=None, library_startup=False, session_modes=None, dynamic_circles=False, replacement_owners=False, timer_filters=None, unused_actions=(), screen_callbacks=()):
-    if "TriggerCreate" not in source and not (startup_timers is not None and timer_fields and "TimerCreate" in source):
-        return {}
-    vm, _ = _worker_parser()
-    # Instrumentation may add references after the initial include audit.
-    # Require both trees to agree before ignoring any callback handoff.
+def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(),
+                       variable_units=False, timer_fields=(), placed_listeners=(), startup_timers=None,
+                       unit_ids=(), range_points=None, player_events=None, region_events=None,
+                       library_startup=False, session_modes=None, dynamic_circles=False,
+                       replacement_owners=False, timer_filters=None, unused_actions=(), screen_callbacks=()):
+    """Expose the caller's requested tables. Rust validates and filters them as one unit."""
+    linked = ()
     if unused_actions and "libNtve_gf_DisplayScreenButton" in source:
         tree = index(source)
-        unused_actions = (() if tree["errors"] else
-                          set(unused_actions).intersection(tree["widgets"]["unusedActions"]))
-    else:
-        unused_actions = ()
-    result = json.loads(vm.get("umsTriggerFactories")(
-        _parser_input(source), json.dumps(sorted(clock_keys)), _constant_events(),
-        json.dumps({**({"libraryStartup":[1]} if library_startup else {}),
-                    **({"modeGates":[1]} if session_modes is not None else {}),
-                    **({"dynamicCircles":[1]} if dynamic_circles else {}),
-                    **({"replacementOwners":[1]} if replacement_owners else {}),
-                    "unusedActions":sorted(unused_actions), "screenCallbacks":sorted(screen_callbacks),
-                    "RegionFromId":region_ids, "PointFromId":point_ids, "RegionFromName":region_names,
-                    "observeBounds":[1] if region_events is not None else [], "observePlayers":[1] if player_events is not None else [],
-                    **({"timerFilters":[1]} if timer_filters is not None and startup_timers is not None else {}),
-                    "timerFields":sorted(timer_fields), "rangeUnits": sorted(unit_ids) if range_points is not None else []}),
-        variable_units, json.dumps(placed_listeners), startup_timers is not None or range_points is not None or player_events is not None or region_events is not None
+        if not tree["errors"]:
+            linked = tree["widgets"]["unusedActions"]
+    outputs = {"timers": startup_timers, "ranges": range_points, "players": player_events,
+               "bounds": region_events, "filters": timer_filters}
+    result = json.loads(_analysis().startup(
+        source, list(clock_keys), list(timer_fields),
+        (list(region_ids), list(point_ids), list(region_names), list(unit_ids), json.dumps(placed_listeners)),
+        (list(unused_actions), list(linked), list(screen_callbacks)),
+        tuple(value is not None for value in outputs.values()),
+        (variable_units, library_startup, session_modes is not None, dynamic_circles, replacement_owners),
     ))
-    if session_modes is not None and isinstance(result, list):
-        result, observed = result
-        session_modes.update(observed)
-    elif isinstance(result, list):
-        result, keys, ranges, selectors, bounds, filters = result
-        if timer_filters is not None:
-            timer_filters.update({k:v for k,v in filters.items() if k in result and v})
-        if region_events is not None:
-            region_events.update({k:v for k,v in bounds.items() if k in result})
-        if player_events is not None:
-            player_events.update({k:v for k,v in selectors.items() if k in result})
-        if startup_timers is not None:
-            startup_timers.update(keys)
-        if range_points is not None:
-            range_points.update({k:v for k,v in ranges.items() if k in result})
-    return result
+    outputs["modes"] = session_modes
+    for name, target in outputs.items():
+        if target is not None and name in result:
+            target.update(result[name])
+    return result["triggers"]
 
 
 def objective_members(source, external=()):
-    if "ObjectiveCreate" not in source or "ObjectiveLastCreated" not in source:
-        return []
-    return json.loads(_query("umsObjectiveMembers", _parser_input(source), json.dumps(sorted(external))))
+    return _objects(source, "members", list(external))
 
 
 def owned_objectives(source):
-    if "ObjectiveCreate" not in source:
-        return set()
-    vm, _ = _worker_parser()
-    return set(json.loads(vm.get("umsOwnedObjectives")(_parser_input(source))))
+    return set(_objects(source, "objectives"))
 
 
 def board_families(source, excluded):
-    if "BoardCreate" not in source or "BoardDestroy" not in source or "BoardLastCreated" not in source:
-        return set()
-    arities = _frontend().boards(list(excluded))
-    if arities is None:
-        return set()
-    result = json.loads(_query("umsBoardFamilies", _parser_input(source), arities))
-    if any(field.split("[")[0] in excluded for field in result):
-        return set()
-    return set(result)
+    return set(_objects(source, "boards", list(excluded)))
 
 
 def private_boards(source):
-    if "BoardCreate" not in source:
-        return set()
-    vm, _ = _worker_parser()
-    return set(json.loads(vm.get("umsPrivateBoards")(_parser_input(source))))
+    return set(_objects(source, "private_boards"))
 
 
 def private_countdowns(source, *, retire=False):
-    if "TimerWindowCreate" not in source:
-        return {}
-    vm, _ = _worker_parser()
-    return dict(json.loads(vm.get("umsPrivateCountdown")(_parser_input(source), retire)))
+    return dict(_objects(source, "countdown", retire=retire))
 
 
 def control_origins(source, controls, external=(), *, dialog=False, page_uses=None):
@@ -475,30 +354,17 @@ def control_origins(source, controls, external=(), *, dialog=False, page_uses=No
 
 
 def control_origin_dimensions(source, dimensions, external, dialog=False, page_uses=None):
-    if not dimensions:
-        return {}
-    vm, _ = _worker_parser()
-    links = json.loads(vm.get("umsControlOrigins")(
-        _parser_input(source), json.dumps(dimensions), json.dumps(sorted(external)), dialog, page_uses is not None
-    ))
+    links, pages = json.loads(_analysis().origins(
+        source, dimensions, list(external), dialog, page_uses is not None))
     if page_uses is not None:
-        page_uses.update({field: uses for field, _, uses in links if uses is not None})
-    return {entry[0]: entry[1] for entry in links}
+        page_uses.update(pages)
+    return links
+
 
 def clock_age_arrays(library, source, observed):
-    """Only native elapsed reads of a single-start clock can anchor a relative age."""
-    names = [name for name, calls in observed.items()
-             if sum(fn == "TimerStart" for fn, _ in calls) == 1
-             and all(fn in ("TimerStart", "TimerGetElapsed") for fn, _ in calls)]
-    if not names:
-        return []
-    return json.loads(_query("umsClockAges",
-        _parser_input(library), _parser_input(source), json.dumps(sorted(names))))
+    uses = [(name, [op for op, _ in calls]) for name, calls in observed.items()]
+    return json.loads(_analysis().clock_ages(library, source, uses))
 
 
 def imported_clocks(library, source, requested):
-    """Return library clocks and native call sites outside map instrumentation."""
-    if not requested:
-        return {}
-    return json.loads(_query("umsImportedClocks",
-        _parser_input(library), _parser_input(source), json.dumps(sorted(requested))))
+    return json.loads(_analysis().imported_clocks(library, source, list(requested)))

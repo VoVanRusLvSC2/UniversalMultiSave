@@ -14,6 +14,7 @@ pub trait Storage {
     fn read(&self, key: &str) -> Option<Vec<u8>>;
     fn write(&self, key: &str, value: &[u8]);
 }
+#[derive(Clone, Copy)]
 pub enum Policy<'a> {
     Disabled,
     Memory,
@@ -201,6 +202,29 @@ impl Session {
                 }
             }
         }
+    }
+    /// A failed SDK call cannot pollute the next analysis. Retry only
+    /// exhaustion of the shared worker. A successful null is a diagnostic.
+    pub fn analyze(
+        &mut self,
+        cache: &Cache,
+        policy: Policy<'_>,
+        name: &str,
+        args: &[Scalar],
+    ) -> Result<Scalar, Failure> {
+        let large = matches!(args.first(),Some(Scalar::Text(s)) if s.len()>=4*MIB && s.chars().count()>=4*MIB);
+        if !large {
+            let result = self.query(cache, policy, name, args);
+            if !matches!(&result,Err(Failure::Query(msg)) if {
+                let reason=msg.trim().to_ascii_lowercase();
+                reason=="null" || reason.contains("out of memory") || reason.contains("interrupted")
+            }) {
+                return result;
+            }
+        }
+        let mut isolated = Session::new(self.bundle.clone(), true);
+        isolated.set_memory(768 * MIB);
+        isolated.query(cache, policy, name, args)
     }
     pub fn query(
         &mut self,

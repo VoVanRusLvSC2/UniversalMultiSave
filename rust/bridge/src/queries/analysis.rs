@@ -1,0 +1,227 @@
+//! Thin adapter from the transitional host. The analysis can also run
+//! without Python, using exactly the same frontend, scope and cache.
+use super::{policy, Files, RecoverySession, RESULTS};
+use crate::catalog::RecoveryFrontend;
+use pyo3::{exceptions::PyValueError, prelude::*};
+use serde_json::Value;
+use std::path::PathBuf;
+use ums_recovery::{
+    analysis::{
+        objects::{Clocks, Objects},
+        triggers::{Registrations, Startup},
+        Analysis,
+    },
+    Failure,
+};
+
+#[pyclass(frozen, module = "_ums_native")]
+pub(super) struct RecoveryAnalysis {
+    api: Py<RecoveryFrontend>,
+    session: Py<RecoverySession>,
+    disabled: bool,
+    folder: Option<Files>,
+}
+
+type Placed = (Vec<i64>, Vec<i64>, Vec<String>, Vec<i64>, String);
+type Screens = (Vec<String>, Vec<String>, Vec<String>);
+type Observed = (bool, bool, bool, bool, bool);
+type Options = (bool, bool, bool, bool, bool);
+type Statements = Vec<(usize, usize, String)>;
+
+fn decode_error(e: serde_json::Error) -> PyErr {
+    PyValueError::new_err(e.to_string())
+}
+
+impl RecoveryAnalysis {
+    fn with<T: Send>(
+        &self,
+        py: Python<'_>,
+        fnc: impl FnOnce(&mut Analysis<'_>) -> Result<T, Failure> + Send,
+    ) -> PyResult<T> {
+        self.session.get().run(py, move |session| {
+            fnc(&mut Analysis {
+                frontend: &self.api.get().0,
+                worker: session,
+                cache: &RESULTS,
+                policy: policy(self.disabled, &self.folder),
+            })
+        })
+    }
+    fn json(
+        &self,
+        py: Python<'_>,
+        fnc: impl FnOnce(&mut Analysis<'_>) -> Result<Value, Failure> + Send,
+    ) -> PyResult<String> {
+        self.with(py, move |ctx| fnc(ctx).map(|v| v.to_string()))
+    }
+}
+
+#[pymethods]
+impl RecoveryAnalysis {
+    #[new]
+    #[pyo3(signature=(api,session,disabled,folder=None))]
+    fn new(
+        api: Py<RecoveryFrontend>,
+        session: Py<RecoverySession>,
+        disabled: bool,
+        folder: Option<PathBuf>,
+    ) -> Self {
+        Self {
+            api,
+            session,
+            disabled,
+            folder: folder.map(Files),
+        }
+    }
+    fn entry(&self, py: Python<'_>, source: &str) -> PyResult<Option<(usize, usize, usize)>> {
+        self.with(py, |a| a.entry(source))
+    }
+    fn scroll_targets(&self, py: Python<'_>, actions: &str) -> PyResult<Vec<Vec<usize>>> {
+        self.with(py, |a| a.scroll_targets(actions))
+    }
+    fn statements(&self, py: Python<'_>, source: &str) -> PyResult<Statements> {
+        self.with(py, |a| a.statements(source))
+    }
+    fn calls(
+        &self,
+        py: Python<'_>,
+        source: String,
+        names: Vec<String>,
+        exclude_local: bool,
+    ) -> PyResult<String> {
+        self.json(py, |a| a.calls(source, names, exclude_local))
+    }
+    fn vision(
+        &self,
+        py: Python<'_>,
+        source: String,
+        placed: &str,
+        anonymous: bool,
+    ) -> PyResult<String> {
+        let placed = serde_json::from_str(placed).map_err(decode_error)?;
+        self.json(py, |a| a.vision(source, placed, anonymous))
+    }
+    fn trigger_sites(&self, py: Python<'_>, source: &str) -> PyResult<Registrations> {
+        self.with(py, |a| a.trigger_sites(source))
+    }
+    fn factories(&self, py: Python<'_>, source: String, clocks: Vec<String>) -> PyResult<String> {
+        self.json(py, |a| a.factories(source, clocks))
+    }
+    #[pyo3(signature=(source,regions=None))]
+    fn startup_input(
+        &self,
+        py: Python<'_>,
+        source: String,
+        regions: Option<Vec<i64>>,
+    ) -> PyResult<String> {
+        self.json(py, |a| a.startup_input(source, regions))
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn startup(
+        &self,
+        py: Python<'_>,
+        source: String,
+        clocks: Vec<String>,
+        timers: Vec<String>,
+        placed: Placed,
+        ui: Screens,
+        observe: Observed,
+        options: Options,
+    ) -> PyResult<String> {
+        let (regions, points, names, units, raw) = placed;
+        let (unused, linked, screens) = ui;
+        let (observe_timers, observe_ranges, observe_players, observe_bounds, filters) = observe;
+        let (variable_units, library, modes, dynamic_circles, replacement_owners) = options;
+        let facts = Startup {
+            clocks,
+            timers,
+            regions,
+            points,
+            names,
+            units,
+            listeners: serde_json::from_str(&raw).map_err(decode_error)?,
+            unused,
+            linked_unused: linked.into_iter().collect(),
+            screens,
+            observe_timers,
+            observe_ranges,
+            observe_players,
+            observe_bounds,
+            filters,
+            variable_units,
+            library,
+            modes,
+            dynamic_circles,
+            replacement_owners,
+        };
+        self.json(py, |a| a.startup(source, facts))
+    }
+    #[pyo3(signature=(source,kind,names=None,retire=false))]
+    fn objects(
+        &self,
+        py: Python<'_>,
+        source: String,
+        kind: &str,
+        names: Option<Vec<String>>,
+        retire: bool,
+    ) -> PyResult<String> {
+        let task = match kind {
+            "boards" => Objects::BoardFamilies(names.unwrap_or_default()),
+            "private_boards" => Objects::PrivateBoards,
+            "objectives" => Objects::OwnedObjectives,
+            "members" => Objects::ObjectiveMembers(names.unwrap_or_default()),
+            "countdown" => Objects::PrivateCountdown(retire),
+            "regions" => Objects::RegionBatches,
+            "moved" => Objects::MovedRegions,
+            "panels" => Objects::PanelStamps,
+            "table" => Objects::TableSchema,
+            _ => return Err(PyValueError::new_err("Unknown Recovery object category")),
+        };
+        self.json(py, |a| a.objects(source, task))
+    }
+    fn origins(
+        &self,
+        py: Python<'_>,
+        source: String,
+        dimensions: Vec<(String, usize)>,
+        external: Vec<String>,
+        dialog: bool,
+        audit: bool,
+    ) -> PyResult<String> {
+        self.json(py, |a| {
+            a.origins(source, dimensions, external, dialog, audit)
+        })
+    }
+    fn clock_ages(
+        &self,
+        py: Python<'_>,
+        library: String,
+        source: String,
+        observed: Vec<(String, Vec<String>)>,
+    ) -> PyResult<String> {
+        self.json(py, |a| a.clocks(library, source, Clocks::Ages(observed)))
+    }
+    fn imported_clocks(
+        &self,
+        py: Python<'_>,
+        library: String,
+        source: String,
+        requested: Vec<String>,
+    ) -> PyResult<String> {
+        self.json(py, |a| {
+            a.clocks(library, source, Clocks::Imported(requested))
+        })
+    }
+    fn popup(
+        &self,
+        py: Python<'_>,
+        declarations: &str,
+        actions: &str,
+        image: bool,
+    ) -> PyResult<String> {
+        self.json(py, |a| a.popup(declarations, actions, image))
+    }
+    fn parent(&self, py: Python<'_>, source: String, parent: &str) -> PyResult<String> {
+        self.json(py, |a| a.parent(source, parent))
+    }
+}

@@ -9,7 +9,7 @@ fn decode(input: &str) -> PyResult<Value> {
 
 use ums_recovery::frontend::{self, Frontend};
 #[pyclass(frozen, module = "_ums_native")]
-struct RecoveryFrontend(Frontend);
+pub(crate) struct RecoveryFrontend(pub(crate) Frontend);
 #[pymethods]
 impl RecoveryFrontend {
     #[new]

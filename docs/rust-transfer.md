@@ -89,6 +89,7 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 | Map-owned script storage | [Declaration owners and export visibility](../rust/galaxy/src/inventory/project.rs) |
 | Startup XML arrays and relative panel children | [Ownership, layout and phase guards](../rust/galaxy/src/inventory/stock.rs) |
 | Packed XML rows and anchors | [Reconstruct bindings and check ownership independently](../rust/galaxy/src/inventory/stock/report.rs) |
+| Recovery projections | [Calls, source coordinates and snippets](../rust/recovery/src/analysis.rs), [trigger registrations](../rust/recovery/src/analysis/triggers.rs) and [object lifetimes](../rust/recovery/src/analysis/objects.rs) |
 | Ordered storage rows, trigger slots and typed UI evidence | [projection](../rust/galaxy/src/inventory/projection.rs), [host adapter](../rust/bridge/src/transfer/projection.rs) |
 | Rows and phase orchestration | [pipeline](../rust/galaxy/src/transfer/pipeline.rs), [projection](../rust/bridge/src/transfer/pipeline.rs), [entry](../src/ums_scenario/field_emit.py) |
 | Translation of resolved analysis facts | [bridge](../rust/bridge/src/transfer.rs) |

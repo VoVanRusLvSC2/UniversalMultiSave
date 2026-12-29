@@ -10,7 +10,7 @@ use ums_galaxy::{
     source::{self, View},
 };
 
-fn input(source: String) -> String {
+pub(crate) fn input(source: String) -> String {
     if source.contains("/*") {
         source::mask(&source, View::Recovery)
     } else {
@@ -23,7 +23,7 @@ fn text(result: Scalar) -> Result<String, Failure> {
         _ => Err(Failure::Query("Recovery returned no tree".into())),
     }
 }
-fn decode(raw: &str) -> Result<Value, Failure> {
+pub(crate) fn decode(raw: &str) -> Result<Value, Failure> {
     serde_json::from_str(raw).map_err(|e| Failure::Query(e.to_string()))
 }
 impl Session {

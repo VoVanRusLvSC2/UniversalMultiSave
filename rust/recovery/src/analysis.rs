@@ -1,0 +1,265 @@
+//! Source queries for the compiler. All input is Galaxy data. SDK bundles
+//! are loaded by Frontend and never selected from a map-provided path.
+use crate::{
+    frontend::{literal, Frontend},
+    parse::{decode, input},
+    query::{Cache, Policy, Session},
+    Failure, Scalar,
+};
+use serde_json::{json, Value};
+use ums_galaxy::{
+    positions::{self, Positions},
+    recovery,
+};
+pub mod objects;
+pub mod triggers;
+
+pub struct Analysis<'a> {
+    pub frontend: &'a Frontend,
+    pub worker: &'a mut Session,
+    pub cache: &'a Cache,
+    pub policy: Policy<'a>,
+}
+
+fn invalid(message: &str) -> Failure {
+    Failure::Query(message.into())
+}
+fn optional(result: Scalar) -> Result<Option<String>, Failure> {
+    match result {
+        Scalar::Null => Ok(None),
+        Scalar::Text(s) => Ok(Some(s)),
+        _ => Err(invalid("Expected a serialized Recovery result")),
+    }
+}
+
+impl Analysis<'_> {
+    fn request(&mut self, method: &str, args: &[Scalar]) -> Result<Option<String>, Failure> {
+        optional(self.worker.analyze(self.cache, self.policy, method, args)?)
+    }
+
+    fn result(&mut self, method: &str, args: &[Scalar]) -> Result<Value, Failure> {
+        self.request(method, args)?
+            .as_deref()
+            .map_or(Ok(Value::Null), decode)
+    }
+
+    fn isolated(
+        &self,
+        role: &str,
+        method: &str,
+        source: String,
+    ) -> Result<Option<String>, Failure> {
+        let bundle = self.frontend.bundle(role).map_err(Failure::Query)?;
+        optional(Session::new(bundle, false).query(
+            self.cache,
+            self.policy,
+            method,
+            &[Scalar::Text(source)],
+        )?)
+    }
+
+    /// Access the actual closing brace, even if the SDK included trailing trivia.
+    pub fn entry(&self, source: &str) -> Result<Option<(usize, usize, usize)>, Failure> {
+        let masked = input(source.into());
+        let positions = Positions::new(&masked);
+        let Some(raw) = self.isolated("entry_point", "umsEntryPoint", masked)? else {
+            return Ok(None);
+        };
+        let offsets = serde_json::from_str(&raw).map_err(|e| Failure::Query(e.to_string()))?;
+        Ok(positions::entry_span(source, &positions, offsets))
+    }
+
+    pub fn scroll_targets(&self, actions: &str) -> Result<Vec<Vec<usize>>, Failure> {
+        let prefix = "void Test(){\n";
+        let masked = input(format!("{prefix}{actions}\n}}"));
+        let positions = Positions::new(&masked);
+        let raw = self
+            .isolated("scroll_targets", "umsScrollTargets", masked)?
+            .ok_or_else(|| invalid("Invalid scroll targets"))?;
+        let rows: Vec<Vec<usize>> =
+            serde_json::from_str(&raw).map_err(|e| Failure::Query(e.to_string()))?;
+        let length = actions.chars().count();
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                row.into_iter()
+                    .map(|n| {
+                        positions
+                            .scalar(n)
+                            .checked_sub(prefix.len())
+                            .filter(|&p| p < length)
+                    })
+                    .collect()
+            })
+            .collect())
+    }
+
+    /// Recovery parses a GUI action body in a synthetic function first.
+    /// Fallback to the complete file only for a syntax diagnostic.
+    pub fn statements(&mut self, source: &str) -> Result<Vec<(usize, usize, String)>, Failure> {
+        for (prefix, end) in [("void UMSFragment(){\n", "\n}"), ("", "")] {
+            let masked = input(format!("{prefix}{source}{end}"));
+            let positions = Positions::new(&masked);
+            let Some(raw) = self.request("umsActionStatements", &[Scalar::Text(masked)])? else {
+                continue;
+            };
+            let rows: Option<Vec<(usize, usize, String)>> =
+                serde_json::from_str(&raw).map_err(|e| Failure::Query(e.to_string()))?;
+            let Some(rows) = rows else { continue };
+            let limit = source.chars().count();
+            return rows
+                .into_iter()
+                .map(|(start, end, name)| {
+                    let a = positions.scalar(start).checked_sub(prefix.len());
+                    let b = positions.scalar(end).checked_sub(prefix.len());
+                    match (a, b) {
+                        (Some(a), Some(b)) if a <= b && b <= limit => Ok((a, b, name)),
+                        _ => Err(invalid("Invalid statement span in Recovery")),
+                    }
+                })
+                .collect();
+        }
+        Err(invalid("Invalid visual action syntax"))
+    }
+
+    pub fn calls(
+        &mut self,
+        source: String,
+        mut names: Vec<String>,
+        exclude_local: bool,
+    ) -> Result<Value, Failure> {
+        let masked = input(source);
+        let positions = Positions::new(&masked);
+        let rows = if masked.len() > 2_621_440 && masked.chars().count() > 2_621_440 {
+            let bundle = self.frontend.bundle("call_sites").map_err(Failure::Query)?;
+            let mut session = Session::new(bundle, true);
+            session.set_memory(768 * crate::MIB);
+            let facts = recovery::calls(
+                &masked,
+                names.into_iter().collect(),
+                exclude_local,
+                |part| {
+                    optional(session.query(
+                        self.cache,
+                        self.policy,
+                        "umsCallSites",
+                        &[Scalar::Text(part.into()), Scalar::Null],
+                    )?)?
+                    .ok_or_else(|| invalid("Missing call site response"))
+                },
+            )
+            .map_err(|e| match e {
+                recovery::Error::Host(e) => e,
+                recovery::Error::Invalid(msg) => Failure::Query(msg),
+            })?;
+            json!(facts)
+        } else {
+            names.sort();
+            self.result(
+                "umsCallSites",
+                &[
+                    Scalar::Text(masked),
+                    Scalar::Text(literal(&json!(names))),
+                    Scalar::Boolean(exclude_local),
+                ],
+            )?
+        };
+        Self::calls_in_source(&positions, rows)
+    }
+
+    fn calls_in_source(positions: &Positions, rows: Value) -> Result<Value, Failure> {
+        if positions.identity() || rows.is_null() {
+            return Ok(rows);
+        }
+        let mut tree = json!({"calls":rows});
+        positions.tree(&mut tree).map_err(Failure::Query)?;
+        Ok(tree["calls"].take())
+    }
+
+    pub fn vision(
+        &mut self,
+        source: String,
+        placed: Value,
+        anonymous: bool,
+    ) -> Result<Value, Failure> {
+        let (key, method) = if anonymous {
+            ("VisRevealerCreate", "umsAnonymousVision")
+        } else {
+            ("VisRevealArea", "umsRevealDurations")
+        };
+        if !source.contains(key) {
+            return Ok(json!([]));
+        }
+        let masked = input(source);
+        let positions = Positions::new(&masked);
+        let rows = self.result(
+            method,
+            &[Scalar::Text(masked), Scalar::Text(literal(&placed))],
+        )?;
+        Self::calls_in_source(&positions, rows)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+    fn frontend() -> Frontend {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let read = |name: &str| std::fs::read_to_string(root.join("catalog").join(name)).unwrap();
+        Frontend::load(
+            &root.join("frontend/recovery"),
+            &read("sdk_types.json"),
+            &read("signatures.json"),
+        )
+        .unwrap()
+    }
+    #[test]
+    fn native_positions_and_shadowed_calls() {
+        let api = frontend();
+        let cache = Cache::default();
+        let mut session = Session::new(api.bundle("worker").unwrap(), false);
+        let mut reader = Analysis {
+            frontend: &api,
+            worker: &mut session,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let source = "/* 🚀 */void InitMap(){TriggerDestroy(TriggerCreate(\"Run\"));}";
+        let (sites, defs) = reader.trigger_sites(source).unwrap();
+        assert!(defs.is_empty());
+        assert_eq!(sites.len(), 2);
+        for (offset, callee, _) in sites {
+            assert!(source
+                .chars()
+                .skip(offset)
+                .collect::<String>()
+                .starts_with(&callee));
+        }
+        let (start, open, stop) = reader.entry(source).unwrap().unwrap();
+        assert_eq!(source.chars().nth(start), Some('v'));
+        assert_eq!(source.chars().nth(open - 1), Some('{'));
+        assert_eq!(source.chars().nth(stop), Some('}'));
+        let program = "void Local(){} void Run(){Local();}";
+        assert_eq!(
+            reader
+                .calls(program.into(), vec!["Local".into()], true)
+                .unwrap(),
+            json!([])
+        );
+        assert_eq!(reader.statements("Wait(1.0,1);").unwrap()[0].0, 0);
+    }
+    #[test]
+    fn recovery_error_is_distinct_from_a_missing_proof() {
+        let cache = Cache::default();
+        let mut vm = Session::new("function umsQ(){return null;}".into(), false);
+        assert_eq!(
+            vm.analyze(&cache, Policy::Disabled, "umsQ", &[]),
+            Ok(Scalar::Null)
+        );
+        assert!(vm
+            .analyze(&cache, Policy::Disabled, "umsMissing", &[])
+            .is_err());
+        assert!(!vm.active());
+    }
+}

@@ -1,5 +1,6 @@
 //! The native session owns its VM and the cache stores only typed results.
 //! Keep the process lock outside the Python GIL, including lazy construction.
+mod analysis;
 use super::vm::{arguments, error, output};
 use pyo3::{
     prelude::*,
@@ -146,6 +147,7 @@ fn query_stats(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
     Ok(data)
 }
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_class::<analysis::RecoveryAnalysis>()?;
     module.add_class::<RecoverySession>()?;
     module.add_function(wrap_pyfunction!(reset_queries, module)?)?;
     module.add_function(wrap_pyfunction!(query_stats, module)?)?;

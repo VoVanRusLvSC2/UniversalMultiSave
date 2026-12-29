@@ -1,5 +1,6 @@
 //! Constrained host for the vendored Recovery language tools. Only SDK
 //! bundles and developer probes are evaluated. Galaxy is always data.
+pub mod analysis;
 pub mod bundle;
 pub mod catalog;
 pub mod frontend;
