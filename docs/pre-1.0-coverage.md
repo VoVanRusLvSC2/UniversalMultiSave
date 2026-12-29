@@ -72,6 +72,8 @@ establish that a mission resumes after a checkpoint.
 | R2028 | Packed maps through UI surface migration at 4b707f8 | 12/12 passed in 843.45 s. Every archive and report digest matched R1961. 262 Partial |
 | R2043 | Packed subset at 614dde6 | Station, Fallen and KSP passed in 93.70 s. All three archive and report digests matched R1961. The other nine maps have not been repacked at this revision |
 | R2045–R2047 | Native transfer pipeline | 185 Rust tests passed, one ignored, Clippy clean. 215 Python regression scripts passed. 428/428 generated adapters and reports matched the previous implementation across 214 cases in both modes. |
+| R2044 | Remaining nine packed maps at 614dde6 | 794.61 s. Together with R2043 all 12 map archives and reports match R1961 by SHA-256, with 262 Partial unchanged. |
+| R2049–R2052 | Typed trigger dispatch slots | 188 Rust tests passed, one ignored, Clippy clean. The first integration run caught a lookup in the wrong template. All 26 scripts passed after correction, including 100-cycle table simulations, malformed masks and independent diagnostics. |
 
 R1935's strict equality assertion flagged the second timer comparison in a
 Mercs handler. The original handler has no wait. R1936 checked all 54 bodies

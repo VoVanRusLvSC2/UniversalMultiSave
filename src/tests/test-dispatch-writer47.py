@@ -1,5 +1,5 @@
 from ums_scenario.frontend.recovery_ast import index
-from ums_scenario.compiler.dispatch import emit, call
+from ums_scenario.compiler.dispatch import emit, call, extract
 
 source = """
 trigger[8] tasks;
@@ -16,6 +16,15 @@ for bad in ["Add(Other());", "Add(tasks[1]);", "Register(Add);", "Add(uxFirst,se
     assert not targets(source+"void Extra(){"+bad+"}")
 assert not targets(source.replace("used+=1;", "value=second;used+=1;"))
 table=("tasks",(8,),targets(source))
+# The binding decision uses the typed inventory, even with translated
+# diagnostics. Keep unrelated entries verbatim, including identical paths.
+rows = [("uxFirst", "trigger", []), ("tasks[i0]", "trigger", [("i0", "8")]),
+        ("second", "trigger", [])]
+diagnostics = ["unrelated", "translated diagnostic", "Partial\ttrigger\ttasks[i0]\tother issue"]
+assert extract(rows, source, diagnostics, {}, {1: 1}) == [table]
+assert [row[0] for row in rows] == ["uxFirst", "second"]
+assert diagnostics[:2] == ["unrelated", "Partial\ttrigger\ttasks[i0]\tother issue"]
+assert diagnostics[2].startswith("DispatchArray\t")
 code=emit(table)
 assert "uxxValue==uxFirst" in code and "uxxId==1" in code
 assert "UMS.VerifyError" in call(table,2) and "UMS.Block" in call(table,0)

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from ..analysis.field_names import library_credential
@@ -108,6 +108,7 @@ class Inventory:
     region_sources: dict
     placed_fields: set
     dynamic_regions: set
+    dispatch_candidates: dict[int, int] = field(default_factory=dict)
 
 
 def skip_declaration(path, t, loops, decl: Declarations, out: Inventory) -> bool:
@@ -448,6 +449,10 @@ def value(path, t, loops, managed, decl: Declarations, life: Lifetime, widgets: 
         else:
             mode, reason = "Unsupported", PARTIAL[t]
     elif t in PARTIAL:
+        if decl.expanded and t == "trigger":
+            # Remember the precise row and diagnostic while the generic
+            # transfer is provisional. Pending unit bindings resolve later.
+            out.dispatch_candidates[len(out.rows)] = len(out.report)
         mode, reason = "Partial", PARTIAL[t]
         if decl.expanded and t in UI:
             out.live_fields[path] = t

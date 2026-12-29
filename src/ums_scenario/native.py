@@ -24,7 +24,7 @@ required = (
     "user_writers", "user_selectors_for_map",
     "user_routine", "user_calls", "USER_CODECS",
     "LinkedControls", "selection_target", "selection_transfer", "selection_readback",
-    "compile_transfer", "worker_transfer",
+    "dispatch_select", "dispatch_emit", "dispatch_call", "compile_transfer", "worker_transfer",
     "window_styles", "window_templates", "window_startup", "guarded_constructor",
     "slot_guard", "slot_owns", "variant_guard", "borrowed_guard",
     "shared_factory", "attached_button", "shared_bindings", "shared_families", "SharedRoutes", "shared_transfer", "shared_window", "image_cells", "image_unused", "owner_key", "grid_key", "branch_repairs",

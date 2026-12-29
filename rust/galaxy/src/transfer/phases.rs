@@ -152,15 +152,7 @@ impl Setup {
                 ));
             }
             for root in &self.tables {
-                lines.push(fill(
-                    PARTS["table"],
-                    &[
-                        ("key", &binding_key(root, "dispatch")),
-                        ("root", root),
-                        ("step", step),
-                        ("issue", issue),
-                    ],
-                ));
+                lines.push(super::dispatch::call(root, if save { 0 } else { 2 }));
             }
             if self.motion {
                 lines.push(fill(PARTS["motion"], &[("step", step), ("issue", issue)]));

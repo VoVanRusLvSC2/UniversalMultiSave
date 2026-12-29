@@ -17,7 +17,7 @@ void UMS_Auto$action() {
 // @motion
     if (!UMSF47_RegionMotion($step)) { DataTableSetString(true,"$issue","Invalid placed region state"); return; }
 // @table
-    if (!UMSD_$key($step)) { DataTableSetString(true,"$issue","Invalid trigger table $root"); return; }
+    if (!UMSD_$key($step)) { DataTableSetString(true,"$issue","Invalid trigger table $root"); $stop }
 // @retire
     if ($var>0) { UMS_RegisterDialog("$key",0); UMSX_DialogDestroy($var); }
 // @validation
