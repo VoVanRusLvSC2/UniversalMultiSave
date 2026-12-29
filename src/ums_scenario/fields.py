@@ -377,11 +377,10 @@ def generate(
         signature.record("stock-live-layout47", tuple(sorted(positioned)))
         report.extend("StockPosition\tControl\t"+path for path in sorted(positioned))
     loop_children = core.loop_repairs(rows, scripts, scalar, observed, conflicts) if scalar else {}
+    layer_notes, layer_guards = core.layer_guards(loop_children)
     if loop_children:
         signature.entries("loop-children50", loop_children)
-        from .compiler.layer_rows import describe as describe_row
-        for child, rec in sorted(loop_children.items()):
-            report.append(describe_row(child, *rec))
+        report.extend(layer_notes)
     factory_positions, moving_children, private_images, lines = signature.widgets(
         scripts, expanded, rebuild, scalar, loop_children, staged_images, needs_artwork,
         bool(grids), bool(empty_controls), bool(external_layouts), passive, transparent,
@@ -424,9 +423,7 @@ def generate(
         children = {name: pair for name, pair in children.items() if name in controls_to_bind and name not in shared}
         if scalar or rebuild:
             lines.append(galaxy("WidgetPreflight"))
-        if loop_children:
-            from .compiler.layer_rows import guards
-            lines.extend(guards(loop_children))
+        lines.extend(layer_guards)
         for name, (parent, body) in scalar.items():
             ident = binding_key(name, "Control" if parent else "Dialog")
             lines.append(f"void UMSX_Scalar{ident}() {{\n{body}\n}}")

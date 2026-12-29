@@ -155,7 +155,11 @@ fn project_widgets(
     };
     project(fragment, body, parse)
 }
-fn project(fragment: Fragment, body: &str, parse: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
+pub(super) fn project(
+    fragment: Fragment,
+    body: &str,
+    parse: &Bound<'_, PyAny>,
+) -> PyResult<Option<String>> {
     let text = fragment.source(body);
     let tree = parse.call1((&text,))?;
     if tree.get_item("errors")?.is_truthy()? {

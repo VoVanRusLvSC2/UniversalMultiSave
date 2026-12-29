@@ -4,7 +4,6 @@ import json
 
 from ..frontend.recovery_ast import _parser_input, _worker_parser, index
 from ..native import core
-from ..presentation import binding_key
 from .widget_handles import handle_dimensions, map_records, record_handles
 
 
@@ -30,15 +29,8 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
         widgets = dict(tree["widgets"])
         widgets["unsafeScalar"] = set(widgets["unsafeScalar"]) - anchors.keys()
         tree = dict(tree, widgets=widgets)
-    escaped = set(tree["widgets"]["unsafeScalar"])
-    candidates = {name for name in observed if counts[name]>=1 and ("[" in name or counts[name]==1)
-                  and name not in escaped and name.split(".")[0].split("[")[0] not in escaped
-                  and not any(name.split(".")[0].split("[")[0] in text for text in others)}
-    # Repeated claims must refer to a plain integer global throughout the include.
-    eligible = {name for name, kind, dims, _ in tree["state"]["globals"]
-                if kind=="int" and not dims and counts[name]>1 and name in observed
-                and name not in escaped and not any(name in text for text in others)}
-    if not any(observed[name]=="Dialog" for name in candidates | eligible):
+    candidates, eligible, has_window = core.widget_candidates(tree, counts, observed, others)
+    if not has_window:
         return {}
     vm, _ = _worker_parser()
     dimensions = handle_dimensions(tree, candidates)
@@ -82,41 +74,8 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
 def _journal_rows(tree, plan, candidates, counts, observed, payloads):
     """Reuse the normal loop factory, including the original index-major order."""
     from .registered_effects import isolated_effects
-    from ..verification.graph_controls import covered_operations
     effects = isolated_effects(tree["widgets"], [])
-    order = {name:i for i,(name,*_) in enumerate(tree["state"]["globals"])}
-    for owner, prefix, low, high, rows in plan["journalRows"]:
-        if (owner not in candidates or counts[owner] != 1 or observed[owner] != "Dialog"
-                or owner in plan["dialogs"] or owner in plan.get("registered", {})):
-            continue
-        members = [name for name, _ in rows]
-        if len(set(members)) != len(rows) or "i0" in members or owner == "i0":
-            continue
-        if any(order.get(field, -1) <= order.get(owner, len(order)) for field in members):
-            continue
-        fragments = []
-        markers = {}
-        for field, call in rows:
-            name = field + "[]"
-            kind = "Image" if "@artwork" in call else "Label"
-            if name not in effects or name not in candidates:
-                break
-            native, writes, baseline = effects[name]
-            allowed = covered_operations(kind, ["libNtve_gf_CreateDialogItem"+kind], baseline)
-            if native != "c_triggerControlType"+kind or not set(writes) <= allowed:
-                break
-            markers[field+"[i0]"] = "@artwork" if kind == "Image" else "@caption"
-            key = binding_key(field+"[i0]", "Control")
-            slot = f'"{key}"+"_"+IntToString(i0)'
-            ctor = call.replace("@artwork", f"UMSL48_Artwork({slot})").replace(
-                "@caption", f"UMSL48_Caption({slot})")
-            fragments.append((name, owner, low, high, ctor + " " + field + "[i0]=DialogControlLastCreated();"))
-        else:
-            body = " ".join(row[-1] for row in fragments)
-            plan["dialogs"][owner] = f"int i0; {prefix} for(i0={low};i0<{high};i0+=1){{ {body} }}"
-            plan["loopFamilies"][owner] = ([[members, low, high]], [])
-            plan["loopChildren"].extend(fragments)
-            payloads.update(markers)
+    core.widget_journals(tree, plan, candidates, counts, observed, payloads, effects)
 
 
 def map_record_handles(source, include_names=(), preset_scalars=None):

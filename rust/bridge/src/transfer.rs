@@ -12,6 +12,8 @@ pub(crate) mod domains;
 mod events;
 mod factories;
 mod graph_controls;
+mod journals;
+mod layers;
 mod linked;
 mod live_owners;
 mod origins;
@@ -171,6 +173,8 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     surface::register(module)?;
     widgets::register(module)?;
     widget_sites::register(module)?;
+    journals::register(module)?;
+    layers::register(module)?;
     scalar_widgets::register(module)?;
     selections::register(module)?;
     shared::register(module)?;
