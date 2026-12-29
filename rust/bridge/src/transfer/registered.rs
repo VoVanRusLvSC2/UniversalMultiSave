@@ -93,6 +93,38 @@ fn inventory(scripts: &Bound<'_, PyAny>) -> PyResult<Inventory> {
     }
     Ok(data)
 }
+fn names(seq: &Bound<'_, PyAny>) -> PyResult<ums_galaxy::transfer::Names> {
+    seq.try_iter()?
+        .map(|entry| entry?.extract::<String>())
+        .collect()
+}
+
+#[pyfunction]
+fn widget_fades(
+    rows: &Bound<'_, PyAny>,
+    ui: &Bound<'_, PyAny>,
+    external: &Bound<'_, PyAny>,
+) -> PyResult<Option<(String, Vec<String>)>> {
+    let source = ui.getattr("widget_slots")?;
+    let mut slots = std::collections::HashMap::new();
+    for key in source.try_iter()? {
+        let key = key?;
+        slots.insert(key.extract()?, slot(&source.get_item(&key)?)?);
+    }
+    let mut factories = names(&ui.getattr("scalar")?)?;
+    factories.extend(names(&ui.getattr("rebuild")?)?);
+    let plan = registered::fades::Fades {
+        slots,
+        factories,
+        observed: names(&ui.getattr("observed")?)?,
+        isolated: ui.getattr("isolated")?.extract()?,
+        external: external.extract()?,
+        gaps: names(&ui.getattr("unbound_cells")?)?,
+        grids: names(&ui.getattr("grids")?)?,
+    };
+    plan.emit(&super::fields(rows)?)
+        .map_err(PyValueError::new_err)
+}
 #[pyfunction]
 fn verify_panel_repairs(words: Vec<String>, rows: Vec<String>) -> PyResult<usize> {
     let words = words.iter().map(String::as_str).collect::<Vec<_>>();
@@ -109,12 +141,8 @@ fn widget_plan(
     scalar: &Bound<'_, PyAny>,
     conflicts: &Bound<'_, PyAny>,
 ) -> PyResult<PlanResult> {
-    use ums_galaxy::transfer::{registered::panels::Evidence, Names};
-    fn names(seq: &Bound<'_, PyAny>) -> PyResult<Names> {
-        seq.try_iter()?
-            .map(|entry| entry?.extract::<String>())
-            .collect()
-    }
+    use ums_galaxy::transfer::registered::panels::Evidence;
+
     let fields = super::fields(rows)?;
     let mut input = Evidence::default();
     for owner in scalar.try_iter()? {
@@ -382,6 +410,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(borrowed_guard, module)?)?;
     module.add_function(wrap_pyfunction!(verify_panel_repairs, module)?)?;
     module.add_function(wrap_pyfunction!(widget_plan, module)?)?;
+    module.add_function(wrap_pyfunction!(widget_fades, module)?)?;
     module.add_function(wrap_pyfunction!(slot_guard, module)?)?;
     module.add_function(wrap_pyfunction!(slot_owns, module)?)?;
     Ok(())

@@ -2,6 +2,7 @@
 //! gap, a grid cell or an owned widget. Never follow a handle before its
 //! generation and, for controls, its parent have been checked.
 mod factory;
+pub mod fades;
 pub mod panels;
 mod validation;
 use super::{owners::indexed, Output, Row};

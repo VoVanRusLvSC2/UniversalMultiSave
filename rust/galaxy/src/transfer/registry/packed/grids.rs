@@ -127,6 +127,7 @@ fn startup(words: Words, ends: &[usize], grids: &Paths, rows: &[String]) -> Chec
 
 #[derive(Default)]
 struct Fades<'a> {
+    plan: Option<(usize, &'a str)>,
     owned: Paths,
     fades: Paths,
     parents: HashMap<&'a str, &'a str>,
@@ -136,6 +137,21 @@ impl<'a> Fades<'a> {
         let mut result = Self::default();
         for row in rows {
             let mut parts = row.split('\t');
+            if row.starts_with("WidgetFadePlan\t") {
+                let [_, "Control", n, stamp]: [&str; 4] = row
+                    .split('\t')
+                    .collect::<Vec<_>>()
+                    .try_into()
+                    .map_err(|_| "Malformed fade plan")?
+                else {
+                    return Err("Invalid fade plan kind".into());
+                };
+                let n = n.parse::<usize>().map_err(|_| "Invalid fade count")?;
+                if n == 0 || result.plan.replace((n, stamp)).is_some() {
+                    return Err("Empty or repeated fade plan".into());
+                }
+                continue;
+            }
             let Some(
                 tag @ ("WidgetFactory"
                 | "ScalarWidgetFactory"
@@ -173,7 +189,7 @@ impl<'a> Fades<'a> {
             return Err(format!("Missing fade route for {path}"));
         }
         let expected = targets.count();
-        if expected == 0 {
+        if expected == 0 && self.fades.is_empty() && self.plan.is_none() {
             return Ok(0);
         }
         let functions = Bodies::new(words, ends);
@@ -243,6 +259,14 @@ impl<'a> Fades<'a> {
                 return Err(format!("Wrong animation owner or slot for {path}"));
             }
         }
+        if let Some((n, stamp)) = self.plan {
+            if n != self.fades.len()
+                || crate::transfer::registered::fades::fingerprint(dispatch.iter().copied())
+                    != stamp
+            {
+                return Err("Changed animation slot, guard or loop bounds".into());
+            }
+        }
         Ok(expected)
     }
 }
@@ -260,8 +284,25 @@ pub fn verify(words: Words, rows: &[String]) -> Check<usize> {
 mod tests {
     use super::*;
     #[test]
+    fn verify_animation_loops_even_without_a_factory() {
+        let path = "widgets[i0].icons[i1]";
+        let mut plan = crate::transfer::registered::fades::Fades::default();
+        plan.isolated.insert(path.into(), "owner[i0]".into());
+        let axes = vec![("i0".into(), "4".into()), ("i1".into(), "9".into())];
+        let rows = vec![(path.into(), "Control".into(), axes)];
+        let (source, ledger) = plan.emit(&rows).unwrap().unwrap();
+        let run = |s: &str| verify(&lex(s).unwrap(), &ledger);
+        assert!(run(&source).is_ok());
+        assert!(run(&source.replace("i1<9", "i1<8")).is_err());
+        assert!(run(&source.replace("owner[i0]", "owner[i1]")).is_err());
+        assert!(run(&source.replace("i1", "umsLocal_i1_")).is_ok());
+        plan.gaps.insert(path.into());
+        assert!(plan.emit(&rows).unwrap().is_none());
+    }
+
+    #[test]
     fn verify_whole_callbacks_including_the_final_semicolon() {
-        let script=galaxy!("WidgetFadeHold").replace("@locals","").replace("@fields",
+        let script=galaxy!("WidgetFadeHold").replace("@dispatch",galaxy!("WidgetFadeDispatch")).replace("@locals","").replace("@fields",
             r#"id=cell;if(id>0&&DataTableValueExists(true,"UMS.fadeEnd."+IntToString(id))){UMSX_HoldControl(id,pause);}"#);
         let source =
             format!("{script}\nvoid run(){{UMSL_Grid(k,cell,true);UMSL_Grid(k,cell,false);}}");

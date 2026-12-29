@@ -37,9 +37,13 @@ def render(lines: list[str], plan: FieldLayout, ui: UiBindings, world: WorldBind
         from ..analysis.object_registry import describe_partial
         describe_partial(plan.source, report, scripts.source_evidence, scripts.include_names,
                          cursor_tree=plan.cursor_tree)
-        from . import widget_fades
-        widget_fades.emit(lines, callbacks, report, fade_rows, ui.observed, ui.isolated, scripts.external_widgets,
-                          ui.widget_slots, set(ui.scalar) | set(ui.rebuild), ui.unbound_cells, ui.grids)
+        fades = core.widget_fades(fade_rows, ui, scripts.external_widgets)
+        if fades:
+            body, notes = fades
+            lines.append(body)
+            report.extend(notes)
+            callbacks.bind(21, "UMSF48_PauseFades")
+            callbacks.bind(22, "UMSF48_ResumeFades")
     if world.cinema:
         callbacks.bind(21, "UMS_FilmHold")
         callbacks.bind(22, "UMS_FilmReleaseHold")
