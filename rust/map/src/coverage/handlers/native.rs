@@ -174,7 +174,11 @@ impl Build for Native<'_> {
             compiled.locals.values().map(String::as_str),
         )
         .map_err(invalid)?;
-        if rows.iter().any(|r| r.starts_with("ImagePair\t")) {
+        if rows
+            .iter()
+            .any(|r| r.starts_with("ImagePair\t") || r.starts_with("StagedWindow53\t"))
+            || words.contains(&"UMSF53_StagedWindow")
+        {
             ums_galaxy::transfer::registry::packed::builders::verify(&words, &rows, true)
                 .map_err(invalid)?;
         }

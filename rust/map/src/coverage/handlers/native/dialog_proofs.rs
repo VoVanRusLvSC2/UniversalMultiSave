@@ -204,6 +204,7 @@ impl Dialogs {
         }
         out.private(&closed, recipes, &evidence, m)?;
         let mut sites = candidates(recipes)?;
+        let mut staged = BTreeMap::new();
         if graph.pending.keys().any(|p| p.contains('.')) {
             let script = format!("{}\n{}", m.output.code, m.output.runtime.frames.script);
             if let Ok(index) = builder_surfaces::records::Index::parse(&script) {
@@ -214,6 +215,10 @@ impl Dialogs {
                     if !sites.contains_key(path) {
                         if let Some(site) = index.candidate(path, recipe, &graph) {
                             sites.insert(path.clone(), site);
+                        } else if let Some(stage) =
+                            staged_window(data, &index, path, &graph, &evidence)
+                        {
+                            staged.insert(path.clone(), stage);
                         }
                     }
                 }
@@ -265,6 +270,25 @@ impl Dialogs {
         }
         for (index, note) in result.edits.drain(..) {
             out.edits.push((evidence[index].clone(), note));
+        }
+        for (path, stage) in staged {
+            let slot = graph.pending[&path];
+            if !out.retire(
+                &mut graph,
+                &mut result,
+                &path,
+                vec![stage.first.clone(), stage.late.clone()],
+            ) {
+                continue;
+            }
+            out.modules
+                .push(builder_surfaces::records::stages::runtime());
+            out.notes.push(stage.note(&path));
+            out.edits.push((evidence[slot].clone(),format!("Supported\tDialog\t{path}\tStaged startup window. Wait frames, image ownership, retirement and visibility checked.")));
+            out.windows
+                .get_mut(&path)
+                .ok_or("Missing staged window")?
+                .staged = Some(stage);
         }
         out.parked(m, ast, &mut graph, &evidence, &mut result)?;
         out.journals(m, ast, ui, &mut graph, &evidence, &mut result)?;
@@ -820,6 +844,8 @@ impl Dialogs {
             "family-history50"
         } else if w.art {
             "art-history49"
+        } else if w.staged.is_some() {
+            "staged-window53"
         } else if w.parked {
             "parked50"
         } else if !w.conditional.is_empty() {
@@ -910,17 +936,49 @@ fn tokens(source: &str) -> Result<Vec<&str>, String> {
 
 // Fingerprint the guarded body that will ship, excluding the helper signature.
 fn constructor<'a>(data: &'a Value, path: &str) -> Result<Vec<&'a str>, String> {
+    factory(data, path, "Dialog", "UI")
+}
+
+fn staged_window(
+    data: &Value,
+    index: &builder_surfaces::records::Index<'_>,
+    path: &str,
+    graph: &Graph,
+    report: &[String],
+) -> Option<builder_surfaces::records::stages::Stage> {
+    if graph.private.contains(path) || graph.reserved.contains(path) {
+        return None;
+    }
+    let head = constructor(data, path).ok()?;
+    let [first]: [String; 1] = builder_surfaces::published_members(&head)?
+        .try_into()
+        .ok()?;
+    let late = graph
+        .controls
+        .iter()
+        .find(|(child, owner)| *owner == path && *child != &first)?
+        .0;
+    let tail = factory(data, late, "Control", "Child").ok()?;
+    index.staged(path, &head, &tail, Some(graph), report)
+}
+
+fn factory<'a>(
+    data: &'a Value,
+    path: &str,
+    kind: &str,
+    prefix: &str,
+) -> Result<Vec<&'a str>, String> {
     let mut rows = data["helpers"]
         .as_array()
         .ok_or("Missing dialog helpers")?
         .iter()
-        .filter(|r| r[0] == path && r[1] == "Dialog");
+        .filter(|r| r[0] == path && r[1] == kind);
     let source = rows
         .next()
         .and_then(|r| r[2].as_str())
         .ok_or_else(|| format!("Missing constructor {path}"))?;
     let words = tokens(source)?;
-    let name = format!("UMSX_UI{}", binding_key(path, "Dialog"));
+    let name = format!("UMSX_{prefix}{}", binding_key(path, kind));
     let ["void", id, "(", ")", "{", body @ .., "}"] = words.as_slice() else {
         return Err(format!("Invalid scalar constructor {path}"));
     };

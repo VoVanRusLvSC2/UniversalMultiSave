@@ -5,6 +5,8 @@ use super::{published_members, Candidate, Graph, Origin};
 use crate::{calls::Syntax, observers::TARGETS, Kind};
 use std::collections::{HashMap, HashSet};
 
+pub mod stages;
+
 pub struct Index<'s> {
     tree: Syntax<'s>,
     words: Vec<&'s str>,

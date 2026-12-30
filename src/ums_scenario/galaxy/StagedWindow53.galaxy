@@ -1,0 +1,52 @@
+// An active frame is between the first allocation and the optional
+// last allocation. A skipped branch or stopped frame can also leave
+// just the first image, so absence of a frame does not imply completion.
+bool UMSF53_StagedWindow(string key,string a,string b,int id,int first,int late,int owner,int steps,int phase) {
+    string error="UMS.Block";
+    string life;
+    string tail;
+    string row;
+    int i=1;
+    int n;
+    int step;
+    bool parked=false;
+    if (phase==2) { error="UMS.VerifyError"; }
+    if (!((id==c_invalidDialogId && first==c_invalidDialogControlId && late==c_invalidDialogControlId) ||
+        (id>0 && first>0 && DialogControlGetDialog(first)==id &&
+        (late==c_invalidDialogControlId || (late>0 && late!=first && DialogControlGetDialog(late)==id))))) {
+        DataTableSetString(true,error,"Incorrect staged window ownership "+key);
+        return false;
+    }
+    if (phase==0) { return true; }
+    life=libA55E0401_gf_GuiGet("I"+key+"Life");
+    tail=libA55E0401_gf_GuiGet("I"+b+"Child");
+    if (life!=libA55E0401_gf_GuiGet("I"+a+"Child") ||
+        !((life=="1" && !UMS_LoadBool(key+"Live") && tail=="1") ||
+        (life=="2" && UMS_LoadBool(key+"Live") && (tail=="1" || tail=="2")))) {
+        DataTableSetString(true,error,"Invalid staged window presence "+key);
+        return false;
+    }
+    if (phase==2) {
+        if ((id>0)==(life=="2") && (late>0)==(tail=="2")) { return true; }
+        DataTableSetString(true,error,"Staged window readback mismatch "+key);
+        return false;
+    }
+    n=UMS_LoadInt("UW18Count");
+    if (n<0 || n>@capacity) {
+        DataTableSetString(true,error,"Invalid staged frame count "+key);
+        return false;
+    }
+    while (i<=n) {
+        row="UW18_"+IntToString(i)+"_";
+        if (UMS_LoadInt(row+"owner")==owner) {
+            step=UMS_LoadInt(row+"step");
+            if (parked || step<1 || step>steps || life!="2" || tail!="1") {
+                DataTableSetString(true,error,"Staged window and wait frame disagree "+key);
+                return false;
+            }
+            parked=true;
+        }
+        i+=1;
+    }
+    return true;
+}

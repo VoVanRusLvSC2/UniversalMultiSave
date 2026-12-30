@@ -435,6 +435,93 @@ impl<'a> Script<'a> {
         Ok(())
     }
 
+    fn stages(&self, occupied: &mut HashSet<&'a str>) -> Check<()> {
+        use crate::transfer::builder_surfaces::records::{
+            stages::{factories, runtime, Stage},
+            Index,
+        };
+        let mut claims = self.typed_claims("Staged startup window.")?;
+        let rows = rows_of::<9>(self.rows, "StagedWindow53")?;
+        if self
+            .words
+            .iter()
+            .filter(|&&w| w == "UMSF53_StagedWindow")
+            .count()
+            != 3 * rows.len() + usize::from(!rows.is_empty())
+            || claims.len() != rows.len()
+            || (!rows.is_empty() && count(self.words, &runtime())? != 1)
+        {
+            return Err("Missing staged window validator or claims".into());
+        }
+        let source = (self.packed && !rows.is_empty()).then(|| self.words.join(" "));
+        let linked = source.as_deref().map(Index::parse).transpose()?;
+        for [kind, parent, first, late, owner, steps, chain, worker, signature] in rows {
+            if kind != "Dialog"
+                || !claims.remove(parent)
+                || !occupied.insert(parent)
+                || first == late
+            {
+                return Err(format!("Invalid staged window inventory {parent}"));
+            }
+            let key = binding_key(parent, kind);
+            let last = binding_key(late, "Control");
+            let body = builder(&self.index, self.words, &key, false)?;
+            let suffix = &self.index.get(&format!("UMSX_Child{last}"))?[1..];
+            let stage = Stage {
+                first: first.into(),
+                late: late.into(),
+                owner: owner.parse().map_err(|_| "Invalid staged owner")?,
+                steps: steps.parse().map_err(|_| "Invalid staged wait count")?,
+                chain: chain.into(),
+                worker: worker.into(),
+                signature: signature.into(),
+            };
+            if stage.owner == 0
+                || stage.steps == 0
+                || published_members(body).as_deref() != Some(&[first.into()])
+                || published_members(suffix).as_deref() != Some(&[late.into()])
+                || factories(body, suffix) != signature
+                || !self.rows.contains(&stage.note(parent))
+            {
+                return Err(format!("Changed staged constructors {parent}"));
+            }
+            if let Some(script) = &linked {
+                if script
+                    .staged(parent, body, suffix, None, self.rows)
+                    .is_none_or(|found| found.note(parent) != stage.note(parent))
+                {
+                    return Err(format!("Changed staged worker or startup chain {parent}"));
+                }
+            }
+            retirement(
+                self.words,
+                self.rows,
+                parent,
+                vec![first.into(), late.into()],
+                &Routes::new(),
+            )?;
+            self.require(SAVE,&format!(r#"k="{key}";UMS_SaveBool(k+"Live",{parent}>0);{}if({parent}<=0){{UMS_SaveInt(k+"Life",1);}}else{{UMS_SaveInt(k+"Life",2);}}"#,stage.call(parent,0)),parent)?;
+            self.require(CHECK, &stage.call(parent, 1), parent)?;
+            self.require(RESET,&format!(r#"k="{key}";if(UMS_LoadBool(k+"Live")&&{parent}<=0){{UMSX_UI{key}();}}else if(!UMS_LoadBool(k+"Live")&&UMS_LoadInt(k+"Life")==1&&{parent}>0){{UMSX_Retire{key}();}}"#),parent)?;
+            self.require(
+                RESTORE,
+                &format!(
+                    r#"k="{key}";if(!UMSF50_BuilderSurface(k,{parent},false)){{return;}}{}"#,
+                    stage.call(parent, 2)
+                ),
+                parent,
+            )?;
+            for child in [first, late] {
+                let ck = binding_key(child, "Control");
+                self.require(SAVE,&format!(r#"if({child}>0){{UMS_SaveInt(k+"Child",2);}}else{{UMS_SaveInt(k+"Child",1);}}"#),child)?;
+                self.require(RESET,&format!(r#"k="{ck}";if(UMS_LoadInt(k+"Child")==2){{if({child}<=0&&{parent}>0){{UMSX_Child{ck}();}}"#),child)?;
+                self.require(RESET,&format!(r#"UMS_RegisterControl(k,0);UMSL47_ForgetControl({child});DialogControlDestroy({child});{child}=c_invalidDialogControlId;"#),child)?;
+                self.require(PREP,&format!(r#"k="{ck}";if(!UMSF48_CheckChildBinding(k,{child},{parent})){{return false;}}UMSX_CheckStock47(k,{child});if(!UMSF49_Built(k,{child},{parent},c_triggerControlTypeImage,false,false)){{return false;}}"#),child)?;
+            }
+        }
+        Ok(())
+    }
+
     fn parked(&self, occupied: &mut HashSet<&'a str>) -> Check<()> {
         let mut claims = self.typed_claims("Parked startup window.")?;
         let records = rows_of::<7>(self.rows, "ParkedWindow50")?;
@@ -572,6 +659,7 @@ impl<'a> Script<'a> {
         }
         self.scroll(&conditional)?;
         self.parked(&mut occupied)?;
+        self.stages(&mut occupied)?;
         self.isolated(&surfaces, &mut occupied)?;
         self.lists(&mut occupied)?;
         if !occupied.is_subset(&names) {

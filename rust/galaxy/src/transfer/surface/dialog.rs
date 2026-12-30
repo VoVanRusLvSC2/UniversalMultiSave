@@ -16,6 +16,7 @@ pub struct Dialog {
     pub first_art: bool,
     pub builder_surface: bool,
     pub parked: bool,
+    pub staged: Option<crate::transfer::builder_surfaces::records::stages::Stage>,
     pub conditional: Vec<String>,
     pub private_children: Option<Vec<String>>,
     pub fixed_cell: Option<(String, String)>,
@@ -226,6 +227,11 @@ impl Dialog {
             }
         }
         self.children(row, &mut out.code);
+        if let Some(stage) = &self.staged {
+            out.code.push(' ');
+            out.code += &stage.call(&row.path, 0);
+            out.checks.push(format!("    {}", stage.call(&row.path, 1)));
+        }
         if self.private {
             out.code += &format!(
                 r#" if ({v}<=0) {{ UMS_SaveInt(k+"Life",1); }} else {{ UMS_SaveInt(k+"Life",2); }}"#
@@ -249,6 +255,10 @@ impl Dialog {
                 );
             }
             self.children(row, &mut code);
+            if let Some(stage) = &self.staged {
+                code.push(' ');
+                code += &stage.call(&row.path, 2);
+            }
             return code;
         }
         if self.private_children.is_some() {

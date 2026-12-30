@@ -77,6 +77,7 @@ impl<'py> Facts<'_, 'py> {
             first_art,
             builder_surface: self.has("builder_surfaces")?,
             parked: self.has("parked_windows")?,
+            staged: None,
             conditional: self.members("conditional_children")?.unwrap_or_default(),
             private_children: self.members("private_windows")?,
             fixed_cell: self
