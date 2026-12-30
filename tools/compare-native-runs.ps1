@@ -28,25 +28,35 @@ function Get-FieldSummary([string]$Map, [string]$Before, [string]$After) {
         Resolved=$null; Downgraded=$null; NewPartial=$null; Missing=$null
         Fields=$null; Unsupported=$null; Blocked=$null; Unstable=$null
     }
-    if (!$Before -or !$After) {
-        # A failed build never contributes zero Partial to either total.
-        $row.Status = if (!$Before -and !$After) { 'No reports' }
-            elseif (!$Before) { 'No reference' } else { 'No candidate' }
+    if (!$Before -and !$After) {
+        $row.Status = 'No reports'
         return [pscustomobject]$row
     }
-    $json = & $exe --compare-reports $Before $After
+    # Count an unpaired report through the same Rust parser. Its transitions
+    # are undefined, so never export the self-comparison as a real change.
+    $left = if ($Before) { $Before } else { $After }
+    $right = if ($After) { $After } else { $Before }
+    $json = & $exe --compare-reports $left $right
     if ($LASTEXITCODE) { throw "Failed to compare $Map" }
     $result = ConvertFrom-Json -InputObject ($json -join '') -AsHashtable
-    $row.Before = [int]$result.reference.counts.Partial
+    if ($Before) { $row.Before = [int]$result.reference.counts.Partial }
+    if (!$After) {
+        $row.Status = 'No candidate'
+        return [pscustomobject]$row
+    }
     $row.After = [int]$result.candidate.counts.Partial
     $row.Fields = $result.candidate.fields
+    foreach ($key in 'Unsupported','Blocked','Unstable') {
+        $row[$key] = [int]$result.candidate.counts[$key]
+    }
+    if (!$Before) {
+        $row.Status = 'No reference'
+        return [pscustomobject]$row
+    }
     foreach ($key in 'Resolved','Downgraded','Missing') {
         $row[$key] = [int]$result.transitions[$key.ToLowerInvariant()]
     }
     $row.NewPartial = [int]$result.transitions.additionalPartial
-    foreach ($key in 'Unsupported','Blocked','Unstable') {
-        $row[$key] = [int]$result.candidate.counts[$key]
-    }
     $json | Set-Content -LiteralPath (Join-Path $Destination "$Map.json") -Encoding utf8
     return [pscustomobject]$row
 }

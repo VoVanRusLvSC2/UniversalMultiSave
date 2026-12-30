@@ -2,6 +2,45 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3383
+
+The Windows wizard and CLI built from `4c9371f1` produced 12 packed maps. All 12 passed the static startup check. The same 8,705 field identities on the 11 comparable maps went from 241 to 229 Partial. Six dialogs, four controls and two revealer arrays gained support. The comparison found no missing field, downgrade or newly partial field on those maps.
+
+| Map | Partial R3370 | Partial R3383 | Resolved | Fields |
+|---|---:|---:|---:|---:|
+| Ultimate Boss Battles | 57 | 53 | 4 | 1,423 |
+| Ice Baneling Escape 2 | — | 20 | — | 582 |
+| Zombie Fallen | 18 | 17 | 1 | 750 |
+| StarCraft Fortress | 0 | 0 | 0 | 182 |
+| KSP 3 | 20 | 20 | 0 | 314 |
+| Mercs | 26 | 25 | 1 | 889 |
+| Star Party | 66 | 61 | 5 | 1,389 |
+| Roleplaying | 5 | 5 | 0 | 1,667 |
+| Mining Station | 0 | 0 | 0 | 145 |
+| Unitazophobia | 27 | 26 | 1 | 677 |
+| Zombie World | 0 | 0 | 0 | 303 |
+| Probes vs Zealot 2 | 22 | 22 | 0 | 966 |
+
+Escape did not produce a field report in R3370. Its first completed report contributes 20 Partial across 582 fields, giving 249 Partial across 9,287 fields in the expanded sample. No completed report contained a Blocked, Unsupported or Unstable field. The remaining 96 controls and 71 dialogs include cases with multiple constructors, changing parents and references held across waits. The other 82 fields include playback state, event ordering, actor lifetimes and external data.
+
+A separate handler compilation for each input verified 1,840 workers, 9,395 wait sites and 94 placed listeners in the delivered scripts. All 2,047 components matched after removing UMS on copies. The original source files were unchanged. The Rust test run passed 777 tests across Galaxy, Recovery, map, field and handler checks. The workspace check, formatting and Clippy passed. This batch did not include SC2 Editor compilation, an in-game checkpoint reload or Battle.net.
+
+## External callbacks and persistent UI
+
+The native compiler tracks three kinds of evidence that a worker count alone cannot show.
+
+- **Installed libraries.** Recovery follows constructor assignments, event registration and uses of the public trigger handle. A uniquely owned startup trigger can hand off to a resumable entry. The entry preserves its enabled state and calls the provider's original conditions on a fresh invocation. A parked invocation resumes at its saved instruction. The library files stay untouched. Dynamic lookup, ambiguous ownership, unknown event arguments or a condition that can suspend prevent this conversion.
+- **Dialogs and controls.** A stable startup dialog keeps the instance created by the map. Recovery checks unconditional publication, including through a single synchronous factory. The save, preflight and restore phases must use the same bank key and occupied cells. The packed verifier checks these operations and their helper bodies. Indexed control factories retain their parent and creation order. An unknown writer or a reused handle can still leave the field Partial.
+- **Vision.** A field can use the live revealer journal when the compiler can account for its constructor, references and retirement before and after lowering. The codec verifies owner remapping, geometry and shared references. A missing live handle fails validation. A proven retired handle can restore as empty.
+
+Floating text associated with a wait uses the invocation's own temporary handle. The bank stores the supported creation arguments and remaining delay. Restoring that invocation avoids rerunning the action that supplied the text. Fade timing remains approximate. For an unowned effect the resumed worker avoids destroying another invocation's most recent tag. These visual limits appear as `Estimated` in the report.
+
+### What the checks prove
+
+The native checks validate the emitted scripts and the structure of the packed map. The handler verifier compares the startup order and bodies of adopted callbacks, including the click transfer function, against a separately compiled inventory. Removing UMS on another copy tests whether the original components survive the round trip. None of these checks executes a mission inside StarCraft II.
+
+For Ice Baneling Escape 2, the four previously blocked bindings cover difficulty voting (four waits), delayed restart, application of the selected difficulty and a revive-circle click (one wait each). The six external trigger fields remain Partial. In particular, recreating the provider's voting dialog by replaying the original constructor would also clear player votes. Testing still needs to cover that dialog after destruction, the event order and actual gameplay after a reload.
+
 ## Native Windows batch R3370
 
 The portable package at commit `19a4d54e` builds and removes UMS through Rust. Both Windows entry points share the same compiler. The offline test used private copies, one working directory per map and a process search path limited to Windows and System32. The source copies matched the input files after the run. The release executable produced 11 game maps from 12 inputs.
@@ -34,9 +73,9 @@ The same maps in Python reference run R3055 contained 8,678 fields with 239 Part
 
 The compiler emitted author-side diagnostics for 86 surviving-handle cases. An existing window or control can still lack a proven recreation path after destruction. Other limitations include external bank contents, event delivery order, engine-owned vision history and playback offsets. Five controls still have only a generic transfer description.
 
-Escape has four unresolved external library continuations in difficulty voting, difficulty application, delayed restart and a revive-circle click handler. Reconstructing these executions requires preserving their original event, caller and object references. No gameplay map was emitted. Escape is excluded from paired field totals.
+In R3370, Escape had four unresolved external library continuations in difficulty voting, difficulty application, delayed restart and a revive-circle click handler. Reconstructing these executions requires preserving their original event, caller and object references. R3370 emitted no gameplay map for Escape, so the paired field totals exclude this map.
 
-To compare new runs, use one immediate subdirectory per map key under each run directory. Each subdirectory should contain at most one `report.tsv`. The [batch comparison tool](../tools/compare-native-runs.ps1) writes a summary and one JSON change list per paired map. It distinguishes missing reports from zero Partial.
+To compare new runs, use one immediate subdirectory per map key under each run directory. Each subdirectory should contain at most one `report.tsv`. The [batch comparison tool](../tools/compare-native-runs.ps1) writes a summary and one JSON change list per paired map. When only one report exists, the summary shows its counts and leaves the missing side and transitions blank.
 
 ```powershell
 .\tools\compare-native-runs.ps1 -Cli .\dist\native\ums-map.exe -Reference .\before -Candidate .\after -Destination .\comparison
