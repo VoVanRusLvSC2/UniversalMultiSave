@@ -242,6 +242,10 @@ fn main() -> io::Result<()> {
             .collect::<Vec<_>>();
         let words = stream(script.trim_start_matches('\u{feff}'))?;
         active::verify(script.trim_start_matches('\u{feff}'), &words, &rows)?;
+        if rows.iter().any(|r| r.starts_with("DelayedClick49\t")) {
+            ums_galaxy::transfer::registry::packed::clicks::check(&words, &rows)
+                .map_err(invalid)?;
+        }
         persistent::verify(&words, &rows)?;
         ordered::verify(&words, &rows)?;
         if rows.iter().any(|row| row.starts_with("StagedWindow53\t"))

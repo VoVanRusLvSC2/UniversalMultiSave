@@ -104,7 +104,9 @@ console.log("PASS active children x100, fresh IDs, vacant cells, stale parents, 
 
 if (process.argv[2]) {
     const script = readFileSync(process.argv[2], "utf8").replaceAll("\r", "");
-    assert.equal(script.split(helper).length, 2);
+    const linked = helper.replaceAll("DataTableSetString(true,error,",
+        "DataTableSetString(true,UMSX_TableKey(error),");
+    assert.equal(script.split(linked).length, 2);
     const leads = [...script.matchAll(/^int (UMSF51_Lead\w+)\(\) \{\n    int seat=0;[\s\S]*?^\}\nint \1Owner\(\) \{[\s\S]*?^\}/gm)];
     assert(leads.length > 0);
     for (const [body, name] of leads) {

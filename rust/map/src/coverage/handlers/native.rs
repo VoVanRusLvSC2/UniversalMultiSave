@@ -162,10 +162,6 @@ impl Build for Native<'_> {
             compiled.locals.values().map(String::as_str),
         )
         .map_err(invalid)?;
-        if rows.iter().any(|r| r.starts_with("DelayedClick49\t")) {
-            ums_galaxy::transfer::registry::packed::clicks::check(&words, &rows)
-                .map_err(invalid)?;
-        }
         ums_galaxy::clicks::packed::verify_active(
             &words,
             &rows,

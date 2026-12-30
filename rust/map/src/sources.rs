@@ -78,10 +78,13 @@ pub fn verify_ums_links(folder: &Path) -> io::Result<()> {
 pub(crate) fn verify_embedded(folder: &Path, report: &str) -> io::Result<()> {
     let (files, _) = local(folder)?;
     let report = report.trim_start_matches('\u{feff}');
-    if report
-        .lines()
-        .any(|r| r.starts_with("StartupPresence50\t") || r.starts_with("ChoiceLayers51\t"))
-    {
+    let graph = report.lines().any(|r| {
+        r.starts_with("StartupPresence50\t")
+            || r.starts_with("ChoiceLayers51\t")
+            || r.starts_with("ActiveGroup51\tDialog\t")
+    });
+    let delayed = report.lines().any(|r| r.starts_with("DelayedClick49\t"));
+    if graph || delayed {
         let (_, script) = files
             .first()
             .ok_or_else(|| invalid("Missing MapScript.galaxy"))?;
@@ -89,8 +92,14 @@ pub(crate) fn verify_embedded(folder: &Path, report: &str) -> io::Result<()> {
         let words = tokens(script)
             .map(|t| t.map(|t| t.text).map_err(|e| invalid(e.to_string())))
             .collect::<io::Result<Vec<_>>>()?;
-        ums_galaxy::transfer::registry::packed::owners::verify_graph(&words, &rows, true)
-            .map_err(invalid)?;
+        if delayed {
+            ums_galaxy::transfer::registry::packed::clicks::check(&words, &rows)
+                .map_err(invalid)?;
+        }
+        if graph {
+            ums_galaxy::transfer::registry::packed::owners::verify_graph(&words, &rows, true)
+                .map_err(invalid)?;
+        }
     }
     ums_galaxy::linker::verify_helpers(
         files
