@@ -99,11 +99,19 @@ pub fn compile_editor(
 ) -> PyResult<ResultSet> {
     let py = args.py();
     let code = &source.0.code;
-    let names: Vec<String> = field!(args, "names");
-    let identifiers = field!(args, "identifiers");
+    let startup: PyRef<'_, crate::gui::Startup> = field!(args, "startup");
+    let owners = &startup.owners;
     let film = field!(args, "film");
     let candidates = py
-        .allow_threads(|| Candidates::scan(&effects.0, code, &names, identifiers, &helpers.0))
+        .allow_threads(|| {
+            Candidates::scan(
+                &effects.0,
+                code,
+                &owners.names,
+                owners.identifiers(),
+                &helpers.0,
+            )
+        })
         .map_err(PyValueError::new_err)?;
     let spans = if candidates.needs_tree() {
         tree.with(py, |a| a.editor_preambles(code))?
@@ -116,7 +124,7 @@ pub fn compile_editor(
     let mut recursive = field!(args, "recursive");
     let includes: Vec<String> = field!(args, "includes");
     let batch = if jobs.is_empty() {
-        Batch::new(None, &names).map_err(PyValueError::new_err)?
+        Batch::new(None, owners).map_err(PyValueError::new_err)?
     } else {
         let xml: String = args
             .get_item("document")?
@@ -124,7 +132,7 @@ pub fn compile_editor(
             .call0()?
             .extract()?;
         let mut batch = py
-            .allow_threads(|| Batch::new(Some(&xml), &names))
+            .allow_threads(|| Batch::new(Some(&xml), owners))
             .map_err(PyValueError::new_err)?;
         drop(xml);
         let registry: Option<PyRef<'_, FrameControls>> = field!(args, "registry");

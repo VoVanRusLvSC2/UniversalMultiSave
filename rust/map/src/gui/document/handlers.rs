@@ -9,6 +9,49 @@ use crate::gui::{bindings, guards::Guards, walk};
 use roxmltree::Document;
 use std::collections::{HashMap, HashSet};
 
+/// Keep the original map trigger identity even when a later transaction
+/// inserts or removes XML siblings. The numeric position alone is unstable.
+#[derive(Debug, PartialEq)]
+pub struct Owners {
+    pub names: Vec<String>,
+    ordered: Vec<(String, String)>,
+}
+
+impl Owners {
+    pub(super) fn from_order(
+        names: Vec<String>,
+        indices: &[usize],
+        definitions: &[crate::gui::Definition],
+    ) -> Result<Self, String> {
+        if indices.len() != names.len() || names.iter().collect::<HashSet<_>>().len() != names.len()
+        {
+            return Err(
+                "GUI order differs from generated trigger declarations. Re-export a clean map."
+                    .into(),
+            );
+        }
+        let limit = ums_galaxy::frames::MAX_OWNERS;
+        if names.len() > limit as usize {
+            return Err(format!("Expanded supports {limit} map triggers."));
+        }
+        let ordered = indices
+            .iter()
+            .map(|&i| {
+                let ((_, id), _, identifier, _) = &definitions[i];
+                (id.clone(), format!("gt_{identifier}"))
+            })
+            .collect();
+        Ok(Self { names, ordered })
+    }
+
+    pub fn identifiers(&self) -> HashSet<String> {
+        self.ordered.iter().map(|(_, key)| key.clone()).collect()
+    }
+    pub fn first_free(&self) -> u32 {
+        self.names.len() as u32 + 1
+    }
+}
+
 struct Target {
     position: usize,
     actions: Vec<usize>,
@@ -25,6 +68,19 @@ pub struct Handlers {
 
 impl Handlers {
     pub fn new(xml: &str, names: &[String], single: Option<usize>) -> Result<Self, String> {
+        Self::project(xml, names, single, None)
+    }
+
+    pub fn checked(xml: &str, owners: &Owners) -> Result<Self, String> {
+        Self::project(xml, &owners.names, None, Some(owners))
+    }
+
+    fn project(
+        xml: &str,
+        names: &[String],
+        single: Option<usize>,
+        expected: Option<&Owners>,
+    ) -> Result<Self, String> {
         let doc = Document::parse(xml).map_err(|e| e.to_string())?;
         let root = doc.root_element();
         let scope = Scope::new(root);
@@ -46,13 +102,9 @@ impl Handlers {
         } else {
             let tree = &scope.tree;
             let order = walk(&tree.0, tree.1, &tree.2, &HashSet::new())?;
-            if order.triggers.len() != names.len()
-                || names.iter().collect::<HashSet<_>>().len() != names.len()
-            {
-                return Err(
-                    "GUI order differs from generated trigger declarations. Re-export a clean map."
-                        .into(),
-                );
+            let actual = Owners::from_order(names.to_vec(), &order.triggers, &tree.2)?;
+            if expected.is_some_and(|prior| prior != &actual) {
+                return Err("Map trigger identity changed during editor compilation".into());
             }
             bindings(&order.triggers, &tree.2, names, "")
                 .into_iter()
@@ -162,6 +214,23 @@ mod tests {
           <SubFunctionType Type="Preset" Id="branch"/></Element>
         <Element Type="FunctionCall" Id="WB"/>
     </TriggerData>"#;
+
+    #[test]
+    fn editor_ownership_survives_sibling_edits_but_rejects_replaced_triggers() {
+        let doc = Document::parse(XML).unwrap();
+        let tree = Scope::new(doc.root_element()).tree;
+        let order = walk(&tree.0, tree.1, &tree.2, &HashSet::new()).unwrap();
+        let names = vec!["gt_Second".into(), "gt_First".into()];
+        let owners = Owners::from_order(names, &order.triggers, &tree.2).unwrap();
+        assert_eq!(owners.first_free(), 3);
+        assert!(owners.identifiers().contains("gt_First"));
+        let added = XML.replace("<Root>", "<Metadata/><Root>");
+        assert!(Handlers::checked(&added, &owners).is_ok());
+        let replaced = XML.replace(r#"Id="A""#, r#"Id="C""#);
+        assert!(Handlers::checked(&replaced, &owners).is_err());
+        assert!(Handlers::checked(&XML.replace("First", "Other"), &owners).is_err());
+        assert!(Owners::from_order(vec!["gt_A".into(); 2], &order.triggers, &tree.2).is_err());
+    }
 
     #[test]
     fn reversed_handlers_keep_their_own_branch_and_dispatch() {

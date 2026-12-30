@@ -2,7 +2,10 @@
 //! Keep source offsets in declaration order until all workers are audited.
 //! A rejected handler must not contribute helper coverage or dispatch IDs.
 pub mod local;
-use super::{document::handlers::Handlers, transaction::Transaction};
+use super::{
+    document::handlers::{Handlers, Owners as MapOwners},
+    transaction::Transaction,
+};
 use ums_galaxy::{
     frames::{
         editor::{Job, Libraries},
@@ -146,9 +149,9 @@ pub struct Batch {
 }
 
 impl Batch {
-    pub fn new(xml: Option<&str>, names: &[String]) -> Result<Self, String> {
+    pub fn new(xml: Option<&str>, owners: &MapOwners) -> Result<Self, String> {
         let handlers = xml
-            .map(|text| Handlers::new(text, names, None))
+            .map(|text| Handlers::checked(text, owners))
             .transpose()?;
         Ok(Self {
             handlers,

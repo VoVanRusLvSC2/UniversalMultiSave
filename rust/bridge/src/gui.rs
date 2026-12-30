@@ -130,21 +130,24 @@ use pyo3::types::PyDict;
 /// Startup code remains native. Only the reservation size is needed before
 /// the local callback compiler assigns the next owner.
 #[pyclass(module = "_ums_native")]
-pub(crate) struct Startup(Option<Vec<Worker>>);
+pub(crate) struct Startup {
+    workers: Option<Vec<Worker>>,
+    pub(crate) owners: gui::document::handlers::Owners,
+}
 
 impl Startup {
     pub(crate) fn take(&mut self) -> PyResult<Vec<Worker>> {
-        self.0
+        self.workers
             .take()
             .ok_or_else(|| PyValueError::new_err("Startup workers already consumed"))
     }
 }
 #[pymethods]
 impl Startup {
-    fn __len__(&self) -> PyResult<usize> {
-        self.0
+    fn first_free(&self) -> PyResult<usize> {
+        self.workers
             .as_ref()
-            .map(Vec::len)
+            .map(|rows| self.owners.first_free() as usize + rows.len())
             .ok_or_else(|| PyValueError::new_err("Startup workers already consumed"))
     }
 }
@@ -158,7 +161,6 @@ fn compile_extras(
     catalog: &crate::entry::EventCatalog,
     helpers: &HelperIndex,
     code: String,
-    owner: u32,
     args: &Bound<'_, PyDict>,
 ) -> PyResult<ExtraPlan> {
     macro_rules! field {
@@ -177,10 +179,17 @@ fn compile_extras(
         shapes: field!("shapes"),
         timed: field!("timed"),
     };
-    let (source, edits, workers) = ast.with(args.py(), move |a| {
-        gui::document::extras::compile(a, input, &xml, code, owner)
+    let (source, edits, workers, owners) = ast.with(args.py(), move |a| {
+        gui::document::extras::compile(a, input, &xml, code)
     })?;
-    Ok((source, edits.patches(), Startup(Some(workers))))
+    Ok((
+        source,
+        edits.patches(),
+        Startup {
+            workers: Some(workers),
+            owners,
+        },
+    ))
 }
 type ExtraWorkers = (
     Vec<ums_galaxy::schema::Worker>,

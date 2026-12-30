@@ -17,8 +17,7 @@ from .compiler.custom import (
 )
 from .compiler.dynamic import instrument_dynamic
 from .compiler.custom import LAZY
-from .compiler.frames import MAX_OWNERS, emit_frames, frame_io
-from .source import gui_order
+from .compiler.frames import emit_frames, frame_io
 
 
 def helper_graph(code, local_code=""):
@@ -44,7 +43,7 @@ def guard_waits(root, node, body):
     return source, count
 
 
-def editor_entries(root, code, next_owner, helpers, shape_inputs):
+def editor_entries(root, code, helpers, shape_inputs):
     """Project the GUI once. Only apply XML edits after all workers are compiled."""
     from .frontend.recovery_ast import _analysis
     from .compiler.entry import event_catalog
@@ -52,7 +51,7 @@ def editor_entries(root, code, next_owner, helpers, shape_inputs):
 
 
     code, edits, workers = core.compile_extras(
-        _analysis(), current_effects(), event_catalog, helpers, code, next_owner,
+        _analysis(), current_effects(), event_catalog, helpers, code,
         dict(xml=snapshot(root), shapes=shape_inputs or {}, timed=timed_models()),
     )
     apply(root, edits)
@@ -93,16 +92,8 @@ def expand_waits(
     if local_files is not None:
         local_code = "\n".join(local_files.values())
     pin_fields(root, code)
-    order = gui_order(root)
-    names = core.trigger_names(code)
-    if len(names) != len(order) or len(names) != len(set(names)):
-        raise ValueError(
-            "GUI order differs from generated trigger declarations. Re-export a clean map."
-        )
-    if len(names) > MAX_OWNERS:
-        raise ValueError(f"Expanded supports {MAX_OWNERS} map triggers.")
     helpers = helper_graph(code, local_code)
-    code, extra = editor_entries(root, code, len(names) + 1, helpers, shape_inputs)
+    code, startup = editor_entries(root, code, helpers, shape_inputs)
     workers = {}
     source = code + "\n" + local_code
     if markers:
@@ -116,7 +107,7 @@ def expand_waits(
             persistent_arrays(code,scalar=True,strict="readback",finite=timed_markers)
     entries = list(custom_entries(source, helpers))
     writable, mirrors = editable_callbacks(root, code, local_files, entries)
-    first = len(names) + len(extra) + 1
+    first = startup.first_free()
     recursive = {}
     options = dict(floor=first + len(entries), registry=frame_controls, shapes=shape_inputs or {},
                    markers=set(markers), timed_markers=timed_markers, timed=timed_models(),
@@ -138,11 +129,10 @@ def expand_waits(
     if observed:
         helpers = helper_graph(code, "\n".join((local_files or {}).values()))
     effects = current_effects()
-    identifiers = {"gt_" + (node.findtext("Identifier") or "") for node in order}
 
     code, edits, compiled, blocked, guarded, skipped, notes = core.compile_editor(
         tree_analysis(), _analysis(), effects, helpers, event_catalog, scope(code), scope(source),
-        dict(options, names=names, identifiers=identifiers, film=cinema, local=local_code,
+        dict(options, startup=startup, film=cinema, local=local_code,
              includes=list((local_files or {}).values()), document=lambda: snapshot(root),
              recursive=[row for group in bodies for row in group.children()],
              screens=screen_callbacks is not None),
@@ -156,10 +146,10 @@ def expand_waits(
         workers, skipped, unsafe, observed=observed, regions=regions,
         doodads=doodads, startup_regions=startup_regions, window_report=report,
         dispatch=dict(
-            code=code, local=local_code, names=set(names), receipts=receipts,
+            code=code, local=local_code, receipts=receipts,
             slots={}, steps={}, screens={}, declarations=[], guarded=bool(guarded), callbacks=[],
             claims=(scroll_labels or {}) if wait_control_sites is not None else None,
-            startup=extra, bodies=bodies, effects=effects, catalog=event_catalog, source=scope(source),
+            startup=startup, bodies=bodies, effects=effects, catalog=event_catalog, source=scope(source),
             lazy=set(mirrors.get(LAZY, (None, {}))[1]) | set(private),
             bindings=list(custom.items()), timed=options["timed"],
             libraries={h: plan.candidate for h, plan in (library_loops or {}).items()},

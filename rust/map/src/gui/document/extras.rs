@@ -1,7 +1,9 @@
 //! Compile library delays and map action definitions against the original
 //! editor ordering. Only materialize the transaction after Galaxy planning
 //! succeeds, so a failed worker cannot detach an event or its parameters.
-use super::{active, children, export::stale_after, identity, script, Scope, Transaction};
+use super::{
+    active, children, export::stale_after, handlers::Owners, identity, script, Scope, Transaction,
+};
 use crate::gui::{
     actions::Calls,
     walk,
@@ -57,7 +59,7 @@ struct Addresses {
     actions: Vec<usize>,
 }
 
-fn project(root: Node<'_, '_>) -> Result<(Editor, Addresses), String> {
+fn project(root: Node<'_, '_>, names: Vec<String>) -> Result<(Editor, Addresses, Owners), String> {
     let mut editor = Editor::default();
     let mut addresses = Addresses::default();
     for (i, node) in children(root).enumerate() {
@@ -93,6 +95,7 @@ fn project(root: Node<'_, '_>) -> Result<(Editor, Addresses), String> {
     let scope = Scope::new(root);
     let order = walk(&scope.tree.0, scope.tree.1, &scope.tree.2, &HashSet::new())?;
     let id = identity(root).1;
+    let owners = Owners::from_order(names, &order.triggers, &scope.tree.2)?;
     for j in order.actions {
         let at = scope.definitions[j];
         let n = scope.nodes[at];
@@ -107,7 +110,7 @@ fn project(root: Node<'_, '_>) -> Result<(Editor, Addresses), String> {
         editor.calls = Calls::new(call_rows(&scope, &id));
         editor.ids = scope.used;
     }
-    Ok((editor, addresses))
+    Ok((editor, addresses, owners))
 }
 
 impl Addresses {
@@ -172,14 +175,14 @@ pub fn compile(
     input: Inputs<'_>,
     xml: &str,
     source: String,
-    owner: u32,
-) -> Result<(String, Transaction, Vec<Worker>), Failure> {
+) -> Result<(String, Transaction, Vec<Worker>, Owners), Failure> {
     let doc = Document::parse(xml).map_err(|e| Failure::InvalidPlan(e.to_string()))?;
     let root = doc.root_element();
-    let (editor, addresses) = project(root).map_err(Failure::InvalidPlan)?;
-    let plan = editor.plan(ast, input, source, owner)?;
+    let names = ums_galaxy::frames::handlers::names(&source).map_err(Failure::InvalidPlan)?;
+    let (editor, addresses, owners) = project(root, names).map_err(Failure::InvalidPlan)?;
+    let plan = editor.plan(ast, input, source, owners.first_free())?;
     let tx = addresses.edits(root, &plan).map_err(Failure::InvalidPlan)?;
-    Ok((plan.source, tx, plan.workers))
+    Ok((plan.source, tx, plan.workers, owners))
 }
 
 #[cfg(test)]
@@ -215,7 +218,7 @@ mod tests {
             };
             let doc = Document::parse(&xml).unwrap();
             let root = doc.root_element();
-            let (editor, addresses) = project(root).unwrap();
+            let (editor, addresses, _) = project(root, vec![]).unwrap();
             assert_eq!(editor.libraries.len(), 1);
             let lib = &editor.libraries[0];
             let trigger = &lib.triggers[0];
@@ -240,7 +243,7 @@ mod tests {
     fn foreign_wait_does_not_match_local_call() {
         let xml = XML.replace(r#"Library="L""#, r#"Library="Other""#);
         let doc = Document::parse(&xml).unwrap();
-        let (editor, _) = project(doc.root_element()).unwrap();
+        let (editor, _, _) = project(doc.root_element(), vec![]).unwrap();
         let lib = &editor.libraries[0];
         let trigger = &lib.triggers[0];
         assert!(!lib.calls.delayed(&trigger.2, &trigger.3));

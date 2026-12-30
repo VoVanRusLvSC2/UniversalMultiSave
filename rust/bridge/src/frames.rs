@@ -104,9 +104,12 @@ fn frame_runtime(
         };
     }
     let startup: Option<PyRefMut<'_, crate::gui::Startup>> = item!("startup");
-    let mut extra = match startup {
-        Some(mut group) => group.take()?,
-        None => Vec::new(),
+    let (mut extra, names) = match startup {
+        Some(mut group) => (
+            group.take()?,
+            Some(group.owners.names.iter().cloned().collect()),
+        ),
+        None => (Vec::new(), None),
     };
     let bodies: Vec<PyRefMut<'_, crate::receipts::Bodies>> = item!("bodies");
     for mut group in bodies {
@@ -138,7 +141,8 @@ fn frame_runtime(
             code: item!("code"),
             local: item!("local"),
             evidence: frames::publish::Inputs {
-                names: item!("names"),
+                names: names
+                    .ok_or_else(|| PyValueError::new_err("Missing editor trigger owners"))?,
                 slots: item!("slots"),
                 steps: item!("steps"),
                 regions: field!("regions").len()?,
