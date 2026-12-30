@@ -386,6 +386,20 @@ impl RecoveryAnalysis {
         let placed = serde_json::from_str(placed).map_err(decode_error)?;
         self.json(py, |a| a.vision(source, placed, anonymous))
     }
+    fn selectors(
+        &self,
+        py: Python<'_>,
+        original: String,
+        code: String,
+        runtime: String,
+        libraries: Vec<String>,
+        regions: Vec<i64>,
+    ) -> PyResult<ums_galaxy::events::selectors::Output> {
+        self.with(py, move |a| {
+            a.selectors(&original, code, runtime, &libraries, &regions)
+        })
+    }
+
     fn camera_bounds(
         &self,
         py: Python<'_>,

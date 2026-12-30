@@ -27,6 +27,8 @@ pub struct Module {
     pub presentation: presentation::Plan,
     pub inventory: inventory::Inventory,
     pub camera_sites: usize,
+    pub key_inputs: ums_galaxy::events::selectors::Bindings,
+    pub unit_inputs: ums_galaxy::events::selectors::Bindings,
     pub replay: ums_galaxy::transfer::listeners::Output,
     pub observers: observers::Journal,
     pub regions: ums_recovery::analysis::region_origins::Regions,
@@ -79,6 +81,7 @@ impl Module {
         },
         "presentation": self.presentation.artifact(),
         "fieldInventory":self.inventory.artifact(),
+        "keyInputs":self.key_inputs,"unitInputs":self.unit_inputs,
         "regionOwnership":{
             "vision":self.vision.artifact(),"cameraSites":self.camera_sites,
             "replay":{"helpers":self.replay.lines,"checks":self.replay.checks,"report":self.replay.report},
@@ -428,6 +431,24 @@ impl Compiler<'_> {
         )?;
         let vision = sight.apply(&mut ast, fixed, &mut output, &mut includes)?;
         let camera_sites = sight::camera(&mut ast, &mut output, &mut includes)?;
+        let (code, runtime, key_inputs, unit_inputs) = ast.selectors(
+            &combined,
+            output.code,
+            output.runtime.frames.script,
+            &includes
+                .iter()
+                .map(|(_, body)| body.clone())
+                .collect::<Vec<_>>(),
+            &references
+                .regions
+                .ids
+                .iter()
+                .copied()
+                .map(i64::from)
+                .collect::<Vec<_>>(),
+        )?;
+        output.code = code;
+        output.runtime.frames.script = runtime;
         let observers = observers::Sources {
             clocks: timers.keys.keys().cloned().collect(),
             original: &combined,
@@ -481,6 +502,8 @@ impl Compiler<'_> {
             presentation,
             phase,
             camera_sites,
+            key_inputs,
+            unit_inputs,
             replay,
             vision,
             observers,

@@ -40,6 +40,7 @@ pub mod regions;
 mod rewind;
 mod runtime;
 mod scope;
+mod selectors;
 pub use runtime::PublishedUi;
 pub mod sight;
 pub mod triggers;

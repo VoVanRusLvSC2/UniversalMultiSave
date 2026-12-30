@@ -118,7 +118,7 @@ analysis = getattr(core, "RecoveryAnalysis", None)
 if analysis is not None:
     for method in ("idle_calls", "bank_aliases", "private_timers", "entry_values",
                    "guarded_entry", "sound_references", "pin_scroll", "pin_portraits", "transient_panel",
-                   "camera_bounds", "bind_clocks", "bind_events", "rewind_facts", "rewind_handlers",
+                   "selectors", "camera_bounds", "bind_clocks", "bind_events", "rewind_facts", "rewind_handlers",
                    "visual_factories", "marker_inventory", "objective_pings", "marker_drops"):
         if not hasattr(analysis, method):
             missing.append(f"RecoveryAnalysis.{method}")
