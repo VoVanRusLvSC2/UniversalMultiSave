@@ -9,6 +9,7 @@ use ums_galaxy::{
         factories::{Body, Factories, Recipe},
         widget_sites::{
             builders::{Builders, Loop, Scope},
+            diagnostics::Site,
             dimensions,
             fragment::Fragment,
             journals::Candidates,
@@ -222,11 +223,12 @@ impl Analysis<'_> {
         let mut cell_origins = suspended::Cells::default();
         let mut deferred = std::collections::BTreeSet::new();
         let mut delayed = vec![];
+        let mut delayed_sites: Vec<Site> = from!(w["delayedChildren"]);
         let mut children = vec![];
         if plan["genericEvents"] == true {
             let mut late = Late {
                 registrations: syntax.registrations.clone(),
-                delayed: from!(w["delayedChildren"]),
+                delayed: delayed_sites.clone(),
                 dimensions: dims.clone(),
                 repeated: result.equivalent.iter().map(|r| r.0.clone()).collect(),
                 repairs: result.repairs.iter().map(|r| r.0.clone()).collect(),
@@ -268,6 +270,40 @@ impl Analysis<'_> {
                 if recipe.owner.is_empty() && matches!(recipe.body, Body::Single(_)) {
                     late.hosts
                         .insert(recipe.name.clone(), recipe.members.clone());
+                }
+            }
+            if let Some(rows) = w.get("captionChildren") {
+                let captions: Vec<(String, String, usize, String, bool)> = from!(rows);
+                for (owner, field, pos, code, styled) in captions {
+                    // A placeholder is safe only when the typed stock profile
+                    // can restore the recorded caption for every mapped seat.
+                    // Never let an untyped fallback consume this constructor.
+                    let Some((kind, changes, initial)) = subscriptions.origins.get(&field) else {
+                        continue;
+                    };
+                    let writes: Names = changes.iter().cloned().collect();
+                    let baseline: Names = initial.iter().cloned().collect();
+                    let style = "libNtve_gf_SetDialogItemStyle";
+                    if kind != "c_triggerControlTypeLabel"
+                        || !scope.candidates.contains(&field)
+                        || scope.counts.get(&field) != Some(&1)
+                        || !late.hosts.contains_key(&owner)
+                        || late.fields.contains(&field)
+                        || !syntax.owners.iter().any(|(key, ty, host)| {
+                            key == &field && ty == "Control" && host == &owner
+                        })
+                        || subscriptions.bindings.contains_key(&field)
+                        || baseline.iter().any(|op| op != style)
+                        || styled != baseline.contains(style)
+                        || !writes.is_subset(&ums_galaxy::transfer::profiles::registered(
+                            "Label", &writes, &baseline,
+                        ))
+                    {
+                        continue;
+                    }
+                    let site = (owner, field, pos, code);
+                    late.delayed.push(site.clone());
+                    delayed_sites.push(site);
                 }
             }
             if let Some(rows) = w.get("sparseButtons") {
@@ -451,7 +487,7 @@ impl Analysis<'_> {
         });
         let siblings = ums_galaxy::inventory::widget_sites::diagnostics::siblings(
             from!(tree["functions"]),
-            from!(w["delayedChildren"]),
+            delayed_sites,
             &delayed.iter().cloned().collect(),
         );
         let hosts = super::panels::relative_hosts(w, others, &links, &mut subscriptions.windows)?;

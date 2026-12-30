@@ -90,7 +90,7 @@ impl Index<'_> {
 
     /// Check the exact formal parameter, not just the presence of a child
     /// creation somewhere in a helper. Other consumers invalidate the proof.
-    fn forwarded(&self, helper: &str, index: usize, imports: &Names) -> bool {
+    pub(super) fn forwarded(&self, helper: &str, index: usize, imports: &Names) -> bool {
         if imports.contains(helper) || self.suspended.contains(helper) {
             return false;
         }
@@ -129,6 +129,7 @@ impl Index<'_> {
                 || body[i - 1].text != "("
                 || !takes_parent(body[i - 2].text)
                 || imports.contains(body[i - 2].text)
+                || self.functions.iter().any(|f| f[2] == body[i - 2].text)
                 || body.get(i + 1).is_none_or(|t| t.text != ",")
                 || self
                     .calls

@@ -671,6 +671,57 @@ void Later() {
     }
 
     #[test]
+    fn late_label_restores_a_journaled_caption_without_replaying_the_counter() {
+        let code = include_str!("registered/late_caption.galaxy");
+        with_dialog_analysis(|tree, ast| {
+            let mut rows = |source: String| {
+                tree.private_dialogs(&[String::new(), source], &["Widgets.galaxy".into()], ast)
+                    .unwrap()
+                    .map(|r| r.panels.registered)
+                    .unwrap_or_default()
+            };
+            let plan = rows(code.into());
+            let (_, (owner, factory)) = plan
+                .factories
+                .code
+                .iter()
+                .find(|r| r.0 == "gv_count")
+                .unwrap();
+            assert_eq!(owner, "gv_window");
+            assert!(factory.contains("StringToText(\"\")") && factory.contains("\"Bold\""));
+            assert!(!factory.contains("IntToText") && !factory.contains("Wait("));
+            assert!(plan.subscriptions.origins["gv_count"]
+                .1
+                .iter()
+                .any(|op| op.ends_with("ItemText")));
+            for bad in [
+                code.replace("IntToText(n)", "IntToText(Next())"),
+                code.replace(
+                    "gv_count = DialogControlLastCreated();",
+                    "Wait(1.0,c_timeGame); gv_count = DialogControlLastCreated();",
+                ),
+                code.replace("Style(gv_count", "Style(gv_window"),
+                code.replace(
+                    "void Close()",
+                    "void Clone() {gv_count=DialogControlLastCreated();} void Close()",
+                ),
+                code.replace(
+                    "void Update(int n) {",
+                    "void Update(int n) { Leak(gv_count);",
+                ),
+            ] {
+                // Tracking a live handle is still valid. No rejected caption
+                // may obtain a reconstruction recipe or repeat its expression.
+                let rejected = rows(bad.clone());
+                assert!(
+                    !rejected.factories.code.iter().any(|r| r.0 == "gv_count"),
+                    "{bad}"
+                );
+            }
+        });
+    }
+
+    #[test]
     fn sparse_button_factory_does_not_repeat_game_conditions() {
         let code = r#"int gv_window;
 int[9] gv_choices;

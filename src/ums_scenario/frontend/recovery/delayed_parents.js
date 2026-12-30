@@ -1,6 +1,6 @@
 // A named sibling after a suspension identifies the intended panel. A yield
 // alone is never evidence. Stop at branches, unknown effects and owner writes.
-function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs,children,explicitChildren,sparseButtons,suspendedPanels,localNames}) {
+function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs,children,explicitChildren,sparseButtons,suspendedPanels,captionChildren,localNames}) {
     const result=[];
     if (hiddenCalls.has("Wait") || defs.has("Wait")) return result;
     const direct=n=>tag(n)==="ExpressionStatement" ? n.expression : null;
@@ -25,6 +25,44 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
     const globals=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" &&
         spell(n.type)==="int").map(n=>spell(n.name)));
     const global=n=>tag(n)==="Identifier" && globals.has(spell(n)) && !localNames.has(spell(n));
+    // A later handler may publish a label containing a local countdown.
+    // Never call that handler or re-evaluate its caption during recovery.
+    // Rust admits the placeholder only with a typed per-seat text journal.
+    function caption(list,i,make) {
+        const args=make.arguments, bind=direct(list[i+1]), style=direct(list[i+2]);
+        const builtin=name=>!defs.has(name) && !hiddenCalls.has(name);
+        if(!sdkUI(make) || args.length!==10 || !global(args[0]) ||
+           spell(args[8])!=="false" || constant(args[6]) ||
+           !args.every((a,k)=>k===0 || k===6 || constant(a)) ||
+           !assigns(bind) || !global(bind.left) || spell(bind.left)===spell(args[0]) ||
+           call(bind.right)!=="DialogControlLastCreated" || !sdkUI(bind.right) ||
+           !builtin("StringToText")) return;
+        const child=spell(bind.left);
+        const locals=new Set(list.slice(0,i).filter(n=>tag(n)==="VariableDeclaration" &&
+            spell(n.type)==="int").map(n=>spell(n.name)));
+        function text(n) {
+            if(tag(n)==="ParenthesizedExpression") return text(n.expression);
+            if(tag(n)==="BinaryExpression" && spell(n.operatorToken)==="+")
+                return text(n.left) && text(n.right);
+            const name=call(n);
+            if(!name || !builtin(name) || n.arguments.length!==1) return false;
+            const arg=n.arguments[0];
+            if(name==="IntToText") return tag(arg)==="Identifier" && locals.has(spell(arg));
+            return (name==="StringExternal" || name==="StringToText") && tag(arg)==="StringLiteral";
+        }
+        if(!text(args[6])) return;
+        let init="";
+        if(call(style)==="libNtve_gf_SetDialogItemStyle") {
+            const [target,value,seats]=style.arguments;
+            if(!sdkUI(style) || spell(target)!==child || tag(value)!=="StringLiteral" ||
+               call(seats)!=="PlayerGroupAll" || seats.arguments.length || !builtin("PlayerGroupAll")) return;
+            init=" "+spell(style)+";";
+        }
+        const values=args.map(spell);
+        values[6]='StringToText("")';
+        captionChildren.push([spell(args[0]),child,bind.right.expression.pos,
+            call(make)+"("+values.join(", ")+"); "+child+"=DialogControlLastCreated();"+init,!!init]);
+    }
     // Sparse arrays are replayed from the saved membership bits, never by
     // reevaluating map predicates or replaying the cursor arithmetic.
     function sparse(loop,owner,list) {
@@ -196,6 +234,7 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
         let key="", bind, waited=false, sibling=false;
         for (let i=0;i<list.length;i++) {
             const expr=direct(list[i]), name=call(expr);
+            if(name==="libNtve_gf_CreateDialogItemLabel") caption(list,i,expr);
             if (creates.has(name) && sdkUI(expr) &&
                 expr.arguments.slice(1).every(constant)) {
                 const [child,initializer]=childBinding(list,i+1);

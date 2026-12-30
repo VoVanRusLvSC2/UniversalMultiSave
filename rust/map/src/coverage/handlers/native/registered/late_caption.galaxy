@@ -1,0 +1,21 @@
+int gv_window;
+int gv_count;
+void Open() {
+    DialogCreate(1,1,c_anchorCenter,0,0,true);
+    gv_window = DialogLastCreated();
+    DialogSetVisible(gv_window,PlayerGroupAll(),true);
+}
+void Count() {
+    int n = 12;
+    libNtve_gf_CreateDialogItemLabel(gv_window,200,80,c_anchorCenter,0,-12,(StringExternal("msg") + IntToText(n)),ColorWithAlpha(0,0,0,0),false,2.0);
+    gv_count = DialogControlLastCreated();
+    libNtve_gf_SetDialogItemStyle(gv_count,"Bold",PlayerGroupAll());
+}
+void Update(int n) {
+    while (n > 0) {
+        Wait(1.0,c_timeGame);
+        n -= 1;
+        libNtve_gf_SetDialogItemText(gv_count,IntToText(n),PlayerGroupAll());
+    }
+}
+void Close() { DialogDestroy(gv_window); }

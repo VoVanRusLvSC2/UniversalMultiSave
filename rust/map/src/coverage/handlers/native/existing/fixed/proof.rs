@@ -14,6 +14,7 @@ macro_rules! trace {
 }
 mod borrows;
 mod children;
+mod consumers;
 mod publisher;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use ums_galaxy::{
@@ -32,6 +33,7 @@ pub(super) struct Index<'a> {
     init: HashMap<&'a str, &'a str>,
     writes: HashMap<String, Vec<usize>>,
     suspended: Names,
+    retained: bool,
 }
 
 fn rows<'a>(w: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
@@ -166,6 +168,7 @@ impl<'a> Index<'a> {
             init,
             writes,
             suspended,
+            retained: !hides.is_empty(),
         })
     }
 
@@ -314,7 +317,7 @@ impl<'a> Index<'a> {
             if name != "DialogCreate" {
                 return None;
             }
-            self.publisher(function, imports)?;
+            self.publisher(function, getter, imports)?;
         }
         // Reject e.g. a second constructor or a helper between publication
         // and the getter even when both were in the same basic block.
@@ -470,13 +473,15 @@ impl<'a> Index<'a> {
             None
         })?;
         let escapes = record[4].as_array()?;
-        if !escapes.is_empty() {
-            if escapes.iter().any(|e| e != "BinaryExpression") {
-                trace!("{path}: unresolved effects {}", record[4]);
-                return None;
-            }
-            self.borrowed_only(&family, imports).or_else(|| {
-                trace!("{path}: unproved parent borrow");
+        for effect in escapes {
+            let method = effect.as_str()?;
+            let proved = if method == "BinaryExpression" {
+                self.borrowed_only(&family, imports)
+            } else {
+                self.prove_consumer(&family, method, imports)
+            };
+            proved.or_else(|| {
+                trace!("{path}: unproved consumer {method}");
                 None
             })?;
         }
@@ -497,18 +502,19 @@ impl<'a> Index<'a> {
                     )
                 )
             })
-            || record[3].as_array()?.iter().any(|n| {
-                !matches!(
-                    n.as_str(),
-                    Some(
-                        "libNtve_gf_CreateDialogItemLabel"
-                            | "libNtve_gf_CreateDialogItemImage"
-                            | "libNtve_gf_CreateDialogItemButton"
-                    )
-                )
-            })
         {
             return None;
+        }
+        for child in record[3].as_array()? {
+            match child.as_str()? {
+                "libNtve_gf_CreateDialogItemLabel"
+                | "libNtve_gf_CreateDialogItemImage"
+                | "libNtve_gf_CreateDialogItemButton" => {}
+                "DialogControlCreate" => {
+                    self.prove_consumer(&family, "DialogControlCreate", imports)?
+                }
+                _ => return None,
+            }
         }
         let sites = rows(w, "assignmentAxes")
             .filter(|r| r[0] == family)

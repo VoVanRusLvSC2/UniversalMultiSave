@@ -1,9 +1,105 @@
 //! Resolve one direct call from a MapInit callback to a void factory which
 //! publishes the window itself. The factory is never invoked by restoration.
-use super::{offset, Index, Names, Value};
+use super::{offset, simple_setup, Index, Names, Value};
+
+// These methods change child controls, never the active dialog cursor.
+// The ordinary child transfer still owns their property coverage.
+pub(super) fn decoration(name: &str) -> bool {
+    simple_setup(name)
+        || matches!(
+            name,
+            "DialogControlSetPositionRelative"
+                | "DialogControlFadeTransparency"
+                | "IntToText"
+                | "libNtve_gf_SetDialogItemStyle"
+                | "libNtve_gf_SetDialogItemDesaturationColor"
+                | "libNtve_gf_SetDialogItemMinimumValue"
+                | "libNtve_gf_SetDialogItemMaximumValue"
+                | "libNtve_gf_SetDialogItemCurrentValue"
+                | "libNtve_gf_SetDialogItemImage"
+                | "libNtve_gf_SetDialogItemColor"
+                | "libNtve_gf_SetDialogItemFillColor"
+                | "libNtve_gf_SetDialogItemText"
+        )
+}
 
 impl Index<'_> {
-    pub(super) fn publisher(&self, factory: &Value, imports: &Names) -> Option<()> {
+    // A window may be published before the constructor loops over its
+    // controls. Require straight-line execution through publication. Then
+    // validate the tail, including any direct child-only helper, separately.
+    fn decorated(&self, factory: &Value, getter: usize, imports: &Names) -> Option<()> {
+        let start = offset(&factory[0])?;
+        let end = offset(&factory[1])?;
+        let factory_name = factory[2].as_str()?;
+        if imports.contains(factory_name)
+            || self
+                .functions
+                .iter()
+                .filter(|f| f[2] == factory_name)
+                .count()
+                != 1
+            || !(start < getter && getter < end)
+        {
+            return None;
+        }
+        let prefix = self
+            .terms
+            .get(self.position(start)?..self.position(getter)?)?;
+        if prefix.iter().any(|t| {
+            matches!(
+                t.text,
+                "if" | "switch" | "while" | "for" | "do" | "return" | "?" | "&&" | "||"
+            )
+        }) {
+            return None;
+        }
+        let mut count = 0;
+        for (&pos, call) in self.calls.range(start..end) {
+            let name = call[3].as_str()?;
+            if imports.contains(name) || self.suspended.contains(name) {
+                return None;
+            }
+            if pos < getter && name == "DialogCreate" && call[4] == 6 {
+                count += 1;
+                continue;
+            }
+            let mut defs = self.functions.iter().filter(|f| f[2] == name);
+            let builtin = if pos < getter {
+                simple_setup(name)
+            } else {
+                decoration(name)
+            };
+            if builtin {
+                if defs.next().is_some() {
+                    return None;
+                }
+                continue;
+            }
+            let helper = defs.next()?;
+            let a = offset(&helper[0])?;
+            let b = offset(&helper[1])?;
+            if pos < getter
+                || a >= b
+                || defs.next().is_some()
+                || self.at(self.position(a)?.checked_sub(1)?) != "void"
+            {
+                return None;
+            }
+            for (_, child) in self.calls.range(a..b) {
+                let method = child[3].as_str()?;
+                if !decoration(method)
+                    || imports.contains(method)
+                    || self.functions.iter().any(|f| f[2] == method)
+                {
+                    return None;
+                }
+            }
+            self.cursor(a, b, &Default::default(), imports)?;
+        }
+        (count == 1).then_some(())
+    }
+
+    pub(super) fn publisher(&self, factory: &Value, getter: usize, imports: &Names) -> Option<()> {
         let start = offset(&factory[0])?;
         let name = factory[2].as_str()?;
         let declaration = self.position(start)?;
@@ -12,7 +108,8 @@ impl Index<'_> {
         }
         // Reuse the same straight-line, one-DialogCreate proof as a preset
         // returning through the caller's LastCreated cursor.
-        self.direct_factory(name, imports)?;
+        self.direct_factory(name, imports)
+            .or_else(|| self.decorated(factory, getter, imports))?;
         let mut sites = self.calls.iter().filter(|(_, call)| call[3] == name);
         let (&invoke, call) = sites.next()?;
         if sites.next().is_some() || self.suspended.contains(name) {
