@@ -73,6 +73,21 @@ fn valid_meter(rows: &[String], child: &str, parent: &str, native: &str) -> bool
         && rows.iter().any(|r| r.starts_with(&graph))
 }
 
+/// A persistent projected window needs both sets of evidence. A plain
+/// persistent window cannot silently replace a graph owner or vice versa.
+fn retained_roots(rows: &[String]) -> Result<Names, String> {
+    let mut seen = Names::new();
+    for row in rows.iter().filter(|row| row.starts_with("StartupRoot50\t")) {
+        let Some(path) = row.strip_prefix("StartupRoot50\tDialog\t") else {
+            return Err("Malformed persistent root".into());
+        };
+        if path.is_empty() || path.contains('\t') || !seen.insert(path.into()) {
+            return Err(format!("Invalid or duplicate persistent root {path}"));
+        }
+    }
+    Ok(seen)
+}
+
 impl Inventory {
     fn parse(rows: &[String], proven: &Names, mixed: &Names) -> Result<Self, String> {
         let mut inventory = Self::default();
@@ -248,10 +263,12 @@ impl Inventory {
                     .then(|| path.to_owned())
             })
             .collect();
-        if claims.len() != inventory.persistent.len()
+        let projected = retained_roots(rows)?;
+        if !projected.is_subset(&claims)
+            || claims.len() != inventory.persistent.len()
             || claims.iter().any(|p| {
                 !inventory.persistent.contains_key(p)
-                    || inventory.roots.contains_key(p)
+                    || inventory.roots.contains_key(p) != projected.contains(p)
                     || inventory.eager.contains(p)
             })
         {

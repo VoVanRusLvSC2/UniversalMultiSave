@@ -341,6 +341,7 @@ pub fn verify(words: Words, rows: &[String], mut roots: Names, packed: bool) -> 
             return Err(format!("Invalid startup grid cell {path}"));
         }
     }
+    let mut projected = super::retained_roots(rows)?;
     let persistent = rows_of::<3>(rows, "StartupPresence50")?;
     if !persistent.is_empty() {
         let save = script.phase(SAVE)?;
@@ -352,7 +353,7 @@ pub fn verify(words: Words, rows: &[String], mut roots: Names, packed: bool) -> 
         )?;
         for [kind, path, mask] in &persistent {
             if *kind != "Dialog"
-                || roots.contains(*path)
+                || roots.contains(*path) != projected.remove(*path)
                 || fixed.contains(*path)
                 || atomic.contains(*path)
             {
@@ -370,6 +371,9 @@ pub fn verify(words: Words, rows: &[String], mut roots: Names, packed: bool) -> 
                 path,
             )?;
         }
+    }
+    if !projected.is_empty() {
+        return Err("Incomplete persistent roots".into());
     }
     if records.is_empty() && families.is_empty() && persistent.is_empty() {
         return Ok(());

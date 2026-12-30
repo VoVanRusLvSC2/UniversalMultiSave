@@ -7,8 +7,10 @@ use ums_galaxy::keys::binding_key;
 fn packed_helper() -> String {
     // The publication pass routes variable Data Table keys through the
     // session registry. Validate both calls in their delivered form.
-    include_str!("../../../../src/ums_scenario/galaxy/PersistentChild50.galaxy")
-        .replace("DataTableSetString(true,err,", "DataTableSetString(true,UMSX_TableKey(err),")
+    include_str!("../../../../src/ums_scenario/galaxy/PersistentChild50.galaxy").replace(
+        "DataTableSetString(true,err,",
+        "DataTableSetString(true,UMSX_TableKey(err),",
+    )
 }
 
 fn once(words: &[&str], code: &str) -> io::Result<()> {
@@ -56,10 +58,7 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
         }
         return Ok(());
     }
-    once(
-        words,
-        &packed_helper(),
-    )?;
+    once(words, &packed_helper())?;
     let functions = [
         "UMS_AutoSave",
         "UMS_AutoCheckFields",

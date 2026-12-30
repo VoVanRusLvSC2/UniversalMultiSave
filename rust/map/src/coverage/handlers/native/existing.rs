@@ -3,6 +3,7 @@
 //! startup lifetime and verify its surface after the world is applied.
 use super::{surface, Analysis, Module, Output, Schedule};
 mod fixed;
+pub(super) use fixed::Window;
 use std::collections::BTreeMap;
 use ums_galaxy::{
     calls::Syntax,

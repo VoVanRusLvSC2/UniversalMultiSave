@@ -649,7 +649,13 @@ void Later() {
             assert!(recipe.iter().any(|(name, (owner, s))| name == "gv_late"
                 && owner == "gv_window"
                 && s.contains("late.dds")));
+            let linked = format!("{code}\nvoid umsSourceInitGlobals() {{int i=0;while(i<4){{gv_art[i]=c_invalidDialogControlId;i+=1;}}}}\nvoid umsSourceInit() {{umsSourceInitGlobals();}}");
+            assert_eq!(rows(linked.clone()).cell_origins, plan.cell_origins);
             for bad in [
+                linked.replace(
+                    "umsSourceInitGlobals();",
+                    "if (Ready()) {umsSourceInitGlobals();}",
+                ),
                 code.replace("gv_art[2]", "gv_art[1]"),
                 code.replace("gv_art[2]", "gv_art[Next()]"),
                 code.replace(

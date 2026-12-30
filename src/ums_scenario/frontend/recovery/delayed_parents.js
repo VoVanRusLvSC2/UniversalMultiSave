@@ -181,7 +181,8 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
             if(assigns(use) && use.left===p && spell(use.right)==="c_invalidDialogControlId") {
                 let f=use;
                 while(f && tag(f)!=="FunctionDeclaration") f=f.parent;
-                return f && spell(f.name)==="InitGlobals" && !declared.has("c_invalidDialogControlId");
+                return f && spell(f.name)===umsStartupSymbols(file,tag,spell).globals &&
+                    !declared.has("c_invalidDialogControlId");
             }
             return (assigns(use) && use.left===p && call(use.right)==="DialogControlLastCreated" &&
                 targets.some(t=>t[1]===use.right.expression.pos)) ||

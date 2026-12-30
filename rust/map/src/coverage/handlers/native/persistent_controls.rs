@@ -4,6 +4,60 @@ use super::{surface, BTreeMap, Output, Projected, Row};
 use ums_galaxy::keys::binding_key;
 
 impl Projected {
+    pub(in super::super) fn pending_window(&self, path: &str) -> bool {
+        self.windows.get(path).is_some_and(|dialog| {
+            dialog.window
+                && !dialog.builder
+                && !dialog.fixed
+                && dialog.fixed_cell.is_none()
+                && dialog.atomic.is_none()
+                && dialog.once.is_none()
+        }) && self
+            .notes
+            .iter()
+            .any(|r| r == &format!("Partial\tDialog\t{path}\tExisting window"))
+    }
+
+    pub(in super::super) fn bind_window(
+        &mut self,
+        path: String,
+        proof: super::super::existing::Window,
+    ) -> Result<(), String> {
+        let row = format!("Partial\tDialog\t{path}\tExisting window");
+        let mut candidates = self.notes.iter().enumerate().filter(|(_, r)| *r == &row);
+        let (index, _) = candidates
+            .next()
+            .ok_or("Missing projected startup dialog")?;
+        if candidates.next().is_some()
+            || !self.pending_window(&path)
+            || self.retained.contains_key(&path)
+        {
+            return Err(format!("Conflicting startup route for {path}"));
+        }
+        // Keep the original root and every child edge. The independent
+        // verifier requires the factory and occupancy checks on the same key.
+        self.notes[index] = format!("StartupRoot50\tDialog\t{path}");
+        if self.retained.is_empty() {
+            self.modules.extend([
+                include_str!("../../../../../../src/ums_scenario/galaxy/FixedWindow49.galaxy")
+                    .into(),
+                include_str!("../../../../../../src/ums_scenario/galaxy/FixedCell49.galaxy").into(),
+                include_str!("../../../../../../src/ums_scenario/galaxy/StartupPresence50.galaxy")
+                    .into(),
+            ]);
+        }
+        self.retained.insert(path, proof);
+        Ok(())
+    }
+
+    pub(in super::super) fn codec(&self, path: &str) -> &'static str {
+        if self.persistent.contains_key(path) {
+            "projected-child-v1"
+        } else {
+            "projected"
+        }
+    }
+
     pub(in super::super) fn persistent_parent(&self, path: &str) -> Option<&str> {
         let (owner, control) = self.controls.get(path)?;
         if owner.kind.is_some()

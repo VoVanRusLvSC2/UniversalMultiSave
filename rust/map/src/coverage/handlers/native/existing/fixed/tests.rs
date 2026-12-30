@@ -13,6 +13,58 @@ use ums_galaxy::{
     },
 };
 
+#[test]
+fn graph_root_keeps_its_child_edges_and_lookup_when_occupancy_is_proven() {
+    use super::super::super::projected::Projected;
+    let input = json!({"helpers":[],"report":[],"live":{
+        "links":[["icon","menus[2]",[],"c_triggerControlTypeImage"]],
+        "report":[],"modules":[],
+        "selected":{"edges":[["icon","menus[i0]",["2"],null]],"report":[]},
+        "properties":{"meters":{},"profiles":[],"panels":{},"samples":{},"named":{},"approvals":[],"report":[]},
+        "startup":{"steps":[["menus[i0]"]],"approvals":[],"cells":[],"atomic":[],"slots":[],"guards":[],"helpers":[],"report":[],"fixed":[]}
+    }});
+    let mut projected = Projected::collect(&input).unwrap();
+    let path = "menus[i0]";
+    let plan = Plan {
+        expanded: true,
+        ..Default::default()
+    };
+    let emit = |route: &Projected, phase| {
+        let row = plan
+            .row(path, "Dialog", vec![("i0".into(), "5".into())], phase)
+            .unwrap();
+        route.step(&plan, &row, true).unwrap()
+    };
+    let original = emit(&projected, Phase::Prepare);
+    assert!(original.code.contains("UMSF49_ResolveWindow"));
+    let window = || Window {
+        slots: BTreeMap::from([(vec![2], 42)]),
+    };
+    projected.bind_window(path.into(), window()).unwrap();
+    assert!(projected.bind_window(path.into(), window()).is_err());
+    assert_eq!(original.code, emit(&projected, Phase::Prepare).code);
+    let save = emit(&projected, Phase::Save);
+    assert!(save
+        .code
+        .contains("UMSF50_StartupPresence(k,menus[i0],((i0==2)))"));
+    assert!(save.checks.join("\n").contains("UMSF49_FixedCell"));
+    assert!(emit(&projected, Phase::Restore)
+        .code
+        .contains("UMSF49_FixedCell(k,menus[i0],((i0==2)),false)"));
+    let mut report = vec![];
+    projected
+        .install(&mut vec![], &mut vec![], &mut report)
+        .unwrap();
+    assert!(report.contains(&format!("StartupRoot50\tDialog\t{path}")));
+    assert!(!report.iter().any(|r| r.starts_with("Partial\tDialog\t")));
+    let child = plan.row("icon", "Control", vec![], Phase::Save).unwrap();
+    assert!(projected
+        .step(&plan, &child, true)
+        .unwrap()
+        .code
+        .contains("UMSF48_LiveOwner(k,icon,menus[2],true)"));
+}
+
 const SOURCE: &str = r#"
 trigger startup;
 int[5] panels;

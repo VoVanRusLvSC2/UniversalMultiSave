@@ -86,7 +86,7 @@ impl Routes {
         }
         match self.resolve(path).map(|(owner, _)| owner) {
             Some(Owner::Shared) => "shared",
-            Some(Owner::Projected) => "projected",
+            Some(Owner::Projected) => self.projected.codec(path),
             Some(Owner::Image) => "image",
             Some(Owner::Click) => "click",
             Some(Owner::Builder) => "builder",

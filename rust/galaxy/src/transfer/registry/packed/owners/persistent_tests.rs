@@ -1,5 +1,32 @@
 use super::*;
 
+#[test]
+fn projected_lifetime_needs_both_graph_and_occupancy() {
+    let rows = [
+        "Supported\tDialog\tmenu\tPersistent startup dialog, checked occupancy and surface"
+            .to_owned(),
+        "StartupPresence50\tDialog\tmenu\ttrue".into(),
+        "StartupRoot50\tDialog\tmenu".into(),
+        "WindowRoot49\tDialog\tmenu\t1".into(),
+        "WindowEdge49\tControl\ticon\tmenu\tmenu".into(),
+        "LiveOwnerCheck\tControl\ticon\tmenu".into(),
+        "LiveControl48\tControl\ticon\tmenu\tc_triggerControlTypeImage".into(),
+    ];
+    let parse = |rows: &[String]| Inventory::parse(rows, &Names::new(), &Names::new());
+    parse(&rows).unwrap();
+    for missing in 0..rows.len() {
+        let mut incomplete = rows.to_vec();
+        incomplete.remove(missing);
+        assert!(parse(&incomplete).is_err(), "Missing evidence at {missing}");
+    }
+    let mut duplicated = rows.to_vec();
+    duplicated.push(rows[2].clone());
+    assert!(parse(&duplicated).is_err());
+    let mut wrong = rows.to_vec();
+    wrong[2] = "StartupRoot50\tDialog\tother".into();
+    assert!(parse(&wrong).is_err());
+}
+
 // A startup dialog survives across checkpoints. A matching readback in a
 // different phase or under the next field's key is not evidence for it.
 #[test]

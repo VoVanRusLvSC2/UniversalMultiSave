@@ -282,6 +282,22 @@ impl Projected {
         pipeline: &Pipeline<'_>,
         body: &Program,
     ) -> Result<(), String> {
+        for path in self.retained.keys() {
+            let mut fields = pipeline.schedule.fields.iter().filter(|f| f.path == *path);
+            let field = fields.next().ok_or("Missing projected startup window")?;
+            if fields.next().is_some() || field.kind != "Dialog" {
+                return Err(format!("Ambiguous projected startup window {path}"));
+            }
+            for phase in [Phase::Save, Phase::Prepare, Phase::Restore] {
+                let row = pipeline
+                    .plan
+                    .row(path, "Dialog", field.axes.clone(), phase)?;
+                let expected = self.step(pipeline.plan, &row, pipeline.setup.index_controls)?;
+                if !body.confirms(pipeline, &row, &expected)? {
+                    return Err(format!("Incomplete projected {phase:?} for {path}"));
+                }
+            }
+        }
         for (path, (_, control)) in &self.controls {
             let persistent = self.persistent.contains_key(path);
             if !persistent && !matches!(&control.panel, Some((_, Panel::Native))) {

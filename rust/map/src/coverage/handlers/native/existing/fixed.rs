@@ -13,7 +13,7 @@ use ums_galaxy::transfer::{
 
 mod proof;
 
-pub(super) struct Window {
+pub(in super::super) struct Window {
     // Assignment sites are a sparse set of literal cells. The bank still
     // captures every row, including empty cells outside that set.
     slots: BTreeMap<Vec<usize>, usize>,
@@ -41,7 +41,7 @@ impl Window {
         format!("({})", terms.join(" || "))
     }
 
-    pub(super) fn capture(&self, row: &Row, out: &mut Output) -> Result<(), String> {
+    pub(in super::super) fn capture(&self, row: &Row, out: &mut Output) -> Result<(), String> {
         let expected = self.occupied(row);
         let id = &row.field;
         out.code.insert_str(
@@ -68,7 +68,7 @@ impl Window {
         Ok(())
     }
 
-    pub(super) fn restore(&self, row: &Row) -> String {
+    pub(in super::super) fn restore(&self, row: &Row) -> String {
         let id = &row.field;
         let expected = self.occupied(row);
         format!("if (!UMSF49_VerifyWindow(k,{id}) || !UMSF49_FixedCell(k,{id},{expected},false)) {{ return; }}")
@@ -110,6 +110,7 @@ impl Existing {
             .filter(|f| {
                 f.kind == "Dialog"
                     && (self.kind(&f.path) == Some("Dialog")
+                        || projected.pending_window(&f.path)
                         || (f.axes.is_empty()
                             && builders.kind(&f.path) == Some("Dialog")
                             && builders.verdicts().iter().any(|line| {
@@ -148,7 +149,9 @@ impl Existing {
                 continue;
             };
             if let Some(window) = facts.prove(&field.path, &sizes, &module.linking.imports) {
-                if builders.kind(&field.path) == Some("Dialog") {
+                if !projected.pending_window(&field.path)
+                    && builders.kind(&field.path) == Some("Dialog")
+                {
                     builders.release_window(&field.path)?;
                     self.builders.insert(field.path.clone());
                     self.handles.insert(field.path.clone(), "Dialog");
@@ -183,7 +186,15 @@ impl Existing {
                 projected.bind_persistent(&field.path, kinds)?;
             }
         }
-        self.fixed = fixed;
+        // Projected roots retain their dependency graph and window lookup.
+        // Transfer only the presence proof to the route emitting the row.
+        for (path, window) in fixed {
+            if projected.pending_window(&path) {
+                projected.bind_window(path, window)?;
+            } else {
+                self.fixed.insert(path, window);
+            }
+        }
         Ok(())
     }
 

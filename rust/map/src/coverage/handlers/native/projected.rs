@@ -22,6 +22,7 @@ use ums_galaxy::transfer::{
 pub(super) struct Projected {
     controls: BTreeMap<String, (Owner, surface::Control)>,
     windows: BTreeMap<String, surface::Dialog>,
+    retained: BTreeMap<String, super::existing::Window>,
     persistent: BTreeMap<String, String>,
     dependencies: Vec<(String, Vec<String>)>,
     presets: Vec<Vec<String>>,
@@ -370,7 +371,15 @@ impl Projected {
                     ..Default::default()
                 });
             }
-            return window.emit(plan, row);
+            let mut out = window.emit(plan, row)?;
+            if let Some(proof) = self.retained.get(&row.path) {
+                match row.phase {
+                    Phase::Save => proof.capture(row, &mut out)?,
+                    Phase::Restore => out.code = proof.restore(row),
+                    Phase::Prepare | Phase::Refresh => {}
+                }
+            }
+            return Ok(out);
         }
         let (owner, control) = self
             .controls
