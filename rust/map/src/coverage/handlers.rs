@@ -732,13 +732,22 @@ impl Compiler<'_> {
         }
         .compile(groups.areas)
         .map_err(Failure::InvalidPlan)?;
+        let film_fields = film.then(|| {
+            media::vacant(
+                &groups.media,
+                &combined,
+                [output.code.as_str(), output.runtime.frames.script.as_str()]
+                    .into_iter()
+                    .chain(includes.iter().map(|(_, text)| text.as_str())),
+            )
+        });
         let media = media.compile(
             groups.media,
             &inventory,
             &declarations,
             &scope.include,
             scope.reset.into_iter().collect(),
-            film,
+            film_fields,
         )?;
         let controls: Vec<_> = groups
             .values

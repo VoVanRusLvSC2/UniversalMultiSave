@@ -371,7 +371,11 @@ fn media(data: &Value, report: &str) -> io::Result<()> {
         } else if expected.insert(*path, *kind).is_some() {
             return Err(invalid(format!("Duplicate presentation field {path}")));
         }
-        if *kind == "sound" && detail.starts_with("AST invariant null.") {
+        if (*kind == "sound" && detail.starts_with("AST invariant null."))
+            || (*kind == "Cutscene"
+                && *status == "Supported"
+                && detail.starts_with("AST invariant c_cutsceneNone."))
+        {
             absent.insert(*path);
         }
     }
@@ -925,6 +929,20 @@ fn media_ownership_is_separate_from_typed_transfers() {
         assert!(media(&proof, report).is_err());
         proof["media"][key] = saved;
     }
+}
+
+#[test]
+fn film_markers_require_a_matching_supported_field() {
+    let mut proof = serde_json::json!({"media":{
+        "types":{"clip":"Cutscene","active":"Cutscene"},
+        "steps":[["clip",[],[]],["active",[],[]]],"deferred":[],
+        "absent":["clip"],"transferred":[],"repaint":[]
+    }});
+    let report="Supported\tCutscene\tclip\tAST invariant c_cutsceneNone. Explicit bank marker\nPartial\tCutscene\tactive\tEstimated cursor";
+    media(&proof, report).unwrap();
+    assert!(media(&proof, &report.replace("Supported", "Partial")).is_err());
+    proof["media"]["absent"] = serde_json::json!(["active"]);
+    assert!(media(&proof, report).is_err());
 }
 
 #[test]

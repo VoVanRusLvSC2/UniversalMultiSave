@@ -12,6 +12,9 @@ use ums_galaxy::{
     transfer::{registry::layout::declaration, router::Router, Names, Plan, Routes},
 };
 
+mod films;
+pub(super) use films::vacant;
+
 pub(super) struct Sources<'a> {
     pub original: &'a str,
     pub fields: &'a [storage::Field],
@@ -111,8 +114,10 @@ impl Owners {
         declarations: &Declarations,
         includes: &Names,
         mut reset: Routes,
-        cinema: bool,
+        film_fields: Option<Names>,
     ) -> Result<Value, Failure> {
+        let cinema = film_fields.is_some();
+        let empty_films = film_fields.unwrap_or_default();
         reset.extend(inventory.reset.clone());
         let lifetime = Handles {
             empty: inventory.empty.clone(),
@@ -182,6 +187,16 @@ impl Owners {
                 "Cutscene" if !cinema => {
                     deferred.push((field.path.clone(), "No film runtime"));
                     continue;
+                }
+                "Cutscene"
+                    if empty_films.contains(&field.path)
+                        && !includes
+                            .contains(ums_galaxy::inventory::domains::root(&field.path)) =>
+                {
+                    plan.absent.insert(field.path.clone());
+                    absent_notes.insert(field.path.clone(), vec![format!(
+                        "Supported\tCutscene\t{}\tAST invariant c_cutsceneNone. Explicit bank marker, preflight and restore readback.", field.path
+                    )]);
                 }
                 "sound" => {
                     if let Some(proof) = lifetime

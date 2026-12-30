@@ -1,6 +1,6 @@
 //! Bind invariant handles to the same dense marker transfers selected during
-//! inspection. An idle timer window and a sound reference have distinct
-//! sentinels. A tracked sound has its own playback record instead.
+//! inspection. Empty windows, films and sounds have distinct sentinels.
+//! A tracked sound has its own playback record instead.
 use super::{strings, Field, Module, Router};
 use crate::coverage::handlers::values;
 use serde_json::Value;
@@ -22,8 +22,8 @@ pub(super) struct Absent {
 impl Absent {
     pub(super) fn bind(module: &Module, plan: &mut Plan, fields: &[Field]) -> Result<Self, String> {
         let mut out = Self::default();
-        out.domain(plan, fields, &module.media, "sound")?;
-        out.domain(plan, fields, &module.countdowns, "TimerWindow")?;
+        out.domain(plan, fields, &module.media, &["sound", "Cutscene"])?;
+        out.domain(plan, fields, &module.countdowns, &["TimerWindow"])?;
         Ok(out)
     }
 
@@ -32,18 +32,23 @@ impl Absent {
         plan: &mut Plan,
         fields: &[Field],
         artifact: &Value,
-        kind: &str,
+        kinds: &[&str],
     ) -> Result<(), String> {
         let mut absent = Names::new();
         for path in strings(&artifact["absent"])? {
-            if artifact["types"][&path] != kind || !absent.insert(path.clone()) {
-                return Err(format!("Invalid invariant {kind} field {path}"));
+            if !artifact["types"][&path]
+                .as_str()
+                .is_some_and(|kind| kinds.contains(&kind))
+                || !absent.insert(path.clone())
+            {
+                return Err(format!("Invalid invariant {kinds:?} field {path}"));
             }
         }
         let mut proofs: BTreeMap<String, Vec<String>> =
             serde_json::from_value(artifact["absentNotes"].clone()).map_err(|e| e.to_string())?;
         let mut selected = vec![];
-        for f in fields.iter().filter(|f| f.kind == kind) {
+        for f in fields.iter().filter(|f| kinds.contains(&f.kind.as_str())) {
+            let kind = f.kind.as_str();
             let path = &f.path;
             let empty = absent.remove(path);
             if !empty && kind != "sound" {
@@ -93,7 +98,7 @@ impl Absent {
             selected.push(candidate);
         }
         if !absent.is_empty() || !proofs.is_empty() {
-            return Err(format!("Unmatched invariant {kind} evidence"));
+            return Err(format!("Unmatched invariant {kinds:?} evidence"));
         }
 
         // Compare both phase bodies and the bank checks, including axes and
@@ -104,7 +109,41 @@ impl Absent {
         for actual in values::steps(selected, plan, &Router::default())? {
             let mut matching = steps.iter().filter(|s| s[0] == actual[0]);
             if matching.next() != Some(&actual) || matching.next().is_some() {
-                return Err(format!("Inconsistent {kind} transfer for {}", actual[0]));
+                return Err(format!("Inconsistent {kinds:?} transfer for {}", actual[0]));
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn verify_films(
+        &self,
+        pipeline: &ums_galaxy::transfer::pipeline::Pipeline<'_>,
+        body: &ums_galaxy::transfer::pipeline::Program,
+    ) -> Result<(), String> {
+        use ums_galaxy::transfer::{Output, Phase};
+        for f in pipeline
+            .schedule
+            .fields
+            .iter()
+            .filter(|f| f.kind == "Cutscene" && self.notes.contains_key(&f.path))
+        {
+            for phase in [Phase::Save, Phase::Restore] {
+                let row = pipeline.plan.row(&f.path, &f.kind, f.axes.clone(), phase)?;
+                let marker = pipeline
+                    .plan
+                    .handle(&row)?
+                    .ok_or("Missing empty film marker")?;
+                let expected = Output {
+                    code: marker.code,
+                    checks: marker.checks,
+                    ..Default::default()
+                };
+                if !body.confirms(pipeline, &row, &expected)? {
+                    return Err(format!(
+                        "Incomplete empty film {phase:?} transfer for {}",
+                        f.path
+                    ));
+                }
             }
         }
         Ok(())
@@ -199,7 +238,8 @@ mod tests {
         let mut plan = expanded();
         plan.sparse.insert(fields[0].path.clone());
         let mut out = Absent::default();
-        out.domain(&mut plan, &fields, &artifact, "sound").unwrap();
+        out.domain(&mut plan, &fields, &artifact, &["sound", "Cutscene"])
+            .unwrap();
         assert!(out.playback);
         assert!(plan.sparse.is_empty());
         marker(&plan, &fields[0]);
@@ -211,6 +251,76 @@ mod tests {
         let (_, live) = Router::default().route(&plan, &row).unwrap();
         assert!(live.checks.join("\n").contains("UMSF50_SoundRecord(k)"));
         assert!(live.code.contains("UMSX_SoundSlot(music[i0])"));
+    }
+
+    #[test]
+    fn vacant_movie_uses_the_native_sentinel_and_leaves_playback_alone() {
+        use ums_galaxy::transfer::{
+            closing::Closing,
+            phases::Setup,
+            pipeline::{Pipeline, Schedule},
+        };
+        let fields = ["gv_intro", "gv_active"].map(|path| Field {
+            kind: "Cutscene".into(),
+            path: path.into(),
+            axes: vec![],
+        });
+        let mut plan = expanded();
+        plan.absent.insert("gv_intro".into());
+        let router = Router {
+            cinema: true,
+            ..Default::default()
+        };
+        let steps = values::steps(fields.iter().map(candidate).collect(), &plan, &router).unwrap();
+        let mut artifact = json!({
+            "types":{"gv_intro":"Cutscene","gv_active":"Cutscene"},
+            "absent":["gv_intro"], "steps":steps,
+            "absentNotes":{"gv_intro":["Supported\tCutscene\tgv_intro\tAST invariant c_cutsceneNone."]}
+        });
+        let mut out = Absent::default();
+        let mut plan = expanded();
+        out.domain(&mut plan, &fields, &artifact, &["sound", "Cutscene"])
+            .unwrap();
+        assert!(!out.playback);
+        assert!(out.describe("gv_active").is_none());
+        marker(&plan, &fields[0]);
+        let data = &artifact["steps"];
+        for i in [0, 1] {
+            assert!(data[0][2][i][0]
+                .as_str()
+                .unwrap()
+                .contains("c_cutsceneNone"));
+            assert!(data[1][2][i][0].as_str().unwrap().contains("UMS_Film"));
+        }
+        assert!(data[0][2][0][1]
+            .as_str()
+            .unwrap()
+            .contains("gv_intro!=c_cutsceneNone"));
+        artifact["steps"][0][2][0][1] = json!("");
+        assert!(Absent::default()
+            .domain(&mut expanded(), &fields, &artifact, &["sound", "Cutscene"])
+            .is_err());
+        let pipeline = Pipeline {
+            schedule: &Schedule {
+                fields: fields.into(),
+                common: vec![0, 1],
+                prepare: vec![],
+                bounds: Default::default(),
+                branches: Default::default(),
+                live: Default::default(),
+                images: Default::default(),
+            },
+            setup: &Setup::default(),
+            plan: &plan,
+            router: &router,
+            closing: &Closing::default(),
+        };
+        let mut body = pipeline
+            .compile(vec![], vec![], vec![], |_, _| panic!())
+            .unwrap();
+        out.verify_films(&pipeline, &body).unwrap();
+        body.checks.clear();
+        assert!(out.verify_films(&pipeline, &body).is_err());
     }
 
     #[test]
@@ -235,7 +345,7 @@ mod tests {
             &mut plan,
             std::slice::from_ref(&f),
             &artifact,
-            "TimerWindow",
+            &["TimerWindow"],
         )
         .unwrap();
         assert_eq!(
@@ -251,7 +361,7 @@ mod tests {
     fn missing_preflight_changed_width_and_swapped_evidence_fail_closed() {
         let (mut fields, mut artifact) = sounds();
         let check = |rows: &[Field], data: &Value| {
-            Absent::default().domain(&mut expanded(), rows, data, "sound")
+            Absent::default().domain(&mut expanded(), rows, data, &["sound", "Cutscene"])
         };
         fields[0].axes[0].1 = "4".into();
         assert!(check(&fields, &artifact).is_err());

@@ -121,10 +121,14 @@ pub fn empty(phase: &str, kind: &str, value: &str) -> Result<String, String> {
         "Check" => galaxy!("NullHandleCheck49"),
         _ => return Err(format!("invalid empty handle phase {phase}")),
     };
-    Ok(template
-        .trim()
-        .replace("@field", value)
-        .replace("@empty", if kind == "TimerWindow" { "0" } else { "null" }))
+    Ok(template.trim().replace("@field", value).replace(
+        "@empty",
+        match kind {
+            "TimerWindow" => "0",
+            "Cutscene" => "c_cutsceneNone",
+            _ => "null",
+        },
+    ))
 }
 
 impl Plan {
@@ -134,7 +138,9 @@ impl Plan {
         let save = row.save();
         let kind = row.kind.as_str();
         let mut out = Statement::default();
-        if self.absent.contains(path) && matches!(kind, "sound" | "region" | "TimerWindow") {
+        if self.absent.contains(path)
+            && matches!(kind, "sound" | "region" | "TimerWindow" | "Cutscene")
+        {
             if save {
                 row.check(&mut out.checks, [empty("Check", kind, v)?]);
             }

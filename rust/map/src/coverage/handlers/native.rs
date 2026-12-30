@@ -614,7 +614,9 @@ impl Module {
                     schema.add("dialog-proof", &[Value::Text(tag.into())]);
                 }
             }
-            if matches!(f.kind.as_str(), "sound" | "TimerWindow") && plan.absent.contains(&f.path) {
+            if matches!(f.kind.as_str(), "sound" | "TimerWindow" | "Cutscene")
+                && plan.absent.contains(&f.path)
+            {
                 schema.add("empty-handle", &[Value::Text(f.path.clone())]);
             }
             if !matches!(f.kind.as_str(), "trigger" | "region")
@@ -946,6 +948,7 @@ impl Module {
                     ..Default::default()
                 })
             })?;
+        absent.verify_films(&pipeline, &body)?;
         ui.projected.verify_native_panels(&pipeline, &body)?;
         ui.existing.verify(&pipeline, &body)?;
         report.extend(provider.verify(&pipeline, &body)?);
