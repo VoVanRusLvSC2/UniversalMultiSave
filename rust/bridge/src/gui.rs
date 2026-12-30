@@ -92,7 +92,7 @@ use ums_galaxy::frames::gui as workers;
 fn trigger_names(code: &str) -> PyResult<Vec<String>> {
     ums_galaxy::frames::handlers::names(code).map_err(PyValueError::new_err)
 }
-use gui::actions::{Call, Calls, Definition, Edge};
+use gui::actions::{Call, Definition, Edge};
 
 #[pyfunction]
 fn detached_actions(
@@ -124,11 +124,10 @@ fn verify_editor_dispatch(py: Python<'_>, source: &str, xml: &str) -> PyResult<(
         .map_err(PyValueError::new_err)
 }
 
-use gui::workers::{Action, Binding, Editor, Inputs, Library, Trigger, Worker};
+use gui::workers::{Inputs, Worker};
 use pyo3::types::PyDict;
 
-type ExtraPlan = (String, Vec<(usize, usize)>, Vec<Binding>, Vec<Worker>);
-type LibraryRow = (String, Vec<Trigger>, Vec<Call>);
+type ExtraPlan = (String, Vec<gui::transaction::Patch>, Vec<Worker>);
 
 #[pyfunction]
 fn compile_extras(
@@ -147,21 +146,7 @@ fn compile_extras(
                 .extract()?
         };
     }
-    let libs: Vec<LibraryRow> = field!("libraries");
-    let actions: Vec<Action> = field!("actions");
-    let editor = Editor {
-        libraries: libs
-            .into_iter()
-            .map(|(id, triggers, calls)| Library {
-                id,
-                triggers,
-                calls: Calls::new(calls),
-            })
-            .collect(),
-        actions,
-        calls: Calls::new(field!("calls")),
-        ids: field!("ids"),
-    };
+    let xml: String = field!("xml");
     let input = Inputs {
         effects: &engine.0,
         catalog: &catalog.0,
@@ -170,8 +155,10 @@ fn compile_extras(
         shapes: field!("shapes"),
         timed: field!("timed"),
     };
-    let plan = ast.with(args.py(), move |a| editor.plan(a, input, code, owner))?;
-    Ok((plan.source, plan.detached, plan.bindings, plan.workers))
+    let (source, edits, workers) = ast.with(args.py(), move |a| {
+        gui::document::extras::compile(a, input, &xml, code, owner)
+    })?;
+    Ok((source, edits.patches(), workers))
 }
 #[pyfunction]
 #[pyo3(signature=(owner,name,args,sites,worker))]

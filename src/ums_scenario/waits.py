@@ -19,7 +19,7 @@ from .compiler.custom import (
 from .compiler.dynamic import instrument_dynamic
 from .compiler.custom import install_lazy
 from .compiler.frames import MAX_OWNERS, frame_io
-from .source import block, gui_actions, gui_order, trigger_nodes
+from .source import block, gui_order, trigger_nodes
 
 
 def helper_graph(code, local_code=""):
@@ -80,63 +80,19 @@ def guard_waits(root, node, body, snapshot=None):
     return body, len(edits)
 
 
-def _references(elements, owner):
-    return [ref.get("Id", "") if ref.get("Library", "") in ("", owner) else ""
-            for ref in elements]
-
-
 def editor_entries(root, code, next_owner, helpers, shape_inputs):
     """Project the GUI once. Only apply XML edits after all workers are compiled."""
     from .frontend.recovery_ast import _analysis
     from .compiler.entry import event_catalog
     from .compiler.lifetimes import timed_models
 
-    libraries = [
-        lib for lib in root.findall("Library")
-        if lib.find("Root") is not None and lib.get("Id") != "A55E0401"
-    ]
-    actions = gui_actions(root)
-    if not libraries and not actions:
-        return code, []
+    from .editor_transaction import apply, snapshot
 
-    ordered = [gui_order(lib) for lib in libraries]
-
-    def describe(lib, nodes):
-        owner = lib.get("Id", "")
-        triggers = [
-            (n.find("InitiallyOff") is not None, n.find("Condition") is not None,
-             _references(n.findall("Event"), owner), _references(n.findall("Action"), owner))
-            for n in nodes
-        ]
-        return owner, triggers, _call_rows(lib)[1]
-
-    action_rows = [
-        (len(n.findall("Parameter")), n.find("FlagAction") is not None,
-         _references(n.findall("FunctionCall"), root.get("Id", "")))
-        for n in actions
-    ]
-    code, detached, bindings, workers = core.compile_extras(
-        _analysis(), current_effects(), event_catalog, helpers, code, next_owner, dict(
-            libraries=[describe(lib, nodes) for lib, nodes in zip(libraries, ordered)],
-            actions=action_rows, calls=_call_rows(root)[1] if actions else [],
-            ids={n.get("Id", "") for n in root.findall("Element")} if actions else set(),
-            shapes=shape_inputs or {}, timed=timed_models(),
-        )
+    code, edits, workers = core.compile_extras(
+        _analysis(), current_effects(), event_catalog, helpers, code, next_owner,
+        dict(xml=snapshot(root), shapes=shape_inputs or {}, timed=timed_models()),
     )
-    for lib, index in detached:
-        node = ordered[lib][index]
-        node.remove(node.find("Event"))
-        node.remove(node.find("Action"))
-    for lib in sorted({lib for lib, _ in detached}):
-        prune_actions(libraries[lib])
-    for index, uid, invoke in bindings:
-        node = actions[index]
-        for ref in node.findall("FunctionCall"):
-            node.remove(ref)
-        ET.SubElement(node, "FunctionCall", Type="FunctionCall", Id=uid)
-        call = ET.SubElement(root, "Element", Type="FunctionCall", Id=uid)
-        ET.SubElement(call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123")
-        ET.SubElement(call, "ScriptCode").text = block(invoke)
+    apply(root, edits)
     return code, workers
 
 

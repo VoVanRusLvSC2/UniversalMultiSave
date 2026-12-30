@@ -3,6 +3,7 @@
 //! into a local function call just because the two identifiers coincide.
 pub mod cinema;
 pub mod export;
+pub mod extras;
 use super::{
     placed, presentation as edit,
     transaction::{children, Transaction},

@@ -29,9 +29,10 @@ pub struct Plan<'a> {
     pub films: bool,
 }
 
-fn edges(n: Node<'_, '_>) -> Vec<actions::Edge> {
+fn edges(n: Node<'_, '_>, removed: &HashSet<NodeId>) -> Vec<actions::Edge> {
     n.descendants()
         .skip(1)
+        .filter(|e| removed.is_empty() || !e.ancestors().any(|a| removed.contains(&a.id())))
         .filter(|e| e.attribute("Type").is_some_and(|s| !s.is_empty()))
         .map(|e| {
             let (kind, id) = identity(e);
@@ -40,16 +41,20 @@ fn edges(n: Node<'_, '_>) -> Vec<actions::Edge> {
         .collect()
 }
 fn stale(root: Node<'_, '_>) -> HashSet<NodeId> {
+    stale_after(root, &HashSet::new())
+}
+
+pub(super) fn stale_after(root: Node<'_, '_>, removed: &HashSet<NodeId>) -> HashSet<NodeId> {
     let roots = children(root)
         .filter(|n| n.has_tag_name("Root"))
-        .flat_map(edges)
+        .flat_map(|node| edges(node, removed))
         .collect::<Vec<_>>();
     let nodes = children(root)
         .filter(|n| n.has_tag_name("Element"))
         .collect::<Vec<_>>();
     let defs = nodes
         .iter()
-        .map(|&n| (identity(n), edges(n)))
+        .map(|&n| (identity(n), edges(n, removed)))
         .collect::<Vec<_>>();
     actions::detached(root.attribute("Id").unwrap_or_default(), &roots, &defs)
         .into_iter()
