@@ -2,7 +2,7 @@
 use crate::queries::analysis::RecoveryAnalysis;
 use pyo3::prelude::*;
 use ums_galaxy::storage::Field;
-use ums_map::gui::records::{self, Bindings, Object, Shape};
+use ums_map::gui::records::{self, Bindings, Shape};
 
 #[pyfunction]
 #[pyo3(signature=(ast,xml,source,reference=None))]
@@ -21,12 +21,15 @@ fn pin_records(
 #[pyfunction]
 fn record_globals(
     py: Python<'_>,
-    rows: Vec<Field>,
-    nodes: Vec<Object>,
+    ast: &RecoveryAnalysis,
+    xml: &str,
+    code: &str,
     locales: Vec<String>,
     revision: &str,
-) -> (Bindings, Bindings) {
-    py.allow_threads(|| records::globals(&rows, &nodes, locales, revision))
+) -> PyResult<(Bindings, Bindings)> {
+    ast.with(py, |a| {
+        records::document::globals(a, xml, code, locales, revision)
+    })
 }
 #[pyfunction]
 fn record_compatible(kind: &str, dims: Vec<Option<i64>>, shape: Shape, is_record: bool) -> bool {

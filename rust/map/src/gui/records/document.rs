@@ -110,3 +110,76 @@ pub fn prepare(
     }
     Ok((tx, pins))
 }
+
+/// Category membership establishes map ownership. Nested structure fields
+/// and library objects can have the same identifier as a global.
+fn objects(doc: &Document<'_>) -> Vec<super::Object> {
+    let root = doc.root_element();
+    let mut members = std::collections::HashSet::new();
+    for scope in children(root).filter(|n| {
+        n.has_tag_name("Root")
+            || (n.has_tag_name("Element") && n.attribute("Type") == Some("Category"))
+    }) {
+        for item in children(scope).filter(|n| n.has_tag_name("Item")) {
+            if item.attribute("Library").unwrap_or_default().is_empty() {
+                members.insert((item.attribute("Type"), item.attribute("Id")));
+            }
+        }
+    }
+    let mut objects = vec![];
+    for node in children(root).filter(|n| n.has_tag_name("Element")) {
+        let (Some(kind @ ("Trigger" | "Variable")), Some(id)) =
+            (node.attribute("Type"), node.attribute("Id"))
+        else {
+            continue;
+        };
+        if id.is_empty()
+            || !members.contains(&(Some(kind), Some(id)))
+            || child(node, "Disabled").is_some()
+        {
+            continue;
+        }
+        let name = child(node, "Identifier").map(|i| i.text().unwrap_or_default().to_owned());
+        objects.push((kind.into(), id.into(), name, shape(node)));
+    }
+    objects
+}
+
+pub fn globals(
+    ast: &mut Analysis<'_>,
+    xml: &str,
+    source: &str,
+    locales: Vec<String>,
+    revision: &str,
+) -> Result<(Bindings, Bindings), Failure> {
+    let Some(rows) = ast.declarations(source, vec![], false, false)? else {
+        return Ok(Default::default());
+    };
+    let doc = Document::parse(xml).map_err(|e| Failure::InvalidPlan(e.to_string()))?;
+    Ok(super::globals(&rows, &objects(&doc), locales, revision))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn resolves_category_and_root_without_crossing_library_or_record_boundaries() {
+        let doc=Document::parse(r#"<TriggerData>
+        <Root><Item Type="Trigger" Id="A"/><Item Type="Variable" Id="B" Library="Other"/></Root>
+        <Element Type="Category"><Item Type="Variable" Id="C"/><Item Type="Variable" Id="D"/></Element>
+        <Element Type="Trigger" Id="A"><Identifier>Pay</Identifier></Element>
+        <Element Type="Variable" Id="A"/><Element Type="Variable" Id="B"/>
+        <Element Type="Variable" Id="C"><Disabled/></Element>
+        <Element Type="Variable" Id="D"><VariableType><Type Value="control"/><ArraySize Value="4"/></VariableType></Element>
+        <Library><Element Type="Trigger" Id="A"/></Library>
+        </TriggerData>"#).unwrap();
+        let nodes = objects(&doc);
+        assert_eq!(nodes.len(), 2);
+        assert_eq!(nodes[0].2.as_deref(), Some("Pay"));
+        assert_eq!(nodes[1].1, "D");
+        assert_eq!(
+            nodes[1].3,
+            ("control".into(), vec!["4".into()], String::new())
+        );
+    }
+}

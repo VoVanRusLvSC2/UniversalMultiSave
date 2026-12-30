@@ -39,22 +39,11 @@ def pin_fields(root, code, reference=None):
 
 def global_ids(source, root, code, revision=None):
     """Match root and category objects using every available label locale."""
-    from ..frontend.storage import storage
+    from ..frontend.recovery_ast import _analysis
 
-    rows = storage(code)
-    if rows is None:
-        return {}, {}
-    scopes = [*root.findall("Root"), *root.findall("Element[@Type='Category']")]
-    top = {(n.get("Type"), n.get("Id")) for scope in scopes
-           for n in scope.findall("Item") if not n.get("Library")}
-    nodes = []
-    for node in root.findall("Element"):
-        kind, uid = node.get("Type"), node.get("Id")
-        if kind in {"Trigger", "Variable"} and uid and (kind, uid) in top and node.find("Disabled") is None:
-            nodes.append((kind, uid, node.findtext("Identifier"), _shape(node)))
     locales = [path.read_text("utf-8-sig")
                for path in source.glob("*.SC2Data/LocalizedData/TriggerStrings.txt")]
-    return core.record_globals(rows, nodes, locales, revision or "")
+    return core.record_globals(_analysis(), snapshot(root), code, locales, revision or "")
 
 
 def unused_members(source, rows):
