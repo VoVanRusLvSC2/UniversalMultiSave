@@ -185,21 +185,37 @@ pub fn extras(
         }
         let (install, callback, notes) =
             ums_galaxy::frames::gui::extra(owner, &name, args.as_deref(), count, &body);
-        let widths = widths
-            .into_iter()
-            .map(|(kind, n)| u32::try_from(n).map(|n| (kind, n)))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| format!("Invalid frame width for {owner}"))?;
-        result.workers.push((
+        result.workers.push(schema_worker(
             owner,
             format!("uwMap[{owner}]"),
             body,
-            u32::try_from(count).map_err(|_| format!("Invalid step count for {owner}"))?,
+            count,
             widths,
-        ));
+        )?);
         result.install.extend(install);
         result.callbacks.push(callback);
         result.notes.extend(notes);
     }
     Ok(result)
+}
+
+pub(super) fn schema_worker(
+    owner: u32,
+    name: String,
+    body: String,
+    count: usize,
+    widths: ums_galaxy::frames::allocation::Counts,
+) -> Result<ums_galaxy::schema::Worker, String> {
+    let widths = widths
+        .into_iter()
+        .map(|(kind, n)| u32::try_from(n).map(|n| (kind, n)))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| format!("Invalid frame width for {owner}"))?;
+    Ok((
+        owner,
+        name,
+        body,
+        u32::try_from(count).map_err(|_| format!("Invalid step count for {owner}"))?,
+        widths,
+    ))
 }

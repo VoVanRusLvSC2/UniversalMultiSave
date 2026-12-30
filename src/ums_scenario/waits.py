@@ -16,7 +16,7 @@ from .compiler.custom import (
     sync_callbacks,
 )
 from .compiler.dynamic import instrument_dynamic
-from .compiler.custom import install_lazy
+from .compiler.custom import LAZY
 from .compiler.frames import MAX_OWNERS, emit_frames, frame_io
 from .source import gui_order
 
@@ -150,32 +150,28 @@ def expand_waits(
     apply(root, edits)
     unsafe.extend(blocked)
     report.extend(notes)
-    install, callbacks = extra_entries(
-        workers, extra + list(recursive.values()), report
-    )
-    declarations = []
-    if library_loops:
-        from .compiler.library_loops import lower
-        declarations, startups, library_callbacks = lower(
-            workers, code, source, len(names)+1, library_loops, report)
-        install.extend(startups)
-        callbacks.extend(library_callbacks)
-    if not workers and not guarded and not unsafe and not observed:
-        if worker_triggers is not None:
-            worker_triggers.update(routes)
-        return code, "", "\n".join(report) + "\n"
-    refresh = [pair for group in custom.values() for pair in group]
-    runtime, screen, control_sites = emit_frames(
-        workers, skipped, unsafe, install_lazy(install, mirrors, custom, private),
-        refresh, observed, regions, doodads=doodads, startup_regions=startup_regions,
-        window_report=report,
+    # Keep extra owners, rewrites and the dispatcher in one native transaction.
+    additional = extra + [
+        (owner, name, body, steps, list(widths.items()), args)
+        for owner, name, body, steps, widths, args in recursive.values()
+    ]
+    runtime, screen, control_sites, owners = emit_frames(
+        workers, skipped, unsafe, observed=observed, regions=regions,
+        doodads=doodads, startup_regions=startup_regions, window_report=report,
         dispatch=dict(
             code=code, local=local_code, names=set(names), receipts=receipts,
-            slots={}, steps={}, screens={}, declarations=declarations,
-            guarded=bool(guarded), callbacks=callbacks,
+            slots={}, steps={}, screens={}, declarations=[], guarded=bool(guarded), callbacks=[],
             claims=(scroll_labels or {}) if wait_control_sites is not None else None,
+            extra=additional, effects=effects, catalog=event_catalog, source=scope(source),
+            lazy=set(mirrors.get(LAZY, (None, {}))[1]) | set(private),
+            bindings=list(custom.items()), timed=options["timed"],
+            libraries={h: plan.candidate for h, plan in (library_loops or {}).items()},
         ),
     )
+    if library_loops:
+        accepted = dict(owners)
+        for handle, plan in library_loops.items():
+            plan.owner = accepted.get(handle, 0)
     if worker_triggers is not None:
         worker_triggers.update(routes)
     if screen:

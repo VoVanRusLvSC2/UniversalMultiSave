@@ -40,7 +40,7 @@ def emit_frames(workers, skipped, unsafe=(), install=(), refresh=(), observed=Fa
 
     overlay_rows = [(owner, slot) for owner, (_, slot) in (overlays or {}).items()]
     recipes = {owner: json.dumps(recipe) for owner, (recipe, _) in (overlays or {}).items()}
-    runtime, notes, callback, sites = core.frame_runtime(_analysis(), _rows(workers), {
+    runtime, notes, callback, sites, owners = core.frame_runtime(_analysis(), _rows(workers), {
         "controls": live_controls or {},
         "install": list(install), "refresh": list(refresh),
         "skipped": skipped if isinstance(skipped, int) else len(skipped),
@@ -49,11 +49,11 @@ def emit_frames(workers, skipped, unsafe=(), install=(), refresh=(), observed=Fa
         "regions": regions, "startup_regions": startup_regions,
         "staging": staging or {}, "checks": list(scroll_checks),
         "screen": screen or "", "overlays": recipes, "overlay_slots": overlay_rows,
-        "receipts": [], "finalize": dispatch is not None, **(dispatch or {}),
+        "receipts": [], "extra": [], "finalize": dispatch is not None, **(dispatch or {}),
     })
     if window_report is not None:
         window_report.extend(notes)
-    return runtime, callback, sites
+    return runtime, callback, sites, owners
 
 
 def frame_io(*args, **kwargs):

@@ -234,3 +234,45 @@ with TemporaryDirectory() as folder:
         assert HANDLE in waits and HANDLE in loops, (proof, waits, loops)
         assert loops[HANDLE].clocks == (() if extra_reader else ("clock",))
 print("PASS native dependency registry invalidates changed reader ownership at the same path")
+
+# The integrated path must not publish library ownership before final checks.
+import xml.etree.ElementTree as ET
+from unittest.mock import patch
+from ums_scenario.waits import expand_waits
+from ums_scenario.native import core
+
+host = """trigger gt_Main;
+bool gt_Main_Func(bool testConds,bool runActions){
+    // Actions
+    if(!runActions){return true;}
+    Wait(1.0,c_timeGame);
+    TriggerExecute(libX_gt_Periodic,true,false);
+    Wait(2.0,c_timeGame);
+    TriggerStop(libX_gt_Periodic);
+    return true;
+}
+void gt_Main_Init(){gt_Main=TriggerCreate("gt_Main_Func");}
+void InitTriggers(){gt_Main_Init();}
+void InitMap(){InitTriggers();}
+"""
+xml = '<T><Root><Item Type="Trigger" Id="A"/></Root><Element Type="Trigger" Id="A"/></T>'
+integrated = select(LIB, host)
+emit = core.frame_runtime
+def broken_dispatch(ast, workers, fields):
+    return emit(ast, workers, dict(fields, callbacks=["bool UMSW_Run2(){return true;}"]))
+
+integrated[HANDLE].owner = 42
+with patch.object(core, "frame_runtime", side_effect=broken_dispatch):
+    try:
+        expand_waits(ET.fromstring(xml), host, library_loops=integrated)
+    except ValueError as exc:
+        assert "duplicate wait worker" in str(exc), exc
+    else:
+        raise AssertionError("invalid library dispatch accepted")
+assert integrated[HANDLE].owner == 42
+_, generated, review = expand_waits(ET.fromstring(xml), host, library_loops=integrated)
+assert integrated[HANDLE].owner == 2, review
+assert "TriggerExecute(UMSW_Library2(),true,false)" in generated
+assert "TriggerStop(UMSW_Library2())" in generated
+assert "LibraryDispatch\t1\t" + HANDLE in review
+print("PASS native assembly publishes library ownership only after final worker verification")

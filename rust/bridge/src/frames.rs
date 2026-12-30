@@ -76,7 +76,13 @@ fn frame_windows(
     Ok((bodies, windows.bindings, windows.factories, windows.notes))
 }
 
-type PublishedFrame = (String, Vec<String>, Option<String>, frames::publish::Sites);
+type PublishedFrame = (
+    String,
+    Vec<String>,
+    Option<String>,
+    frames::publish::Sites,
+    Vec<(String, u32)>,
+);
 #[pyfunction]
 fn frame_runtime(
     py: Python<'_>,
@@ -97,9 +103,13 @@ fn frame_runtime(
             field!($name).extract()?
         };
     }
-    let regions = if workers
+    let extra: Vec<ums_map::gui::workers::Worker> = item!("extra");
+    let regions = if extra
         .iter()
         .any(|w| w.4.iter().any(|(name, _)| name == "region"))
+        || workers
+            .iter()
+            .any(|w| w.4.iter().any(|(name, _)| name == "region"))
     {
         Some(crate::transfer::region_keys::keys(
             &field!("regions"),
@@ -113,7 +123,7 @@ fn frame_runtime(
         .iter()
         .flat_map(|group| group.0.iter().cloned())
         .collect::<Vec<_>>();
-    let mut dispatch = if item!("finalize") {
+    let dispatch = if item!("finalize") {
         Some(Dispatch {
             code: item!("code"),
             local: item!("local"),
@@ -132,7 +142,7 @@ fn frame_runtime(
     } else {
         None
     };
-    let mut runtime = Runtime {
+    let runtime = Runtime {
         input: Input {
             workers,
             bindings: Bindings {
@@ -155,14 +165,46 @@ fn frame_runtime(
         regions,
         checks: item!("checks"),
     };
+    if let Some(dispatch) = dispatch {
+        let effects: PyRef<'_, crate::effects::Effects> = item!("effects");
+        let catalog: PyRef<'_, crate::entry::EventCatalog> = item!("catalog");
+        let source: PyRef<'_, crate::planning::FrameSource> = item!("source");
+        let assembly = ums_map::gui::assembly::Assembly {
+            runtime,
+            dispatch,
+            receipts,
+            extra,
+            lazy: item!("lazy"),
+            bindings: item!("bindings"),
+            candidates: item!("libraries"),
+            compiler: ums_map::library::lower::Compiler {
+                source: &source.0,
+                effects: &effects.0,
+                events: &catalog.0,
+                timed: item!("timed"),
+            },
+        };
+        return ast.with(py, move |a| {
+            let out = assembly.finish(a)?;
+            let result = out.frames;
+            Ok((
+                result.script,
+                result.notes,
+                result.screen,
+                result.sites,
+                out.owners,
+            ))
+        });
+    }
     ast.with(py, move |a| {
-        if let Some(d) = dispatch.as_mut() {
-            runtime
-                .attach(d, receipts)
-                .map_err(ums_recovery::Failure::InvalidPlan)?;
-        }
-        let result = runtime.emit(a, dispatch)?;
-        Ok((result.script, result.notes, result.screen, result.sites))
+        let result = runtime.emit(a, None)?;
+        Ok((
+            result.script,
+            result.notes,
+            result.screen,
+            result.sites,
+            vec![],
+        ))
     })
 }
 
