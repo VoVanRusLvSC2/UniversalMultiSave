@@ -2,6 +2,43 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3393
+
+The Windows build at `f6859b31` reduced Partial coverage gaps from **221 to 206** across twelve maps. The comparison retained all 9,287 previous fields. Two private image handles and two publication flags bring the new total to 9,291 fields. Those four additional fields are excluded from the count of resolved gaps. The original eleven-map set now has 189 Partial fields, down from 241 in R3370. Escape accounts for the other 17.
+
+| Map | Partial R3388 | Partial R3393 | Resolved |
+|---|---:|---:|---:|
+| Ultimate Boss Battles | 44 | 39 | 5 |
+| Ice Baneling Escape 2 | 19 | 17 | 2 |
+| Zombie Fallen | 15 | 14 | 1 |
+| StarCraft Fortress | 0 | 0 | 0 |
+| KSP 3 | 20 | 20 | 0 |
+| Mercs | 25 | 25 | 0 |
+| Star Party | 47 | 40 | 7 |
+| Roleplaying | 5 | 5 | 0 |
+| Mining Station | 0 | 0 | 0 |
+| Unitazophobia | 24 | 24 | 0 |
+| Zombie World | 0 | 0 | 0 |
+| Probes vs Zealot 2 | 22 | 22 | 0 |
+| **Total** | **221** | **206** | **15** |
+
+### State and ownership
+
+- The compiler proves ownership of startup controls across aligned arrays. It checks selection and player-specific list state on restore. A child window anchored to a fixed parent must match that parent’s stored key, both anchors and the saved offsets.
+- A public image variable can reference different panels over time. For proven assignments the compiler stores the image and a boolean selector separately. Replaying a factory leaves the selector intact. The registered owner handles creation and destruction before worker fallbacks are considered.
+- Library clocks keep native and logical elapsed time separate. An idle timer uses its original pause flag even if the loading screen froze the world. The schema signature includes clock identity, period, domain and timestamp bindings.
+- Player-owned revealers retain their mapped seats. A second sequence of revealer operations is accepted only when its source, handler and worker operations match a proven copy.
+
+### Verification boundaries
+
+The new link check reads the embedded game script and reachable local includes. It checks missing bodies, duplicate definitions and argument counts for generated UMS calls and the bundled trigger library. It caught missing clock functions in Escape and missing empty-control helpers in both Roleplaying and Probes vs Zealot 2. Earlier static startup results did not detect those defects. An independent phase check also rejected duplicate image transfers in Star Party before the ownership fix.
+
+All twelve builds passed static startup checks and separate packed-script audits. The comparison found zero missing, downgraded or newly Partial fields and zero Blocked, Unsupported, Unstable or LibraryWait entries. The remaining 206 include 79 controls and 56 dialogs. Engine-dependent animation phases and sound offsets can still be approximate.
+
+The field verifier matched 9,298 declarations. The handler audit checked 1,840 workers, 9,395 wait sites and 94 placed listeners. Offline checks replayed 58 timer and timer window transfers and 139 empty UI fields. All 2,047 source components matched after removing UMS from disposable game copies.
+
+The selected Rust suites passed 819 unit and example tests plus two integration tests. Workspace checking, formatting and scoped Clippy passed. Simulations exercised 100 rollbacks of provider clocks, player visibility and relative windows, including stale handles and missing data. SC2 Editor compilation, offline play and Battle.net have not been tested in this batch.
+
 ## Native Windows batch R3388
 
 The Windows build at `e0468c82` produced all twelve maps and passed static startup checks. Comparing the same 9,287 fields with R3383 shows 28 fewer Partial fields. Ten changed since R3387. Across those comparisons, no fields disappeared, regressed or became newly partial. The batch reported zero Blocked, Unsupported, Unstable and LibraryWait entries.
