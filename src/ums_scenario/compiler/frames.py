@@ -33,7 +33,7 @@ def wait_schema(workers, joins, doodads=()):
 def emit_frames(workers, skipped, unsafe=(), install=(), refresh=(), observed=False,
                 regions=(), independent_clock=False, doodads=(), startup_regions=(),
                 staging=None, live_controls=None, overlays=None, window_report=None,
-                scroll_checks=(), screen=None, *, dispatch=None):
+                scroll_checks=(), screen=None):
     """Marshal worker receipts. Rust validates and publishes the assembled module."""
     from ..frontend.recovery_ast import _analysis
     import json
@@ -49,7 +49,6 @@ def emit_frames(workers, skipped, unsafe=(), install=(), refresh=(), observed=Fa
         "regions": regions, "startup_regions": startup_regions,
         "staging": staging or {}, "checks": list(scroll_checks),
         "screen": screen or "", "overlays": recipes, "overlay_slots": overlay_rows,
-        "receipts": [], "bodies": [], "startup": None, "finalize": dispatch is not None, **(dispatch or {}),
     })
     if window_report is not None:
         window_report.extend(notes)

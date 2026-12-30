@@ -294,7 +294,7 @@ def expand(
         code, events, event_report = bind_events(root, code)
         from ums_scenario.compiler.regions import placed_regions
         from ums_scenario.compiler.models import visual_factories
-        timed = visual_factories(original, locals_, scripts)
+        timed = visual_factories(code, locals_, scripts)
         from ums_scenario.analysis.frame_controls import FrameControls
         frame_controls = FrameControls.from_sources(frame_sources)
         code, runtime, wait_report = expand_waits(

@@ -6,6 +6,7 @@ use crate::{
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+#[derive(Clone)]
 pub struct Definition {
     pub name: String,
     // Functions without region parameters still shadow inherited readers.

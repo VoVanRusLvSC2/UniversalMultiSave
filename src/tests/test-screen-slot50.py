@@ -156,60 +156,29 @@ from unittest.mock import patch
 from ums_scenario.native import core
 
 pending = {"existing"}
-original_runtime = core.frame_runtime
+original_runtime = core.expand_handlers
 routes = {"known": ("Existing", None)}
 
 
-def duplicate_worker(ast, workers, fields):
-    assert fields["finalize"] and any(slot[4] for group in fields["receipts"] for slot in group.slots())
-    assert not workers
-    owner = fields["bodies"][0].handles()[0][0]
-    extra = f"bool UMSW_Run{owner}() {{ return true; }}"
-    return original_runtime(ast, workers, dict(fields, callbacks=[*fields["callbacks"], extra]))
+def duplicate_worker(*args):
+    fields = args[-1]
+    assert fields["screens"]
+    extra = "bool UMSW_Run2() { return true; }"
+    return original_runtime(*args[:-1], dict(fields, callbacks=[extra]))
 
 
-def bad_receipt(mode):
-    def reject(ast, workers, fields):
-        if mode == "duplicates":
-            return original_runtime(ast, workers, dict(fields, receipts=fields["receipts"] * 2))
-        if mode == "missing":
-            return original_runtime(ast, [], dict(fields, bodies=[]))
-        group, = fields["bodies"]
-        workers, children = group.take()
-        assert not children
-        try:
-            group.take()
-        except ValueError as exc:
-            assert "already consumed" in str(exc)
-        else:
-            raise AssertionError("frame bodies consumed twice")
-        fields = dict(fields, bodies=[])
-        owner, handle, body, steps, widths = workers[0]
-        if mode == "handle":
-            handle += "_other"
-        else:
-            widths = [*widths, ("int", 999)]
-        return original_runtime(ast, [(owner, handle, body, steps, widths), *workers[1:]], fields)
-    return reject
-
-
-for replacement, expected in [
-    (duplicate_worker, "duplicate wait worker"),
-    (bad_receipt("duplicates"), "stale or duplicate worker receipt"),
-    (bad_receipt("missing"), "missing worker for receipt"),
-    (bad_receipt("handle"), "stale or duplicate worker receipt"),
-    (bad_receipt("width"), "stale or duplicate worker receipt"),
-]:
-    staged = {}
-    with patch.object(core, "frame_runtime", side_effect=replacement):
-        try:
-            expand_waits(ET.fromstring('<T><Root><Item Type="Trigger" Id="A"/><Item Type="Trigger" Id="B"/></Root>'
-                                      '<Element Type="Trigger" Id="A"/><Element Type="Trigger" Id="B"/></T>'),
-                         source, screen_callbacks=pending, worker_triggers=routes, staged_bindings=staged)
-        except ValueError as exc:
-            assert expected in str(exc), exc
-        else:
-            raise AssertionError("dispatch unexpectedly passed")
-    assert pending == {"existing"} and not staged
-    assert routes == {"known": ("Existing", None)}
-print("PASS native final dispatch rejects duplicate worker, missing or stale receipt before publishing UI evidence")
+staged = {}
+root = ET.fromstring('<T><Root><Item Type="Trigger" Id="A"/><Item Type="Trigger" Id="B"/></Root>'
+                     '<Element Type="Trigger" Id="A"/><Element Type="Trigger" Id="B"/></T>')
+original_xml = ET.tostring(root)
+with patch.object(core, "expand_handlers", side_effect=duplicate_worker):
+    try:
+        expand_waits(root, source, screen_callbacks=pending, worker_triggers=routes, staged_bindings=staged)
+    except ValueError as exc:
+        assert "duplicate wait worker" in str(exc), exc
+    else:
+        raise AssertionError("dispatch unexpectedly passed")
+assert ET.tostring(root) == original_xml
+assert pending == {"existing"} and not staged
+assert routes == {"known": ("Existing", None)}
+print("PASS invalid native dispatcher leaves XML and UI evidence unchanged")

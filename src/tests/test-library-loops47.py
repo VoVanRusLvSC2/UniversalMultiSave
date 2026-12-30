@@ -257,12 +257,12 @@ void InitMap(){InitTriggers();}
 """
 xml = '<T><Root><Item Type="Trigger" Id="A"/></Root><Element Type="Trigger" Id="A"/></T>'
 integrated = select(LIB, host)
-emit = core.frame_runtime
-def broken_dispatch(ast, workers, fields):
-    return emit(ast, workers, dict(fields, callbacks=["bool UMSW_Run2(){return true;}"]))
+emit = core.expand_handlers
+def broken_dispatch(*args):
+    return emit(*args[:-1], dict(args[-1], callbacks=["bool UMSW_Run2(){return true;}"]))
 
 integrated[HANDLE].owner = 42
-with patch.object(core, "frame_runtime", side_effect=broken_dispatch):
+with patch.object(core, "expand_handlers", side_effect=broken_dispatch):
     try:
         expand_waits(ET.fromstring(xml), host, library_loops=integrated)
     except ValueError as exc:

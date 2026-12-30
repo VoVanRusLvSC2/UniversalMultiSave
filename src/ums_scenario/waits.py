@@ -2,7 +2,7 @@
 
 from .editor_transaction import apply, snapshot
 
-from .analysis.call_graph import current_effects, DEPENDENCY_WAITS, LIBRARY_WAITS, functions
+from .analysis.call_graph import current_effects, DEPENDENCY_WAITS, LIBRARY_WAITS
 from .analysis.dependencies import library_helpers
 from .compiler.worker import wait_worker
 from .native import core
@@ -10,7 +10,7 @@ from .analysis.records import pin_fields
 
 # The native trigger still owns its wait. Only parked invocations need a frame.
 # Slot zero means an ordinary entry. A generation invalidates obsolete sleepers.
-from .compiler.frames import emit_frames, frame_io
+from .compiler.frames import frame_io
 
 
 def helper_graph(code, local_code=""):
@@ -36,19 +36,6 @@ def guard_waits(root, node, body):
     return source, count
 
 
-def editor_entries(root, code, helpers, shape_inputs, timed):
-    """Project the GUI once. Only apply XML edits after all workers are compiled."""
-    from .frontend.recovery_ast import _analysis
-    from .compiler.entry import event_catalog
-
-    code, edits, workers = core.compile_extras(
-        _analysis(), current_effects(), event_catalog, helpers, code,
-        dict(xml=snapshot(root), shapes=shape_inputs or {}, timed=timed or {}),
-    )
-    apply(root, edits)
-    return code, workers
-
-
 def extra_entries(workers, entries, report):
     """Only delayed startup handlers also execute during installation."""
     rows, install, callbacks, notes = core.extra_workers(set(workers), [
@@ -71,75 +58,36 @@ def expand_waits(
 ):
     """Replace supported trigger actions only in the generated components copy."""
     from .compiler.entry import event_catalog
-    from .compiler.pending_ui import scope
+    from .analysis.region_readers import DEPENDENCY_FUNCTIONS
     from .compiler.worker import publish_stages
     from .frontend.recovery_ast import _analysis, tree_analysis
 
-    receipts = []
-    bodies = []
-    timed_markers = set()
-
-    if local_files is not None:
-        local_code = "\n".join(local_files.values())
-    pin_fields(root, code)
-    helpers = helper_graph(code, local_code)
-    code, startup = editor_entries(root, code, helpers, shape_inputs, timed)
-    workers = {}
-    source = code + "\n" + local_code
-    if markers:
-        markers=tuple(field for field in markers if field not in local_code)
-        if any(f.name in {"PingSetPosition","PingLastCreated","libNtve_gf_CreatePingFacingAngle"}
-               for f in functions(source)):
-            markers=()
-        if markers and "PingSetPosition" in code and not any(
-                n in source for n in ("UMSP50_", "umsp50", "UMSM50_", "umsm50", "uwMarkerSerial", "uwMarkerRef")):
-            from .rewind import persistent_arrays
-            persistent_arrays(code,scalar=True,strict="readback",finite=timed_markers)
     paths = list(local_files or {})
-    options = dict(registry=frame_controls, shapes=shape_inputs or {}, startup=startup, film=cinema,
-                   markers=set(markers), timed_markers=timed_markers, timed=timed or {},
-                   allow_doodads=bool(doodads))
-    # Rust pairs each edit with the original include or ScriptCode ordinal.
-    (code, family, changed, edited, patches, routes, unsafe, observed, report) = core.local_dispatch(
-        tree_analysis(), _analysis(), current_effects(), helpers, event_catalog, scope(source), code,
-        dict(options, screens=False, waits=LIBRARY_WAITS | DEPENDENCY_WAITS.get(),
-             includes=[(str(path), local_files[path]) for path in paths], xml=snapshot(root),
-             controls=control_locals or {}, closed=worker_triggers is not None),
+    if local_files is not None:
+        local_code = ""  # Rust derives the source from the ordered includes.
+    pin_fields(root, code)
+    options = dict(
+        xml=snapshot(root), code=code, local=local_code,
+        includes=[(str(path), local_files[path]) for path in paths],
+        helpers=list(library_helpers().items()), dependencies=DEPENDENCY_FUNCTIONS.get(),
+        registry=frame_controls, controls=control_locals or {}, shapes=shape_inputs or {},
+        waits=LIBRARY_WAITS | DEPENDENCY_WAITS.get(), film=cinema,
+        screens=screen_callbacks is not None, closed=worker_triggers is not None,
+        claims=(scroll_labels or {}) if wait_control_sites is not None else None,
+        regions=list(regions), startup_regions=startup_regions, doodads=list(doodads),
+        markers=set(markers), timed=timed or {}, callbacks=[],
+        libraries={h: plan.candidate for h, plan in (library_loops or {}).items()},
     )
-    if family is not None:
-        bodies.append(family[0])
-        receipts.append(family[1])
-    apply(root, patches, edited)
+    (code, runtime, transactions, changed, routes, report, screen,
+     control_sites, owners, receipts) = core.expand_handlers(
+        tree_analysis(), _analysis(), current_effects(), event_catalog, options,
+    )
+    # Retain the host's live editor nodes. Rust has already checked these
+    # transactions on a private copy and verified the final dispatcher.
+    for patches, scripts in transactions:
+        apply(root, patches, scripts)
     for index, text in changed:
         local_files[paths[index]] = text
-    if observed:
-        helpers = helper_graph(code, "\n".join((local_files or {}).values()))
-    effects = current_effects()
-
-    code, edits, compiled, blocked, guarded, skipped, notes = core.compile_editor(
-        tree_analysis(), _analysis(), effects, helpers, event_catalog, scope(code), scope(source),
-        dict(options, local=local_code,
-             includes=list((local_files or {}).values()), document=lambda: snapshot(root),
-             screens=screen_callbacks is not None),
-    )
-    bodies.append(compiled[0])
-    receipts.append(compiled[1])
-    apply(root, edits)
-    unsafe.extend(blocked)
-    report.extend(notes)
-    # Keep extra owners, rewrites and the dispatcher in one native transaction.
-    runtime, screen, control_sites, owners = emit_frames(
-        workers, skipped, unsafe, observed=observed, regions=regions,
-        doodads=doodads, startup_regions=startup_regions, window_report=report,
-        dispatch=dict(
-            code=code, local=local_code, receipts=receipts,
-            slots={}, steps={}, screens={}, declarations=[], guarded=bool(guarded), callbacks=[],
-            claims=(scroll_labels or {}) if wait_control_sites is not None else None,
-            startup=startup, bodies=bodies, effects=effects, catalog=event_catalog, source=scope(source),
-            timed=options["timed"],
-            libraries={h: plan.candidate for h, plan in (library_loops or {}).items()},
-        ),
-    )
     if library_loops:
         accepted = dict(owners)
         for handle, plan in library_loops.items():
@@ -152,8 +100,7 @@ def expand_waits(
         for field, handlers in control_sites.items():
             wait_control_sites.setdefault(field, []).extend(handlers)
     if staged_bindings is not None:
-        for group in receipts:
-            publish_stages(group, None, staged_bindings)
+        publish_stages(receipts, None, staged_bindings)
     return code, runtime, "\n".join(report) + "\n"
 
 

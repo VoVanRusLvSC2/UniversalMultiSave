@@ -7,11 +7,11 @@ def borrowed_actors(actions, declarations):
     return core.borrowed_actors(_analysis(), actions, declarations)
 
 
-def visual_factories(original, files, state):
+def visual_factories(main, files, state):
     """Retire private cleanup parameters only after the whole rewrite passes."""
     paths = list(files)
     timed, replacement = _analysis().visual_factories(
-        original, state.timed_effects, list(files.values()))
+        main, state.timed_effects, list(files.values()))
     if replacement:
         index, source, retired = replacement
         fields = set(retired)

@@ -50,6 +50,33 @@ impl RecoveryAnalysis {
             })
         })
     }
+    /// Reuse both warmed VMs inside one GIL-free compiler invocation. Avoid
+    /// waiting on a nested lock if another task already holds the worker.
+    pub(crate) fn paired<T: Send>(
+        &self,
+        ast: &Self,
+        py: Python<'_>,
+        run: impl FnOnce(&mut Analysis<'_>, &mut Analysis<'_>) -> Result<T, Failure> + Send,
+    ) -> PyResult<T> {
+        self.with(py, move |tree| {
+            let mut worker = ast
+                .session
+                .get()
+                .0
+                .try_lock()
+                .map_err(|_| Failure::Query("Recovery worker already in use".into()))?;
+            run(
+                tree,
+                &mut Analysis {
+                    frontend: &ast.api.get().0,
+                    worker: &mut worker,
+                    cache: &RESULTS,
+                    policy: policy(ast.disabled, &ast.folder),
+                },
+            )
+        })
+    }
+
     fn json(
         &self,
         py: Python<'_>,
@@ -128,11 +155,11 @@ impl RecoveryAnalysis {
     fn visual_factories(
         &self,
         py: Python<'_>,
-        original: &str,
+        main: &str,
         delays: std::collections::BTreeSet<String>,
         files: Vec<String>,
     ) -> PyResult<ums_recovery::analysis::factories::Factories> {
-        self.with(py, move |a| a.visual_factories(original, &delays, &files))
+        self.with(py, move |a| a.visual_factories(main, &delays, &files))
     }
 
     fn marker_inventory(

@@ -7,13 +7,13 @@ use crate::{
     inline::HelperIndex,
     planning::FrameSource,
     queries::analysis::RecoveryAnalysis,
-    receipts::{compiled, Compiled},
+    receipts::{export, Output},
 };
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
 use ums_map::gui::{
     dispatch::{
         local::{Binding, Project},
-        Batch, Environment,
+        Environment,
     },
     transaction::Patch,
 };
@@ -75,79 +75,7 @@ fn environment<'a>(
     Ok(env)
 }
 
-type ResultSet = (
-    String,
-    Vec<Patch>,
-    Compiled,
-    Vec<String>,
-    usize,
-    usize,
-    Vec<String>,
-);
-
-#[pyfunction]
-#[allow(clippy::too_many_arguments)]
-pub fn compile_editor(
-    tree: &RecoveryAnalysis,
-    ast: &RecoveryAnalysis,
-    effects: &Effects,
-    helpers: &HelperIndex,
-    events: &EventCatalog,
-    source: &FrameSource,
-    original: &FrameSource,
-    args: &Bound<'_, PyDict>,
-) -> PyResult<ResultSet> {
-    let py = args.py();
-    let code = &source.0.code;
-    let startup: PyRef<'_, crate::gui::Startup> = field!(args, "startup");
-    let owners = &startup.owners;
-    let film = field!(args, "film");
-    let links = startup
-        .links
-        .as_ref()
-        .ok_or_else(|| PyValueError::new_err("Local callback plan missing"))?;
-    let recursive = links.recursive.clone();
-    let batch = tree.with(py, |a| {
-        Batch::discover(a, code, owners, &effects.0, &helpers.0, film, recursive)
-    })?;
-    let includes: Vec<String> = field!(args, "includes");
-    let batch = if batch.needs_document() {
-        let xml: String = args
-            .get_item("document")?
-            .ok_or_else(|| PyValueError::new_err("Missing GUI document"))?
-            .call0()?
-            .extract()?;
-        let registry: Option<PyRef<'_, FrameControls>> = field!(args, "registry");
-        let local: String = field!(args, "local");
-        let env = environment(
-            args,
-            effects,
-            helpers,
-            events,
-            source,
-            original,
-            registry.as_deref(),
-            &local,
-            links.floor,
-        )?;
-        ast.with(py, |a| batch.compile(a, env, &xml))?
-    } else {
-        batch
-    };
-    let (source, edits, out) = tree.with(py, move |a| batch.finish(a, &includes))?;
-    let workers = compiled(out.workers, field!(args, "allow_doodads"))?;
-    Ok((
-        source,
-        edits.patches(),
-        workers,
-        out.blocked,
-        out.guarded,
-        out.skipped,
-        out.notes,
-    ))
-}
-
-type LocalResult = (Vec<Binding>, Compiled, Vec<(usize, String)>, Vec<String>);
+type LocalResult = (Vec<Binding>, Output, Vec<(usize, String)>, Vec<String>);
 
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
@@ -198,96 +126,92 @@ pub fn compile_local(
     let out = ast.with(py, |a| project.compile(a, env, first))?;
     Ok((
         out.bindings,
-        compiled(out.workers, field!(args, "allow_doodads"))?,
+        export(out.workers, field!(args, "allow_doodads"))?,
         out.updates,
         out.notes,
     ))
 }
 
-type Changes = Vec<(usize, String)>;
-type LocalDispatch = (
+type ExpandedResult = (
     String,
-    Option<Compiled>,
-    Changes,
-    Vec<ums_map::gui::document::scripts::TextEdit>,
-    Vec<Patch>,
+    String,
+    Vec<(Vec<Patch>, Vec<ums_map::gui::document::scripts::TextEdit>)>,
+    Vec<(usize, String)>,
     ums_galaxy::frames::publish::Closed,
     Vec<String>,
-    bool,
-    Vec<String>,
+    Option<String>,
+    ums_galaxy::frames::publish::Sites,
+    Vec<(String, u32)>,
+    crate::receipts::Receipts,
 );
 
 #[pyfunction]
-#[allow(clippy::too_many_arguments)]
-pub fn local_dispatch(
+pub fn expand_handlers(
     tree: &RecoveryAnalysis,
     ast: &RecoveryAnalysis,
     effects: &Effects,
-    helpers: &HelperIndex,
     events: &EventCatalog,
-    source: &FrameSource,
-    code: &str,
     args: &Bound<'_, PyDict>,
-) -> PyResult<LocalDispatch> {
-    let py = args.py();
-    let includes = field!(args, "includes");
-    let xml: String = field!(args, "xml");
-    let scripts = py
-        .allow_threads(move || ums_map::gui::document::scripts::Scripts::read(&xml, includes))
-        .map_err(PyValueError::new_err)?;
-    let mut startup: PyRefMut<'_, crate::gui::Startup> = field!(args, "startup");
-    if startup.links.is_some() {
-        return Err(PyValueError::new_err("Local callbacks already compiled"));
-    }
-    let first = startup.first_free()?;
-    let waits = field!(args, "waits");
-    let controls = field!(args, "controls");
-    let closed = field!(args, "closed");
-    let registry: Option<PyRef<'_, FrameControls>> = field!(args, "registry");
-    let plan = tree.with(py, |a| {
-        scripts.sources().discover(
-            a,
-            &source.0.code,
-            code,
-            &effects.0,
-            helpers.1.iter().cloned().collect(),
-            waits,
-            first,
-        )
-    })?;
-    let env = environment(
-        args,
-        effects,
-        helpers,
-        events,
-        source,
-        source,
-        registry.as_deref(),
-        "",
-        plan.floor(),
-    )?;
-    let result = ast.with(py, |a| plan.compile(a, env, &controls))?;
-    let out = tree.with(py, |a| result.publish(a, closed))?;
-    let workers = if out.workers.is_empty() {
-        None
-    } else {
-        Some(compiled(out.workers, field!(args, "allow_doodads"))?)
+) -> PyResult<ExpandedResult> {
+    use ums_map::gui::expanded::{Compiler, Options, Project};
+    let project = Project {
+        xml: field!(args, "xml"),
+        code: field!(args, "code"),
+        files: field!(args, "includes"),
+        local: field!(args, "local"),
     };
-    let changes = ast.with(py, |a| {
-        scripts.finish(a, out.code, out.includes, out.scripts, out.routes.unstable)
+    let registry: Option<PyRef<'_, FrameControls>> = field!(args, "registry");
+    let dependencies = args
+        .get_item("dependencies")?
+        .ok_or_else(|| PyValueError::new_err("Missing region readers"))?;
+    let anchors = args
+        .get_item("startup_regions")?
+        .ok_or_else(|| PyValueError::new_err("Missing region anchors"))?;
+    let options = Options {
+        helpers: field!(args, "helpers"),
+        dependencies: crate::transfer::readers::definitions_from(&dependencies)?,
+        registry: registry.as_deref().map(|s| &s.0),
+        controls: field!(args, "controls"),
+        shapes: field!(args, "shapes"),
+        waits: field!(args, "waits"),
+        timed: field!(args, "timed"),
+        markers: field!(args, "markers"),
+        regions: field!(args, "regions"),
+        startup_regions: anchors
+            .try_iter()?
+            .map(|r| {
+                let r = r?;
+                Ok((r.get_item(0)?.extract()?, r.get_item(1)?.str()?.extract()?))
+            })
+            .collect::<PyResult<_>>()?,
+        doodads: field!(args, "doodads"),
+        film: field!(args, "film"),
+        screens: field!(args, "screens"),
+        closed: field!(args, "closed"),
+        claims: field!(args, "claims"),
+        libraries: field!(args, "libraries"),
+        callbacks: field!(args, "callbacks"),
+    };
+    let compiler = Compiler {
+        effects: &effects.0,
+        events: &events.0,
+        options,
+    };
+    let mut out = tree.paired(ast, args.py(), move |tree, ast| {
+        compiler.compile(tree, ast, project)
     })?;
-    let mut notes = out.routes.notes;
-    notes.extend(changes.notes);
-    startup.links = Some(out.links);
+    let frames = out.runtime.frames;
+    out.notes.extend(frames.notes);
     Ok((
-        changes.code,
-        workers,
-        changes.files,
-        changes.text,
-        changes.edits.patches(),
-        out.routes.closed,
-        out.routes.unsafe_handles,
-        changes.observed,
-        notes,
+        out.code,
+        frames.script,
+        out.edits,
+        out.files,
+        out.routes,
+        out.notes,
+        frames.screen,
+        frames.sites,
+        out.runtime.owners,
+        crate::receipts::Receipts(out.receipts),
     ))
 }

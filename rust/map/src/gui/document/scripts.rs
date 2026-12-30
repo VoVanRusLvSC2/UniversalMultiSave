@@ -187,28 +187,28 @@ impl Scripts {
 
 impl Changes {
     /// Preserve attributes, comments and siblings by replacing only leaf text.
-    pub fn apply(self, xml: &str) -> Result<String, String> {
+    pub fn editor_xml(&self, xml: &str) -> Result<String, String> {
         if self.text.is_empty() {
-            return self.edits.apply(xml);
+            return self.edits.clone().apply(xml);
         }
         let doc = Document::parse(xml).map_err(|e| e.to_string())?;
         let top = children(doc.root_element()).collect::<Vec<_>>();
         let mut writes = vec![];
-        for (i, j, before, after) in self.text {
+        for &(i, j, ref before, ref after) in &self.text {
             let node = top
                 .get(i)
                 .and_then(|n| children(*n).nth(j))
                 .ok_or("Missing editor script")?;
             if !node.has_tag_name("ScriptCode")
-                || node.text() != Some(&before)
+                || node.text() != Some(before.as_str())
                 || node.children().count() != 1
             {
                 return Err("Stale or non-leaf editor script".into());
             }
             let value = node.first_child().ok_or("Missing editor script text")?;
-            writes.push((value.range(), crate::xml::escape(&after)));
+            writes.push((value.range(), crate::xml::escape(after)));
         }
-        self.edits.apply(&splice(xml, writes)?)
+        self.edits.clone().apply(&splice(xml, writes)?)
     }
 }
 
@@ -252,7 +252,7 @@ mod tests {
         assert_eq!(changes.notes.len(), 1);
         assert!(changes.files[0].1.contains("UMSW_WatchDestroy(old);"));
         assert!(changes.code.contains("UMSW_WatchCreate(Select())"));
-        let output = changes.apply(xml).unwrap();
+        let output = changes.editor_xml(xml).unwrap();
         assert!(output.contains("<!--author-->"));
         assert!(output
             .contains(r#"<Root><Item Type="CustomScript" Id="AB17D001" /><Item Type="Category""#));
@@ -263,7 +263,7 @@ mod tests {
         assert!(output.contains("<ScriptCode>TriggerDestroy(other);</ScriptCode>"));
         assert!(!output.contains("Previous();"));
         assert!(build(&mut ast)
-            .apply(&xml.replace("Previous", "Changed"))
+            .editor_xml(&xml.replace("Previous", "Changed"))
             .is_err());
     }
 }

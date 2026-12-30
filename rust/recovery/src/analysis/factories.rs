@@ -57,14 +57,20 @@ fn rewrite(
 impl Analysis<'_> {
     pub fn visual_factories(
         &mut self,
-        original: &str,
+        main: &str,
         delays: &BTreeSet<String>,
         files: &[String],
     ) -> Result<Factories, Failure> {
         let mut timed = Timed::new();
-        if !delays.is_empty() && original.contains("libNtve_gf_CreateModelWithPointFacing") {
+        // Timing queries need the whole program. Escape checks below must
+        // exclude the provider itself, even for script-only maps.
+        let sources = || std::iter::once(main).chain(files.iter().map(String::as_str));
+        if !delays.is_empty()
+            && sources().any(|s| s.contains("libNtve_gf_CreateModelWithPointFacing"))
+        {
+            let original = sources().collect::<Vec<_>>().join("\n");
             let args = [
-                Scalar::Text(input(original.into())),
+                Scalar::Text(input(original)),
                 Scalar::Text(serde_json::json!(delays).to_string()),
             ];
             let data = self.request("umsTimedModels", &args)?;
@@ -86,7 +92,7 @@ impl Analysis<'_> {
             return Ok((timed, None));
         };
         if providers.next().is_some()
-            || files.iter().map(String::as_str).chain([original]).any(|s| {
+            || files.iter().map(String::as_str).chain([main]).any(|s| {
                 [
                     "UMSW47_CleanupOwner",
                     "UMSW47_ModelAtPoint",
@@ -108,7 +114,7 @@ impl Analysis<'_> {
         let mut rows: Vec<Cleanup> = serde_json::from_str(data.as_deref().unwrap_or("[]"))
             .map_err(|e| Failure::Query(e.to_string()))?;
         rows.retain(|(name, _, _)| {
-            !original.contains(name)
+            !main.contains(name)
                 && !files
                     .iter()
                     .enumerate()

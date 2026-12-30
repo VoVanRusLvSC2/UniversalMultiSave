@@ -84,13 +84,8 @@ def publish_details(receipts, *, staging, staged_bindings, overlays, inferred_sl
 
 
 def publish_family(compiled, workers, recursive, evidence, live_controls=None):
-    """Keep receipts native until the full dispatcher has passed verification."""
-    bodies, receipts = compiled
-    if "receipts" in evidence:
-        evidence["receipts"].append(receipts)
-        evidence["bodies"].append(bodies)
-        return
-    primary, children = bodies.take()
+    """Project standalone local compilation results for compatibility callers."""
+    primary, children, receipts = compiled
     explicit = []
     publish_details(receipts, control_slots=explicit, **evidence)
     if live_controls is not None:

@@ -8,6 +8,7 @@ pub mod binding;
 pub mod dispatch;
 pub mod document;
 pub mod entry;
+pub mod expanded;
 pub mod format;
 pub mod guards;
 pub mod inputs;

@@ -87,10 +87,10 @@ type PublishedFrame = (
 fn frame_runtime(
     py: Python<'_>,
     ast: &RecoveryAnalysis,
-    mut workers: Vec<Worker>,
+    workers: Vec<Worker>,
     fields: &Bound<'_, pyo3::types::PyDict>,
 ) -> PyResult<PublishedFrame> {
-    use ums_map::gui::runtime::{Dispatch, Runtime};
+    use ums_map::gui::runtime::Runtime;
     macro_rules! field {
         ($name:literal) => {
             fields
@@ -103,57 +103,14 @@ fn frame_runtime(
             field!($name).extract()?
         };
     }
-    let startup: Option<PyRefMut<'_, crate::gui::Startup>> = item!("startup");
-    let (mut extra, names, links) = match startup {
-        Some(mut group) => (
-            group.take()?,
-            Some(group.owners.names.iter().cloned().collect()),
-            group.links.take(),
-        ),
-        None => (Vec::new(), None, None),
-    };
-    let bodies: Vec<PyRefMut<'_, crate::receipts::Bodies>> = item!("bodies");
-    for mut group in bodies {
-        let (main, children) = group.take()?;
-        ums_map::gui::assembly::append_workers(&mut workers, &mut extra, main, children)
-            .map_err(PyValueError::new_err)?;
-    }
-    let regions = if extra
+    let regions = if workers
         .iter()
         .any(|w| w.4.iter().any(|(name, _)| name == "region"))
-        || workers
-            .iter()
-            .any(|w| w.4.iter().any(|(name, _)| name == "region"))
     {
         Some(crate::transfer::region_keys::keys(
             &field!("regions"),
             &field!("startup_regions"),
         )?)
-    } else {
-        None
-    };
-    let receipts: Vec<PyRef<'_, crate::receipts::Receipts>> = item!("receipts");
-    let receipts = receipts
-        .iter()
-        .flat_map(|group| group.0.iter().cloned())
-        .collect::<Vec<_>>();
-    let dispatch = if item!("finalize") {
-        Some(Dispatch {
-            code: item!("code"),
-            local: item!("local"),
-            evidence: frames::publish::Inputs {
-                names: names
-                    .ok_or_else(|| PyValueError::new_err("Missing editor trigger owners"))?,
-                slots: item!("slots"),
-                steps: item!("steps"),
-                regions: field!("regions").len()?,
-                claims: item!("claims"),
-            },
-            screens: item!("screens"),
-            declarations: item!("declarations"),
-            guarded: item!("guarded"),
-            callbacks: item!("callbacks"),
-        })
     } else {
         None
     };
@@ -180,38 +137,6 @@ fn frame_runtime(
         regions,
         checks: item!("checks"),
     };
-    if let Some(dispatch) = dispatch {
-        let effects: PyRef<'_, crate::effects::Effects> = item!("effects");
-        let catalog: PyRef<'_, crate::entry::EventCatalog> = item!("catalog");
-        let source: PyRef<'_, crate::planning::FrameSource> = item!("source");
-        let links = links.ok_or_else(|| PyValueError::new_err("Missing local callback links"))?;
-        let assembly = ums_map::gui::assembly::Assembly {
-            runtime,
-            dispatch,
-            receipts,
-            extra,
-            lazy: links.lazy,
-            bindings: links.bindings,
-            candidates: item!("libraries"),
-            compiler: ums_map::library::lower::Compiler {
-                source: &source.0,
-                effects: &effects.0,
-                events: &catalog.0,
-                timed: item!("timed"),
-            },
-        };
-        return ast.with(py, move |a| {
-            let out = assembly.finish(a)?;
-            let result = out.frames;
-            Ok((
-                result.script,
-                result.notes,
-                result.screen,
-                result.sites,
-                out.owners,
-            ))
-        });
-    }
     ast.with(py, move |a| {
         let result = runtime.emit(a, None)?;
         Ok((

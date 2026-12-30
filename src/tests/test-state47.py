@@ -1408,6 +1408,9 @@ model="""actor Spawn(point pos, fixed duration){
     return libNtve_gf_ActorLastCreated();
 }"""
 timed,update=worker.visual_factories(model,{"Delay"},[cleanup])
+# A script-only map stores the authored program in an include. Timing
+# still sees all definitions, without treating its own reads as escapes.
+assert worker.visual_factories("", {"Delay"}, [cleanup, model]) == (timed, update)
 
 assert timed == {"Spawn": (["point", "fixed"], 1)}
 assert update is not None

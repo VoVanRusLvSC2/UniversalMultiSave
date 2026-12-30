@@ -53,6 +53,12 @@ The [worker receipts](../rust/map/src/gui/receipts.rs) travel with the compiled 
 
 Later changes keep editor, startup and recursive worker bodies in Rust until [final assembly](../rust/map/src/gui/assembly.rs). The host reads startup counts and routing identifiers. The bridge transfers each batch once. The dispatcher checks the entire module before returning library owners. The [library tests](../src/tests/test-library-loops47.py) check that a failed dispatch preserves the previous owner. R2967 (commit `0cc02247`) checked these changes on Mining Station and Zombie World. Both packed archives matched R2945 byte for byte and both field inventories matched R2928. This subset covers 448 supported fields, 110 workers and 237 wait sites. The other ten maps have not been retested on this revision.
 
+## Native handler compiler
+
+The [Expanded compiler](../rust/map/src/gui/expanded.rs) accepts the editor XML, primary Galaxy source, ordered includes and resolved options in a single call. It stages startup edits, resolves local and recursive calls, rewrites script mirrors and assembles the dispatcher before publishing the result. The host still supplies the surrounding map analysis and writes the package. The standalone Rust test in [dispatch.rs](../rust/map/src/gui/dispatch.rs) checks that a delayed reward moves to exactly one worker. Separate negative cases corrupt the worker receipts before assembly.
+
+R2976 exposed a regression in commit `957997d9`. The timing analysis received the concatenated program as the primary source as well as each include. The escape check then mistook a cleanup parameter in its own file for an external read. On Star Party this caused one blocked callback, one unsupported actor and one extra partial trigger. The fix keeps sources separate for ownership checks and joins them only for the timing query. The [integration test](../src/tests/test-state47.py) covers constructors in includes, escaped references and the script-only layout.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

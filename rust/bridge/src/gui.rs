@@ -85,8 +85,6 @@ fn external_libraries(py: Python<'_>, code: &str) -> PyResult<(Vec<String>, Hash
         .map_err(PyValueError::new_err)
 }
 
-use crate::inline::HelperIndex;
-
 #[pyfunction]
 fn trigger_names(code: &str) -> PyResult<Vec<String>> {
     ums_galaxy::frames::handlers::names(code).map_err(PyValueError::new_err)
@@ -124,72 +122,8 @@ fn verify_editor_dispatch(py: Python<'_>, source: &str, xml: &str) -> PyResult<(
         .map_err(PyValueError::new_err)
 }
 
-use gui::workers::{Inputs, Worker};
-use pyo3::types::PyDict;
+use gui::workers::Worker;
 
-/// Startup code remains native. Only the reservation size is needed before
-/// the local callback compiler assigns the next owner.
-#[pyclass(module = "_ums_native")]
-pub(crate) struct Startup {
-    workers: Option<Vec<Worker>>,
-    pub(crate) links: Option<gui::dispatch::sources::Links>,
-    pub(crate) owners: gui::document::handlers::Owners,
-}
-
-impl Startup {
-    pub(crate) fn take(&mut self) -> PyResult<Vec<Worker>> {
-        self.workers
-            .take()
-            .ok_or_else(|| PyValueError::new_err("Startup workers already consumed"))
-    }
-    pub(crate) fn first_free(&self) -> PyResult<usize> {
-        self.workers
-            .as_ref()
-            .map(|rows| self.owners.first_free() as usize + rows.len())
-            .ok_or_else(|| PyValueError::new_err("Startup workers already consumed"))
-    }
-}
-
-type ExtraPlan = (String, Vec<gui::transaction::Patch>, Startup);
-
-#[pyfunction]
-fn compile_extras(
-    ast: &crate::queries::analysis::RecoveryAnalysis,
-    engine: &crate::effects::Effects,
-    catalog: &crate::entry::EventCatalog,
-    helpers: &HelperIndex,
-    code: String,
-    args: &Bound<'_, PyDict>,
-) -> PyResult<ExtraPlan> {
-    macro_rules! field {
-        ($name:literal) => {
-            args.get_item($name)?
-                .ok_or_else(|| PyValueError::new_err(concat!("Missing editor input ", $name)))?
-                .extract()?
-        };
-    }
-    let xml: String = field!("xml");
-    let input = Inputs {
-        effects: &engine.0,
-        catalog: &catalog.0,
-        helpers: &helpers.0,
-        readers: &helpers.3,
-        shapes: field!("shapes"),
-        timed: field!("timed"),
-    };
-    let (source, edits, workers, owners) = ast.with(args.py(), move |a| {
-        gui::document::extras::compile(a, input, &xml, code)
-    })?;
-    Ok((
-        source,
-        edits.patches(),
-        Startup {
-            workers: Some(workers),
-            links: None,
-            owners,
-        },
-    ))
-}
 type ExtraWorkers = (
     Vec<ums_galaxy::schema::Worker>,
     Vec<String>,
@@ -207,7 +141,6 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(guard_handler, module)?)?;
     module.add_function(wrap_pyfunction!(verify_editor_dispatch, module)?)?;
     module.add_function(wrap_pyfunction!(detached_actions, module)?)?;
-    module.add_function(wrap_pyfunction!(compile_extras, module)?)?;
     module.add_function(wrap_pyfunction!(extra_workers, module)?)?;
     module.add_function(wrap_pyfunction!(project_references, module)?)?;
     module.add_function(wrap_pyfunction!(reference_definition, module)?)?;

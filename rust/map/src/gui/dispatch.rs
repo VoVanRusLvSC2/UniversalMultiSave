@@ -445,6 +445,51 @@ void Register(){h=TriggerCreate("Pay");}"#;
         });
     }
 
+    fn reward_project() -> (&'static str, &'static str) {
+        let xml = r#"<TriggerData><Root><Item Type="Trigger" Id="A"/></Root>
+            <Element Type="Trigger" Id="A"><Identifier>Pay</Identifier>
+            <Action Type="FunctionCall" Id="W"/></Element>
+            <Element Type="FunctionCall" Id="W"><FunctionDef Library="Ntve" Id="00000242"/></Element></TriggerData>"#;
+        let code = r#"trigger gt_Pay;
+bool gt_Pay_Func(bool testConds, bool runActions) {
+    if (!runActions) {return true;}
+    Wait(1.0, c_timeGame);
+    Reward();
+    return true;
+}"#;
+        (xml, code)
+    }
+
+    #[test]
+    fn native_expanded_module_publishes_one_reward_after_wait() {
+        use crate::gui::expanded::{Compiler, Project};
+        with_sessions(|mut tree, mut ast, effects, events, _| {
+            let (xml, code) = reward_project();
+            let compiler = Compiler {
+                effects: &effects,
+                events: &events,
+                options: Default::default(),
+            };
+            let output = compiler
+                .compile(
+                    &mut tree,
+                    &mut ast,
+                    Project {
+                        xml: xml.into(),
+                        code: code.into(),
+                        files: vec![],
+                        local: String::new(),
+                    },
+                )
+                .unwrap();
+            assert!(output.xml.contains("UMSW_"));
+            assert!(output.code.contains("UMSW_Run1"));
+            assert!(!output.code.contains("Reward();"));
+            assert_eq!(output.runtime.frames.script.matches("Reward();").count(), 1);
+            assert!(output.files.is_empty());
+        });
+    }
+
     #[test]
     fn native_editor_compiles_a_delayed_reward_and_rejects_unfinished_jobs() {
         with_sessions(|mut tree, mut ast, effects, catalog, helpers| {
@@ -457,17 +502,7 @@ void Register(){h=TriggerCreate("Pay");}"#;
                 shapes: Default::default(),
                 timed: Default::default(),
             };
-            let xml = r#"<TriggerData><Root><Item Type="Trigger" Id="A"/></Root>
-            <Element Type="Trigger" Id="A"><Identifier>Pay</Identifier>
-            <Action Type="FunctionCall" Id="W"/></Element>
-            <Element Type="FunctionCall" Id="W"><FunctionDef Library="Ntve" Id="00000242"/></Element></TriggerData>"#;
-            let code = r#"trigger gt_Pay;
-bool gt_Pay_Func(bool testConds, bool runActions) {
-    if (!runActions) {return true;}
-    Wait(1.0, c_timeGame);
-    Reward();
-    return true;
-}"#;
+            let (xml, code) = reward_project();
             let (source, edits, startup, owners) =
                 extras::compile(&mut ast, inputs, xml, code.into()).unwrap();
             let xml = edits.apply(xml).unwrap();
@@ -516,7 +551,7 @@ bool gt_Pay_Func(bool testConds, bool runActions) {
                 family.recursive,
             )
             .unwrap();
-            let assembly = Assembly {
+            let mut assembly = Assembly {
                 runtime: Runtime {
                     input,
                     plans: Default::default(),
@@ -551,6 +586,28 @@ bool gt_Pay_Func(bool testConds, bool runActions) {
                 },
                 candidates: Default::default(),
             };
+            // Receipts never leave the compiler before validation. Inject
+            // malformed proofs directly where their identities are checked.
+            for mode in ["duplicate", "missing", "handle", "width"] {
+                let mut proofs = assembly.receipts.clone();
+                match mode {
+                    "duplicate" => proofs.push(proofs[0].clone()),
+                    "missing" => proofs[0].owner = 999,
+                    "handle" => proofs[0].handle.push_str("_other"),
+                    "width" => proofs[0].widths.push(("int".into(), 999)),
+                    _ => unreachable!(),
+                }
+                let err = assembly
+                    .runtime
+                    .attach(&mut assembly.dispatch, proofs)
+                    .unwrap_err();
+                assert!(err.contains(if mode == "missing" {
+                    "missing worker for receipt"
+                } else {
+                    "stale or duplicate worker receipt"
+                }));
+                assert!(assembly.dispatch.evidence.slots.is_empty());
+            }
             let script = assembly.finish(&mut ast).unwrap().frames.script;
             assert!(script.contains("bool UMSW_Run1("));
             assert_eq!(script.matches("Reward();").count(), 1);

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 pub type Patch = (Vec<usize>, Vec<usize>, Option<usize>, String);
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Transaction {
     edits: BTreeMap<Vec<usize>, (Vec<usize>, Option<usize>, String)>,
 }
@@ -40,6 +40,15 @@ impl Transaction {
         Ok(())
     }
     /// The transitional host mutates its existing tree to retain node identity.
+    /// Skip reparsing unchanged XML between compiler passes on large maps.
+    pub(super) fn stage(self, xml: &mut String) -> Result<Vec<Patch>, String> {
+        if self.edits.is_empty() {
+            return Ok(vec![]);
+        }
+        *xml = self.clone().apply(xml)?;
+        Ok(self.patches())
+    }
+
     pub fn patches(self) -> Vec<Patch> {
         self.edits
             .into_iter()
