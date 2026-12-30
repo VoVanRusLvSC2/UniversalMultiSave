@@ -192,6 +192,7 @@ mod imports;
 mod indexed_ui;
 mod inventory;
 mod layouts;
+mod live_properties;
 mod live_providers;
 mod live_ui;
 mod live_windows;
@@ -761,6 +762,19 @@ impl Compiler<'_> {
             },
             dialog_families::Inputs {
                 selections: &selections,
+                panels: inventory
+                    .layouts
+                    .rules
+                    .iter()
+                    .filter_map(|(p, r)| match r.as_slice() {
+                        [(axes, kind, id)]
+                            if axes.is_empty() && kind == "c_triggerControlTypePanel" =>
+                        {
+                            Some((p.clone(), id.clone()))
+                        }
+                        _ => None,
+                    })
+                    .collect(),
                 worker_images: &worker_images,
                 indexed: &anonymous,
                 private: &panels.registered,

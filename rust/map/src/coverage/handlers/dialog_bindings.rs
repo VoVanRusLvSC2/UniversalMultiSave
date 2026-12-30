@@ -297,6 +297,15 @@ pub(super) fn captions(
 /// Use the same wildcard and callback ownership proof as packed-route checks.
 /// A callback subscribed to a specific old control cannot be rebound this way.
 pub(super) fn events(input: &Inputs<'_>, children: &Names) -> Result<Vec<String>, Failure> {
+    click_routes(input, children, &Names::new(), true)
+}
+
+pub(super) fn click_routes(
+    input: &Inputs<'_>,
+    children: &Names,
+    projected: &Names,
+    child: bool,
+) -> Result<Vec<String>, Failure> {
     if children.is_empty() {
         return Ok(vec![]);
     }
@@ -313,7 +322,7 @@ pub(super) fn events(input: &Inputs<'_>, children: &Names) -> Result<Vec<String>
         }
         Ok::<_, Failure>(result)
     };
-    let proof = clicks::Evidence {
+    let mut proof = clicks::Evidence {
         local: decode!(w["localClicks"]),
         listeners: counts(&clicks[0])?,
         events: Events {
@@ -329,7 +338,15 @@ pub(super) fn events(input: &Inputs<'_>, children: &Names) -> Result<Vec<String>
         ..Default::default()
     };
     let fixed: Vec<(String, String)> = decode!(input.triggers["fixed"]);
-    Ok(proof.describe(&fixed.into_iter().collect(), children, &Names::new(), true))
+    if !child {
+        proof.events.selections = counts(&w["selectionChanged"])?.into();
+        proof.events.indexed = decode!(w["indexedClicks"]);
+        proof.events.reverse = decode!(w["reverseClicks"]);
+        proof.excluded = decode!(w["excludedClicks"]);
+        proof.predicates = decode!(w["clickPredicates"]);
+        proof.selections = decode!(w["clickSelections"]);
+    }
+    Ok(proof.describe(&fixed.into_iter().collect(), children, projected, child))
 }
 
 /// Preserve aliases of an event target across a wait. The click journal

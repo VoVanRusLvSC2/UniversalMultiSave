@@ -19,6 +19,7 @@ use ums_galaxy::{
 };
 
 pub(super) struct Inputs<'a> {
+    pub panels: Routes,
     pub selections: &'a super::selected_ui::Aliases,
     pub worker_images: &'a BTreeMap<String, (String, String)>,
     pub indexed: &'a ums_galaxy::inventory::widget_sites::slots::Plan,
@@ -365,7 +366,7 @@ pub(super) fn compile(
         &notes,
         &delayed,
     )?;
-    let delayed = ums_galaxy::transfer::clicks::emit(delayed).map_err(Failure::InvalidPlan)?;
+
     notes.extend(bindings.records);
     let mut helpers = vec![];
     let plan = Plan {
@@ -529,6 +530,9 @@ pub(super) fn compile(
             .map(|(p, _, _)| p.clone()),
     );
     let selected = super::selected_ui::compile(ast, &input, &fields, &reserved, &live)?;
+    let properties = super::live_properties::compile(&input, &live, &selected, &delayed)?;
+    let delayed = ums_galaxy::transfer::clicks::emit(delayed).map_err(Failure::InvalidPlan)?;
+    live["properties"] = properties;
     live["selected"] = selected;
     let private = policy.private.into_iter().collect::<BTreeSet<_>>();
     let direct = policy.direct.into_iter().collect::<BTreeMap<_, _>>();

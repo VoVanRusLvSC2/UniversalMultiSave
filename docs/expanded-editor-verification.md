@@ -543,6 +543,25 @@ of the plan failed verification in `UMS_AutoPrepareFields`.
 This checks generated fragments against existing packed scripts. It does
 not certify unrelated control properties or gameplay after loading.
 
+## Projected control properties and events
+
+R3300 uses the Recovery allocation and effect tables to join listeners, owner
+axes, sampled properties, layout anchors and delayed clicks. A trial pass checks
+reverse-ordered sibling groups before admitting a relative placement. The
+planner consumes field indices directly and shares its property rules with
+the existing compiler.
+
+R3304 compared 570 evidence rows and matched the save fragment, bank preflight
+and post-load probes of 255 controls against the R3055 scripts. These comprise
+140 in Boss, 48 in Zombie Fallen, 35 in Probes vs Zealot 2, 17 in Mercs and
+15 in Unitazophobia. Deleting the readback code for the difficulty button in
+a copy of the Zombie Fallen plan caused verification to fail at that field.
+
+Two projected controls still lack proof. One has an unresolved relative
+position and one has listeners outside the verified click routes. Constructor
+controls have a separate lifecycle. These counts describe the projection pass
+only and do not reduce the outstanding Partial total.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

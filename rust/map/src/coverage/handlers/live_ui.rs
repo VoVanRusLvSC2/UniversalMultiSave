@@ -182,14 +182,7 @@ fn displace(
     Ok(counts)
 }
 
-fn writers(
-    w: &Value,
-    graph: &Graph,
-    builders: &Routes,
-    external: &Names,
-    scripts: Option<&Executable<'_>>,
-) -> Result<WritersPlan, Failure> {
-    let guarded = scripts.is_none();
+pub(super) fn flow(w: &Value) -> Result<Flow, Failure> {
     let mut flow = Flow {
         sites: read(w, "widgetOwners")?,
         ..Default::default()
@@ -206,9 +199,6 @@ fn writers(
             flow.required.insert(index(&row[0])?);
         }
     }
-    if guarded {
-        flow.guarded.extend(graph.paths.keys().cloned());
-    }
     let choices = rows(w, "flowControls")?;
     for item in choices {
         let r = &item[0];
@@ -217,6 +207,23 @@ fn writers(
             kind: text(&r[1])?,
             symbols: serde_json::from_value(item[1].clone()).map_err(invalid)?,
         });
+    }
+    Ok(flow)
+}
+
+fn writers(
+    w: &Value,
+    graph: &Graph,
+    builders: &Routes,
+    external: &Names,
+    scripts: Option<&Executable<'_>>,
+) -> Result<WritersPlan, Failure> {
+    let guarded = scripts.is_none();
+    let mut flow = flow(w)?;
+    let raw = rows(w, "rawControls")?;
+    let choices = rows(w, "flowControls")?;
+    if guarded {
+        flow.guarded.extend(graph.paths.keys().cloned());
     }
     let (accepted, blocked) = flow
         .classify(&External::Symbols(external.clone()))
@@ -677,11 +684,12 @@ pub(super) fn compile(
         .keys()
         .map(|path| (declaration(path), path.clone()))
         .collect();
+    let meters = fixed(w, &graph)?;
     if !graph.links.is_empty() {
         let rules = Constraints {
             selected: input.selections.routes.clone(),
             builders: split.builders.keys().cloned().collect(),
-            fixed: fixed(w, &graph)?,
+            fixed: meters.clone(),
             anchors: locations(w, "relativeControls")?,
             named: locations(w, "namedAnchors")?.into_iter().collect(),
         };
@@ -727,7 +735,9 @@ pub(super) fn compile(
         }
         links.push(json!([path, parent, guards, kinds.get(&path)]));
     }
-    Ok(json!({"links":links,"report":notes,"modules":modules,"windows":windows}))
+    Ok(
+        json!({"fixed":meters.into_values().collect::<Vec<_>>(),"links":links,"report":notes,"modules":modules,"windows":windows}),
+    )
 }
 
 #[cfg(test)]

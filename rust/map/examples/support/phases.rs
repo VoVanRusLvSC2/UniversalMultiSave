@@ -190,6 +190,56 @@ pub(super) fn verify_with_layouts(
             }
         }
     }
+    if let Some(properties) = children.and_then(|c| c["live"].get("properties")) {
+        let rows: Vec<[String; 5]> = serde_json::from_value(properties["steps"].clone())?;
+        let mut profiles: HashSet<String> = serde_json::from_value(properties["profiles"].clone())?;
+        let report: Vec<String> = serde_json::from_value(properties["report"].clone())?;
+        let mut siblings = HashSet::new();
+        let mut verified = HashSet::new();
+        for row in &report {
+            if let Some(record) = row.strip_prefix("GraphControl49\tControl\t") {
+                verified.insert(record.split('\t').next().unwrap().to_string());
+            }
+            if let Some(record) = row.strip_prefix("LayoutGroup50\tControl\t") {
+                let (_, items) = record
+                    .split_once('\t')
+                    .ok_or_else(|| invalid("Invalid layout group"))?;
+                siblings.extend(items.split(','));
+            }
+        }
+        if profiles != verified {
+            return Err(invalid("Missing or unexpected projected profile"));
+        }
+        for [path, save, check, readback, sibling] in rows {
+            if save.is_empty()
+                || check.is_empty()
+                || readback.is_empty()
+                || siblings.remove(path.as_str()) == sibling.is_empty()
+            {
+                return Err(invalid(format!(
+                    "Missing or unexpected projected phase for {path}"
+                )));
+            }
+            if !profiles.remove(&path) || !visited.contains(&path) {
+                return Err(invalid(format!("Unexpected projected transfer {path}")));
+            }
+            for (phase, source) in [
+                (names[1], save),
+                (names[3], check),
+                (names[7], readback),
+                (names[3], sibling),
+            ] {
+                if !source.is_empty() && !matches_once(phase, &stream(&linked(&source)?)?) {
+                    return Err(invalid(format!(
+                        "Incorrect projected transfer {path} in {phase}"
+                    )));
+                }
+            }
+        }
+        if !profiles.is_empty() || !siblings.is_empty() {
+            return Err(invalid("Missing projected transfers"));
+        }
+    }
     for key in ["indexed", "scalar"] {
         let Some(plan) = children.and_then(|c| c.get(key)).filter(|v| !v.is_null()) else {
             continue;

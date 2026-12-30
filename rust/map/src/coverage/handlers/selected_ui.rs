@@ -19,7 +19,7 @@ use ums_galaxy::{
 #[derive(Default)]
 pub(super) struct Aliases {
     pub routes: Routes,
-    bindings: BTreeMap<String, (Axes, String, Axes)>,
+    pub(super) bindings: BTreeMap<String, (Axes, String, Axes)>,
 }
 
 impl Aliases {

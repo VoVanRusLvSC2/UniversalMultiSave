@@ -24,13 +24,53 @@ pub(super) fn verify(plan: &Value, report: &str) -> io::Result<()> {
             actual.push(format!("LiveControl48\tControl\t{child}\t{parent}\t{kind}"));
         }
     }
+    if let Some(properties) = plan.get("properties") {
+        actual.extend(serde_json::from_value::<Vec<String>>(
+            properties["report"].clone(),
+        )?);
+    }
+    // Local click listeners can also be emitted by the constructor path.
+    // Use the reference ownership graph to partition those shared categories.
+    let fields = |tag: &str| {
+        report
+            .lines()
+            .filter_map(|line| {
+                let mut cols = line.split('\t');
+                (cols.next()? == tag).then(|| cols.nth(1)).flatten()
+            })
+            .collect::<std::collections::HashSet<_>>()
+    };
+    let live = fields("LiveControl48");
+    let edges = fields("WindowEdge49");
     let mut reference = report
         .lines()
         .filter(|line| {
+            let mut cols = line.split('\t');
+            match cols.next() {
+                Some("LocalClick49") => return cols.nth(1).is_some_and(|p| live.contains(p)),
+                Some("StockSample49") => return cols.nth(1).is_some_and(|p| edges.contains(p)),
+                Some("SelectionUse50") => return cols.nth(2).is_some_and(|p| edges.contains(p)),
+                _ => {}
+            }
             matches!(
                 line.split('\t').next(),
                 Some(
                     "LiveOwnerCheck"
+                        | "ClickRoute48"
+                        | "IndexedClick49"
+                        | "ReverseClick49"
+                        | "ExcludedClick49"
+                        | "PredicateClick49"
+                        | "ProjectedPointer49"
+                        | "ClickSelection48"
+                        | "ProjectedChecked49"
+                        | "GraphAnchor49"
+                        | "GraphControl49"
+                        | "GraphGap49"
+                        | "PanelAnchor49"
+                        | "NamedAnchor49"
+                        | "FixedMeter50"
+                        | "LayoutGroup50"
                         | "LiveControl48"
                         | "StartupWindow48"
                         | "CheckedRoute49"

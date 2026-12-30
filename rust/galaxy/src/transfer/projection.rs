@@ -272,6 +272,22 @@ fn checked_routes(
 }
 
 pub fn plan(sites: &Sites, graph: &Graph, report: &[String]) -> Result<Patch, String> {
+    let fields = report.iter().enumerate().filter_map(|(i, row)| {
+        Some((
+            i,
+            row.strip_prefix("Partial\tControl\t")?.split('\t').next()?,
+        ))
+    });
+    plan_fields(sites, graph, report, fields)
+}
+
+/// Native plans have stable field indices before the report is rendered.
+pub fn plan_fields<'a>(
+    sites: &Sites,
+    graph: &Graph,
+    report: &[String],
+    fields: impl IntoIterator<Item = (usize, &'a str)>,
+) -> Result<Patch, String> {
     let layout = Placement::new(graph, sites)?;
     let mut effects = HashMap::new();
     for (name, fact) in &sites.effects {
@@ -283,11 +299,7 @@ pub fn plan(sites: &Sites, graph: &Graph, report: &[String]) -> Result<Patch, St
     let selections = selection_uses(sites, graph);
     let known = routes(report, false);
     let mut out = Patch::default();
-    for (i, row) in report.iter().enumerate() {
-        let Some(rest) = row.strip_prefix("Partial\tControl\t") else {
-            continue;
-        };
-        let path = rest.split('\t').next().unwrap();
+    for (i, path) in fields {
         if !layout.local(path) {
             continue;
         }
