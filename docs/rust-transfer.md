@@ -57,6 +57,8 @@ Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exer
 
 ## Expanded editor pipeline
 
+See [packed archive comparisons](expanded-editor-verification.md) for the scope of each migration check.
+
 The host passes the source directory to the [entry transaction](../rust/map/src/gui/entry.rs). It matches the executable startup with the editable action, resolves human slots and returns the position of the load action **after** inserting bank preloads. Installation runs only in the private staging directory.
 
 | Pass | Input and output |
