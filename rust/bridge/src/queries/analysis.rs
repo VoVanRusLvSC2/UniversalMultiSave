@@ -514,6 +514,9 @@ impl RecoveryAnalysis {
     fn factories(&self, py: Python<'_>, source: String, clocks: Vec<String>) -> PyResult<String> {
         self.json(py, |a| a.factories(source, clocks))
     }
+    fn tables(&self, py: Python<'_>, source: String) -> PyResult<String> {
+        self.json(py, |ast| ast.tables(source))
+    }
     fn read_only_areas(
         &self,
         py: Python<'_>,

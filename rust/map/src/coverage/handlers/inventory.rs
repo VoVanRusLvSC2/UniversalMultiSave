@@ -24,6 +24,7 @@ pub struct Inventory {
     pub checked_boards: Names,
     pub member_goals: Value,
     pub dispatch: std::collections::HashMap<String, Vec<String>>,
+    pub tables: Value,
     pub factories: Value,
     pub startup: Value,
     pub windows: ums_recovery::analysis::windows::Windows,
@@ -65,7 +66,7 @@ impl Inventory {
             "singleUse":sorted(life.single_use.iter()),
             "objectives":sorted(life.objectives.iter()),
             "memberObjectives":self.member_goals,
-            "factories":self.factories,"startup":self.startup,
+            "tables":self.tables,"factories":self.factories,"startup":self.startup,
         })
     }
 }
@@ -213,6 +214,7 @@ impl Inputs<'_> {
             lifetime,
             checked_boards,
             member_goals,
+            tables: ast.tables(self.original.into())?,
             factories,
             startup,
         })

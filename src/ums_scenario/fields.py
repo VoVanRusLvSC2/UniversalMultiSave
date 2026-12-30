@@ -222,21 +222,15 @@ def generate(
     )
     declarations, families = [], []
     if expanded and lifecycle is not None:
-        from .frontend.recovery_ast import table_schema
-        declarations,families=table_schema(source)
-        if declarations:
-            for name,kind in declarations[:8192]:
-                lifecycle.install.append(f'UMSX_DeclareTable("{name}",c_dataType{kind});')
-            report.append(f"TableDeclarations\t{min(len(declarations),8192)}\tGlobal literal keys with explicit absence")
-            if len(declarations)>8192:
-                report.append(f"Partial\tDataTable\t{len(declarations)-8192}\tDeclaration limit, live entries only")
-    if families:
-        lifecycle.install.append("ums47StaticKeys=UMSX_DeclaredCount();")
-        lifecycle.capture.append("UMST47_Save();")
-        lifecycle.bind(17,"UMST47_Prepare")
-        report.append(f"TableFamilies\t{len(families)}\tAST global key prefixes with decimal suffixes")
+        import json
+        from .frontend.recovery_ast import _analysis
+        table_plan = json.loads(_analysis().tables(source))
+        declarations, families = table_plan["declarations"], table_plan["families"]
+        lifecycle.install.extend(table_plan["install"])
+        lifecycle.capture.extend(table_plan["capture"])
+        report.extend(table_plan["report"])
     signature.roots(
-        out, scripts, scripts.camera_sites if expanded else 0, declarations[:8192], families,
+        out, scripts, scripts.camera_sites if expanded else 0, declarations, families,
         click_ids, aliases, sparse, color_runs,
     )
     rebuild, family_plan, needs_artwork = core.indexed_families(rows, observed, scripts, report)
