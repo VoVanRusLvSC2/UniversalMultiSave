@@ -2,6 +2,42 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3388
+
+The Windows build at `e0468c82` produced all twelve maps and passed static startup checks. Comparing the same 9,287 fields with R3383 shows 28 fewer Partial fields. Ten changed since R3387. Across those comparisons, no fields disappeared, regressed or became newly partial. The batch reported zero Blocked, Unsupported, Unstable and LibraryWait entries.
+
+| Map | Partial R3383 | Partial R3388 | Resolved |
+|---|---:|---:|---:|
+| Ultimate Boss Battles | 53 | 44 | 9 |
+| Ice Baneling Escape 2 | 20 | 19 | 1 |
+| Zombie Fallen | 17 | 15 | 2 |
+| StarCraft Fortress | 0 | 0 | 0 |
+| KSP 3 | 20 | 20 | 0 |
+| Mercs | 25 | 25 | 0 |
+| Star Party | 61 | 47 | 14 |
+| Roleplaying | 5 | 5 | 0 |
+| Mining Station | 0 | 0 | 0 |
+| Unitazophobia | 26 | 24 | 2 |
+| Zombie World | 0 | 0 | 0 |
+| Probes vs Zealot 2 | 22 | 22 | 0 |
+| **Total** | **249** | **221** | **28** |
+
+The earlier R3370 baseline of 241 covered eleven maps. Those same maps now have 202 Partial fields, a reduction of 39. Escape supplies the other 19 after its four blocking library calls were resolved. The 221 outstanding cases include 89 controls and 58 dialogs.
+
+### Changes since R3387
+
+- A startup window used only as a layout anchor or through a verified child helper can retain its original instance. Zombie Fallen now covers both the difficulty selector and the experience panel.
+- Registered labels can recreate an empty caption and restore the recorded text and style per seat. This avoids repeating a countdown or evaluating a dynamic expression a second time.
+- The region event verifier checks the receiver, direction, registration count and replacement trigger before retiring its predecessor. Seven Star Party handlers have one proven recipient per transition. Two handlers share goal entries, and one may kill the entering unit. Both remain Partial pending verification of engine dispatch order.
+- The native host now connects the placement journal to capture and restore. The linked scripts include seven observed action sites across 90 referenced placements in Escape and 44 across 38 in Mercs. The schema signature changes for maps with a new journal. A missing prior tint or animation phase can still be approximate. These six doodad fields remain Partial.
+- The field codec verifies rebound doodad identities and external bank names and mapped owners. Missing owner records are rejected even when a default integer read would yield zero. External profile contents stay live.
+
+### Verification
+
+The native field verifier matched 9,294 declarations. The packed audit covered 1,840 workers, 9,395 wait sites and 94 placed listeners. Offline checks replayed 58 timer and timer window transfers and 139 empty UI fields. All 2,047 source components matched after removing UMS on disposable copies. The original source hashes matched the input set.
+
+The selected Rust suites passed 804 unit and example tests plus the placement integration test. The integration test runs generated Galaxy bodies against engine doubles and covers 100 resets, zero overrides, missing targets and truncated bank records. Separate Node tests checked bank owners and doodad identities across sessions. Workspace checking, formatting and scoped Clippy passed. SC2 Editor compilation, in-game saves and reloads, and network play were outside this run.
+
 ## Native Windows batch R3387
 
 The native CLI and wizard at `5344c9b9` built 12 maps. All 12 passed the static startup check. The comparison paired 9,287 fields with R3383 and found 18 newly supported fields, zero missing fields, zero downgrades and zero new Partial fields. No field was marked Blocked, Unsupported or Unstable.
