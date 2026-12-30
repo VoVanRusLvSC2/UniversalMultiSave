@@ -93,6 +93,15 @@ impl Analysis<'_> {
     }
 
     pub fn observed_adapter(&mut self, source: &str) -> Result<String, Failure> {
+        // Preserve only the exact compiler-owned native clock shim. Calls in
+        // author code and in the surrounding adapter still use logical time.
+        let raw = ums_galaxy::transfer::PROVIDER_TIME;
+        if let Some((before, after)) = source.split_once(raw) {
+            if after.contains(raw) {
+                return Err(Failure::InvalidPlan("Duplicate provider clock shim".into()));
+            }
+            return Ok(self.observed_adapter(before)? + raw + &self.observed_adapter(after)?);
+        }
         if !source.contains("void UMSF49_RestoreTransparent(") {
             return self.observed_calls(source);
         }

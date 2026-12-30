@@ -3,18 +3,29 @@ import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
 
-const tracked = fs.readFileSync("mod/tracked/Timers.galaxy","utf8");
+const tracked = [
+    "mod/tracked/Timers.galaxy",
+    "ums_scenario/galaxy/ProviderTime50.galaxy",
+    "ums_scenario/galaxy/ClockAge50.galaxy",
+].map(file=>fs.readFileSync(file,"utf8")).join("\n").replaceAll("\r\n","\n");
+// Test the same implementations the game receives. Never execute arbitrary
+// author code from a supplied script in the test harness.
+const packed = process.argv[2] && fs.readFileSync(process.argv[2],"utf8").replaceAll("\r\n","\n");
 const helper = name => {
-    const start = tracked.indexOf(" "+name+"(");
-    assert.ok(start>0);
-    return tracked.slice(tracked.lastIndexOf("\n",start)+1,tracked.indexOf("\n}",start)+2);
+    const start = tracked.search(new RegExp("^(int|fixed|bool) "+name+"\\(","m"));
+    assert.ok(start>=0, name);
+    const end = tracked.indexOf("\n}",start);
+    assert.ok(end>start, name);
+    const body = tracked.slice(start,end+2);
+    if(packed) assert.ok(packed.includes(body), "Missing or rewritten "+name);
+    return body;
 };
 const entries = ["UMSX_TimerIndex","UMSX_TimerGetDuration","UMSX_TimerGetElapsed",
-    "UMSX_ProviderElapsed","UMSX_ObserveProvider"];
-const source = entries.map(helper).join("\n")+"\n"+
-    fs.readFileSync("ums_scenario/galaxy/ClockAge50.galaxy","utf8");
+    "UMSX_ProviderElapsed","UMSX_ObserveProvider","UMSF50_SaveAge","UMSF50_CheckAge","UMSF50_LoadAge"];
+const source = entries.map(helper).join("\n");
 const saved = new Map();
 const ctx = {
+    libA55E0401_gf_GuiGet:k=>saved.has(k.slice(1))?"value":"",
     uxCount:0,uxTimers:[],uxLoop:[],uxClock:[],uxPeriod:[],uxDormant:[],
     uxExpired:[],uxRestoredSlice:[],
     TimerGetDuration:t=>t.duration,TimerGetElapsed:t=>t.elapsed,
@@ -29,7 +40,9 @@ assert.ok(ctx.UMSX_ObserveProvider(t,60,1));
 assert.ok(!ctx.UMSX_ObserveProvider(t,60,2));
 assert.ok(!ctx.UMSX_ObserveProvider(t,100,1));
 assert.ok(!ctx.UMSX_ObserveProvider({duration:12},60,1));
+assert.throws(()=>ctx.UMSF50_CheckAge("touch",t),/Invalid provider clock record/);
 assert.ok(ctx.UMSF50_SaveAge("touch",t,15));
+assert.ok(ctx.UMSF50_CheckAge("touch",t));
 const idle = {duration:0,elapsed:0};
 assert.ok(ctx.UMSX_ObserveProvider(idle,60,1));
 assert.equal(ctx.uxCount,1);

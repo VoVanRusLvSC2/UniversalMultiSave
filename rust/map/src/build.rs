@@ -86,6 +86,7 @@ pub fn run(project: &Project, env: Environment<'_>, host: &impl Compiler) -> io:
     host.progress("Embedding runtime")?;
     let lib = host.library(&env.runtime.join("Triggers"))?;
     embed::install(&result, env.runtime, &lib)?;
+    sources::verify_ums_links(&result)?;
     let mut audit = String::new();
     for name in mods::link(&result, &project.mods)? {
         audit.push_str(&format!(

@@ -72,6 +72,10 @@ use std::{
     sync::LazyLock,
 };
 
+/// Providers execute outside the observed map, so both clocks must share
+/// the same raw epoch. This helper is linked into the adapter on demand.
+pub const PROVIDER_TIME: &str = galaxy!("ProviderTime50");
+
 static PARTS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| sections(galaxy!("FieldTransfer")));
 // Preserve the compact ASCII diagnostic consumed by older archive readers.
 pub fn ascii_json(plan: &serde_json::Value) -> String {

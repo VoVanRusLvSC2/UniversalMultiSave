@@ -146,32 +146,6 @@ fixed UMSX_TimerGetElapsed(timer t) {
     }
     return elapsed;
 }
-// A dependency executes its own uninstrumented reads. Its timestamps must
-// stay relative to the native epoch, even after a shorter restored interval.
-fixed UMSX_ProviderElapsed(timer t) {
-    return TimerGetElapsed(t);
-}
-// Adopt a statically proven provider-owned one-shot without restarting it.
-// Only its first start bypasses our observer. Restored intervals already
-// have a registry entry and must keep the original logical elapsed offset.
-bool UMSX_ObserveProvider(timer t,fixed period,int clock) {
-    int i;
-    if (t==null || period<=0.0) { return false; }
-    i=UMSX_TimerIndex(t);
-    if (i<uxCount) {
-        return !uxDormant[i] && !uxLoop[i] && uxPeriod[i]==period && uxClock[i]==clock &&
-            UMSX_TimerGetDuration(t)==period;
-    }
-    if (TimerGetDuration(t)==0.0) { return true; }
-    if (TimerGetDuration(t)!=period || i>=2048) { return false; }
-    uxTimers[i]=t;
-    uxPeriod[i]=period;
-    uxClock[i]=clock;
-    uxLoop[i]=false;
-    uxRestoredSlice[i]=0.0;
-    uxCount+=1;
-    return true;
-}
 // Typed internal GUI bindings keep the public native adapter IDs unique.
 bool UMSX_EndpointPaused(timer t) {
     return UMSX_TimerIsPaused(t);

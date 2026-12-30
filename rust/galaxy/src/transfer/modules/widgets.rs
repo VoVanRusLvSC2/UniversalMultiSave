@@ -104,6 +104,7 @@ impl Widgets {
         schema.entries("transparent-layout49", inputs.transparent)?;
         for (enabled, code) in [
             (self.grids, galaxy!("LibraryLayout")),
+            (clocks, crate::transfer::PROVIDER_TIME),
             (clocks, galaxy!("ClockAge50")),
             (self.empty, galaxy!("EmptyControl50")),
             (self.external, galaxy!("ExternalLayout49")),
@@ -176,6 +177,7 @@ mod tests {
         assert_eq!(
             assets.lines,
             [
+                crate::transfer::PROVIDER_TIME,
                 galaxy!("ClockAge50"),
                 galaxy!("WidgetArtwork48"),
                 galaxy!("WidgetContent48")

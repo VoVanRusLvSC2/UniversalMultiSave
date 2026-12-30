@@ -8,6 +8,9 @@ use crate::{
     Kind,
 };
 
+mod helpers;
+pub use helpers::verify_helpers;
+
 const LOAD: &str = "libA55E0401_gf_LoadUMS";
 pub const BIND: &str = "UMS_BindScenario();";
 const INIT: &str = "libA55E0401_InitLib";

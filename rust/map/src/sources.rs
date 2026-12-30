@@ -66,6 +66,18 @@ fn resolve(base: &str, request: &str) -> Option<String> {
 
 pub type LocalSources = (Vec<(PathBuf, String)>, Vec<String>);
 
+/// Check the actual embedded runtime and its reachable local scripts together.
+/// Inspecting the pre-embed adapter would miss stale packaged libraries.
+pub fn verify_ums_links(folder: &Path) -> io::Result<()> {
+    let (files, _) = local(folder)?;
+    ums_galaxy::linker::verify_helpers(
+        files
+            .iter()
+            .map(|(p, t)| (p.display().to_string(), t.as_str())),
+    )
+    .map_err(invalid)
+}
+
 pub fn local(folder: &Path) -> io::Result<LocalSources> {
     let members = index(folder)?;
     let mut pending = vec!["mapscript.galaxy".to_string()];

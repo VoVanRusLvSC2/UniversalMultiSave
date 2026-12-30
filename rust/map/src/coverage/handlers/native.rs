@@ -377,6 +377,24 @@ impl Module {
         let mut checks = strings(&self.triggers["callbackChecks"])?;
         let mut hooks = Hooks::new();
         let mut schema = Schema::default();
+        for (path, (period, domain)) in &plan.provider_clocks {
+            schema.add(
+                "provider-clock50",
+                &[
+                    Value::Text(path.clone()),
+                    Value::Text(period.clone()),
+                    Value::Text(domain.clone()),
+                ],
+            );
+        }
+        let mut ages = plan.clock_ages.iter().collect::<Vec<_>>();
+        ages.sort_unstable();
+        for (stamp, timer) in ages {
+            schema.add(
+                "external-clock-age50",
+                &[Value::Text(stamp.clone()), Value::Text(timer.clone())],
+            );
+        }
         if !self.presentation.placement_report.is_empty() {
             // Previous native builds stored handles without a journal.
             // An absent override in an old bank is not a map default.
@@ -637,6 +655,19 @@ impl Module {
         let generated = helpers.emit();
         let mut lines = startup.output.lines.clone();
         lines.extend(generated.lines);
+        if !plan.clock_ages.is_empty() || !plan.provider_clocks.is_empty() {
+            lines.push(ums_galaxy::transfer::PROVIDER_TIME.into());
+        }
+        if !plan.clock_ages.is_empty() {
+            lines.push(
+                include_str!("../../../../../src/ums_scenario/galaxy/ClockAge50.galaxy").into(),
+            );
+        }
+        if !plan.empty_controls.is_empty() {
+            lines.push(
+                include_str!("../../../../../src/ums_scenario/galaxy/EmptyControl50.galaxy").into(),
+            );
+        }
         if !plan.member_goals.is_empty() {
             lines.push(
                 include_str!("../../../../../src/ums_scenario/galaxy/ObjectiveMember50.galaxy")

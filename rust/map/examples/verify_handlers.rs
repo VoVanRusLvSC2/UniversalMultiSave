@@ -226,6 +226,7 @@ fn main() -> io::Result<()> {
     ums_map::archive::stage(&reference, &folder, &adapter)?;
     let script = fs::read_to_string(folder.join("MapScript.galaxy"))?;
     verify_handoffs(&data, &script)?;
+    ums_map::sources::verify_ums_links(&folder)?;
     library::verify(&data, &script)?;
     dialogs::include_claims(&data, &folder)?;
     dialogs::verify(&data, script.trim_start_matches('\u{feff}'))?;
