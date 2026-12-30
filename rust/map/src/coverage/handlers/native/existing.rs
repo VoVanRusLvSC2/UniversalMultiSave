@@ -16,6 +16,7 @@ use ums_galaxy::{
 pub(super) struct Existing {
     handles: BTreeMap<String, &'static str>,
     fixed: BTreeMap<String, fixed::Window>,
+    static_children: BTreeMap<String, fixed::StaticChild>,
     pub(super) builders: Names,
 }
 
@@ -180,6 +181,13 @@ impl Existing {
     pub(super) fn kind(&self, path: &str) -> Option<&str> {
         self.handles.get(path).copied()
     }
+    pub(super) fn codec(&self, path: &str) -> &'static str {
+        if self.static_children.contains_key(path) {
+            "existing-static-child-v1"
+        } else {
+            "existing-v1"
+        }
+    }
     pub(super) fn install(
         &self,
         plan: &Plan,
@@ -191,6 +199,9 @@ impl Existing {
             return Ok(());
         }
         lines.push(VALIDATE.into());
+        if !self.static_children.is_empty() {
+            fixed::StaticChild::install(lines);
+        }
         self.install_fixed(lines);
         // Preflight runs before the recovery capture refresh. Refresh the
         // lookup first, including windows declared after their children.
@@ -230,7 +241,14 @@ impl Existing {
             }
             Phase::Save => {
                 if control {
-                    out = surface::Control::default().capture(plan, row, &row.key_line)?;
+                    let mut io = surface::Control::default();
+                    if self.static_children.contains_key(&row.path) {
+                        io.position = Some(surface::Position::default());
+                    }
+                    out = io.capture(plan, row, &row.key_line)?;
+                    if let Some(child) = self.static_children.get(&row.path) {
+                        out.code.insert_str(0, &child.capture(row));
+                    }
                 } else {
                     out = surface::Dialog::default().emit(plan, row)?;
                 }
@@ -249,6 +267,8 @@ impl Existing {
                 };
                 if let Some(window) = self.fixed.get(&row.path) {
                     window.capture(row, &mut out)?;
+                } else if let Some(child) = self.static_children.get(&row.path) {
+                    child.bind(row, &mut out)?;
                 } else {
                     out.report
                         .push(format!("Partial\t{}\t{}\t{note}", row.kind, row.path));

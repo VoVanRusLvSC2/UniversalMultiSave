@@ -12,6 +12,8 @@ use ums_galaxy::transfer::{
 };
 
 mod proof;
+mod static_child;
+pub(super) use static_child::StaticChild;
 
 pub(in super::super) struct Window {
     // Assignment sites are a sparse set of literal cells. The bank still
@@ -242,6 +244,35 @@ impl Existing {
                         self.handles.remove(&field.path);
                         break;
                     }
+                }
+            }
+        }
+        // A startup variable can be reused while both actual windows remain alive.
+        // The child's native parent is the stable link, not the last assignment.
+        for field in &schedule.fields {
+            if field.kind != "Control"
+                || self.kind(&field.path) != Some("Control")
+                || schedule.branches.contains_key(&field.path)
+                || module.linking.sparse.contains(&field.path)
+                || module.empty_ui["external"]
+                    .get(declaration(&field.path))
+                    .is_some()
+            {
+                continue;
+            }
+            let width = match field.axes.as_slice() {
+                [] if !field.path.contains('[') => 1,
+                [(i, n)] if i == "i0" && field.path.ends_with("[i0]") => n.parse().unwrap_or(0),
+                _ => continue,
+            };
+            if let Some(child) = facts.static_child(&field.path, width, &module.linking.imports) {
+                if self.kind(&child.parent) == Some("Dialog")
+                    && !self.builders.contains(&child.parent)
+                    && !fixed.contains_key(&child.parent)
+                    && !schedule.branches.contains_key(&child.parent)
+                    && !module.linking.sparse.contains(&child.parent)
+                {
+                    self.static_children.insert(field.path.clone(), child);
                 }
             }
         }

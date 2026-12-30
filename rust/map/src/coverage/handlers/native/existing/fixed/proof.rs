@@ -17,6 +17,8 @@ mod children;
 mod consumers;
 mod publisher;
 mod relative;
+mod shared_parent;
+mod startup_chain;
 mod stock;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use ums_galaxy::{

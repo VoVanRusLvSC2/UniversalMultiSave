@@ -1,0 +1,26 @@
+// The parent's original field may point at a different window now.
+// Both are immutable MapInit instances with distinct constructor sizes.
+bool UMSF50_StaticChild(string key,int id,int kind,int width,int height,int phase) {
+    string error="UMS.Block";
+    int parent;
+    if (phase==2) { error="UMS.VerifyError"; }
+    if (id<=0 || DialogControlGetType(id)!=kind || !UMSX_StandardControl(id)) {
+        DataTableSetString(true,error,"Wrong startup slot "+key);
+        return false;
+    }
+    parent=DialogControlGetDialog(id);
+    if (parent<=0 || DialogGetWidth(parent)!=width || DialogGetHeight(parent)!=height ||
+        DialogIsFullscreen(parent) || DialogGetRelativeDialog(parent)>0) {
+        DataTableSetString(true,error,"Wrong startup parent "+key);
+        return false;
+    }
+    if (phase==0) {
+        UMS_SaveInt(key+"Raw48",kind+2);
+        return true;
+    }
+    if (UMS_LoadInt(key+"Raw48")!=kind+2) {
+        DataTableSetString(true,error,"Wrong startup bank slot "+key);
+        return false;
+    }
+    return UMSF49_SeatRecord(key,id,parent,kind,phase==1,kind+2);
+}

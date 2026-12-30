@@ -96,7 +96,7 @@ impl Routes {
             Some(Owner::Pair) => "pair",
             None if self.existing.builders.contains(path) => "builder",
             None if module.direct_widget(path) => "direct",
-            None if self.existing.kind(path).is_some() => "existing-v1",
+            None if self.existing.kind(path).is_some() => self.existing.codec(path),
             None => "external",
         }
     }
