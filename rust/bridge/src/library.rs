@@ -173,7 +173,7 @@ fn library_plan<'py>(
     features: (bool, bool, bool, bool),
     facts: &Bound<'py, pyo3::types::PyDict>,
 ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
-    let input = Evidence {
+    let mut input = Evidence {
         library: field!(facts, library),
         provider: field!(facts, provider),
         rows: field!(facts, rows),
@@ -181,16 +181,8 @@ fn library_plan<'py>(
         known: field!(facts, known),
         types: field!(facts, types),
         members: field!(facts, members),
-        declarations: field!(facts, declarations),
-        records: field!(facts, records),
-        durable: field!(facts, durable),
-        retired: field!(facts, retired),
-        hooks: field!(facts, hooks),
-        blocked_records: field!(facts, blocked_records),
         profiles: field!(facts, profiles),
         project: field!(facts, project),
-        header_lines: field!(facts, header_lines),
-        clock_sites: field!(facts, clock_sites),
         ..Default::default()
     };
     let [script, body, code] = sources;
@@ -205,9 +197,23 @@ fn library_plan<'py>(
         private,
         timed,
     };
-    let resolved = ast.with(py, move |a| provider.resolve(a, input))?;
+    let widgets: bool = field!(facts, widgets);
+    let layouts: bool = field!(facts, layouts);
+    let header = provider
+        .script
+        .strip_suffix(provider.body)
+        .and_then(|s| s.strip_suffix('\n'))
+        .ok_or_else(|| PyValueError::new_err("Library body does not match the assembled source"))?;
+    let (resolved, recipes, clocks) = ast.with(py, move |a| {
+        let recipes =
+            library::projection::project(a, &provider, header, &mut input, widgets, layouts)?;
+        let clocks = input.clock_sites.clone();
+        Ok((provider.resolve(a, input)?, recipes, clocks))
+    })?;
     let plan = resolved.plan;
     let result = PyDict::new(py);
+    result.set_item("recipes", recipes)?;
+    result.set_item("clock_sites", clocks)?;
     result.set_item("targets", export_targets(py, resolved.targets)?)?;
     result.set_item("regions", resolved.regions)?;
     result.set_item("helpers", resolved.helpers)?;

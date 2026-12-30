@@ -81,47 +81,23 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 entries = list(declarations(script))
                 structures = {}
                 typed = variable_types(mod, lib[3:], structures)
-                ast = index(script)
-                state = {} if ast["errors"] else ast.get("state",{})
-                records = dict(state.get("records",()))
-                source_types = {name:kind for name,kind,_,_ in state.get("globals",())}
-                from ..frontend.recovery_ast import imported_clocks
-                clock_sites = imported_clocks(script, code, {
-                    n for n in names if n.startswith(prefix) and source_types.get(n)=="timer"
-                })
+                facts = dict(
+                    library=lib, provider=mod.name, names=names, known=known,
+                    rows=[(name, kind, len(dims) if kind != "struct" else 0)
+                          for kind, name, dims, _ in entries],
+                    types=typed, members=structures, profiles=bool(profile_banks),
+                    widgets=widgets is not None, layouts=layouts is not None,
+                    project=projected is not None,
+                )
+                plan = core.library_plan(analysis, folder, (script, body, code), features, facts)
+                layout_rows = plan["recipes"]
+                clock_sites = plan["clock_sites"]
+                ast = index(script) if library_graph is not None else None
                 if clock_ages is not None and clock_sites:
                     from ..frontend.recovery_ast import clock_age_arrays
                     for field, clock, reads, writes in clock_age_arrays(script, code, clock_sites):
                         if field.startswith(prefix) and field not in names:
                             ages[field] = (lib, clock, reads, writes)
-                layout_rows={}
-                durable={}
-                retired_ui={}
-                if widgets is not None and ast.get("widgets") and "DialogCreate" in body:
-                    from .external_widgets import persistent_widgets, retirement_reasons
-                    retired_ui = retirement_reasons(ast, header, body, lib)
-                    durable = persistent_widgets(ast, index(code))
-                if layouts is not None and "DialogControlHookupStandard" in body:
-                    combined=index(script+"\n"+code)
-                    # Only executable calls can clear a panel. Prototypes,
-                    # comments and localized text can contain the same name.
-                    if not combined["errors"] and not any(
-                        fn == "DialogControlDestroyAll" for _, _, _, fn, _ in combined["calls"]
-                    ):
-                        layout_rows=dict(combined["stockRecipes"])
-                facts = dict(
-                    library=lib, provider=mod.name, names=names, known=known,
-                    rows=[(name, kind, len(dims) if kind != "struct" else 0)
-                          for kind, name, dims, _ in entries],
-                    types=typed, members=structures, declarations=source_types,
-                    records={k: _rows(v) for k, v in records.items()},
-                    durable=durable, retired=retired_ui, hooks=_hooks(layout_rows),
-                    profiles=bool(profile_banks),
-                    blocked_records=set(combined.get("wholeRecords", ())) if layout_rows else set(),
-                    project=projected is not None, header_lines=header.count("\n")+1,
-                    clock_sites={k: list(map(tuple, v)) for k, v in clock_sites.items()},
-                )
-                plan = core.library_plan(analysis, folder, (script, body, code), features, facts)
             except Exception as exc:
                 warnings.append(f"ExternalSkipped\tlibrary\t{lib}\t{type(exc).__name__}")
                 continue

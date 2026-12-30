@@ -296,7 +296,7 @@ execute(sections(joint_adapter), "library fixture", optional_key="gt_Only", alia
 # A higher-priority provider fails after parsing. None of its graph entries
 # may shadow a valid fallback or turn its callback into an ambiguous one.
 from unittest.mock import patch
-from ums_scenario.frontend.recovery_ast import imported_clocks
+from ums_scenario.native import core
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
     write(root, "DocumentInfo", "<Doc><Dependencies><Value>file:Mods/A.SC2Mod</Value>"
@@ -306,13 +306,17 @@ with TemporaryDirectory() as tmp:
         write(mod, "Base.SC2Data/LibA_h.galaxy", HEADER)
         write(mod, "Base.SC2Data/LibA.galaxy", BODY + f"\nvoid Provider{name}(){{}}")
 
-    def observe(library, source, requested):
-        if "ProviderB" in library:
+    analyze = core.library_plan
+
+    def observe(analysis, folder, sources, features, facts):
+        result = analyze(analysis, folder, sources, features, facts)
+        # Simulate failure after a complete native analysis, before publication.
+        if "ProviderB" in sources[0]:
             raise OSError("incomplete provider")
-        return imported_clocks(library, source, requested)
+        return result
 
     state = ScriptState()
-    with patch("ums_scenario.frontend.recovery_ast.imported_clocks", observe):
+    with patch.object(core, "library_plan", observe):
         external_state(root, SCRIPT, [root], state.warnings, library_graph=state.library_graph)
     assert any("ExternalSkipped\tlibrary\tLibA\tOSError" in w for w in state.warnings)
     assert "ProviderB" not in state.library_graph and "ProviderA" in state.library_graph

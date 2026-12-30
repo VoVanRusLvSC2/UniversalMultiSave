@@ -29,6 +29,30 @@ fn kind<'a>(detail: &Detail<'a>) -> &'a str {
 }
 
 impl Declarations {
+    /// Preserve the order selected by the provider, including a record type
+    /// requested only upon encountering its first verified instance.
+    pub fn append_selected(
+        &mut self,
+        source: &str,
+        entries: Vec<crate::declarations::Declaration<'_>>,
+        indices: &[usize],
+    ) -> Result<(), String> {
+        let text = ScalarText::new(source);
+        let mut rows: Vec<_> = entries.into_iter().map(Some).collect();
+        let selected = indices
+            .iter()
+            .map(|&i| {
+                rows.get_mut(i)
+                    .and_then(Option::take)
+                    .ok_or_else(|| format!("Invalid or repeated provider declaration index {i}"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        for entry in selected {
+            self.add(&text, entry.name, entry.detail);
+        }
+        Ok(())
+    }
+
     fn add(&mut self, text: &ScalarText<'_>, name: &str, detail: Detail<'_>) {
         match detail {
             Detail::Record { start, end } => self

@@ -72,7 +72,7 @@ cargo run --locked --release -p ums-map --example verify_handlers -- handlers.js
 
 [The native compiler](../rust/map/src/coverage/handlers.rs) stages the original, resolves its includes and compiles handler bodies in Rust using the bundled Recovery frontend. The JSON contains the rewritten source, triggers, local files, generated runtime, handler inventory, library clocks and diagnostics. Check the notes for deferred or blocked actions even when the command succeeds.
 
-The `editorStorage` section contains the pre-install map revision, verified identity bindings and the editor declarations left after script ownership resolution. The compiler reads labels across locales and checks trigger lifetimes in the include closure. External library constants can supply array bounds. Mutable provider state still requires separate ownership analysis.
+The `editorStorage` section contains the pre-install map revision, verified identity bindings and the editor declarations left after script ownership resolution. The compiler reads labels across locales and checks trigger lifetimes in the include closure. External library constants can supply array bounds. The [provider projection](../rust/map/src/library/projection.rs) feeds declaration types, widget lifetimes, stock frame hooks and timer uses into the same ownership checks as the build host. The artifact records `libraryState`, `clockAges` and write-only `profileAliases` separately. The checkpoint emitter still needs the corresponding lifetime and restoration adapters.
 
 Compare the declaration paths to an independently generated report with `cargo run --locked -p ums-map --example verify_fields -- handlers.json report.tsv`. The comparison rejects missing or duplicate native paths, reports differences in both directions and checks external bank diagnostics separately. A path match does not establish type, codec or gameplay parity.
 
@@ -102,6 +102,8 @@ R2989 compiled all twelve original archives through the standalone executable. E
 The Windows preview ran its packaged analysis on Mining Station and Zombie World. Their HTML and JSON reports included the worker and wait counts above. These checks used private maps and local dependencies. They did not run StarCraft II or exercise save and load during gameplay.
 
 R2991 (commit `07f60f4f`) reproduced all twelve R2945 archive digests and the same R2928 field inventory. This run predates the shared editor binding pass and library constant import. It checks generated archives, not an in-game load.
+
+The field comparison used R2994 for eight originals, R2998 for Ice Baneling Escape 2, Unitazophobia and KSP 3, and R2999 for Zombie World against the R2981 reports. Eleven inventories matched. Star Party had 1,367 matching paths and 30 missing anonymous control paths. This was an incremental compiler comparison across builds. Skipped provider entries and external bank references were checked separately from candidate fields. Ice Baneling Escape 2 matched 584 paths and 93 library diagnostics, including two deferred widget lifetimes. No in-game restore was measured.
 
 ## Reproduction
 

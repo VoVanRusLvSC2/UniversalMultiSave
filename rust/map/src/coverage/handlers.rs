@@ -21,6 +21,9 @@ use ums_recovery::{
 };
 
 pub struct Module {
+    pub profile_aliases: Vec<String>,
+    pub clock_ages: crate::library::widgets::ByName,
+    pub library_state: Vec<String>,
     pub revision: String,
     pub pins: crate::gui::records::Bindings,
     pub fields: Vec<ums_galaxy::storage::Field>,
@@ -53,7 +56,7 @@ impl Module {
             .chain(&out.runtime.frames.notes)
             .collect::<Vec<_>>();
         let plan = &self.state.plan;
-        json!({"editorStorage":{
+        json!({"profileAliases":self.profile_aliases,"clockAges":self.clock_ages,"libraryState":self.library_state,"editorStorage":{
             "revision":self.revision,"pins":self.pins,"fields":self.fields
         },"scriptStorage":{
             "scope":"map-custom-scripts-and-local-includes",
@@ -138,20 +141,52 @@ impl Compiler<'_> {
             .collect();
         files.sort_by_key(|(path, _)| *path);
         let published = files.into_iter().map(|(_, body)| body).collect();
-        let imported =
-            imports::Imports::resolve(&mut ast, &effects, adapter, folder, roots, &bodies[0])?;
-        let state = crate::gui::storage::collect(
+        let imported = imports::Imports::resolve(
+            &mut ast,
+            &effects,
+            adapter,
+            folder,
+            roots,
+            &bodies[0],
+            paths.is_empty(),
+        )?;
+        let mut state = crate::gui::storage::collect(
             &ast,
             &entry.document,
             &bodies[0],
             published,
-            ums_galaxy::inventory::project::Declarations {
-                constants: imported.constants,
-                ..Default::default()
-            },
+            imported.declarations,
             aliases,
             &bodies,
         )?;
+        for (path, kind) in imported.widgets {
+            match kind.as_str() {
+                "Control" => {
+                    state.hints.insert(path, "Control");
+                }
+                "Dialog" => {
+                    state.hints.insert(path, "Dialog");
+                }
+                _ => {
+                    return Err(Failure::InvalidPlan(format!(
+                        "Invalid provider widget kind {kind}"
+                    )))
+                }
+            }
+        }
+        let mut projected = imported
+            .projected
+            .into_iter()
+            .filter(|path| {
+                !state
+                    .plan
+                    .local
+                    .contains(ums_galaxy::inventory::domains::root(path))
+            })
+            .map(|path| (path, "Control".to_string(), vec![]))
+            .collect::<Vec<_>>();
+        projected.append(&mut state.plan.storage.fields);
+        state.plan.storage.fields = projected;
         if let Some((file, body)) = change {
             bodies[file] = body;
         }
@@ -256,9 +291,18 @@ impl Compiler<'_> {
                 .ok_or_else(|| Failure::InvalidPlan("Missing compiled include".into()))?
                 .1 = text.clone();
         }
+        let profile_aliases = crate::gui::storage::profile_aliases(
+            &fields,
+            &output.code,
+            &output.runtime.frames.script,
+            &includes,
+        )?;
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
+            profile_aliases,
+            clock_ages: imported.ages,
+            library_state: imported.diagnostics,
             revision,
             pins,
             fields,

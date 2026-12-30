@@ -19,6 +19,7 @@ pub mod fields;
 pub mod layout;
 pub mod loops;
 pub mod lower;
+pub mod projection;
 pub mod provider;
 pub mod reader;
 pub mod surfaces;

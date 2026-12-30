@@ -27,6 +27,15 @@ impl Analysis<'_> {
         })
     }
 
+    /// Syntax queries need the project bundle even when a caller holds
+    /// the semantic analysis worker. Reuse its cache and offset policy.
+    pub fn project_tree(&self, source: &str) -> Result<serde_json::Value, Failure> {
+        let raw = self
+            .project_session()?
+            .tree(self.cache, self.policy, source.into())?;
+        crate::parse::decode(&raw)
+    }
+
     pub(super) fn project_session(&self) -> Result<Session, Failure> {
         Ok(Session::new(
             self.frontend.bundle("project").map_err(Failure::Query)?,

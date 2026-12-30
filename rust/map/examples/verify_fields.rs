@@ -16,13 +16,21 @@ fn paths(report: &str) -> BTreeSet<&str> {
         .filter_map(|line| {
             let mut parts = line.split('\t');
             match parts.next()? {
-                "Supported" | "Partial" | "Unsupported" | "Blocked" | "ExternalSkipped"
-                | "Unused" | "DispatchArray" | "TransientArgument" | "ImageRebind"
-                | "TriggerFactory" | "TimerRegistry" => {
-                    parts.nth(1).filter(|path| !path.is_empty())
-                }
+                "Supported" | "Partial" | "Unsupported" | "Blocked" | "Unused"
+                | "DispatchArray" | "TransientArgument" | "ImageRebind" | "TriggerFactory"
+                | "TimerRegistry" => parts.nth(1).filter(|path| !path.is_empty()),
                 _ => None,
             }
+        })
+        .collect()
+}
+
+fn skipped(report: &str) -> BTreeSet<(&str, &str)> {
+    report
+        .lines()
+        .filter_map(|row| {
+            let mut cols = row.strip_prefix("ExternalSkipped\t")?.split('\t');
+            Some((cols.next()?, cols.next()?))
         })
         .collect()
 }
@@ -51,9 +59,13 @@ fn main() -> io::Result<()> {
         return Err(invalid("Expected an Expanded handler artifact"));
     }
     let mut actual = BTreeSet::new();
+    let mut bank_handles = BTreeSet::new();
     for section in ["editorStorage", "scriptStorage"] {
         let fields: Vec<Field> = serde_json::from_value(data[section]["fields"].clone())?;
-        for (path, _, _) in fields {
+        for (path, kind, _) in fields {
+            if kind == "bank" {
+                bank_handles.insert(path.clone());
+            }
             if path.is_empty() || !actual.insert(path.clone()) {
                 return Err(invalid(format!(
                     "Missing or duplicate path in {section}: {path}"
@@ -64,8 +76,26 @@ fn main() -> io::Result<()> {
     let report = fs::read_to_string(report)?;
     let expected = paths(&report);
     // External bank handles are diagnostics, never portable field values.
-    let notices: Vec<String> =
+    let mut notices: Vec<String> =
         serde_json::from_value(data["scriptStorage"]["bankDiagnostics"].clone())?;
+    if let Some(rows) = data.get("libraryState") {
+        let diagnostics: Vec<String> = serde_json::from_value(rows.clone())?;
+        notices.extend(diagnostics);
+    }
+    if let Some(rows) = data.get("profileAliases") {
+        let aliases: Vec<String> = serde_json::from_value(rows.clone())?;
+        for entry in aliases {
+            let path = entry
+                .strip_prefix("ExternalBank\tbank\t")
+                .and_then(|s| s.split_once('\t'))
+                .map(|pair| pair.0)
+                .ok_or_else(|| invalid("Malformed profile alias"))?;
+            if !bank_handles.contains(path) || !actual.remove(path) {
+                return Err(invalid(format!("Missing or duplicate bank alias {path}")));
+            }
+            notices.push(entry);
+        }
+    }
     let joined = notices.join("\n");
     let expected_banks = banks(&report);
     let native_banks = banks(&joined);
@@ -81,13 +111,21 @@ fn main() -> io::Result<()> {
         missing.len(),
         extra.len()
     );
+    let skips_mismatch = skipped(&report) != skipped(&joined);
+    if skips_mismatch {
+        eprintln!(
+            "Skipped library rows differ: reference {:?}, native {:?}",
+            skipped(&report),
+            skipped(&joined)
+        );
+    }
     let bank_mismatch = expected_banks != native_banks;
     if bank_mismatch {
         eprintln!(
             "External bank handles differ: reference {expected_banks:?}, native {native_banks:?}"
         );
     }
-    if bank_mismatch || !missing.is_empty() || !extra.is_empty() {
+    if skips_mismatch || bank_mismatch || !missing.is_empty() || !extra.is_empty() {
         for name in missing {
             eprintln!("reference only\t{name}");
         }

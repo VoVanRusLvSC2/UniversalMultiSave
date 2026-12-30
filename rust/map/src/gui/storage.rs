@@ -75,9 +75,65 @@ pub fn collect(
     })
 }
 
+/// A bank cached in a struct may be a write-only alias of a profile.
+/// Keep the declaration as evidence, but do not serialize the external file.
+/// Resolve uses after worker lowering so reads in suspended actions count.
+pub fn profile_aliases(
+    fields: &[ums_galaxy::storage::Field],
+    code: &str,
+    runtime: &str,
+    includes: &[(String, String)],
+) -> Result<Vec<String>, Failure> {
+    use ums_galaxy::{
+        inventory::{domains::root, identity},
+        transfer::registry::layout::declaration,
+    };
+    let names: std::collections::HashSet<_> = fields
+        .iter()
+        .filter(|(path, kind, _)| kind == "bank" && path.contains("]."))
+        .map(|(path, _, _)| root(path).to_owned())
+        .collect();
+    if names.is_empty() {
+        return Ok(vec![]);
+    }
+    let combined = std::iter::once(code)
+        .chain(std::iter::once(runtime))
+        .chain(includes.iter().map(|(_, text)| text.as_str()))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let owned = identity::members(&combined, &names).map_err(Failure::InvalidPlan)?;
+    Ok(fields
+        .iter()
+        .filter_map(|(path, kind, _)| {
+            let &(ty, mode, reason) = owned.get(&declaration(path))?;
+            (ty == "bank" && kind == ty && mode == "ExternalBank")
+                .then(|| format!("{mode}\t{kind}\t{path}\t{reason}"))
+        })
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn profile_ownership_checks_sleeping_workers_and_includes() {
+        let fields = vec![(
+            "players[i0].stats".into(),
+            "bank".into(),
+            vec![("i0".into(), "8".into())],
+        )];
+        let code = "void Load(){ players[i].stats = BankLastCreated(); }";
+        assert_eq!(profile_aliases(&fields, code, "", &[]).unwrap().len(), 1);
+        let consumer = "void Resume(){ Read(players[i].stats); }";
+        assert!(profile_aliases(&fields, code, consumer, &[])
+            .unwrap()
+            .is_empty());
+        assert!(
+            profile_aliases(&fields, code, "", &[("more".into(), consumer.into())])
+                .unwrap()
+                .is_empty()
+        );
+    }
     #[test]
     fn only_direct_enabled_scripts_from_the_map_and_authored_libraries() {
         let xml = format!(

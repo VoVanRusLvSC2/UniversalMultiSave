@@ -11,7 +11,11 @@ use ums_recovery::{analysis::Analysis, Failure};
 
 #[derive(Default)]
 pub(super) struct Imports {
-    pub constants: Vec<ums_galaxy::inventory::Constant>,
+    pub declarations: ums_galaxy::inventory::project::Declarations,
+    pub projected: Vec<String>,
+    pub widgets: crate::library::widgets::ByName,
+    pub ages: crate::library::widgets::ByName,
+    pub diagnostics: Vec<String>,
     pub delays: BTreeSet<String>,
     pub candidates: Candidates,
     pub notes: Vec<String>,
@@ -26,6 +30,7 @@ impl Imports {
         folder: &Path,
         roots: &[PathBuf],
         code: &str,
+        project: bool,
     ) -> Result<Self, Failure> {
         let mut result = Self::default();
         let (libraries, names) =
@@ -42,8 +47,13 @@ impl Imports {
         let mods = crate::library::dependencies(&info, &roots).map_err(io)?;
         let reader = Reader { adapter };
         let mut callbacks = std::collections::BTreeMap::new();
+        let profiles = !crate::references::resolve(Some(folder), vec![])
+            .0
+            .is_empty();
+        let mut known = std::collections::HashSet::new();
+        let mut ages = crate::library::projection::Ages::default();
         for lib in libraries {
-            let prefix = format!("lib{}_gt_", &lib[3..]);
+            let mut found = false;
             for provider in mods.iter().rev() {
                 let body = reader
                     .member(provider, &format!("Base.SC2Data/{lib}.galaxy"))
@@ -54,20 +64,64 @@ impl Imports {
                 if body.is_empty() && header.is_empty() {
                     continue;
                 }
-                result.delays.extend(ast.timed_helpers(&body, &lib)?);
                 let script = format!("{header}\n{body}");
-                result.constants.extend(
-                    crate::library::fields::constants(&lib, &script)
-                        .map_err(Failure::InvalidPlan)?,
-                );
-                if names.iter().any(|name| name.starts_with(&prefix)) {
-                    let mut handles = ast.global_triggers(&script)?;
-                    handles.retain(|name| name.starts_with(&prefix) && names.contains(name));
-                    callbacks.extend(ast.imported_handlers(&format!("{script}\n{code}"), handles)?);
+                let entries = ums_galaxy::declarations::declarations(&script)
+                    .map_err(Failure::InvalidPlan)?;
+                let (types, members) = reader.types(provider, &lib[3..]).map_err(io)?;
+                let mut facts = crate::library::fields::Evidence {
+                    library: lib.clone(),
+                    provider: provider
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
+                    rows: crate::library::fields::rows(&entries),
+                    names: names.clone(),
+                    known,
+                    types,
+                    members,
+                    profiles,
+                    project,
+                    ..Default::default()
+                };
+                let source = crate::library::provider::Provider {
+                    folder,
+                    script: &script,
+                    body: &body,
+                    code,
+                    references: true,
+                    vision: true,
+                    private: true,
+                    timed: true,
+                };
+                crate::library::projection::project(
+                    ast, &source, &header, &mut facts, project, true,
+                )?;
+                if project {
+                    ages.observe(ast, &facts, script.clone(), code)?;
                 }
+                let resolved = source.resolve(ast, facts)?;
+                let plan = resolved.plan;
+                result
+                    .declarations
+                    .append_selected(&script, entries, &plan.declarations)
+                    .map_err(Failure::InvalidPlan)?;
+                result.delays.extend(resolved.helpers);
+                result.diagnostics.extend(plan.reports);
+                result.projected.extend(plan.projected);
+                result.widgets.extend(plan.widgets);
+                callbacks.extend(plan.callbacks);
+                known = plan.known;
+                found = true;
                 break;
             }
+            if !found {
+                result.diagnostics.push(format!(
+                    "ExternalSkipped\tlibrary\t{lib}\tSource unavailable"
+                ));
+            }
         }
+        result.ages = ages.finish(&mut result.declarations, &mut result.diagnostics)?;
         if !callbacks.is_empty() {
             let deps = bindings::Dependencies {
                 adapter,

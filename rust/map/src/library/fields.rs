@@ -120,36 +120,20 @@ enum RecordPlan {
     Skip,
 }
 
-/// Project immutable size expressions from the selected provider. Imported
-/// mutable globals still need their own type and lifetime evidence.
-pub fn constants(
-    library: &str,
-    source: &str,
-) -> Result<Vec<ums_galaxy::inventory::Constant>, String> {
-    use ums_galaxy::declarations::{declarations, Detail};
-    let mut facts = Evidence {
-        library: library.to_owned(),
-        ..Default::default()
-    };
-    let mut rows = Vec::new();
-    for declaration in declarations(source)? {
-        if let Detail::Constant(tokens) = declaration.detail {
-            facts
-                .rows
-                .push((declaration.name.into(), "const".into(), 0));
-            rows.push((
-                declaration.name.to_owned(),
-                tokens.into_iter().map(String::from).collect(),
-            ));
-        }
-    }
-    let indices = facts.plan().declarations;
-    let mut selected = indices.into_iter().peekable();
-    Ok(rows
-        .into_iter()
-        .enumerate()
-        .filter_map(|(i, row)| selected.next_if_eq(&i).map(|_| row))
-        .collect())
+/// Use the same ordinal space as the typed declaration materializer.
+pub fn rows(entries: &[ums_galaxy::declarations::Declaration<'_>]) -> Vec<Row> {
+    use ums_galaxy::declarations::Detail;
+    entries
+        .iter()
+        .map(|entry| {
+            let (kind, rank) = match &entry.detail {
+                Detail::Record { .. } => ("struct", 0),
+                Detail::Constant(_) => ("const", 0),
+                Detail::Variable { kind, dimensions } => (*kind, dimensions.len()),
+            };
+            (entry.name.into(), kind.into(), rank)
+        })
+        .collect()
 }
 
 impl Evidence {
@@ -395,22 +379,19 @@ mod tests {
     #[test]
     fn external_bounds_use_provider_order_and_respect_local_ownership() {
         use ums_galaxy::inventory::project::{collect, Declarations};
-        let constants = constants(
-            "LibA",
-            "
-            const int libA_N=4;
-            const int libB_N=12;
-            const int libA_N=10;
-            const int libA_Count=libA_N+1;
-            int libA_gv_value;
-        ",
-        )
-        .unwrap();
-        assert_eq!(constants.len(), 2);
-        let imported = Declarations {
-            constants,
+        let source = "const int libA_N=4; const int libB_N=12; const int libA_N=10;
+            const int libA_Count=libA_N+1; int libA_gv_value;";
+        let entries = ums_galaxy::declarations::declarations(source).unwrap();
+        let evidence = Evidence {
+            library: "LibA".into(),
+            rows: rows(&entries),
             ..Default::default()
         };
+        let mut imported = Declarations::default();
+        imported
+            .append_selected(source, entries, &evidence.plan().declarations)
+            .unwrap();
+        assert_eq!(imported.constants.len(), 2);
         let plan = collect("", &[], &[], &[], imported, vec![]).unwrap();
         let sizes = plan.storage.external_sizes;
         assert_eq!(sizes["libA_N"], 4);
