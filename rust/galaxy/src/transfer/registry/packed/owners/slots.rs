@@ -50,7 +50,7 @@ fn retained(words: Words, ends: &[usize], rows: &[String], paths: &Names) -> Res
     Ok(())
 }
 
-fn scan(save: Words, check: Words, path: &str, shape: &str) -> Result<()> {
+fn scan(save: Words, check: Words, path: &str, shape: &str, presence: Option<&str>) -> Result<()> {
     let sizes = if shape == "-" {
         vec![]
     } else {
@@ -75,7 +75,12 @@ fn scan(save: Words, check: Words, path: &str, shape: &str) -> Result<()> {
     }
     let head = format!("{prefix}{address};");
     let preflight = format!("{head}{}{suffix}", galaxy!("WindowSlot50"));
-    let capture = format!(r#"{head}UMS_SaveBool(k+"Live",{path}>0);"#);
+    // A projected startup window has two independent contracts. The
+    // permanent-slot guard and Live bit must be on the very same loop key.
+    let guard = presence
+        .map(|mask| format!("if(!UMSF50_StartupPresence(k,{path},{mask})){{return;}}"))
+        .unwrap_or_default();
+    let capture = format!(r#"{head}{guard}UMS_SaveBool(k+"Live",{path}>0);"#);
     if count(check, &preflight)? != 1 || count(save, &capture)? != 1 {
         return Err(format!("Missing or misbound dialog preflight {path}"));
     }
@@ -114,8 +119,24 @@ pub(super) fn verify(
     };
     let save = normalize(SAVE)?;
     let check = normalize(CHECK)?;
+    let projected = super::retained_roots(rows)?;
+    let persistent = rows_of::<3>(rows, "StartupPresence50")?;
     for [_, path, shape] in records {
-        scan(&save, &check, path, shape)?;
+        let mask = if projected.contains(path) {
+            let mut matching = persistent
+                .iter()
+                .filter(|r| r[0] == "Dialog" && r[1] == path);
+            let value = matching
+                .next()
+                .ok_or_else(|| format!("Missing occupancy for {path}"))?[2];
+            if value.is_empty() || matching.next().is_some() {
+                return Err(format!("Ambiguous occupancy for {path}"));
+            }
+            Some(value)
+        } else {
+            None
+        };
+        scan(&save, &check, path, shape, mask)?;
     }
     Ok(())
 }
@@ -124,6 +145,36 @@ pub(super) fn verify(
 mod tests {
     use super::*;
     use crate::transfer::window_slots::emit;
+
+    #[test]
+    fn projected_mask_must_precede_live_on_the_same_key() {
+        let key = binding_key("page", "Dialog");
+        let guard = "if(!UMSF50_StartupPresence(k,page,true)){return;}";
+        let op = format!(r#"k="{key}";"#);
+        let save = format!(r#"{op}{guard}UMS_SaveBool(k+"Live",page>0);"#);
+        let check = format!("{op}{}", galaxy!("WindowSlot50"));
+        let verify = |body: &str, presence| {
+            scan(
+                &lex(body).unwrap(),
+                &lex(&check).unwrap(),
+                "page",
+                "-",
+                presence,
+            )
+        };
+        verify(&save, Some("true")).unwrap();
+        assert!(verify(&save, None).is_err());
+        assert!(verify(&save, Some("false")).is_err());
+        for bad in [
+            save.replace(guard, ""),
+            save.replace("page,true", "other,true"),
+            save.replace("k+", "j+"),
+            save.replace(guard, &format!("{guard}{op}")),
+            save.replace("page>0", "other>0"),
+        ] {
+            assert!(verify(&bad, Some("true")).is_err());
+        }
+    }
 
     #[test]
     fn loop_indices_do_not_alias_in_multidimensional_dialog_banks() {
