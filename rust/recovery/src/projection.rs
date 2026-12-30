@@ -41,6 +41,23 @@ pub(crate) fn project(tree: &Value) -> Result<Option<Recovery>, Failure> {
 }
 
 impl Session {
+    /// Resolve all files against one project VM. A malformed tree stays
+    /// unknown, never an empty set of calls proving a handler safe.
+    pub fn dependency_files(
+        &mut self,
+        cache: &Cache,
+        policy: Policy<'_>,
+        files: impl IntoIterator<Item = (String, String)>,
+    ) -> Result<Vec<ums_galaxy::effects::dependencies::File>, Failure> {
+        files
+            .into_iter()
+            .map(|(name, source)| {
+                let tree = self.syntax(cache, policy, &source)?;
+                Ok((name, source, tree))
+            })
+            .collect()
+    }
+
     pub fn syntax(
         &mut self,
         cache: &Cache,

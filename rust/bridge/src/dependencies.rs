@@ -1,15 +1,13 @@
 //! Keep per-project source and suspension scope explicit at the host boundary.
-use crate::effects::Effects;
+use crate::{effects::Effects, queries::analysis::RecoveryAnalysis};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use std::path::PathBuf;
 use ums_galaxy::{
-    effects::{
-        dependencies::{self, Body, File, Helpers},
-        Recovery,
-    },
+    effects::dependencies::{self, Body, Helpers},
     inline::Names,
 };
 use ums_map::dependencies::{load, Sources};
+use ums_recovery::Failure;
 
 #[pyfunction]
 #[pyo3(signature=(base,env,explicit))]
@@ -25,41 +23,64 @@ fn dependency_sources(
 
 type Index = (Vec<Body>, Names, Helpers, Names);
 
+type SourcesByName = Vec<(String, String)>;
+
 #[pyfunction]
-fn library_index(py: Python<'_>, engine: &Effects, files: Vec<File>) -> PyResult<Index> {
-    let index = py
-        .allow_threads(|| dependencies::Library::collect(&engine.0, files))
-        .map_err(PyValueError::new_err)?;
-    Ok((index.definitions, index.waits, index.helpers, index.cinema))
+fn library_index(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    engine: &Effects,
+    files: SourcesByName,
+) -> PyResult<Index> {
+    ast.with(py, move |a| {
+        let files = a.worker.dependency_files(a.cache, a.policy, files)?;
+        let index =
+            dependencies::Library::collect(&engine.0, files).map_err(Failure::InvalidPlan)?;
+        Ok((index.definitions, index.waits, index.helpers, index.cinema))
+    })
 }
+
 #[pyfunction]
-#[pyo3(signature=(engine,source,syntax,cinema))]
 fn library_cinema(
     py: Python<'_>,
+    ast: &RecoveryAnalysis,
     engine: &Effects,
     source: &str,
-    syntax: Option<Recovery>,
     cinema: Names,
 ) -> PyResult<bool> {
-    py.allow_threads(|| dependencies::reachable(&engine.0, source, syntax, &cinema))
-        .map_err(PyValueError::new_err)
+    ast.with(py, move |a| {
+        let syntax = a.worker.syntax(a.cache, a.policy, source)?;
+        dependencies::reachable(&engine.0, source, syntax, &cinema).map_err(Failure::InvalidPlan)
+    })
 }
+
 #[pyfunction]
-#[pyo3(signature=(engine,source,syntax,external))]
 fn library_report(
     py: Python<'_>,
+    ast: &RecoveryAnalysis,
     engine: &Effects,
     source: &str,
-    syntax: Option<Recovery>,
     external: Names,
 ) -> PyResult<String> {
-    py.allow_threads(|| dependencies::report(&engine.0, source, syntax, &external))
-        .map_err(PyValueError::new_err)
+    ast.with(py, move |a| {
+        let syntax = a.worker.syntax(a.cache, a.policy, source)?;
+        dependencies::report(&engine.0, source, syntax, &external).map_err(Failure::InvalidPlan)
+    })
 }
+
 #[pyfunction]
-fn function_report(py: Python<'_>, engine: &Effects, files: Vec<File>) -> PyResult<String> {
-    py.allow_threads(|| dependencies::describe(&engine.0, files).map(|v| v.to_string()))
-        .map_err(PyValueError::new_err)
+fn function_report(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    engine: &Effects,
+    files: SourcesByName,
+) -> PyResult<String> {
+    ast.with(py, move |a| {
+        let files = a.worker.dependency_files(a.cache, a.policy, files)?;
+        dependencies::describe(&engine.0, files)
+            .map(|v| v.to_string())
+            .map_err(Failure::InvalidPlan)
+    })
 }
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(dependency_sources, module)?)?;

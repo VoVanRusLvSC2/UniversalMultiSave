@@ -70,8 +70,8 @@ def suspending(definitions):
 
 def describe(sources):
     import json
-    files = [(path, text, syntax(text)) for path, text in sources.items()]
-    return json.loads(core.function_report(current_effects(), files))
+    from ..frontend.recovery_ast import tree_analysis
+    return json.loads(core.function_report(tree_analysis(), current_effects(), list(sources.items())))
 
 
 def custom_entries(source, helpers):

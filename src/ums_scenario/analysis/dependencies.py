@@ -8,7 +8,8 @@ from inspect import signature
 from pathlib import Path
 
 from ..native import core
-from .call_graph import DEPENDENCY_WAITS, Function, current_effects, syntax
+from .call_graph import DEPENDENCY_WAITS, Function, current_effects
+from ..frontend.recovery_ast import tree_analysis
 
 
 @dataclass(frozen=True)
@@ -55,7 +56,7 @@ def dependency_scope(method):
             return method(*args, **kwargs)
         from .region_readers import DEPENDENCY_FUNCTIONS
         indexed, blocked, helpers, cinema = core.library_index(
-            current_effects(), [(name, text, syntax(text)) for _, name, text in files]
+            tree_analysis(), current_effects(), [(name, text) for _, name, text in files]
         )
         if not indexed and method.__name__ not in {"coverage", "analyze"}:
             raise ValueError("No readable Galaxy function bodies in dependency folders")
@@ -78,11 +79,11 @@ def dependency_scope(method):
 def effect_report(text):
     if "{" not in text:
         return ""
-    return core.library_report(current_effects(), text, syntax(text), set(DEPENDENCY_WAITS.get()))
+    return core.library_report(tree_analysis(), current_effects(), text, set(DEPENDENCY_WAITS.get()))
 
 
 def library_cinema(source):
     scope = _ACTIVE.get()
     if not scope or not scope.cinema:
         return False
-    return core.library_cinema(current_effects(), source, syntax(source), scope.cinema)
+    return core.library_cinema(tree_analysis(), current_effects(), source, scope.cinema)

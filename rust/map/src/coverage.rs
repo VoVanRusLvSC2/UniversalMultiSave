@@ -93,10 +93,17 @@ impl<'a> Compiler<'a> {
     /// The standalone path derives wait effects from exactly the same files
     /// that will be used to resolve external declarations in the report.
     pub fn inspect(&mut self, root: &Path, inputs: &Sources) -> io::Result<Value> {
-        let mut files = vec![];
-        for (_, path, text) in &inputs.1 {
-            files.push((path.clone(), text.clone(), self.tree(text)?));
-        }
+        let files = self
+            .syntax
+            .dependency_files(
+                &self.cache,
+                Policy::Memory,
+                inputs
+                    .1
+                    .iter()
+                    .map(|(_, path, text)| (path.clone(), text.clone())),
+            )
+            .map_err(failed)?;
         let lib = Library::collect(&Effects::catalog(), files).map_err(invalid)?;
         let waits = NATIVE_WAITS
             .split_whitespace()
