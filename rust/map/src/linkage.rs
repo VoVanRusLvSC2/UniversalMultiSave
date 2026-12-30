@@ -12,7 +12,7 @@ fn invalid(message: impl Into<String>) -> io::Error {
 pub fn check(source: &Path, adapter: &Path) -> io::Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path().join("input.SC2Map");
-    ums_map::archive::stage(source, &root, adapter)?;
+    crate::archive::stage(source, &root, adapter)?;
     let triggers = std::fs::read_to_string(root.join("Triggers"))?;
     let galaxy = std::fs::read_to_string(root.join("MapScript.galaxy"))?;
     verify(&triggers, galaxy.trim_start_matches('\u{feff}'))

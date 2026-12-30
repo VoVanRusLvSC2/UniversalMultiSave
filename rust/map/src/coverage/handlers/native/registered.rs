@@ -126,7 +126,12 @@ impl Registered {
         }
         let names = source.iter().map(|f| f.path.clone()).collect();
         let projection = expand(&source, &names, &occupied)?;
-        fades.gaps = projection.fallback.keys().cloned().collect();
+        fades.gaps = projection
+            .fallback
+            .keys()
+            .filter(|p| !private.slots.evidence.direct.contains(&declaration(p)))
+            .cloned()
+            .collect();
         let mut seen = Names::new();
         let mut retained_fields = Fields::new();
         for (i, literal) in projection.cells {
@@ -442,6 +447,87 @@ impl Registered {
 mod tests {
     use super::*;
     use ums_galaxy::transfer::Plan;
+
+    #[test]
+    fn indexed_dialog_repairs_only_explicit_late_siblings() {
+        use ums_recovery::{
+            analysis::Analysis,
+            query::{Cache, Policy, Session},
+        };
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let api = crate::coverage::frontend(&root).unwrap();
+        let cache = Cache::default();
+        let mut project = Session::new(api.bundle("project").unwrap(), false);
+        let mut worker = Session::new(api.bundle("worker").unwrap(), false);
+        let mut tree = Analysis {
+            frontend: &api,
+            worker: &mut project,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let mut ast = Analysis {
+            frontend: &api,
+            worker: &mut worker,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let code = r#"int[3] gv_win;
+int[5] gv_art;
+int gv_hit;
+int gv_disk;
+void Open() {
+DialogCreate(1,1,c_anchorCenter,0,0,true);
+gv_win[2] = DialogLastCreated();
+libNtve_gf_CreateDialogItemLabel(gv_win[2],44,32,c_anchorTop,0,0,StringToText(""),Color(100,100,100),false,2.0);
+gv_disk = DialogControlLastCreated();
+}
+void Show() {
+libNtve_gf_CreateDialogItemImage(gv_win[2],44,32,c_anchorTop,0,0,StringToText(""),"a.dds",c_triggerImageTypeNormal,true,Color(100,100,100),c_triggerBlendModeNormal);
+gv_art[1]=DialogControlLastCreated();
+libNtve_gf_CreateDialogItemImage(gv_win[2],44,32,c_anchorTop,0,0,StringToText(""),"b.dds",c_triggerImageTypeNormal,true,Color(100,100,100),c_triggerBlendModeNormal);
+gv_art[2]=DialogControlLastCreated();
+libNtve_gf_CreateDialogItemButton(gv_win[2],44,32,c_anchorTop,0,0,StringToText(""),StringToText(""),"");
+gv_hit=DialogControlLastCreated();
+}
+void Close() { DialogDestroy(gv_win[2]); }
+void Overlay(int other){
+libNtve_gf_CreateDialogItemImage(other,44,32,c_anchorTop,0,0,StringToText(""),"c.dds",c_triggerImageTypeNormal,true,Color(100,100,100),c_triggerBlendModeNormal);
+gv_art[4]=DialogControlLastCreated();
+}"#;
+        let paths = ["Controls.galaxy".to_string()];
+        let out = tree
+            .private_dialogs(&[String::new(), code.into()], &paths, &mut ast)
+            .unwrap()
+            .unwrap();
+        let private = out.panels.registered;
+        assert!(private.direct.contains("gv_art[]"));
+        let fallback =
+            ums_galaxy::inventory::widget_sites::address("gv_art[]", "Control", &["4".into()]);
+        assert!(out.body.contains(&fallback));
+        let siblings = ["gv_art[1]", "gv_art[2]", "gv_hit"].map(str::to_owned);
+        assert!(
+            private.siblings.iter().any(|s| s.as_slice() == siblings),
+            "{:?}",
+            private.siblings
+        );
+        for id in siblings {
+            let (_, (owner, body)) = private
+                .factories
+                .code
+                .iter()
+                .find(|row| row.0 == id)
+                .unwrap();
+            assert_eq!(owner, "gv_win[2]");
+            assert!(body.contains("UMSL47_Claim("));
+        }
+        let dynamic = code
+            .replace("void Show()", "void Show(int i)")
+            .replace("Button(gv_win[2]", "Button(gv_win[i]");
+        let result = tree
+            .private_dialogs(&[String::new(), dynamic], &paths, &mut ast)
+            .unwrap();
+        assert!(result.is_none_or(|out| out.panels.registered.delayed.is_empty()));
+    }
 
     #[test]
     fn window_helpers_follow_the_dialog_epoch() {

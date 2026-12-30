@@ -11,7 +11,7 @@ use ums_galaxy::{
             dimensions,
             fragment::Fragment,
             journals::Candidates,
-            late::Late,
+            late::{indexed, Late},
             Syntax,
         },
     },
@@ -245,7 +245,31 @@ impl Analysis<'_> {
                         .insert(recipe.name.clone(), recipe.members.clone());
                 }
             }
-            let extra = late.bind(&scope, &mut project)?;
+            // Literal parent slots have separate constructor keys. Check
+            // complete writer sets before joining the normal delayed routes.
+            let mut cells = if late.delayed.iter().any(|r| r.0.contains('[')) {
+                let unbound = w["unboundChildren"]
+                    .as_array()
+                    .ok_or_else(|| Failure::InvalidPlan("Missing unbound UI children".into()))?
+                    .iter()
+                    .map(|r| name(&r[0]))
+                    .collect::<Result<Names, _>>()?;
+                let functions: Vec<_> = from!(tree["functions"]);
+                indexed::Evidence {
+                    syntax,
+                    functions: &functions,
+                    unbound: &unbound,
+                    delayed: &late.delayed,
+                }
+                .bind(&scope, &result.recipes, &mut project)?
+            } else {
+                Default::default()
+            };
+            late.fields
+                .extend(cells.controls.iter().map(|r| r.name.clone()));
+            let mut extra = late.bind(&scope, &mut project)?;
+            extra.members.append(&mut cells.members);
+            extra.controls.append(&mut cells.controls);
             for (host, child) in extra.members {
                 let target = result
                     .recipes
@@ -257,9 +281,12 @@ impl Analysis<'_> {
             for r in &extra.controls {
                 match &r.body {
                     Body::Single(_) => delayed.push((r.name.clone(), r.owner.clone())),
-                    Body::Indexed(cells) => {
-                        delayed.extend(cells.iter().map(|c| (c.target.clone(), r.owner.clone())))
-                    }
+                    Body::Indexed(cells) => delayed.extend(cells.iter().map(|c| {
+                        (
+                            c.target.clone(),
+                            c.window.as_ref().unwrap_or(&r.owner).clone(),
+                        )
+                    })),
                 }
             }
             result.repairs.extend(extra.loops);

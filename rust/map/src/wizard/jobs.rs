@@ -159,7 +159,7 @@ impl Request {
             &input,
             &self.install.join("ums_scenario"),
             &self.install,
-            self.mods.clone(),
+            vec![],
             true,
         )?;
         let original = crate::sources::local(&input)?.0;

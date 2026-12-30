@@ -46,13 +46,12 @@ impl Routes {
         let portraits = super::portraits::Portraits::collect(module)?;
         let images = super::image_cells::Images::collect(module, ast, &mut builders)?;
         let clicks = super::clicks::Clicks::collect(module, &mut builders)?;
-        let existing = super::existing::Existing::collect(module)?;
         let mut routes = Self {
             pairs: Default::default(),
             clicks,
             portraits,
             images,
-            existing,
+            existing: Default::default(),
             registered,
             projected,
             shared,
@@ -60,6 +59,7 @@ impl Routes {
             staged,
         };
         routes.pairs = super::pairs::Pairs::collect(module, ast, &routes)?;
+        routes.existing = super::existing::Existing::collect(module, &routes)?;
         Ok(routes)
     }
     fn resolve(&self, path: &str) -> Option<(Owner, &str)> {
@@ -227,7 +227,7 @@ impl Module {
             }
         }
         lines.extend(strings(&self.layouts["helpers"])?);
-        report.extend(strings(&self.layouts["notes"])?);
+        report.extend_from_slice(&self.linking.xml_owners.notes);
         if !self.linking.widgets.is_empty() {
             lines.push(
                 include_str!("../../../../../../src/ums_scenario/galaxy/ChildPresence48.galaxy")

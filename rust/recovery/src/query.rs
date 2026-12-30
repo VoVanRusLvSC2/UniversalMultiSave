@@ -215,6 +215,11 @@ impl Session {
         name: &str,
         args: &[Scalar],
     ) -> Result<Scalar, Failure> {
+        // Never replay a probe in a fresh VM without its modifications.
+        // Full sessions are already using the last allowed resource budget.
+        if self.modified || self.full {
+            return self.query(cache, policy, name, args);
+        }
         let large = matches!(args.first(),Some(Scalar::Text(s)) if s.len()>=4*MIB && s.chars().count()>=4*MIB);
         if !large {
             let result = self.query(cache, policy, name, args);
@@ -227,6 +232,7 @@ impl Session {
         }
         let mut isolated = Session::new(self.bundle.clone(), true);
         isolated.set_memory(768 * MIB);
+        isolated.set_stack(self.stack);
         isolated.query(cache, policy, name, args)
     }
     pub fn query(

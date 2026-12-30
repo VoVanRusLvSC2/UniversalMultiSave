@@ -36,7 +36,7 @@ impl Imports {
         effects: &Effects,
         adapter: &Path,
         folder: &Path,
-        roots: &[PathBuf],
+        sources: (&[PathBuf], &[PathBuf]),
         code: &str,
         project: bool,
     ) -> Result<Self, Failure> {
@@ -46,13 +46,21 @@ impl Imports {
         if libraries.is_empty() {
             return Ok(result);
         }
+        let (roots, selected_mods) = sources;
         let mut roots = roots.to_vec();
         if let Some(base) = std::env::var_os("ProgramFiles(x86)") {
             roots.push(PathBuf::from(base).join("StarCraft II"));
         }
         let io = |e: io::Error| Failure::InvalidPlan(e.to_string());
         let info = crate::xml::read(&folder.join("DocumentInfo")).map_err(io)?;
-        let mods = crate::library::dependencies(&info, &roots).map_err(io)?;
+        let mut mods = crate::library::dependencies(&info, &roots).map_err(io)?;
+        // The build links selected mods into DocumentInfo only after compilation.
+        // Query the same explicit providers here, including packed SC2Mod files.
+        for provider in selected_mods {
+            if !mods.contains(provider) {
+                mods.push(provider.clone());
+            }
+        }
         let reader = Reader { adapter };
         let mut callbacks = std::collections::BTreeMap::new();
         let profiles = !crate::references::resolve(Some(folder), vec![])

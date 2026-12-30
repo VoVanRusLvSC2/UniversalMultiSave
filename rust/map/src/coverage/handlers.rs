@@ -325,7 +325,7 @@ impl Compiler<'_> {
             &effects,
             adapter,
             folder,
-            roots,
+            (roots, &project.mods),
             &bodies[0],
             paths.is_empty(),
         )?;
@@ -924,7 +924,7 @@ pub(crate) fn compile_staged(
     let inputs = dependencies::load(
         base,
         std::env::var_os("UMS_GALAXY_SOURCES").as_deref(),
-        project.mods.clone(),
+        project.source_roots.clone(),
     )?;
     let mut compiler = Compiler::new(&tools)?;
     let library = compiler.library(&inputs)?;

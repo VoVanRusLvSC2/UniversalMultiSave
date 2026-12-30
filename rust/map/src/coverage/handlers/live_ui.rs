@@ -755,7 +755,7 @@ pub(super) fn compile(
         links.push(json!([path, parent, guards, kinds.get(&path)]));
     }
     Ok(
-        json!({"fixed":meters.into_values().collect::<Vec<_>>(),"links":links,"loops":transfers,"report":notes,"modules":modules,"windows":windows}),
+        json!({"branchRuns":w["branchRuns"],"fixed":meters.into_values().collect::<Vec<_>>(),"links":links,"loops":transfers,"report":notes,"modules":modules,"windows":windows}),
     )
 }
 

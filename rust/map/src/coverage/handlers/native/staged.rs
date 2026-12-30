@@ -14,12 +14,15 @@ use ums_galaxy::{
 macro_rules! template {
     ($name:literal) => {
         include_str!(concat!(
-            "../../../../../../src/ums_scenario/galaxy/",
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/ums_scenario/galaxy/",
             $name,
             ".galaxy"
         ))
     };
 }
+
+mod history;
 
 fn read<T: serde_core::de::DeserializeOwned>(v: &Value) -> Result<T, String> {
     serde_json::from_value(v.clone()).map_err(|e| format!("Invalid startup evidence: {e}"))
@@ -445,7 +448,7 @@ impl Staged {
                         .push(format!("    if (!{function}(1)) {{ return false; }}"));
                     self.readback
                         .push(format!("    if (!{function}(2)) {{ return false; }}"));
-                    self.notes.push(format!("Supported\t{kind}\t{field}\tPlayer loop history. Independent published handle and all per-player instances checked. Fade interpolation approximate."));
+                    // Publish both verdicts only after the actual slot transfers are known.
                     self.notes.push(format!(
                         "PlayerHead49\t{kind}\t{field}\t{path}\t{panel}\tUMSW_Run{owner}\t{seat}"
                     ));

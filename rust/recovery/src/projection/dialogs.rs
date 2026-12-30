@@ -397,6 +397,13 @@ impl Analysis<'_> {
                 literal.entry(key).or_default().insert(path.clone());
             }
         }
+        ums_galaxy::inventory::widget_sites::late::indexed::preserve_live_keys(
+            &syntax,
+            &literal,
+            &mut state,
+            &mut claims,
+        )
+        .map_err(Failure::InvalidPlan)?;
         let (cells, notes) = syntax
             .cells(&literal, &state, &claims)
             .map_err(Failure::InvalidPlan)?;

@@ -135,7 +135,7 @@ fn origins(
 }
 
 impl Existing {
-    pub(super) fn collect(m: &Module) -> Result<Self, String> {
+    pub(super) fn collect(m: &Module, routes: &super::ui::Routes) -> Result<Self, String> {
         let hints = &m.inventory.handles.hints;
         let roots: Names = hints
             .iter()
@@ -152,7 +152,13 @@ impl Existing {
             origins(source, &roots, &mut known)?;
         }
         for f in &m.inventory.domains.fields {
-            if f.kind != "int" || m.direct_widget(&f.path) {
+            // A displaced fallback must not add another loop for a key
+            // that a specialized constructor already verifies in preflight.
+            if f.kind != "int"
+                || m.direct_widget(&f.path)
+                || routes.kind(&f.path).is_some()
+                || routes.registered.owns(&f.path)
+            {
                 continue;
             }
             let family = declaration(&f.path);

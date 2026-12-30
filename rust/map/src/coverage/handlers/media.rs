@@ -149,6 +149,7 @@ impl Owners {
         }
         let mut rows = vec![];
         let mut deferred = vec![];
+        let mut absent_notes = std::collections::BTreeMap::new();
         let mut repaint = Names::new();
         for field in fields {
             let kind = &field.kind;
@@ -183,11 +184,12 @@ impl Owners {
                     continue;
                 }
                 "sound" => {
-                    if lifetime
+                    if let Some(proof) = lifetime
                         .select(declarations, &widgets, &field, kind, false)
-                        .is_some_and(|d| d.storage == Storage::Absent)
+                        .filter(|d| d.storage == Storage::Absent)
                     {
                         plan.absent.insert(field.path.clone());
+                        absent_notes.insert(field.path.clone(), proof.notes);
                     }
                 }
                 "actor" | "Cutscene" | "Objective" => {}
@@ -214,7 +216,7 @@ impl Owners {
         let steps = super::values::steps(rows, &plan, &router).map_err(Failure::InvalidPlan)?;
         let sorted = |names: Names| names.into_iter().collect::<std::collections::BTreeSet<_>>();
         Ok(
-            json!({"types":types,"steps":steps,"transferred":sorted(self.transferred),"repaint":sorted(repaint),"absent":sorted(plan.absent),"actors":sorted(self.proven),"conditional":sorted(self.conditional),"deferred":deferred}),
+            json!({"types":types,"steps":steps,"transferred":sorted(self.transferred),"repaint":sorted(repaint),"absent":sorted(plan.absent),"absentNotes":absent_notes,"actors":sorted(self.proven),"conditional":sorted(self.conditional),"deferred":deferred}),
         )
     }
 }

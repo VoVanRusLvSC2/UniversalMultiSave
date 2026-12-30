@@ -36,7 +36,7 @@ impl Session {
     ) -> Result<String, Failure> {
         let source = input(source);
         let positions = Positions::new(&source);
-        let raw = text(self.query(
+        let raw = text(self.analyze(
             cache,
             policy,
             "umsTree",
@@ -74,7 +74,7 @@ impl Session {
         );
         let body = literal(&inputs);
         drop(inputs);
-        let raw = text(self.query(
+        let raw = text(self.analyze(
             cache,
             policy,
             "umsProject",
@@ -102,6 +102,31 @@ mod tests {
     use super::*;
     use crate::frontend::Frontend;
     use std::path::Path;
+    #[test]
+    fn bounded_syntax_retry_uses_the_same_unmodified_bundle() {
+        let cache = Cache::default();
+        let mut syntax = Session::new(
+            r#"let exhausted=false;
+               function umsWarmup(){exhausted=true;return true;}
+               function umsTree(){
+                   if(exhausted) throw Error("interrupted");
+                   return '{"errors":[]}';
+               }"#
+            .into(),
+            false,
+        );
+        // Model a previously used VM hitting its deadline. Only a fresh
+        // engine can finish and cache this query.
+        syntax
+            .query(&cache, Policy::Disabled, "umsWarmup", &[])
+            .unwrap();
+        let tree = syntax
+            .tree(&cache, Policy::Memory, "int p;".into())
+            .unwrap();
+        assert_eq!(decode(&tree).unwrap()["errors"], serde_json::json!([]));
+        assert_eq!(cache.stats().entries, 1);
+    }
+
     #[test]
     fn native_tree_and_linked_project() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");

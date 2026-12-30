@@ -30,10 +30,14 @@ use ums_galaxy::{
 };
 use ums_recovery::analysis::{library_observers::Sources, Analysis};
 
+mod absent;
 mod builders;
 mod clicks;
+mod control_proofs;
+mod dialog_proofs;
 mod existing;
 mod image_cells;
+mod live_windows;
 mod pairs;
 mod pointers;
 mod portraits;
@@ -90,7 +94,7 @@ impl Build for Native<'_> {
         let inputs = super::dependencies::load(
             self.base,
             std::env::var_os("UMS_GALAXY_SOURCES").as_deref(),
-            project.mods.clone(),
+            project.source_roots.clone(),
         )?;
         let mut compiler = super::Compiler::new(&tools)?;
         let library = compiler.library(&inputs)?;
@@ -228,15 +232,17 @@ impl Module {
 
     fn adapter(&mut self, ast: &mut Analysis<'_>) -> Result<(String, String, Hooks), String> {
         let (prime, diagnostics) = schedule::catalog(ast, &self.linking.marker_origin)?;
-        let ui = ui::Routes::collect(self, ast)?;
+        let mut ui = ui::Routes::collect(self, ast)?;
+        let panel_proofs = ui.projected.bind_native_panels(self, ast)?;
         let registered = &ui.registered;
-        let (schedule, mut ownership) = self.schedule(&ui)?;
+        let (mut schedule, mut ownership) = self.schedule(&ui)?;
+        let branches = ui.builders.bind_branches(self, &mut schedule)?;
+        let dialogs = dialog_proofs::Dialogs::collect(self, ast, &ui, &schedule)?;
         let inv = &self.inventory;
         let mut clocks = Clocks::from_inventory(inv).map_err(|e| format!("{e:?}"))?;
         let plan = &mut clocks.plan;
         plan.sparse = std::mem::take(&mut self.linking.sparse);
-        plan.absent.extend(strings(&self.countdowns["absent"])?);
-        plan.absent.extend(strings(&self.media["absent"])?);
+        let absent = absent::Absent::bind(self, plan, &schedule.fields)?;
         plan.static_refs = serde_json::from_value(self.triggers["staticRefs"].clone())
             .map_err(|e| e.to_string())?;
         plan.clock_ages = self.clock_ages.clone().into_iter().collect();
@@ -304,6 +310,7 @@ impl Module {
         };
         ui.projected.configure(&mut router);
         ui.builders.configure(&mut router);
+        dialogs.configure(&mut router);
         ui.staged.configure(&mut router);
         ui.portraits.configure(&mut router);
         ui.images.configure(&mut router);
@@ -341,6 +348,12 @@ impl Module {
         let mut checks = strings(&self.triggers["callbackChecks"])?;
         let mut hooks = Hooks::new();
         let mut schema = Schema::default();
+        for note in panel_proofs {
+            schema.add("native-panel50", &[Value::Text(note)]);
+        }
+        for note in &branches {
+            schema.add("branch-order49", &[Value::Text(note.clone())]);
+        }
         for name in &self.references.banks {
             schema.add("bank", &[Value::Text(name.clone())]);
         }
@@ -440,7 +453,12 @@ impl Module {
         report.extend(self.timers.output.diagnostics.lines().map(String::from));
         let vacancies = transfer_paths(&self.empty_ui)?;
         let mut defaults = Vec::new();
-        let receipts = receipts::Receipts::new(plan, inv);
+        let receipts = receipts::Receipts::new(
+            plan,
+            inv,
+            cinema,
+            strings(&self.media["conditional"])?.into_iter().collect(),
+        );
         for f in &schedule.fields {
             schema.add(
                 &f.path,
@@ -451,6 +469,12 @@ impl Module {
             );
             if matches!(f.kind.as_str(), "Control" | "Dialog") {
                 schema.add("ui-codec", &[Value::Text(ui.codec(self, &f.path).into())]);
+                if let Some(tag) = dialogs.codec(&f.path) {
+                    schema.add("dialog-proof", &[Value::Text(tag.into())]);
+                }
+            }
+            if matches!(f.kind.as_str(), "sound" | "TimerWindow") && plan.absent.contains(&f.path) {
+                schema.add("empty-handle", &[Value::Text(f.path.clone())]);
             }
             if !matches!(f.kind.as_str(), "trigger" | "region")
                 && !startup.fields.contains(&f.path)
@@ -460,6 +484,10 @@ impl Module {
             {
                 if matches!(f.kind.as_str(), "bank" | "doodad") {
                     defaults.push(format!("Partial\t{}\t{}\tReference by map identity only. External state stays live.",f.kind,f.path));
+                    continue;
+                }
+                if let Some(notes) = absent.describe(&f.path) {
+                    defaults.extend_from_slice(notes);
                     continue;
                 }
                 if let Some(notes) = receipts.describe(plan, f)? {
@@ -484,6 +512,7 @@ impl Module {
         checks.extend_from_slice(&startup.output.checks);
         checks.extend_from_slice(&self.linking.xml_owners.checks);
         let mut setup = Setup {
+            branches: !branches.is_empty(),
             startup_arrays: !startup.fields.is_empty(),
             hosts: startup.hosts.clone(),
             cinema,
@@ -528,7 +557,7 @@ impl Module {
                 .iter()
                 .map(|&id| u32::try_from(id).map_err(|_| format!("Invalid placed region {id}")))
                 .collect::<Result<_, _>>()?,
-            sounds: has("sound"),
+            sounds: absent.playback,
             timer_windows: has("TimerWindow"),
             private_windows: !plan.checked_windows.is_empty(),
             reconnect: !router.events.reconnect.is_empty(),
@@ -696,6 +725,7 @@ impl Module {
         ui.existing
             .install(plan, &schedule, &mut lines, &mut checks)?;
         ui.clicks.install(&mut lines, &mut checks, &mut report)?;
+        dialogs.install(&mut setup, &mut lines, &mut checks, &mut report)?;
         let pipeline = Pipeline {
             schedule: &schedule,
             setup: &setup,
@@ -707,7 +737,10 @@ impl Module {
             pipeline.compile(registered.links.clone(), prime, diagnostics, |site, _| {
                 let row = site.row;
                 if matches!(row.kind.as_str(), "Control" | "Dialog") {
-                    return ui.step(self, plan, row, setup.index_controls);
+                    if let Some(window) = dialogs.get(&row.path) {
+                        return window.emit(plan, row);
+                    }
+                    return dialogs.child(row, ui.step(self, plan, row, setup.index_controls)?);
                 }
                 let code = match row.kind.as_str() {
                     "timer" => surface::timer(plan, row, clocks.private.contains(&row.path)),
@@ -721,6 +754,10 @@ impl Module {
                     ..Default::default()
                 })
             })?;
+        ui.projected.verify_native_panels(&pipeline, &body)?;
+        dialogs.verify(&pipeline, &body)?;
+        report.extend(ui.staged.verify_slots(&pipeline, &body, &checks)?);
+        report.extend(control_proofs::verified(self, &ui, &pipeline, &body)?);
         for line in &mut body.lines {
             if line == "void UMS_AutoPrepare() {" {
                 *line = "void UMS_AutoPrepareFields() {".into();
@@ -757,7 +794,8 @@ impl Module {
                 install.push(format!(r#"UMSX_Bind({id},TriggerCreate("{name}"));"#));
             }
         }
-        let (adapter, review) = lifecycle::finish(lines, report, None)?;
+        let (adapter, mut review) = lifecycle::finish(lines, report, None)?;
+        live_windows::explain(self, ast, &mut review);
         Ok((adapter, review, hooks))
     }
 }

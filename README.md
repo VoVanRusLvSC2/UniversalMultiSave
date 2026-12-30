@@ -1,5 +1,18 @@
 # Universal Multi Save
 
+## Native Windows work in progress
+
+Build the current wizard and CLI with Rust and PowerShell. Run the following from the repository root with a fresh destination. The optional installer also needs Inno Setup 6.
+
+```powershell
+.\src\build_setup.ps1 -Output .\dist\native -Installer
+.\dist\native\UMS-Setup.exe
+```
+
+Keep the portable folder together. Drop an editable map onto the wizard and select **Build Expanded**. The resulting `_UMS.SC2Map` is separate from the original. The CLI and GUI share the same compiler, including the bundled Recovery JavaScript frontend and Galaxy templates. The native package runs without Python. The Python reference and its optional Rust bridge remain available for migration comparisons. See [field transfers](docs/rust-transfer.md) and [offline results](docs/native-expanded-preview.md) before testing. Use fresh checkpoints for this build.
+
+## Earlier Preview 3
+
 **1.0 Preview 3** is an interim Windows build for offline testing. The wizard
 prepares a separate playable map. The expanded compiler uses Rust, Python
 and the Recovery syntax tree. The game runs Galaxy. See the [Preview 3 notes](docs/preview-3.md) and
@@ -474,7 +487,7 @@ The src directory includes editable SC2 components, commented Galaxy modules, la
 
 Development builds have a separate [12-map coverage report](docs/pre-1.0-coverage.md). The [batch verification guide](docs/recovery-cache.md) covers parallel suites, map preparation, inspection of existing archives and recovery of editable originals. These results apply to the development sources. The downloadable 0.49 files retain their own testing status.
 
-Run from src with Node.js and Python.
+Run `cargo test --locked` from the repository root for the native workspace. To run the separate reference suite, use Node.js and Python in `src`.
 
 ~~~sh
 python run-tests.py
@@ -482,7 +495,7 @@ python run-tests.py
 
 For GUI regeneration use pycparser, set NATIVE to NativeLib.TriggerLib and NAT to natives.galaxy from your SC2 installation or development data. Run layout.py and build.py from src. Compile the resulting components in the SC2 Editor, set UMS_GENERATED to the editor-generated library script, and run build.py again to compare bodies. Save as a packed mod or use SC2EditorMCP map.export. Always regenerate and verify the Galaxy script after changing the GUI.
 
-To build the Windows wizard from this checkout, install Rust with MSVC, Python 3.11+ with Tk, tkinterdnd2 and PyInstaller. From src run **pwsh -File build_setup.ps1**. The output folder contains UMS-Setup.exe, the [UMS license](LICENSE), the [mpyq notice](docs/mpyq-license.txt) and the [QuickJS notices](docs/quickjs-licenses.txt).
+Build the current wizard with Rust, MSVC and PowerShell using the [native instructions](#native-windows-work-in-progress). The portable folder contains UMS-Setup.exe, ums-map.exe, runtime data, the [UMS license](LICENSE) and [QuickJS notices](docs/quickjs-licenses.txt).
 
 ## Archive adapter
 

@@ -54,16 +54,14 @@ fn round_trip(exe: PathBuf, native: bool) -> io::Result<()> {
     let run = |mode: &str, map: &Path| -> io::Result<()> {
         let start = Instant::now();
         let mut command = Command::new(&exe);
-        if native {
-            // Exercise the shipped adapter, data files and AST engine in isolation.
-            let windows = PathBuf::from(env::var_os("SystemRoot").expect("Windows directory"));
-            command.env(
-                "PATH",
-                env::join_paths([windows.join("System32"), windows]).unwrap(),
-            );
-            if mode == "--prepare" {
-                command.arg("--expanded");
-            }
+        // Both entry points must work without the developer's tools on PATH.
+        let windows = PathBuf::from(env::var_os("SystemRoot").expect("Windows directory"));
+        command.env(
+            "PATH",
+            env::join_paths([windows.join("System32"), windows]).unwrap(),
+        );
+        if native && mode == "--prepare" {
+            command.arg("--expanded");
         }
         let result = command
             .current_dir(root)
@@ -105,11 +103,15 @@ fn round_trip(exe: PathBuf, native: bool) -> io::Result<()> {
             "missing {name} in expanded game copy"
         );
     }
-    let startup = Command::new(env!("CARGO_BIN_EXE_ums-map"))
+    let startup = Command::new(&exe)
         .arg("--check-startup")
         .arg(&game)
-        .arg("--adapter")
-        .arg(&adapter)
+        .env_remove("PYTHONPATH")
+        .env_remove("PYTHONHOME")
+        .env(
+            "PATH",
+            PathBuf::from(env::var_os("SystemRoot").unwrap()).join("System32"),
+        )
         .current_dir(root)
         .output()?;
     assert!(

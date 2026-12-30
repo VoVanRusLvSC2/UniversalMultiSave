@@ -1,5 +1,7 @@
 //! Link guarded window constructors and their direct or split children.
 //! Startup window proofs take precedence over ordinary dialog reconstruction.
+mod branches;
+
 use super::{projected::Projected, strings, surface, Module, Names, Output, Router};
 use serde_json::Value;
 use std::collections::BTreeMap;

@@ -19,6 +19,8 @@ pub struct Options {
 
 pub struct Project {
     pub source: PathBuf,
+    /// Analysis-only Galaxy roots must never become game mod dependencies.
+    pub source_roots: Vec<PathBuf>,
     pub target: PathBuf,
     pub author: PathBuf,
     pub id: String,
@@ -226,6 +228,7 @@ impl Project {
             basic: opts.basic,
             components: opts.components,
             mods: opts.mods,
+            source_roots: Vec::new(),
         })
     }
 }

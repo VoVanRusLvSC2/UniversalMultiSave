@@ -1,14 +1,13 @@
 //! One call creates a window and its child. A save slot holds the last pair,
 //! while a separately proven journal owns older, still visible generations.
 use super::{surface, ui, Analysis, Module, Output};
-use serde_json::Value;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use ums_galaxy::{
     inventory::domains::root,
     keys::binding_key,
-    source::ScalarText,
     transfer::{
-        art_order, dialogs, pair_history, registry::layout::declaration, Names, Phase, Plan, Row,
+        art_order, dialogs, pair_history, publications, registry::layout::declaration, Names,
+        Phase, Plan, Row,
     },
 };
 
@@ -40,11 +39,9 @@ fn sites(
     if source.contains("UMSF50_Publish") || members.values().map(|(_, n)| *n).sum::<usize>() > 64 {
         return Ok(Default::default());
     }
-    let raw = ast
-        .worker
-        .tree(ast.cache, ast.policy, source.to_owned())
-        .map_err(|e| format!("{e:?}"))?;
-    let tree: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    let tree = ast
+        .project_tree(source)
+        .map_err(|e| format!("Pair ownership tree: {e:?}"))?;
     if tree["errors"].as_array().is_none_or(|v| !v.is_empty()) {
         return Ok(Default::default());
     }
@@ -79,33 +76,27 @@ fn sites(
     )
 }
 
-// Recovery offsets are Unicode scalar indices. Apply all edits to the exact
-// source that was queried, before linking introduced helpers and wrappers.
-fn publish(source: &str, sites: &pair_history::Sites) -> Result<String, String> {
-    let mut edits: BTreeMap<usize, _> = BTreeMap::new();
+/// Ownership was proved on the source, but workers can now contain the
+/// getter. Use the same scalar offsets and declaration as window histories.
+fn publish_segments(
+    code: &str,
+    workers: &str,
+    sites: pair_history::Sites,
+) -> Result<(String, String), String> {
+    let mut edits = publications::Edits::new();
     for (path, (axis, start, end)) in sites {
         if edits
-            .insert(*start, (*end, pair_history::publication(path, axis)))
+            .insert(start, (end, pair_history::publication(&path, &axis)))
             .is_some()
         {
             return Err("Overlapping paired image writes".into());
         }
     }
-    let text = ScalarText::new(source);
-    let mut result = String::new();
-    let mut cursor = 0;
-    for (start, (end, prefix)) in edits {
-        if start < cursor || start >= end {
-            return Err("Invalid image publication range".into());
-        }
-        result.push_str(text.slice(cursor, start));
-        result.push_str(&prefix);
-        result.push_str(text.slice(start, end));
-        result.push(')');
-        cursor = end;
-    }
-    result.push_str(text.slice(cursor, source.chars().count()));
-    Ok(result)
+    let declarations = publications::Declarations {
+        family: true,
+        ..Default::default()
+    };
+    publications::render(code, workers, edits, &declarations)
 }
 
 impl Pairs {
@@ -115,11 +106,22 @@ impl Pairs {
         ui: &ui::Routes,
     ) -> Result<Self, String> {
         let mut out = Self::default();
-        if !m.output.code.contains("libNtve_gf_CreateDialogItemImage") {
+        // Prove ownership before observer wrappers rename setter calls and
+        // before suspending callbacks are split across separate worker bodies.
+        if !m
+            .linking
+            .marker_origin
+            .contains("libNtve_gf_CreateDialogItemImage")
+        {
             return Ok(out);
         }
+        let mut original = m.linking.marker_origin.clone();
+        for (_, script) in &m.linking.originals {
+            original.push('\n');
+            original.push_str(script);
+        }
         let facts = ast
-            .owned_images(&m.output.code, template!("RetainDialogControl"))
+            .owned_images(&original, template!("RetainDialogControl"))
             .map_err(|e| format!("{e:?}"))?;
         let Some(owned) = facts["owned"].as_object() else {
             return Ok(out);
@@ -194,10 +196,15 @@ impl Pairs {
         if out.members.is_empty() {
             return Ok(out);
         }
-        let sites = sites(ast, &m.output.code, &out.members)?;
+        let joined = format!("{}\n{}", m.output.code, m.output.runtime.frames.script);
+        let sites = sites(ast, &joined, &out.members)?;
         out.history = sites.len() == out.members.len();
         if out.history {
-            m.output.code = publish(&m.output.code, &sites)?;
+            (m.output.code, m.output.runtime.frames.script) = publish_segments(
+                &m.output.code,
+                &m.output.runtime.frames.script,
+                sites.clone(),
+            )?;
             out.modules.push(template!("FixedWindow49").into());
             out.modules
                 .extend(pair_history::render(out.members.clone())?);
@@ -296,16 +303,15 @@ impl Pairs {
             }
             .emit(plan, row);
         }
-        let c = surface::Control::default();
+        // Use the ordinary position codec for both capture and readback.
+        // A manually inserted capture leaves UMSX_Prepare without a key.
+        let c = surface::Control {
+            position: Some(surface::Position::default()),
+            ..Default::default()
+        };
         match row.phase {
             Phase::Prepare => Ok(c.prepare(plan, row)),
-            Phase::Save => {
-                let mut out = c.capture(plan, row, &row.key_line)?;
-                let v = &row.field;
-                out.code
-                    .insert_str(0, &format!("if ({v}>0) {{ UMSX_StockPosition47({v}); }} "));
-                Ok(out)
-            }
+            Phase::Save => c.capture(plan, row, &row.key_line),
             _ => Ok(Output::default()),
         }
     }
@@ -315,6 +321,65 @@ impl Pairs {
 mod tests {
     use super::*;
     #[test]
+    fn pair_images_capture_and_verify_the_same_cell() {
+        let plan = Plan {
+            expanded: true,
+            ..Default::default()
+        };
+        for (path, axes) in [
+            ("image", vec![]),
+            ("players[i0].image", vec![("i0".into(), "8".into())]),
+        ] {
+            let row = plan.row(path, "Control", axes, Phase::Save).unwrap();
+            let out = Pairs::default().step(&plan, &row, false).unwrap();
+            assert_eq!(out.code.matches("UMSX_StockPosition47(").count(), 1);
+            assert!(out.readback.contains(&row.key_line));
+            assert!(out
+                .readback
+                .contains(&format!("    UMSX_CheckStock47(k,{path});")));
+            assert_eq!(out.readback.len(), 2 + 2 * row.axes.len());
+        }
+    }
+
+    #[test]
+    fn pair_sites_use_project_syntax_even_with_a_cold_semantic_worker() {
+        use ums_recovery::query::{Cache, Policy, Session};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let tools = crate::coverage::frontend(&root).unwrap();
+        let mut worker = Session::new(tools.bundle("worker").unwrap(), false);
+        let mut ast = Analysis {
+            frontend: &tools,
+            worker: &mut worker,
+            cache: &Cache::default(),
+            policy: Policy::Disabled,
+        };
+        let code = "int win; void Show() { win = DialogLastCreated(); }";
+        let pairs = pair_history::Plans::from([("win".into(), ("missing".into(), 1))]);
+        assert!(sites(&mut ast, code, &pairs).unwrap().is_empty());
+        assert!(!worker.active());
+    }
+
+    #[test]
+    fn publication_rebases_worker_offsets_without_touching_map_text() {
+        let map = "// 🚀";
+        let worker = "x=DialogLastCreated();";
+        let pos = map.chars().count() + 1 + 2;
+        let sites = pair_history::Sites::from([(
+            "x".into(),
+            (String::new(), pos, pos + "DialogLastCreated()".len()),
+        )]);
+        let (before, after) = publish_segments(map, worker, sites).unwrap();
+        assert!(before.ends_with(map));
+        assert_eq!(before.matches("int UMSF50_Publish(").count(), 1);
+        assert!(after.starts_with("x=UMSF50_Publish("));
+        assert_eq!(after.matches("DialogLastCreated").count(), 1);
+        for (start, end) in [(0, pos), (pos, pos + 100)] {
+            let sites = pair_history::Sites::from([("x".into(), (String::new(), start, end))]);
+            assert!(publish_segments(map, worker, sites).is_err());
+        }
+    }
+
+    #[test]
     fn publication_preserves_unicode_and_calls_the_getter_once() {
         let code = "// я🚀\nx=DialogLastCreated();";
         let start = code.split('D').next().unwrap().chars().count();
@@ -322,8 +387,9 @@ mod tests {
             "x".into(),
             (String::new(), start, start + "DialogLastCreated()".len()),
         )]);
-        let result = publish(code, &sites).unwrap();
-        assert!(result.starts_with("// я🚀\nx=UMSF50_Publish("));
+        let (result, worker) = publish_segments(code, "", sites).unwrap();
+        assert!(worker.is_empty());
+        assert!(result.contains("// я🚀\nx=UMSF50_Publish("));
         assert!(result.ends_with(",x,DialogLastCreated());"));
         assert_eq!(result.matches("DialogLastCreated").count(), 1);
     }

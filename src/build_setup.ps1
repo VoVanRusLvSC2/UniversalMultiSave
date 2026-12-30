@@ -1,17 +1,31 @@
-# Build from the generated mod components with Python 3.11+, PyInstaller and tkinterdnd2.
-param([string]$Output = (Join-Path $PSScriptRoot 'dist'))
+# Package the same Rust wizard and CLI that are used for offline QA.
+# The build never writes to the SC2 installation or an existing distribution.
+[CmdletBinding()]
+param(
+    [string]$Output = (Join-Path $PSScriptRoot '../dist/native'),
+    [switch]$Installer,
+    [string]$InnoCompiler
+)
 $ErrorActionPreference = 'Stop'
-$work = Join-Path ([System.IO.Path]::GetTempPath()) ("ums-build-" + [guid]::NewGuid())
-$mod = Join-Path $PSScriptRoot 'UniversalMultiSave.SC2Mod'
-$projectLicense = Join-Path $PSScriptRoot '../LICENSE'
-$license = Join-Path $PSScriptRoot '../docs/mpyq-license.txt'
-$vmLicense = Join-Path $PSScriptRoot '../docs/quickjs-licenses.txt'
-$entry = Join-Path $PSScriptRoot 'setup_ums.py'
-python -c 'import tkinter, tkinterdnd2, PyInstaller'
-if ($LASTEXITCODE) { throw 'Install tkinterdnd2 and PyInstaller in Python with Tk support.' }
-& (Join-Path $PSScriptRoot '../tools/build_native.ps1')
-python -m PyInstaller --hidden-import ums_scenario.parser._ums_native --noconfirm --onefile --windowed --collect-all tkinterdnd2 --add-data "$PSScriptRoot/ums_scenario/frontend/recovery;ums_scenario/frontend/recovery" --add-data "$PSScriptRoot/ums_scenario/catalog/signatures.json;ums_scenario/catalog" --add-data "$PSScriptRoot/ums_scenario/catalog/gui_types.json;ums_scenario/catalog" --add-data "$PSScriptRoot/ums_scenario/catalog/gui_presets.json;ums_scenario/catalog" --add-data "$PSScriptRoot/ums_scenario/catalog/sdk_types.json;ums_scenario/catalog" --add-data "$PSScriptRoot/packer;packer" --name UMS-Setup `
-    --distpath $Output --workpath $work --specpath $work `
-    --add-data "$PSScriptRoot/ums_scenario/galaxy;ums_scenario/galaxy" --add-data "$mod;UniversalMultiSave.SC2Mod" --add-data "$projectLicense;." --add-data "$license;." --add-data "$vmLicense;." $entry
-if ($LASTEXITCODE) { throw 'Could not build UMS-Setup.exe.' }
-Copy-Item -LiteralPath $projectLicense,$license,$vmLicense -Destination $Output
+$root = Split-Path -Parent $PSScriptRoot
+$dest = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
+if ($Installer) {
+    if (!$InnoCompiler) {
+        $InnoCompiler = @(
+            (Join-Path $env:LOCALAPPDATA 'Programs/Inno Setup 6/ISCC.exe'),
+            (Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6/ISCC.exe'),
+            (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+        ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+    }
+    if (!$InnoCompiler -or !(Test-Path -LiteralPath $InnoCompiler -PathType Leaf)) {
+        throw 'Install Inno Setup 6 or provide -InnoCompiler for the optional installer.'
+    }
+}
+& (Join-Path $root 'tools/build-native-wizard.ps1') -Destination $dest -WizardName 'UMS-Setup.exe'
+if ($Installer) {
+    $package = Join-Path $dest 'Installer'
+    New-Item -ItemType Directory -Path $package | Out-Null
+    & $InnoCompiler '/Qp' "/O$package" "/DWizardDir=$dest" (Join-Path $PSScriptRoot 'installer.iss')
+    if ($LASTEXITCODE) { throw 'Inno Setup could not package the native wizard.' }
+}
+Write-Output (Join-Path $dest 'UMS-Setup.exe')

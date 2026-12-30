@@ -23,6 +23,10 @@ use ums_galaxy::{
 #[derive(Default)]
 pub(super) struct Linked {
     pub controls: BTreeMap<String, Control>,
+    // The pipeline emits per-field bindings during capture and preparation.
+    // Keep only family-level evidence here to avoid publishing each binding twice.
+    pub notes: Vec<String>,
+    pub approvals: BTreeMap<String, String>,
     pub checks: Vec<String>,
     pub readback: Vec<String>,
 }
@@ -234,6 +238,7 @@ impl Facts {
                 return Err(format!("Duplicate XML control declaration {}", field.path));
             }
         }
+        let mut approvals = BTreeMap::new();
         let mut visibility = HashMap::new();
         let mut notes = Vec::new();
         if !self.surface.panels.is_empty() {
@@ -244,6 +249,7 @@ impl Facts {
                 .into_iter()
                 .collect();
             for (row, msg, key, layout, initial, note) in self.surface.bind(Some(folder), &report) {
+                approvals.insert(key.clone(), msg.clone());
                 report[row] = msg;
                 if initial == -1 {
                     self.live.insert(key.clone());
@@ -261,7 +267,19 @@ impl Facts {
         let stationary = hooks.stationary();
         external.extend(stationary.iter().cloned());
         passive.extend(stationary);
+        for path in &passive {
+            let prefix = format!("Partial\tControl\t{path}\tStock layout with 1 binding rules.");
+            let mut candidates = report.iter_mut().filter(|line| line.starts_with(&prefix));
+            if let (Some(row), None) = (candidates.next(), candidates.next()) {
+                *row = format!("Supported\tControl\t{path}\tPassive XML binding. Script isolation, vacancy, path and engine type checked.");
+                approvals.insert(path.clone(), row.clone());
+            }
+        }
         let geometry = hooks.geometry(&self.live, &report);
+        for ((path, ..), (index, message)) in geometry.hooks.iter().zip(geometry.updates) {
+            approvals.insert(path.clone(), message.clone());
+            report[index] = message;
+        }
         let startup = Startup::new(fields, fixed, shared, imports.clone(), report);
         let arrays = startup.arrays(self.arrays, &self.rules, &self.positioned, &external);
         let mut checks = vec![];
@@ -272,6 +290,7 @@ impl Facts {
         for edit in arrays {
             notes.push(edit.note);
             let (field, plan) = edit.value;
+            approvals.insert(field.clone(), edit.message);
             slots.insert(field, plan);
         }
         let mut targets = HashMap::new();
@@ -292,9 +311,12 @@ impl Facts {
             notes.push(change.note);
             checks.push(change.value.guard(true));
             readback.push(change.value.guard(false));
+            approvals.insert(change.value.path.clone(), change.message);
             attached.insert(change.value.path);
         }
         let mut linked = Linked {
+            notes: notes.clone(),
+            approvals,
             checks: checks.clone(),
             readback: readback.clone(),
             ..Default::default()
@@ -324,6 +346,9 @@ impl Facts {
                         )
                     });
             let positioned = self.live.contains(&path) || slots.contains_key(&path);
+            if positioned {
+                linked.notes.push(format!("StockPosition\tControl\t{path}"));
+            }
             let control = Control {
                 frames: rules.map(|rules| {
                     rules
@@ -389,6 +414,10 @@ mod tests {
     }
 
     fn emit(tree: Value, destroy: bool) -> Value {
+        fixture(tree, destroy).0
+    }
+
+    fn fixture(tree: Value, destroy: bool) -> (Value, Linked) {
         let mut facts = Facts::read(&tree).unwrap();
         facts.destroys_all = destroy;
         let fields = ["bar[i0]", "panel", "icon"]
@@ -416,8 +445,50 @@ mod tests {
                 External::default(),
             )
             .unwrap()
-            .0
     }
+
+    #[test]
+    fn only_accepted_xml_recipes_have_a_native_verdict() {
+        let (_, linked) = fixture(input(), false);
+        for (path, detail) in [
+            ("bar[i0]", "Startup layout array."),
+            ("panel", "Startup panel, position only"),
+            ("icon", "Startup panel child."),
+        ] {
+            assert!(linked.approvals[path]
+                .starts_with(&format!("Supported\tControl\t{path}\t{detail}")));
+        }
+        assert!(linked
+            .notes
+            .iter()
+            .any(|r| r == "StockPosition\tControl\tbar[i0]"));
+        assert!(!linked
+            .notes
+            .iter()
+            .any(|r| r.starts_with("LayoutBinding\t")));
+        let mut bad = input();
+        bad["widgets"]["stockSlots"][0][6] = json!("foreign");
+        let (_, linked) = fixture(bad, false);
+        assert!(linked.approvals.contains_key("panel"));
+        assert!(!linked.approvals.contains_key("bar[i0]"));
+        assert!(!linked.approvals.contains_key("icon"));
+        assert!(fixture(input(), true).1.approvals.is_empty());
+    }
+
+    #[test]
+    fn passive_proof_needs_stationary_geometry_and_known_startup() {
+        let mut data = input();
+        data["positionedLayouts"] = json!(["bar"]);
+        data["widgets"]["startupPositions"][0][2] = json!(0);
+        let (_, linked) = fixture(data.clone(), false);
+        assert!(linked.controls["panel"].passive && linked.controls["panel"].external);
+        assert!(linked.approvals["panel"].contains("Passive XML binding."));
+        data["widgets"]["startupPositions"][0][3] = json!("unbound");
+        let (_, linked) = fixture(data, false);
+        assert!(!linked.controls["panel"].passive);
+        assert!(!linked.approvals.contains_key("panel"));
+    }
+
     #[test]
     fn sparse_slots_emit_authored_branches_guards_and_attached_fields() {
         let result = emit(input(), false);

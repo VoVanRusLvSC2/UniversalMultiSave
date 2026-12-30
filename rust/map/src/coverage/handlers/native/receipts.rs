@@ -16,11 +16,19 @@ pub(super) struct Receipts {
 }
 
 impl Receipts {
-    pub(super) fn new(plan: &Plan, inventory: &Inventory) -> Self {
+    pub(super) fn new(
+        plan: &Plan,
+        inventory: &Inventory,
+        cinema: bool,
+        conditional: Names,
+    ) -> Self {
         let w = &inventory.windows;
         Self {
             recipes: plan.windows.keys().cloned().collect(),
             values: Values {
+                cinema,
+                conditional,
+                actors: plan.visual_paths.clone(),
                 boards: plan.boards.clone(),
                 checked: plan.checked_boards.clone(),
                 // Only complete board families are safe to clear on destruction.
@@ -63,6 +71,8 @@ impl Receipts {
         let family = declaration(&f.path);
         let managed = match f.kind.as_str() {
             "timer" | "TimerWindow" => false,
+            "actor" if self.values.actors.contains(&family) => false,
+            "Cutscene" if self.values.cinema => false,
             "int" if plan.boards.contains(&family) => false,
             "Objective" => {
                 plan.goals.contains(&family) && !plan.destroyed_all.contains("Objective")

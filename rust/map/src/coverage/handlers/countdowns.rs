@@ -99,6 +99,7 @@ impl Clocks {
         let mut types = BTreeMap::new();
         let mut prepare = BTreeMap::new();
         let mut deferred = vec![];
+        let mut absent_notes = BTreeMap::new();
         for f in fields {
             let kind = &f.kind;
             if !matches!(kind.as_str(), "timer" | "TimerWindow") {
@@ -117,6 +118,7 @@ impl Clocks {
                 match disposition.storage {
                     Storage::Absent => {
                         self.plan.absent.insert(f.path.clone());
+                        absent_notes.insert(f.path.clone(), disposition.notes);
                     }
                     _ => {
                         deferred.extend(disposition.notes);
@@ -151,7 +153,7 @@ impl Clocks {
         let mut absent = self.plan.absent.into_iter().collect::<Vec<_>>();
         absent.sort();
         Ok(
-            json!({"registry":registry,"types":types,"prepare":prepare,"absent":absent,"steps":steps,"deferred":deferred}),
+            json!({"registry":registry,"types":types,"prepare":prepare,"absent":absent,"absentNotes":absent_notes,"steps":steps,"deferred":deferred}),
         )
     }
 }

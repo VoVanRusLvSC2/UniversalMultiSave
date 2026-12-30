@@ -1,5 +1,7 @@
 [workspace]
 members = ["rust/galaxy", "rust/bridge", "rust/map", "rust/recovery"]
+# Python bindings are only built when the legacy reference host is selected.
+default-members = ["rust/galaxy", "rust/map", "rust/recovery"]
 resolver = "2"
 
 [workspace.package]

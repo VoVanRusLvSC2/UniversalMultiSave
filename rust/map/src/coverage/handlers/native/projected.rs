@@ -1,5 +1,7 @@
 //! Link the same Recovery owner projections used for inspection to the phase
 //! router. A surviving-only link can check its owner but cannot allocate.
+#[path = "panel_proofs.rs"]
+mod panel_proofs;
 use super::{strings, surface, Output};
 use crate::coverage::handlers::live_properties;
 use serde_json::Value;

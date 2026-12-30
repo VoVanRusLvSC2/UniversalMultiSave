@@ -1,6 +1,8 @@
 //! Attach repairs that can only run after the parent's initial constructor.
 //! These children are absent before their first publication. Replaying a
 //! parent must never create a control from a later event or a later wait.
+pub mod indexed;
+
 use super::{
     builders::{fragment, single, Loop, Scope},
     diagnostics::Site,

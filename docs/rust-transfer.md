@@ -9,8 +9,8 @@ See the [portable build experiment](native-expanded-preview.md) for all twelve m
 Build the [Win32 wizard](../rust/map/src/bin/ums-wizard/desktop.rs) from the repository root in PowerShell. Use a new destination directory. Keep the executable, archive helper, mod, and Recovery assets together.
 
 ```powershell
-.\tools\build-native-wizard.ps1 -Destination .\native-preview
-.\native-preview\ums-wizard.exe
+.\src\build_setup.ps1 -Output .\native-preview
+.\native-preview\UMS-Setup.exe
 ```
 
 Drop an editable map onto the window and choose **Analyze map** to inspect the source tree and [compile its handlers](expanded-editor-verification.md#standalone-handler-compilation). **Build Expanded** attempts to compile both handlers and field transfers. A successful analysis alone does not guarantee a build. When a transfer is missing, the compiler reports the reason and stops before publishing a map. The secondary world-only action is a separate mode with limited coverage. The preview also supports repacking and recovery from a matching backup.
@@ -24,9 +24,21 @@ The equivalent command in a portable installation is
 
 [Native linking](../rust/map/src/coverage/handlers/native.rs) consumes the same Recovery session as handler compilation. It orders field transfers, binds worker state and lifecycle hooks, and links the resulting script with the staged GUI. The native schema has a separate signature. Use a disposable map and separate test banks. Startup validation checks the packaged entry point. In-game rollback requires separate testing.
 
+The [shared Rust entry point](../rust/map/src/cli.rs) keeps the wizard compatible with `UMS-Setup.exe --prepare` (Expanded by default). For `ums-map.exe`, choose `--expanded` or `--basic` explicitly. Use `--dependency` for directories searched during analysis and `--local-mod` to include an installed dependency in the generated project. The two options have different effects on DocumentInfo.
+
+### Comparing two builds
+
+```powershell
+.\native-preview\ums-map.exe --compare-reports .\before\report.tsv .\after\report.tsv
+```
+
+[Report comparison](../rust/map/src/report_diff.rs) joins by declaration path and type. Check missing fields separately from additional entries, downgrades and resolved fields. New storage can increase the total without degrading an existing transfer. A duplicate verdict or a report with no field verdicts fails comparison.
+
 ### How UI state reaches the bank
 
 [Scheduling](../rust/map/src/coverage/handlers/native/schedule.rs) matches the Recovery declarations with ownership proofs. Each array family keeps its indices. A library may supply its own field projection. The scheduler records unused declarations only when the declaration analysis proves that they have no executable uses. A missing transfer is a build error.
+
+[Phase verification](../rust/galaxy/src/transfer/pipeline.rs) retains the generated line boundaries of each phase. Dense XML controls, panels, recreated dialogs and private seat histories check their transfer against the corresponding phase after local renaming. Required preflight and readback blocks must also be present. These checks cover emitted code. A full rollback in the engine is a separate test.
 
 The [field report](../rust/map/src/coverage/handlers/native/receipts.rs) feeds the selected clock, window, board and objective transfers into the shared value policy. Declaration names alone cannot prove restoration. A specialized lifecycle verdict takes precedence over a generic value description.
 

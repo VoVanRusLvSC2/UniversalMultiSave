@@ -25,6 +25,16 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
     const globals=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" &&
         spell(n.type)==="int").map(n=>spell(n.name)));
     const global=n=>tag(n)==="Identifier" && globals.has(spell(n)) && !localNames.has(spell(n));
+    // Keep literal subscripts in delayed bindings. Rust resolves array types,
+    // sizes and the complete set of writer positions against the same tree.
+    const declared=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration").map(n=>spell(n.name)));
+    function cell(n) {
+        if (tag(n)!=="ElementAccessExpression" || tag(n.expression)!=="Identifier" ||
+            tag(n.argumentExpression)!=="NumericLiteral") return "";
+        const base=spell(n.expression), index=spell(n.argumentExpression);
+        if (!declared.has(base) || localNames.has(base) || !/^(?:0|[1-9][0-9]*)$/.test(index)) return "";
+        return base+"["+index+"]";
+    }
     // A zero-duration fade cannot yield or replace LastCreated. Replay
     // this initializer only when every argument is independent of the map.
     function childBinding(list,index) {
@@ -45,18 +55,21 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
         let key="", bind, waited=false, sibling=false;
         for (let i=0;i<list.length;i++) {
             const expr=direct(list[i]), name=call(expr);
-            if (creates.has(name) && sdkUI(expr) && global(expr.arguments[0]) &&
+            if (creates.has(name) && sdkUI(expr) &&
                 expr.arguments.slice(1).every(constant)) {
                 const [child,initializer]=childBinding(list,i+1);
-                if (assigns(child) && global(child.left) && call(child.right)==="DialogControlLastCreated" &&
+                if (assigns(child) && call(child.right)==="DialogControlLastCreated" &&
                     sdkUI(child.right)) {
-                    const id=spell(child.left);
-                    const recipe=[spell(expr.arguments[0]),id,child.right.pos,
-                        spell(expr)+"; "+initializer+id+"=DialogControlLastCreated();"];
-                    explicitChildren.push(recipe);
-                    // The owner is explicit. Never copy intervening scenario
-                    // operations (random choices, rewards) into this factory.
-                    if (initializer) children.push(recipe);
+                    const owner=cell(expr.arguments[0]);
+                    const id=global(child.left)?spell(child.left):cell(child.left);
+                    if (id && (owner || (global(expr.arguments[0]) && global(child.left)))) {
+                        const recipe=[owner||spell(expr.arguments[0]),id,child.right.expression.pos,
+                            spell(expr)+"; "+initializer+id+"=DialogControlLastCreated();"];
+                        if (!owner) explicitChildren.push(recipe);
+                        // Never copy intervening scenario actions into a factory.
+                        // Rust validates literal siblings as a single group.
+                        if (owner || initializer) children.push(recipe);
+                    }
                 }
             }
             if (name==="DialogCreate") {

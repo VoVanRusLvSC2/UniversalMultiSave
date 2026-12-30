@@ -66,7 +66,14 @@ pub(super) fn compile(
             "Incomplete occupied or vacant UI cell projection".into(),
         ));
     }
-    let gaps = projection.fallback.keys().cloned().collect();
+    // A surviving direct claim for this declaration means the complement
+    // is still used by a different parent. Keep its dynamic slot and key.
+    let gaps = projection
+        .fallback
+        .keys()
+        .filter(|p| !evidence.direct.contains(&declaration(p)))
+        .cloned()
+        .collect();
     let mut plan = evidence
         .plan(&selected, &live, &isolated, &gaps, &Names::new())
         .map_err(Failure::InvalidPlan)?;
@@ -117,6 +124,43 @@ pub(super) fn compile(
 mod tests {
     use super::*;
     use ums_galaxy::inventory::factories::expand;
+
+    #[test]
+    fn mixed_control_array_preserves_the_direct_claim_complement() {
+        let field = Field {
+            kind: "Control".into(),
+            path: "art[i0]".into(),
+            axes: vec![("i0".into(), "5".into())],
+        };
+        let slots = std::collections::HashMap::from([(
+            field.path.clone(),
+            ums_galaxy::transfer::registered::Slot {
+                kind: field.kind.clone(),
+                ..Default::default()
+            },
+        )]);
+        let emitter = Transfers::retained(
+            Names::from([field.path.clone()]),
+            Routes::new(),
+            Routes::from([(field.path.clone(), "i0!=3".into())]),
+            slots,
+            Names::new(),
+        );
+        let mut notes = vec![];
+        let steps = emitter
+            .emit(&field, &mut notes, None, |_| Widget::default())
+            .unwrap();
+        for phase in [1, 2] {
+            assert!(steps[phase].contains("if (i0!=3)"));
+            assert!(steps[phase].contains("UMSL47_Owns(k,true,art[i0])"));
+            assert!(!steps[phase].contains("art[i0]=0"));
+        }
+        assert!(notes
+            .iter()
+            .any(|s| s.starts_with("DirectClaim48\tControl\tart[i0]")));
+        assert!(!notes.iter().any(|s| s.starts_with("VacantSlot48")));
+        assert!(steps[7].contains("UMSL47_Owns("));
+    }
 
     #[test]
     fn mixed_dialog_array_does_not_clear_observed_cells() {

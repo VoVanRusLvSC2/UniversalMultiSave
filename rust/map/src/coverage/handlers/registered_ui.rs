@@ -90,9 +90,13 @@ impl Transfers {
         out.loops(borrowed);
         out.router.widgets.isolated = isolated.keys().cloned().collect();
         out.fades = Fades {
+            gaps: vacant
+                .keys()
+                .filter(|p| !slots.contains_key(*p))
+                .cloned()
+                .collect(),
             slots,
             isolated,
-            gaps: vacant.keys().cloned().collect(),
             observed: out.router.widgets.observed.clone(),
             ..Default::default()
         };
@@ -138,13 +142,14 @@ impl Transfers {
             let code = match route {
                 Route::Registered => {
                     let slot = slot.or_else(|| fades.slots.get(path));
-                    let target = if let Some(condition) = vacant.get(path) {
-                        Target::Vacant(condition.clone())
-                    } else if let Some(parent) = fades.isolated.get(path) {
-                        Target::Isolated(parent.clone())
-                    } else {
-                        Target::Observed(Box::new(widget(phase)))
-                    };
+                    let target =
+                        if let Some(condition) = vacant.get(path).filter(|_| slot.is_none()) {
+                            Target::Vacant(condition.clone())
+                        } else if let Some(parent) = fades.isolated.get(path) {
+                            Target::Isolated(parent.clone())
+                        } else {
+                            Target::Observed(Box::new(widget(phase)))
+                        };
                     let out = target
                         .emit(&row, &row.key_line, slot)
                         .map_err(Failure::InvalidPlan)?;
@@ -152,7 +157,13 @@ impl Transfers {
                     readback.extend(out.readback);
                     links.extend(out.links);
                     notes.extend(out.report);
-                    out.code
+                    if let Some(condition) = vacant.get(path).filter(|_| slot.is_some()) {
+                        // Mixed families keep the original per-index claims
+                        // except where a concrete cell has an owned factory.
+                        format!("if ({condition}) {{ {} }}", out.code)
+                    } else {
+                        out.code
+                    }
                 }
                 Route::Native if phase == Phase::Refresh => stmt.code,
                 _ => {
@@ -165,7 +176,7 @@ impl Transfers {
             step.push(lines.join("\n"));
         }
         step.extend([checks.join("\n"), readback.join("\n"), links.join("\n")]);
-        if f.kind == "Control" && !vacant.contains_key(path) {
+        if f.kind == "Control" && !fades.gaps.contains(path) {
             if fades.factories.contains(path) {
                 notes.push(format!("OwnedPosition\tControl\t{path}"));
             }

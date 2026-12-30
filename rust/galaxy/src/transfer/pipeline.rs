@@ -26,11 +26,71 @@ pub struct Schedule {
 }
 #[derive(Default)]
 pub struct Program {
+    // The same key assignment can occur in several generated functions.
+    // Retain phase boundaries until all transfer proofs have been checked.
+    phases: Vec<(Phase, std::ops::Range<usize>)>,
     pub lines: Vec<String>,
     pub checks: Vec<String>,
     pub readback: Vec<String>,
     pub links: Vec<String>,
     pub report: Vec<String>,
+}
+
+fn contains(lines: &[String], block: &[String]) -> bool {
+    block.is_empty() || lines.windows(block.len()).any(|w| w == block)
+}
+
+fn once(lines: &[String], block: &[String]) -> bool {
+    !block.is_empty()
+        && lines
+            .windows(block.len())
+            .filter(|w| *w == block)
+            .take(2)
+            .count()
+            == 1
+}
+
+impl Program {
+    /// Confirm exactly one dense field transfer in its assigned phase, after
+    /// compiler-local renaming. Guards are assembled separately from the body.
+    /// A sparse or shared transfer requires a different proof.
+    pub fn confirms(
+        &self,
+        pipeline: &Pipeline<'_>,
+        row: &Row,
+        output: &Output,
+    ) -> Result<bool, String> {
+        let Some((_, range)) = self.phases.iter().find(|(p, _)| *p == row.phase) else {
+            return Ok(false);
+        };
+        let Some(lines) = self.lines.get(range.clone()) else {
+            return Ok(false);
+        };
+        let (route, mut stmt) = pipeline.router.route(pipeline.plan, row)?;
+        if row.compact()
+            || output.code.is_empty()
+            || matches!(route, Route::Skip | Route::Shared | Route::Inline(_))
+        {
+            return Ok(false);
+        }
+        let mut block = pipeline.router.opening(pipeline.plan, row, &mut stmt)?;
+        block.extend(row.finish(&output.code)?);
+        if !pipeline.closing.labels.is_empty() {
+            for line in &mut block {
+                *line = super::names::rename(line, &pipeline.closing.labels)?;
+            }
+        }
+        Ok(once(lines, &block)
+            && contains(&self.checks, &stmt.checks)
+            && contains(&self.checks, &output.checks)
+            && contains(&self.readback, &output.readback)
+            && contains(&self.report, &output.report))
+    }
+
+    /// Panels require distinct owner guards at both validation points.
+    pub fn unique_guards(&self, output: &Output) -> bool {
+        once(&self.checks, &output.checks) && once(&self.readback, &output.readback)
+    }
 }
 
 pub struct Site<'a> {
@@ -159,6 +219,7 @@ impl Pipeline<'_> {
             } else {
                 vec![]
             };
+            let start = result.lines.len();
             result.lines.extend(self.closing.finish(
                 self.setup,
                 phase,
@@ -167,6 +228,7 @@ impl Pipeline<'_> {
                 links,
                 probes,
             )?);
+            result.phases.push((phase, start..result.lines.len()));
         }
         Ok(result)
     }
