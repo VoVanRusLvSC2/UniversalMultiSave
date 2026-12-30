@@ -38,6 +38,19 @@ function execute(body) {
     vm.runInNewContext(js, api, {timeout: 1000});
 }
 execute(helper);
+for (const shape of [false, true]) {
+    for (const cell of [false, true]) {
+        let checked = 0;
+        api.UMSF49_VerifyWindow = (key, id) => key === "W" && id === 2 && shape;
+        api.UMSF49_FixedCell = (key, id, occupied, before) => {
+            checked++;
+            assert.deepEqual([key, id, occupied, before], ["W", 2, true, false]);
+            return cell;
+        };
+        assert.equal(api.UMSF51_CheckActiveWindow("W", 2), shape && cell);
+        assert.equal(checked, Number(shape));
+    }
+}
 const slots = [1, editBox, -1, 3];
 for (let cycle = 0; cycle <= 100; cycle++) {
     controls.clear();

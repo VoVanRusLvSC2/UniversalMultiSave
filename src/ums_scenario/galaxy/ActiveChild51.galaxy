@@ -1,3 +1,9 @@
+// The graph dispatcher owns direct VerifyWindow calls in AutoRestore.
+// Active groups choose a single seat at runtime and verify it once.
+bool UMSF51_CheckActiveWindow(string key,int id) {
+    return UMSF49_VerifyWindow(key,id) && UMSF49_FixedCell(key,id,true,false);
+}
+
 // An active-seat alias is not a second control. The caller transfers the
 // physical surface once. Existing keeps a generation witness for each slot.
 bool UMSF51_ActiveChild(string key,int id,int parent,int kind,int phase) {

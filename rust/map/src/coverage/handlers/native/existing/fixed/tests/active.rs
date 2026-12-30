@@ -167,6 +167,11 @@ fn active_group_is_atomic_and_requires_each_transfer_guard() {
         })
         .unwrap();
     entries.verify(&pipeline, &body).unwrap();
+    // The packed owner verifier reserves direct calls for graph-owned
+    // windows. An alias must go through its once-per-group check.
+    let restore = body.lines.join("\n");
+    assert_eq!(restore.matches("UMSF51_CheckActiveWindow(").count(), 1);
+    assert!(!restore.contains("UMSF49_VerifyWindow("));
     let checks = body.checks.clone();
     body.checks
         .retain(|s| !s.contains("UMSF51_ActiveChild(k,icons"));

@@ -240,7 +240,7 @@ int {lead}Owner() {{
             }
             Phase::Restore if !control => {
                 out.code = one(format!(
-                    "if (!UMSF49_VerifyWindow(k,{id}) || !UMSF49_FixedCell(k,{id},true,false)) {{ return; }}"
+                    "if (!UMSF51_CheckActiveWindow(k,{id})) {{ return; }}"
                 ));
             }
             Phase::Restore => {}
