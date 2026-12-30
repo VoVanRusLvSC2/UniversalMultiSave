@@ -159,6 +159,7 @@ impl Analysis<'_> {
         {
             return Ok(None);
         }
+        let mut lifespan = super::panel_slots::Lifespan::default();
         let mut selected = None;
         for (i, s) in sources.iter().enumerate() {
             if !s.contains("Dialog") {
@@ -166,6 +167,7 @@ impl Analysis<'_> {
             }
             let raw = self.worker.tree(self.cache, self.policy, s.clone())?;
             let tree = crate::parse::decode(&raw)?;
+            lifespan.add(i, &tree["widgets"])?;
             let Some((syntax, calls)) = owned(&tree)? else {
                 return Ok(None);
             };
@@ -196,6 +198,16 @@ impl Analysis<'_> {
 
         let mut panels = Panels::default();
         let mut source = sources[i].clone();
+        let mut guarded = lifespan.guarded(i, &mut source)?;
+        if !guarded.is_empty() {
+            tree = crate::parse::decode(&self.worker.tree(
+                self.cache,
+                self.policy,
+                source.clone(),
+            )?)?;
+            (syntax, calls) = owned(&tree)?
+                .ok_or_else(|| Failure::InvalidPlan("Lost guarded window ownership".into()))?;
+        }
         if !others
             .iter()
             .any(|s| s.contains("TriggerAddEventDialogControl"))
@@ -286,7 +298,15 @@ impl Analysis<'_> {
             panels.registered.subscriptions =
                 crate::analysis::widget_rows::Subscriptions::read(&tree["widgets"], &others)?;
         }
-        let observed = syntax.observe(&Default::default());
+        for name in panels
+            .registered
+            .fields
+            .keys()
+            .chain(panels.families.iter().map(|r| &r.0))
+        {
+            guarded.remove(name);
+        }
+        let observed = syntax.observe(&guarded);
         let mut sites = Sites::new();
         let mut fields = std::collections::HashSet::new();
         for (field, kind, at) in &syntax.registrations {
@@ -355,11 +375,9 @@ impl Analysis<'_> {
                 }
             }
         }
-        let mut claims = syntax
-            .stamps(&fields, &panels.registered.indexed)
-            .map_err(Failure::InvalidPlan)?;
         let mut state = ums_galaxy::inventory::widget_sites::State {
-            observed: syntax.observe(&Default::default()).available,
+            observed: observed.fields.into_iter().collect(),
+            guarded,
             scalars: panels
                 .registered
                 .factories
@@ -369,6 +387,20 @@ impl Analysis<'_> {
                 .collect(),
             ..Default::default()
         };
+        let mut claims = syntax
+            .stamps(&state.scalars, &panels.registered.indexed)
+            .map_err(Failure::InvalidPlan)?;
+        let mut literal = std::collections::HashMap::<String, ums_galaxy::transfer::Names>::new();
+        for path in &state.scalars {
+            let key = ums_galaxy::transfer::registry::layout::declaration(path);
+            if panels.registered.indexed.contains(&key) {
+                literal.entry(key).or_default().insert(path.clone());
+            }
+        }
+        let (cells, notes) = syntax
+            .cells(&literal, &state, &claims)
+            .map_err(Failure::InvalidPlan)?;
+        state.cells = cells;
         syntax.borrow(&mut state, &others, &mut claims, false);
         for key in panels.registered.fields.keys() {
             if syntax.borrowed_only.contains(key) && !state.borrowed.contains(key) {
@@ -397,7 +429,7 @@ impl Analysis<'_> {
         state
             .scalars
             .extend(panels.registered.indexed.iter().cloned());
-        let assignments = syntax.assign(
+        let mut assignments = syntax.assign(
             &mut state,
             &others,
             Assignments {
@@ -406,6 +438,41 @@ impl Analysis<'_> {
                 ..Default::default()
             },
         );
+        panels.registered.slots = super::panel_slots::Slots::bind(
+            &tree["widgets"],
+            &syntax,
+            &state,
+            &mut assignments,
+            &others,
+            notes,
+        )?;
+        for key in state
+            .claimed
+            .iter()
+            .chain(assignments.counts.keys())
+            .chain(state.borrowed.iter())
+        {
+            if let Some(kind) = state.observed.get(key) {
+                panels
+                    .registered
+                    .fields
+                    .entry(key.clone())
+                    .or_insert_with(|| kind.clone());
+            }
+        }
+        for (key, parent) in &state.guarded {
+            panels
+                .registered
+                .fields
+                .entry(key.clone())
+                .or_insert_with(|| {
+                    if key == parent {
+                        "Dialog".into()
+                    } else {
+                        "Control".into()
+                    }
+                });
+        }
         panels.registered.direct = state.claimed;
         panels.registered.borrowed = state.borrowed.into_iter().collect();
         panels.registered.locals = state

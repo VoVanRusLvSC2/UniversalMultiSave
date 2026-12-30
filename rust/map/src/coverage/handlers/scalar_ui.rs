@@ -26,12 +26,21 @@ pub(super) fn compile(input: &Inputs<'_>, fields: &[Field]) -> Result<Value, Fai
         .iter()
         .map(|(path, (parent, _))| (path.clone(), parent.clone()))
         .collect();
-    if scalar.is_empty() {
+    let slots = &private.slots.evidence;
+    if scalar.is_empty()
+        && slots.direct.is_empty()
+        && slots.borrowed.is_empty()
+        && slots.branches.is_empty()
+        && private.slots.isolated.is_empty()
+    {
         return Ok(Value::Null);
     }
     let observed = fields.iter().map(|f| f.path.clone()).collect();
     let keys: Names = scalar.keys().cloned().collect();
-    let projection = expand(fields, &observed, &keys).map_err(Failure::InvalidPlan)?;
+    let mut occupied = keys.clone();
+    occupied.extend(slots.cells.iter().cloned());
+    let projection = expand(fields, &observed, &occupied).map_err(Failure::InvalidPlan)?;
+    let retained = super::retained_ui::compile(input, fields, &projection, &keys)?;
     let mut rows = vec![];
     for (i, literal) in projection.cells {
         let source = &fields[i];
@@ -149,5 +158,5 @@ pub(super) fn compile(input: &Inputs<'_>, fields: &[Field]) -> Result<Value, Fai
         })?);
     }
     loops.emit(input, fields, &profiles, &mut steps, &mut notes)?;
-    Ok(json!({"steps":steps,"report":notes,"guards":guards}))
+    Ok(json!({"retained":retained,"steps":steps,"report":notes,"guards":guards}))
 }

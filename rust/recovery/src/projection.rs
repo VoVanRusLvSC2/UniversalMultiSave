@@ -7,6 +7,7 @@ pub mod dynamic_plan;
 pub(crate) mod helpers;
 pub mod library;
 pub mod mirrors;
+pub(crate) mod panel_slots;
 mod waits;
 use crate::{
     analysis::Analysis,

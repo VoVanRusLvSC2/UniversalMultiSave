@@ -482,6 +482,28 @@ cell has a constructor but lacks a complete window profile, so the compiler
 does not claim full readback coverage. A matching reference does not prove
 that this window or a dynamic caption survives every game transition.
 
+## Retained slots and worker images
+
+The Rust handler compiler now separates constructor ownership from a live
+reference. Recovery joins writes, retirement sites and sibling claims before
+adding guards to an include. For mixed arrays the empty-slot pass skips
+occupied cells. Panel children follow their parent and recorded row order.
+
+Star Party supplied 62 retained transfers, including 22 vacant slots, plus
+30 fade bindings and six panel repairs. The verifier compares the emitted
+slot operations, panel links, preflight checks and verification routines with
+the packed reference. The private UI comparison now covers 1,306 report rows.
+
+A separate Recovery query checks worker-created images against the map and
+its includes. It requires a literal constructor, a single writer for each
+handle, a surviving parent and direct worker-owned destroy statements.
+The worker releases its key on destruction. Restore can recreate the image
+without running the gameplay callback. Identity checks are inline. This
+does not establish independent readback of every rendered property.
+
+These comparisons measure the Rust port against existing archives. They do
+not measure gameplay or reduce the reference Partial count.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

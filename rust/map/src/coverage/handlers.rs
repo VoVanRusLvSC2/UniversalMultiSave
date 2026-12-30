@@ -197,6 +197,7 @@ mod media;
 mod observers;
 mod presentation;
 mod registered_ui;
+mod retained_ui;
 mod scalar_ui;
 mod shared_ui;
 mod sight;
@@ -561,6 +562,8 @@ impl Compiler<'_> {
             !fixed.is_empty(),
             &references,
         )?;
+        let worker_images =
+            ast.worker_images(&mut output.runtime.frames.script, &output.code, &includes)?;
         let media = media::Sources {
             original: &combined,
             fields: &state.plan.storage.fields,
@@ -733,6 +736,7 @@ impl Compiler<'_> {
         inventory.dialogs = dialog_families::compile(
             &mut ast,
             dialog_families::Inputs {
+                worker_images: &worker_images,
                 indexed: &anonymous,
                 private: &panels.registered,
                 projection: &inventory.dialogs,

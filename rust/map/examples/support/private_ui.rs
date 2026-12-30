@@ -12,7 +12,13 @@ fn compare(mut native: Vec<String>, report: &str) -> io::Result<()> {
             let mut columns = s.split('\t');
             match columns.next()? {
                 "IndexedWidget48" => columns.next(),
-                "ScalarWidgetFactory" | "LoopRepair50" | "LayerRow50" => columns.nth(1),
+                "ScalarWidgetFactory"
+                | "LoopRepair50"
+                | "LayerRow50"
+                | "DirectClaim48"
+                | "BorrowedSlot48"
+                | "GuardedClaim48"
+                | "BranchClaim48" => columns.nth(1),
                 _ => None,
             }
         })
@@ -48,7 +54,17 @@ fn compare(mut native: Vec<String>, report: &str) -> io::Result<()> {
             matches!(
                 row.split('\t').next(),
                 Some(
-                    "InheritedLabel"
+                    "ObservedCell48"
+                        | "RepeatedClaims48"
+                        | "VacantSlot48"
+                        | "PanelRepair49"
+                        | "PanelRows50"
+                        | "PanelShell50"
+                        | "PanelRoot49"
+                        | "PanelOrder49"
+                        | "GuardedClaim48"
+                        | "BranchClaim48"
+                        | "InheritedLabel"
                         | "SiblingOrder49"
                         | "IndexedWidget48"
                         | "AnonymousWidget48"
@@ -93,12 +109,6 @@ pub(super) fn verify(data: &Value, report: &str) -> io::Result<()> {
     let delayed: Vec<(String, String)> = serde_json::from_value(raw["delayed"].clone())?;
     let layers: Vec<String> = serde_json::from_value(raw["layers"][0].clone())?;
     native.extend(layers);
-    let array_path = |mut key: String| {
-        for i in 0..key.matches("[]").count() {
-            key = key.replacen("[]", &format!("[i{i}]"), 1);
-        }
-        key
-    };
     for key in ["indexed", "scalar"] {
         let plan = &data["fieldInventory"]["dialogBuilders"][key];
         if !plan.is_null() {
@@ -107,25 +117,11 @@ pub(super) fn verify(data: &Value, report: &str) -> io::Result<()> {
             )?);
         }
     }
-    let replayed: std::collections::HashSet<String> = native
-        .iter()
-        .filter_map(|s| {
-            s.strip_prefix("BorrowedReplay49\tControl\t")?
-                .split('\t')
-                .next()
-                .map(str::to_owned)
-        })
-        .collect();
-    let borrowed: Vec<String> = serde_json::from_value(raw["borrowed"].clone())?;
-    for field in borrowed {
-        let path = array_path(field);
-        // Replay transfers produce their own refresh evidence. Other
-        // borrowed callbacks still belong to the separate include pass.
-        if replayed.contains(&path) {
-            continue;
-        }
-        let key = ums_galaxy::keys::binding_key(&path, "Control");
-        native.push(format!("BorrowedControl48\t{path}\t{key}"));
+    let retained = &data["fieldInventory"]["dialogBuilders"]["scalar"]["retained"];
+    if !retained.is_null() {
+        native.extend(serde_json::from_value::<Vec<String>>(
+            retained["report"].clone(),
+        )?);
     }
     if raw["deferred"].as_array().is_some_and(|v| !v.is_empty()) {
         return Err(invalid(format!(

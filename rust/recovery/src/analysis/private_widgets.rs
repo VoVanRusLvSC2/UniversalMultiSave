@@ -20,6 +20,7 @@ use ums_galaxy::{
 
 #[derive(Default)]
 pub struct Private {
+    pub slots: crate::projection::panel_slots::Slots,
     pub subscriptions: super::widget_rows::Subscriptions,
     pub siblings: Vec<Vec<String>>,
     pub hosts: Routes,
@@ -357,6 +358,7 @@ impl Analysis<'_> {
         );
         let hosts = super::panels::relative_hosts(w, others, &links, &mut subscriptions.windows)?;
         Ok(Private {
+            slots: Default::default(),
             direct: Names::new(),
             members,
             layers_plan: children,

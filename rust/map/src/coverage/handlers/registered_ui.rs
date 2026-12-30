@@ -54,6 +54,7 @@ pub(super) struct Transfers {
     router: Router,
     plan: Plan,
     fades: Fades,
+    vacant: Routes,
 }
 impl Transfers {
     pub fn new(paths: Names, indexed: bool) -> Self {
@@ -75,7 +76,28 @@ impl Transfers {
             plan,
             router,
             fades,
+            vacant: Routes::new(),
         }
+    }
+    pub fn retained(
+        paths: Names,
+        isolated: Routes,
+        vacant: Routes,
+        slots: HashMap<String, ums_galaxy::transfer::registered::Slot>,
+        borrowed: Names,
+    ) -> Self {
+        let mut out = Self::new(paths, false);
+        out.loops(borrowed);
+        out.router.widgets.isolated = isolated.keys().cloned().collect();
+        out.fades = Fades {
+            slots,
+            isolated,
+            gaps: vacant.keys().cloned().collect(),
+            observed: out.router.widgets.observed.clone(),
+            ..Default::default()
+        };
+        out.vacant = vacant;
+        out
     }
     pub fn loops(&mut self, borrowed: Names) {
         self.router.widgets.borrowed = borrowed;
@@ -92,6 +114,7 @@ impl Transfers {
             router,
             plan,
             fades,
+            vacant,
         } = self;
         let path = &f.path;
         let mut checks = vec![];
@@ -114,7 +137,14 @@ impl Transfers {
             notes.extend(stmt.report);
             let code = match route {
                 Route::Registered => {
-                    let target = Target::Observed(Box::new(widget(phase)));
+                    let slot = slot.or_else(|| fades.slots.get(path));
+                    let target = if let Some(condition) = vacant.get(path) {
+                        Target::Vacant(condition.clone())
+                    } else if let Some(parent) = fades.isolated.get(path) {
+                        Target::Isolated(parent.clone())
+                    } else {
+                        Target::Observed(Box::new(widget(phase)))
+                    };
                     let out = target
                         .emit(&row, &row.key_line, slot)
                         .map_err(Failure::InvalidPlan)?;
@@ -135,8 +165,10 @@ impl Transfers {
             step.push(lines.join("\n"));
         }
         step.extend([checks.join("\n"), readback.join("\n"), links.join("\n")]);
-        if f.kind == "Control" {
-            notes.push(format!("OwnedPosition\tControl\t{path}"));
+        if f.kind == "Control" && !vacant.contains_key(path) {
+            if fades.factories.contains(path) {
+                notes.push(format!("OwnedPosition\tControl\t{path}"));
+            }
             let (code, note) = fades.fragment(path, &f.axes).ok_or_else(|| {
                 Failure::InvalidPlan(format!("Missing fade ownership for {path}"))
             })?;

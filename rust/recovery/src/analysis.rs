@@ -53,6 +53,7 @@ mod visual;
 pub(crate) mod widget_rows;
 mod widget_types;
 pub mod worker;
+mod worker_images;
 
 pub struct Analysis<'a> {
     pub frontend: &'a Frontend,
@@ -244,7 +245,7 @@ impl Analysis<'_> {
 mod tests {
     use super::*;
     use std::path::Path;
-    fn frontend() -> Frontend {
+    pub(super) fn frontend() -> Frontend {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
         let read = |name: &str| std::fs::read_to_string(root.join("catalog").join(name)).unwrap();
         Frontend::load(

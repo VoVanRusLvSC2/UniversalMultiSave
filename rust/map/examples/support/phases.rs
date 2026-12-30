@@ -226,6 +226,95 @@ pub(super) fn verify_with_layouts(
             }
         }
     }
+    if let Some(plan) = children
+        .map(|c| &c["scalar"]["retained"])
+        .filter(|p| !p.is_null())
+    {
+        let report: Vec<String> = serde_json::from_value(plan["report"].clone())?;
+        let mut paths = HashSet::new();
+        let mut vacant = HashSet::new();
+        let mut fade_paths = HashSet::new();
+        let mut refresh = HashSet::new();
+        for row in &report {
+            let mut columns = row.split('\t');
+            let (Some(tag), Some(_), Some(path)) = (columns.next(), columns.next(), columns.next())
+            else {
+                continue;
+            };
+            match tag {
+                "DirectClaim48" | "BranchClaim48" | "GuardedClaim48" | "BorrowedSlot48"
+                | "VacantSlot48" => {
+                    if !paths.insert(path) {
+                        return Err(invalid(format!("Duplicate slot ownership {path}")));
+                    }
+                    if tag == "VacantSlot48" {
+                        vacant.insert(path);
+                    }
+                    if tag == "BorrowedSlot48" {
+                        refresh.insert(path);
+                    }
+                }
+                "WidgetFadeHold" => {
+                    fade_paths.insert(path);
+                }
+                _ => {}
+            }
+        }
+        let isolated: HashMap<String, String> = serde_json::from_value(plan["isolated"].clone())?;
+        paths.extend(isolated.keys().map(String::as_str));
+        let steps: Vec<[String; 8]> = serde_json::from_value(plan["steps"].clone())?;
+        for [path, save, prepare, index, check, readback, links, fade] in steps {
+            if !paths.remove(path.as_str()) || !visited.insert(path.clone()) {
+                return Err(invalid(format!(
+                    "Unowned or duplicate retained field {path}"
+                )));
+            }
+            for (phase, body, required) in [
+                (names[1], save, true),
+                (names[6], prepare, true),
+                (names[0], index, refresh.contains(path.as_str())),
+                (names[3], check, vacant.contains(path.as_str())),
+                (names[7], readback, false),
+                (names[1], links, false),
+                (names[8], fade, fade_paths.contains(path.as_str())),
+            ] {
+                if required == body.is_empty()
+                    || required && !matches_once(phase, &stream(&linked(&body)?)?)
+                {
+                    return Err(invalid(format!(
+                        "Retained transfer differs in {phase} for {path}"
+                    )));
+                }
+            }
+        }
+        if !paths.is_empty() {
+            return Err(invalid(format!("Missing retained transfers {paths:?}")));
+        }
+        for (key, phase) in [
+            ("checks", names[3]),
+            ("verification", names[7]),
+            ("links", names[1]),
+        ] {
+            let lines: Vec<String> = serde_json::from_value(plan[key].clone())?;
+            if !lines.is_empty() && !matches_once(phase, &stream(&linked(&lines.join("\n"))?)?) {
+                return Err(invalid(format!("Panel {key} differ in {phase}")));
+            }
+        }
+        for source in serde_json::from_value::<Vec<String>>(plan["surfaces"].clone())? {
+            let body = linked(&source)?;
+            let target = stream(&body)?;
+            if target.is_empty()
+                || words
+                    .windows(target.len())
+                    .filter(|w| *w == target)
+                    .take(2)
+                    .count()
+                    != 1
+            {
+                return Err(invalid("Missing or repeated panel surface"));
+            }
+        }
+    }
     if let Some(rows) = children.and_then(|c| c.get("sharedSteps")) {
         for row in rows
             .as_array()

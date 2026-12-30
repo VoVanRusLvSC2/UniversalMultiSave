@@ -19,6 +19,7 @@ use ums_galaxy::{
 };
 
 pub(super) struct Inputs<'a> {
+    pub worker_images: &'a BTreeMap<String, (String, String)>,
     pub indexed: &'a ums_galaxy::inventory::widget_sites::slots::Plan,
     pub private: &'a ums_recovery::analysis::private_widgets::Private,
     pub labels: &'a ums_galaxy::frames::scroll::Claims,
@@ -370,7 +371,55 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
     let mut steps = vec![];
     let mut checks = vec![];
     let mut readback = vec![];
+    let mut emit = |child: &str, widget: Widget, notes: &mut Vec<String>| -> Result<(), Failure> {
+        let save = plan
+            .row(child, "Control", vec![], Phase::Save)
+            .map_err(Failure::InvalidPlan)?;
+        let prepare = plan
+            .row(child, "Control", vec![], Phase::Prepare)
+            .map_err(Failure::InvalidPlan)?;
+        let capture = widget
+            .capture(&plan, &save, &save.key_line)
+            .map_err(Failure::InvalidPlan)?;
+        let restore = widget.prepare(&plan, &prepare);
+        let mut write = save.begin();
+        write.extend(save.finish(&capture.code).map_err(Failure::InvalidPlan)?);
+        let mut load = prepare.begin();
+        load.extend(
+            prepare
+                .finish(&restore.code)
+                .map_err(Failure::InvalidPlan)?,
+        );
+        checks.extend(capture.checks);
+        // Worker image recovery binds the new ID inline. It does not emit
+        // a separate property readback, so never publish an empty verifier.
+        if widget.worker.is_none() || !capture.readback.is_empty() {
+            readback.push(capture.readback.join("\n"));
+        }
+        notes.extend(capture.report);
+        steps.push(json!([child, write.join("\n"), load.join("\n")]));
+        Ok(())
+    };
+    for (child, recipe) in input.worker_images {
+        if !input.controls.iter().any(|f| f.path == *child) {
+            return Err(Failure::InvalidPlan(format!(
+                "Worker image has no storage: {child}"
+            )));
+        }
+        notes.extend(ums_galaxy::inventory::policy::Widget::Image.report(child, "Control"));
+        emit(
+            child,
+            Widget {
+                worker: Some(recipe.clone()),
+                ..Default::default()
+            },
+            &mut notes,
+        )?;
+    }
     for (child, row) in children {
+        if input.worker_images.contains_key(child) {
+            continue;
+        }
         if !policy.children.contains(child) {
             deferred.insert(child.clone());
             continue;
@@ -396,28 +445,7 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
             position: Some(Position::default()),
             ..Default::default()
         };
-        let save = plan
-            .row(child, "Control", vec![], Phase::Save)
-            .map_err(Failure::InvalidPlan)?;
-        let prepare = plan
-            .row(child, "Control", vec![], Phase::Prepare)
-            .map_err(Failure::InvalidPlan)?;
-        let capture = widget
-            .capture(&plan, &save, &save.key_line)
-            .map_err(Failure::InvalidPlan)?;
-        let restore = widget.prepare(&plan, &prepare);
-        let mut write = save.begin();
-        write.extend(save.finish(&capture.code).map_err(Failure::InvalidPlan)?);
-        let mut load = prepare.begin();
-        load.extend(
-            prepare
-                .finish(&restore.code)
-                .map_err(Failure::InvalidPlan)?,
-        );
-        checks.extend(capture.checks);
-        readback.push(capture.readback.join("\n"));
-        notes.extend(capture.report);
-        steps.push(json!([child, write.join("\n"), load.join("\n")]));
+        emit(child, widget, &mut notes)?;
     }
     let mut registered = BTreeSet::new();
     for (path, recipe) in builders {
