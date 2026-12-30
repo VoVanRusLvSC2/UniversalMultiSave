@@ -21,12 +21,12 @@ pub struct Evidence {
     pub callers: Vec<Call>,
 }
 
-struct Source<'a> {
-    items: Vec<Token<'a>>,
+pub(super) struct Source<'a> {
+    pub(super) items: Vec<Token<'a>>,
     counts: HashMap<&'a str, usize>,
 }
 impl<'a> Source<'a> {
-    fn new(code: &'a str) -> Result<Self, String> {
+    pub(super) fn new(code: &'a str) -> Result<Self, String> {
         let items = tokens(code)
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
@@ -37,11 +37,11 @@ impl<'a> Source<'a> {
         Ok(Self { items, counts })
     }
 
-    fn count(&self, text: &str) -> usize {
+    pub(super) fn count(&self, text: &str) -> usize {
         self.counts.get(text).copied().unwrap_or(0)
     }
 
-    fn span(&self, row: &Call) -> Option<&[Token<'a>]> {
+    pub(super) fn span(&self, row: &Call) -> Option<&[Token<'a>]> {
         let (start, end, _, name, _) = row;
         let lo = self.items.partition_point(|t| t.start < *start);
         let hi = self.items.partition_point(|t| t.end <= *end);
@@ -199,7 +199,7 @@ pub fn bindings(mut readers: Clocks, observed: Observed) -> BTreeMap<String, Vec
 pub type Eligible = BTreeMap<String, (super::lower::Candidate, Vec<String>)>;
 #[derive(Default)]
 pub struct Pending {
-    pub candidates: super::lower::Candidates,
+    pub candidates: BTreeMap<String, super::lower::Candidate>,
     pub readers: Clocks,
 }
 

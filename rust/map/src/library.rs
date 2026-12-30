@@ -22,6 +22,7 @@ pub mod lower;
 pub mod projection;
 pub mod provider;
 pub mod reader;
+pub mod startup;
 pub mod surfaces;
 pub mod widgets;
 pub type Types = BTreeMap<String, Option<String>>;

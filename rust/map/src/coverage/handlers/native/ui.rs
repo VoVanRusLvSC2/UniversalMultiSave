@@ -94,6 +94,7 @@ impl Routes {
             Some(Owner::Selection) => "selection",
             Some(Owner::Pair) if self.pairs.history => "pair-history",
             Some(Owner::Pair) => "pair",
+            None if self.existing.builders.contains(path) => "builder",
             None if module.direct_widget(path) => "direct",
             None if self.existing.kind(path).is_some() => "existing-v1",
             None => "external",

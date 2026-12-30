@@ -11,6 +11,7 @@ use ums_galaxy::{
         registered::{fades::Fades, Target, Widget},
         registry::{
             factories::Factories,
+            layout::declaration,
             subscriptions::{Origin, Owners},
         },
         router::{Route, Router},
@@ -46,6 +47,16 @@ pub(super) fn profiles(
             p.path, p.parent, p.native, p.operations
         ));
         profiles.insert(p.path, (p.native, p.mask));
+    }
+    // A seat-specific listener may prevent a full binding proof. Keep the
+    // typed per-seat caption/geometry checks, without promoting the verdict.
+    for path in factories.loops.keys() {
+        let key = declaration(path);
+        if input.private.sparse_buttons.contains(&key) {
+            profiles
+                .entry(path.clone())
+                .or_insert_with(|| ("c_triggerControlTypeButton".into(), 0));
+        }
     }
 
     Ok(profiles)

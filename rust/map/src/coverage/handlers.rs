@@ -320,7 +320,7 @@ impl Compiler<'_> {
             .collect();
         files.sort_by_key(|(path, _)| *path);
         let published = files.into_iter().map(|(_, body)| body).collect();
-        let imported = imports::Imports::resolve(
+        let mut imported = imports::Imports::resolve(
             &mut ast,
             &effects,
             adapter,
@@ -667,6 +667,12 @@ impl Compiler<'_> {
             screens: output.runtime.frames.screen.iter().cloned().collect(),
         }
         .collect(&mut ast)?;
+        crate::library::startup::attach(
+            &mut output.code,
+            &mut output.runtime,
+            &mut imported.startup.handlers,
+            &imported.bound,
+        )?;
         imported.startup.register(&mut inventory.startup)?;
         observers.register(&regions, &mut inventory.startup)?;
         inventory.bind_timers(

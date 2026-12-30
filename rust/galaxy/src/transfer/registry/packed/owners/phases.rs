@@ -19,7 +19,7 @@ pub(in crate::transfer::registry::packed) fn local(word: &str) -> &str {
     word
 }
 
-fn address(base: &str, path: &str, all: bool) -> String {
+pub(super) fn address(base: &str, path: &str, all: bool) -> String {
     let mut result = base.to_owned();
     for axis in path
         .split('[')
@@ -104,6 +104,7 @@ impl Script<'_> {
         at: usize,
         current: Option<usize>,
         pending: &mut HashSet<String>,
+        persistent: &HashMap<String, String>,
     ) -> Result<(), String> {
         let restoring = phase == RESTORE;
         let error = if restoring {
@@ -119,7 +120,12 @@ impl Script<'_> {
         }
         let start = self.check_key(index, &parent, phase)?;
         if restoring {
-            if self.join(start, end + 6)?
+            if let Some(mask) = persistent.get(&parent) {
+                let guard=format!("if(!UMSF49_VerifyWindow(k,{parent})||!UMSF49_FixedCell(k,{parent},{mask},false)){{return;}}");
+                if !self.words[start..].starts_with(&super::lex(&guard)?) {
+                    return Err(format!("Changed persistent readback guard for {parent}"));
+                }
+            } else if self.join(start, end + 6)?
                 != format!("if(!UMSF49_VerifyWindow(k,{parent})){{return;}}")
             {
                 return Err("Window mismatch must interrupt restore".into());
@@ -158,6 +164,7 @@ impl Inventory {
         let script = Script { words, ends };
         let mut readback = self.eager.clone();
         readback.extend(self.roots.keys().cloned());
+        readback.extend(self.persistent.keys().cloned());
         let mut pending: HashSet<_> = self.roots.keys().cloned().collect();
         let mut created = HashSet::new();
         let mut phases = HashSet::new();
@@ -190,13 +197,13 @@ impl Inventory {
                 }
                 if phase == RESTORE {
                     if token == "UMSF49_VerifyWindow" {
-                        script.window(phase, j, current, &mut readback)?;
+                        script.window(phase, j, current, &mut readback, &self.persistent)?;
                     }
                     continue;
                 }
                 if phase == RESET {
                     if token == "UMSF49_ResolveWindow" {
-                        script.window(phase, j, current, &mut pending)?;
+                        script.window(phase, j, current, &mut pending, &self.persistent)?;
                     }
                     if let Some(children) = self.factories.get(token) {
                         if !words[j + 1..].starts_with(&["(", ")", ";"]) {

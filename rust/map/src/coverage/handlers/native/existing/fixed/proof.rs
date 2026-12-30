@@ -1,0 +1,485 @@
+//! Join real constructor call positions, getter destinations and effects from
+//! Recovery. A path hint or a nearby DialogCreate alone proves none of these.
+use super::super::super::live_windows::destination;
+use super::{declaration, Window};
+use serde_json::Value;
+mod borrows;
+mod publisher;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use ums_galaxy::{
+    effects::{self, Effects},
+    inventory::{dialog_projection, domains::root},
+    tokens,
+    transfer::Names,
+    Token,
+};
+
+pub(super) struct Index<'a> {
+    terms: Vec<Token<'a>>,
+    widgets: &'a Value,
+    functions: &'a [Value],
+    calls: BTreeMap<usize, &'a Value>,
+    init: HashMap<&'a str, &'a str>,
+    writes: HashMap<String, Vec<usize>>,
+    suspended: Names,
+}
+
+fn rows<'a>(w: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
+    w[key].as_array().into_iter().flatten()
+}
+
+fn offset(value: &Value) -> Option<usize> {
+    usize::try_from(value.as_u64()?).ok()
+}
+
+fn simple_setup(name: &str) -> bool {
+    matches!(
+        name,
+        "DialogLastCreated"
+            | "DialogSetImageVisible"
+            | "DialogSetVisible"
+            | "DialogSetFullscreen"
+            | "DialogSetSize"
+            | "DialogSetPosition"
+            | "DialogSetEnabled"
+            | "PlayerGroupAll"
+            | "PlayerGroupSingle"
+            | "DialogControlLastCreated"
+            | "DialogControlSetVisible"
+            | "DialogControlSetSize"
+            | "DialogControlSetPosition"
+            | "DialogControlCreate"
+            | "PortraitLastCreated"
+            | "PortraitGetTriggerControl"
+            | "PortraitSetModel"
+            | "PortraitSetBorderVisible"
+            | "PortraitSetRenderType"
+            | "FixedToInt"
+            | "StringExternal"
+            | "StringToText"
+            | "Color"
+            | "ColorWithAlpha"
+            | "libNtve_gf_CreateDialogItemImage"
+            | "libNtve_gf_CreateDialogItemLabel"
+            | "libNtve_gf_CreateDialogItemButton"
+    )
+}
+
+impl<'a> Index<'a> {
+    pub(super) fn new(source: &'a str, tree: &'a Value, initializers: &'a Value) -> Option<Self> {
+        let w = &tree["widgets"];
+        if !tree["errors"].as_array()?.is_empty()
+            || w["unknownRetirement"] == true
+            || w["opaqueRetirement"] == true
+            || rows(w, "widgetRetirements").any(|r| {
+                r[1] == "DialogDestroy" && r[0].as_str().is_none_or(|s| s.contains('?') || s == "*")
+            })
+        {
+            return None;
+        }
+        // Recovery sets 'all' even for scratch controls created and
+        // discarded within a single block. Only its explicit scratchRelease
+        // proof can separate those from wildcard and opaque destruction.
+        if w["all"] == true
+            && !(w["unknownRetirement"] == false
+                && rows(w, "widgetRetirements")
+                    .any(|r| r[0] == "?" && r[1] == "DialogControlDestroy"))
+        {
+            return None;
+        }
+        let functions = tree["functions"].as_array()?;
+        let mut graph: Vec<effects::Summary> = functions
+            .iter()
+            .map(|f| Some((f[2].as_str()?.to_owned(), Vec::new(), false)))
+            .collect::<Option<_>>()?;
+        let mut suspended = Effects::catalog().wait_names().clone();
+        suspended.extend(
+            [
+                "TriggerExecute",
+                "TriggerExecuteWait",
+                "TriggerWaitForCompletion",
+                "libNtve_gf_TriggerExecuteByName",
+                "TransmissionSendForPlayerSelect",
+                "TransmissionSendForPlayer",
+                "UMS_FilmCampaign",
+            ]
+            .map(str::to_owned),
+        );
+        let mut calls = BTreeMap::new();
+        for call in tree["calls"].as_array()? {
+            calls.insert(offset(&call[0])?, call);
+            let name = call[3].as_str()?;
+            if name.starts_with("WaitFor") {
+                suspended.insert(name.to_owned());
+            }
+            if let Some(owner) = offset(&call[2]).and_then(|i| graph.get_mut(i)) {
+                owner.1.push(name.to_owned());
+                owner.2 |= suspended.contains(name);
+            }
+            if call[3] == "DialogDestroyAll" {
+                return None;
+            }
+        }
+        suspended.extend(effects::suspending(&graph));
+        let terms = tokens(source).collect::<Result<Vec<_>, _>>().ok()?;
+        let mut writes: HashMap<String, Vec<usize>> = HashMap::new();
+        for (i, t) in terms.iter().enumerate() {
+            if t.text == "=" {
+                if let Some(path) = destination(&terms, i) {
+                    writes.entry(path).or_default().push(i);
+                }
+            }
+        }
+        let mut init = HashMap::new();
+        for row in initializers.as_array()? {
+            let handler = row[1].as_str()?;
+            if init.insert(handler, row[0].as_str()?).is_some() {
+                init.insert(handler, "");
+            }
+        }
+        // A retained destroy must be exactly the supplied hide-only helper.
+        let hides = functions
+            .iter()
+            .filter(|r| r[2] == "UMSL47_HideDialog")
+            .map(|r| Some((offset(&r[0])?, offset(&r[1])?)))
+            .collect::<Option<Vec<_>>>()?;
+        if !hides.is_empty() && !dialog_projection::retained(source, &hides) {
+            return None;
+        }
+        Some(Self {
+            terms,
+            widgets: w,
+            functions,
+            calls,
+            init,
+            writes,
+            suspended,
+        })
+    }
+
+    fn at(&self, index: usize) -> &str {
+        self.terms.get(index).map_or("", |t| t.text)
+    }
+    fn position(&self, pos: usize) -> Option<usize> {
+        self.terms.binary_search_by_key(&pos, |t| t.start).ok()
+    }
+
+    // Reject a second registration, explicit run, copied trigger, shadowed
+    // callback or bypass of the normal map-initializer path.
+    fn init_handler(&self, handler: &str, imports: &Names) -> Option<()> {
+        let trigger = *self.init.get(handler)?;
+        if trigger.is_empty() || imports.contains(trigger) || imports.contains(handler) {
+            return None;
+        }
+        let mut counts = [0usize; 3];
+        let callback = format!("\"{handler}\"");
+        for (i, t) in self.terms.iter().enumerate() {
+            if t.text == trigger {
+                if i > 0 && self.at(i - 1) == "trigger" && self.at(i + 1) == ";" {
+                    continue;
+                }
+                if self.at(i + 1) == "="
+                    && self.at(i + 2) == "TriggerCreate"
+                    && self.at(i + 3) == "("
+                    && self.at(i + 4) == callback
+                    && self.at(i + 5) == ")"
+                    && self.at(i + 6) == ";"
+                {
+                    counts[0] += 1;
+                } else if i > 1
+                    && self.at(i - 2) == "TriggerAddEventMapInit"
+                    && self.at(i - 1) == "("
+                    && self.at(i + 1) == ")"
+                {
+                    counts[1] += 1;
+                } else {
+                    return None;
+                }
+            } else if t.text == callback {
+                counts[2] += 1;
+            } else if t.text == handler && (i == 0 || self.at(i - 1) != "bool") {
+                return None;
+            }
+        }
+        (counts == [1, 1, 1]).then_some(())
+    }
+
+    // One top-level creation with no branches or calls into map code. This
+    // also covers a user's void wrapper around a preset window.
+    fn direct_factory(&self, name: &str, imports: &Names) -> Option<()> {
+        if imports.contains(name) {
+            return None;
+        }
+        let mut definitions = self.functions.iter().filter(|r| r[2] == name);
+        if name == "DialogCreate" {
+            return definitions.next().is_none().then_some(());
+        }
+        let function = definitions.next()?;
+        if definitions.next().is_some() {
+            return None;
+        }
+        let start = offset(&function[0])?;
+        let end = offset(&function[1])?;
+        let mut count = 0;
+        for (_, call) in self.calls.range(start..end) {
+            let name = call[3].as_str()?;
+            if name == "DialogCreate" && call[4] == 6 {
+                count += 1;
+            } else if !simple_setup(name) || imports.contains(name) {
+                return None;
+            }
+        }
+        let body =
+            &self.terms[self.position(start)?..self.terms.partition_point(|t| t.start < end)];
+        (count == 1
+            && !body.iter().any(|t| {
+                matches!(
+                    t.text,
+                    "if" | "switch" | "while" | "for" | "do" | "return" | "?" | "&&" | "||"
+                )
+            }))
+        .then_some(())
+    }
+
+    fn site(&self, getter: usize, owners: &HashSet<usize>, imports: &Names) -> Option<usize> {
+        let call = self.calls.get(&getter)?;
+        if call[3] != "DialogLastCreated" || call[4] != 0 {
+            return None;
+        }
+        let function = self.functions.get(offset(&call[2])?)?;
+        let handler = function[2].as_str()?;
+        let start = offset(&function[0])?;
+        if start >= getter || getter >= offset(&function[1])? {
+            return None;
+        }
+        let (&origin, ctor) = self
+            .calls
+            .range(start..getter)
+            .rev()
+            .find(|(pos, _)| owners.contains(*pos))?;
+        let name = ctor[3].as_str()?;
+        self.direct_factory(name, imports)?;
+        if name == "DialogCreate" && ctor[4] != 6 {
+            return None;
+        }
+        if self.init.contains_key(handler) {
+            self.init_prefix(function, origin, getter, imports)?;
+        } else {
+            // The assignment may be inside the factory instead of immediately
+            // after it. In that case prove both frames, including cursor uses
+            // in the caller after control returns.
+            if name != "DialogCreate" {
+                return None;
+            }
+            self.publisher(function, imports)?;
+        }
+        // Reject e.g. a second constructor or a helper between publication
+        // and the getter even when both were in the same basic block.
+        for (_, nested) in self.calls.range(origin + 1..getter) {
+            let name = nested[3].as_str()?;
+            if !simple_setup(name) || imports.contains(name) {
+                return None;
+            }
+        }
+        Some(origin)
+    }
+
+    fn init_prefix(
+        &self,
+        function: &Value,
+        origin: usize,
+        end: usize,
+        imports: &Names,
+    ) -> Option<()> {
+        self.init_handler(function[2].as_str()?, imports)?;
+        let start = offset(&function[0])?;
+        if !(start < origin && origin < end && end < offset(&function[1])?) {
+            return None;
+        }
+        // A Wait inside a helper can split initialization just as a direct
+        // one can. Only calls before this boundary matter to availability.
+        for (_, earlier) in self.calls.range(start..end) {
+            let name = earlier[3].as_str()?;
+            if self.suspended.contains(name) || imports.contains(name) {
+                return None;
+            }
+        }
+        let mut depth = 0;
+        let a = self.position(start)?;
+        let b = self.position(origin)?;
+        let c = self.position(end)?;
+        if !(a < b && b < c)
+            || !matches!(self.at(b - 1), "{" | ";" | "}")
+            || ![1, 2, 4, 5, 7, 8]
+                .map(|i| self.at(a + i))
+                .eq(&["(", "bool", ",", "bool", ")", "{"])
+        {
+            return None;
+        }
+        let run_actions = self.at(a + 6);
+        for i in a..c {
+            match self.at(i) {
+                "{" => depth += 1,
+                "}" => depth -= 1,
+                "Wait" => return None,
+                "if" | "while" | "switch" | "for" | "do" | "?" if i >= b => return None,
+                "return"
+                    if !(i >= 6
+                        && self.terms[i - 6..i].iter().map(|t| t.text).eq([
+                            "if",
+                            "(",
+                            "!",
+                            run_actions,
+                            ")",
+                            "{",
+                        ])
+                        && self.at(i + 1) == "true"
+                        && self.at(i + 2) == ";"
+                        && self.at(i + 3) == "}") =>
+                {
+                    return None
+                }
+                _ => {}
+            }
+            if i >= b && depth != 1 {
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    pub(super) fn prove(&self, path: &str, sizes: &[usize], imports: &Names) -> Option<Window> {
+        let family = declaration(path);
+        let w = self.widgets;
+        if imports.contains(root(path))
+            || imports.contains("DialogLastCreated")
+            || ["invalidWrites", "destroyed"]
+                .iter()
+                .any(|k| rows(w, k).any(|r| r == &family))
+            || ["unboundChildren", "widgetRetirements", "unprovenGetters"]
+                .iter()
+                .any(|k| rows(w, k).any(|r| r[0] == family))
+        {
+            return None;
+        }
+        let mut effects = rows(w, "windowEffects").filter(|r| r[0] == family);
+        let record = effects.next()?;
+        let escapes = record[4].as_array()?;
+        if !escapes.is_empty() {
+            if escapes.iter().any(|e| e != "BinaryExpression") {
+                return None;
+            }
+            self.borrowed_only(&family, imports)?;
+        }
+        if effects.next().is_some()
+            || record[2].as_array()?.iter().any(|n| {
+                !matches!(
+                    n.as_str(),
+                    Some(
+                        "DialogSetVisible"
+                            | "DialogIsVisible"
+                            | "DialogGetWidth"
+                            | "DialogGetHeight"
+                            | "DialogSetEnabled"
+                            | "DialogSetSize"
+                            | "DialogSetPosition"
+                            | "DialogSetTransparency"
+                            | "DialogGetTransparency"
+                    )
+                )
+            })
+            || record[3].as_array()?.iter().any(|n| {
+                !matches!(
+                    n.as_str(),
+                    Some(
+                        "libNtve_gf_CreateDialogItemLabel"
+                            | "libNtve_gf_CreateDialogItemImage"
+                            | "libNtve_gf_CreateDialogItemButton"
+                    )
+                )
+            })
+        {
+            return None;
+        }
+        let sites = rows(w, "assignmentAxes")
+            .filter(|r| r[0] == family)
+            .collect::<Vec<_>>();
+        let owner_rows = rows(w, "widgetOwners")
+            .filter(|r| r[0] == family && r[1] == "Dialog")
+            .collect::<Vec<_>>();
+        if sites.is_empty()
+            || sites.len() != offset(&record[1])?
+            || sites.len() != owner_rows.len()
+            || sites.len() > 64
+        {
+            return None;
+        }
+        let owners = owner_rows
+            .iter()
+            .map(|r| r[2].as_str()?.strip_prefix('#')?.parse().ok())
+            .collect::<Option<HashSet<usize>>>()?;
+        let mut used = HashSet::new();
+        let mut assignments = HashSet::new();
+        let mut slots = BTreeMap::new();
+        for site in sites {
+            let at = offset(&site[2])?;
+            let axes = if site[1].is_null() {
+                vec![]
+            } else {
+                site[1]
+                    .as_array()?
+                    .iter()
+                    .map(|v| v.as_str()?.parse::<usize>().ok())
+                    .collect::<Option<Vec<_>>>()?
+            };
+            if axes.len() != sizes.len()
+                || axes.iter().zip(sizes).any(|(i, n)| i >= n)
+                || !assignments.insert(at)
+            {
+                return None;
+            }
+            let origin = self.site(at, &owners, imports)?;
+            if let Some(previous) = slots.insert(axes, origin) {
+                if previous != origin {
+                    return None;
+                }
+            }
+            used.insert(origin);
+        }
+        if owners != used || used.len() != slots.len() {
+            return None;
+        }
+        for &origin in &owners {
+            let function = self.functions.get(offset(&self.calls[&origin][2])?)?;
+            let end = offset(&function[1])?;
+            if origin >= end {
+                return None;
+            }
+            self.cursor(origin, end, &assignments, imports)?;
+        }
+        for index in self.writes.get(&family)? {
+            let rhs = self.terms.get(index + 1)?;
+            if assignments.remove(&rhs.start) {
+                if self.at(index + 4) != ";" {
+                    return None;
+                }
+            } else if !(rhs.text == "c_invalidDialogId"
+                && self.at(index + 2) == ";"
+                && self.functions.iter().any(|f| {
+                    f[2] == "InitGlobals"
+                        && offset(&f[0]).is_some_and(|p| p < rhs.start)
+                        && offset(&f[1]).is_some_and(|p| rhs.start < p)
+                }))
+            {
+                return None;
+            }
+        }
+        if !assignments.is_empty() {
+            return None;
+        }
+        for origin in slots.values_mut() {
+            *origin = self.terms[self.position(*origin)?].line;
+        }
+        Some(Window { slots })
+    }
+}

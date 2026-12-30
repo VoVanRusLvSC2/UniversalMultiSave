@@ -51,7 +51,7 @@ fn targets(report: &str) -> Vec<(&str, &str, String)> {
 // Recovery's compact index stores call spans but omits some assignment
 // parents, notably EventDialogControl and custom helper results. Project the
 // destination from adjacent tokens. Indices may themselves contain calls.
-fn destination(tokens: &[Token<'_>], mut end: usize) -> Option<String> {
+pub(super) fn destination(tokens: &[Token<'_>], mut end: usize) -> Option<String> {
     let mut parts = Vec::new();
     while end != 0 {
         end -= 1;

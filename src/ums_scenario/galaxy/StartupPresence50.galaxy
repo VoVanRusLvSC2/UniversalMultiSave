@@ -1,0 +1,7 @@
+// Reject a missing startup object at capture instead of issuing a checkpoint
+// which cannot pass preflight in a fresh session.
+bool UMSF50_StartupPresence(string key,int id,bool occupied) {
+    if ((id>0)==occupied) { return true; }
+    DataTableSetString(true,"UMS.Block","Startup dialog occupancy "+key);
+    return false;
+}

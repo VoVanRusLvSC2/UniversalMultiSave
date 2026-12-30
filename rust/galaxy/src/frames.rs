@@ -11,6 +11,7 @@ pub mod audio;
 pub mod barriers;
 pub mod bind;
 pub mod callback;
+pub mod caption;
 pub mod cinema;
 pub mod continuation;
 pub mod control_slots;
@@ -432,6 +433,9 @@ pub fn compile(mut input: Input) -> Result<(String, Vec<String>), String> {
         lines.push(routes.join_module());
     }
     let contains = |s: &str| input.workers.iter().any(|w| w.2.contains(s));
+    if contains("UMSW_CaptionFinish(") {
+        lines.push(galaxy!("WaitCaption").into());
+    }
     if contains("UMSW_LineTime(") {
         let module = galaxy!("WaitTransmission");
         lines.push(if input.independent {

@@ -10,6 +10,8 @@ fn invalid(message: impl Into<String>) -> io::Error {
 use phases::stream;
 #[path = "support/dialogs.rs"]
 mod dialogs;
+#[path = "support/library.rs"]
+mod library;
 
 /// Compare full helper bodies. Whitespace and comments can change when a
 /// script is packed, but branch order, literals and call targets must agree.
@@ -222,6 +224,7 @@ fn main() -> io::Result<()> {
     ums_map::archive::stage(&reference, &folder, &adapter)?;
     let script = fs::read_to_string(folder.join("MapScript.galaxy"))?;
     verify_handoffs(&data, &script)?;
+    library::verify(&data, &script)?;
     dialogs::include_claims(&data, &folder)?;
     dialogs::verify(&data, script.trim_start_matches('\u{feff}'))?;
     if let Some(path) = report {
@@ -230,7 +233,32 @@ fn main() -> io::Result<()> {
             .map(str::to_owned)
             .collect::<Vec<_>>();
         let words = stream(script.trim_start_matches('\u{feff}'))?;
-        ums_galaxy::vision::packed::transaction(&words, &rows).map_err(invalid)?;
+        let root = folder.canonicalize()?;
+        let mut includes = Vec::new();
+        if rows
+            .iter()
+            .any(|r| r.starts_with("VisionOwned50\t") || r.starts_with("VisionRetired50\t"))
+        {
+            for entry in data["includes"]
+                .as_array()
+                .ok_or_else(|| invalid("Missing include list"))?
+            {
+                let name = entry[0]
+                    .as_str()
+                    .ok_or_else(|| invalid("Invalid include path"))?;
+                let file = root.join(name).canonicalize()?;
+                if !file.starts_with(&root) {
+                    return Err(invalid("Include escapes map"));
+                }
+                includes.push(fs::read_to_string(file)?);
+            }
+        }
+        ums_galaxy::vision::packed::transaction_with_includes(
+            &words,
+            &rows,
+            includes.iter().map(String::as_str),
+        )
+        .map_err(invalid)?;
         // A panel may be referenced by a suspended worker. Its frame and
         // capability evidence belong to the full report, outside UI rows.
         ums_galaxy::transfer::registry::packed::panels::verify(&words, &rows).map_err(invalid)?;

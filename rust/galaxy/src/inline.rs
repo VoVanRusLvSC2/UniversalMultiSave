@@ -45,6 +45,24 @@ pub(crate) fn parameter(spec: &str) -> Option<(&str, &str)> {
         .then_some((ty, var))
 }
 
+// Clock selection controls the scheduler at compile time. Fold a literal
+// through a helper only if every reference to that parameter is exactly the
+// second argument of Wait. Assignment, aliasing or shadowing defeats proof.
+fn clock_parameter(body: &str, parameter: &str) -> Result<bool, String> {
+    let syntax = crate::calls::Syntax::parse(body)?;
+    let bindings = syntax
+        .calls("Wait")
+        .filter(|call| call.name == "Wait" && call.spans.len() == 2)
+        .map(|call| call.spans[1])
+        .collect::<HashSet<_>>();
+    Ok(!bindings.is_empty()
+        && syntax
+            .items
+            .iter()
+            .filter(|t| t.text == parameter)
+            .all(|t| bindings.contains(&(t.start, t.end))))
+}
+
 impl Expansion {
     fn charge(&mut self, line: &str) -> Result<(), String> {
         self.bytes += line.len() + 1;
@@ -116,12 +134,30 @@ impl Expansion {
         if params.len() != args.len() || (kind != "void" && !generic(kind)) {
             return Err("unsupported helper signature".into());
         }
-        if (kind == "void") != dest.is_none() {
-            return Err("expected a direct call or a simple result assignment".into());
+        if kind == "void" && dest.is_some() {
+            return Err("cannot assign the result of a void helper".into());
         }
+        // The editor permits a value-returning function as an action. A
+        // discarded result must still evaluate its expression exactly once,
+        // including on early exits from inside a suspended loop.
+        let discarded = if kind != "void" && dest.is_none() {
+            Some(self.temporary(kind)?)
+        } else {
+            None
+        };
+        let dest = dest.or(discarded.as_deref());
         let mut aliases = HashMap::new();
         for (param, arg) in params.into_iter().zip(args) {
             let (ty, var) = parameter(param).ok_or("unsupported nested local or reference")?;
+            if ty == "int"
+                && matches!(arg.trim(), "c_timeReal" | "c_timeGame" | "c_timeAI")
+                && clock_parameter(body, var)?
+            {
+                if aliases.insert(var.into(), arg.trim().into()).is_some() {
+                    return Err("ambiguous helper parameter".into());
+                }
+                continue;
+            }
             let key = self.declare(&mut aliases, ty, var, "")?;
             self.emit(format!("{key} = {arg};"))?
         }
@@ -353,6 +389,46 @@ pub fn expand(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn helper_clock_literal_is_specialized_only_for_proven_wait_arguments() {
+        let body = "Wait(1, clock);if(fast){Wait(0.0,clock);}";
+        assert!(clock_parameter(body, "clock").unwrap());
+        assert!(!clock_parameter(&format!("clock=2;{body}"), "clock").unwrap());
+        assert!(!clock_parameter("Wait(1, clock+1);", "clock").unwrap());
+        let helpers = Helpers::from([(
+            "Delay".into(),
+            ("void".into(), "int clock".into(), body.into()),
+        )]);
+        let (source, _) = expand("// Actions\nDelay(c_timeReal);", &helpers, |_, _, _, _| {
+            Ok(None)
+        })
+        .unwrap();
+        assert_eq!(source.matches("c_timeReal").count(), 2);
+    }
+    #[test]
+    fn discarded_result_preserves_both_side_effecting_return_paths() {
+        let helpers = Helpers::from([(
+            "Act".into(),
+            (
+                "bool".into(),
+                "bool early".into(),
+                "if(early){return First();} Wait(1,c_timeGame);return Second();".into(),
+            ),
+        )]);
+        let (body, sites) = expand(
+            "// Actions\nAct(Choose()); Continue();",
+            &helpers,
+            |_, _, _, _| Ok(None),
+        )
+        .unwrap();
+        assert_eq!(sites.len(), 1);
+        assert!(body.contains("bool uwEval1;"));
+        for expression in ["Choose()", "First()", "Second()", "Continue()"] {
+            assert_eq!(body.matches(expression).count(), 1);
+        }
+        assert!(body.find("Second()").unwrap() < body.find("Continue()").unwrap());
+        assert!(!body.contains("return "));
+    }
     #[test]
     fn argument_order_and_early_exit() {
         let helpers = Helpers::from([

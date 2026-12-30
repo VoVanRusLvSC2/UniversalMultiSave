@@ -113,6 +113,28 @@ pub fn project(
             "lib{}_gv_",
             input.library.strip_prefix("Lib").unwrap_or(&input.library)
         );
+        if widgets && input.project {
+            let fields = input
+                .declarations
+                .iter()
+                .filter(|(name, ty)| {
+                    // Field planning still distinguishes integer counters
+                    // from GUI handles. Destructible controls without a proven
+                    // constructor must surface as ExternalSkipped, never IDs.
+                    name.starts_with(&prefix)
+                        && matches!(ty.as_str(), "bool" | "playergroup" | "int")
+                })
+                .map(|(name, _)| name.clone())
+                .collect();
+            input
+                .names
+                .extend(ums_recovery::library_projection::worker_state(
+                    &library,
+                    script,
+                    &input.names,
+                    &fields,
+                )?);
+        }
         let clocks = input
             .names
             .iter()

@@ -26,6 +26,7 @@ pub(super) struct Imports {
     pub diagnostics: Vec<String>,
     pub delays: BTreeSet<String>,
     pub candidates: Candidates,
+    pub bound: crate::library::startup::Manifest,
     pub notes: Vec<String>,
     pub clocks: std::collections::BTreeMap<String, Vec<String>>,
 }
@@ -239,7 +240,19 @@ impl Imports {
             result.notes = registry.reports;
             for (handle, (candidate, clocks)) in eligible {
                 result.clocks.insert(handle.clone(), clocks);
-                result.candidates.insert(handle, candidate);
+                result
+                    .candidates
+                    .insert(handle, crate::library::lower::Target::Dispatch(candidate));
+            }
+            if project {
+                for (handle, candidate) in registry.bound {
+                    result
+                        .bound
+                        .insert(handle.clone(), candidate.clicks.clone());
+                    result
+                        .candidates
+                        .insert(handle, crate::library::lower::Target::Registered(candidate));
+                }
             }
         }
         Ok(result)

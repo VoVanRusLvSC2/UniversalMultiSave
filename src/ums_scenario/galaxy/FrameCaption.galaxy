@@ -1,0 +1,35 @@
+// The ID is transient. Banked expressions are evaluated just once, in source order.
+// @local
+int uwCaptionId;
+// @capture
+$var=$value;
+// @create
+uwCaptionId=TextTagCreate($args);
+// @setter
+$func(uwCaptionId,$which,$value);
+// @attach
+if ($unit!=null && UnitIsValid($unit)) { TextTagAttachToUnit(uwCaptionId,$unit,$offset); }
+// @replay
+if (uwPc==$pc && $remaining>0.0) {
+    $make
+    UMSW_CaptionPin(uwSlot,uwCaptionId);
+    DataTableSetString(true,"UMS.FieldReport","Estimated text tag fade after resume");
+}
+// @pin
+        UMSW_CaptionPin(uwSlot,uwCaptionId);
+// @release
+    UMSW_CaptionClear();
+// @unowned
+bool uwCaptionResumed=false;
+int uwCaptionLocal;
+bool uwCaptionFresh=false;
+// @unpin
+uwCaptionResumed=true;
+// @new
+uwCaptionLocal=$call uwCaptionFresh=true; uwCaptionResumed=false;
+// @property
+if (!uwCaptionResumed) { $call }
+// @keep
+if (uwCaptionFresh) { TextTagDestroy(uwCaptionLocal); uwCaptionFresh=false; } else if (!uwCaptionResumed) { $call }
+// @finish
+UMSW_CaptionFinish(uwSlot,uwCaptionId);

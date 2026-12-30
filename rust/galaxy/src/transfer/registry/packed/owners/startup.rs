@@ -341,10 +341,40 @@ pub fn verify(words: Words, rows: &[String], mut roots: Names, packed: bool) -> 
             return Err(format!("Invalid startup grid cell {path}"));
         }
     }
-    if records.is_empty() && families.is_empty() {
+    let persistent = rows_of::<3>(rows, "StartupPresence50")?;
+    if !persistent.is_empty() {
+        let save = script.phase(SAVE)?;
+        let check = script.phase(CHECK)?;
+        script.template(
+            "UMSF50_StartupPresence",
+            &[galaxy!("StartupPresence50")],
+            1 + persistent.len(),
+        )?;
+        for [kind, path, mask] in &persistent {
+            if *kind != "Dialog"
+                || roots.contains(*path)
+                || fixed.contains(*path)
+                || atomic.contains(*path)
+            {
+                return Err(format!("Conflicting persistent dialog {path}"));
+            }
+            let key = super::phases::address(&super::key(path, "Dialog"), path, false);
+            once(
+                &save,
+                &format!("k={key};if(!UMSF50_StartupPresence(k,{path},{mask})){{return;}}"),
+                path,
+            )?;
+            once(
+                &check,
+                &format!("k={key};if(!UMSF49_FixedCell(k,{path},{mask},true)){{return false;}}"),
+                path,
+            )?;
+        }
+    }
+    if records.is_empty() && families.is_empty() && persistent.is_empty() {
         return Ok(());
     }
-    script.surfaces(fixed.len(), cells.len(), atomic.len())?;
+    script.surfaces(fixed.len(), cells.len(), atomic.len() + persistent.len())?;
     if !records.is_empty() {
         script.fixed(&records, &eager, &cells)?;
     }

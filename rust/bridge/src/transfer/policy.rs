@@ -119,7 +119,9 @@ fn handles(
     for key in vision.try_iter()? {
         let key = key?;
         let recipe = vision.get_item(&key)?;
-        let role = if recipe.eq(0)? {
+        let role = if recipe.eq("owned")? {
+            Vision::Owned
+        } else if recipe.eq(0)? {
             Vision::Empty
         } else if recipe.eq(1)? {
             Vision::World

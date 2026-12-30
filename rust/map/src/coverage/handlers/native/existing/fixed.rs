@@ -1,0 +1,218 @@
+//! Persistent startup dialogs already have a factory: the map executes it
+//! once before the first checkpoint in every session. Keep those live
+//! instances, children, draw order and event registrations. Replaying a
+//! trigger here would duplicate children and run unrelated map actions.
+use super::super::{builders::Builders, dialog_proofs::Dialogs, Schedule};
+use super::{surface, Analysis, Existing, Module, Output, Phase, Plan, Row};
+use std::collections::BTreeMap;
+use ums_galaxy::transfer::{
+    pipeline::{Pipeline, Program},
+    registry::layout::declaration,
+    router::Router,
+};
+
+mod proof;
+
+pub(super) struct Window {
+    // Assignment sites are a sparse set of literal cells. The bank still
+    // captures every row, including empty cells outside that set.
+    slots: BTreeMap<Vec<usize>, usize>,
+}
+
+impl Window {
+    fn occupied(&self, row: &Row) -> String {
+        if row.axes.is_empty() {
+            return "true".into();
+        }
+        let terms = self
+            .slots
+            .keys()
+            .map(|slot| {
+                let expr = row
+                    .axes
+                    .iter()
+                    .zip(slot)
+                    .map(|((axis, _), n)| format!("{axis}=={n}"))
+                    .collect::<Vec<_>>()
+                    .join(" && ");
+                format!("({expr})")
+            })
+            .collect::<Vec<_>>();
+        format!("({})", terms.join(" || "))
+    }
+
+    pub(super) fn capture(&self, row: &Row, out: &mut Output) -> Result<(), String> {
+        let expected = self.occupied(row);
+        let id = &row.field;
+        out.code.insert_str(
+            0,
+            &format!("if (!UMSF50_StartupPresence(k,{id},{expected})) {{ return; }} "),
+        );
+        out.checks.extend(row.begin());
+        out.checks.extend(row.finish(&format!(
+            "if (!UMSF49_FixedCell(k,{id},{expected},true)) {{ return false; }}"
+        ))?);
+        let sites = self
+            .slots
+            .values()
+            .map(usize::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        out.report.push(format!(
+            "StartupPresence50\tDialog\t{}\t{expected}",
+            row.path
+        ));
+        out.report.push(format!(
+            "Supported\tDialog\t{}\tPersistent startup dialog, checked occupancy and surface (lines {sites})",row.path
+        ));
+        Ok(())
+    }
+
+    pub(super) fn restore(&self, row: &Row) -> String {
+        let id = &row.field;
+        let expected = self.occupied(row);
+        format!("if (!UMSF49_VerifyWindow(k,{id}) || !UMSF49_FixedCell(k,{id},{expected},false)) {{ return; }}")
+    }
+
+    // Keep the original conditional factory for a missing instance. The
+    // freshly bound child controls still use their own constructors and
+    // event route. The bank representation remains the builder's Live bit.
+    pub(super) fn builder(&self, plan: &Plan, row: &Row) -> Result<Output, String> {
+        let mut out = surface::Dialog {
+            builder: true,
+            ..Default::default()
+        }
+        .emit(plan, row)?;
+        match row.phase {
+            Phase::Save => self.capture(row, &mut out)?,
+            Phase::Restore => out.code = self.restore(row),
+            Phase::Refresh | Phase::Prepare => {}
+        }
+        Ok(out)
+    }
+}
+
+impl Existing {
+    pub(in super::super) fn bind_startup(
+        &mut self,
+        module: &Module,
+        ast: &Analysis<'_>,
+        builders: &mut Builders,
+        dialogs: &Dialogs,
+        schedule: &Schedule,
+    ) -> Result<(), String> {
+        // Only claim an unresolved ordinary builder. Journals, staged
+        // branches and specialized dialog proofs retain precedence.
+        let fields = schedule
+            .fields
+            .iter()
+            .filter(|f| {
+                f.kind == "Dialog"
+                    && (self.kind(&f.path) == Some("Dialog")
+                        || (f.axes.is_empty()
+                            && builders.kind(&f.path) == Some("Dialog")
+                            && builders.verdicts().iter().any(|line| {
+                                line == &format!(
+                                    "Partial\tDialog\t{}\tUI-only builder and live controls",
+                                    f.path
+                                )
+                            })))
+                    && dialogs.get(&f.path).is_none()
+                    && !module.direct_widget(&f.path)
+                    && !schedule.branches.contains_key(&f.path)
+                    && !module.linking.sparse.contains(&f.path)
+                    && module.empty_ui["external"]
+                        .get(declaration(&f.path))
+                        .is_none()
+            })
+            .collect::<Vec<_>>();
+        if fields.is_empty() {
+            return Ok(());
+        }
+        let source = &module.linking.marker_origin;
+        let Ok(tree) = ast.project_tree(source) else {
+            return Ok(());
+        };
+        let Some(facts) = proof::Index::new(source, &tree, &module.triggers["initializers"]) else {
+            return Ok(());
+        };
+        let mut fixed = BTreeMap::new();
+        for field in fields {
+            let Some(sizes) = field
+                .axes
+                .iter()
+                .map(|(_, size)| size.parse().ok())
+                .collect::<Option<Vec<usize>>>()
+            else {
+                continue;
+            };
+            if let Some(window) = facts.prove(&field.path, &sizes, &module.linking.imports) {
+                if builders.kind(&field.path) == Some("Dialog") {
+                    builders.release_window(&field.path)?;
+                    self.builders.insert(field.path.clone());
+                    self.handles.insert(field.path.clone(), "Dialog");
+                }
+                fixed.insert(field.path.clone(), window);
+            }
+        }
+        self.fixed = fixed;
+        Ok(())
+    }
+
+    pub(in super::super) fn configure(&self, router: &mut Router) {
+        router.widgets.dialogs.extend(self.fixed.keys().cloned());
+    }
+
+    pub(super) fn install_fixed(&self, lines: &mut Vec<String>) {
+        if self.fixed.is_empty() {
+            return;
+        }
+        macro_rules! module {
+            ($name:literal) => {
+                include_str!(concat!(
+                    "../../../../../../../src/ums_scenario/galaxy/",
+                    $name,
+                    ".galaxy"
+                ))
+            };
+        }
+        for source in [
+            module!("WindowGraph49"),
+            module!("FixedWindow49"),
+            module!("FixedCell49"),
+            module!("StartupPresence50"),
+        ] {
+            if !lines.iter().any(|s| s.trim() == source.trim()) {
+                lines.push(source.to_owned());
+            }
+        }
+    }
+
+    pub(in super::super) fn verify(
+        &self,
+        pipeline: &Pipeline<'_>,
+        program: &Program,
+    ) -> Result<(), String> {
+        for field in &pipeline.schedule.fields {
+            if field.kind != "Dialog" || !self.fixed.contains_key(&field.path) {
+                continue;
+            }
+            for phase in [Phase::Refresh, Phase::Save, Phase::Prepare, Phase::Restore] {
+                let row = pipeline
+                    .plan
+                    .row(&field.path, "Dialog", field.axes.clone(), phase)?;
+                let expected = self.step(pipeline.plan, &row, false)?;
+                if !program.confirms(pipeline, &row, &expected)? {
+                    return Err(format!(
+                        "Incomplete startup dialog {phase:?} for {}",
+                        field.path
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

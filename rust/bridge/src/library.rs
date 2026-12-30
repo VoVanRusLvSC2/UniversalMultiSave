@@ -92,10 +92,14 @@ fn lower_libraries(
     code: &str,
     workers: Vec<lower::Caller>,
     first: u32,
-    plans: lower::Candidates,
+    plans: std::collections::BTreeMap<String, lower::Candidate>,
     timed: ums_galaxy::frames::models::Timed,
     py: Python<'_>,
 ) -> PyResult<Lowered> {
+    let plans = plans
+        .into_iter()
+        .map(|(h, c)| (h, lower::Target::Dispatch(c)))
+        .collect();
     let proof = tree.with(py, |a| lower::Plan::discover(a, code, &workers, &plans))?;
     let compiler = lower::Compiler {
         source: &source.0,

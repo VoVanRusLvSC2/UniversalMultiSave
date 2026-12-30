@@ -84,7 +84,7 @@ fn owned(tree: &Value) -> Result<Option<(Syntax, Sites)>, Failure> {
     Ok(Some((syntax, calls)))
 }
 
-fn candidates(facts: &Value) -> Result<slots::Candidates, Failure> {
+fn candidates(facts: &Value, others: &[String]) -> Result<slots::Candidates, Failure> {
     let mut result = slots::Candidates::default();
     let plans = rows(facts, "anonymousPlans")?;
     let invalid = |e: serde_json::Error| Failure::Query(e.to_string());
@@ -101,6 +101,20 @@ fn candidates(facts: &Value) -> Result<slots::Candidates, Failure> {
         };
         let mut sites = vec![];
         for child in list(4)? {
+            let mut proof = serde_json::from_value(child[6].clone()).map_err(invalid)?;
+            // A cross-loop proof is valid only for this include. A shadow
+            // drops the proof, preserving the original registration and
+            // its storage even when the last cursor remains unclassified.
+            if let Some(exit) = child.get(7) {
+                let (writes, dependencies): (Vec<String>, Vec<String>) =
+                    serde_json::from_value(exit.clone()).map_err(invalid)?;
+                if dependencies
+                    .iter()
+                    .all(|symbol| !others.iter().any(|s| s.contains(symbol)))
+                {
+                    proof = Some(writes);
+                }
+            }
             sites.push(slots::Child {
                 creator: name(&child[0])?,
                 args: serde_json::from_value(child[1].clone()).map_err(invalid)?,
@@ -108,7 +122,7 @@ fn candidates(facts: &Value) -> Result<slots::Candidates, Failure> {
                 end: number(&child[3])?,
                 stop: number(&child[4])?,
                 mode: name(&child[5])?,
-                proof: serde_json::from_value(child[6].clone()).map_err(invalid)?,
+                proof,
             });
         }
         let mut transfers = vec![];
@@ -226,7 +240,7 @@ impl Analysis<'_> {
                 Failure::InvalidPlan("Lost panel ownership after projection".into())
             })?;
         }
-        let candidates = candidates(&tree["widgets"])?;
+        let candidates = candidates(&tree["widgets"], &others)?;
         if !others
             .iter()
             .any(|s| s.contains("TriggerAddEventDialogControl"))

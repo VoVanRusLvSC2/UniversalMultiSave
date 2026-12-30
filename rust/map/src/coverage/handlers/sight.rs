@@ -30,6 +30,7 @@ impl Lifecycle {
             .map(|(key, rule)| {
                 let recipe = match rule {
                     Rule::Dynamic => json!("dynamic"),
+                    Rule::Owned => json!("owned"),
                     Rule::Empty => json!("empty"),
                     Rule::Entire => json!("entire"),
                     Rule::Placed(ids) => json!({"placed":ids}),

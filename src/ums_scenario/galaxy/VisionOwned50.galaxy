@@ -1,0 +1,8 @@
+// A non-null handle can disappear from the registry only after a tracked
+// destroy of this exact cell. Never convert an escaped live handle to null.
+        if ((slot<=0 && @field!=@witness) ||
+            (slot>0 && (umsr47Area[slot]==null || umsr47Recipe[slot]<1 ||
+            (umsr47Recipe[slot]>=4 && umsr47Area[slot]!=UMSR47_Placed(umsr47Recipe[slot]))))) {
+            DataTableSetString(true,"UMS.Block","Missing owned vision source @field");
+            return;
+        }

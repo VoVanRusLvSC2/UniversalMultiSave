@@ -1,0 +1,256 @@
+use super::super::Names;
+use super::*;
+mod publisher;
+use serde_json::json;
+use ums_galaxy::{
+    calls::Syntax,
+    transfer::{
+        closing::Closing,
+        phases::Setup,
+        pipeline::{Field, Schedule},
+        Plan,
+    },
+};
+
+const SOURCE: &str = r#"
+trigger startup;
+int[5] panels;
+void InitGlobals() { panels[0]=c_invalidDialogId; }
+bool Spawn(bool testConds, bool runActions) {
+    if (!runActions) {return true;}
+    DialogCreate(12,7,c_anchorCenter,0,0,false);
+    panels[1] = DialogLastCreated();
+    DialogCreate(14,7,c_anchorCenter,0,0,false);
+    panels[3] = DialogLastCreated();
+    return true;
+}
+void Register() {
+    startup=TriggerCreate("Spawn");
+    TriggerAddEventMapInit(startup);
+}"#;
+
+fn prove(source: &str, mutator: impl FnOnce(&mut serde_json::Value)) -> Option<Window> {
+    let init = json!([["startup", "Spawn"]]);
+    let at = |s: &str| source.find(s).unwrap();
+    let a = at("DialogCreate(");
+    let b = source.rfind("DialogCreate(").unwrap();
+    let c = at("DialogLastCreated(");
+    let d = source.rfind("DialogLastCreated(").unwrap();
+    let mut tree = json!({
+    "errors":[],
+    "functions":[[at("InitGlobals()"),at("bool Spawn"),"InitGlobals"],
+                 [at("Spawn("),at("void Register"),"Spawn"]],
+    "calls":[[a,a+39,1,"DialogCreate",6],[b,b+39,1,"DialogCreate",6],
+             [c,c+19,1,"DialogLastCreated",0],[d,d+19,1,"DialogLastCreated",0]],
+    "widgets":{
+        "assignmentAxes":[["panels[]",["1"],c],["panels[]",["3"],d]],
+        "windowEffects":[["panels[]",2,["DialogSetVisible"],[],[]]],
+        "widgetOwners":[["panels[]","Dialog",format!("#{a}")],["panels[]","Dialog",format!("#{b}")]],
+    }});
+    mutator(&mut tree);
+    proof::Index::new(source, &tree, &init)?.prove("panels[i0]", &[5], &Names::new())
+}
+
+#[test]
+fn ambiguous_lifetimes_and_escapes_remain_partial() {
+    assert!(prove(SOURCE, |_| {}).is_some());
+    assert!(prove(&SOURCE.replace("runActions", "executeBody"), |_| {}).is_some());
+    assert!(prove(
+        &SOURCE.replace("panels[1] =", "if (execute) panels[1] ="),
+        |_| {}
+    )
+    .is_none());
+    assert!(prove(SOURCE, |t| {
+        t["widgets"]["all"] = json!(true);
+        t["widgets"]["unknownRetirement"] = json!(false);
+        t["widgets"]["widgetRetirements"] = json!([["?", "DialogControlDestroy"]]);
+    })
+    .is_some());
+    assert!(prove(SOURCE, |t| {
+        t["widgets"]["all"] = json!(true);
+        t["widgets"]["unknownRetirement"] = json!(false);
+        t["widgets"]["widgetRetirements"] =
+            json!([["?", "DialogControlDestroy"], ["?", "DialogDestroy"]]);
+    })
+    .is_none());
+    for tail in [
+        "void Again(){TriggerExecute(startup,true,false);}",
+        "void Clear(){panels[1]=c_invalidDialogId;}",
+        "void RegisterAgain(){TriggerAddEventMapInit(startup);}",
+    ] {
+        assert!(prove(&format!("{SOURCE}\n{tail}"), |_| {}).is_none());
+    }
+    assert!(prove(
+        &SOURCE.replace("panels[3] =", "Wait(0.1,0); panels[3] ="),
+        |_| {}
+    )
+    .is_none());
+    assert!(prove(SOURCE, |t| t["widgets"]["windowEffects"][0][4] =
+        json!(["UnknownHelper"]))
+    .is_none());
+    assert!(prove(SOURCE, |t| t["widgets"]["assignmentAxes"][1][1] =
+        json!(["5"]))
+    .is_none());
+    assert!(prove(SOURCE, |t| t["widgets"]["widgetRetirements"] =
+        json!([["panels[]", "DialogDestroy"]]))
+    .is_none());
+    assert!(prove(SOURCE, |t| t["widgets"]["widgetOwners"][0][2] =
+        json!("#123"))
+    .is_none());
+    assert!(prove(SOURCE, |t| t["widgets"]["unboundChildren"] =
+        json!([["panels[]", "child"]]))
+    .is_none());
+}
+
+#[test]
+fn cursor_mutations_after_publication_are_checked() {
+    let check = |method: &str| {
+        let s = SOURCE.replace(
+            "    return true;\n}",
+            &format!("    {method}(DialogLastCreated(),1,2);\n    return true;\n}}"),
+        );
+        let method_pos = s.find(method).unwrap();
+        let arg = s.rfind("DialogLastCreated(").unwrap();
+        let getter = s[..method_pos].rfind("DialogLastCreated(").unwrap();
+        prove(&s, |tree| {
+            // Fixture builder uses the final getter as the second publish.
+            tree["widgets"]["assignmentAxes"][1][2] = json!(getter);
+            tree["calls"][3] = json!([getter, getter + 19, 1, "DialogLastCreated", 0]);
+            tree["calls"].as_array_mut().unwrap().extend([
+                json!([method_pos, arg + 25, 1, method, 3]),
+                json!([arg, arg + 19, 1, "DialogLastCreated", 0]),
+            ]);
+        })
+        .is_some()
+    };
+    assert!(check("DialogSetVisible"));
+    assert!(!check("DialogSetPositionRelative"));
+    assert!(!check("UnknownUse"));
+}
+
+#[test]
+fn local_alias_can_only_reach_a_factory_parent() {
+    let source = SOURCE.replace(
+        "    return true;\n}",
+        "    int local; local=panels[1];\n    Make(4,local);\n    return true;\n}",
+    ) + "\nvoid Make(int kind,int owner) {DialogControlCreate(owner,kind);}";
+    let check = |s: &str| {
+        prove(s, |t| {
+            t["widgets"]["windowEffects"][0][4] = json!(["BinaryExpression"]);
+            let start = s.find("Make(int").unwrap();
+            let ctor = s.find("DialogControlCreate(").unwrap();
+            let invoke = s.find("Make(").unwrap();
+            t["functions"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!([start, s.len(), "Make"]));
+            t["calls"].as_array_mut().unwrap().extend([
+                json!([invoke, invoke + 13, 1, "Make", 2]),
+                json!([ctor, ctor + 31, 2, "DialogControlCreate", 2]),
+            ]);
+        })
+    };
+    assert!(check(&source).is_some());
+    assert!(check(&source.replace("owner,kind);", "owner,kind); Escape(owner);")).is_none());
+    assert!(check(&source.replace("Make(4,local);", "Make(4,local); saved=local;")).is_none());
+    assert!(check(&source.replace("Make(4,local);", "Make(local,4);")).is_none());
+}
+
+#[test]
+fn fixed_builder_still_calls_the_factory_only_for_a_missing_live_dialog() {
+    let panel = "shop";
+    let entries = Existing {
+        builders: Names::from([panel.into()]),
+        handles: BTreeMap::from([(panel.into(), "Dialog")]),
+        fixed: BTreeMap::from([(
+            panel.into(),
+            Window {
+                slots: BTreeMap::from([(vec![], 25)]),
+            },
+        )]),
+    };
+    let plan = Plan {
+        expanded: true,
+        ..Default::default()
+    };
+    let emit = |phase| {
+        entries
+            .step(
+                &plan,
+                &plan.row(panel, "Dialog", vec![], phase).unwrap(),
+                false,
+            )
+            .unwrap()
+    };
+    let capture = emit(Phase::Save);
+    assert!(capture.code.contains("UMSF50_StartupPresence(k,shop,true)"));
+    assert!(!capture.code.contains("UMSF50_Existing("));
+    assert!(capture.checks.join("\n").contains("UMSF49_FixedCell"));
+    let prepare = emit(Phase::Prepare);
+    assert!(prepare
+        .code
+        .contains(r#"if (UMS_LoadBool(k+"Live") && shop<=0) { UMSX_UI"#));
+    assert_eq!(prepare.code.matches("UMSX_UI").count(), 1);
+    let restore = emit(Phase::Restore);
+    assert!(restore.code.contains("UMSF49_VerifyWindow"));
+    assert!(!restore.code.contains("UMSX_UI"));
+}
+
+#[test]
+fn occupancy_survives_all_transfer_phases_without_duplicate_factories() {
+    let path = "panels[i0]";
+    let entries = Existing {
+        builders: Names::new(),
+        handles: BTreeMap::from([(path.into(), "Dialog")]),
+        fixed: BTreeMap::from([(path.into(), prove(SOURCE, |_| {}).unwrap())]),
+    };
+    let schedule = Schedule {
+        fields: vec![Field {
+            path: path.into(),
+            kind: "Dialog".into(),
+            axes: vec![("i0".into(), "5".into())],
+        }],
+        common: vec![0],
+        prepare: vec![0],
+        bounds: Default::default(),
+        branches: Default::default(),
+        live: Names::new(),
+        images: Names::new(),
+    };
+    let mut router = Router::default();
+    entries.configure(&mut router);
+    let pipeline = Pipeline {
+        plan: &Plan {
+            expanded: true,
+            ..Default::default()
+        },
+        schedule: &schedule,
+        setup: &Setup::default(),
+        closing: &Closing::default(),
+        router: &router,
+    };
+    let mut body = pipeline
+        .compile(vec![], vec![], vec![], |site, _| {
+            entries.step(pipeline.plan, site.row, false)
+        })
+        .unwrap();
+    entries.verify(&pipeline, &body).unwrap();
+    let script = body.lines.join("\n");
+    assert!(script.contains("((i0==1) || (i0==3))"));
+    assert!(script.contains("UMSF50_StartupPresence"));
+    assert!(script.contains("UMSF49_VerifyWindow"));
+    assert!(!script.contains("DialogCreate("));
+    let mut modules = vec![];
+    entries.install_fixed(&mut modules);
+    entries.install_fixed(&mut modules);
+    assert_eq!(modules.len(), 4);
+    Syntax::parse(&modules.join("\n")).unwrap();
+    let original = body.checks.clone();
+    body.checks
+        .retain(|line| !line.contains("UMSF49_FixedCell"));
+    assert!(entries.verify(&pipeline, &body).is_err());
+    body.checks = original;
+    body.lines
+        .retain(|line| !line.contains("UMSF49_VerifyWindow"));
+    assert!(entries.verify(&pipeline, &body).is_err());
+}

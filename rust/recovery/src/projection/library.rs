@@ -10,6 +10,70 @@ use ums_galaxy::{
 
 pub type Call = (usize, usize, isize, String, usize);
 pub type Body = (String, String, String);
+
+/// Recover data referenced only by a continuation or one of its non-yielding
+/// callees. The host need not mention a provider's intermediate decision flags.
+/// The caller still applies the same type and lifetime rules as host globals.
+pub fn worker_state(
+    tree: &Value,
+    library: &str,
+    selected: &HashSet<String>,
+    fields: &HashSet<String>,
+) -> Result<HashSet<String>, Failure> {
+    let mut pending = rows(tree, "triggers")?
+        .iter()
+        .filter_map(|row| {
+            let handle = row["handle"].as_str()?;
+            (row["name"] == "TriggerCreate" && selected.contains(handle))
+                .then(|| row["callback"].as_str())
+                .flatten()
+        })
+        .collect::<Vec<_>>();
+    if pending.is_empty() || fields.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let Some(syntax) = project(tree)? else {
+        return Ok(HashSet::new());
+    };
+    let functions = Effects::catalog()
+        .functions(library, Some(syntax))
+        .map_err(Failure::InvalidPlan)?;
+    let edges = functions
+        .iter()
+        .map(|f| {
+            (
+                f.name.clone(),
+                f.calls.iter().map(|(name, _)| name.clone()).collect(),
+                !f.waits.is_empty(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let workers = ums_galaxy::effects::suspending(&edges);
+    pending.retain(|name| workers.contains(*name));
+    let declarations = functions
+        .iter()
+        .map(|f| (f.name.as_str(), f))
+        .collect::<BTreeMap<_, _>>();
+    let view = ScalarText::new(library);
+    let mut inspected = HashSet::new();
+    let mut required = HashSet::new();
+    while let Some(name) = pending.pop() {
+        let Some(f) = declarations.get(name) else {
+            continue;
+        };
+        if !inspected.insert(name) {
+            continue;
+        }
+        pending.extend(f.calls.iter().map(|(callee, _)| callee.as_str()));
+        for token in ums_galaxy::tokens(view.slice(f.body.0, f.body.1)) {
+            let token = token.map_err(|e| Failure::InvalidPlan(e.to_string()))?;
+            if fields.contains(token.text) {
+                required.insert(token.text.to_owned());
+            }
+        }
+    }
+    Ok(required)
+}
 #[derive(Default)]
 pub struct Library {
     pub creation: Vec<(String, isize)>,
@@ -18,6 +82,14 @@ pub struct Library {
     pub bodies: BTreeMap<String, Body>,
     pub calls: Vec<Call>,
     pub callers: Vec<Call>,
+    pub registrations: Vec<Call>,
+    pub host_registrations: Vec<Call>,
+    pub control_writes: HashSet<usize>,
+    pub int_arrays: HashSet<String>,
+    pub opaque: HashSet<String>,
+    /// Calls in these functions execute before the map's startup handoff.
+    pub initializing: HashSet<String>,
+    pub host_functions: Vec<String>,
     pub local: HashSet<String>,
     pub natives: HashSet<String>,
 }
@@ -35,6 +107,32 @@ fn declarations(tree: &Value) -> Result<Vec<String>, Failure> {
         .iter()
         .map(|row| name(&row[2]))
         .collect()
+}
+
+fn initialization(files: [(&Value, &[String]); 2]) -> Result<HashSet<String>, Failure> {
+    let mut edges = BTreeMap::<&str, Vec<&str>>::new();
+    for (tree, names) in files {
+        for row in rows(tree, "calls")? {
+            let Some(owner) = row[2].as_u64().and_then(|i| names.get(i as usize)) else {
+                continue;
+            };
+            let callee = row[3]
+                .as_str()
+                .ok_or_else(|| Failure::Query("Missing startup call".into()))?;
+            edges.entry(owner).or_default().push(callee);
+        }
+    }
+    let mut pending = vec!["InitMap"];
+    let mut seen = HashSet::new();
+    while let Some(function) = pending.pop() {
+        if !seen.insert(function.to_owned()) {
+            continue;
+        }
+        if let Some(children) = edges.get(function) {
+            pending.extend(children.iter().copied());
+        }
+    }
+    Ok(seen)
 }
 
 impl Analysis<'_> {
@@ -65,7 +163,9 @@ impl Analysis<'_> {
             return Ok(None);
         }
         let functions = declarations(&tree)?;
-        let mut local: HashSet<_> = declarations(&host)?.into_iter().collect();
+        let host_functions = declarations(&host)?;
+        let initializing = initialization([(&tree, &functions), (&host, &host_functions)])?;
+        let mut local: HashSet<_> = host_functions.iter().cloned().collect();
         local.extend(functions.iter().cloned());
         let mut creation = vec![];
         for row in rows(&tree, "triggers")? {
@@ -80,13 +180,45 @@ impl Analysis<'_> {
             creation.push((h.to_owned(), owner));
         }
         let requested: HashSet<_> = selected.values().collect();
+        let int_arrays = tree["state"]["globals"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|row| row[1] == "int" && row[2].as_array().is_some_and(|dims| dims.len() == 1))
+            .filter_map(|row| row[0].as_str().map(str::to_owned))
+            .collect();
+        let lifecycle = [
+            "TriggerCreate",
+            "TriggerExecute",
+            "TriggerStop",
+            "TriggerEnable",
+            "TriggerIsEnabled",
+            "TriggerAddEventDialogControl",
+            "TriggerAddEventUnitClick",
+        ];
         let mut definitions = vec![];
         let mut bodies = BTreeMap::new();
         let view = ScalarText::new(library);
+        let natives = self
+            .frontend
+            .core_symbols()
+            .map(str::to_owned)
+            .collect::<HashSet<_>>();
+        let names = functions.iter().map(String::as_str).collect::<HashSet<_>>();
+        let mut edges = vec![];
         for f in effects
             .functions(library, Some(syntax))
             .map_err(Failure::InvalidPlan)?
         {
+            let unresolved = f.calls.iter().any(|(callee, _)| {
+                !names.contains(callee.as_str())
+                    && (!natives.contains(callee) || local.contains(callee))
+            });
+            edges.push((
+                f.name.clone(),
+                f.calls.iter().map(|(callee, _)| callee.clone()).collect(),
+                unresolved,
+            ));
             if !requested.contains(&f.name) {
                 continue;
             }
@@ -100,13 +232,24 @@ impl Analysis<'_> {
         }
         Ok(Some(Library {
             creation,
+            initializing,
+            host_functions,
             functions,
             local,
             definitions,
             bodies,
             calls: select(&tree, &["TriggerEnable", "TimerGetElapsed"])?,
             callers: select(&host, &["TriggerExecute", "TriggerStop"])?,
-            natives: self.frontend.core_symbols().map(str::to_owned).collect(),
+            registrations: select(&tree, &lifecycle)?,
+            host_registrations: select(&host, &lifecycle)?,
+            control_writes: select(&tree, &["DialogControlLastCreated"])?
+                .into_iter()
+                .filter(|row| row.2 >= 0 && row.4 == 0)
+                .map(|row| row.0)
+                .collect(),
+            int_arrays,
+            opaque: ums_galaxy::effects::suspending(&edges),
+            natives,
         }))
     }
 }

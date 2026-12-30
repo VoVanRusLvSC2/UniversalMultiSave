@@ -1,0 +1,27 @@
+// The engine's last-created register belongs to the entire script. Only the
+// handle produced by this invocation can be released at the end of its wait.
+int[@slots] uwCaptionHandle;
+bool[@slots] uwCaptionBound;
+
+void UMSW_CaptionPin(int i,int id) {
+    if (i>0) {
+        uwCaptionHandle[i]=id;
+        uwCaptionBound[i]=true;
+    }
+}
+
+void UMSW_CaptionFinish(int i,int id) {
+    if (i==0) { TextTagDestroy(id); }
+    else if (uwCaptionBound[i] && uwCaptionHandle[i]==id) {
+        uwCaptionBound[i]=false;
+        TextTagDestroy(id);
+    }
+}
+
+void UMSW_CaptionClear() {
+    int i=1;
+    while (i<=@capacity) {
+        if (uwCaptionBound[i]) { UMSW_CaptionFinish(i,uwCaptionHandle[i]); }
+        i+=1;
+    }
+}

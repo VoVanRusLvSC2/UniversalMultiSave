@@ -21,6 +21,7 @@ pub struct Request {
 }
 #[derive(Default)]
 pub struct Bindings {
+    pub bound: BTreeMap<String, super::startup::Bound>,
     pub handlers: Vec<Handler>,
     pub modes: ByName,
     pub risks: ByName,
@@ -245,11 +246,16 @@ pub fn registry(
     .scripts(code, dependencies.roots, dependencies.mods)
     .map_err(Failure::InvalidPlan)?;
     let callbacks = request.callbacks.clone();
-    let result = resolve(ast, effects, &files, code, request)?;
+    let mut result = resolve(ast, effects, &files, code, request)?;
     let mut plans = Default::default();
     if include_loops && !result.risks.is_empty() {
         let selected = super::loops::select(&result.handlers, &callbacks, &result.risks);
-        if !selected.is_empty() {
+        if !selected.is_empty()
+            || result
+                .handlers
+                .iter()
+                .any(|(name, _, _)| result.risks.contains_key(name))
+        {
             let library = files
                 .iter()
                 .map(|(_, text)| text.as_str())
@@ -258,7 +264,29 @@ pub fn registry(
             let pending = ast.in_project(|tree| {
                 super::loops::Pending::discover(tree, effects, &library, code, selected)
             })?;
-            plans = pending.resolve(ast, library, code)?;
+            plans = pending.resolve(ast, library.clone(), code)?;
+            let remaining = result
+                .handlers
+                .iter()
+                .filter(|(h, cb, _)| {
+                    !plans.contains_key(h)
+                        && result.risks.contains_key(h)
+                        && callbacks.get(h) == Some(cb)
+                })
+                .cloned()
+                .collect::<Vec<_>>();
+            if !remaining.is_empty() {
+                result.bound = ast.in_project(|tree| {
+                    super::startup::discover(
+                        tree,
+                        effects,
+                        &library,
+                        code,
+                        &remaining,
+                        &mut result.reports,
+                    )
+                })?;
+            }
         }
     }
     Ok((result, plans))
@@ -409,7 +437,10 @@ void Cancel(){TriggerStop(libA_gt_Job);}"#;
             .remove("libA_gt_Job")
             .unwrap_or_else(|| panic!("{:?}", bindings.reports));
         assert_eq!(clocks, ["watch"]);
-        let selected = BTreeMap::from([("libA_gt_Job".into(), candidate)]);
+        let selected = BTreeMap::from([(
+            "libA_gt_Job".into(),
+            crate::library::lower::Target::Dispatch(candidate),
+        )]);
         let workers = vec![(1, code.to_string())];
         let proof = ast
             .in_project(|tree| Plan::discover(tree, "", &workers, &selected))

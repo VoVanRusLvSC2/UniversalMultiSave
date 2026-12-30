@@ -1,6 +1,6 @@
 // A named sibling after a suspension identifies the intended panel. A yield
 // alone is never evidence. Stop at branches, unknown effects and owner writes.
-function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs,children,explicitChildren,localNames}) {
+function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs,children,explicitChildren,sparseButtons,localNames}) {
     const result=[];
     if (hiddenCalls.has("Wait") || defs.has("Wait")) return result;
     const direct=n=>tag(n)==="ExpressionStatement" ? n.expression : null;
@@ -25,6 +25,69 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
     const globals=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" &&
         spell(n.type)==="int").map(n=>spell(n.name)));
     const global=n=>tag(n)==="Identifier" && globals.has(spell(n)) && !localNames.has(spell(n));
+    // Sparse arrays are replayed from the saved membership bits, never by
+    // reevaluating map predicates or replaying the cursor arithmetic.
+    function sparse(loop,owner,list) {
+        const body=loop.statement?.statements;
+        if(!globals.has(owner) || localNames.has(owner) || body?.length!==2 ||
+           tag(body[0])!=="IfStatement" || body[0].elseStatement) return;
+        const rows=body[0].thenStatement?.statements;
+        const make=direct(rows?.[0]), bind=direct(rows?.[1]), step=direct(body[1]);
+        const id=n=>tag(n)==="Identifier"?spell(n):"";
+        const op=n=>tag(n)==="BinaryExpression"?spell(n.operatorToken):"";
+        const ints=new Set(list.filter(n=>tag(n)==="VariableDeclaration" && spell(n.type)==="int" &&
+            n.end<=loop.pos).map(n=>spell(n.name)));
+        if(call(make)!=="libNtve_gf_CreateDialogItemButton" || !sdkUI(make) ||
+           !assigns(bind) || tag(bind.left)!=="ElementAccessExpression" ||
+           call(bind.right)!=="DialogControlLastCreated" || !sdkUI(bind.right)) return;
+        const field=id(bind.left.expression), index=id(bind.left.argumentExpression);
+        if(!field || localNames.has(field) || !ints.has(index) || op(step)!=="+=" ||
+           id(step.left)!==index || spell(step.right)!=="1") return;
+        const args=make.arguments, caption=args[7];
+        if(!(global(args[0]) && spell(args[0])===owner ||
+             call(args[0])==="DialogLastCreated" && sdkUI(args[0])) ||
+           ![1,2,3,6,8].every(i=>constant(args[i])) ||
+           ![4,5].every(i=>ints.has(id(args[i])) || constant(args[i])) ||
+           !(constant(caption) || tag(caption)==="ElementAccessExpression" &&
+             id(caption.expression) && id(caption.argumentExpression)===index) ||
+           defs.has("StringToText") || hiddenCalls.has("StringToText")) return;
+        function pure(n) {
+            if(id(n) || constant(n)) return true;
+            if(tag(n)==="ParenthesizedExpression") return pure(n.expression);
+            if(tag(n)==="ElementAccessExpression") return id(n.expression) && pure(n.argumentExpression);
+            return ["==","!=","<=",">=","<",">","&&","||"].includes(op(n)) && pure(n.left) && pure(n.right);
+        }
+        function local(stmt) {
+            if(tag(stmt)==="IfStatement") return pure(stmt.expression) &&
+                stmt.thenStatement?.statements?.every(local) &&
+                (!stmt.elseStatement || stmt.elseStatement.statements?.every(local));
+            const e=direct(stmt);
+            return ["=","+=","-="].includes(op(e)) && ints.has(id(e.left)) &&
+                id(e.left)!==index && constant(e.right);
+        }
+        if(!pure(loop.expression) || !pure(body[0].expression)) return;
+        const setters=new Set(["libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemImage",
+                               "libNtve_gf_SetDialogItemStyle"]);
+        const replay=[];
+        for(const row of rows.slice(2)) {
+            if(local(row)) continue;
+            const e=direct(row);
+            if(!setters.has(call(e)) || !sdkUI(e)) return;
+            const [cursor,value,seats]=e.arguments;
+            if(call(cursor)!=="DialogControlLastCreated" || !sdkUI(cursor) || !constant(value) ||
+               call(seats)!=="PlayerGroupAll" || seats.arguments.length ||
+               defs.has("PlayerGroupAll") || hiddenCalls.has("PlayerGroupAll")) return;
+            replay.push(spell(e)+";");
+        }
+        // The per-seat snapshot restores offsets and captions before input
+        // resumes. Rust requires a typed property proof for this recipe.
+        const values=args.map(spell);
+        values[0]=owner;
+        values[4]=values[5]="0";
+        values[7]='StringToText("")';
+        sparseButtons.push([field+"[]",owner,call(make)+"("+values.join(", ")+"); "+
+            field+"[i0]=DialogControlLastCreated(); "+replay.join(" ")]);
+    }
     // Keep literal subscripts in delayed bindings. Rust resolves array types,
     // sizes and the complete set of writer positions against the same tree.
     const declared=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration").map(n=>spell(n.name)));
@@ -86,6 +149,9 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
                 continue;
             }
             if (!key) continue;
+            if (!waited && tag(list[i])==="WhileStatement" &&
+                (i+1===list.length || i+2===list.length && tag(list[i+1])==="ReturnStatement" &&
+                 (!list[i+1].expression || constant(list[i+1].expression)))) sparse(list[i],key,list);
             if (name==="Wait" && expr.arguments.length===2 &&
                 tag(expr.arguments[0])==="NumericLiteral" &&
                 ["c_timeReal","c_timeGame"].includes(spell(expr.arguments[1]))) {

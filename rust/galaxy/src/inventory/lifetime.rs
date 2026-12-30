@@ -26,6 +26,7 @@ pub struct Handles {
 
 #[derive(Clone, Copy)]
 pub enum Vision {
+    Owned,
     Empty,
     World,
     Fixed,
@@ -53,6 +54,7 @@ pub fn vision_label(recipe: Option<&Vision>, grid: bool) -> Option<&'static str>
     }
     if grid {
         let label = match recipe {
+                    Some(Vision::Owned) => "Owned vision source. Constructor, retirement, mapped owner, geometry and aliases checked.",
                     Some(Vision::World) => "Whole-map region source. Sparse aliases, mapped owner and enabled journal checked.",
                     Some(_) => "Fixed region source. Sparse aliases, placed identity, mapped owner and enabled journal checked.",
                     None => "Named region source. Sparse aliases, placed identity, mapped owner and enabled journal checked.",

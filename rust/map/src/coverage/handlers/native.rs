@@ -138,7 +138,16 @@ impl Build for Native<'_> {
         let words = ums_galaxy::tokens(compiled.code.trim_start_matches('\u{feff}'))
             .map(|t| t.map(|t| t.text).map_err(|e| invalid(e.to_string())))
             .collect::<io::Result<Vec<_>>>()?;
-        ums_galaxy::vision::packed::transaction(&words, &rows).map_err(invalid)?;
+        ums_galaxy::vision::packed::transaction_with_includes(
+            &words,
+            &rows,
+            compiled.locals.values().map(String::as_str),
+        )
+        .map_err(invalid)?;
+        if rows.iter().any(|r| r.starts_with("StartupPresence50\t")) {
+            ums_galaxy::transfer::registry::packed::owners::verify_graph(&words, &rows, true)
+                .map_err(invalid)?;
+        }
         if rows.iter().any(|r| r.starts_with("ImagePair\t")) {
             ums_galaxy::transfer::registry::packed::builders::verify(&words, &rows, true)
                 .map_err(invalid)?;
@@ -238,6 +247,8 @@ impl Module {
         let (mut schedule, mut ownership) = self.schedule(&ui)?;
         let branches = ui.builders.bind_branches(self, &mut schedule)?;
         let dialogs = dialog_proofs::Dialogs::collect(self, ast, &ui, &schedule)?;
+        ui.existing
+            .bind_startup(self, ast, &mut ui.builders, &dialogs, &schedule)?;
         let inv = &self.inventory;
         let mut clocks = Clocks::from_inventory(inv).map_err(|e| format!("{e:?}"))?;
         let plan = &mut clocks.plan;
@@ -309,6 +320,7 @@ impl Module {
             ..Default::default()
         };
         ui.projected.configure(&mut router);
+        ui.existing.configure(&mut router);
         ui.builders.configure(&mut router);
         dialogs.configure(&mut router);
         ui.staged.configure(&mut router);
@@ -419,6 +431,7 @@ impl Module {
                     vision::codec::Rule,
                 };
                 let recipe = match self.vision.recipes.get(&f.path) {
+                    Some(Rule::Owned) => Some(Vision::Owned),
                     Some(Rule::Empty) => Some(Vision::Empty),
                     Some(Rule::Entire) => Some(Vision::World),
                     Some(Rule::Placed(_)) => Some(Vision::Fixed),
@@ -755,6 +768,7 @@ impl Module {
                 })
             })?;
         ui.projected.verify_native_panels(&pipeline, &body)?;
+        ui.existing.verify(&pipeline, &body)?;
         dialogs.verify(&pipeline, &body)?;
         report.extend(ui.staged.verify_slots(&pipeline, &body, &checks)?);
         report.extend(control_proofs::verified(self, &ui, &pipeline, &body)?);

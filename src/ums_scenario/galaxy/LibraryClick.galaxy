@@ -1,0 +1,5 @@
+    // The provider owns this control. Bind its current ID to a stable cell
+    // only for its worker, after ordinary controls have been registered.
+    if (uwOwner[i]==@owner && @cell>0 && UMSW_Key(@cell)=="?") {
+        UMSW_Track("@key",@cell);
+    }

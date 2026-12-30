@@ -1,0 +1,24 @@
+key="Sight47_"+IntToString(slot);
+        recipe=UMS_LoadInt(key);
+        owner=UMS_LoadInt(key+"P")-1;
+        if (owner>0) { owner=UMS_GetMappedPlayer(owner); }
+        area=umsr47Area[slot];
+        if (area==null || recipe<1 || umsr47Recipe[slot]!=recipe ||
+            (recipe>=4 && area!=UMSR47_Placed(recipe)) ||
+            umsr47Player[slot]!=owner || umsr47Active[slot]!=UMS_LoadBool(key)) {
+            DataTableSetString(true,"UMS.VerifyError","Vision source mismatch "+key);
+            return;
+        }
+        if (recipe==2 || recipe==3) {
+            low=UMS_LoadPoint(key+"L");
+            high=UMS_LoadPoint(key+"H");
+            peer=UMS_LoadInt(key+"A");
+            if ((peer>0 && umsr47Area[peer]!=area) ||
+                PointGetX(RegionGetBoundsMin(area))!=PointGetX(low) ||
+                PointGetY(RegionGetBoundsMin(area))!=PointGetY(low) ||
+                PointGetX(RegionGetBoundsMax(area))!=PointGetX(high) ||
+                PointGetY(RegionGetBoundsMax(area))!=PointGetY(high)) {
+                DataTableSetString(true,"UMS.VerifyError","Vision geometry mismatch "+key);
+                return;
+            }
+        }

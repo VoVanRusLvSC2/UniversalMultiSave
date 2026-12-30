@@ -11,6 +11,8 @@ use crate::{
 use std::collections::{HashMap, HashSet};
 pub mod branches;
 mod displaced;
+#[cfg(test)]
+mod persistent_tests;
 pub(super) mod phases;
 pub mod roots;
 mod slots;
@@ -31,6 +33,7 @@ pub struct Inventory {
     claims: HashMap<String, Pair>,
     factories: HashMap<String, Vec<String>>,
     eager: Names,
+    persistent: HashMap<String, String>,
     startup: bool,
     readback: bool,
     slots: Vec<Native>,
@@ -80,6 +83,24 @@ impl Inventory {
                 continue;
             };
             match tag {
+                "StartupPresence50" => {
+                    let fields = tail.split('\t').collect::<Vec<_>>();
+                    let ["Dialog", path, mask] = fields.as_slice() else {
+                        return Err("Malformed startup occupancy".into());
+                    };
+                    let (path, mask) = (*path, *mask);
+                    if path.is_empty()
+                        || mask.is_empty()
+                        || inventory
+                            .persistent
+                            .insert(path.into(), mask.into())
+                            .is_some()
+                    {
+                        return Err(format!("Invalid or repeated startup occupancy for {path}"));
+                    }
+                    inventory.startup = true;
+                    continue;
+                }
                 "FixedWindow49" => {
                     inventory.startup = true;
                     continue;
@@ -217,6 +238,24 @@ impl Inventory {
                 .entry(factory(parent))
                 .or_default()
                 .push(child.clone());
+        }
+        let claims: Names = rows
+            .iter()
+            .filter_map(|row| {
+                let (path, reason) = row.strip_prefix("Supported\tDialog\t")?.split_once('\t')?;
+                reason
+                    .starts_with("Persistent startup dialog,")
+                    .then(|| path.to_owned())
+            })
+            .collect();
+        if claims.len() != inventory.persistent.len()
+            || claims.iter().any(|p| {
+                !inventory.persistent.contains_key(p)
+                    || inventory.roots.contains_key(p)
+                    || inventory.eager.contains(p)
+            })
+        {
+            return Err("Persistent window inventory mismatch".into());
         }
         inventory.count = inventory.claims.len();
         inventory.active = inventory.count > 0 || !inventory.eager.is_empty() || inventory.startup;

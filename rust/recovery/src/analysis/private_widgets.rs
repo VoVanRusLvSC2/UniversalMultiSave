@@ -38,6 +38,7 @@ pub struct Private {
     pub links: std::collections::BTreeMap<String, String>,
     pub deferred: std::collections::BTreeSet<String>,
     pub repairs: Vec<Loop>,
+    pub sparse_buttons: Names,
     pub fields: Routes,
     pub indexed: Names,
     pub delayed: Vec<(String, String)>,
@@ -214,6 +215,8 @@ impl Analysis<'_> {
         let mut project =
             |query: Fragment, code: &str| self.project_family(&mut parser, query, code);
         let mut result = b.bind(&scope, &mut project)?;
+        let mut subscriptions = super::widget_rows::Subscriptions::read(w, others)?;
+        let mut sparse_buttons = Names::new();
         let mut deferred = std::collections::BTreeSet::new();
         let mut delayed = vec![];
         let mut children = vec![];
@@ -245,6 +248,35 @@ impl Analysis<'_> {
                         .insert(recipe.name.clone(), recipe.members.clone());
                 }
             }
+            if let Some(rows) = w.get("sparseButtons") {
+                let buttons: Vec<(String, String, String)> = from!(rows);
+                for (field, owner, code) in buttons {
+                    let Some([size]) = dims.get(&field).map(Vec::as_slice) else {
+                        continue;
+                    };
+                    let Some((kind, changes, initial)) = subscriptions.origins.get(&field) else {
+                        continue;
+                    };
+                    let writes: Names = changes.iter().cloned().collect();
+                    let covered = ums_galaxy::transfer::profiles::registered(
+                        "Button",
+                        &writes,
+                        &initial.iter().cloned().collect(),
+                    );
+                    // This family owns the complete child sequence. Restoring
+                    // in ascending index order also preserves its draw order.
+                    if kind != "c_triggerControlTypeButton"
+                        || !writes.is_subset(&covered)
+                        || !late.hosts.get(&owner).is_some_and(Vec::is_empty)
+                        || late.detached.iter().any(|r| r.0 == field || r.1 == owner)
+                        || late.delayed.iter().any(|r| r.0 == owner)
+                    {
+                        continue;
+                    }
+                    sparse_buttons.insert(field.clone());
+                    late.detached.push((field, owner, 0, *size as i64, code));
+                }
+            }
             // Literal parent slots have separate constructor keys. Check
             // complete writer sets before joining the normal delayed routes.
             let mut cells = if late.delayed.iter().any(|r| r.0.contains('[')) {
@@ -255,11 +287,28 @@ impl Analysis<'_> {
                     .map(|r| name(&r[0]))
                     .collect::<Result<Names, _>>()?;
                 let functions: Vec<_> = from!(tree["functions"]);
+                // Recovery distinguishes fixed parent indices (strings)
+                // from child-axis selectors (numbers). Only the former
+                // prove that sibling layers occupy different windows.
+                let mut owner_cells = Vec::new();
+                for row in crate::projection::rows(w, "ownerIndices")? {
+                    let owner = name(&row[1])?;
+                    let cell = match row[2].as_array().map(Vec::as_slice) {
+                        Some([Value::String(index)]) if owner.ends_with("[]") => index
+                            .parse::<usize>()
+                            .ok()
+                            .filter(|n| n.to_string() == *index)
+                            .map(|n| owner.replacen("[]", &format!("[{n}]"), 1)),
+                        _ => None,
+                    };
+                    owner_cells.push((name(&row[0])?, owner, cell));
+                }
                 indexed::Evidence {
                     syntax,
                     functions: &functions,
                     unbound: &unbound,
                     delayed: &late.delayed,
+                    owner_cells: &owner_cells,
                 }
                 .bind(&scope, &result.recipes, &mut project)?
             } else {
@@ -306,6 +355,7 @@ impl Analysis<'_> {
         let links = relative_links(&mut result.recipes, &anchors, &edges, &mut deferred);
         delayed.retain(|r| !deferred.contains(&r.1));
         result.repairs.retain(|r| !deferred.contains(&r.1));
+        sparse_buttons.retain(|field| result.repairs.iter().any(|r| r.0 == *field));
         payloads.retain(|key, _| {
             result
                 .repairs
@@ -348,7 +398,6 @@ impl Analysis<'_> {
                 }
             }
         }
-        let mut subscriptions = super::widget_rows::Subscriptions::read(w, others)?;
         for (key, origin) in worker_origins {
             if scope.borrowed.contains(&key) && result.repairs.iter().any(|r| r.0 == key) {
                 subscriptions.origins.insert(key, origin);
@@ -405,6 +454,7 @@ impl Analysis<'_> {
             fields,
             indexed,
             repairs: result.repairs,
+            sparse_buttons,
             delayed,
         })
     }

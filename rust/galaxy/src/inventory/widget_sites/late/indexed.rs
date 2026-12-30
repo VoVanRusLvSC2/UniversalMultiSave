@@ -8,11 +8,17 @@ use crate::{
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+/// A literal parent is distinct from a selector into the child's axes.
+/// Keep unresolved selectors in the evidence so they cannot disappear
+/// from the writer count.
+pub type OwnerCell = (String, String, Option<String>);
+
 pub struct Evidence<'a> {
     pub syntax: &'a Syntax,
     pub functions: &'a [Function],
     pub unbound: &'a Names,
     pub delayed: &'a [Site],
+    pub owner_cells: &'a [OwnerCell],
 }
 
 impl Evidence<'_> {
@@ -151,6 +157,7 @@ impl Evidence<'_> {
         }
         // Dynamic constructors excluded by Recovery are still present in the
         // ownership table. Do not lose their position among known siblings.
+        let mut siblings = HashMap::<_, usize>::new();
         for (name, kind, owner) in &self.syntax.owners {
             if kind != "Control" {
                 continue;
@@ -171,7 +178,31 @@ impl Evidence<'_> {
                     *n -= 1;
                 }
             } else if owner == &host.name && !host.members.contains(name) {
-                return false;
+                *siblings.entry(name).or_default() += 1;
+            }
+        }
+        // A dynamic label on dialog[1] cannot affect the layer order on
+        // dialog[2]. Separate those windows only when *every* extra writer
+        // has a proven literal parent and that parent has its own recipe.
+        // Never use an ordinal, a missing axis or an unbuilt cell as proof.
+        if !siblings.is_empty() {
+            for (name, owner, cell) in self.owner_cells {
+                if owner != &host.name {
+                    continue;
+                }
+                let Some(count) = siblings.get_mut(name) else {
+                    continue;
+                };
+                let Some(cell) = cell else {
+                    return false;
+                };
+                if *count == 0
+                    || callers.contains_key(cell)
+                    || !windows.iter().any(|w| w.target == *cell)
+                {
+                    return false;
+                }
+                *count -= 1;
             }
         }
         writers.is_empty()
@@ -179,6 +210,7 @@ impl Evidence<'_> {
                 .values()
                 .chain(live.values())
                 .chain(other.values())
+                .chain(siblings.values())
                 .all(|n| *n == 0)
     }
 }
@@ -298,6 +330,7 @@ mod tests {
             functions: &[(1, 30, "A".into()), (31, 40, "B".into())],
             unbound: &Names::new(),
             delayed: &rows,
+            owner_cells: &[],
         }
         .bind(&scope, &recipes, |_, s| {
             Ok::<_, ()>((s == "make").then(|| s.to_owned()))

@@ -62,15 +62,26 @@ impl Analysis<'_> {
             let Some(registry) = Registry::new(ids, fields, None, external) else {
                 return Ok(None);
             };
-            let placed = if let Some(source) = original
+            let mut placed = if let Some(source) = original
+                .as_ref()
                 .filter(|s| s.contains("RegionEntireMap") && s.contains("VisRevealerLastCreated"))
             {
                 let mut lowered = includes.clone();
                 lowered.push(runtime.clone());
-                self.vision_rules(&source, &registry.fields, &[], &[], Check::Whole(&lowered))?
+                self.vision_rules(source, &registry.fields, &[], &[], Check::Whole(&lowered))?
             } else {
                 vec![]
             };
+            if let Some(source) = original.as_deref() {
+                let mut lowered: Vec<_> = includes.iter().map(String::as_str).collect();
+                lowered.push(&runtime);
+                placed.extend(ums_galaxy::vision::owned::discover(
+                    source,
+                    &lowered,
+                    &registry.fields,
+                    &placed,
+                ));
+            }
             let input = Input {
                 source: includes.swap_remove(index),
                 runtime,
@@ -112,7 +123,7 @@ impl Analysis<'_> {
             s
         });
         let lowered = [body.to_owned(), runtime];
-        let placed = self.vision_rules(
+        let mut placed = self.vision_rules(
             &source,
             &prefix_fields,
             &ids,
@@ -122,6 +133,14 @@ impl Analysis<'_> {
         let Some(registry) = Registry::new(ids, fields, Some(prefix_fields), external) else {
             return Ok(None);
         };
+        let mut compiled = vec![lowered[0].as_str(), lowered[1].as_str()];
+        compiled.extend(includes.iter().map(String::as_str));
+        placed.extend(ums_galaxy::vision::owned::discover(
+            &source,
+            &compiled,
+            &registry.fields,
+            &placed,
+        ));
         let [source, runtime] = lowered;
         let input = Input {
             source,

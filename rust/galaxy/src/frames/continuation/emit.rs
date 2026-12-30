@@ -165,6 +165,9 @@ impl Writer<'_> {
             "audio" | "real" => self.line(PARTS["real"]),
             _ => {}
         }
+        if matches!(tag, "game" | "real") && args.get(1).is_some_and(|s| s == "caption") {
+            self.line(crate::frames::caption::PARTS["pin"]);
+        }
         self.save(pc)?;
         if tag == "film" {
             self.line(&PARTS["film"].replace(

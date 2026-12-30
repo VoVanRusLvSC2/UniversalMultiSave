@@ -1,6 +1,8 @@
-//! Surviving handles have no constructor. Require a known UI writer as well
-//! as the declaration hint, then validate the live slot before replay.
-use super::{surface, Module, Output, Schedule};
+//! Resolve slots to a known UI writer first. Most handles can only be
+//! restored in place. A separate Recovery proof can establish a stable
+//! startup lifetime and verify its surface after the world is applied.
+use super::{surface, Analysis, Module, Output, Schedule};
+mod fixed;
 use std::collections::BTreeMap;
 use ums_galaxy::{
     calls::Syntax,
@@ -10,7 +12,11 @@ use ums_galaxy::{
 };
 
 #[derive(Default)]
-pub(super) struct Existing(BTreeMap<String, &'static str>);
+pub(super) struct Existing {
+    handles: BTreeMap<String, &'static str>,
+    fixed: BTreeMap<String, fixed::Window>,
+    pub(super) builders: Names,
+}
 
 // An invalid initializer or a setter use alone cannot establish provenance.
 // Work before worker lowering, where LastCreated is still the actual RHS.
@@ -164,14 +170,14 @@ impl Existing {
             let family = declaration(&f.path);
             if let Some(Some(kind)) = known.get(&family) {
                 if hints.get(&family) == Some(kind) {
-                    out.0.insert(f.path.clone(), *kind);
+                    out.handles.insert(f.path.clone(), *kind);
                 }
             }
         }
         Ok(out)
     }
     pub(super) fn kind(&self, path: &str) -> Option<&str> {
-        self.0.get(path).copied()
+        self.handles.get(path).copied()
     }
     pub(super) fn install(
         &self,
@@ -180,14 +186,18 @@ impl Existing {
         lines: &mut Vec<String>,
         checks: &mut Vec<String>,
     ) -> Result<(), String> {
-        if self.0.is_empty() {
+        if self.handles.is_empty() {
             return Ok(());
         }
         lines.push(VALIDATE.into());
+        self.install_fixed(lines);
         // Preflight runs before the recovery capture refresh. Refresh the
         // lookup first, including windows declared after their children.
         for f in &schedule.fields {
-            if f.kind != "Dialog" || self.kind(&f.path) != Some("Dialog") {
+            if f.kind != "Dialog"
+                || self.kind(&f.path) != Some("Dialog")
+                || self.builders.contains(&f.path)
+            {
                 continue;
             }
             let row = plan.row(&f.path, &f.kind, f.axes.clone(), Phase::Refresh)?;
@@ -199,6 +209,13 @@ impl Existing {
     pub(super) fn step(&self, plan: &Plan, row: &Row, index: bool) -> Result<Output, String> {
         if self.kind(&row.path) != Some(row.kind.as_str()) {
             return Err(format!("Missing existing UI origin for {}", row.path));
+        }
+        if self.builders.contains(&row.path) {
+            return self
+                .fixed
+                .get(&row.path)
+                .ok_or("Missing startup builder proof")?
+                .builder(plan, row);
         }
         let control = row.kind == "Control";
         let v = &row.field;
@@ -229,8 +246,12 @@ impl Existing {
                 } else {
                     "Existing window"
                 };
-                out.report
-                    .push(format!("Partial\t{}\t{}\t{note}", row.kind, row.path));
+                if let Some(window) = self.fixed.get(&row.path) {
+                    window.capture(row, &mut out)?;
+                } else {
+                    out.report
+                        .push(format!("Partial\t{}\t{}\t{note}", row.kind, row.path));
+                }
             }
             Phase::Prepare => {
                 if control {
@@ -241,7 +262,11 @@ impl Existing {
                     &format!("if (!UMSF50_Existing(k,{v},{control},2)) {{ return; }} "),
                 );
             }
-            Phase::Restore => {}
+            Phase::Restore => {
+                if let Some(window) = self.fixed.get(&row.path) {
+                    out.code = window.restore(row);
+                }
+            }
         }
         Ok(out)
     }
@@ -297,7 +322,10 @@ mod tests {
             ..Default::default()
         };
         let path = "items[i0].button[i1]";
-        let entries = Existing(BTreeMap::from([(path.into(), "Control")]));
+        let entries = Existing {
+            handles: BTreeMap::from([(path.into(), "Control")]),
+            ..Default::default()
+        };
         let make = |phase| {
             plan.row(
                 path,

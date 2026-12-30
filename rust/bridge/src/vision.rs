@@ -3,7 +3,7 @@
 use pyo3::{
     exceptions::PyValueError,
     prelude::*,
-    types::{PyDict, PyTuple},
+    types::{PyDict, PyString, PyTuple},
 };
 use std::collections::{HashMap, HashSet};
 use ums_galaxy::vision::{anchors, fixed};
@@ -28,6 +28,10 @@ pub(crate) fn fields(rows: &Bound<'_, PyAny>) -> PyResult<Vec<Field>> {
 }
 
 fn rule(value: &Bound<'_, PyAny>) -> PyResult<Rule> {
+    // A runtime-owned slot is distinct from a list of placed region IDs.
+    if value.is_instance_of::<PyString>() && value.eq("owned")? {
+        return Ok(Rule::Owned);
+    }
     let codes = if value.is_instance_of::<PyTuple>() {
         value.extract()?
     } else {
@@ -38,6 +42,7 @@ fn rule(value: &Bound<'_, PyAny>) -> PyResult<Rule> {
 
 pub(crate) fn codes(py: Python<'_>, value: &Rule) -> PyResult<Py<PyAny>> {
     let single = match value {
+        Rule::Owned => return Ok(PyString::new(py, "owned").into_any().unbind()),
         Rule::Empty => 0,
         Rule::Entire => 1,
         Rule::Placed(ids) if ids.len() == 1 => ids[0],

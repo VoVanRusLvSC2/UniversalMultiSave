@@ -131,7 +131,12 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
         // names and localized values. Never re-evaluate it during load.
         if (!advanced && name==="libNtve_gf_SetDialogItemText") {
             const [item,caption,players]=expr.arguments;
-            return call(item)==="DialogControlLastCreated" && sdkUI(item) &&
+            // A fixed named cell can be styled through the stock cursor
+            // immediately afterwards. Never cross an index computation,
+            // a branch, a helper, or a cursor read in the caption itself.
+            const fixed=tag(item)==="ElementAccessExpression" && spell(item)===spell(lhs) &&
+                claimIndices(item)?.every(axis=>/^(0|[1-9][0-9]{0,8})$/.test(axis));
+            return (fixed || (call(item)==="DialogControlLastCreated" && sdkUI(item))) &&
                 call(players)==="PlayerGroupAll" &&
                 [caption,players].every(v=>umsControlValue(v,{tag,spell,call,defs,hiddenCalls}));
         }

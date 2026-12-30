@@ -16,6 +16,7 @@ pub(super) fn verify(data: &Value, report: &str) -> io::Result<()> {
             Some("empty") => Rule::Empty,
             Some("entire") => Rule::Entire,
             Some("dynamic") => Rule::Dynamic,
+            Some("owned") => Rule::Owned,
             None if value.get("placed").is_some() => {
                 let rule = Rule::from_codes(serde_json::from_value(value["placed"].clone())?)
                     .map_err(invalid)?;
@@ -33,6 +34,7 @@ pub(super) fn verify(data: &Value, report: &str) -> io::Result<()> {
         [
             "VisionGrid50",
             "VisionEmpty50",
+            "VisionOwned50",
             "VisionEntire50",
             "VisionRetired50",
         ]

@@ -261,7 +261,13 @@ impl Analysis<'_> {
                 .map(|p| p.samples.iter().cloned().collect())
                 .unwrap_or_default(),
         };
-        let required = reads.finish(&mut store);
+        let mut required = reads.finish(&mut store);
+        let mut caption = Vec::new();
+        if actions.contains("TextTagDestroy") {
+            use ums_galaxy::frames::caption;
+            caption::bind(&mut program, &mut store, &mut required, &mut caption)
+                .map_err(Failure::InvalidPlan)?;
+        }
         let space = slots::Space {
             data: store.variables,
             required,
@@ -278,6 +284,7 @@ impl Analysis<'_> {
         if let Some(seq) = &sequence {
             panel = seq.replay(&fields);
         }
+        panel.extend(caption);
         let bookmark = frame.film
             && frame.body.contains("EventCutsceneBookmark")
             && accounting::bookmarks(code, frame.name).map_err(Failure::InvalidPlan)? != 0;

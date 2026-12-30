@@ -39,6 +39,18 @@ fn example(timed: bool, table: bool) -> (String, Vec<String>) {
 }
 
 #[test]
+fn retirement_counts_both_script_and_local_includes() {
+    let cleanup = components::cleanup(true).unwrap();
+    let local = format!("void UMSR50_RememberRelease(revealer h);\n{cleanup}");
+    let script = tokens("void UMSR50_RememberRelease(revealer h){}").unwrap();
+    let check = |files: Vec<&str>| retirement(&script, files, &cleanup);
+    assert!(check(vec![&local]).is_ok());
+    assert!(check(vec![]).is_err());
+    assert!(check(vec![&local, &local]).is_err());
+    assert!(check(vec![&local.replace("VisRevealerDestroy(h);", "")]).is_err());
+}
+
+#[test]
 fn no_extra_mutation_between_validation_and_commit() {
     for timed in [true, false] {
         for table in [true, false] {

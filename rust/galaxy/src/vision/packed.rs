@@ -100,6 +100,7 @@ impl Inventory {
                     continue;
                 }
                 ["VisionEmpty50", name] => (*name, Rule::Empty),
+                ["VisionOwned50", name] => (*name, Rule::Owned),
                 ["VisionEntire50", name] => (*name, Rule::Entire),
                 ["VisionRetired50", name, options] => {
                     let values = options
@@ -115,6 +116,8 @@ impl Inventory {
                 ["Supported", "revealer", path, reason, ..] => {
                     let kind = if reason.starts_with("Fixed region source.") {
                         "fixed"
+                    } else if reason.starts_with("Owned vision source.") {
+                        "owned"
                     } else if reason.starts_with("Named region source.") {
                         "named"
                     } else if reason.starts_with("Whole-map region source.") {
@@ -135,9 +138,8 @@ impl Inventory {
                     unused.insert(*path);
                     continue;
                 }
-                ["VisionGrid50" | "VisionEmpty50" | "VisionEntire50" | "VisionRetired50", ..] => {
-                    return Err("Malformed vision inventory".into())
-                }
+                ["VisionGrid50" | "VisionOwned50" | "VisionEmpty50" | "VisionEntire50"
+                | "VisionRetired50", ..] => return Err("Malformed vision inventory".into()),
                 _ => continue,
             };
             if grid.recipes.insert(path.into(), recipe).is_some() {
@@ -155,6 +157,7 @@ impl Inventory {
                         && (claim == Some("empty")
                             || claim.is_none() && unused.contains(path.as_str()))
                 }
+                Some(Rule::Owned) => *sites > 0 && claim == Some("owned"),
                 Some(Rule::Entire) => *sites > 0 && claim == Some("entire"),
                 Some(Rule::Placed(_)) => *sites > 0 && claim == Some("fixed"),
                 _ if *sites > 0 => claim == Some("named"),
@@ -187,6 +190,16 @@ const PHASES: [&str; 7] = [
 ];
 
 pub fn transaction(words: Words, rows: &[String]) -> Result<bool, String> {
+    transaction_with_includes(words, rows, std::iter::empty())
+}
+
+/// Scripts extracted into a local include own the revealer destructor, while
+/// MapScript owns the journal. Both must ship, and neither may be duplicated.
+pub fn transaction_with_includes<'a>(
+    words: Words,
+    rows: &[String],
+    includes: impl IntoIterator<Item = &'a str>,
+) -> Result<bool, String> {
     let declared = single(rows, "VisionPreflight50")?;
     if !declared && !words.iter().any(|name| PHASES[3..].contains(name)) {
         if rows.iter().any(|r| {
@@ -254,11 +267,7 @@ pub fn transaction(words: Words, rows: &[String]) -> Result<bool, String> {
     let codec = Codec::build(&inventory.entries, &inventory.recipes)?;
     if !codec.release.is_empty() {
         let cleanup = components::cleanup(true)?;
-        if !once(words, &cleanup)?
-            || positions(words, &["UMSR50_RememberRelease", "("]).count() != 3
-        {
-            return Err("Invalid vision retirement witness".into());
-        }
+        retirement(words, includes, &cleanup)?;
     }
     // Require one contiguous transaction, including the readback and optional
     // scheduler. A reordered or injected statement cannot match the template.
@@ -271,6 +280,30 @@ pub fn transaction(words: Words, rows: &[String]) -> Result<bool, String> {
         return Err("Altered vision capture, preflight, commit or readback".into());
     }
     Ok(true)
+}
+
+fn retirement<'a>(
+    words: Words,
+    includes: impl IntoIterator<Item = &'a str>,
+    cleanup: &str,
+) -> Result<(), String> {
+    let pattern = tokens(cleanup)?;
+    let mut destructors = 0;
+    let mut calls = 0;
+    let mut observe = |terms: Words| {
+        destructors += positions(terms, &pattern).count();
+        calls += positions(terms, &["UMSR50_RememberRelease", "("]).count();
+    };
+    observe(words);
+    for source in includes {
+        if source.contains("UMSR50_RememberRelease") {
+            observe(&tokens(source.trim_start_matches('\u{feff}'))?)
+        }
+    }
+    if destructors != 1 || calls != 3 {
+        return Err("Invalid vision retirement witness".into());
+    }
+    Ok(())
 }
 
 #[cfg(test)]

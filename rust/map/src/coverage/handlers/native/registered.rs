@@ -449,7 +449,133 @@ mod tests {
     use ums_galaxy::transfer::Plan;
 
     #[test]
-    fn indexed_dialog_repairs_only_explicit_late_siblings() {
+    fn named_caption_and_following_cursor_writes_require_the_same_cell() {
+        use ums_recovery::query::{Cache, Policy, Session};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let api = crate::coverage::frontend(&root).unwrap();
+        let cache = Cache::default();
+        let mut ast = Session::new(api.bundle("project").unwrap(), false);
+        let mut evidence = |source: String| {
+            let raw = ast.tree(&cache, Policy::Memory, source).unwrap();
+            let tree: serde_json::Value = serde_json::from_str(&raw).unwrap();
+            assert_eq!(tree["errors"], serde_json::json!([]));
+            tree["widgets"]["controlEffects"].clone()
+        };
+        let code = r#"int[4] gv_items;
+int gv_window;
+text gv_text;
+void Open(int i) {
+    DialogCreate(1,1,c_anchorCenter,0,0,true);
+    gv_window=DialogLastCreated();
+    libNtve_gf_CreateDialogItemLabel(gv_window,40,30,c_anchorTop,0,0,StringToText(""),Color(100,100,100),false,2.0);
+    gv_items[1]=DialogControlLastCreated();
+    libNtve_gf_SetDialogItemText(gv_items[1],gv_text,PlayerGroupAll());
+    DialogControlFadeTransparency(DialogControlLastCreated(),PlayerGroupAll(),1.0,0.0);
+    libNtve_gf_SetDialogItemRenderPriority(DialogControlLastCreated(),5,PlayerGroupAll());
+    DialogControlCreate(gv_window,c_triggerControlTypeLabel);
+}"#;
+        let facts = evidence(code.into());
+        assert_eq!(facts[0][0], "gv_items[]");
+        assert_eq!(
+            facts[0][2],
+            serde_json::json!([
+                "DialogControlFadeTransparency",
+                "libNtve_gf_SetDialogItemRenderPriority",
+                "libNtve_gf_SetDialogItemText"
+            ])
+        );
+        for invalid in [
+            code.replace("[1]", "[i]"),
+            code.replace("Text(gv_items[1]", "Text(gv_items[2]"),
+            code.replace(",gv_text,", ",IntToText(DialogControlLastCreated()),"),
+            code.replace(",gv_text,", ",MakeText(),"),
+            code.replace(
+                "libNtve_gf_SetDialogItemText",
+                "if(i>0){ libNtve_gf_SetDialogItemText",
+            )
+            .replacen("All());", "All()); }", 1),
+        ] {
+            assert_eq!(evidence(invalid), serde_json::json!([]));
+        }
+    }
+
+    #[test]
+    fn registered_editor_requires_a_closed_dispatch_table() {
+        use ums_recovery::query::{Cache, Policy, Session};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let api = crate::coverage::frontend(&root).unwrap();
+        let cache = Cache::default();
+        let mut ast = Session::new(api.bundle("project").unwrap(), false);
+        let mut dispatch = |source: String| {
+            let raw = ast.tree(&cache, Policy::Memory, source).unwrap();
+            let tree: serde_json::Value = serde_json::from_str(&raw).unwrap();
+            assert_eq!(tree["errors"], serde_json::json!([]));
+            tree["widgets"]["dispatchControls"].clone()
+        };
+        let code = r#"const int Slots=4;
+trigger[Slots+1] callbacks;
+trigger gt_update;
+trigger gt_make;
+int gv_item;
+int gv_win;
+void Remember(int i, trigger hook, bool b) {
+    callbacks[i] = hook;
+}
+void Dispatch(int i) {
+    TriggerExecute(callbacks[i],true,false);
+}
+bool Update(bool test,bool run) {
+    return true;
+}
+bool Make(bool check, bool run) {
+    DialogCreate(1,1,c_anchorCenter,0,0,true);
+    gv_win=DialogLastCreated();
+    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeEditBox);
+    libNtve_gf_SetDialogItemEditorValue(DialogControlLastCreated(),"sample",PlayerGroupAll());
+    DialogControlSetSize(DialogControlLastCreated(),PlayerGroupAll(),20,40);
+    DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupAll(),c_anchorTop,0,0);
+    gv_item=DialogControlLastCreated();
+    TriggerExecute(gt_update,true,false);
+    DialogControlCreate(gv_win,c_triggerControlTypeLabel);
+    return true;
+}
+void InitMap(){
+    gt_update=TriggerCreate("Update");
+    Remember(1,gt_update,false);
+    gt_make=TriggerCreate("Make");
+    TriggerAddEventMapInit(gt_make);
+}"#;
+        let result = dispatch(code.into());
+        let symbols = result[0][1].as_array().unwrap();
+        for symbol in [
+            "Remember",
+            "TriggerExecute",
+            "Update",
+            "callbacks",
+            "gt_update",
+        ] {
+            assert!(symbols.iter().any(|name| name == symbol));
+        }
+        for invalid in [
+            format!("{code} void Drop() {{ TriggerDestroy(callbacks[1]); }}"),
+            format!("{code} void Change() {{ callbacks[1]=null; }}"),
+            code.replace(
+                "callbacks[i] = hook;",
+                "callbacks[i]=hook; TriggerDestroy(hook);",
+            ),
+            code.replace("TriggerExecute(gt_update", "TriggerExecute(callbacks[1]"),
+            code.replacen("return true;", "return DialogControlLastCreated()>0;", 1),
+        ] {
+            assert_eq!(dispatch(invalid), serde_json::json!([]));
+        }
+    }
+
+    fn with_dialog_analysis(
+        run: impl FnOnce(
+            &mut ums_recovery::analysis::Analysis<'_>,
+            &mut ums_recovery::analysis::Analysis<'_>,
+        ),
+    ) {
         use ums_recovery::{
             analysis::Analysis,
             query::{Cache, Policy, Session},
@@ -471,6 +597,110 @@ mod tests {
             cache: &cache,
             policy: Policy::Memory,
         };
+        run(&mut tree, &mut ast);
+    }
+
+    #[test]
+    fn sparse_button_factory_does_not_repeat_game_conditions() {
+        let code = r#"int gv_window;
+int[9] gv_choices;
+text[9] gv_names;
+bool[9] gv_playable;
+void Open() {
+    int i=1;
+    int x=5;
+    DialogCreate(850,800,c_anchorCenter,0,100,true);
+    gv_window = DialogLastCreated();
+    DialogSetVisible(DialogLastCreated(),PlayerGroupAll(),true);
+    while(i<=8) {
+        if (gv_playable[i]) {
+            libNtve_gf_CreateDialogItemButton(DialogLastCreated(),185,51,c_anchorTopLeft,x,0,StringToText(""),gv_names[i],"A.dds");
+            gv_choices[i]=DialogControlLastCreated();
+            libNtve_gf_SetDialogItemStyle(DialogControlLastCreated(),"Style",PlayerGroupAll());
+            x+=200;
+        }
+        i+=1;
+    }
+}
+void Close() { DialogDestroy(gv_window); }"#;
+        with_dialog_analysis(|tree, ast| {
+            let mut rows = |source: String| {
+                tree.private_dialogs(&[String::new(), source], &["Widgets.galaxy".into()], ast)
+                    .unwrap()
+                    .map(|r| r.panels.registered)
+                    .unwrap_or_default()
+            };
+            let plan = rows(code.into());
+            assert!(plan.sparse_buttons.contains("gv_choices[]"));
+            let (_, owner, low, high, recipe) = &plan.repairs[0];
+            assert_eq!(owner, "gv_window");
+            assert_eq!((*low, *high), (0, 9));
+            assert!(recipe.contains("gv_choices[i0]=UMSL47_Claim("));
+            assert!(recipe.contains("libNtve_gf_SetDialogItemStyle"));
+            assert!(!recipe.contains("gv_playable") && !recipe.contains("gv_names"));
+            for bad in [
+                code.replace("gv_choices[i]", "gv_choices[x]"),
+                code.replace("x+=200;", "i+=1;"),
+                code.replace("x+=200;", "Poll();"),
+                code.replace(
+                    "x+=200;",
+                    "DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),false);",
+                ),
+                code.replace("gv_playable[i]", "CanShow(i)"),
+            ] {
+                assert!(rows(bad).sparse_buttons.is_empty());
+            }
+        });
+    }
+
+    #[test]
+    fn final_anonymous_label_proves_loop_exit_and_back_edge() {
+        let code = r#"int[4] gv_windows;
+void Open() {
+    int i=0;
+    while (i<3) {
+        i+=1;
+        DialogCreate(1,1,c_anchorCenter,0,0,true);
+        gv_windows[i]=DialogLastCreated();
+        libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),40,30,c_anchorTop,0,0,IntToText(i),Color(100,100,100),false,2.0);
+        libNtve_gf_SetDialogItemStyle(DialogControlLastCreated(),"Style",PlayerGroupAll());
+    }
+    DialogControlCreate(gv_windows[1],c_triggerControlTypeLabel);
+}
+void Close(int i) { DialogDestroy(gv_windows[i]); }"#;
+        with_dialog_analysis(|tree, ast| {
+            let mut effects = |source: String, other: &str| {
+                let result = tree
+                    .private_dialogs(&[other.into(), source], &["Widgets.galaxy".into()], ast)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(result.slots.anonymous.len(), 1);
+                result.slots.effects
+            };
+            let proven = effects(code.into(), "");
+            assert_eq!(proven.len(), 1);
+            let (_, (_, writes, _)) = &proven[0];
+            assert_eq!(writes.as_slice(), ["libNtve_gf_SetDialogItemStyle"]);
+            assert!(effects(code.into(), "text IntToText(int i);").is_empty());
+            for invalid in [
+                code.replace("i+=1;", "if(i>0){DialogControlIsVisible(DialogControlLastCreated(),1);} i+=1;"),
+                code.replace("DialogControlCreate(gv_windows[1]", "DialogControlIsVisible(DialogControlLastCreated(),1); DialogControlCreate(gv_windows[1]"),
+                code.replace("DialogControlCreate(gv_windows[1]", "Poll(); DialogControlCreate(gv_windows[1]"),
+            ] {
+                assert!(effects(invalid, "").is_empty());
+            }
+        });
+    }
+
+    #[test]
+    fn indexed_dialog_repairs_only_explicit_late_siblings() {
+        with_dialog_analysis(check_indexed_dialog);
+    }
+
+    fn check_indexed_dialog(
+        tree: &mut ums_recovery::analysis::Analysis<'_>,
+        ast: &mut ums_recovery::analysis::Analysis<'_>,
+    ) {
         let code = r#"int[3] gv_win;
 int[5] gv_art;
 int gv_hit;
@@ -496,7 +726,7 @@ gv_art[4]=DialogControlLastCreated();
 }"#;
         let paths = ["Controls.galaxy".to_string()];
         let out = tree
-            .private_dialogs(&[String::new(), code.into()], &paths, &mut ast)
+            .private_dialogs(&[String::new(), code.into()], &paths, ast)
             .unwrap()
             .unwrap();
         let private = out.panels.registered;
@@ -510,21 +740,54 @@ gv_art[4]=DialogControlLastCreated();
             "{:?}",
             private.siblings
         );
-        for id in siblings {
+        for id in &siblings {
             let (_, (owner, body)) = private
                 .factories
                 .code
                 .iter()
-                .find(|row| row.0 == id)
+                .find(|row| &row.0 == id)
                 .unwrap();
             assert_eq!(owner, "gv_win[2]");
             assert!(body.contains("UMSL47_Claim("));
+        }
+        // A runtime caption outside the supported parent must retain its
+        // own generation claim. Moving it onto the rebuilt window (or
+        // using a runtime index) invalidates the whole late layer group.
+        let windows = code
+            .replace("int gv_disk;", "int gv_disk; int gv_back; int gv_caption;")
+            .replace(
+                "void Open() {",
+                r#"void Open() {
+DialogCreate(1,1,c_anchorCenter,0,0,true);
+gv_win[1] = DialogLastCreated();
+libNtve_gf_CreateDialogItemLabel(gv_win[1],44,32,c_anchorTop,0,0,StringToText(""),Color(100,100,100),false,2.0);
+gv_back = DialogControlLastCreated();"#,
+            );
+        for (index, expected) in [("1", true), ("2", false), ("i", false)] {
+            let source = format!(
+                r#"{windows}
+void Caption(int i) {{
+libNtve_gf_CreateDialogItemLabel(gv_win[{index}],44,32,c_anchorTop,0,0,IntToText(i),Color(100,100,100),false,2.0);
+gv_caption = DialogControlLastCreated();
+}}"#
+            );
+            let result = tree
+                .private_dialogs(&[String::new(), source], &paths, ast)
+                .unwrap()
+                .unwrap();
+            let plan = result.panels.registered;
+            assert!(!plan.factories.code.iter().any(|r| r.0 == "gv_caption"));
+            assert_eq!(
+                plan.siblings.iter().any(|s| s.as_slice() == siblings),
+                expected,
+                "caption owner {index}"
+            );
         }
         let dynamic = code
             .replace("void Show()", "void Show(int i)")
             .replace("Button(gv_win[2]", "Button(gv_win[i]");
         let result = tree
-            .private_dialogs(&[String::new(), dynamic], &paths, &mut ast)
+            .private_dialogs(&[String::new(), dynamic], &paths, ast)
             .unwrap();
         assert!(result.is_none_or(|out| out.panels.registered.delayed.is_empty()));
     }

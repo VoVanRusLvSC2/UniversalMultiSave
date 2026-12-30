@@ -20,7 +20,12 @@ use ums_recovery::{
 };
 
 pub type Candidate = (String, String, String, usize, usize);
-pub type Candidates = BTreeMap<String, Candidate>;
+#[derive(Clone)]
+pub enum Target {
+    Dispatch(Candidate),
+    Registered(super::startup::Bound),
+}
+pub type Candidates = BTreeMap<String, Target>;
 pub type Caller = (u32, String);
 type Use = (usize, usize);
 #[derive(Default)]
@@ -40,7 +45,7 @@ impl Plan {
         let mut counts: HashMap<&str, (usize, usize)> = HashMap::new();
         for token in tokens(code) {
             let t = token.map_err(|e| Failure::InvalidPlan(e.to_string()))?;
-            if plans.contains_key(t.text) {
+            if matches!(plans.get(t.text), Some(Target::Dispatch(_))) {
                 result
                     .rejected
                     .insert(t.text.into(), "possible remaining native caller".into());
@@ -49,7 +54,11 @@ impl Plan {
         for (i, (_, body)) in workers.iter().enumerate() {
             let handles = plans
                 .keys()
-                .filter(|h| !result.rejected.contains_key(*h) && body.contains(h.as_str()))
+                .filter(|h| {
+                    matches!(plans[*h], Target::Dispatch(_))
+                        && !result.rejected.contains_key(*h)
+                        && body.contains(h.as_str())
+                })
                 .collect::<Vec<_>>();
             if handles.is_empty() {
                 continue;
@@ -82,7 +91,10 @@ impl Plan {
                 }
             }
         }
-        for (h, (_, _, _, starts, stops)) in plans {
+        for (h, candidate) in plans {
+            let Target::Dispatch((_, _, _, starts, stops)) = candidate else {
+                continue;
+            };
             if counts.get(h.as_str()) != Some(&(*starts, *stops)) {
                 result
                     .rejected
@@ -117,16 +129,22 @@ impl Compiler<'_> {
         &self,
         ast: &mut Analysis<'_>,
         owner: u32,
-        plan: &Candidate,
+        plan: &Target,
     ) -> Result<crate::gui::receipts::Row, Failure> {
-        let (kind, args, body, _, _) = plan;
-        let (_, body, checks) = callback::lower(kind, args, body, false, None, &Default::default())
-            .map_err(Failure::InvalidPlan)?;
-        if !checks.is_empty() {
-            return Err(Failure::InvalidPlan(
-                "callback condition requires the original thread".into(),
-            ));
-        }
+        let body = match plan {
+            Target::Registered(bound) => bound.body.clone(),
+            Target::Dispatch((kind, args, body, _, _)) => {
+                let (_, body, checks) =
+                    callback::lower(kind, args, body, false, None, &Default::default())
+                        .map_err(Failure::InvalidPlan)?;
+                if !checks.is_empty() {
+                    return Err(Failure::InvalidPlan(
+                        "callback condition requires the original thread".into(),
+                    ));
+                }
+                body
+            }
+        };
         let handle = format!("uwMap[{owner}]");
         let frame = Frame {
             name: &handle,
@@ -146,13 +164,25 @@ impl Compiler<'_> {
         };
         let w = ast.invocation(frame, Features::default())?.worker;
         if w.count == 0
-            || w.sizes
-                .iter()
-                .any(|(k, _)| !matches!(k.as_str(), "int" | "fixed" | "bool" | "string"))
+            || w.sizes.iter().any(|(k, _)| {
+                !matches!(k.as_str(), "int" | "fixed" | "bool" | "string")
+                    && !(matches!(plan, Target::Registered(_))
+                        && matches!(
+                            k.as_str(),
+                            "text"
+                                | "point"
+                                | "color"
+                                | "playergroup"
+                                | "player"
+                                | "control"
+                                | "unit"
+                        ))
+            })
         {
-            return Err(Failure::InvalidPlan(
-                "callback has nonportable local references".into(),
-            ));
+            return Err(Failure::InvalidPlan(format!(
+                "callback has {} sites and nonportable frame layout {:?}",
+                w.count, w.sizes
+            )));
         }
         if w.script.contains("UMSW_Call(") || w.script.len() > MAX_WORKER_BYTES {
             return Err(Failure::InvalidPlan(
@@ -184,7 +214,7 @@ impl Compiler<'_> {
         for (handle, plan) in plans {
             let attempt = if next > MAX_OWNERS {
                 Err(Failure::InvalidPlan("no worker IDs left".into()))
-            } else if retained.contains(&handle) {
+            } else if matches!(plan, Target::Dispatch(_)) && retained.contains(&handle) {
                 Err(Failure::InvalidPlan(
                     "handle escapes direct dispatch".into(),
                 ))
@@ -209,6 +239,16 @@ impl Compiler<'_> {
                     retained.insert(t.text.to_owned());
                 }
             }
+            let (_, _, _, starts, stops) = match &plan {
+                Target::Registered(bound) => {
+                    bound.emit(&mut output, &handle, next, row.3);
+                    output.workers.push(row);
+                    output.owners.push((handle, next));
+                    next += 1;
+                    continue;
+                }
+                Target::Dispatch(direct) => direct,
+            };
             let alias = format!("UMSW_Library{next}()");
             for (i, pos) in proof.calls.remove(&handle).unwrap_or_default() {
                 changes.entry(i).or_default().push((
@@ -233,7 +273,7 @@ impl Compiler<'_> {
                 .join(", ");
             output.notes.push(format!(
                 "LibraryDispatch\t{}\t{handle}\towner {next}, {} starts, {} stops, {{{widths}}}",
-                row.3, plan.3, plan.4
+                row.3, starts, stops
             ));
             output.workers.push(row);
             output.owners.push((handle, next));
@@ -280,7 +320,10 @@ mod tests {
             1,
             1,
         );
-        let plans = Candidates::from([("a".into(), candidate.clone()), ("b".into(), candidate)]);
+        let plans = Candidates::from([
+            ("a".into(), Target::Dispatch(candidate.clone())),
+            ("b".into(), Target::Dispatch(candidate)),
+        ]);
         let proof = Plan::discover(&mut tree, "", &callers, &plans).unwrap();
         assert_eq!(proof.rejected.len(), 1);
         assert!(proof.rejected.contains_key("a"));

@@ -26,9 +26,14 @@ function umsCursorFlow(file,{linked,controlParent,tag,spell,call,defs,hiddenCall
     const imports=new Set(file.statements.filter(d=>tag(d)==="IncludeStatement").map(d=>d.path?.value));
     const swarm=imports.has("TriggerLibs/SwarmLib");
     const globals=new Map(), refs=new Map(), callbacks=new Map();
-    const cache=new Map(), triggerArrays=new Map();
+    const cache=new Map(), triggerArrays=new Map(), dispatchTables=new Map();
     const idOf=n=>tag(n)==="Identifier"?spell(n):null;
     for(const d of file.statements) {
+        if(tag(d)==="VariableDeclaration" && !d.initializer &&
+           tag(d.type)==="ArrayType" && spell(d.type.elementType)==="trigger") {
+            const name=spell(d.name);
+            dispatchTables.set(name,dispatchTables.has(name)?null:d);
+        }
         if(tag(d)==="VariableDeclaration" && !d.initializer && /^trigger(?:\s*\[\s*\d+\s*\])+$/.test(spell(d.type))) {
             const name=spell(d.name);
             triggerArrays.set(name,triggerArrays.has(name)?null:d);
@@ -42,7 +47,7 @@ function umsCursorFlow(file,{linked,controlParent,tag,spell,call,defs,hiddenCall
     // Called by the existing ownership scan. This index needs no
     // extra whole-map traversal and is discarded with the syntax tree.
     function reference(n,name) {
-        if(!defs.has(name) && !globals.has(name) && !triggerArrays.has(name)) return;
+        if(!defs.has(name) && !globals.has(name) && !triggerArrays.has(name) && !dispatchTables.has(name)) return;
         if(!refs.has(name)) refs.set(name,[]);
         refs.get(name).push(n);
     }
@@ -78,6 +83,45 @@ function umsCursorFlow(file,{linked,controlParent,tag,spell,call,defs,hiddenCall
         }
         if(!stored) return false;
         for(const dep of [name,array,"TriggerEnable"]) ctx.add(dep);
+        return true;
+    }
+    // A copy in a dispatch table cannot retarget a later *direct* call.
+    // Check the entire use set of both the value parameter and the table.
+    // Executing the table itself still requires a separate target proof.
+    function dispatchCopy(site,node,ctx) {
+        const name=call(site), fn=defs.get(name);
+        if(!fn?.body || hiddenCalls.has(name) || localNames.has(name) ||
+           site.arguments.length!==fn.parameters.length || tag(site.parent)!=="ExpressionStatement" ||
+           defs.has("TriggerExecute") || hiddenCalls.has("TriggerExecute") ||
+           localNames.has("TriggerExecute") || calls.get("TriggerExecute")!==3) return false;
+        const index=site.arguments.indexOf(node);
+        if(index<0 || spell(fn.parameters[index].type)!=="trigger") return false;
+        const param=spell(fn.parameters[index].name);
+        if(fn.parameters.some((p,i)=>i!==index && spell(p.name)===param)) return false;
+        let assign=null;
+        if(!umsEveryNode(fn.body,n=>{
+            if(idOf(n)!==param) return true;
+            const p=n.parent;
+            if(assign || tag(p)!=="BinaryExpression" || p.right!==n ||
+               spell(p.operatorToken)!=="=" || tag(p.left)!=="ElementAccessExpression" ||
+               tag(p.parent)!=="ExpressionStatement" || p.parent.parent!==fn.body) return false;
+            assign=p;
+            return true;
+        }) || !assign) return false;
+        const array=idOf(assign.left.expression), decl=dispatchTables.get(array);
+        if(!decl || localNames.has(array)) return false;
+        let stored=false, reads=0;
+        for(const ref of refs.get(array)||[]) {
+            if(ref===decl.name) continue;
+            const cell=ref.parent, use=cell.parent;
+            if(tag(cell)!=="ElementAccessExpression" || cell.expression!==ref) return false;
+            if(cell===assign.left) { stored=true; continue; }
+            if(call(use)!=="TriggerExecute" || use.arguments.length!==3 ||
+               use.arguments[0]!==cell || tag(use.parent)!=="ExpressionStatement") return false;
+            reads++;
+        }
+        if(!stored || !reads) return false;
+        for(const dep of [name,array,"TriggerExecute"]) ctx.add(dep);
         return true;
     }
     // A direct publication into an enable-only grid cannot replace the
@@ -230,7 +274,8 @@ function umsCursorFlow(file,{linked,controlParent,tag,spell,call,defs,hiddenCall
                 continue;
             }
             if(forwarded?.has(node)) { uses.push(p); continue; }
-            if(toggleRegistry(p,node,ctx) || directToggle(p,node,ctx) || idleRetirement(id,node,ctx)) continue;
+            if(toggleRegistry(p,node,ctx) || directToggle(p,node,ctx) || dispatchCopy(p,node,ctx) ||
+               idleRetirement(id,node,ctx)) continue;
             if(call(p)==="TriggerStop" && p.arguments.length===1 && p.arguments[0]===node &&
                reviewed.get("TriggerStop")===1 && !defs.has("TriggerStop") && !hiddenCalls.has("TriggerStop")) {
                 ctx.add("TriggerStop");

@@ -1,6 +1,6 @@
 // Own the return value of each anonymous constructor. The original expression
 // still executes exactly once and LastCreated remains available to setters.
-function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDialog,defs,hiddenCalls,privateCallbacks,transferIndex}) {
+function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDialog,defs,hiddenCalls,privateCallbacks,transferIndex,loopExits}) {
     if (tag(left.expression)!=="Identifier" || tag(left.argumentExpression)!=="Identifier") return null;
     const owner=path(left), index=spell(left.argumentExpression);
     const decl=file.statements.find(v=>tag(v)==="VariableDeclaration" && spell(v.name)===spell(left.expression));
@@ -11,7 +11,7 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
     if (!fn || ![...fn.parameters,...fn.body.statements.filter(s=>tag(s)==="VariableDeclaration")]
             .some(v=>spell(v.type)==="int" && spell(v.name)===index)) return null;
     if (!list || !list.includes(statement)) return null;
-    const sites=[], aliases=new Map(), pendingAliases=[], aliasEffects=new Map();
+    const sites=[], aliases=new Map(), pendingAliases=[], aliasEffects=new Map(), pendingExits=new Map();
     const local=name=>fn.body.statements.find(v=>tag(v)==="VariableDeclaration" && spell(v.name)===name);
     const safeCall=name=>!defs.has(name) && !hiddenCalls.has(name);
     function alias(stmt,expr) {
@@ -116,7 +116,9 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
         if(!label && creator!=="libNtve_gf_CreateDialogItemImage") return null;
         if(args.some(v=>v.startsWith("@") && !(label ? v==="@caption" : v==="@artwork" || v==="@tint"))) return null;
         const writes=new Set();
+        let last=stmt;
         for(let next=nextStatement(stmt); next; next=nextStatement(next)) {
+            last=next;
             const expr=next.expression, name=call(expr);
             if(independent(next)) continue;
             // visit validates the alias cell. Worker effects are available only
@@ -150,6 +152,14 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
                    safeCall(call(value)) && value.arguments.every(x=>tag(x)==="NumericLiteral")) writes.add(name);
             else return null;
         }
+        // A final control in a loop has no next sibling. Both the back
+        // edge and every exit must be checked after indexing all callers.
+        // Keep alias validation independent of that flow proof.
+        const block=last.parent;
+        if(loopExits && block===stmt.parent && block.statements?.at(-1)===last &&
+            ["WhileStatement","ForStatement"].includes(tag(block.parent)) &&
+            block.parent.statement===block)
+            pendingExits.set(sites.length,[block.statements,[...writes].sort()]);
         return null;
     }
     function visit(stmt) {
@@ -201,8 +211,12 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
     // write cannot establish the initial value of any other property.
     for(const [index,write,label] of pendingAliases) {
         const effects=aliasEffects.get(write);
-        if(!effects || [...effects].some(name=>!label || name!=="libNtve_gf_SetDialogItemText"))
+        if(!effects || [...effects].some(name=>!label || name!=="libNtve_gf_SetDialogItemText")) {
             sites[index][6]=null;
+            pendingExits.delete(index);
+        }
     }
+    if(transfers) for(const [index,[list,writes]] of pendingExits)
+        loopExits.push([sites[index],list,writes]);
     return transfers ? [owner,index,decl.end,spell(decl.type.size),sites,...transfers] : null;
 }

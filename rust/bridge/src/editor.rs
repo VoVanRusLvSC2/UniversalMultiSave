@@ -167,6 +167,8 @@ pub fn expand_handlers(
     let anchors = args
         .get_item("startup_regions")?
         .ok_or_else(|| PyValueError::new_err("Missing region anchors"))?;
+    let legacy: std::collections::BTreeMap<String, ums_map::library::lower::Candidate> =
+        field!(args, "libraries");
     let options = Options {
         records_checked: field!(args, "records_checked"),
         helpers: field!(args, "helpers"),
@@ -190,7 +192,10 @@ pub fn expand_handlers(
         screens: field!(args, "screens"),
         closed: field!(args, "closed"),
         claims: field!(args, "claims"),
-        libraries: field!(args, "libraries"),
+        libraries: legacy
+            .into_iter()
+            .map(|(h, c)| (h, ums_map::library::lower::Target::Dispatch(c)))
+            .collect(),
         callbacks: field!(args, "callbacks"),
     };
     let compiler = Compiler {

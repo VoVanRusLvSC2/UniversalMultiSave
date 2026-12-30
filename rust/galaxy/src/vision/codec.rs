@@ -11,6 +11,7 @@ pub type Entry = (String, Axes, usize);
 pub enum Rule {
     #[default]
     Dynamic,
+    Owned,
     Empty,
     Entire,
     Placed(Vec<usize>),
@@ -33,6 +34,7 @@ impl Rule {
     fn reject(&self, value: &str) -> String {
         match self {
             Self::Dynamic => format!("{value}<4"),
+            Self::Owned => format!("{value}<1"),
             Self::Empty => format!("{value}!=0"),
             Self::Entire => format!("{value}!=1"),
             Self::Placed(ids) if ids.len() == 1 => format!("{value}!={}", ids[0]),
@@ -114,6 +116,13 @@ impl<'a> Cell<'a> {
         }
         let guard = match self.rule {
             Rule::Entire => render(galaxy!("VisionEntire50"), &[("field", path)]),
+            Rule::Owned => {
+                write!(reset, "\n    {}=null;", self.witness).unwrap();
+                render(
+                    galaxy!("VisionOwned50"),
+                    &[("field", path), ("witness", &self.witness)],
+                )
+            }
             Rule::Placed(_) => {
                 write!(reset, "\n    {}=null;", self.witness).unwrap();
                 render(
@@ -170,7 +179,9 @@ impl<'a> Cell<'a> {
     }
 
     fn readback(&self) -> String {
-        let mut placed = if self.strict {
+        let mut placed = if self.rule == &Rule::Owned {
+            galaxy!("VisionOwnedReadback50").trim().to_owned()
+        } else if self.strict {
             galaxy!("VisionPlaced50")
                 .trim()
                 .replace("recipe<4", &self.rule.reject("recipe"))
@@ -239,7 +250,7 @@ impl Codec {
             load.push(restore);
             check.push(validate);
             verify.push(cell.readback());
-            if matches!(cell.rule, Rule::Placed(_)) {
+            if matches!(cell.rule, Rule::Placed(_) | Rule::Owned) {
                 arrays.push(format!("revealer[{}] umsr50Retired{i};", cell.size));
                 vars.extend(cell.axes.iter().map(|(v, _)| v));
                 retired.push(cell.wrap(&format!(
@@ -280,6 +291,7 @@ pub fn describe(entries: &[Entry], recipes: &Recipes) -> Vec<String> {
     for (i, (path, axes, sites)) in entries.iter().enumerate() {
         match recipes.get(path) {
             Some(Rule::Empty) => report.push(format!("VisionEmpty50\t{path}")),
+            Some(Rule::Owned) => report.push(format!("VisionOwned50\t{path}")),
             Some(Rule::Entire) => report.push(format!("VisionEntire50\t{path}")),
             Some(Rule::Placed(options)) => report.push(format!(
                 "VisionRetired50\t{path}\t{}",

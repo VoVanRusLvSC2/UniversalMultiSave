@@ -13,6 +13,13 @@ fn once(io: &mut String, anchor: &str, content: &str, error: &str) -> Result<(),
 pub(super) fn render(input: &Input, layout: &Layout<'_>, handoff: bool) -> Result<String, String> {
     let mut io = input.io.clone();
     let mut release = Vec::new();
+    if input
+        .workers
+        .iter()
+        .any(|w| w.2.contains("UMSW_CaptionFinish("))
+    {
+        release.push(super::caption::PARTS["release"].into());
+    }
     if handoff {
         if !input.staging.is_empty() {
             let load = "                UMSW_Fields(i,k,false);";

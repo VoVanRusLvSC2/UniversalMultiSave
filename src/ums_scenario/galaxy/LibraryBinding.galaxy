@@ -1,0 +1,20 @@
+// The provider still owns the public variable. All callers (including
+// provider-local Stop/Enable) must see the same resumable trigger.
+void UMSW_Adopt@owner() {
+    trigger previous=@source;
+    if (uwMap[@owner]!=null || previous==null) { return; }
+    if (TriggerGetFunction(previous)!="@callback" || TriggerActiveCount(previous)>0) { return; }
+    uwMap[@owner]=TriggerCreate("UMSW_LibraryEntry@owner");
+    if (uwMap[@owner]==null) { return; }
+    TriggerEnable(uwMap[@owner],TriggerIsEnabled(previous));
+    @source=uwMap[@owner];
+    TriggerDestroy(previous);
+@registrations
+}
+
+bool UMSW_LibraryEntry@owner(bool testConds,bool runActions) {
+    if (!testConds && runActions && uwHead[@owner]>0) { return UMSW_Run@owner(); }
+    if (testConds && !@callback(true,false)) { return false; }
+    if (!runActions) { return true; }
+    return UMSW_Run@owner();
+}

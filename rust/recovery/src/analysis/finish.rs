@@ -48,6 +48,25 @@ fn require_strict(review: &str) -> Result<(), Failure> {
         }
     }
     if count != 0 {
+        // Surface why the continuation compiler declined these bindings.
+        // Keep the risk count independent of diagnostic notes.
+        let reasons = review
+            .lines()
+            .filter(|line| {
+                matches!(
+                    line.split('\t').next(),
+                    Some("LibraryBindingDeferred" | "LibraryDispatchDeferred")
+                ) && examples.iter().any(|risk| {
+                    risk.starts_with("LibraryWait\t")
+                        && risk
+                            .split('\t')
+                            .nth(2)
+                            .is_some_and(|handle| line.split('\t').take(3).any(|s| s == handle))
+                })
+            })
+            .take(8)
+            .collect::<Vec<_>>();
+        examples.extend(reasons);
         return Err(Failure::InvalidPlan(format!(
             "Strict coverage rejected {count} risks: {}",
             examples.join(" | ")
@@ -129,6 +148,14 @@ impl Analysis<'_> {
         if expanded {
             code = self.close_releases(&code, &review)?;
             emitted.insert(0, ("MapScript.galaxy".into(), code));
+            for (file, script) in &emitted {
+                if script.contains("uwCaptionResumed=true;") {
+                    writeln!(review,"Estimated\tTextTag\t{file}\tUnowned or animated text tags. Resumed cleanup cannot target an unrelated last-created tag.").unwrap();
+                }
+                if script.contains("UMSW_CaptionPin(uwSlot,uwCaptionId)") {
+                    writeln!(review,"Estimated\tTextTag\t{file}\tInvocation-owned text tag recreated with remaining time. Fade phase estimated.").unwrap();
+                }
+            }
             review.push_str(&self.binding_order(&emitted)?);
             review.push_str(&self.observer_audit(effects, originals, &emitted, &helpers)?);
             code = emitted.remove(0).1;
