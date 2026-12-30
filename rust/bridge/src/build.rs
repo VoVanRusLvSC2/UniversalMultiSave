@@ -167,6 +167,35 @@ fn startup_actions(
     .map_err(error)
 }
 
+type Entry = (String, String, usize, usize, String, String, Vec<i32>);
+
+#[pyfunction]
+#[pyo3(signature=(ast,effects,folder,install,players))]
+fn compiler_entry(
+    py: Python<'_>,
+    ast: &crate::queries::analysis::RecoveryAnalysis,
+    effects: &crate::effects::Effects,
+    folder: PathBuf,
+    install: Option<(String, String)>,
+    players: Option<Vec<i32>>,
+) -> PyResult<Entry> {
+    ast.with(py, move |a| {
+        let identity = install
+            .as_ref()
+            .map(|(id, title)| (id.as_str(), title.as_str()));
+        let e = ums_map::gui::entry::prepare(a, &effects.0, &folder, identity, players.as_deref())?;
+        Ok((
+            e.document,
+            e.source,
+            e.trigger,
+            e.action,
+            e.id,
+            e.review,
+            e.slots.into_iter().map(i32::from).collect(),
+        ))
+    })
+}
+
 #[pyfunction]
 fn install_startup(
     py: Python<'_>,
@@ -343,6 +372,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(load_site, module)?)?;
     module.add_function(wrap_pyfunction!(install_startup, module)?)?;
     module.add_function(wrap_pyfunction!(expose_checked, module)?)?;
+    module.add_function(wrap_pyfunction!(compiler_entry, module)?)?;
     module.add_function(wrap_pyfunction!(gui_startup, module)?)?;
     module.add_function(wrap_pyfunction!(preload_actions, module)?)?;
     module.add("LIBRARY_WAITS", ums_galaxy::effects::LIBRARY_WAITS)?;

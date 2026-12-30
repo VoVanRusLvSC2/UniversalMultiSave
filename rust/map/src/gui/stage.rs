@@ -60,6 +60,21 @@ pub fn install(
     title: &str,
     in_memory: bool,
 ) -> Result<Option<String>, Failure> {
+    let (data, code) = compose(ast, effects, folder, id, title)?;
+    if !in_memory {
+        xml::write(&folder.join("Triggers"), &data).map_err(invalid)?;
+    }
+    xml::write(&folder.join("MapScript.galaxy"), &code).map_err(invalid)?;
+    Ok(in_memory.then_some(data))
+}
+
+pub(super) fn compose(
+    ast: &Analysis<'_>,
+    effects: &Effects,
+    folder: &Path,
+    id: &str,
+    title: &str,
+) -> Result<(String, String), Failure> {
     if [
         "MapScript.galaxy",
         "MapInfo",
@@ -101,11 +116,7 @@ pub fn install(
     let span = ast.entry(&code)?.map(|(start, _, end)| (start, end));
     let code = startup::checked_insert(&code, id, title, span).map_err(invalid)?;
     let data = install_gui(&data, id, title).map_err(Failure::InvalidPlan)?;
-    if !in_memory {
-        xml::write(&triggers, &data).map_err(invalid)?
-    }
-    xml::write(&path, &code).map_err(invalid)?;
-    Ok(in_memory.then_some(data))
+    Ok((data, code))
 }
 
 #[cfg(test)]

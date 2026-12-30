@@ -188,7 +188,7 @@ def expand(
     dependencies=(),
     revision=None,
     *,
-    _startup_tree=None,
+    _install=None,
 ):
     """Install both editable GUI definitions and matching runtime code atomically."""
     source = source.resolve()
@@ -201,7 +201,7 @@ def expand(
         or source in target.parents
     ):
         raise ValueError("Choose a new sibling output and report name.")
-    if expanded and not (source/"Triggers").exists() and (source/"MapScript.galaxy").is_file():
+    if _install is None and expanded and not (source/"Triggers").exists() and (source/"MapScript.galaxy").is_file():
         from ums_scenario.installation import add_start, default_id, link_mod
 
         if any(p.is_symlink() or getattr(p,"is_junction",lambda: False)() for p in source.rglob("*")):
@@ -218,7 +218,7 @@ def expand(
                 strict, dependencies=dependencies, revision=revision,
             )
     if (
-        not (source / "Triggers").is_file()
+        (_install is None and not (source / "Triggers").is_file())
         or not (source / "MapScript.galaxy").is_file()
     ):
         raise ValueError(
@@ -226,7 +226,7 @@ def expand(
         )
     if any(p.is_symlink() for p in source.rglob("*")):
         raise ValueError("Use a folder without symbolic links.")
-    startup = prepare_startup(source, players, _startup_tree)
+    startup = prepare_startup(source, players, _install)
     root, code = startup.root, startup.code
     slots, map_id, bank_review = startup.slots, startup.map_id, startup.review
     if banks_only:

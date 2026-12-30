@@ -3,7 +3,6 @@ import argparse
 import json
 import sys
 from ums_scenario.native import map_core
-from ums_scenario.analysis.dependencies import dependency_scope
 from ums_scenario.pack import ADAPTER
 from ums_scenario.outputs import storage
 from ums_scenario.undo import undo_path
@@ -11,7 +10,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import scenario_bind as bind
-from ums_scenario.installation import add_start, default_id
+from ums_scenario.installation import default_id
 
 from map_io.archive import stage_map
 from map_io.embed import MOD, _library, embed
@@ -40,19 +39,12 @@ def prepared_folder(source):
 def prepare(source, map_id="", players=None, expanded=True, dependencies=(), local_mods=(),
             progress=lambda message: None, *, packed=True):
     """The Rust build owns the staging directory and publication transaction."""
-    # Resolve supplied libraries before script-only staging can move InitMap.
-    # The nested expansion reuses this snapshot, including transitive waits.
-    def compile_scenario(*args):
-        return compile_with_dependencies(*args, dependencies=dependencies)
-
-    @dependency_scope
-    def compile_with_dependencies(original, result, identity, title, slots, revision, *, dependencies):
+    def compile_scenario(original, result, identity, title, slots, revision):
         original = Path(original)
-        startup = add_start(original, identity, title, in_memory=True)
         progress("Compiling scenario and recording coverage")
         bind.expand(
             original, Path(result), expanded=expanded, keep=expanded, banks_only=not expanded,
-            players=slots, dependencies=dependencies, revision=revision, _startup_tree=startup,
+            players=slots, dependencies=dependencies, revision=revision, _install=(identity, title),
         )
 
     target = map_core().prepare_map(

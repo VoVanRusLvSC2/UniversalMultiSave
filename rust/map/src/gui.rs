@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 pub mod actions;
 pub mod binding;
 pub mod document;
+pub mod entry;
 pub mod format;
 pub mod guards;
 pub mod inputs;

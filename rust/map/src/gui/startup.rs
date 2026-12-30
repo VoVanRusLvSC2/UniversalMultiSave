@@ -10,6 +10,8 @@ use ums_galaxy::linker::load_site;
 pub struct Prepared {
     pub trigger: usize,
     pub action: usize,
+    /// Ordinal after inserting the optional preload immediately before load.
+    pub installed_action: usize,
     pub map_id: String,
     pub review: String,
     pub changes: Transaction,
@@ -168,7 +170,8 @@ pub fn plan(xml: &str, id: &str, slots: &[u8]) -> Result<Prepared, String> {
     }
     let (names, review) = bank_plan(id, slots).map_err(|e| e.to_string())?;
     let mut changes = Transaction::default();
-    if !existing(node, &functions, &params, &names, slots)? {
+    let insert = !existing(node, &functions, &params, &names, slots)?;
+    if insert {
         let helper = preloads(id, slots, &used).map_err(|e| e.to_string())?;
         let first = children(tree).next().map(|_| 0);
         changes.change(
@@ -183,6 +186,7 @@ pub fn plan(xml: &str, id: &str, slots: &[u8]) -> Result<Prepared, String> {
     Ok(Prepared {
         trigger,
         action,
+        installed_action: action + usize::from(insert),
         map_id: id.into(),
         review,
         changes,
