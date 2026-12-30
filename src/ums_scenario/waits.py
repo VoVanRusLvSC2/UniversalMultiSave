@@ -2,7 +2,7 @@
 
 from .editor_transaction import apply, snapshot
 
-from .analysis.call_graph import current_effects, custom_entries, functions
+from .analysis.call_graph import current_effects, DEPENDENCY_WAITS, LIBRARY_WAITS, functions
 from .analysis.dependencies import library_helpers
 from .compiler.worker import wait_worker
 from .native import core
@@ -10,13 +10,8 @@ from .analysis.records import pin_fields
 
 # The native trigger still owns its wait. Only parked invocations need a frame.
 # Slot zero means an ordinary entry. A generation invalidates obsolete sleepers.
-from .compiler.custom import (
-    bind_local_entries,
-    editable_callbacks,
-    sync_callbacks,
-)
+from .source import block
 from .compiler.dynamic import instrument_dynamic
-from .compiler.custom import LAZY
 from .compiler.frames import emit_frames, frame_io
 
 
@@ -82,7 +77,7 @@ def expand_waits(
     from .compiler.entry import event_catalog
     from .compiler.lifetimes import timed_models
     from .compiler.pending_ui import scope
-    from .compiler.worker import publish_family, publish_stages
+    from .compiler.worker import publish_stages
     from .frontend.recovery_ast import _analysis, tree_analysis
 
     receipts = []
@@ -105,26 +100,29 @@ def expand_waits(
                 n in source for n in ("UMSP50_", "umsp50", "UMSM50_", "umsm50", "uwMarkerSerial", "uwMarkerRef")):
             from .rewind import persistent_arrays
             persistent_arrays(code,scalar=True,strict="readback",finite=timed_markers)
-    entries = list(custom_entries(source, helpers))
-    writable, mirrors = editable_callbacks(root, code, local_files, entries)
-    first = startup.first_free()
-    recursive = {}
-    options = dict(floor=first + len(entries), registry=frame_controls, shapes=shape_inputs or {},
+    paths = list(local_files or {})
+    scripts = [(node.get("Id", ""), elem)
+               for node in root.findall("Element[@Type='CustomScript']")
+               if (elem := node.find("ScriptCode")) is not None and elem.text]
+    options = dict(registry=frame_controls, shapes=shape_inputs or {}, startup=startup, film=cinema,
                    markers=set(markers), timed_markers=timed_markers, timed=timed_models(),
                    allow_doodads=bool(doodads))
-    evidence = dict(receipts=receipts, bodies=bodies)
-    project_bindings = core.CallbackIndex(source) if entries else None
-    custom, report = bind_local_entries(
-        writable, entries, helpers, workers, first, source, cinema, recursive=recursive,
-        options=options, evidence=evidence, control_locals=control_locals,
-        project_bindings=project_bindings,
+    # Rust pairs each edit with the original include or ScriptCode ordinal.
+    (code, bindings, family, changed, edited, routes, unsafe, unstable,
+     report, lazy, floor) = core.local_dispatch(
+        tree_analysis(), _analysis(), current_effects(), helpers, event_catalog, scope(source), code,
+        dict(options, screens=False, waits=LIBRARY_WAITS | DEPENDENCY_WAITS.get(),
+             includes=[(path.as_posix(), local_files[path]) for path in paths],
+             scripts=[(uid, elem.text) for uid, elem in scripts],
+             controls=control_locals or {}, closed=worker_triggers is not None),
     )
-    routes, unsafe, unstable, notes, private = core.frame_routes(
-        tree_analysis(), source, project_bindings, entries, custom,
-        dict(pair for group in bodies for pair in group.handles()), worker_triggers is not None,
-    )
-    report.extend(notes)
-    code = sync_callbacks(code, local_files, writable, mirrors, custom)
+    if family is not None:
+        bodies.append(family[0])
+        receipts.append(family[1])
+    for index, text in changed:
+        local_files[paths[index]] = text
+    for index, text in edited:
+        scripts[index][1].text = block(text)
     code, observed = instrument_dynamic(root, code, local_files, unstable, report)
     if observed:
         helpers = helper_graph(code, "\n".join((local_files or {}).values()))
@@ -132,12 +130,13 @@ def expand_waits(
 
     code, edits, compiled, blocked, guarded, skipped, notes = core.compile_editor(
         tree_analysis(), _analysis(), effects, helpers, event_catalog, scope(code), scope(source),
-        dict(options, startup=startup, film=cinema, local=local_code,
+        dict(options, floor=floor, local=local_code,
              includes=list((local_files or {}).values()), document=lambda: snapshot(root),
              recursive=[row for group in bodies for row in group.children()],
              screens=screen_callbacks is not None),
     )
-    publish_family(compiled, workers, recursive, evidence)
+    bodies.append(compiled[0])
+    receipts.append(compiled[1])
     apply(root, edits)
     unsafe.extend(blocked)
     report.extend(notes)
@@ -150,8 +149,7 @@ def expand_waits(
             slots={}, steps={}, screens={}, declarations=[], guarded=bool(guarded), callbacks=[],
             claims=(scroll_labels or {}) if wait_control_sites is not None else None,
             startup=startup, bodies=bodies, effects=effects, catalog=event_catalog, source=scope(source),
-            lazy=set(mirrors.get(LAZY, (None, {}))[1]) | set(private),
-            bindings=list(custom.items()), timed=options["timed"],
+            lazy=lazy, bindings=bindings, timed=options["timed"],
             libraries={h: plan.candidate for h, plan in (library_loops or {}).items()},
         ),
     )

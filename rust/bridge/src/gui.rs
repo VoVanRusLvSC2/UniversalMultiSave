@@ -141,10 +141,7 @@ impl Startup {
             .take()
             .ok_or_else(|| PyValueError::new_err("Startup workers already consumed"))
     }
-}
-#[pymethods]
-impl Startup {
-    fn first_free(&self) -> PyResult<usize> {
+    pub(crate) fn first_free(&self) -> PyResult<usize> {
         self.workers
             .as_ref()
             .map(|rows| self.owners.first_free() as usize + rows.len())

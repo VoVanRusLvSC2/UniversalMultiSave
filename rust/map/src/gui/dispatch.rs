@@ -2,6 +2,7 @@
 //! Keep source offsets in declaration order until all workers are audited.
 //! A rejected handler must not contribute helper coverage or dispatch IDs.
 pub mod local;
+pub mod sources;
 use super::{
     document::handlers::{Handlers, Owners as MapOwners},
     transaction::Transaction,

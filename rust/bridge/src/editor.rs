@@ -67,7 +67,11 @@ fn environment<'a>(
         original: &original.0,
         local,
         helpers: &helpers.0,
-        floor: field!(args, "floor"),
+        floor: args
+            .get_item("floor")?
+            .map(|v| v.extract())
+            .transpose()?
+            .unwrap_or_default(),
         allow_doodads: field!(args, "allow_doodads"),
     };
 
@@ -194,5 +198,86 @@ pub fn compile_local(
         compiled(out.workers, field!(args, "allow_doodads"))?,
         out.updates,
         out.notes,
+    ))
+}
+
+type Changes = Vec<(usize, String)>;
+type LocalDispatch = (
+    String,
+    Vec<Binding>,
+    Option<Compiled>,
+    Changes,
+    Changes,
+    ums_galaxy::frames::publish::Closed,
+    Vec<String>,
+    ums_galaxy::frames::registrations::Names,
+    Vec<String>,
+    std::collections::BTreeSet<String>,
+    u32,
+);
+
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+pub fn local_dispatch(
+    tree: &RecoveryAnalysis,
+    ast: &RecoveryAnalysis,
+    effects: &Effects,
+    helpers: &HelperIndex,
+    events: &EventCatalog,
+    source: &FrameSource,
+    code: &str,
+    args: &Bound<'_, PyDict>,
+) -> PyResult<LocalDispatch> {
+    let py = args.py();
+    let files = ums_map::gui::dispatch::sources::Files {
+        includes: field!(args, "includes"),
+        scripts: field!(args, "scripts"),
+    };
+    let startup: PyRef<'_, crate::gui::Startup> = field!(args, "startup");
+    let first = startup.first_free()?;
+    let waits = field!(args, "waits");
+    let controls = field!(args, "controls");
+    let closed = field!(args, "closed");
+    let registry: Option<PyRef<'_, FrameControls>> = field!(args, "registry");
+    let env = environment(
+        args,
+        effects,
+        helpers,
+        events,
+        source,
+        source,
+        registry.as_deref(),
+        "",
+    )?;
+    let plan = tree.with(py, |a| {
+        files.discover(
+            a,
+            &source.0.code,
+            code,
+            &effects.0,
+            helpers.1.iter().cloned().collect(),
+            waits,
+            first,
+        )
+    })?;
+    let result = ast.with(py, |a| plan.compile(a, env, &controls))?;
+    let out = tree.with(py, |a| result.publish(a, closed))?;
+    let workers = if out.workers.is_empty() {
+        None
+    } else {
+        Some(compiled(out.workers, field!(args, "allow_doodads"))?)
+    };
+    Ok((
+        out.code,
+        out.bindings,
+        workers,
+        out.includes,
+        out.scripts,
+        out.routes.closed,
+        out.routes.unsafe_handles,
+        out.routes.unstable,
+        out.routes.notes,
+        out.lazy,
+        out.floor,
     ))
 }

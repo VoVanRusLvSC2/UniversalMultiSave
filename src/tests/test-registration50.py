@@ -80,3 +80,43 @@ for site in ('trigger local = TriggerCreate("OnReward");', 'record.member = Trig
         selected, _ = bind_local_entries(files, requests, helper_graph(""), buffer, 1, mixed, False)
         assert not selected and not buffer and next(iter(files.values())) == mixed
 print("PASS a local or member trigger keeps every registration of the same callback unmodified")
+
+# Exercise the full dispatcher with the same suspension in each authoring
+# surface. A neighboring XML block must never receive the callback edit.
+from ums_scenario.waits import expand_waits
+
+for location in ("include", "editor", "lazy"):
+    document = ET.fromstring("<TriggerData><Root/><Element Type='CustomScript' Id='Other'>"
+                             "<ScriptCode>void Other() {}</ScriptCode></Element>"
+                             "<Element Type='CustomScript' Id='Pay'><ScriptCode/></Element></TriggerData>")
+    other, script = document.findall("Element/ScriptCode")
+    fn = """bool OnPay(bool testConds, bool runActions) {
+    if (!runActions) {return true;}
+    Wait(1.0, c_timeGame);
+    Grant(3);
+    return true;
+}"""
+    code = 'trigger pending = null;\nvoid Init(){pending=TriggerCreate("OnPay");}\n'
+    files = {}
+    if location == "include":
+        files[Path("local.galaxy")] = code + fn
+        code = ""
+    elif location == "editor":
+        script.text = "\n    " + (code + fn).replace("\n", "\n    ") + "\n"
+        code += fn
+    else:
+        code = ('trigger pending = null;\nvoid Run(){if(pending == null){pending=TriggerCreate("OnPay");}'
+                'TriggerExecute(pending,false,false);}\n' + fn)
+    closed = {}
+    result, runtime, log = expand_waits(document, code, local_files=files, worker_triggers=closed)
+    assert runtime.count("Grant(3);") == 1, (location, log)
+    assert other.text == "void Other() {}"
+    if location == "include":
+        assert "UMSW_Run1();" in files[Path("local.galaxy")] and result == code
+    else:
+        assert "UMSW_Run1();" in result and "Grant(3);" not in result
+        if location == "editor":
+            assert "UMSW_Run1();" in script.text and "Grant(3);" not in script.text
+        else:
+            assert closed["pending"] == ("OnPay", 1)
+print("PASS native callback ownership across include, XML and eventless sources")
