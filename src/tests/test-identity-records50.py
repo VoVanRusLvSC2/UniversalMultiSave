@@ -28,3 +28,16 @@ root.append(ET.fromstring(xml)[1])
 assert not pin_fields(root, script)
 assert not root.findall("Element/Identifier")
 print("PASS constant array dimensions, repeated pinning and ambiguous variable IDs")
+
+from ums_scenario.waits import expand_waits
+for checked in (True, False):
+    root = ET.fromstring(xml)
+    assert not pin_fields(root, script, reference.replace("[5]", "[6]"))
+    expand_waits(root, script, records_checked=checked)
+    assert len(root.findall("Element/Identifier")) == int(not checked)
+for changed in (xml.replace('Id="B"/>', 'Id="B" Library="Other"/>'),
+                xml.replace('<VariableType>', '<Disabled/><VariableType>')):
+    root = ET.fromstring(changed)
+    assert not pin_fields(root, script)
+    assert root.find("Element/Identifier") is None
+print("PASS rejected reference pins survive dispatch and imported or disabled fields stay untouched")

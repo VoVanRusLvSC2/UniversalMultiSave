@@ -2,32 +2,20 @@
 use crate::queries::analysis::RecoveryAnalysis;
 use pyo3::prelude::*;
 use ums_galaxy::storage::Field;
-use ums_map::gui::records::{self, Bindings, Object, Pins, Shape, Variable};
+use ums_map::gui::records::{self, Bindings, Object, Shape};
 
 #[pyfunction]
-#[pyo3(signature=(ast,source,reference,nodes,variables))]
+#[pyo3(signature=(ast,xml,source,reference=None))]
 fn pin_records(
     py: Python<'_>,
     ast: &RecoveryAnalysis,
+    xml: &str,
     source: &str,
     reference: Option<&str>,
-    nodes: Vec<Vec<String>>,
-    variables: Vec<Variable>,
-) -> PyResult<Pins> {
+) -> PyResult<(Vec<ums_map::gui::transaction::Patch>, Bindings)> {
     ast.with(py, |a| {
-        let Some(schema) = a.schema(source)? else {
-            return Ok(Pins::default());
-        };
-        let other = if let Some(text) = reference {
-            let Some(other) = a.schema(text)? else {
-                return Ok(Pins::default());
-            };
-            Some(other)
-        } else {
-            None
-        };
-        records::pin(&schema, other.as_ref(), &nodes, &variables)
-            .map_err(ums_recovery::Failure::InvalidPlan)
+        let (tx, pins) = records::document::prepare(a, xml, source, reference)?;
+        Ok((tx.patches(), pins))
     })
 }
 #[pyfunction]

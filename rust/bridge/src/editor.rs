@@ -168,6 +168,7 @@ pub fn expand_handlers(
         .get_item("startup_regions")?
         .ok_or_else(|| PyValueError::new_err("Missing region anchors"))?;
     let options = Options {
+        records_checked: field!(args, "records_checked"),
         helpers: field!(args, "helpers"),
         dependencies: crate::transfer::readers::definitions_from(&dependencies)?,
         registry: registry.as_deref().map(|s| &s.0),

@@ -41,6 +41,9 @@ pub struct Project {
 
 #[derive(Default)]
 pub struct Options<'a> {
+    /// The caller already checked this XML against the original export.
+    /// Repeating that pass without its reference could undo a rejected pin.
+    pub records_checked: bool,
     pub helpers: Vec<inventory::Named>,
     pub dependencies: Vec<Definition>,
     pub waits: Names,
@@ -209,6 +212,14 @@ impl Compiler<'_> {
                 .collect::<Vec<_>>()
                 .join("\n")
         };
+        let mut edits = Vec::new();
+        if !self.options.records_checked {
+            let (fields, _) = super::records::document::prepare(ast, &xml, &code, None)?;
+            edits.push((
+                fields.stage(&mut xml).map_err(Failure::InvalidPlan)?,
+                vec![],
+            ));
+        }
         let mut helpers = self.helpers(tree, ast, &code, &local)?;
         let inputs = workers::Inputs {
             effects: self.effects,
@@ -220,7 +231,7 @@ impl Compiler<'_> {
         };
         let (code, startup, mut extra, owners) = extras::compile(ast, inputs, &xml, code)?;
         let startup = startup.stage(&mut xml).map_err(Failure::InvalidPlan)?;
-        let mut edits = vec![(startup, vec![])];
+        edits.push((startup, vec![]));
         let first = owners.first_free() as usize + extra.len();
         let original = Source::new(format!("{code}\n{local}"));
         let mut features = self.features(tree, ast, &original.code, &code, &local)?;

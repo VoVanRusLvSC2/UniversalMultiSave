@@ -170,6 +170,10 @@ def duplicate_worker(*args):
 staged = {}
 root = ET.fromstring('<T><Root><Item Type="Trigger" Id="A"/><Item Type="Trigger" Id="B"/></Root>'
                      '<Element Type="Trigger" Id="A"/><Element Type="Trigger" Id="B"/></T>')
+# Field names are staged alongside callbacks and must also roll back.
+root.extend(ET.fromstring('<T><Element Type="Structure" Id="R"><Variable Type="Variable" Id="X"/></Element>'
+                        '<Element Type="Variable" Id="X"><VariableType><Type Value="int"/></VariableType></Element></T>'))
+source += "\nstruct gs_Test { int lv_abcdefghijklmnop; }; gs_Test gv_record;\n"
 original_xml = ET.tostring(root)
 with patch.object(core, "expand_handlers", side_effect=duplicate_worker):
     try:

@@ -1,5 +1,6 @@
 //! Match anonymous editor fields to Recovery declarations by owner, member
 //! order, type and array bounds. A generated spelling alone is not an ID.
+pub mod document;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 use ums_galaxy::storage::{self, Decl, Field, Schema};

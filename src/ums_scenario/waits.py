@@ -6,7 +6,6 @@ from .analysis.call_graph import current_effects, DEPENDENCY_WAITS, LIBRARY_WAIT
 from .analysis.dependencies import library_helpers
 from .compiler.worker import wait_worker
 from .native import core
-from .analysis.records import pin_fields
 
 # The native trigger still owns its wait. Only parked invocations need a frame.
 # Slot zero means an ordinary entry. A generation invalidates obsolete sleepers.
@@ -54,7 +53,7 @@ def expand_waits(
     doodads=(), worker_triggers=None, startup_regions=(),
     markers=(), staged_bindings=None, library_loops=None,
     control_locals=None, frame_controls=None, wait_control_sites=None,
-    shape_inputs=None, scroll_labels=None, screen_callbacks=None, timed=None,
+    shape_inputs=None, scroll_labels=None, screen_callbacks=None, timed=None, records_checked=False,
 ):
     """Replace supported trigger actions only in the generated components copy."""
     from .compiler.entry import event_catalog
@@ -65,9 +64,8 @@ def expand_waits(
     paths = list(local_files or {})
     if local_files is not None:
         local_code = ""  # Rust derives the source from the ordered includes.
-    pin_fields(root, code)
     options = dict(
-        xml=snapshot(root), code=code, local=local_code,
+        xml=snapshot(root), code=code, local=local_code, records_checked=records_checked,
         includes=[(str(path), local_files[path]) for path in paths],
         helpers=list(library_helpers().items()), dependencies=DEPENDENCY_FUNCTIONS.get(),
         registry=frame_controls, controls=control_locals or {}, shapes=shape_inputs or {},

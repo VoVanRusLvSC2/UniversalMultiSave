@@ -304,7 +304,7 @@ def expand(
             library_loops=scripts.library_loops, control_locals=scripts.control_locals,
             frame_controls=frame_controls, wait_control_sites=scripts.wait_control_sites,
             scroll_labels=scripts.scroll_labels,
-            shape_inputs=scripts.shape_inputs, timed=timed
+            shape_inputs=scripts.shape_inputs, timed=timed, records_checked=True
         )
         code, script_guards = gate_callbacks(root, code, locals_, scripts.handles)
         wait_report += "".join(entry + "\n" for entry in script_guards)

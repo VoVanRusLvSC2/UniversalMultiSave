@@ -1,5 +1,5 @@
 """Project editor ownership and apply only native, verified identity edits."""
-import xml.etree.ElementTree as ET
+from ..editor_transaction import apply, snapshot
 
 from ..native import core
 
@@ -30,21 +30,10 @@ def pin_fields(root, code, reference=None):
     """Pin only the variable indices selected by the Recovery declaration pass."""
     from ..frontend.recovery_ast import _analysis
 
-    records = root.findall("Element[@Type='Structure']")
-    if not records:
+    if "gs_" not in code:
         return {}
-    variables = root.findall("Element[@Type='Variable']")
-    edits, pins = core.pin_records(
-        _analysis(), code, reference,
-        [[ref.get("Id", "") if not ref.get("Library") else ""
-          for ref in node.findall("Variable[@Type='Variable']")] for node in records],
-        [(v.get("Id", ""), v.find("Disabled") is not None, v.findtext("Identifier"), _shape(v))
-         for v in variables],
-    )
-    for index, name in edits:
-        field = ET.Element("Identifier")
-        field.text = name
-        variables[index].insert(0, field)
+    edits, pins = core.pin_records(_analysis(), snapshot(root), code, reference)
+    apply(root, edits)
     return pins
 
 
