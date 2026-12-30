@@ -1,6 +1,8 @@
 // Empty cells are part of the schema. Never apply a saved row to an
 // unexpected child, even if a different slot has the same native type.
 bool UMSF50_PersistentChild(string key,int id,int parent,int kind,int phase) {
+    int p=1;
+    string seat;
     bool occupied=kind>=0;
     int presence=1;
     string err="UMS.Block";
@@ -24,5 +26,21 @@ bool UMSF50_PersistentChild(string key,int id,int parent,int kind,int phase) {
         return false;
     }
     if (!occupied) { return true; }
+    if (kind==c_triggerControlTypeEditBox) { return UMSF49_SharedEdit(key,id,phase==1); }
+    if (kind==c_triggerControlTypeSlider) {
+        while (p<c_maxPlayers) {
+            if ((UMS_LoadInt(key+"Seats48")&(1<<p))!=0) {
+                seat=key+"u"+IntToString(p);
+                if ((UMS_LoadInt(seat+"Prop")&14)!=14 ||
+                    UMS_LoadReal(seat+"Prop2")>UMS_LoadReal(seat+"Prop4") ||
+                    UMS_LoadReal(seat+"Prop8")<UMS_LoadReal(seat+"Prop2") ||
+                    UMS_LoadReal(seat+"Prop8")>UMS_LoadReal(seat+"Prop4")) {
+                    DataTableSetString(true,err,"Invalid startup slider range "+seat);
+                    return false;
+                }
+            }
+            p+=1;
+        }
+    }
     return UMSF49_SeatRecord(key,id,parent,kind,phase==1,kind+2);
 }

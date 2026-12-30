@@ -33,7 +33,17 @@ impl Index<'_> {
                 continue;
             }
             let event = self.at(at + 8);
-            if !matches!(event, CLICK | SELECT)
+            let accepted = match expected {
+                "c_triggerControlEventTypeChecked" | "c_triggerControlEventTypeTextChanged" => {
+                    matches!(
+                        event,
+                        "c_triggerControlEventTypeChecked" | "c_triggerControlEventTypeTextChanged"
+                    )
+                }
+                "c_triggerControlEventTypeValueChanged" => event == expected,
+                _ => matches!(event, CLICK | SELECT),
+            };
+            if !accepted
                 || call[4] != 4
                 || !events.insert(event)
                 || ![

@@ -90,7 +90,7 @@ impl Index<'_> {
             .then_some(())
     }
 
-    fn stock_action(&self, method: &str, imports: &Names) -> bool {
+    pub(super) fn stock_action(&self, method: &str, imports: &Names) -> bool {
         !imports.contains(method) && !self.functions.iter().any(|f| f[2] == method)
     }
 
@@ -258,6 +258,55 @@ impl Index<'_> {
         names.pop()
     }
 
+    // A legacy IntLoop cursor is bounded only for the canonical header,
+    // a branch-free body, and a matched End in the startup callback.
+    pub(super) fn integer_loop(
+        &self,
+        func: &Value,
+        start: usize,
+        getter: usize,
+        width: usize,
+        imports: &Names,
+    ) -> Option<(usize, usize, usize, usize)> {
+        let i = self.position(start)?;
+        let lo = self.at(i + 2).parse::<usize>().ok()?;
+        let hi = self.at(i + 4).parse::<usize>().ok()?;
+        if lo > hi
+            || hi >= width
+            || self.span_text(i, i + 7)? != format!("IntLoopBegin({lo},{hi});")
+        {
+            return None;
+        }
+        let body = (i + 7..self.terms.len()).find(|&p| self.at(p) == "{")? + 1;
+        if self.span_text(i + 7, body)? != "for(;!IntLoopDone();IntLoopStep()){" {
+            return None;
+        }
+        self.init_prefix(func, start, self.terms[i + 7].start, imports)?;
+        let end = (body..self.terms.len()).find(|&p| self.at(p) == "}")?;
+        if self.span_text(end + 1, end + 5)? != "IntLoopEnd();"
+            || self.terms[end].start <= getter
+            || self.terms[body..end].iter().any(|t| {
+                matches!(
+                    t.text,
+                    "{" | "if"
+                        | "switch"
+                        | "?"
+                        | "for"
+                        | "while"
+                        | "break"
+                        | "continue"
+                        | "return"
+                        | "do"
+                        | "&&"
+                        | "||"
+                )
+            })
+        {
+            return None;
+        }
+        Some((lo, hi, body, end))
+    }
+
     pub(in super::super) fn loop_family(
         &self,
         path: &str,
@@ -305,42 +354,8 @@ impl Index<'_> {
             .rev()
             .find(|(_, r)| r[3] == "IntLoopBegin")?;
         let func = self.functions.get(offset(&site[2])?)?;
+        let (lo, hi, body, end) = self.integer_loop(func, start, getter, width, imports)?;
         let i = self.position(start)?;
-        let lo = self.at(i + 2).parse::<usize>().ok()?;
-        let hi = self.at(i + 4).parse::<usize>().ok()?;
-        if lo > hi
-            || hi >= width
-            || self.span_text(i, i + 7)? != format!("IntLoopBegin({lo},{hi});")
-        {
-            return None;
-        }
-        let body = (i + 7..self.terms.len()).find(|&p| self.at(p) == "{")? + 1;
-        if self.span_text(i + 7, body)? != "for(;!IntLoopDone();IntLoopStep()){" {
-            return None;
-        }
-        self.init_prefix(func, start, self.terms[i + 7].start, imports)?;
-        let end = (body..self.terms.len()).find(|&p| self.at(p) == "}")?;
-        if self.span_text(end + 1, end + 5)? != "IntLoopEnd();"
-            || self.terms[end].start <= getter
-            || self.terms[body..end].iter().any(|t| {
-                matches!(
-                    t.text,
-                    "{" | "if"
-                        | "switch"
-                        | "?"
-                        | "for"
-                        | "while"
-                        | "break"
-                        | "continue"
-                        | "return"
-                        | "do"
-                        | "&&"
-                        | "||"
-                )
-            })
-        {
-            return None;
-        }
         let parent = if named {
             if owner.contains('[') || imports.contains(root(owner)) {
                 return None;

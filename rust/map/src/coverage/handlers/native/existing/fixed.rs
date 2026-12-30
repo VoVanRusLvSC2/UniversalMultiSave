@@ -154,7 +154,14 @@ impl Existing {
                         .is_none()
             })
             .collect::<Vec<_>>();
-        if fields.is_empty() {
+        if fields.is_empty()
+            && !schedule.fields.iter().any(|field| {
+                field.kind == "Control"
+                    && projected
+                        .persistent_parent(&field.path)
+                        .is_some_and(|parent| projected.fixed_loop_owner(parent))
+            })
+        {
             return Ok(());
         }
         let source = &module.linking.marker_origin;
@@ -245,6 +252,65 @@ impl Existing {
                         break;
                     }
                 }
+            }
+        }
+        // A helper's actual dialog argument can be a local alias or the
+        // live window cursor. Use only a proven startup owner, including its
+        // exact cell and order of initialization.
+        for field in &schedule.fields {
+            let path = &field.path;
+            if field.kind != "Control"
+                || schedule.branches.contains_key(path)
+                || module.linking.sparse.contains(path)
+                || module.empty_ui["external"].get(declaration(path)).is_some()
+                || dialogs.get(path).is_some()
+            {
+                continue;
+            }
+            let Some(parent) = projected.persistent_parent(path) else {
+                continue;
+            };
+            let width = match field.axes.as_slice() {
+                [] if !path.contains('[') => 1,
+                [(axis, n)] if axis == "i0" && path.ends_with("[i0]") => n.parse().unwrap_or(0),
+                _ => continue,
+            };
+            let named = if projected.fixed_loop_owner(parent) {
+                let mut matches = module.inventory.dialogs["live"]["startup"]["fixed"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|r| r[0] == parent);
+                let Some(handler) = matches.next().and_then(|r| r[1][0].as_str()) else {
+                    continue;
+                };
+                if matches.next().is_some() {
+                    continue;
+                }
+                Some(handler)
+            } else {
+                None
+            };
+            let Some(kinds) = facts.wrapped_controls(
+                path,
+                width,
+                parent,
+                &fixed,
+                named,
+                &module.linking.imports,
+                &module.triggers,
+            ) else {
+                continue;
+            };
+            if kinds.get(&0) == Some(&"c_triggerControlTypePanel") {
+                if let Some((base, _)) = parent.split_once('[') {
+                    let root = format!("{base}[i0]");
+                    if projected.pending_window(&root) {
+                        projected.bind_startup_panel(path, &root)?;
+                    }
+                }
+            } else {
+                projected.bind_persistent(path, kinds)?;
             }
         }
         // Loop publications can depend on previously established static

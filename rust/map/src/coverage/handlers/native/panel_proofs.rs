@@ -275,6 +275,52 @@ impl Projected {
         Ok(records)
     }
 
+    // An array slot is certified by StartupRoot50 and StartupPresence50
+    // instead of the scalar FixedWindow49 record. Keep the two contracts
+    // distinct, while using the same native panel checks in every phase.
+    pub(in super::super) fn bind_startup_panel(
+        &mut self,
+        path: &str,
+        root: &str,
+    ) -> Result<(), String> {
+        let parent = self
+            .persistent_parent(path)
+            .ok_or("Missing permanent panel owner")?
+            .to_owned();
+        let pending = pending(path, &parent);
+        let live = format!("LiveOwnerCheck\tControl\t{path}\t{parent}");
+        let mut sites = self
+            .notes
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| **r == pending);
+        let (i, _) = sites.next().ok_or("Missing permanent panel proposal")?;
+        if sites.next().is_some()
+            || self.notes.iter().filter(|r| **r == live).count() != 1
+            || !self.pending_window(root)
+            || path.contains('[')
+        {
+            return Err(format!("Conflicting permanent panel {path}"));
+        }
+        let (_, control) = self
+            .controls
+            .get_mut(path)
+            .ok_or("Missing permanent panel")?;
+        control.panel = Some(("\"\"".into(), Panel::Native));
+        control.position = Some(Position::default());
+        self.modules.extend([
+            include_str!("../../../../../../src/ums_scenario/galaxy/StartupPosition48.galaxy")
+                .into(),
+            include_str!("../../../../../../src/ums_scenario/galaxy/StockPosition.galaxy").into(),
+            include_str!("../../../../../../src/ums_scenario/galaxy/NativePanel50.galaxy").into(),
+        ]);
+        self.notes[i]=format!("Supported\tControl\t{path}\tStartup panel under {parent}. Type, parent, presence and mapped dimensions and offsets checked.");
+        self.notes.push(format!("StockPosition\tControl\t{path}"));
+        self.notes
+            .push(format!("StartupPanel51\tControl\t{path}\t{parent}\t{root}"));
+        Ok(())
+    }
+
     /// Check the emitted owner test, mapped capture, prepare and readback
     /// together. A different UI route must not inherit a panel's verdict.
     pub(in super::super) fn verify_native_panels(
@@ -308,7 +354,7 @@ impl Projected {
                 return Err(format!("Missing startup control {path}"));
             };
             if field.kind != "Control"
-                || field.axes.len() != usize::from(persistent)
+                || field.axes.len() != usize::from(persistent && path.ends_with("[i0]"))
                 || fields.next().is_some()
             {
                 return Err(format!("Missing or ambiguous panel {path}"));

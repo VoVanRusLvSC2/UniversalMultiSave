@@ -36,6 +36,8 @@ fn once(words: &[&str], code: &str) -> io::Result<()> {
 }
 
 pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
+    let mut panels = BTreeMap::new();
+    let mut panel_verdicts = BTreeMap::new();
     let mut static_slots = BTreeMap::new();
     let mut static_verdicts = HashSet::new();
     let mut witnesses = BTreeMap::new();
@@ -44,6 +46,45 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
     for row in rows {
         let cols = row.split('\t').collect::<Vec<_>>();
         match cols.as_slice() {
+            ["StartupPanel51", "Control", path, parent, root] => {
+                let (base, slot) = parent
+                    .split_once('[')
+                    .ok_or_else(|| invalid("Missing startup panel cell"))?;
+                let cell = slot
+                    .strip_suffix(']')
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .ok_or_else(|| invalid("Invalid startup panel cell"))?;
+                let presence = format!("StartupPresence50\tDialog\t{root}\t");
+                let occupied = format!("(i0=={cell})");
+                if path.contains('[')
+                    || *root != format!("{base}[i0]")
+                    || rows
+                        .iter()
+                        .filter(|s| {
+                            s.strip_prefix(&presence)
+                                .is_some_and(|v| v.contains(&occupied))
+                        })
+                        .count()
+                        != 1
+                    || [
+                        format!("StartupRoot50\tDialog\t{root}"),
+                        format!("LiveOwnerCheck\tControl\t{path}\t{parent}"),
+                        format!("StockPosition\tControl\t{path}"),
+                    ]
+                    .iter()
+                    .any(|key| rows.iter().filter(|r| *r == key).count() != 1)
+                    || panels.insert(*path, *parent).is_some()
+                {
+                    return Err(invalid("Invalid startup panel dependencies"));
+                }
+            }
+            ["Supported", "Control", path, reason]
+                if reason.starts_with("Startup panel under ") =>
+            {
+                if panel_verdicts.insert(*path, *reason).is_some() {
+                    return Err(invalid("Duplicate startup panel approval"));
+                }
+            }
             ["StaticChild50", "Control", path, parent, kind, width, height] => {
                 if parent.is_empty()
                     || static_slots
@@ -112,7 +153,24 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
             include_str!("../../../../src/ums_scenario/galaxy/PersistentAnchor51.galaxy"),
         )?;
     }
-    if witnesses.is_empty() && static_slots.is_empty() {
+    if panels.len() != panel_verdicts.len()
+        || panels.iter().any(|(path, parent)| {
+            !panel_verdicts
+                .get(path)
+                .is_some_and(|r| r.starts_with(&format!("Startup panel under {parent}. ")))
+        })
+    {
+        return Err(invalid("Unpaired startup panel verdict"));
+    }
+    if !panels.is_empty() {
+        let template = include_str!("../../../../src/ums_scenario/galaxy/NativePanel50.galaxy")
+            .replace(
+                "DataTableSetString(true,error,",
+                "DataTableSetString(true,UMSX_TableKey(error),",
+            );
+        once(words, &template)?;
+    }
+    if witnesses.is_empty() && static_slots.is_empty() && panels.is_empty() {
         return Ok(());
     }
     if !witnesses.is_empty() {
@@ -176,6 +234,32 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
     if stages.len() != 4 {
         return Err(invalid("Missing persistent child phase"));
     }
+    for (path, parent) in panels {
+        let key = binding_key(path, "Control");
+        let probe = format!(r#"UMSF50_NativePanel("{key}",{path},"","#);
+        once(
+            &stages[functions[0]],
+            &format!(
+                r#"k="{key}"; if(!UMSF48_LiveOwner(k,{path},{parent},true)){{return;}} if(!{probe}0)){{return;}} if({path}>0){{UMSX_StockPosition47({path});}} if({path}>0){{UMSX_Control(k,{path},true);}}"#
+            ),
+        )?;
+        for phase in [1, 2] {
+            once(
+                &stages[functions[phase]],
+                &format!("if(!{probe}{phase})){{return false;}}"),
+            )?;
+        }
+        once(
+            &stages[functions[2]],
+            &format!(r#"k="{key}"; UMSX_CheckStock47(k,{path});"#),
+        )?;
+        once(
+            &stages[functions[3]],
+            &format!(
+                r#"k="{key}"; if(!UMSF48_LiveOwner(k,{path},{parent},false)){{return;}} if({path}>0){{UMSX_Control(k,{path},false);}}"#
+            ),
+        )?;
+    }
     for (path, (kind, width, height)) in static_slots {
         // Look inside the real phase bodies. The same calls in a helper or
         // in a different phase would not validate a snapshot before restore.
@@ -222,6 +306,8 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
                     "c_triggerControlTypeLabel"
                         | "c_triggerControlTypeImage"
                         | "c_triggerControlTypeSlider"
+                        | "c_triggerControlTypeCheckBox"
+                        | "c_triggerControlTypeEditBox"
                         | "c_triggerControlTypePulldown"
                         | "c_triggerControlTypeListBox"
                         | "c_triggerControlTypeButton"
@@ -233,7 +319,16 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
         }
         body.push_str("return -1;}");
         once(words, &body)?;
-        let k = format!(r#"k="{key}"+"_"+IntToString(i0);"#);
+        let (k, index) = if path.ends_with("[i0]") {
+            (format!(r#"k="{key}"+"_"+IntToString(i0);"#), "i0")
+        } else if !path.contains('[')
+            && occupied == HashSet::from([0])
+            && !anchors.contains_key(path)
+        {
+            (format!(r#"k="{key}";"#), "0")
+        } else {
+            return Err(invalid("Invalid startup control axes"));
+        };
         if let Some((target, delta)) = anchors.get(path) {
             let base = binding_key(target, "Control");
             let dest = target.replace("[i0]", &format!("[i0+{delta}]"));
@@ -252,7 +347,7 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
             } else {
                 "return false;"
             };
-            once(&stages[stage],&format!("{k} if(!UMSF50_PersistentChild(k,{path},{parent},{selector}(i0),{phase})){{{fail}}}"))?;
+            once(&stages[stage],&format!("{k} if(!UMSF50_PersistentChild(k,{path},{parent},{selector}({index}),{phase})){{{fail}}}"))?;
         }
         once(
             &stages[functions[2]],
@@ -296,6 +391,32 @@ fn occupancy_must_survive_packing_in_all_three_phases() {
     check(&code, &rows).unwrap();
     assert!(check(&code, &rows[..1]).is_err());
     assert!(check(&code, &[]).is_err());
+    // Scalar controls have one occupied cell but no axis in their bank key.
+    let scalar = "ui.search";
+    let key_id = binding_key(scalar, "Control");
+    let plain = code
+        .replace(&key, &format!(r#"k="{key_id}";"#))
+        .replace(&format!("UMSF50_Kind{id}"), &format!("UMSF50_Kind{key_id}"))
+        .replace(path, scalar)
+        .replace("index==2", "index==0")
+        .replace("c_triggerControlTypeImage;", "c_triggerControlTypeEditBox;")
+        .replace("(i0)", "(0)");
+    let scalar_rows = vec![
+        format!("PersistentChild50\tControl\t{scalar}\tmenu\t0=c_triggerControlTypeEditBox"),
+        format!("Supported\tControl\t{scalar}\tPersistent startup slots under menu."),
+    ];
+    check(&plain, &scalar_rows).unwrap();
+    for changed in [
+        plain.replace("UMSF49_SharedEdit", "NoEdit"),
+        plain.replace("index==0", "index==1"),
+        plain.replace(
+            &format!("UMSF50_Kind{key_id}(0)"),
+            &format!("UMSF50_Kind{key_id}(i0)"),
+        ),
+        plain.replace("ui.search,menu,false", "ui.search,other,false"),
+    ] {
+        assert!(check(&changed, &scalar_rows).is_err());
+    }
     let mut anchored = rows.clone();
     anchored.push(format!(
         "PersistentAnchor51\tControl\t{path}\tbuttons[i0]\t2"
@@ -378,5 +499,57 @@ fn shared_parent_requires_capture_preflight_restore_and_readback() {
         code.replace("DialogGetWidth", "DialogGetHeight"),
     ] {
         assert!(check(&bad, &rows).is_err());
+    }
+}
+
+#[test]
+fn startup_panel_requires_its_literal_owner_and_all_guards() {
+    let key = binding_key("ui.panel", "Control");
+    let rows = [
+        "StartupPanel51\tControl\tui.panel\thost[2]\thost[i0]",
+        "Supported\tControl\tui.panel\tStartup panel under host[2]. Verified",
+        "StartupRoot50\tDialog\thost[i0]",
+        "StartupPresence50\tDialog\thost[i0]\t((i0==2))",
+        "LiveOwnerCheck\tControl\tui.panel\thost[2]",
+        "StockPosition\tControl\tui.panel",
+    ]
+    .map(str::to_owned);
+    let helper = include_str!("../../../../src/ums_scenario/galaxy/NativePanel50.galaxy").replace(
+        "DataTableSetString(true,error,",
+        "DataTableSetString(true,UMSX_TableKey(error),",
+    );
+    let script = format!(
+        r#"{helper}
+        void UMS_AutoSave(){{
+            k="{key}"; if(!UMSF48_LiveOwner(k,ui.panel,host[2],true)){{return;}}
+            if(!UMSF50_NativePanel("{key}",ui.panel,"",0)){{return;}}
+            if(ui.panel>0){{UMSX_StockPosition47(ui.panel);}}
+            if(ui.panel>0){{UMSX_Control(k,ui.panel,true);}}
+        }}
+        bool UMS_AutoCheckFields(){{if(!UMSF50_NativePanel("{key}",ui.panel,"",1)){{return false;}}}}
+        bool UMSX_Prepare(){{
+            if(!UMSF50_NativePanel("{key}",ui.panel,"",2)){{return false;}}
+            k="{key}"; UMSX_CheckStock47(k,ui.panel);
+        }}
+        void UMS_AutoPrepareFields(){{
+            k="{key}"; if(!UMSF48_LiveOwner(k,ui.panel,host[2],false)){{return;}}
+            if(ui.panel>0){{UMSX_Control(k,ui.panel,false);}}
+        }}"#
+    );
+    let check = |script: &str, rows: &[String]| verify(&stream(script).unwrap(), rows);
+    check(&script, &rows).unwrap();
+    for i in 0..rows.len() {
+        let mut bad = rows.to_vec();
+        bad.remove(i);
+        assert!(check(&script, &bad).is_err());
+    }
+    for altered in [
+        script.replace("host[2],true", "host[1],true"),
+        script.replace("host[2],false", "host[1],false"),
+        script.replace("UMSX_CheckStock47", "Skip"),
+        script.replace("UMSF50_SizedControl", "Skip"),
+        script.replace("ui.panel,\"\",1", "ui.panel,\"\",2"),
+    ] {
+        assert!(check(&altered, &rows).is_err());
     }
 }

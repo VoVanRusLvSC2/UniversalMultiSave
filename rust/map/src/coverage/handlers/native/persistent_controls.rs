@@ -268,6 +268,10 @@ impl Projected {
     pub(in super::super) fn codec(&self, path: &str) -> &'static str {
         if self.persistent.contains_key(path) {
             "projected-child-v1"
+        } else if self.controls.get(path).is_some_and(|(o, c)| {
+            o.parent.contains('[') && matches!(c.panel, Some((_, surface::Panel::Native)))
+        }) {
+            "startup-cell-panel-v1"
         } else {
             "projected"
         }
@@ -349,12 +353,18 @@ impl Projected {
 
     pub(super) fn require_child(row: &Row, parent: &str, selector: &str, out: &mut Output) {
         let id = &row.field;
-        let size = &row.axes[0].1;
+        let index = row.axes.first().map_or("0", |axis| axis.0.as_str());
         let invoke =
-            |phase| format!("UMSF50_PersistentChild(k,{id},{parent},{selector}(i0),{phase})");
+            |phase| format!("UMSF50_PersistentChild(k,{id},{parent},{selector}({index}),{phase})");
         out.code
             .insert_str(0, &format!("if (!{}) {{ return; }} ", invoke(0)));
         for (phase, dest) in [(1, &mut out.checks), (2, &mut out.readback)] {
+            if row.axes.is_empty() {
+                dest.push(row.key_line.clone());
+                dest.push(format!("    if (!{}) {{ return false; }}", invoke(phase)));
+                continue;
+            }
+            let size = &row.axes[0].1;
             dest.extend([
                 format!("    i0=0; while (i0<{size}) {{"),
                 row.key_line.clone(),
