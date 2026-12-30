@@ -13,7 +13,7 @@ pub struct Plan {
     conditions: usize,
     guards: usize,
     facts: Facts,
-    placed: Vec<Listener>,
+    pub(super) placed: Vec<Listener>,
 }
 
 impl Plan {

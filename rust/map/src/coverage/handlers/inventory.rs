@@ -1,0 +1,175 @@
+//! Resolve handle lifetimes and startup event ownership against the same
+//! declaration set as the wait compiler. These are inputs to field selection,
+//! not verdicts about which properties have a working round trip.
+use super::{Analysis, Failure, Manifest};
+use crate::gui::storage::State;
+use serde_json::{json, Value};
+use ums_galaxy::{
+    events::rewind::Listener,
+    handles::{Evidence, Lifetime},
+    inventory::{
+        domains::{Domains, Members},
+        policy::Field,
+    },
+    storage,
+    transfer::Names,
+};
+use ums_recovery::analysis::{objects::Objects, triggers::Startup};
+
+pub struct Inventory {
+    pub domains: Domains,
+    pub handles: Evidence,
+    pub lifetime: Lifetime,
+    pub checked_boards: Names,
+    pub member_goals: Value,
+    pub factories: Value,
+    pub startup: Value,
+}
+
+fn sorted<T: Ord>(values: impl Iterator<Item = T>) -> Vec<T> {
+    let mut result = values.collect::<Vec<_>>();
+    result.sort();
+    result
+}
+
+impl Inventory {
+    pub fn artifact(&self) -> Value {
+        let d = &self.domains;
+        let life = &self.lifetime;
+        json!({
+            "hints":self.handles.hints,
+            "boards":sorted(self.handles.boards.iter()),
+            "checkedBoards":sorted(self.checked_boards.iter()),
+            "unitFields":sorted(d.units.iter()),
+            "timerFields":sorted(d.timers.iter()),
+            "unusedMembers":sorted(d.unused.iter()),
+            "destroyed":sorted(life.destroyed.iter()),
+            "destroyedAll":sorted(life.destroyed_all.iter()),
+            "retiredTriggers":sorted(life.retired_triggers.iter()),
+            "singleUse":sorted(life.single_use.iter()),
+            "objectives":sorted(life.objectives.iter()),
+            "memberObjectives":self.member_goals,
+            "factories":self.factories,"startup":self.startup,
+        })
+    }
+}
+
+pub(super) struct Inputs<'a> {
+    pub original: &'a str,
+    pub fields: &'a [storage::Field],
+    pub state: &'a State,
+    pub included: &'a Names,
+    pub excluded: Names,
+    pub refs: &'a Manifest,
+    pub placed: &'a [Listener],
+    pub clocks: Vec<String>,
+    pub screens: Vec<String>,
+}
+
+fn names(value: Value) -> Result<Names, Failure> {
+    serde_json::from_value(value).map_err(|e| Failure::Query(e.to_string()))
+}
+
+impl Inputs<'_> {
+    pub fn collect(self, ast: &mut Analysis) -> Result<Inventory, Failure> {
+        let mut handles = Evidence::default();
+        let storage = &self.state.plan.storage;
+        let mut lifetime = handles
+            .collect_map(self.original, &storage.roots)
+            .map_err(Failure::InvalidPlan)?;
+        handles.hints.extend(self.state.hints.clone());
+        let mut checked_boards = Names::new();
+        if !handles.boards.is_empty() || handles.creates_board {
+            checked_boards = names(ast.objects(self.original.into(), Objects::PrivateBoards)?)?;
+            checked_boards
+                .retain(|name| handles.boards.contains(name) && !self.excluded.contains(name));
+        }
+        let families = if handles.boards.iter().any(|name| name.contains("[]")) {
+            names(ast.objects(
+                self.original.into(),
+                Objects::BoardFamilies(sorted(self.excluded.into_iter())),
+            )?)?
+        } else {
+            Names::new()
+        };
+        lifetime.objectives.extend(names(
+            ast.objects(self.original.into(), Objects::OwnedObjectives)?,
+        )?);
+        let member_goals = ast.objects(
+            self.original.into(),
+            Objects::ObjectiveMembers(sorted(self.included.iter().cloned())),
+        )?;
+        for entry in member_goals
+            .as_array()
+            .ok_or_else(|| Failure::Query("Missing objective members".into()))?
+        {
+            let key = entry[0]
+                .as_str()
+                .ok_or_else(|| Failure::Query("Invalid member objective".into()))?;
+            lifetime.objectives.insert(key.into());
+        }
+        let mut domains = Domains::default();
+        for (script, rows) in [(false, self.fields), (true, storage.fields.as_slice())] {
+            for (path, kind, axes) in rows {
+                domains.include(
+                    Field {
+                        path: path.clone(),
+                        kind: kind.clone(),
+                        axes: axes.clone(),
+                    },
+                    script,
+                    &storage.roots,
+                );
+            }
+        }
+        let members = {
+            let mut tree = ast.project_tree(self.original)?;
+            if tree["errors"].as_array().is_some_and(Vec::is_empty) {
+                let mut read = |key: &str| {
+                    tree.get_mut(key)
+                        .map(|v| names(v.take()))
+                        .unwrap_or_else(|| Ok(Names::new()))
+                };
+                Members {
+                    unused: read("unusedMembers")?,
+                    escaped: read("wholeRecords")?,
+                }
+            } else {
+                Members::default()
+            }
+        };
+        domains.resolve(&members, self.included, &handles.boards, &families);
+        checked_boards.extend(domains.retiring.iter().cloned());
+        let factories = ast.factories(self.original.into(), self.clocks.clone())?;
+        let ids = |values: &[i32]| values.iter().copied().map(i64::from).collect();
+        let startup = ast.startup(
+            self.original.into(),
+            Startup {
+                clocks: self.clocks,
+                regions: ids(&self.refs.regions.ids),
+                points: ids(&self.refs.points),
+                names: self.refs.regions.labels.clone(),
+                units: ids(&self.refs.units),
+                variable_units: true,
+                timers: sorted(domains.timers.iter().cloned()),
+                listeners: self.placed.iter().map(|r| json!(r)).collect(),
+                screens: self.screens,
+                observe_timers: true,
+                observe_ranges: true,
+                observe_players: true,
+                observe_bounds: true,
+                filters: true,
+                ..Default::default()
+            },
+        )?;
+        Ok(Inventory {
+            domains,
+            handles,
+            lifetime,
+            checked_boards,
+            member_goals,
+            factories,
+            startup,
+        })
+    }
+}

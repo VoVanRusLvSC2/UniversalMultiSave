@@ -25,6 +25,7 @@ pub struct Module {
     pub references: Manifest,
     pub vision: sight::Lifecycle,
     pub presentation: presentation::Plan,
+    pub inventory: inventory::Inventory,
     pub camera_sites: usize,
     pub replay: ums_galaxy::transfer::listeners::Output,
     pub observers: observers::Journal,
@@ -77,6 +78,7 @@ impl Module {
             "regions":refs.regions.ids, "labels":refs.regions.labels, "moving":refs.moving
         },
         "presentation": self.presentation.artifact(),
+        "fieldInventory":self.inventory.artifact(),
         "regionOwnership":{
             "vision":self.vision.artifact(),"cameraSites":self.camera_sites,
             "replay":{"helpers":self.replay.lines,"checks":self.replay.checks,"report":self.replay.report},
@@ -114,6 +116,7 @@ impl Module {
 }
 
 mod imports;
+mod inventory;
 mod observers;
 mod presentation;
 mod sight;
@@ -429,7 +432,7 @@ impl Compiler<'_> {
             clocks: timers.keys.keys().cloned().collect(),
             original: &combined,
             regions: &regions,
-            included: scope.include,
+            included: scope.include.clone(),
             private: scope.private,
             reserved: imported
                 .references
@@ -453,6 +456,18 @@ impl Compiler<'_> {
         )
         .map_err(Failure::InvalidPlan)?;
         presentation.finish(&mut ast, &mut output, &references)?;
+        let inventory = inventory::Inputs {
+            original: &combined,
+            fields: &fields,
+            state: &state,
+            excluded: shared,
+            included: &scope.include,
+            refs: &references,
+            placed: &presentation.placed,
+            clocks: timers.keys.keys().cloned().collect(),
+            screens: output.runtime.frames.screen.iter().cloned().collect(),
+        }
+        .collect(&mut ast)?;
         let profile_aliases = crate::gui::storage::profile_aliases(
             &fields,
             &output.code,
@@ -462,6 +477,7 @@ impl Compiler<'_> {
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
+            inventory,
             presentation,
             phase,
             camera_sites,
@@ -630,6 +646,7 @@ void umsSourceInit(){gt_Wave_Init();}"#;
         let script = r#"include "TriggerLibs/NativeLib"
 int[3] progress;
 int[2] gv_abcdefghijklmnop;
+timer gv_waveTimer;
 trigger gt_Pay;
 trigger gt_Immediate;
 bool gt_Pay_Func(bool testConds, bool runActions) {
@@ -722,6 +739,11 @@ void InitMap() {
         assert_eq!(refs["points"], serde_json::json!([]));
         assert_eq!(refs["units"], serde_json::json!([2]));
         assert_eq!(refs["regions"], serde_json::json!([9]));
+        assert_eq!(
+            artifact["fieldInventory"]["timerFields"],
+            serde_json::json!(["gv_waveTimer"])
+        );
+        assert!(artifact["fieldInventory"]["startup"]["triggers"].is_object());
         let placed = artifact["presentation"]["placedListeners"]
             .as_array()
             .unwrap();
