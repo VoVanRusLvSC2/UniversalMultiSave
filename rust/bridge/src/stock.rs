@@ -170,7 +170,44 @@ fn stock_attachment(part: Attachment, before: bool) -> String {
     .guard(before)
 }
 
+#[pyfunction]
+fn stock_paths(
+    entries: &Bound<'_, PyAny>,
+    positioned: Names,
+    positions: &Bound<'_, PyAny>,
+) -> PyResult<(Vec<String>, Names)> {
+    let mut recipes = Vec::new();
+    for pair in entries.try_iter()? {
+        let pair = pair?;
+        let mut rules = Vec::new();
+        for row in pair.get_item(1)?.try_iter()? {
+            let row = row?;
+            rules.push((
+                row.get_item(0)?.extract()?,
+                row.get_item(1)?.extract()?,
+                row.get_item(2)?.extract()?,
+            ));
+        }
+        recipes.push((pair.get_item(0)?.extract()?, rules));
+    }
+    let mut startup = Vec::new();
+    for row in positions.try_iter()? {
+        let row = row?;
+        startup.push((
+            row.get_item(0)?.extract()?,
+            row.get_item(1)?.extract()?,
+            row.get_item(2)?.extract()?,
+            row.get_item(3)?.extract()?,
+            row.get_item(4)?.extract()?,
+            row.get_item(5)?.extract()?,
+        ));
+    }
+    ums_galaxy::inventory::stock::layouts::resolve(&recipes, positioned, startup)
+        .map_err(pyo3::exceptions::PyValueError::new_err)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(stock_paths, module)?)?;
     module.add_function(wrap_pyfunction!(checked_stock, module)?)?;
     module.add_function(wrap_pyfunction!(stock_arrays, module)?)?;
     module.add_function(wrap_pyfunction!(stock_children, module)?)?;

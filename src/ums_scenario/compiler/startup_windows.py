@@ -47,17 +47,9 @@ def layout_recipes(source, positioned=None):
     tree = index(source)
     if tree["errors"]:
         return {}
+    entries = tree["stockRecipes"]
+    paths, live = core.stock_paths(entries, set(tree["positionedLayouts"]),
+                                   tree.get("widgets", {}).get("startupPositions", ()))
     if positioned is not None:
-        startup=tree.get("widgets",{}).get("startupPositions",())
-        fixed={name for name,_,_,_,_,sized in startup if not sized}
-        moved=set(tree["positionedLayouts"]) | {name for name,_,writes,*_ in startup if writes}
-        for name,rows in tree["stockRecipes"]:
-            if (name in fixed and name in tree["positionedLayouts"] and len(rows)==1
-                    and not rows[0][0] and rows[0][1]=="c_triggerControlTypeButton"):
-                positioned.add(name)
-            if name in moved and all(r[1]=="c_triggerControlTypePanel" for r in rows):
-                positioned.add(name + "".join(f"[i{j}]" for j in range(len(rows[0][0]))))
-    return {
-        name + "".join(f"[i{j}]" for j in range(len(rows[0][0]))): rows
-        for name, rows in tree["stockRecipes"]
-    }
+        positioned.update(live)
+    return {path: rules for path, (_, rules) in zip(paths, entries, strict=True)}

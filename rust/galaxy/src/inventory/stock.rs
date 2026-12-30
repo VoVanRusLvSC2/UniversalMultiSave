@@ -8,6 +8,8 @@ use crate::{
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+pub mod layouts;
+
 pub type Rule = (Vec<String>, String, String);
 pub type Cells = Vec<(usize, String)>;
 
