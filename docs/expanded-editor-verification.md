@@ -111,6 +111,10 @@ R3001 compiled Star Party with indexed anonymous control registration. All 25 ge
 
 R3006 compiled Star Party with the shared Rust delayed-label and image-branch pass. All 1,397 declared paths agreed with the independent R2981 inventory, including the five previously absent controls. The label callback, local, owner, child, effect list and the ordered variant branches also matched the R3002 report. The packed reference agreed on 304 workers and 906 wait sites. These checks cover compiler output. They do not measure in-game restoration or promote Partial fields.
 
+The full R3006 native run matched 9,286 distinct per-map paths, 1,836 workers and 9,388 wait sites across the twelve R2981 references. Path comparisons include unused declarations and other diagnostics outside Supported and Partial. R3007 rebuilt the complete Star Party archive using the host and Rust extension. Its SHA-256 matched R2945.
+
+R3002 exposed a signature regression on Unitazophobia. The field inventory matched, but a library layout route reached the UMS12 schema as a tuple where Recovery had supplied a list. Only three lines in MapScript differed, all carrying the Bindings19 fingerprint. The nested array test failed before the bridge correction and passed afterwards. The R3011 rebuild at `4fa379b0` matched the entire R2945 Unitazophobia archive byte for byte. No validation checks were disabled. This comparison did not load a player bank in SC2.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

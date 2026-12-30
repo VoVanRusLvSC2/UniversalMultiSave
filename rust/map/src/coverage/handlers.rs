@@ -23,6 +23,7 @@ use ums_recovery::{
 
 pub struct Module {
     pub references: Manifest,
+    pub regions: ums_recovery::analysis::region_origins::Regions,
     pub panels: ums_recovery::analysis::panels::Panels,
     pub anonymous: ums_galaxy::inventory::widget_sites::slots::Plan,
     pub profile_aliases: Vec<String>,
@@ -65,6 +66,12 @@ impl Module {
         "references":{
             "banks":refs.banks, "doodads":refs.doodads, "points":refs.points, "units":refs.units,
             "regions":refs.regions.ids, "labels":refs.regions.labels, "moving":refs.moving
+        },
+        "regionOwnership":{
+            "placed":self.regions.placed,"computed":self.regions.computed,"scope":self.regions.scope,
+            "private":self.regions.private,"rectangles":self.regions.rectangles,
+            "forwarded":self.regions.forwarded,"startup":self.regions.startup,
+            "moving":self.regions.moving,"arguments":self.regions.arguments
         },
         "privatePanels":{
             "families":self.panels.families, "labels":self.panels.labels, "variants":self.panels.variants
@@ -138,8 +145,30 @@ impl Compiler<'_> {
                 replacement;
         }
         let references = Manifest::collect(&mut ast, &bodies, Some(folder))?;
-        let aliases = ast
-            .script_scope(&bodies)?
+        let scope = ast.script_scope(&bodies)?;
+        let dependencies: Vec<_> = library
+            .definitions
+            .into_iter()
+            .map(|(name, kind, args, body, ..)| Definition {
+                name,
+                declaration: args.contains("region").then_some((kind, args, body)),
+            })
+            .collect();
+        let mut readers = dependencies.clone();
+        if bodies.iter().any(|s| s.contains("Region")) {
+            let mut helpers =
+                tree.helper_graph(&effects, &bodies[0], &bodies[1..].join("\n"), vec![])?;
+            readers.append(&mut helpers.readers);
+        }
+        let shared = scope.include.difference(&scope.private).cloned().collect();
+        let regions = ast.project_regions(
+            &bodies,
+            &references.regions.ids,
+            &references.regions.labels,
+            &shared,
+            readers,
+        )?;
+        let aliases = scope
             .aliases
             .into_iter()
             .map(|(name, (kind, dims))| (name, kind, dims))
@@ -299,14 +328,8 @@ impl Compiler<'_> {
             libraries: imported.candidates,
             timed,
             helpers: library.helpers,
-            dependencies: library
-                .definitions
-                .into_iter()
-                .map(|(name, kind, args, body, ..)| Definition {
-                    name,
-                    declaration: args.contains("region").then_some((kind, args, body)),
-                })
-                .collect(),
+            dependencies,
+            startup_regions: regions.startup.clone(),
             waits: LIBRARY_WAITS
                 .split_whitespace()
                 .map(str::to_owned)
@@ -351,6 +374,7 @@ impl Compiler<'_> {
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
+            regions,
             references,
             panels,
             anonymous,

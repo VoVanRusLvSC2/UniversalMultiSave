@@ -215,7 +215,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
 
     from .region_readers import scope_sources
     core.region_origins(
-        result, sources, paths, index, proven_readers,
+        result, sources, paths, ast, proven_readers,
         lambda: scope_sources(shape_functions()),
     )
     region_report = len(result.warnings)

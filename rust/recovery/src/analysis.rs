@@ -35,6 +35,7 @@ pub mod panels;
 pub mod publication;
 pub mod readers;
 pub mod region_diagnostics;
+pub mod region_origins;
 pub mod regions;
 mod rewind;
 mod runtime;
@@ -462,6 +463,41 @@ mod tests {
         assert_eq!(first.script, repeat.script);
         assert_eq!(first.fields, repeat.fields);
     }
+    #[test]
+    fn startup_ordinals_include_cross_file_initializers_and_reject_extra_writers() {
+        let api = frontend();
+        let cache = Cache::default();
+        let mut session = Session::new(api.bundle("worker").unwrap(), false);
+        let mut reader = Analysis {
+            frontend: &api,
+            worker: &mut session,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let code = include_str!("../../../src/tests/fixtures/region-arguments49.galaxy");
+        let (includes, init) = code.split_once("void InitMap").unwrap();
+        let mut sources = vec![includes.to_owned(), format!("void InitMap{init}")];
+        let mut project = |texts: &[String]| {
+            reader
+                .project_regions(texts, &[], &[], &Default::default(), vec![])
+                .unwrap()
+        };
+        let result = project(&sources);
+        assert_eq!(
+            result
+                .startup
+                .iter()
+                .map(|r| r.0.as_str())
+                .collect::<Vec<_>>(),
+            ["gv_slot.first", "gv_slot.second"]
+        );
+        assert_eq!(result.arguments.len(), 1);
+        assert_eq!(result.arguments[0].0, "gv_alias");
+        assert_eq!(result.arguments[0].2, ["gv_slot.first", "gv_slot.second"]);
+        sources.push("void Change(){ Hold(RegionEntireMap()); }".into());
+        assert!(project(&sources).arguments.is_empty());
+    }
+
     #[test]
     fn region_reader_requires_the_actual_signature_and_body() {
         use super::readers::Definition;

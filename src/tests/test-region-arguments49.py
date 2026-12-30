@@ -1,4 +1,5 @@
 """Asynchronous parameters retain the identity of their startup region."""
+from pathlib import Path
 import xml.etree.ElementTree as ET
 
 from ums_scenario.analysis.globals import scan_scripts
@@ -6,22 +7,7 @@ from ums_scenario.fields import generate
 from ums_scenario.parser.lexer import tokens,pairs
 from ums_scenario.verification.region_arguments import verify_arguments
 
-sample="""
-struct Slot { region first; region second; };
-Slot gv_slot;
-region gv_alias;
-void Hold(region r){ gv_alias=r; }
-void Setup(){
-    gv_slot.first=RegionCircle(Point(-1.0,2.0),5.0);
-    gv_slot.second=RegionCircle(Point(2.0,2.0),5.0);
-}
-void Read(){
-    region r=gv_alias;
-    RegionGetCenter(r);
-    RegionRandomPoint(r);
-}
-void InitMap(){Setup();Hold(gv_slot.first);Hold(gv_slot.second);}
-"""
+sample=(Path(__file__).parent / "fixtures/region-arguments49.galaxy").read_text(encoding="utf-8")
 
 
 def build(s,extra=None):
