@@ -1,0 +1,18 @@
+// The template has Alpha = 0. SC2 fades use transparency percentages, so
+// the inherited starting value is 100. Do not restart an existing curve.
+int UMSF50_TransparentId(int id) {
+    int seat=1;
+    string key;
+    if (id<=0) { return id; }
+    while (seat<c_maxPlayers) {
+        key="UMS.fade."+IntToString(id)+"."+IntToString(seat);
+        if (!DataTableValueExists(true,key)) {
+            DataTableSetFixed(true,key,100.0);
+            DataTableSetFixed(true,key+"S",100.0);
+            DataTableSetFixed(true,key+"D",0.0);
+            DataTableSetFixed(true,key+"E",0.0);
+        }
+        seat+=1;
+    }
+    return id;
+}

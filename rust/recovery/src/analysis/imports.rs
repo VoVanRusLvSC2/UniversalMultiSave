@@ -147,6 +147,34 @@ impl Analysis<'_> {
         Ok(unique)
     }
 
+    pub fn fading_layouts(
+        &mut self,
+        sources: &[String],
+        hooks: &BTreeMap<String, (String, String)>,
+    ) -> Result<BTreeMap<String, usize>, Failure> {
+        if sources.len() < 2 || hooks.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let rows = hooks.iter().collect::<Vec<_>>();
+        let result = self.result(
+            "umsPassiveLayouts",
+            &[
+                Scalar::Text(input(sources.join("\n"))),
+                Scalar::Text(literal(&json!(rows))),
+                Scalar::Text(input(sources[0].clone())),
+            ],
+        )?;
+        let fields: Vec<(String, usize)> =
+            serde_json::from_value(result).map_err(|_| invalid("Invalid XML transition proof"))?;
+        let mut output = BTreeMap::new();
+        for (field, count) in fields {
+            if count == 0 || !hooks.contains_key(&field) || output.insert(field, count).is_some() {
+                return Err(invalid("Unexpected XML transition target"));
+            }
+        }
+        Ok(output)
+    }
+
     pub fn reference_targets(
         &mut self,
         source: &str,

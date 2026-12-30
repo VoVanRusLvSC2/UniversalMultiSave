@@ -5,6 +5,43 @@ fn field(path: &str, kind: &str, phase: Phase) -> Row {
 }
 
 #[test]
+fn transparent_curve_requires_binding_and_checked_journal() {
+    let plan = Plan::default();
+    let row = field("hud.blur", "Control", Phase::Save);
+    let mut control = Control {
+        frames: Some(vec![Frame {
+            axes: vec![],
+            kind: "panel".into(),
+            layout: "path".into(),
+        }]),
+        external: true,
+        transparent: true,
+        transition: true,
+        ..Default::default()
+    };
+    let output = control.capture(&plan, &row, "k").unwrap();
+    for (phase, body) in [
+        output.code,
+        output.checks.join("\n"),
+        output.readback.join("\n"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert!(
+            body.contains("UMSF50_Opacity(")
+                && body.contains(&format!("hud.blur,panel,path,{phase})"))
+        );
+    }
+    let prepare = control.prepare(&plan, &field("hud.blur", "Control", Phase::Prepare));
+    assert!(prepare
+        .code
+        .contains("UMSF49_RestoreTransparent(k,hud.blur)"));
+    control.transparent = false;
+    assert!(control.capture(&plan, &row, "k").is_err());
+}
+
+#[test]
 fn anchor_cannot_overwrite_capture_or_passive_layout() {
     let row = field("gv_badge", "Control", Phase::Save);
     let data = Control {

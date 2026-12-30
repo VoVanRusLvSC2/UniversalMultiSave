@@ -1,0 +1,68 @@
+// XML alpha is not a readable native control property. Verify the binding
+// and the curve actually installed for each mapped player, never a texture
+// or an inherited style. The phase-0 marker also distinguishes a missing
+// snapshot from a control that was absent.
+bool UMSF50_Opacity(string key,int id,int kind,string path,int phase) {
+    int seat=1;
+    int player;
+    int roster;
+    int marker;
+    string row;
+    string stamp;
+    bool live;
+    bool saved;
+    bool valid;
+    fixed target;
+    fixed left;
+    fixed current;
+    if (phase==0) {
+        marker=1;
+        if (id>0) { marker=kind+2; }
+        UMS_SaveInt(key+"Curve50",marker);
+        return true;
+    }
+    marker=UMS_LoadInt(key+"Curve50");
+    live=UMS_LoadBool(key+"Live");
+    valid=(!live && marker==1 && libA55E0401_gf_GuiGet("B"+key+"Live")=="0") || (live && marker==kind+2);
+    if (phase==2) {
+        valid=valid && live==(id>0);
+        if (live && valid) {
+            stamp="UMS.xml."+IntToString(id);
+            valid=DataTableValueExists(true,stamp) && DataTableGetString(true,stamp)==path && DialogControlGetType(id)==kind;
+        }
+    }
+    if (live) {
+        roster=UMS_LoadInt(key+"Seats48");
+        valid=valid && (roster & 1)==1;
+        while (valid && seat<c_maxPlayers) {
+            if ((roster & (1<<seat))!=0) {
+                row=key+"u"+IntToString(seat);
+                valid=UMS_LoadInt(row+"Type")==kind+1 && UMSX_FadePayload(row,false);
+                saved=UMS_LoadBool(row+"F");
+                if (saved) {
+                    target=UMS_LoadReal(row+"F");
+                    left=UMS_LoadReal(row+"left");
+                    current=target;
+                    if (left>0.0) { current=UMS_LoadReal(row+"now"); }
+                    valid=valid && left>=0.0 && target>=0.0 && target<=100.0 && current>=0.0 && current<=100.0;
+                }
+                if (phase==2) {
+                    player=UMS_GetMappedPlayer(seat);
+                    if (player>0 && player<c_maxPlayers && PlayerType(player)==c_playerTypeUser && PlayerStatus(player)==c_playerStatusActive) {
+                        stamp="UMS.fade."+IntToString(id)+"."+IntToString(player);
+                        valid=valid && saved==DataTableValueExists(true,stamp);
+                        if (valid && saved) {
+                            valid=DataTableGetFixed(true,stamp)==target && DataTableGetFixed(true,stamp+"S")==current && DataTableGetFixed(true,stamp+"D")==left;
+                        }
+                    }
+                }
+            }
+            seat+=1;
+        }
+    }
+    if (!valid) {
+        if (phase==1) { DataTableSetString(true,"UMS.Block","Invalid XML fade snapshot "+key); }
+        else { DataTableSetString(true,"UMS.VerifyError","XML fade restore mismatch "+key+" seat "+IntToString(seat-1)); }
+    }
+    return valid;
+}

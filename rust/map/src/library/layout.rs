@@ -22,6 +22,19 @@ pub fn external(
     code: String,
     providers: Sources,
 ) -> Result<Verified, ums_recovery::Failure> {
+    resolve(ast, reader, roots, hooks, code, providers, false).map(|p| p.0)
+}
+
+pub type Transitions = BTreeMap<String, usize>;
+pub(crate) fn resolve(
+    ast: &mut ums_recovery::analysis::Analysis<'_>,
+    reader: &super::reader::Reader<'_>,
+    roots: &[std::path::PathBuf],
+    hooks: Hooks,
+    code: String,
+    providers: Sources,
+    transitions: bool,
+) -> Result<(Verified, Transitions), ums_recovery::Failure> {
     use ums_recovery::Failure;
     let docs = reader
         .descriptors(roots)
@@ -29,6 +42,7 @@ pub fn external(
     let (transparent, candidates) =
         routes(hooks, &docs).map_err(|e| Failure::InvalidPlan(e.to_string()))?;
     let mut passive = BTreeMap::new();
+    let mut fades = BTreeMap::new();
     if !providers.is_empty() && !candidates.is_empty() {
         let mut names = HashSet::new();
         let mut scripts = vec![code];
@@ -40,10 +54,18 @@ pub fn external(
         }
         // Unresolved includes could change an otherwise isolated template.
         if super::closure::passive_imports(&scripts, &names).map_err(Failure::InvalidPlan)? {
+            if transitions {
+                let eligible = candidates
+                    .iter()
+                    .filter(|(k, (_, path))| transparent.get(k) == Some(path))
+                    .cloned()
+                    .collect();
+                fades = ast.fading_layouts(&scripts, &eligible)?;
+            }
             passive = ast.isolated_layouts(&scripts, candidates)?;
         }
     }
-    Ok((transparent, passive))
+    Ok(((transparent, passive), fades))
 }
 
 pub fn members(index: &str) -> io::Result<Vec<Source>> {
@@ -101,6 +123,16 @@ fn allowed(name: &str) -> bool {
             | "Width"
             | "Height"
     )
+}
+// A numeric colour literal is baked into the descriptor. Styles, constants
+// and bindings can change independently of the handle and need another proof.
+fn fixed_property(node: Frame<'_>) -> bool {
+    allowed(node.tag_name().name())
+        || (node.has_tag_name("Color")
+            && node.attributes().len() == 1
+            && node.attribute("val").is_some_and(|s| {
+                !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && s.parse::<u32>().is_ok()
+            }))
 }
 
 impl<'a> Index<'a> {
@@ -207,7 +239,7 @@ impl<'a> Index<'a> {
             let name = child.tag_name().name();
             if name == "Frame" {
                 height = height.max(self.height(child, depth + 1, cache)? + 1);
-            } else if !(allowed(name)
+            } else if !(fixed_property(child)
                 || matches!(name, "MinVisibleAspectRatio" | "MaxVisibleAspectRatio"))
                 || elements(child).next().is_some()
             {
@@ -320,6 +352,26 @@ mod tests {
             Routes::default()
         );
     }
+    #[test]
+    fn static_colour_is_not_a_style_or_an_opacity_proof() {
+        let frame = |value: &str| {
+            proof(
+                &format!(r#"<Frame name="Fade"><Color {value}/><Alpha val="0"/></Frame>"#),
+                "",
+            )
+        };
+        let (alpha, passive) = frame(r#"val="0""#);
+        assert!(alpha.is_empty());
+        assert_eq!(passive.len(), 1);
+        for invalid in [
+            r#"val="$Style""#,
+            r#"val="0" player="1""#,
+            r#"val="4294967296""#,
+        ] {
+            assert!(frame(invalid).1.is_empty());
+        }
+    }
+
     #[test]
     fn path_and_document_limits() {
         assert_eq!(

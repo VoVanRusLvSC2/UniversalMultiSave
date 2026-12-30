@@ -840,6 +840,9 @@ impl Compiler<'_> {
             },
         )?;
         inventory.dialogs = dialogs;
+        imported
+            .xml
+            .bind_transitions(&mut output.code, &mut output.runtime.frames.script)?;
         let (layouts, xml_owners) = std::mem::take(&mut inventory.layouts)
             .compile(
                 controls,

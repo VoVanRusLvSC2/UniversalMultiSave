@@ -18,6 +18,8 @@ use ums_galaxy::{
     },
 };
 
+mod transitions;
+
 /// Retain the constructor proof for native emission. Slot and attachment
 /// guards belong to the family and must run once, outside the per-field loop.
 #[derive(Default)]
@@ -35,6 +37,7 @@ pub(super) struct Linked {
 pub(super) struct External {
     pub rules: crate::library::projection::LayoutRows,
     pub verified: crate::library::layout::Verified,
+    pub transitions: crate::library::layout::Transitions,
 }
 
 #[derive(Default)]
@@ -239,6 +242,11 @@ impl Facts {
             }
         }
         let mut approvals = BTreeMap::new();
+        for (path, count) in &imported.transitions {
+            if external.contains(path) && transparent.contains(path) && !shared.contains(path) {
+                approvals.insert(path.clone(),format!("Supported\tControl\t{path}\tXML transition. {count} isolated fade sites, inherited transparency, binding and per-seat journal checked."));
+            }
+        }
         let mut visibility = HashMap::new();
         let mut notes = Vec::new();
         if !self.surface.panels.is_empty() {
@@ -285,6 +293,12 @@ impl Facts {
         let mut checks = vec![];
         let mut readback = vec![];
         let mut helpers = vec![];
+        if !imported.transitions.is_empty() {
+            helpers.push(
+                include_str!("../../../../../src/ums_scenario/galaxy/TransparentCurve50.galaxy")
+                    .to_string(),
+            );
+        }
         notes.extend(geometry.notes);
         let mut slots = BTreeMap::new();
         for edit in arrays {
@@ -365,6 +379,7 @@ impl Facts {
                 panel,
                 position: positioned.then(Position::default),
                 passive: passive.contains(&path),
+                transition: imported.transitions.contains_key(&path),
                 external: external.contains(&path),
                 transparent: transparent.contains(&path),
                 ..Default::default()

@@ -37,6 +37,7 @@ pub struct Control {
     pub inherited: bool,
     pub frames: Option<Vec<Frame>>,
     pub transparent: bool,
+    pub transition: bool,
     pub worker: Option<(String, String)>,
     pub journal: Option<String>,
     pub external: bool,
@@ -336,6 +337,18 @@ impl Control {
                     &format!(r#"UMSF50_PanelSurface("{key}",{v},{layout},{mode},"#),
                 );
                 out.code.insert_str(0, &(capture + " "));
+            }
+            if self.transition {
+                if !self.transparent || !self.external || self.passive {
+                    return Err(format!("Missing exclusive XML transition for {path}"));
+                }
+                let Frame { kind, layout, .. } = external()?;
+                let capture = probe(
+                    &mut out,
+                    &format!(r#"UMSF50_Opacity("{key}",{v},{kind},{layout},"#),
+                );
+                out.code.push(' ');
+                out.code += &capture;
             }
             if self.passive {
                 let Frame { kind, layout, .. } = external()?;

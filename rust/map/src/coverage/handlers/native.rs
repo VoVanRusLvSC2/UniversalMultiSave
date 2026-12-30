@@ -377,6 +377,11 @@ impl Module {
         let mut checks = strings(&self.triggers["callbackChecks"])?;
         let mut hooks = Hooks::new();
         let mut schema = Schema::default();
+        for (path, control) in &self.linking.xml_owners.controls {
+            if control.transition {
+                schema.add("xml-transition-50", &[Value::Text(path.clone())]);
+            }
+        }
         for (path, (period, domain)) in &plan.provider_clocks {
             schema.add(
                 "provider-clock50",

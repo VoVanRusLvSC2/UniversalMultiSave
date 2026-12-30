@@ -200,15 +200,19 @@ impl Imports {
                 .collect();
             let mut descriptors = mods.clone();
             descriptors.push(folder.to_owned());
-            match crate::library::layout::external(
+            match crate::library::layout::resolve(
                 ast,
                 &reader,
                 &descriptors,
                 hooks,
                 code.to_owned(),
                 providers,
+                project,
             ) {
-                Ok(verified) => result.xml.verified = verified,
+                Ok((verified, transitions)) => {
+                    result.xml.verified = verified;
+                    result.xml.transitions = transitions;
+                }
                 // A missing descriptor cannot grant an inherited default.
                 // Keep direct XML bindings and surface the missing proof.
                 Err(Failure::InvalidPlan(reason)) => result.diagnostics.push(format!(
