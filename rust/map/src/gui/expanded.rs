@@ -383,3 +383,13 @@ impl Compiler<'_> {
         })
     }
 }
+
+impl Output {
+    pub(crate) fn stage(&mut self, patch: super::transaction::Transaction) -> Result<(), Failure> {
+        let edits = patch.stage(&mut self.xml).map_err(Failure::InvalidPlan)?;
+        if !edits.is_empty() {
+            self.edits.push((edits, vec![]));
+        }
+        Ok(())
+    }
+}

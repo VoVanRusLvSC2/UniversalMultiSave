@@ -66,9 +66,24 @@ fn revealers<'a>(rows: impl Iterator<Item = &'a storage::Field>) -> Vec<Field> {
 }
 
 impl Inputs<'_> {
+    pub fn fixed(&self, ast: &mut Analysis) -> Result<fixed::Fixed, Failure> {
+        if !self.original.contains("VisRevealerCreate") {
+            return Ok(vec![]);
+        }
+        let declarations = ast
+            .declarations(self.original, vec![], true, true)?
+            .unwrap_or_default();
+        ast.fixed_vision(
+            self.original.to_owned(),
+            &revealers(declarations.iter()),
+            true,
+        )
+    }
+
     pub fn apply(
         self,
         ast: &mut Analysis,
+        fixed: fixed::Fixed,
         output: &mut expanded::Output,
         includes: &mut [(String, String)],
     ) -> Result<Lifecycle, Failure> {
@@ -76,36 +91,27 @@ impl Inputs<'_> {
             return Ok(Lifecycle::default());
         }
         let runtime = &mut output.runtime.frames.script;
-        if self.original.contains("VisRevealerCreate") {
-            let declarations = ast
-                .declarations(self.original, vec![], true, true)?
-                .unwrap_or_default();
-            let fixed = ast.fixed_vision(
-                self.original.to_owned(),
-                &revealers(declarations.iter()),
-                true,
-            )?;
-            if !fixed.is_empty() {
-                let transformed = std::iter::once(output.code.as_str())
-                    .chain(std::iter::once(runtime.as_str()))
-                    .chain(includes.iter().map(|(_, body)| body.as_str()))
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                let emitted = fixed::emit(fixed, &transformed);
-                if emitted.owners.is_empty() {
-                    return Ok(Lifecycle::default());
-                }
-                runtime.insert_str(0, &emitted.source);
-                let mut owners = emitted.owners.into_keys().collect::<Vec<_>>();
-                owners.sort();
-                return Ok(Lifecycle {
-                    owners,
-                    capture: vec!["UMSR_SaveVision();"],
-                    restore: vec!["UMSR_LoadVision();"],
-                    ..Default::default()
-                });
+        if !fixed.is_empty() {
+            let transformed = std::iter::once(output.code.as_str())
+                .chain(std::iter::once(runtime.as_str()))
+                .chain(includes.iter().map(|(_, body)| body.as_str()))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let emitted = fixed::emit(fixed, &transformed);
+            if emitted.owners.is_empty() {
+                return Ok(Lifecycle::default());
             }
+            runtime.insert_str(0, &emitted.source);
+            let mut owners = emitted.owners.into_keys().collect::<Vec<_>>();
+            owners.sort();
+            return Ok(Lifecycle {
+                owners,
+                capture: vec!["UMSR_SaveVision();"],
+                restore: vec!["UMSR_LoadVision();"],
+                ..Default::default()
+            });
         }
+
         let mut mixed = ums_galaxy::vision::Mixed::new();
         for (key, (ids, names, witnesses)) in &self.regions.rectangles {
             // Rectangle candidates with outstanding witnesses cannot be replayed.

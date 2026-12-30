@@ -24,6 +24,7 @@ use ums_recovery::{
 pub struct Module {
     pub references: Manifest,
     pub vision: sight::Lifecycle,
+    pub presentation: presentation::Plan,
     pub camera_sites: usize,
     pub replay: ums_galaxy::transfer::listeners::Output,
     pub observers: observers::Journal,
@@ -75,6 +76,7 @@ impl Module {
             "banks":refs.banks, "doodads":refs.doodads, "points":refs.points, "units":refs.units,
             "regions":refs.regions.ids, "labels":refs.regions.labels, "moving":refs.moving
         },
+        "presentation": self.presentation.artifact(),
         "regionOwnership":{
             "vision":self.vision.artifact(),"cameraSites":self.camera_sites,
             "replay":{"helpers":self.replay.lines,"checks":self.replay.checks,"report":self.replay.report},
@@ -113,6 +115,7 @@ impl Module {
 
 mod imports;
 mod observers;
+mod presentation;
 mod sight;
 
 /// Keep both the ordered source inventory and the sparse publish list current.
@@ -404,15 +407,23 @@ impl Compiler<'_> {
                 .1 = text.clone();
         }
         let has_workers = !output.runtime.frames.script.is_empty();
-        let vision = sight::Inputs {
+        let sight = sight::Inputs {
             original: &combined,
             regions: &regions,
             references: &references,
             external: imported.vision,
             fields: &fields,
             stored: &state.plan.storage.fields,
-        }
-        .apply(&mut ast, &mut output, &mut includes)?;
+        };
+        let fixed = sight.fixed(&mut ast)?;
+        let mut presentation = presentation::Plan::prepare(
+            &mut ast,
+            &mut output,
+            film,
+            !fixed.is_empty(),
+            &references,
+        )?;
+        let vision = sight.apply(&mut ast, fixed, &mut output, &mut includes)?;
         let camera_sites = sight::camera(&mut ast, &mut output, &mut includes)?;
         let observers = observers::Sources {
             clocks: timers.keys.keys().cloned().collect(),
@@ -441,6 +452,7 @@ impl Compiler<'_> {
             &output.runtime.frames.notes.join("\n"),
         )
         .map_err(Failure::InvalidPlan)?;
+        presentation.finish(&mut ast, &mut output, &references)?;
         let profile_aliases = crate::gui::storage::profile_aliases(
             &fields,
             &output.code,
@@ -450,6 +462,7 @@ impl Compiler<'_> {
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
+            presentation,
             phase,
             camera_sites,
             replay,
@@ -606,9 +619,11 @@ void umsSourceInit(){gt_Wave_Init();}"#;
         let temp = tempfile::tempdir().unwrap();
         let folder = temp.path().join("Campaign.SC2Map");
         fs::create_dir(&folder).unwrap();
-        let xml = r#"<TriggerData><Root><Item Type="Trigger" Id="A"/><Item Type="Variable" Id="V"/></Root>
+        let xml = r#"<TriggerData><Root><Item Type="Trigger" Id="A"/><Item Type="Trigger" Id="B2"/><Item Type="Variable" Id="V"/></Root>
             <Element Type="Variable" Id="V"><VariableType><Type Value="int"/><ArraySize Value="1"/></VariableType></Element>
             <Element Type="CustomScript" Id="B"><ScriptCode>int[3] progress; int stale;</ScriptCode></Element>
+            <Element Type="Trigger" Id="B2"><Identifier>Immediate</Identifier><Action Type="FunctionCall" Id="NOW"/></Element>
+            <Element Type="FunctionCall" Id="NOW"><FunctionDef Library="Ntve" Id="00000123"/><ScriptCode>Respond();</ScriptCode></Element>
             <Element Type="Trigger" Id="A"><Identifier>Pay</Identifier>
             <Action Type="FunctionCall" Id="W"/></Element>
             <Element Type="FunctionCall" Id="W"><FunctionDef Library="Ntve" Id="00000242"/></Element></TriggerData>"#;
@@ -616,6 +631,7 @@ void umsSourceInit(){gt_Wave_Init();}"#;
 int[3] progress;
 int[2] gv_abcdefghijklmnop;
 trigger gt_Pay;
+trigger gt_Immediate;
 bool gt_Pay_Func(bool testConds, bool runActions) {
     doodad lv_prop;
     if (!runActions) {return true;}
@@ -626,10 +642,19 @@ bool gt_Pay_Func(bool testConds, bool runActions) {
     Reward();
     return true;
 }
+bool gt_Immediate_Func(bool testConds, bool runActions) {
+    // Actions
+    if (!runActions) {return true;}
+    Respond();
+    return true;
+}
 void InitMap() {
+    gt_Immediate=TriggerCreate("gt_Immediate_Func");
     BankLoad("LocalSave",1);
     DoodadFromId(6);
     gt_Pay = TriggerCreate("gt_Pay_Func");
+    TriggerAddEventUnitSelected(gt_Pay,UnitRefFromUnit(UnitFromId(2)),c_playerAny,true);
+    TriggerAddEventUnitSelected(gt_Pay,UnitRefFromUnit(UnitFromId(99)),c_playerAny,true);
 }
 "#;
         for (path, text) in [
@@ -697,6 +722,14 @@ void InitMap() {
         assert_eq!(refs["points"], serde_json::json!([]));
         assert_eq!(refs["units"], serde_json::json!([2]));
         assert_eq!(refs["regions"], serde_json::json!([9]));
+        let placed = artifact["presentation"]["placedListeners"]
+            .as_array()
+            .unwrap();
+        assert_eq!(placed.len(), 1, "{placed:?}");
+        assert_eq!(placed[0][2], "2");
+        assert_eq!(artifact["presentation"]["pauseGuards"], 1);
+        assert!(module.output.xml.contains("UMSX_Held()"));
+        assert!(module.output.code.contains("UMSX_Held()"));
         let fields = artifact["scriptStorage"]["fields"].as_array().unwrap();
         assert_eq!(fields.len(), 1);
         assert_eq!(fields[0][0], "progress[i0]");

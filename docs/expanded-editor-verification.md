@@ -135,6 +135,14 @@ R3023 exposed a difference in all six replay helpers. Native output was missing 
 
 The check requires every emitted region helper body exactly once in the reference token stream. A missing replay section is an error. Rebuild old handler artifacts before running the new verifier.
 
+## Native handler comparison across twelve maps
+
+R3028 used commit `b30a3002` and independently packaged R2981 maps. The field verifier matched 9,286 paths with no missing or extra paths. The handler verifier matched 1,836 workers and 9,388 wait sites, including 30 region codec functions and six listener replay helpers. Both verifiers exited successfully on all twelve inputs. The comparison covers generated code and field identities. It cannot certify in-game event delivery or upgrade a Partial field to Supported.
+
+The subsequent event migration uses the same Recovery tree and document projection for the Rust command and the packaging host. The serialized path replaces exact XML spans. The retained editor path resolves all element ordinals before editing, preserving object identity and avoiding shifts after removals. A computed duration receives a fresh parameter. Its expression stays at the original registration site and is evaluated only once.
+
+The handler phase orders camera restoration and named window creation ahead of presentation replay. A separate continuation hook starts waiting workers after restoration. The camera plan is atomic across the main script, lowered workers and includes. A shadowed function, collision or invalid call inventory prevents publication of the camera edits.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.
