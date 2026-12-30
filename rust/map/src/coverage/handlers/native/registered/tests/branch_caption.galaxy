@@ -1,0 +1,28 @@
+const int c_zero = 0;
+const int c_one = 1;
+int gv_mode;
+int gv_host;
+int gv_caption;
+void Open() {
+    DialogCreate(1,1,c_anchorCenter,0,0,true);
+    gv_host=DialogLastCreated();
+    DialogSetVisible(gv_host,PlayerGroupAll(),true);
+}
+void Select() { gv_mode=c_one; }
+bool Show(bool testConds, bool runActions) {
+    if ((gv_mode == c_zero)) {
+        libNtve_gf_CreateDialogItemLabel(gv_host,100,35,c_anchorCenter,0,0,StringExternal("a"),Color(100,100,100),false,2.0);
+    }
+    else {
+        if ((gv_mode == c_one)) {
+            libNtve_gf_CreateDialogItemLabel(gv_host,100,35,c_anchorCenter,0,0,StringExternal("b"),Color(100,100,100),false,2.0);
+        }
+    }
+    gv_caption=DialogControlLastCreated();
+    libNtve_gf_SetDialogItemStyle(gv_caption,"Bold",PlayerGroupAll());
+    DialogControlFadeTransparency(gv_caption,PlayerGroupAll(),1.0,0.0);
+    return true;
+}
+trigger gt_show;
+void Init() { gt_show=TriggerCreate("Show"); }
+void Close() { DialogDestroy(gv_host); }

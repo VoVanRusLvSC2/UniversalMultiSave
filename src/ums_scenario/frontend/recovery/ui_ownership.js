@@ -454,14 +454,21 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     const factorySites=[];
     function conditionalControls(stmt,id) {
         const sites=[];
+        let labels=true;
         while (tag(stmt)==="IfStatement") {
             const body=stmt.thenStatement?.statements;
             if (body?.length!==1 || !sdkUI(body[0].expression) || !/^libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)$/.test(call(body[0].expression))) return false;
+            labels=labels && call(body[0].expression)==="libNtve_gf_CreateDialogItemLabel";
             sites.push(body[0].end);
             stmt=stmt.elseStatement;
             if (tag(stmt)==="Block" && stmt.statements.length===1) stmt=stmt.statements[0];
         }
-        if (stmt || !sites.length) return false;
+        if (!sites.length) return false;
+        if(stmt) {
+            if(!labels || tag(stmt)!=="ExpressionStatement" || !sdkUI(stmt.expression) ||
+               call(stmt.expression)!=="libNtve_gf_CreateDialogItemLabel") return false;
+            sites.push(stmt.end);
+        }
         factorySites.push(...sites.map(end=>[id,end]));
         return true;
     }
@@ -1744,7 +1751,24 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     const borrowedOnly=[...borrowed].filter(id=>
         !rejected.has(id) && !directFields.has(id) && !invalidWrites.has(id));
     const delayedChildren=[], explicitChildren=[], sparseButtons=[], suspendedPanels=[], captionChildren=[];
-    const delayedParents=umsDelayedParents(file,{children:delayedChildren,explicitChildren,sparseButtons,suspendedPanels,captionChildren,localNames,tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs});
+    const branchCaptions=[];
+    function joinCaption(list,index,origin,recipe,ends,dependencies) {
+        const [owner,id]=recipe, kind="c_triggerControlTypeLabel";
+        if(!genericEvents || dynamicCallback || invalidWrites.has(id) || unsafeNative.has(id) ||
+           shadowedConstants.has("c_invalidDialogControlId") || shadowedConstants.has(kind) ||
+           selectionUses.has(id) || stockType(origin)!==kind) return;
+        const bind=list[index+1].expression;
+        const tail=cursorFlow.proof(list,index+2,dependencies);
+        if(!tail) return;
+        // Keep tentative sites out of the public inventory. The linker
+        // still needs to rule out foreign assignments to the selector.
+        const site=-1-branchCaptions.length;
+        effects49.factory(site,origin,bind,0,null,list[index]);
+        const [effects]=effects49.collect([[site]],{[site]:[id,"Control",owner]});
+        if(!effects || effects[3].length || effects[4].length) return;
+        branchCaptions.push([recipe,ends,tail,effects,origin.pos]);
+    }
+    const delayedParents=umsDelayedParents(file,{children:delayedChildren,explicitChildren,sparseButtons,suspendedPanels,captionChildren,localNames,tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs,joinCaption});
     // A selected ID or a relative anchor can survive recreation only if
     // every consumer has its own recovery route. Keep these out of the
     // unconditional constructor inventory until the typed pass checks it.
@@ -1851,7 +1875,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         const rows=umsPanelRows(file,create,assignment,{tag,spell,call,path,defs,hiddenCalls,sdkUI,shadowedConstants,accepted,localNames});
         if(rows) panelRows.push(rows);
     }
-    return {captionChildren,suspendedPanels,sparseButtons,workerEffects,panelRows,loopPublications,cursorFailures,factoryOrigins,flowControls,stockParts,stockSlots,retainedLabels,selectionEffects,closedNamed:effects49.closedNamed(preset),broadcasts,callerOwners:dynamicCallback?[]:callerOwners,registeredEdits,registeredLists,selectionChanged:clicks.selectionChanged,gridAnchors,panelRoots,panelShells,panelSites,parameterOwners,fixedWindows,eagerChildren,projectedRosters,boundedRosters,atomicWindows,borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,priorPositions:effects49.priorPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners,fixedWindows),fixedBorrows:effects49.fixedBorrows,fixedHides:effects49.fixedHides,clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,subscriptionCounts:[...clicks.subscriptions],excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,slotEffects:effects49.slotEffects,slotWrites:effects49.slotWrites(),stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,layoutGroups,layoutRuns,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,exclusiveSeats:exclusiveSeats.pairs,dispatchControls,waitBorrows,linkedControls,relativeControls,namedAnchors,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,dialogPublications,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {branchCaptions,captionChildren,suspendedPanels,sparseButtons,workerEffects,panelRows,loopPublications,cursorFailures,factoryOrigins,flowControls,stockParts,stockSlots,retainedLabels,selectionEffects,closedNamed:effects49.closedNamed(preset),broadcasts,callerOwners:dynamicCallback?[]:callerOwners,registeredEdits,registeredLists,selectionChanged:clicks.selectionChanged,gridAnchors,panelRoots,panelShells,panelSites,parameterOwners,fixedWindows,eagerChildren,projectedRosters,boundedRosters,atomicWindows,borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,priorPositions:effects49.priorPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners,fixedWindows),fixedBorrows:effects49.fixedBorrows,fixedHides:effects49.fixedHides,clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,subscriptionCounts:[...clicks.subscriptions],excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,slotEffects:effects49.slotEffects,slotWrites:effects49.slotWrites(),stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,layoutGroups,layoutRuns,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,exclusiveSeats:exclusiveSeats.pairs,dispatchControls,waitBorrows,linkedControls,relativeControls,namedAnchors,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,dialogPublications,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         fixedLinks,seatMeters,constructors,directWidgets,placements,helperControls,unprovenGetters,pendingControlSlots,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,sentinelReads,unusedActions:[...unusedActions],literalSlots,opaqueRetirement,widgetRetirements,localRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};

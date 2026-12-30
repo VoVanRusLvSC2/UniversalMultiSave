@@ -1,6 +1,6 @@
 // A named sibling after a suspension identifies the intended panel. A yield
 // alone is never evidence. Stop at branches, unknown effects and owner writes.
-function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs,children,explicitChildren,sparseButtons,suspendedPanels,captionChildren,localNames}) {
+function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs,children,explicitChildren,sparseButtons,suspendedPanels,captionChildren,localNames,joinCaption}) {
     const result=[];
     if (hiddenCalls.has("Wait") || defs.has("Wait")) return result;
     const direct=n=>tag(n)==="ExpressionStatement" ? n.expression : null;
@@ -28,11 +28,11 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
     // A later handler may publish a label containing a local countdown.
     // Never call that handler or re-evaluate its caption during recovery.
     // Rust admits the placeholder only with a typed per-seat text journal.
-    function caption(list,i,make) {
+    function caption(list,i,make,alternative=false) {
         const args=make.arguments, bind=direct(list[i+1]), style=direct(list[i+2]);
         const builtin=name=>!defs.has(name) && !hiddenCalls.has(name);
         if(!sdkUI(make) || args.length!==10 || !global(args[0]) ||
-           spell(args[8])!=="false" || constant(args[6]) ||
+           spell(args[8])!=="false" || (!alternative && constant(args[6])) ||
            !args.every((a,k)=>k===0 || k===6 || constant(a)) ||
            !assigns(bind) || !global(bind.left) || spell(bind.left)===spell(args[0]) ||
            call(bind.right)!=="DialogControlLastCreated" || !sdkUI(bind.right) ||
@@ -60,8 +60,106 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
         }
         const values=args.map(spell);
         values[6]='StringToText("")';
-        captionChildren.push([spell(args[0]),child,bind.right.expression.pos,
-            call(make)+"("+values.join(", ")+"); "+child+"=DialogControlLastCreated();"+init,!!init]);
+        const row=[spell(args[0]),child,bind.right.expression.pos,
+            call(make)+"("+values.join(", ")+"); "+child+"=DialogControlLastCreated();"+init,!!init];
+        if(alternative) return row;
+        captionChildren.push(row);
+    }
+    // Galaxy GUI emits nested if/else chains with no terminal else, even
+    // for a finite selection. The engine cursor is stale on an uncovered
+    // path. Prove the complete selector domain, including the default 0.
+    let declarations, references;
+    function alternatives(list,i) {
+        const bind=direct(list[i+1]);
+        if(!joinCaption || !assigns(bind) || !global(bind.left) ||
+           call(bind.right)!=="DialogControlLastCreated" || !sdkUI(bind.right) ||
+           call(direct(list[i].thenStatement?.statements?.[0]))!=="libNtve_gf_CreateDialogItemLabel") return;
+        if(!declarations) {
+            declarations=new Map();
+            for(const decl of file.statements) if(tag(decl)==="VariableDeclaration") {
+                const id=spell(decl.name);
+                declarations.set(id,declarations.has(id) ? null : decl);
+            }
+            references=new Map();
+            umsEveryNode(file,n=>{
+                if(tag(n)==="Identifier" && declarations.has(spell(n))) {
+                    const id=spell(n);
+                    if(!references.has(id)) references.set(id,[]);
+                    references.get(id).push(n);
+                }
+                return true;
+            });
+        }
+        const deps=new Set(), domain=new Set(), ends=[];
+        function literal(n) {
+            if(global(n)) {
+                const name=spell(n), decl=declarations.get(name);
+                if(!decl?.modifiers?.some(t=>spell(t)==="const")) return;
+                deps.add(name);
+                n=decl.initializer;
+            }
+            if(tag(n)==="NumericLiteral" && /^(?:0|[1-9][0-9]*)$/.test(spell(n)))
+                return spell(n);
+        }
+        let branch=list[i], selector, recipe, first;
+        function arm(statement) {
+            const make=direct(statement);
+            if(call(make)!=="libNtve_gf_CreateDialogItemLabel") return false;
+            const row=caption(list,i,make,true);
+            if(!row || recipe && row[3]!==recipe[3]) return false;
+            if(!recipe) { recipe=row; first=make; }
+            ends.push(statement.end);
+            umsEveryNode(make,n=>{
+                if(call(n)) deps.add(call(n));
+                return true;
+            });
+            return true;
+        }
+        while(tag(branch)==="IfStatement") {
+            let test=branch.expression;
+            while(tag(test)==="ParenthesizedExpression") test=test.expression;
+            const body=branch.thenStatement?.statements;
+            if(tag(test)!=="BinaryExpression" || spell(test.operatorToken)!=="==" ||
+               !global(test.left) || body?.length!==1) return;
+            const value=literal(test.right);
+            if(value===undefined || domain.has(value) || !arm(body[0])) return;
+            if(!selector) selector=spell(test.left);
+            if(selector!==spell(test.left)) return;
+            domain.add(value);
+            branch=branch.elseStatement;
+            if(tag(branch)==="Block" && branch.statements.length===1)
+                branch=branch.statements[0];
+        }
+        if(branch && !arm(branch)) return;
+        if(!recipe || ends.length<2 || selector===recipe[0] || selector===recipe[1]) return;
+        const decl=declarations.get(selector);
+        if(!decl || !branch && (!domain.has("0") || decl.initializer && !domain.has(literal(decl.initializer)))) return;
+        deps.add(selector);
+        if(!branch) for(const ref of references.get(selector)||[]) {
+            if(ref===decl.name) continue;
+            const use=ref.parent;
+            if(tag(use)!=="BinaryExpression") return;
+            if(["==","!="].includes(spell(use.operatorToken))) continue;
+            if(!assigns(use) || use.left!==ref || !domain.has(literal(use.right))) return;
+        }
+        for(const id of [recipe[0],recipe[1]]) {
+            if(!declarations.get(id)) return;
+            deps.add(id);
+        }
+        // A post-publication clear would orphan a live label. Only the
+        // editor's initial sentinel is independent of the selected arm.
+        for(const ref of references.get(recipe[1])||[]) {
+            const use=ref.parent;
+            if(use===bind || !assigns(use) || use.left!==ref) continue;
+            if(spell(use.right)!=="c_invalidDialogControlId" || declarations.has(spell(use.right))) return;
+            let fn=use;
+            while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+            if(!fn || spell(fn.name)!==umsStartupSymbols(file,tag,spell).globals) return;
+        }
+        deps.add("StringToText");
+        deps.add("DialogControlLastCreated");
+        if(recipe[4]) deps.add("libNtve_gf_SetDialogItemStyle");
+        joinCaption(list,i,first,recipe,ends,deps);
     }
     // Sparse arrays are replayed from the saved membership bits, never by
     // reevaluating map predicates or replaying the cursor arithmetic.
@@ -234,6 +332,7 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
         let key="", bind, waited=false, sibling=false;
         for (let i=0;i<list.length;i++) {
             const expr=direct(list[i]), name=call(expr);
+            if(tag(list[i])==="IfStatement") alternatives(list,i);
             if(name==="libNtve_gf_CreateDialogItemLabel") caption(list,i,expr);
             if (creates.has(name) && sdkUI(expr) &&
                 expr.arguments.slice(1).every(constant)) {

@@ -182,7 +182,9 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
     // An AST proof for one invocation is not a summary for all calls to
     // this helper. Keep the caller as the boundary for subsequent writes.
     const pairedConstructors=new WeakMap();
-    function factory(site,creator,assign,end=0,scratch=null) { factories.set(site,[creator,assign,end,scratch]); }
+    function factory(site,creator,assign,end=0,scratch=null,join=null) {
+        factories.set(site,[creator,assign,end,scratch,join]);
+    }
     function helper(name) {
         if(helpers.has(name)) return helpers.get(name);
         const fn=defs.get(name), writes=new Set();
@@ -450,7 +452,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
             if(!result.has(id)) result.set(id,{writes:new Set(),events:new Set(),makers:new Set(),unknown:new Set()});
             const group=result.get(id);
             if(!factories.has(site)) {group.unknown.add("origin");continue;}
-            const [origin,assign,end,scratch]=factories.get(site);
+            const [origin,assign,end,scratch,join]=factories.get(site);
             const constructor=pairedConstructors.get(origin) || origin;
             const name=call(constructor);
             group.makers.add(call(origin));
@@ -467,7 +469,9 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
             const list=assign.parent.parent.statements;
             if(!list || !list.includes(assign.parent)) {group.unknown.add("scope");continue;}
             const at=list.indexOf(assign.parent);
-            for(let i=at-1;i>=0 && origin.parent!==assign && list[i].expression!==origin;i--) {
+            // A closed branch group is a single origin. Its alternatives
+            // have already been checked for identical constructor defaults.
+            for(let i=at-1;i>=0 && origin.parent!==assign && list[i]!==join && list[i].expression!==origin;i--) {
                 const e=list[i].expression;
                 if(scratch && e===scratch) continue;
                 // The union of branch writes is required for restoration.

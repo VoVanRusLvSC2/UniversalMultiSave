@@ -445,6 +445,7 @@ impl Registered {
 
 #[cfg(test)]
 mod tests {
+    mod captions;
     use super::*;
     use ums_galaxy::transfer::Plan;
 

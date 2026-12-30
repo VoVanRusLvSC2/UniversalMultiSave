@@ -5,6 +5,7 @@ use super::{name, number, rows, Analysis, Failure, Value};
 use crate::analysis::panels::Panels;
 use ums_galaxy::inventory::widget_sites::slots;
 use ums_galaxy::inventory::widget_sites::{rewrite::Rewrite, Assignments, Sites, Syntax};
+mod captions;
 
 pub(super) const DESTROY: [&str; 4] = [
     "DialogDestroy",
@@ -253,6 +254,7 @@ impl Analysis<'_> {
                 .map_err(|e| Failure::Query(e.to_string()))?;
             syntax.borrowed_only = serde_json::from_value(tree["widgets"]["borrowedOnly"].clone())
                 .map_err(|e| Failure::Query(e.to_string()))?;
+            captions::join(&mut tree["widgets"], &mut syntax, &others)?;
             let reserved = panels.families.iter().map(|r| r.0.clone()).collect();
             panels.registered =
                 semantic.private_factories(&source, &tree, &syntax, &others, &reserved)?;
