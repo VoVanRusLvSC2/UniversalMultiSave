@@ -63,6 +63,7 @@ both call_sites
 both worker_sites
 project branch_factories
 both passive_layouts
+both provider_windows
 both window_lifetime
 both presets
 both conditional_windows

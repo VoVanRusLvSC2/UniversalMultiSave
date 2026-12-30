@@ -19,6 +19,7 @@ pub struct Widgets {
     pub isolated: Names,
     pub borrowed: Names,
     pub external: Names,
+    pub provider_windows: Routes,
     pub dialogs: Names,
     pub dormant: Routes,
     pub click_ids: Names,
@@ -152,6 +153,15 @@ impl Router {
             Route::Native
         } else if w.aliases.contains(p) {
             Route::Alias
+        } else if external && t == "Dialog" && w.provider_windows.contains_key(p) {
+            let name = &w.provider_windows[p];
+            let stage = if save { 0 } else { 2 };
+            out.code = format!("if (!{name}Window({stage})) {{ return; }}");
+            if save {
+                out.checks
+                    .push(format!("    if (!{name}Window(1)) {{ return false; }}"));
+            }
+            Route::Native
         } else if external {
             out.code = format!("UMSL47_ExternalWidget(k,{v},{},{save});", t == "Control");
             Route::Native

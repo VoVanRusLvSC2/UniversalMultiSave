@@ -127,6 +127,9 @@ impl TransferPlan {
             dialogs.extend(names(&graph, source)?);
         }
         let widgets = Widgets {
+            // Only the native linker can attest a closed provider and emit
+            // the publication wrapper before compiling the transfer plan.
+            provider_windows: Default::default(),
             index: layout.getattr("index_controls")?.is_truthy()?,
             dialogs,
             copies: names(ui, "copies")?,

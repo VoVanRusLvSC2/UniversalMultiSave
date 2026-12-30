@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 type Names = BTreeSet<String>;
 pub type ByName = BTreeMap<String, String>;
+/// ABI of umsProviderWindows: target, publishing entry, constructor arguments and image.
+pub type ProviderWindow = (String, String, [String; 6], String);
 
 #[derive(Default, Debug)]
 pub struct Targets {
@@ -173,6 +175,23 @@ impl Analysis<'_> {
             }
         }
         Ok(output)
+    }
+
+    pub fn provider_windows(
+        &mut self,
+        source: &str,
+        map: &str,
+        fields: &[String],
+    ) -> Result<Vec<ProviderWindow>, Failure> {
+        let result = self.result(
+            "umsProviderWindows",
+            &[
+                Scalar::Text(input(source.to_owned())),
+                Scalar::Text(literal(&json!(fields))),
+                Scalar::Text(input(map.to_owned())),
+            ],
+        )?;
+        serde_json::from_value(result).map_err(|_| invalid("Invalid provider window recipe"))
     }
 
     pub fn reference_targets(

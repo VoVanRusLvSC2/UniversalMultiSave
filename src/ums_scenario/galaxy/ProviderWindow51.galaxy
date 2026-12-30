@@ -1,0 +1,133 @@
+// Runtime-only stamps. Neither the engine ID nor epoch is portable.
+int umsp51@keyEpoch=-1;
+int umsp51@keyId;
+int umsp51@keyPublishing=-1;
+
+void UMSP51@keyPublish() {
+    int epoch=uxDialogEpoch;
+    // This call is the author's original invocation. It is never executed
+    // by load, rollback, or verification.
+    umsp51@keyPublishing=epoch;
+    @entry();
+    if (epoch==uxDialogEpoch) {
+        umsp51@keyEpoch=epoch;
+        umsp51@keyId=@field;
+        umsp51@keyPublishing=-1;
+    }
+}
+
+bool UMSP51@keyIdentity() {
+    int id=umsp51@keyId;
+    if (umsp51@keyPublishing==uxDialogEpoch) { return false; }
+    if (umsp51@keyEpoch!=uxDialogEpoch) { return true; }
+    if (id<=0 || @field!=id || UMSX_OverlayIndex(id)>=0) { return false; }
+    // Only the epoch + unique publication proof permits touching this ID.
+    // Dimensions and image are checks, never evidence of ownership.
+    return DialogGetWidth(id)==@width && DialogGetHeight(id)==@height &&
+        DialogIsModal(id)==@modal && !DialogIsFullscreen(id) &&
+        DialogGetRelativeDialog(id)<=0 && DialogGetAnchor(id)==@anchor &&
+        DialogGetOffsetX(id)==@dx && DialogGetOffsetY(id)==@dy &&
+        DialogGetImage(id)==@image;
+}
+
+// 0 capture, 1 preflight, 2 restore, 3 independent readback.
+bool UMSP51@keyWindow(int phase) {
+    string key="@key";
+    string error="UMS.Block";
+    int id=umsp51@keyId;
+    int state=1;
+    int seats=1;
+    int visible=1;
+    int seat=1;
+    int player;
+    int used=1;
+    bool expected;
+    bool live=umsp51@keyEpoch==uxDialogEpoch;
+    if (phase>=2) { error="UMS.VerifyError"; }
+    if (!UMSP51@keyIdentity()) {
+        DataTableSetString(true,error,"External dialog generation mismatch "+key);
+        return false;
+    }
+    if (phase==0) {
+        if (live) {
+            state=2;
+            while (seat<c_maxPlayers) {
+                if (PlayerType(seat)==c_playerTypeUser && PlayerStatus(seat)==c_playerStatusActive) {
+                    seats=seats | (1<<seat);
+                    if (DialogIsVisible(id,seat)) { visible=visible | (1<<seat); }
+                }
+                seat+=1;
+            }
+        }
+        UMS_SaveInt(key+"PW",state);
+        UMS_SaveInt(key+"PS",seats);
+        UMS_SaveInt(key+"PV",visible);
+        return true;
+    }
+    state=UMS_LoadInt(key+"PW");
+    seats=UMS_LoadInt(key+"PS");
+    visible=UMS_LoadInt(key+"PV");
+    if ((state!=1 && state!=2) || seats<=0 || (seats & 1)==0 ||
+        (seats >> c_maxPlayers)!=0 || (visible & 1)==0 ||
+        (seats & visible)!=visible || (state==1 && seats!=1)) {
+        DataTableSetString(true,error,"Invalid provider dialog payload "+key);
+        return false;
+    }
+    if (state==1) {
+        if (phase==2) {
+            if (live) { UMSX_DialogDestroy(id); }
+            umsp51@keyEpoch=-1;
+            umsp51@keyId=0;
+            @field=c_invalidDialogId;
+        }
+        if (phase==3 && (live || @field!=c_invalidDialogId)) {
+            DataTableSetString(true,error,"Future provider dialog "+key);
+            return false;
+        }
+        return true;
+    }
+    if (phase==2 && !live) {
+        id=DialogCreate(@args);
+        if (id<=0) {
+            DataTableSetString(true,error,"Provider dialog creation failed "+key);
+            return false;
+        }
+        @field=id;
+        umsp51@keyId=id;
+        umsp51@keyEpoch=uxDialogEpoch;
+        DialogSetImage(id,@image);
+        live=true;
+        if (!UMSP51@keyIdentity()) {
+            UMSX_DialogDestroy(id);
+            @field=c_invalidDialogId;
+            umsp51@keyEpoch=-1;
+            umsp51@keyId=0;
+            DataTableSetString(true,error,"Provider dialog recipe mismatch "+key);
+            return false;
+        }
+    }
+    if (phase>=2 && !live) {
+        DataTableSetString(true,error,"Missing provider dialog "+key);
+        return false;
+    }
+    while (seat<c_maxPlayers) {
+        if ((seats & (1<<seat))!=0) {
+            player=UMS_GetMappedPlayer(seat);
+            if (player>0 && player<c_maxPlayers && PlayerType(player)==c_playerTypeUser && PlayerStatus(player)==c_playerStatusActive) {
+                if ((used & (1<<player))!=0) {
+                    DataTableSetString(true,error,"Duplicate provider dialog player "+key);
+                    return false;
+                }
+                used=used | (1<<player);
+                expected=(visible & (1<<seat))!=0;
+                if (phase==2) { DialogSetVisible(id,PlayerGroupSingle(player),expected); }
+                if (phase>=2 && DialogIsVisible(id,player)!=expected) {
+                    DataTableSetString(true,error,"Provider dialog visibility mismatch "+key+" P"+IntToString(player));
+                    return false;
+                }
+            }
+        }
+        seat+=1;
+    }
+    return true;
+}

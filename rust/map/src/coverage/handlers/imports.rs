@@ -11,6 +11,7 @@ use ums_recovery::{analysis::Analysis, Failure};
 
 #[derive(Default)]
 pub(super) struct Imports {
+    pub provider_windows: Vec<super::native::provider_windows::Recipe>,
     pub cursor_sources: ums_recovery::analysis::cursors::Sources,
     pub areas: super::areas::Candidates,
     pub startup: super::timers::Imported,
@@ -181,6 +182,26 @@ impl Imports {
                 result.diagnostics.push(format!(
                     "ExternalSkipped\tlibrary\t{lib}\tSource unavailable"
                 ));
+            }
+        }
+        if project && code.contains("DialogDestroyAll") {
+            let windows = result
+                .widgets
+                .iter()
+                .filter(|(p, k)| k.as_str() == "Dialog" && p.contains('.') && !p.contains('['))
+                .map(|(p, _)| p.clone())
+                .collect::<Vec<_>>();
+            if !windows.is_empty() {
+                let proof = reader.scripts(code, &roots, &mods).and_then(|scripts| {
+                    super::native::provider_windows::resolve(ast, code, scripts, windows)
+                });
+                match proof {
+                    Ok(bindings) => result.provider_windows = bindings,
+                    Err(error) => result.diagnostics.push(format!(
+                        "ProviderWindowDeferred\tDialog\tclosure\t{}",
+                        error.replace(['\r', '\n', '\t'], " ")
+                    )),
+                }
             }
         }
         if !result.xml.rules.is_empty() {

@@ -42,6 +42,7 @@ mod pairs;
 mod pointers;
 mod portraits;
 mod projected;
+pub(super) mod provider_windows;
 mod receipts;
 mod registered;
 mod schedule;
@@ -50,6 +51,7 @@ mod staged;
 pub(super) mod startup;
 mod ui;
 pub(super) struct Linking {
+    pub provider_windows: Vec<provider_windows::Recipe>,
     pub startup: startup::Startup,
     pub dispatched: HashSet<String>,
     pub xml_owners: super::layouts::Linked,
@@ -267,6 +269,7 @@ impl Module {
             &schedule,
         )?;
         let ordered = ui.projected.ordered(self, ast, &schedule)?;
+        let provider = provider_windows::Linked::bind(self, &schedule, &ui)?;
         let inv = &self.inventory;
         let mut clocks = Clocks::from_inventory(inv).map_err(|e| format!("{e:?}"))?;
         let plan = &mut clocks.plan;
@@ -338,6 +341,7 @@ impl Module {
             ..Default::default()
         };
         ui.projected.configure(&mut router);
+        provider.configure(&mut router);
         ui.existing.configure(&mut router);
         ui.builders.configure(&mut router);
         dialogs.configure(&mut router);
@@ -378,6 +382,9 @@ impl Module {
         let mut checks = strings(&self.triggers["callbackChecks"])?;
         let mut hooks = Hooks::new();
         let mut schema = Schema::default();
+        for signature in &provider.signatures {
+            schema.add("provider-window-51", &[Value::Text(signature.clone())]);
+        }
         for signature in ordered.signatures() {
             schema.add("ordered-widgets-50", &[Value::Text(signature)]);
         }
@@ -862,6 +869,7 @@ impl Module {
             })?;
         ui.projected.verify_native_panels(&pipeline, &body)?;
         ui.existing.verify(&pipeline, &body)?;
+        report.extend(provider.verify(&pipeline, &body)?);
         dialogs.verify(&pipeline, &body)?;
         report.extend(ui.staged.verify_slots(&pipeline, &body, &checks)?);
         report.extend(control_proofs::verified(self, &ui, &pipeline, &body)?);
@@ -876,6 +884,7 @@ impl Module {
         schedule::append_defaults(&mut report, defaults);
         let mut readback = std::mem::take(&mut self.linking.xml_owners.readback);
         readback.extend(ui.registered.readback);
+        readback.extend(provider.readback);
         readback.extend(ui.staged.readback);
         readback.extend(ui.clicks.readback);
         readback.extend(body.readback);

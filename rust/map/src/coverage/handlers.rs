@@ -871,6 +871,7 @@ impl Compiler<'_> {
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
             linking: native::Linking {
+                provider_windows: imported.provider_windows,
                 imports: scope.include.clone(),
                 private_phases: imported.private_phases,
                 startup,
