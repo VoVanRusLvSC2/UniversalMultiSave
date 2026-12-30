@@ -465,6 +465,83 @@ fn xml_controls(data: &Value, report: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Match both the evidence and its owner. A union is emitted by event
+/// replay, so an extra field transfer would restore the same handle twice.
+fn area_transfers(data: &Value, report: &str) -> io::Result<()> {
+    fn verdict(line: &str) -> Option<&str> {
+        let mut parts = line.split('\t');
+        match (parts.next(), parts.next(), parts.next()) {
+            (
+                Some("Supported" | "Partial" | "Unsupported" | "Blocked"),
+                Some("region"),
+                Some(path),
+            ) => Some(path),
+            _ => None,
+        }
+    }
+    let mut expected = report
+        .lines()
+        .filter(|l| verdict(l).is_some())
+        .collect::<Vec<_>>();
+    let mut actual = vec![];
+    let mut owners: Vec<String> = serde_json::from_value(data["regionFields"]["unions"].clone())?;
+    for group in ["regionFields", "areaAliases"] {
+        let payload = &data[group];
+        for line in payload["report"]
+            .as_array()
+            .ok_or_else(|| invalid("Missing region report"))?
+        {
+            let text = line
+                .as_str()
+                .ok_or_else(|| invalid("Invalid region note"))?;
+            if verdict(text).is_some() {
+                actual.push(text);
+            }
+        }
+        for row in payload["steps"]
+            .as_array()
+            .ok_or_else(|| invalid("Missing region steps"))?
+        {
+            owners.push(
+                row[0]
+                    .as_str()
+                    .ok_or_else(|| invalid("Invalid region transfer"))?
+                    .to_owned(),
+            );
+        }
+    }
+    expected.sort_unstable();
+    actual.sort_unstable();
+    if expected != actual {
+        return Err(invalid(format!(
+            "Region evidence differs at {:?} / {:?}",
+            expected.iter().find(|l| !actual.contains(l)),
+            actual.iter().find(|l| !expected.contains(l))
+        )));
+    }
+    let mut paths = expected
+        .iter()
+        .filter_map(|l| verdict(l))
+        .collect::<Vec<_>>();
+    paths.sort_unstable();
+    owners.sort_unstable();
+    if paths != owners || owners.windows(2).any(|p| p[0] == p[1]) {
+        return Err(invalid("Missing or duplicate region owner"));
+    }
+    Ok(())
+}
+
+#[test]
+fn shared_region_has_one_owner() {
+    let report = "Supported\tregion\tarea\towned";
+    let mut data = serde_json::json!({"regionFields":{"unions":["area"],"report":[report],"steps":[]},"areaAliases":{"report":[],"steps":[]}});
+    area_transfers(&data, report).unwrap();
+    data["regionFields"]["steps"] = serde_json::json!([["area"]]);
+    assert!(area_transfers(&data, report).is_err());
+    data["regionFields"]["steps"] = serde_json::json!([]);
+    assert!(area_transfers(&data, &report.replace("Supported", "Partial")).is_err());
+}
+
 fn main() -> io::Result<()> {
     let [artifact, report]: [PathBuf; 2] = env::args_os()
         .skip(1)
@@ -519,6 +596,7 @@ fn main() -> io::Result<()> {
     clocks::check(&data["countdowns"], &report)?;
     triggers(&data, &report)?;
     area_aliases(&data, &report)?;
+    area_transfers(&data, &report)?;
     sentinels(&data, &report)?;
     let expected = paths(&report);
     // External bank handles are diagnostics, never portable field values.

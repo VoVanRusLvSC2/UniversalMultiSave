@@ -44,6 +44,7 @@ pub(super) fn steps(rows: Vec<Field>, plan: &Plan, router: &Router) -> Result<Ve
 pub struct Groups {
     pub(super) values: Vec<Field>,
     pub clocks: Vec<Field>,
+    pub(super) areas: Vec<Field>,
     pub(super) media: Vec<Field>,
 }
 
@@ -53,6 +54,7 @@ pub fn classify(fields: &[Field], decl: &Declarations) -> Result<Groups, String>
     for (f, decision) in fields.iter().zip(decisions) {
         let Some(kind) = decision.kind else { continue };
         let group = match kind.as_str() {
+            "region" => &mut groups.areas,
             "timer" | "TimerWindow" => &mut groups.clocks,
             "sound" | "actor" | "Cutscene" | "Objective" => &mut groups.media,
             "Control" => &mut groups.values,

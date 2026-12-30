@@ -11,6 +11,40 @@ use phases::stream;
 
 /// Compare full helper bodies. Whitespace and comments can change when a
 /// script is packed, but branch order, literals and call targets must agree.
+fn check_witnesses(native: &str, packed: &str) -> io::Result<()> {
+    fn calls(text: &str) -> io::Result<Vec<Vec<&str>>> {
+        let words = stream(text)?;
+        let mut out = vec![];
+        for (i, w) in words.iter().enumerate() {
+            if w.starts_with("UMSF50_RecordRect") {
+                let tail = &words[i..];
+                let end = tail
+                    .iter()
+                    .position(|v| *v == ";")
+                    .ok_or_else(|| invalid("Unterminated region witness"))?;
+                out.push(words[i.saturating_sub(2)..=i + end].to_vec());
+            }
+        }
+        Ok(out)
+    }
+    let expected = calls(packed)?;
+    if expected.is_empty() || calls(native)? != expected {
+        return Err(invalid(
+            "Region witness declarations or constructors differ",
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn witness_must_match_constructor_and_owner() {
+    let src =
+        "region UMSF50_RecordRectA(region area); a = UMSF50_RecordRectA(RegionRect(1,2,3,4));";
+    check_witnesses(src, src).unwrap();
+    assert!(check_witnesses(&src.replace("a =", "b ="), src).is_err());
+    assert!(check_witnesses(&src.replace("1,2", "2,1"), src).is_err());
+}
+
 fn check_replay(regions: &Value, reference: &str) -> io::Result<usize> {
     let count = |key: &str| {
         regions[key]
@@ -158,6 +192,9 @@ fn main() -> io::Result<()> {
     phases::verify_with_layouts(
         &[&data["areaAliases"], &data["triggerPlan"]],
         &[
+            data["regionFields"]["steps"]
+                .as_array()
+                .ok_or_else(|| invalid("Missing region transfers"))?,
             data["typedValues"]["steps"]
                 .as_array()
                 .ok_or_else(|| invalid("Missing typed value transfers"))?,
@@ -176,6 +213,47 @@ fn main() -> io::Result<()> {
         Some(&data["xmlControls"]),
         script.trim_start_matches('\u{feff}'),
     )?;
+    let evidence: Vec<String> = serde_json::from_value(data["regionFields"]["report"].clone())?;
+    if !evidence.is_empty() {
+        use ums_galaxy::transfer::{region_arguments, region_helpers::audit};
+        let placed = serde_json::from_value(data["references"]["regions"].clone())?;
+        let mut packed = script.trim_start_matches('\u{feff}').to_owned();
+        if evidence
+            .iter()
+            .any(|line| line.starts_with("RectangleWitness50\t"))
+        {
+            // Constructors can live in an include while the corresponding bank
+            // helpers live in MapScript. Check the delivered source of both.
+            let root = folder.canonicalize()?;
+            for component in data["includes"]
+                .as_array()
+                .ok_or_else(|| invalid("Missing include list"))?
+            {
+                let name = component[0]
+                    .as_str()
+                    .ok_or_else(|| invalid("Invalid include path"))?;
+                let local = component[1]
+                    .as_str()
+                    .ok_or_else(|| invalid("Invalid include source"))?;
+                if !local.contains("UMSF50_RecordRect") {
+                    continue;
+                }
+                let file = root.join(name).canonicalize()?;
+                if !file.starts_with(&root) {
+                    return Err(invalid("Include escapes map"));
+                }
+                let text = fs::read_to_string(file)?;
+                let text = text.trim_start_matches('\u{feff}');
+                check_witnesses(local, text)?;
+                packed.push('\n');
+                packed.push_str(text);
+            }
+        }
+        let words = stream(&packed)?;
+        audit::verify_mixed(&words, &evidence, Some(&placed)).map_err(invalid)?;
+        audit::verify_scopes(&words, &evidence).map_err(invalid)?;
+        region_arguments::verify(&words, &evidence).map_err(invalid)?;
+    }
     let replay = check_replay(
         &data["regionOwnership"],
         script.trim_start_matches('\u{feff}'),

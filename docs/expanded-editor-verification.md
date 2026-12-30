@@ -351,6 +351,14 @@ An array has one storage field and can have several XML rules. An attached child
 
 The CLI artifact now carries shared Galaxy module sources alongside per-array helpers. The wizard report lists emitted XML control paths and unresolved issues without embedding generated code in the summary. The batch comparison used the handler artifacts from before the module sources were embedded. The verifier derived the required modules from the same binding evidence. R3162 repeated the wizard smoke test and both CLI comparisons for KSP 3 with the embedded module sources. The batch does not replace full Expanded map packaging, loading in SC2 or measuring Partial reductions.
 
+## Native region transfers (R3172 / R3174)
+
+The standalone Rust handler compiler now emits region capture, preflight and restore steps. It uses the same placement and startup key space as suspended workers. A library alias and a shared union have their own owners. Neither receives a second generic write. When a placed ID is absent from the manifest, the compiler requires matching constructor sites in the source and a unique executable component before wrapping the constructor result.
+
+All 12 handler compilations passed both comparisons against independent R3055 reports and packed Galaxy. The checks matched 9,286 declaration paths, 1,836 workers and 9,388 wait sites. Of 79 region fields, 77 use field transfers, one uses the imported alias codec and one belongs to listener replay. The verifier checks owner multiplicity, diagnostics, transfer phases, scope membership, forwarded arguments and mixed rectangles. It compares constructor arguments and declarations in the packed include as well as the main script.
+
+Two mixed rectangles in Star Party retain Partial status. Their geometry checks do not prove restoration of external effects on camera bounds, playable area, terrain and visibility. These comparisons do not measure gameplay or a reduction in the overall Partial count.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

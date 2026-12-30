@@ -28,6 +28,7 @@ pub struct Module {
     pub triggers: Value,
     pub empty_ui: Value,
     pub layouts: Value,
+    pub region_fields: Value,
     pub media: Value,
     pub countdowns: Value,
     pub values: Value,
@@ -87,7 +88,7 @@ impl Module {
         }
         let count = |p: &Value| p["steps"].as_array().map_or(0, Vec::len);
         json!({
-            "values":count(&self.values),
+            "values":count(&self.values),"regions":areas::summary(&self.region_fields,&self.area_aliases),
             "triggers":count(&self.triggers),
             "emptyUI":count(&self.empty_ui),
             "xmlControls":xml,"xmlIssues":xml_issues,
@@ -121,7 +122,7 @@ impl Module {
             .collect::<Vec<_>>();
         let plan = &self.state.plan;
         let refs = &self.references;
-        json!({
+        let mut artifact = json!({
         "references":{
             "banks":refs.banks, "doodads":refs.doodads, "points":refs.points, "units":refs.units,
             "regions":refs.regions.ids, "labels":refs.regions.labels, "moving":refs.moving
@@ -164,7 +165,9 @@ impl Module {
             "triggers":out.xml,"source":out.code,"includes":self.includes,
             "libraryClocks":self.clocks,"libraryOwners":out.runtime.owners,"cinema":self.cinema,"handlerPhase":{"early":self.phase.early,"late":self.phase.late,"hooks":self.phase.hooks},"timerBindings":{"keys":self.timers.keys,"runtime":self.timers.output.runtime,"report":self.timers.output.diagnostics},"eventBindings":{"runtime":self.event_runtime,"report":self.event_report},"runtime":out.runtime.frames.script,"workers":out.runtime.frames.workers,"waitSites":self.wait_sites,"receipts":receipts,"notes":notes,
             "routes":out.routes,"controlSites":out.runtime.frames.sites,
-            "screenCallback":out.runtime.frames.screen})
+            "screenCallback":out.runtime.frames.screen});
+        artifact["regionFields"] = self.region_fields.clone();
+        artifact
     }
 }
 
@@ -305,7 +308,7 @@ impl Compiler<'_> {
             aliases,
             &bodies,
         )?;
-        let area_aliases = imported.areas.compile(
+        let (area_aliases, aliases) = imported.areas.compile(
             &mut ast,
             &bodies,
             &references.regions.ids,
@@ -611,6 +614,35 @@ impl Compiler<'_> {
                     .chain(includes.iter().map(|(_, text)| text.as_str())),
             )
             .map_err(Failure::InvalidPlan)?;
+        let witnesses = areas::witnesses(
+            &mut ast,
+            &regions,
+            &groups.areas,
+            &combined,
+            &mut output,
+            &mut includes,
+        )?;
+        let region_fields = areas::Fields {
+            witnesses,
+            aliases,
+            origins: &regions,
+            placed: &references.regions.ids,
+            unions: observers.unions.iter().cloned().collect(),
+            includes: &scope.include,
+            declarations: &declarations,
+            lifetime: ums_galaxy::inventory::lifetime::Handles {
+                empty: inventory.empty.clone(),
+                reset: scope
+                    .reset
+                    .clone()
+                    .into_iter()
+                    .chain(inventory.reset.clone())
+                    .collect(),
+                ..Default::default()
+            },
+        }
+        .compile(groups.areas)
+        .map_err(Failure::InvalidPlan)?;
         let media = media.compile(
             groups.media,
             &inventory,
@@ -684,6 +716,7 @@ impl Compiler<'_> {
             layouts,
             triggers: compiled.artifact,
             area_aliases,
+            region_fields,
             inventory,
             presentation,
             phase,
