@@ -13,6 +13,8 @@ use ums_galaxy::transfer::{
 
 mod active;
 pub(super) use active::Active;
+mod grid;
+pub(super) use grid::GridCell;
 mod proof;
 mod static_child;
 pub(super) use static_child::StaticChild;
@@ -468,6 +470,42 @@ impl Existing {
                     && module.empty_ui["external"].get(declaration(p)).is_none()
             });
         }
+        // Preserve the independently proven children of the displaced
+        // window. Commit the final window and its grid as a unit.
+        for f in schedule
+            .fields
+            .iter()
+            .filter(|f| f.kind == "Dialog" && f.axes.is_empty())
+        {
+            let eligible = |p: &str| {
+                !self.active.contains_key(p)
+                    && !self.static_children.contains_key(p)
+                    && !schedule.branches.contains_key(p)
+                    && !module.linking.sparse.contains(p)
+                    && dialogs.get(p).is_none()
+                    && module.empty_ui["external"].get(declaration(p)).is_none()
+            };
+            if self.kind(&f.path) != Some("Dialog")
+                || !eligible(&f.path)
+                || fixed.contains_key(&f.path)
+                || self.builders.contains(&f.path)
+                || projected.pending_window(&f.path)
+            {
+                continue;
+            }
+            let Some((window, cells)) = facts.startup_grid(&f.path, &module.linking.imports) else {
+                continue;
+            };
+            if cells.iter().all(|(p, cell)| {
+                self.kind(p) == Some("Control")
+                    && eligible(p)
+                    && !self.grid.contains_key(p)
+                    && cell.fits(p, schedule)
+            }) {
+                fixed.insert(f.path.clone(), window);
+                self.grid.extend(cells);
+            }
+        }
         // Projected roots retain their dependency graph and window lookup.
         // Transfer only the presence proof to the route emitting the row.
         for (path, window) in fixed {
@@ -521,7 +559,7 @@ impl Existing {
         program: &Program,
     ) -> Result<(), String> {
         for field in &pipeline.schedule.fields {
-            if self.active.contains_key(&field.path) {
+            if self.active.contains_key(&field.path) || self.grid.contains_key(&field.path) {
                 self.verify_group(field, pipeline, program)?;
                 continue;
             }

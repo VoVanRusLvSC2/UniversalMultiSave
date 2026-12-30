@@ -5,6 +5,8 @@ use super::super::StaticChild;
 use super::{declaration, offset, rows, Index, Names, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod grid;
+
 #[cfg(test)]
 mod tests;
 
@@ -37,7 +39,19 @@ impl Index<'_> {
         invalid: &str,
         imports: &Names,
     ) -> Option<(Vec<usize>, Vec<usize>)> {
-        if ["invalidWrites", "destroyed", "escaped"]
+        if rows(self.widgets, "escaped").any(|s| s == family) {
+            return None;
+        }
+        self.assignment_sites(family, invalid, imports)
+    }
+
+    fn assignment_sites(
+        &self,
+        family: &str,
+        invalid: &str,
+        imports: &Names,
+    ) -> Option<(Vec<usize>, Vec<usize>)> {
+        if ["invalidWrites", "destroyed"]
             .iter()
             .any(|k| rows(self.widgets, k).any(|s| s == family))
             || ["widgetRetirements", "unprovenGetters"]
@@ -135,17 +149,23 @@ impl Index<'_> {
     // the same literal cells and the registration itself is permanent.
     fn closed_reads(
         &self,
-        field: &str,
         parent: &str,
-        width: usize,
-        kind: &str,
+        child: Option<(&str, usize, &str)>,
         imports: &Names,
     ) -> Option<()> {
-        let (root, leaf) = field.split_once('.')?;
-        let (other, window) = parent.split_once('.')?;
-        if root != other || imports.contains(root) || leaf.contains('.') || window.contains('.') {
+        let (root, window) = parent.split_once('.')?;
+        if imports.contains(root) || window.contains('.') {
             return None;
         }
+        let child = if let Some((field, width, kind)) = child {
+            let (other, leaf) = field.split_once('.')?;
+            if root != other || leaf.contains('.') {
+                return None;
+            }
+            Some((leaf, width, kind))
+        } else {
+            None
+        };
         let mut declarations = 0;
         for (i, _) in self
             .terms
@@ -186,6 +206,9 @@ impl Index<'_> {
                 }
                 continue;
             }
+            let Some((leaf, width, kind)) = child else {
+                continue;
+            };
             if member != leaf.trim_end_matches("[]") {
                 continue;
             }
@@ -319,7 +342,7 @@ impl Index<'_> {
             }
         }
         let (kind, (width_px, height)) = identity?;
-        self.closed_reads(&family, parent, width, kind, imports)?;
+        self.closed_reads(parent, Some((&family, width, kind)), imports)?;
         let mut effects = rows(self.widgets, "controlEffects").filter(|r| r[0] == family);
         let rec = effects.next()?;
         if effects.next().is_some()

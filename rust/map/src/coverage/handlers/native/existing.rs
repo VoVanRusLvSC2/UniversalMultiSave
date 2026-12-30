@@ -17,6 +17,7 @@ pub(super) struct Existing {
     active: BTreeMap<String, fixed::Active>,
     handles: BTreeMap<String, &'static str>,
     fixed: BTreeMap<String, fixed::Window>,
+    grid: BTreeMap<String, fixed::GridCell>,
     static_children: BTreeMap<String, fixed::StaticChild>,
     pub(super) builders: Names,
 }
@@ -147,6 +148,7 @@ impl Existing {
     pub(super) fn take_ordinary_control(&mut self, path: &str) -> bool {
         if self.kind(path) != Some("Control")
             || self.active.contains_key(path)
+            || self.grid.contains_key(path)
             || self.static_children.contains_key(path)
         {
             return false;
@@ -194,6 +196,8 @@ impl Existing {
     pub(super) fn codec(&self, path: &str) -> &'static str {
         if self.active.contains_key(path) {
             "existing-active-group-v1"
+        } else if self.grid.contains_key(path) {
+            "existing-startup-cell-v1"
         } else if self.static_children.contains_key(path) {
             "existing-static-child-v1"
         } else {
@@ -215,6 +219,9 @@ impl Existing {
             fixed::StaticChild::install(lines);
         }
         self.install_fixed(lines);
+        if !self.grid.is_empty() {
+            fixed::GridCell::install(lines);
+        }
         for entry in self.active.values() {
             entry.install(lines);
         }
@@ -260,7 +267,9 @@ impl Existing {
             Phase::Save => {
                 if control {
                     let mut io = surface::Control::default();
-                    if self.static_children.contains_key(&row.path) {
+                    if self.static_children.contains_key(&row.path)
+                        || self.grid.contains_key(&row.path)
+                    {
                         io.position = Some(surface::Position::default());
                     }
                     out = io.capture(plan, row, &row.key_line)?;
@@ -285,6 +294,8 @@ impl Existing {
                 };
                 if let Some(window) = self.fixed.get(&row.path) {
                     window.capture(row, &mut out)?;
+                } else if let Some(cell) = self.grid.get(&row.path) {
+                    cell.bind(row, &mut out)?;
                 } else if let Some(child) = self.static_children.get(&row.path) {
                     child.bind(row, &mut out)?;
                 } else {

@@ -288,6 +288,7 @@ fn local_alias_can_only_reach_a_factory_parent() {
 fn fixed_builder_still_calls_the_factory_only_for_a_missing_live_dialog() {
     let panel = "shop";
     let entries = Existing {
+        grid: Default::default(),
         active: BTreeMap::new(),
         static_children: BTreeMap::new(),
         builders: Names::from([panel.into()]),
@@ -331,6 +332,7 @@ fn fixed_builder_still_calls_the_factory_only_for_a_missing_live_dialog() {
 fn occupancy_survives_all_transfer_phases_without_duplicate_factories() {
     let path = "panels[i0]";
     let entries = Existing {
+        grid: Default::default(),
         active: BTreeMap::new(),
         static_children: BTreeMap::new(),
         builders: Names::new(),
@@ -389,3 +391,5 @@ fn occupancy_survives_all_transfer_phases_without_duplicate_factories() {
 }
 
 mod active;
+
+mod grid;

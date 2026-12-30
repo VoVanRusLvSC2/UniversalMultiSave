@@ -1,0 +1,59 @@
+// The source proof binds every child to one immutable window and, when
+// nested, to one slot of a panel array. Both must still belong to that
+// window. Never ask a missing ID for its native properties.
+bool UMSF52_StartupCell(string key,int id,int window,int panel,bool nested,int kind,bool occupied,int phase) {
+    string error="UMS.Block";
+    int p=1;
+    int q;
+    string seat;
+    string visible;
+    int flags;
+    if (phase==2) { error="UMS.VerifyError"; }
+    if (!occupied) {
+        if (id!=c_invalidDialogControlId || (phase!=0 && (UMS_LoadInt(key+"Child")!=1 || UMS_LoadInt(key+"Seats48")!=0))) {
+            DataTableSetString(true,error,"Unexpected startup cell "+key);
+            return false;
+        }
+        if (phase==0) { UMS_SaveInt(key+"Child",1); }
+        return true;
+    }
+    if (id<=0 || window<=0 || DialogControlGetType(id)!=kind || DialogControlGetDialog(id)!=window ||
+        (nested && (panel<=0 || DialogControlGetType(panel)!=c_triggerControlTypePanel || DialogControlGetDialog(panel)!=window)) ||
+        DataTableValueExists(true,"UMS.xml."+IntToString(id)) || (phase!=0 && UMS_LoadInt(key+"Child")!=2)) {
+        DataTableSetString(true,error,"Invalid startup cell or parent "+key);
+        return false;
+    }
+    if (phase==0) { UMS_SaveInt(key+"Child",2); }
+    if (kind!=c_triggerControlTypePanel) {
+        if (phase==0) {
+            if (kind==c_triggerControlTypeListBox) { UMSF50_ListCapture(key,id,kind); }
+            return true;
+        }
+        return UMSF49_SeatRecord(key,id,window,kind,phase==1,kind+2);
+    }
+    if (phase==0) { UMS_SaveBool(key+"Live",true); }
+    if (!UMSF50_SizedControl(key,id,"",phase,kind)) { return false; }
+    // Panel visibility is journaled. It is not safe to query an unset
+    // native flag. Require a value for every occupied player seat.
+    while (p<c_maxPlayers) {
+        if (phase==0 && PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+            if (!DataTableValueExists(true,"UMS.ui."+IntToString(id)+"."+IntToString(p)+"V")) {
+                DataTableSetString(true,error,"Missing panel visibility "+key);
+                return false;
+            }
+        }
+        if (phase!=0 && (UMS_LoadInt(key+"Seats48")&(1<<p))!=0) {
+            seat=key+"u"+IntToString(p);
+            flags=UMS_LoadInt(seat+"Flags");
+            q=UMS_GetMappedPlayer(p);
+            visible="UMS.ui."+IntToString(id)+"."+IntToString(q)+"V";
+            if ((flags!=2 && flags!=3) || (phase==2 && q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser &&
+                PlayerStatus(q)==c_playerStatusActive && (!DataTableValueExists(true,visible) || DataTableGetBool(true,visible)!=(flags==3)))) {
+                DataTableSetString(true,error,"Invalid panel visibility "+seat);
+                return false;
+            }
+        }
+        p+=1;
+    }
+    return true;
+}

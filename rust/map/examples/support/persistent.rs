@@ -36,6 +36,8 @@ fn once(words: &[&str], code: &str) -> io::Result<()> {
 }
 
 pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
+    let mut grids = BTreeMap::new();
+    let mut grid_verdicts = BTreeMap::new();
     let mut panels = BTreeMap::new();
     let mut panel_verdicts = BTreeMap::new();
     let mut static_slots = BTreeMap::new();
@@ -46,6 +48,24 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
     for row in rows {
         let cols = row.split('\t').collect::<Vec<_>>();
         match cols.as_slice() {
+            ["StartupCell52", "Control", path, root, panel, kind, occupied, sizes, construction] => {
+                if grids
+                    .insert(
+                        *path,
+                        (*root, *panel, *kind, *occupied, *sizes, *construction),
+                    )
+                    .is_some()
+                {
+                    return Err(invalid("Duplicate startup grid member"));
+                }
+            }
+            ["Supported", "Control", path, reason]
+                if reason.starts_with("Persistent startup grid under ") =>
+            {
+                if grid_verdicts.insert(*path, *reason).is_some() {
+                    return Err(invalid("Duplicate startup grid verdict"));
+                }
+            }
             ["StartupPanel51", "Control", path, parent, root] => {
                 let (base, slot) = parent
                     .split_once('[')
@@ -170,7 +190,26 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
             );
         once(words, &template)?;
     }
-    if witnesses.is_empty() && static_slots.is_empty() && panels.is_empty() {
+    if grid_verdicts.len() != grids.len()
+        || words.iter().filter(|w| **w == "UMSF52_StartupCell").count()
+            != 3 * grids.len() + usize::from(!grids.is_empty())
+    {
+        return Err(invalid("Unpaired startup grid evidence"));
+    }
+    if !grids.is_empty() {
+        once(
+            words,
+            &include_str!("../../../../src/ums_scenario/galaxy/StartupCell52.galaxy").replace(
+                "DataTableSetString(true,error,",
+                "DataTableSetString(true,UMSX_TableKey(error),",
+            ),
+        )?;
+        once(
+            words,
+            include_str!("../../../../src/ums_scenario/galaxy/RegisteredList50.galaxy"),
+        )?;
+    }
+    if witnesses.is_empty() && static_slots.is_empty() && panels.is_empty() && grids.is_empty() {
         return Ok(());
     }
     if !witnesses.is_empty() {
@@ -223,6 +262,7 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
                 |&s| match s.strip_prefix("umsLocal_").map(|v| v.trim_end_matches('_')) {
                     Some("k") => "k",
                     Some("i0") => "i0",
+                    Some("i1") => "i1",
                     _ => s,
                 },
             )
@@ -233,6 +273,74 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
     }
     if stages.len() != 4 {
         return Err(invalid("Missing persistent child phase"));
+    }
+    for (&path, &(root, panel, kind, occupied, sizes, construction)) in &grids {
+        if !grid_verdicts
+            .get(path)
+            .is_some_and(|s| s.starts_with(&format!("Persistent startup grid under {root}. ")))
+            || !rows.contains(&format!("StartupPresence50\tDialog\t{root}\ttrue"))
+            || !rows.contains(&format!("StockPosition\tControl\t{path}"))
+            || !matches!(
+                kind,
+                "c_triggerControlTypePanel"
+                    | "c_triggerControlTypeListBox"
+                    | "c_triggerControlTypeLabel"
+                    | "c_triggerControlTypeImage"
+            )
+            || !construction.starts_with("UMSX_DialogControlCreate")
+            || !construction.ends_with("=DialogControlLastCreated();")
+        {
+            return Err(invalid("Missing startup grid dependency"));
+        }
+        let nested = panel != "0";
+        if nested {
+            let (field, _) = panel
+                .split_once('[')
+                .ok_or_else(|| invalid("Invalid startup grid panel"))?;
+            if !grids
+                .get(format!("{field}[i0]").as_str())
+                .is_some_and(|c| c.0 == root && c.1 == "0" && c.2 == "c_triggerControlTypePanel")
+            {
+                return Err(invalid("Missing startup grid panel"));
+            }
+        }
+        once(words, construction)?;
+        let mut opening = String::new();
+        let mut closing = String::new();
+        let mut key = format!(r#"k="{}""#, binding_key(path, "Control"));
+        for (i, size) in sizes.split(',').enumerate() {
+            let width = size
+                .parse::<usize>()
+                .map_err(|_| invalid("Bad startup grid width"))?;
+            if i >= 2 || width == 0 || !path.contains(&format!("[i{i}]")) {
+                return Err(invalid("Bad startup grid axis"));
+            }
+            opening += &format!("i{i}=0;while(i{i}<{width}){{");
+            closing = format!("i{i}+=1;}}{closing}");
+            key += &format!(r#"+"_"+IntToString(i{i})"#);
+        }
+        let block = |code: &str| format!("{opening}{key};{code}{closing}");
+        let cell = |n| {
+            format!("UMSF52_StartupCell(k,{path},{root},{panel},{nested},{kind},({occupied}),{n})")
+        };
+        once(&stages[functions[0]],&block(&format!("if(!{}){{return;}}if(!UMSF50_Existing(k,{path},true,0)){{return;}}if({path}>0){{UMSX_StockPosition47({path});}}if({path}>0){{UMSX_Control(k,{path},true);}}",cell(0))))?;
+        for phase in [1, 2] {
+            once(
+                &stages[functions[phase]],
+                &block(&format!("if(!{}){{return false;}}", cell(phase))),
+            )?;
+        }
+        once(
+            &stages[functions[1]],
+            &block(&format!(
+                "if(!UMSF50_Existing(k,{path},true,1)){{return false;}}"
+            )),
+        )?;
+        once(
+            &stages[functions[2]],
+            &block(&format!("UMSX_CheckStock47(k,{path});")),
+        )?;
+        once(&stages[functions[3]],&block(&format!("if(!UMSF50_Existing(k,{path},true,2)){{return;}}if({path}>0){{UMSX_Control(k,{path},false);}}")))?;
     }
     for (path, parent) in panels {
         let key = binding_key(path, "Control");
@@ -551,5 +659,58 @@ fn startup_panel_requires_its_literal_owner_and_all_guards() {
         script.replace("ui.panel,\"\",1", "ui.panel,\"\",2"),
     ] {
         assert!(check(&altered, &rows).is_err());
+    }
+}
+#[test]
+fn startup_grid_requires_boundaries_and_original_publication() {
+    let path = "sheet.cells[i0][i1]";
+    let id = binding_key(path, "Control");
+    let kind = "c_triggerControlTypeImage";
+    let occupied = "i0>=1 && i0<=3 && i1>=2 && i1<=5";
+    let construction=format!("UMSX_DialogControlCreate(sheet.host,{kind});sheet.cells[col][row]=DialogControlLastCreated();");
+    let rows=[
+        format!("StartupCell52\tControl\t{path}\tsheet.host\t0\t{kind}\t{occupied}\t4,8\t{construction}"),
+        format!("Supported\tControl\t{path}\tPersistent startup grid under sheet.host. Checked"),
+        format!("StockPosition\tControl\t{path}"),
+        "StartupPresence50\tDialog\tsheet.host\ttrue".to_owned()
+    ];
+    let helper = include_str!("../../../../src/ums_scenario/galaxy/StartupCell52.galaxy").replace(
+        "DataTableSetString(true,error,",
+        "DataTableSetString(true,UMSX_TableKey(error),",
+    );
+    let list = include_str!("../../../../src/ums_scenario/galaxy/RegisteredList50.galaxy");
+    let block = |s: &str| {
+        format!(
+            r#"i0=0;while(i0<4){{i1=0;while(i1<8){{k="{id}"+"_"+IntToString(i0)+"_"+IntToString(i1);{s}i1+=1;}}i0+=1;}}"#
+        )
+    };
+    let cell = format!("UMSF52_StartupCell(k,{path},sheet.host,0,false,{kind},({occupied}),");
+    let save=block(&format!("if(!{cell}0)){{return;}}if(!UMSF50_Existing(k,{path},true,0)){{return;}}if({path}>0){{UMSX_StockPosition47({path});}}if({path}>0){{UMSX_Control(k,{path},true);}}"));
+    let pre = block(&format!(
+        "if(!UMSF50_Existing(k,{path},true,1)){{return false;}}"
+    )) + &block(&format!("if(!{cell}1)){{return false;}}"));
+    let post = block(&format!("UMSX_CheckStock47(k,{path});"))
+        + &block(&format!("if(!{cell}2)){{return false;}}"));
+    let apply=block(&format!("if(!UMSF50_Existing(k,{path},true,2)){{return;}}if({path}>0){{UMSX_Control(k,{path},false);}}"));
+    let script = format!(
+        r#"{helper}
+        {list}
+        void Create(){{{construction}}}
+        void UMS_AutoSave(){{{save}}}
+        bool UMS_AutoCheckFields(){{{pre}}}
+        bool UMSX_Prepare(){{{post}}}
+        void UMS_AutoPrepareFields(){{{apply}}}"#
+    );
+    let check = |s: &str| verify(&stream(s).unwrap(), &rows);
+    check(&script).unwrap();
+    for bad in [
+        script.replace("cells[col][row]", "cells[row][col]"),
+        script.replace("i1<8", "i1<7"),
+        script.replace("i1<=5", "i1<=6"),
+        script.replace("UMSX_CheckStock47", "Skip"),
+        script.replace("sheet.host,0,false", "sheet.other,0,false"),
+        script.replace("UMSX_Control", "Skip"),
+    ] {
+        assert!(check(&bad).is_err());
     }
 }
