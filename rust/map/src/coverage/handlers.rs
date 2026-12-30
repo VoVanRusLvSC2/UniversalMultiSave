@@ -877,6 +877,11 @@ impl Compiler<'_> {
             &output.runtime.frames.script,
             &includes,
         )?;
+        crate::library::startup::guard_dispatch(
+            &mut output.runtime,
+            &compiled.events,
+            &imported.startup.aliases,
+        )?;
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {

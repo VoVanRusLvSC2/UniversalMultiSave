@@ -36,12 +36,14 @@ fn dependencies(body: &str) -> Result<Vec<String>, String> {
     for call in syntax.calls("") {
         let name = call.name.strip_prefix("UMSX_").unwrap_or(call.name);
         let effect = match name {
-            "TriggerExecute" | "TriggerStop" | "TriggerEnable" => "dispatch",
+            "TriggerExecute" | "TriggerStop" | "TriggerEnable" | "TriggerIsEnabled" => "dispatch",
+            "GameSetSpeedValue" | "GameSetSpeedLocked" => "game speed",
             "DialogDestroy" | "DialogControlDestroy" => "lifetime",
             "DialogControlSetVisible"
             | "DialogControlSetEnabled"
             | "libNtve_gf_SetDialogItemText"
             | "libNtve_gf_SetDialogItemColor"
+            | "libNtve_gf_SetDialogItemDesaturationColor"
             | "libNtve_gf_SetDialogItemAcceptMouse" => "interface",
             "TimerGetElapsed" | "TimerGetRemaining" => "clock",
             _ => continue,
@@ -339,6 +341,8 @@ mod tests {
         // TriggerExecute(wrong,true,false);
         TriggerExecute(right,true,false);
         TriggerExecute(right,true,false);
+        GameSetSpeedLocked(true);
+        UMSX_libNtve_gf_SetDialogItemDesaturationColor(button,c,players);
         UMSX_DialogDestroy(panel[index]);
         libNtve_gf_SetDialogItemText(view.label,IntToText(n),PlayerGroupAll());
         "#;
@@ -346,6 +350,8 @@ mod tests {
             super::dependencies(body).unwrap(),
             [
                 "dispatch: TriggerExecute(right)",
+                "game speed: GameSetSpeedLocked(true)",
+                "interface: libNtve_gf_SetDialogItemDesaturationColor(button)",
                 "interface: libNtve_gf_SetDialogItemText(view.label)",
                 "lifetime: DialogDestroy(panel[index])"
             ]

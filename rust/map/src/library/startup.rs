@@ -18,7 +18,9 @@ use ums_galaxy::{
 use ums_recovery::{analysis::Analysis, library_projection::Library, Failure};
 
 mod closed;
+mod dispatch;
 pub(crate) use closed::confirmed;
+pub(crate) use dispatch::guard_dispatch;
 pub(crate) type Manifest = BTreeMap<String, (Vec<String>, Option<closed::Proof>)>;
 
 #[derive(Clone)]
@@ -407,6 +409,15 @@ pub(crate) fn attach(
             }
         }
     }
+    inject_fields(&mut runtime.frames.script, &refresh)?;
+    if !setup.is_empty() {
+        let pos = install_offset(code)?;
+        code.insert_str(pos, &setup);
+    }
+    Ok(())
+}
+
+fn inject_fields(script: &mut String, refresh: &str) -> Result<(), Failure> {
     if !refresh.is_empty() {
         let marker = include_str!("../../../../src/ums_scenario/galaxy/FrameTransfers.galaxy")
             .replace("\r\n", "\n");
@@ -415,18 +426,10 @@ pub(crate) fn attach(
             .and_then(|(_, part)| part.split_once("// @cursor\n"))
             .map(|(part, _)| part.trim_end())
             .ok_or_else(|| Failure::InvalidPlan("Missing field transfer template".into()))?;
-        if runtime.frames.script.matches(head).count() != 1 {
+        if script.matches(head).count() != 1 {
             return Err(Failure::InvalidPlan("Missing field transfer entry".into()));
         }
-        runtime.frames.script =
-            runtime
-                .frames
-                .script
-                .replacen(head, &format!("{head}\n{refresh}"), 1);
-    }
-    if !setup.is_empty() {
-        let pos = install_offset(code)?;
-        code.insert_str(pos, &setup);
+        *script = script.replacen(head, &format!("{head}\n{refresh}"), 1);
     }
     Ok(())
 }

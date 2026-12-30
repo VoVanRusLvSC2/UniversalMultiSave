@@ -1,0 +1,8 @@
+    if (uwOwner[i]==@owner && ((@changed))) {
+        if (save) { DataTableSetString(true,"UMS.Block","External dispatch changed @source "+key); }
+        else {
+            DataTableSetString(true,"UMS.VerifyError","External dispatch changed @source "+key);
+            uwOwner[i]=0;
+        }
+        return;
+    }
