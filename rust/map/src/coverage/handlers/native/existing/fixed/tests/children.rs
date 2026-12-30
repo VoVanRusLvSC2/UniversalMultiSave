@@ -316,3 +316,87 @@ void Register(){{
         );
     }
 }
+
+#[test]
+fn literal_buttons_bind_each_window_and_reject_uncertain_owners() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+    let api = crate::coverage::frontend(&root).unwrap();
+    let cache = Cache::default();
+    let mut vm = Session::new(api.bundle("worker").unwrap(), false);
+    let ast = Analysis {
+        frontend: &api,
+        worker: &mut vm,
+        cache: &cache,
+        policy: Policy::Memory,
+    };
+    let source = r#"
+trigger startup;
+int left;
+int right;
+int[6] widgets;
+void InitGlobals(){
+    int i;
+    for (i=0;i<6;i+=1) {widgets[i] = c_invalidDialogControlId;}
+}
+void Window(){
+    DialogCreate(1,2,c_anchorCenter,0,0,true);
+}
+bool Spawn(bool testConds,bool runActions){
+    if (!runActions) {return true;}
+    Window();
+    left = DialogLastCreated();
+    libNtve_gf_CreateDialogItemButton(DialogLastCreated(),5,10,c_anchorCenter,0,0,StringExternal("a"),StringExternal("b"),"");
+    libNtve_gf_SetDialogItemImage(DialogControlLastCreated(),"a.dds",PlayerGroupAll());
+    widgets[4] = DialogControlLastCreated();
+    DialogCreate(4,5,c_anchorCenter,0,0,true);
+    right = DialogLastCreated();
+    libNtve_gf_CreateDialogItemButton(DialogLastCreated(),6,20,c_anchorCenter,0,0,StringExternal("c"),StringExternal("d"),"");
+    widgets[1] = DialogControlLastCreated();
+    return true;
+}
+void Register(){
+    startup = TriggerCreate("Spawn");
+    TriggerAddEventMapInit(startup);
+}
+void Change(){
+    DialogControlFadeTransparency(widgets[4],PlayerGroupAll(),1.0,0.0);
+    DialogControlSetVisible(widgets[1],PlayerGroupAll(),true);
+}
+"#;
+    let inspect = |source: &str| {
+        let tree = ast.project_tree(source).unwrap();
+        let init = json!([["startup", "Spawn"]]);
+        let index = proof::Index::new(source, &tree, &init)?;
+        index.indexed_buttons(
+            "widgets[i0]",
+            6,
+            &BTreeMap::new(),
+            |n, h| matches!(n, "left" | "right") && h == "Spawn",
+            &Names::new(),
+            &json!({}),
+        )
+    };
+    assert_eq!(
+        inspect(source),
+        Some(BTreeMap::from([(1, "right".into()), (4, "left".into())]))
+    );
+    for (old, new) in [
+        ("widgets[1] =", "widgets[4] ="),
+        ("widgets[1] =", "widgets[6] ="),
+        ("widgets[4],", "widgets[3],"),
+        ("widgets[4],", "widgets[who],"),
+        ("right = DialogLastCreated", "unbound = DialogLastCreated"),
+        ("right = DialogLastCreated", "left = DialogLastCreated"),
+        (
+            "right = DialogLastCreated();",
+            "right = DialogLastCreated(); Wait(1.0,c_timeGame);",
+        ),
+        (
+            "right = DialogLastCreated();",
+            "right = DialogLastCreated(); UnknownAction();",
+        ),
+        ("DialogControlSetVisible", "Untracked"),
+    ] {
+        assert_eq!(inspect(&source.replace(old, new)), None, "{new}");
+    }
+}

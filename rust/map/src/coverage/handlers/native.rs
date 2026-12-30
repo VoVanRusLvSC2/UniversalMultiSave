@@ -391,6 +391,7 @@ impl Module {
         )?;
         ui.clicks.sign_delayed(&mut schema);
         schema.append(&registered.surface_schema);
+        ui.projected.sign_owners(&mut schema);
         if router.visuals {
             // Older journals omitted vacant slots. A missing key now fails preflight.
             schema.add("actor-record-v3", &[]);

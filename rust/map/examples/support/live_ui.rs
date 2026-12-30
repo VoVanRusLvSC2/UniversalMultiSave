@@ -64,6 +64,15 @@ pub(super) fn verify(plan: &Value, report: &str) -> io::Result<()> {
             ]);
         }
     }
+    for row in report
+        .lines()
+        .filter_map(|s| s.strip_prefix("IndexedOwner55\tControl\t"))
+    {
+        let [child, selector, _] = row.split('\t').collect::<Vec<_>>()[..] else {
+            return Err(invalid("Malformed owner routes"));
+        };
+        actual.push(format!("LiveOwnerCheck\tControl\t{child}\t{selector}(i0)"));
+    }
     let mut atomic = std::collections::HashSet::new();
     if let Some(startup) = plan.get("startup") {
         actual.extend(serde_json::from_value::<Vec<String>>(

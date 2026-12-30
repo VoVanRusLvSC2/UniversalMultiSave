@@ -213,6 +213,49 @@ impl Projected {
         self.install_persistent(path, parent, kinds)
     }
 
+    // Never index a parent with a child subscript. A vacancy has no parent.
+    pub(in super::super) fn adopt_indexed(
+        &mut self,
+        path: &str,
+        owners: BTreeMap<usize, String>,
+    ) -> Result<(), String> {
+        let selector = format!("UMSF55_Owner{}", binding_key(path, "Control"));
+        let kinds = owners
+            .keys()
+            .map(|&i| (i, "c_triggerControlTypeButton"))
+            .collect();
+        let cases = owners
+            .iter()
+            .map(|(i, p)| format!("    if (index=={i}) {{ return {p}; }}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let routes = owners
+            .iter()
+            .map(|(i, p)| format!("{i}={p}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        self.modules.push(format!(
+            "int {selector}(int index) {{\n{cases}\n    return c_invalidDialogId;\n}}"
+        ));
+        self.notes.push(format!(
+            "IndexedOwner55\tControl\t{path}\t{selector}\t{routes}"
+        ));
+        self.adopt_aligned(path, &format!("{selector}(i0)"), kinds)
+    }
+
+    pub(in super::super) fn sign_owners(&self, schema: &mut ums_galaxy::field_schema::Schema) {
+        for line in self
+            .notes
+            .iter()
+            .filter_map(|line| line.strip_prefix("IndexedOwner55\tControl\t"))
+        {
+            schema.add(
+                "indexed-parent-v1",
+                &[ums_galaxy::field_schema::Value::Text(line.into())],
+            );
+        }
+    }
+
     pub(in super::super) fn pending_window(&self, path: &str) -> bool {
         self.windows.get(path).is_some_and(|dialog| {
             dialog.window

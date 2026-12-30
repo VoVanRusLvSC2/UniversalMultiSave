@@ -58,6 +58,8 @@ impl Index<'_> {
                         | "DialogControlSetEnabled"
                         | "DialogControlAddItem"
                         | "DialogControlSelectItem"
+                        | "libNtve_gf_SetDialogItemImage2"
+                        | "libNtve_gf_SetDialogItemImageType"
                         | "TextTimeFormat"
                 )
             {
@@ -105,6 +107,10 @@ impl Index<'_> {
                 | "DialogControlSetEnabled"
                 | "DialogControlSetPosition"
                 | "DialogControlSetSize" => {}
+                "libNtve_gf_SetDialogItemImage"
+                | "libNtve_gf_SetDialogItemImage2"
+                | "libNtve_gf_SetDialogItemImageType"
+                    if kind == BUTTON && site[4] == 3 => {}
                 "DialogControlAddItem" | "DialogControlSelectItem"
                     if matches!(kind, LIST | PULLDOWN) => {}
                 "libNtve_gf_SetDialogItemMinimumValue" => range |= 1,

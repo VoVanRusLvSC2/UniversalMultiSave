@@ -35,6 +35,35 @@ fn once(words: &[&str], code: &str) -> io::Result<()> {
     Ok(())
 }
 
+// A matching selector alone cannot vouch for a window missing from the
+// checkpoint. Join each literal parent to its own independently audited row.
+fn permanent_parent(rows: &[String], expr: &str) -> bool {
+    let (path, proof) = if let Some((base, index)) = expr.split_once('[') {
+        let Some(n) = index
+            .strip_suffix(']')
+            .and_then(|n| n.parse::<usize>().ok())
+        else {
+            return false;
+        };
+        (format!("{base}[i0]"), Some(format!("(i0=={n})")))
+    } else {
+        (expr.to_owned(), None)
+    };
+    let unique = |tag: &str, needle: Option<&str>| {
+        let prefix = format!("{tag}\tDialog\t{path}\t");
+        let mut hits = rows.iter().filter_map(|s| s.strip_prefix(&prefix));
+        hits.next()
+            .is_some_and(|s| needle.is_none_or(|n| s.contains(n)))
+            && hits.next().is_none()
+    };
+    unique("Supported", None)
+        && if let Some(occupied) = proof {
+            unique("StartupPresence50", Some(&occupied))
+        } else {
+            unique("FixedWindow49", None) || unique("StartupPresence50", Some("true"))
+        }
+}
+
 pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
     let mut grids = BTreeMap::new();
     let mut grid_verdicts = BTreeMap::new();
@@ -42,6 +71,7 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
     let mut panel_verdicts = BTreeMap::new();
     let mut static_slots = BTreeMap::new();
     let mut static_verdicts = HashSet::new();
+    let mut indexed = BTreeMap::new();
     let mut witnesses = BTreeMap::new();
     let mut anchors = BTreeMap::new();
     let mut supported = HashSet::new();
@@ -130,6 +160,11 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
                     || anchors.insert(*path, (*target, delta)).is_some()
                 {
                     return Err(invalid("Invalid or duplicate persistent anchor"));
+                }
+            }
+            ["IndexedOwner55", "Control", path, selector, routes] => {
+                if indexed.insert(*path, (*selector, *routes)).is_some() {
+                    return Err(invalid("Duplicate indexed owner"));
                 }
             }
             ["PersistentChild50", "Control", path, parent, slots] => {
@@ -401,6 +436,9 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
             &format!("UMSX_Control(k,{path},false);"),
         )?;
     }
+    if indexed.keys().any(|k| !witnesses.contains_key(k)) {
+        return Err(invalid("Orphan indexed parent"));
+    }
     for (path, (parent, slots)) in witnesses {
         let key = binding_key(path, "Control");
         let selector = format!("UMSF50_Kind{key}");
@@ -427,6 +465,41 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
         }
         body.push_str("return -1;}");
         once(words, &body)?;
+        if let Some((name, routes)) = indexed.remove(path) {
+            if name != format!("UMSF55_Owner{key}")
+                || parent != format!("{name}(i0)")
+                || !path.ends_with("[i0]")
+            {
+                return Err(invalid("Wrong indexed owner selector"));
+            }
+            let mut cells = HashSet::new();
+            let mut parents = HashSet::new();
+            let mut function = format!("int {name}(int index) {{");
+            for route in routes.split(',') {
+                let (idx, expr) = route
+                    .split_once('=')
+                    .ok_or_else(|| invalid("Invalid parent route"))?;
+                if !cells.insert(
+                    idx.parse::<usize>()
+                        .map_err(|_| invalid("Bad parent slot"))?,
+                ) || expr.is_empty()
+                {
+                    return Err(invalid("Duplicate or empty parent route"));
+                }
+                if !permanent_parent(rows, expr) {
+                    return Err(invalid("Unproven indexed parent"));
+                }
+                parents.insert(expr);
+                function.push_str(&format!("if(index=={idx}){{return {expr};}}"));
+            }
+            if cells != occupied || parents.len() < 2 {
+                return Err(invalid("Wrong parent roster"));
+            }
+            function.push_str("return c_invalidDialogId;}");
+            once(words, &function)?;
+        } else if parent.starts_with("UMSF55_Owner") && parent.ends_with("(i0)") {
+            return Err(invalid("Missing indexed owner proof"));
+        }
         let (k, index) = if path.ends_with("[i0]") {
             (format!(r#"k="{key}"+"_"+IntToString(i0);"#), "i0")
         } else if !path.contains('[')
@@ -499,6 +572,38 @@ fn occupancy_must_survive_packing_in_all_three_phases() {
     check(&code, &rows).unwrap();
     assert!(check(&code, &rows[..1]).is_err());
     assert!(check(&code, &[]).is_err());
+    let selector = format!("UMSF55_Owner{id}");
+    let paired = format!(
+        "int {selector}(int index) {{if(index==1){{return frame;}}if(index==2){{return hud[3];}}return c_invalidDialogId;}}\n{}",
+        code.replace(",menu,", &format!(",{selector}(i0),"))
+            .replace("if(index==2)", "if(index==1){return c_triggerControlTypeButton;}if(index==2)")
+            .replace("c_triggerControlTypeImage;", "c_triggerControlTypeButton;")
+    );
+    let pair_rows=vec![
+        format!("PersistentChild50\tControl\t{path}\t{selector}(i0)\t1=c_triggerControlTypeButton,2=c_triggerControlTypeButton"),
+        format!("Supported\tControl\t{path}\tPersistent startup slots under {selector}(i0)."),
+        "Supported\tDialog\tframe\tFixed window".into(),
+        "FixedWindow49\tDialog\tframe\tSpawn".into(),
+        "Supported\tDialog\thud[i0]\tFixed row".into(),
+        "StartupPresence50\tDialog\thud[i0]\t((i0==3))".into(),
+        format!("IndexedOwner55\tControl\t{path}\t{selector}\t1=frame,2=hud[3]"),
+    ];
+    check(&paired, &pair_rows).unwrap();
+    for index in 0..pair_rows.len() {
+        let mut changed = pair_rows.clone();
+        changed.remove(index);
+        assert!(check(&paired, &changed).is_err(), "missing row {index}");
+    }
+    assert!(check(
+        &paired.replace("return frame;", "return hud[3];"),
+        &pair_rows
+    )
+    .is_err());
+    let wrong = pair_rows
+        .iter()
+        .map(|r| r.replace("hud[3]", "hud[2]"))
+        .collect::<Vec<_>>();
+    assert!(check(&paired.replace("hud[3]", "hud[2]"), &wrong).is_err());
     // Scalar controls have one occupied cell but no axis in their bank key.
     let scalar = "ui.search";
     let key_id = binding_key(scalar, "Control");

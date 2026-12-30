@@ -96,10 +96,11 @@ impl Index<'_> {
 
     // Every non-initialization use of this exact family must be a tracked
     // first argument. A later assignment of the enclosing record also escapes.
-    fn loop_consumers(
+    pub(super) fn loop_consumers(
         &self,
         base: &str,
         assignments: &HashSet<usize>,
+        literal: Option<&Slots>,
         kind: &str,
         triggers: &Value,
         imports: &Names,
@@ -160,6 +161,13 @@ impl Index<'_> {
                 }
                 continue;
             }
+            if let Some(slots) = literal {
+                if end != start + 3
+                    || !slots.contains_key(&self.at(start + 1).parse::<usize>().ok()?)
+                {
+                    return None;
+                }
+            }
             if kind == BUTTON
                 && i >= 4
                 && self.span_text(i - 4, i)? == "EventDialogControl()=="
@@ -167,7 +175,7 @@ impl Index<'_> {
             {
                 if !self.stock_action("EventDialogControl", imports)
                     || !self.stock_action("TriggerAddEventDialogControl", imports)
-                    || self.span_text(start, end)? != format!("[{CURSOR}]")
+                    || (literal.is_none() && self.span_text(start, end)? != format!("[{CURSOR}]"))
                 {
                     return None;
                 }
@@ -474,7 +482,7 @@ impl Index<'_> {
                 return None;
             }
         }
-        self.loop_consumers(base, &seen, kind, triggers, imports)?;
+        self.loop_consumers(base, &seen, None, kind, triggers, imports)?;
         Some(Recipe {
             parent,
             slots,

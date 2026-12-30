@@ -324,6 +324,35 @@ impl Existing {
                 && !schedule.branches.contains_key(&field.path)
                 && !module.linking.sparse.contains(&field.path)
             {
+                let named = |name: &str, handler: &str| {
+                    projected.fixed_loop_owner(name)
+                        && module.inventory.dialogs["live"]["startup"]["fixed"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter(|r| r[0] == name)
+                            .map(|r| r[1][0].as_str())
+                            .eq([Some(handler)])
+                };
+                if projected.kind(&field.path).is_none()
+                    && dialogs.get(&field.path).is_none()
+                    && module.empty_ui["external"]
+                        .get(declaration(&field.path))
+                        .is_none()
+                {
+                    if let Some(owners) = facts.indexed_buttons(
+                        &field.path,
+                        size,
+                        &fixed,
+                        named,
+                        &module.linking.imports,
+                        &module.triggers,
+                    ) {
+                        projected.adopt_indexed(&field.path, owners)?;
+                        self.handles.remove(&field.path);
+                        continue;
+                    }
+                }
                 for candidate in schedule.fields.iter().filter(|p| {
                     p.kind == "Dialog"
                         && p.axes == field.axes

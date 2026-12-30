@@ -18,6 +18,7 @@ mod borrows;
 mod children;
 mod consumers;
 mod custom;
+mod indexed;
 mod loop_cells;
 mod players;
 mod publisher;
