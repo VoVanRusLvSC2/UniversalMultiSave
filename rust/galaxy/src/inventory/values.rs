@@ -175,7 +175,7 @@ impl Values {
                 (Partial, detail.into())
             }
             "actor" if expanded && self.actors.contains(&name) => {
-                let mut detail="AST factory and observed transform messages. Animation phase and actor lifetime estimated.".to_owned();
+                let mut detail="AST factory and observed transform messages. Recipe, replayed handle and journal order checked. Animation phase and actor lifetime estimated.".to_owned();
                 if self.conditional.contains(&name) {
                     detail.push_str(
                         " Conditional factory. Unregistered last actor reported at capture.",
@@ -271,6 +271,42 @@ fn partial(kind: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn actor_identity_checks_do_not_prove_visual_lifetime() {
+        let field = Field {
+            path: "team[i0].flag".into(),
+            kind: "actor".into(),
+            axes: vec![("i0".into(), "8".into())],
+        };
+        let decl = Declarations {
+            expanded: true,
+            ..Default::default()
+        };
+        let mut values = Values::default();
+        values.actors.insert("team[].flag".into());
+        for conditional in [false, true] {
+            if conditional {
+                values.conditional.insert("team[].flag".into());
+            }
+            let plan = values
+                .select(
+                    &decl,
+                    &Widgets::default(),
+                    &field,
+                    "actor",
+                    false,
+                    &Names::new(),
+                )
+                .unwrap();
+            let [note] = plan.notes.as_slice() else {
+                panic!("expected exactly one actor receipt")
+            };
+            assert!(note.starts_with("Partial\tactor\tteam[i0].flag\t"));
+            assert!(note.contains("actor lifetime estimated"));
+            assert_eq!(note.contains("Conditional factory"), conditional);
+        }
+    }
+
     #[test]
     fn window_needs_both_verified_family_and_exact_clock() {
         let mut windows = Windows::default();

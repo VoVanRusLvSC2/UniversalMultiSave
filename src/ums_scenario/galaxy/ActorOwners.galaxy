@@ -7,10 +7,12 @@ string[2049] umsv47Model;
 string[2049] umsv47Attach;
 point[2049] umsv47Point;
 unit[2049] umsv47Host;
-string[2049][17] umsv47Message;
+string[2049][20] umsv47Message;
+int[2049] umsv47SavedSlot;
 int[2049] umsv47Doodad;
 int[2049] umsv47Length;
-bool[2049] umsv47Written;
+// Capture states are 0 (unwritten), 1 (published), 2 (reused after publication).
+int[2049] umsv47Written;
 int umsv47Top;
 int umsv47ReplayTop;
 int umsv47Recent;
@@ -31,6 +33,7 @@ actor UMSV47_Add(actor value,int kind,string model,point where,unit host,string 
     while (i<=umsv47Top && umsv47Live[i]!=null) { i+=1; }
     if (i>2048) { umsv47Lost=true; return value; }
     if (i>umsv47Top) { umsv47Top=i; }
+    if (umsv47Written[i]==1) { umsv47Written[i]=2; }
     umsv47Recent=i;
     umsv47Live[i]=value;
     umsv47Kind[i]=kind;
@@ -39,6 +42,7 @@ actor UMSV47_Add(actor value,int kind,string model,point where,unit host,string 
     umsv47Host[i]=host;
     umsv47Attach[i]=attach;
     umsv47Length[i]=0;
+    umsv47SavedSlot[i]=0;
     return value;
 }
 actor UMSV47_libNtve_gf_CreateActorAtPoint(string model,point where) {
@@ -84,6 +88,31 @@ void UMSV47_libNtve_gf_KillModel(actor value) {
     libNtve_gf_KillModel(value);
     if (i>0) { umsv47Live[i]=null; }
 }
+// A property occurs at most once in a recipe. Share this list with the
+// bank validator so replay never forwards an unobserved command such as Destroy.
+int UMSV47_Property(string op) {
+    if (op=="SetScale") { return 0; }
+    if (op=="SetRotation") { return 1; }
+    if (op=="SetHeight") { return 2; }
+    if (op=="SetOpacity") { return 3; }
+    if (op=="SetTintColor") { return 4; }
+    if (op=="HostSiteOpsSet") { return 5; }
+    if (op=="ModelSwap") { return 6; }
+    if (op=="AnimSetTimeScale") { return 7; }
+    if (op=="AnimSetTimeScaleGlobal") { return 8; }
+    if (op=="SetPosition") { return 9; }
+    if (op=="SetVisibility") { return 10; }
+    if (op=="TextureSelectById") { return 11; }
+    if (op=="TextureSelectByID") { return 12; }
+    if (op=="AnimPlay") { return 13; }
+    if (op=="AnimSetPaused") { return 14; }
+    if (op=="SetTeamColor") { return 15; }
+    if (op=="AnimSetPausedAll") { return 16; }
+    if (op=="SetZ") { return 17; }
+    if (op=="SetFacing") { return 18; }
+    if (op=="SetCastShadows") { return 19; }
+    return -1;
+}
 void UMSV47_ActorSend(actor value,string msg) {
     int i=UMSV47_Find(value);
     int j=0;
@@ -92,11 +121,14 @@ void UMSV47_ActorSend(actor value,string msg) {
     if (i==0) { return; }
     op=StringWord(msg,1);
     if (op=="Destroy") { umsv47Live[i]=null; return; }
-    if (op!="SetScale" && op!="SetRotation" && op!="SetHeight" && op!="SetOpacity" &&
-        op!="SetTintColor" && op!="HostSiteOpsSet" && op!="ModelSwap" && op!="AnimSetTimeScale" && op!="AnimSetTimeScaleGlobal" &&
-        op!="SetPosition" && op!="SetVisibility" && op!="TextureSelectById" &&
-        op!="TextureSelectByID" && op!="AnimPlay" && op!="AnimSetPaused" && op!="SetTeamColor" && op!="AnimSetPausedAll") { return; }
+    if (UMSV47_Property(op)<0) { return; }
     while (j<umsv47Length[i] && StringWord(umsv47Message[i][j],1)!=op) { j+=1; }
+    // Keep the relative order of the last writes. ModelSwap can reset a
+    // transform that the script applied again after swapping models.
+    while (j+1<umsv47Length[i]) {
+        umsv47Message[i][j]=umsv47Message[i][j+1];
+        j+=1;
+    }
     if (j==umsv47Length[i]) { umsv47Length[i]+=1; }
     umsv47Message[i][j]=msg;
 }

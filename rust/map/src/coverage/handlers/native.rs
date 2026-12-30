@@ -417,6 +417,10 @@ impl Module {
         let mut checks = strings(&self.triggers["callbackChecks"])?;
         let mut hooks = Hooks::new();
         let mut schema = Schema::default();
+        if router.visuals {
+            // Older journals omitted vacant slots. A missing key now fails preflight.
+            schema.add("actor-record-v2", &[]);
+        }
         for signature in &provider.signatures {
             schema.add("provider-window-52", &[Value::Text(signature.clone())]);
         }

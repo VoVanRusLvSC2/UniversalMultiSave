@@ -1,3 +1,15 @@
+bool UMSV47_TableRecord() {
+    int count=UMS_LoadInt("TableActor47");
+    int i=0;
+    string key;
+    if (count<1 || count>2049 || libA55E0401_gf_GuiGet("ITableActor47")!=IntToString(count)) { return false; }
+    while (i<count-1) {
+        key="TableActor47_"+IntToString(i);
+        if (UMS_LoadString(key)=="" || !UMSV47_Record(key)) { return false; }
+        i+=1;
+    }
+    return true;
+}
 void UMSV47_TableIO(bool save) {
     int i=0;
     int count=0;
@@ -8,6 +20,7 @@ void UMSV47_TableIO(bool save) {
         name=umsv47Keys[i];
         if (UMSV47_OwnedKey(i)) {
             if (save) {
+                if (name=="") { DataTableSetString(true,"UMS.Block","Missing actor table key"); return; }
                 value=DataTableGetActor(true,name);
                 key="TableActor47_"+IntToString(count);
                 UMS_SaveString(key,name);
@@ -32,6 +45,10 @@ void UMSV47_TableIO(bool save) {
         key="TableActor47_"+IntToString(i);
         name=UMS_LoadString(key);
         value=UMSV47_Load(key);
+        if (!UMSV47_Matches(key,value)) {
+            DataTableSetString(true,"UMS.VerifyError","Actor table binding mismatch "+key);
+            return;
+        }
         if (value!=null) {
             UMSV47_DataTableSetActor(true,name,value);
             if (!UMSV47_TableActor(name) || DataTableGetActor(true,name)!=value) {

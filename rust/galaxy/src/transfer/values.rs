@@ -28,9 +28,15 @@ impl Plan {
             self.window(row)?
         } else if self.expanded && t == "actor" && self.visual_paths.contains(family) {
             if save {
+                row.check(
+                    &mut out.checks,
+                    [record("UMSV47_Record(k)", "Invalid actor record")],
+                );
                 format!("UMSV47_Save(k,{v});")
             } else {
-                format!("{v}=UMSV47_Load(k);")
+                format!(
+                    "{v}=UMSV47_Load(k); if (!UMSV47_Matches(k,{v})) {{ DataTableSetString(true,\"UMS.VerifyError\",\"Actor binding mismatch \"+k); return; }}"
+                )
             }
         } else if self.expanded && t == "sound" {
             if save {
@@ -170,6 +176,34 @@ impl Plan {
 mod tests {
     use super::super::Phase;
     use super::*;
+    #[test]
+    fn actor_checks_cover_the_same_cells_and_preserve_alias_readback() {
+        let mut plan = Plan {
+            expanded: true,
+            ..Default::default()
+        };
+        let path = "effects[i0].models[i1]";
+        let axes = vec![("i0".into(), "7".into()), ("i1".into(), "3".into())];
+        let save = plan.row(path, "actor", axes.clone(), Phase::Save).unwrap();
+        assert!(plan.statement(&save).is_err());
+        plan.visual_paths.insert(save.family.clone());
+        let capture = plan.statement(&save).unwrap();
+        assert_eq!(capture.code, format!("UMSV47_Save(k,{path});"));
+        let checks = capture.checks.join("\n");
+        assert!(checks.contains("while (i0<7)"));
+        assert!(checks.contains("while (i1<3)"));
+        assert!(checks.contains(&save.key_line));
+        assert!(checks.contains("if (!UMSV47_Record(k))"));
+        assert!(checks.contains("UMS.Block"));
+        let restore = plan.row(path, "actor", axes, Phase::Restore).unwrap();
+        let replay = plan.statement(&restore).unwrap();
+        assert!(replay.checks.is_empty());
+        assert!(replay.code.starts_with(&format!(
+            "{path}=UMSV47_Load(k); if (!UMSV47_Matches(k,{path}))"
+        )));
+        assert!(replay.code.contains("UMS.VerifyError"));
+    }
+
     #[test]
     fn handle_readback_uses_the_same_field_after_assignment() {
         for kind in ["bank", "doodad"] {

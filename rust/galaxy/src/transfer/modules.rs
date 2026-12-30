@@ -144,6 +144,7 @@ impl World {
         let mut out = Output::default();
         let lines = &mut out.lines;
         if self.actors {
+            lines.push(galaxy!("BankNumbers50").replace("@prefix", "UMSV47_"));
             lines.push(galaxy!("ActorState").into());
             if self.actor_table {
                 lines.push(galaxy!("ActorTableState").into());
@@ -184,6 +185,22 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn actor_points_are_checked_without_a_sound_module() {
+        let body = World {
+            actors: true,
+            ..Default::default()
+        }
+        .emit(vec![], vec![])
+        .lines
+        .join("\n");
+        assert!(
+            body.find("bool UMSV47_Tuple(").unwrap() < body.find("bool UMSV47_Record(").unwrap()
+        );
+        assert!(!body.contains("UMSV47_TableRecord"));
+        assert!(!body.contains("@prefix"));
+    }
+
     #[test]
     fn only_observed_features_are_emitted() {
         assert!(Helpers::default().emit().lines.is_empty());

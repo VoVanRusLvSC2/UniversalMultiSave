@@ -52,6 +52,11 @@ impl Setup {
         if vision {
             checks.push(PARTS["checkVision"].into());
         }
+        if self.visuals && self.table_visuals {
+            checks.push(
+                "        if (!UMSV47_TableRecord()) { DataTableSetString(true,\"UMS.Block\",\"Invalid actor table\"); return false; }".into(),
+            );
+        }
         let mut lines: Vec<String> = PARTS["validation"].lines().map(String::from).collect();
         if shared {
             lines.push("    int p;".into());
@@ -137,6 +142,22 @@ pub fn prune(lines: &mut [String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn validate_table_before_replacing_shared_actor_keys() {
+        for table_visuals in [false, true] {
+            let setup = Setup {
+                visuals: true,
+                table_visuals,
+                ..Default::default()
+            };
+            let body = setup
+                .validation(vec![], &Routes::new(), false, false, false)
+                .unwrap()
+                .join("\n");
+            assert_eq!(body.contains("if (!UMSV47_TableRecord())"), table_visuals);
+        }
+    }
+
     #[test]
     fn preflight_preserves_authored_global() {
         let labels = Routes::from([("k".into(), "umsLocal_k".into())]);

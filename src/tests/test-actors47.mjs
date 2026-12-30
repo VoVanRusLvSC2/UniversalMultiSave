@@ -6,7 +6,9 @@ import vm from "node:vm";
 let last;
 const bag=new Map();
 const ctx={
-    IntToString:String,StringWord:(s,n)=>s.split(" ")[n-1],
+    IntToString:String,StringWord:(s,n)=>s.split(" ")[n-1]??"",
+    StringLength:s=>s.length,StringSub:(s,a,b)=>s.slice(a-1,b),
+    StringToInt:s=>parseInt(s,10)||0,StringFind:(s,v)=>s.indexOf(v)+1,
     ActorSend(a,m){if(m.startsWith("Destroy")) a.dead=true; else a.messages.push(m);},
     DataTableSetString(_,k,v){ctx[k]=v;},UnitIsValid:u=>u.valid,
     libNtve_gf_CreateModelAtPoint(model,point){return last={model,point,messages:[]};},
@@ -18,6 +20,14 @@ for(const [t,d] of [["Int",0],["String",""],["Unit",null],["Point",null]]) {
     ctx["UMS_Save"+t]=(k,v)=>bag.set(t+k,v);
     ctx["UMS_Load"+t]=k=>bag.get(t+k)??d;
 }
+ctx.libA55E0401_gf_GuiGet=key=>{
+    const type={I:"Int",S:"String",P:"Point",R:"Unit"}[key[0]];
+    const value=bag.get(type+key.slice(1));
+    if(value==null) return "";
+    if(type==="Unit" && typeof value==="object") return "1";
+    if(type==="Point" && typeof value==="object") return [value.x,value.y,0,0].join(" ");
+    return String(value);
+};
 const aliases=new Map();
 Object.assign(ctx,{
     umsv47Keys:[],umsv47KeyValues:[],umsv47KeysUsed:0,c_dataTypeActor:1,
@@ -27,9 +37,9 @@ Object.assign(ctx,{
     DataTableValueType:(_,k)=>typeof aliases.get(k)==="number"?2:1,
     DataTableValueRemove:(_,k)=>aliases.delete(k)
 });
-for(const name of ["ActorOwners","ActorState","ActorTable","ActorTableState"]) {
-    const src=fs.readFileSync("ums_scenario/galaxy/"+name+".galaxy","utf8");
-    for(const [,cols,id] of src.matchAll(/^\w+\[2049\](\[17\])? (\w+);/gm)) {
+for(const name of ["ActorOwners","BankNumbers50","ActorState","ActorTable","ActorTableState"]) {
+    const src=fs.readFileSync("ums_scenario/galaxy/"+name+".galaxy","utf8").replaceAll("@prefix","UMSV47_");
+    for(const [,cols,id] of src.matchAll(/^\w+\[2049\](\[\d+\])? (\w+);/gm)) {
         ctx[id]=Array.from({length:2049},()=>cols?[]:null);
     }
     for(const [code] of src.matchAll(/^\w+ UMSV47_\w+\([^\n]*\) \{[^]*?^\}/gm)){
@@ -69,7 +79,38 @@ ctx.UMSV47_Save("mount",mount);
 ctx.UMSV47_Save("a",a);
 ctx.UMSV47_Save("alias",a);
 ctx.UMSV47_Save("b",b);
+ctx.UMSV47_Save("empty",null);
 ctx.UMSV47_ActorSend(a,"Destroy Immediate");
+ctx.UMSV47_Save("retired",a);
+assert.equal(bag.get("Intretired"),-1);
+assert.equal(bag.get("Intempty"),0);
+assert.match(ctx["UMS.FieldReport"],/Retired or unknown/);
+assert(ctx.UMSV47_TableRecord());
+for(const name of ["placed","reference","mount","a","alias","b","empty","retired"]) {
+    assert(ctx.UMSV47_Record(name),name);
+}
+assert(!ctx.UMSV47_Record("lost"));
+assert(!ctx.UMSV47_Matches("lost",null));
+const aRecipe="Visual47_"+bag.get("Inta");
+const bRecipe="Visual47_"+bag.get("Intb");
+function corrupt(key,value,test) {
+    assert(bag.has(key),key);
+    const before=bag.get(key);
+    if(value===undefined) bag.delete(key);
+    else bag.set(key,value);
+    try { test(); } finally { bag.set(key,before); }
+}
+for(const [key,value] of [
+    ["Inta",undefined],["Inta",-2],["Inta",2049],["Int"+aRecipe,0],
+    ["Int"+aRecipe+"Count",undefined],["Int"+aRecipe+"Count",21],
+    ["String"+aRecipe,""],["Point"+aRecipe,undefined],["Point"+aRecipe,"1 2 3 nope"],
+    ["String"+aRecipe+"Msg0","Destroy Immediate"],["String"+aRecipe+"Msg0","AnimPlay other"],
+    ["String"+aRecipe+"Msg1",undefined]
+]) corrupt(key,value,()=>assert(!ctx.UMSV47_Record("a"),key));
+corrupt("Unit"+bRecipe,"-1",()=>assert(!ctx.UMSV47_Record("b")));
+corrupt("Unit"+bRecipe,"12junk",()=>assert(!ctx.UMSV47_Record("b")));
+corrupt("IntTableActor47_1",undefined,()=>assert(!ctx.UMSV47_TableRecord()));
+corrupt("IntVisual47_"+bag.get("Intplaced")+"Site",0,()=>assert(!ctx.UMSV47_Record("placed")));
 for(let n=0;n<100;n++){
     const extra=ctx.UMSV47_libNtve_gf_CreateModelAtPoint("future",{x:0,y:0});
     ctx.UMSV47_DataTableSetActor(true,"future",extra);
@@ -88,6 +129,14 @@ for(let n=0;n<100;n++){
     const child=ctx.UMSV47_Load("b");
     const parent=ctx.UMSV47_Load("alias");
     assert.equal(parent,ctx.UMSV47_Load("a"));
+    assert(ctx.UMSV47_Matches("a",parent));
+    assert(ctx.UMSV47_Matches("alias",parent));
+    assert(!ctx.UMSV47_Matches("alias",child));
+    assert(ctx.UMSV47_Matches("b",child));
+    assert(ctx.UMSV47_Matches("empty",null));
+    assert.equal(ctx.UMSV47_Load("retired"),null);
+    assert(ctx.UMSV47_Matches("retired",null));
+    assert(!ctx.UMSV47_Matches("retired",parent));
     assert.equal(aliases.get("first"),parent);
     assert.notEqual(parent,a);
     assert.equal(ctx["UMS.VerifyError"],undefined);
@@ -95,10 +144,12 @@ for(let n=0;n<100;n++){
     assert.deepEqual(child.messages,["SetHeight 3","AnimSetTimeScaleGlobal 0.75"]);
     assert.equal(child.host.valid,true);
     const mounted=ctx.UMSV47_Load("mount");
+    assert(ctx.UMSV47_Matches("mount",mounted));
     assert.equal(mounted.host.id,123);
     assert.deepEqual(mounted.messages,["SetTeamColor 0,0,255 0,0,255"]);
     assert.equal(ctx.UMSV47_Load("placed"),placed);
     assert.equal(ctx.UMSV47_Load("reference"),placed);
+    assert(ctx.UMSV47_Matches("placed",placed));
     assert(!placed.dead);
     assert.equal(ctx.umsv47Top,4);
     assert.equal(ctx.UMSV47_Load("empty"),null);
@@ -189,9 +240,10 @@ console.log("PASS local provider phase only, fresh session, incomplete setup and
 
 // Exhaust the complete opcode set including both SDK spellings.
 const ownerSource=fs.readFileSync("ums_scenario/galaxy/ActorOwners.galaxy","utf8");
-const supported=[...ownerSource.matchAll(/op!="(\w+)"/g)].map(m=>m[1]);
+const supported=[...ownerSource.matchAll(/op=="(\w+)"\) \{ return \d+;/g)].map(m=>m[1]);
 const width=Number(ownerSource.match(/\[2049\]\[(\d+)\] umsv47Message/)[1]);
 assert.equal(new Set(supported).size,width);
+assert.deepEqual(supported.map(ctx.UMSV47_Property),Array.from({length:width},(_,i)=>i));
 const saturated=ctx.UMSV47_libNtve_gf_CreateModelAtPoint("m",{x:1,y:2});
 for(const value of [1,2]) for(const op of supported) ctx.UMSV47_ActorSend(saturated,op+" "+value);
 const row=ctx.umsv47Live.indexOf(saturated);
@@ -199,3 +251,73 @@ assert.ok(row>0);
 assert.equal(ctx.umsv47Length[row],width);
 assert.deepEqual(ctx.umsv47Message[row],supported.map(op=>op+" 2"));
 console.log("PASS full actor message inventory fits allocated row and updates in place");
+
+bag.clear();
+delete ctx["UMS.Block"];
+ctx.UMSV47_Begin(true);
+ctx.UMSV47_Save("full",saturated);
+assert(ctx.UMSV47_Record("full"));
+const fx=ctx.UMSV47_libNtve_gf_CreateModelAtPoint("m",{x:1,y:2});
+for(const msg of ["SetZ 2","SetFacing 90","ModelSwap m 2","SetZ 6","SetCastShadows 0"]) {
+    ctx.UMSV47_ActorSend(fx,msg);
+}
+ctx.UMSV47_Save("fx",fx);
+ctx.UMSV47_Save("site",placed);
+ctx.UMSV47_Begin(false);
+const restored=ctx.UMSV47_Load("fx");
+assert.deepEqual(restored.messages,["SetFacing 90","ModelSwap m 2","SetZ 6","SetCastShadows 0"]);
+assert(ctx.UMSV47_Matches("fx",restored));
+assert(ctx.UMSV47_Matches("full",ctx.UMSV47_Load("full")));
+ctx.UMSV47_ActorSend(restored,"SetZ 7");
+assert(!ctx.UMSV47_Matches("fx",restored));
+ctx.UMSV47_ActorSend(restored,"Destroy Immediate");
+assert.equal(ctx.UMSV47_Find(restored),0);
+assert(!ctx.UMSV47_Matches("fx",restored));
+ctx.UMSV47_Begin(true);
+ctx.UMSV47_Save("fx",null);
+assert.equal(ctx.UMSV47_Load("fx"),null);
+assert(ctx.UMSV47_Matches("fx",null));
+assert.equal(ctx["UMS.VerifyError"],undefined);
+assert.equal(ctx.UMSV47_Load("site"),placed);
+bag.set("Intduplicate",2048);
+bag.set("IntVisual47_2048",7);
+bag.set("IntVisual47_2048Site",887);
+bag.set("IntVisual47_2048Count",0);
+assert.equal(ctx.UMSV47_Load("duplicate"),null);
+assert.match(ctx["UMS.VerifyError"],/reused actor/);
+assert(!placed.dead);
+console.log("PASS actor bank preflight, explicit null and retirement, identity, command order and duplicate placement");
+
+ctx.UMSV47_Begin(true);
+const missingPoint=ctx.UMSV47_libNtve_gf_CreateModelAtPoint("m",null);
+ctx.UMSV47_Save("invalid",missingPoint);
+assert.match(ctx["UMS.Block"],/Incomplete actor recipe invalid/);
+delete ctx["UMS.Block"];
+delete ctx["UMS.VerifyError"];
+ctx.UMSV47_Begin(false);
+const savedConstructor=ctx.libNtve_gf_CreateModelAtPoint;
+ctx.libNtve_gf_CreateModelAtPoint=()=>null;
+assert.equal(ctx.UMSV47_Load("full"),null);
+assert(!ctx.UMSV47_Matches("full",null));
+assert.match(ctx["UMS.VerifyError"],/Missing or reused actor/);
+ctx.libNtve_gf_CreateModelAtPoint=savedConstructor;
+console.log("PASS incomplete capture blocked and lost live actor reported for rollback");
+
+delete ctx["UMS.VerifyError"];
+ctx.UMSV47_Begin(false);
+const first=ctx.UMSV47_libNtve_gf_CreateModelAtPoint("old",{x:1,y:2});
+ctx.UMSV47_Begin(true);
+ctx.UMSV47_Save("firstGeneration",first);
+ctx.UMSV47_ActorSend(first,"Destroy Immediate");
+const next=ctx.UMSV47_libNtve_gf_CreateModelAtPoint("new",{x:3,y:4});
+assert.equal(ctx.UMSV47_Find(next),bag.get("IntfirstGeneration"));
+ctx.UMSV47_Save("secondGeneration",next);
+assert.match(ctx["UMS.Block"],/Reused actor slot during capture/);
+assert(!bag.has("IntsecondGeneration"));
+delete ctx["UMS.Block"];
+ctx.UMSV47_Begin(true);
+ctx.UMSV47_Save("secondGeneration",next);
+assert(ctx.UMSV47_Record("secondGeneration"));
+assert.equal(ctx["UMS.Block"],undefined);
+assert.equal(bag.get("StringVisual47_"+bag.get("IntsecondGeneration")),"new");
+console.log("PASS slot reuse blocked within one capture and permitted in a new checkpoint");

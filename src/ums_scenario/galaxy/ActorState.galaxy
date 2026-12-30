@@ -3,9 +3,8 @@ void UMSV47_Begin(bool save) {
     int i=1;
     if (save && umsv47Lost) { DataTableSetString(true,"UMS.Block","Actor registry full"); }
     while (i<=umsv47Top || (!save && i<=umsv47ReplayTop)) {
-        if (save) {
-            umsv47Written[i]=false;
-        } else {
+        umsv47Written[i]=0;
+        if (!save) {
             if (umsv47Live[i]!=null && umsv47Kind[i]!=7) { ActorSend(umsv47Live[i],"Destroy Immediate"); }
             umsv47Live[i]=null;
             umsv47Replay[i]=null;
@@ -14,17 +13,72 @@ void UMSV47_Begin(bool save) {
     }
     if (!save) { umsv47ReplayTop=0; umsv47Recent=0; umsv47Top=0; umsv47Lost=false; }
 }
+// A missing integer decodes as zero. Only the explicit markers 0 (vacant)
+// and -1 (retired or untracked) may bypass recipe validation.
+bool UMSV47_Record(string key) {
+    int i=UMS_LoadInt(key);
+    string k;
+    int kind;
+    int n;
+    int j=0;
+    int seen=0;
+    int property;
+    int site;
+    string host;
+    if (i < -1 || i>2048 || libA55E0401_gf_GuiGet("I"+key)!=IntToString(i)) { return false; }
+    if (i<=0) { return true; }
+    k="Visual47_"+IntToString(i);
+    kind=UMS_LoadInt(k);
+    n=UMS_LoadInt(k+"Count");
+    if (kind<1 || kind>7 || n<0 || n>20 ||
+        libA55E0401_gf_GuiGet("I"+k)!=IntToString(kind) ||
+        libA55E0401_gf_GuiGet("I"+k+"Count")!=IntToString(n)) { return false; }
+    if (kind!=7 && UMS_LoadString(k)=="") { return false; }
+    if (kind<4 && !UMSV47_Tuple(libA55E0401_gf_GuiGet("P"+k))) { return false; }
+    if (kind==4 || kind==5) {
+        // The world has not been restored yet. Resolve the actual unit later.
+        host=libA55E0401_gf_GuiGet("R"+k);
+        if (StringWord(host,1)=="D") {
+            if (StringWord(host,2)=="" || StringWord(host,3)=="" || StringWord(host,4)=="") { return false; }
+        } else if (StringToInt(host)<1 || host!=IntToString(StringToInt(host))) { return false; }
+    }
+    if (kind==6 || kind==7) {
+        site=UMS_LoadInt(k+"Site");
+        if (site<=0 || libA55E0401_gf_GuiGet("I"+k+"Site")!=IntToString(site)) { return false; }
+    }
+    while (j<n) {
+        property=UMSV47_Property(StringWord(UMS_LoadString(k+"Msg"+IntToString(j)),1));
+        if (property<0) { return false; }
+        if ((seen & (1<<property))!=0) { return false; }
+        seen=seen | (1<<property);
+        j+=1;
+    }
+    return true;
+}
 void UMSV47_Save(string key,actor value) {
     int i=UMSV47_Find(value);
     int j=0;
     string k;
     if (i==0) {
-        if (value!=null) { DataTableSetString(true,"UMS.FieldReport","Retired or unknown visual "+key); }
+        if (value==null) { UMS_SaveInt(key,0); }
+        else {
+            UMS_SaveInt(key,-1);
+            DataTableSetString(true,"UMS.FieldReport","Retired or unknown visual "+key);
+        }
+        return;
+    }
+    if ((umsv47Kind[i]==4 || umsv47Kind[i]==5) && (umsv47Host[i]==null || !UnitIsValid(umsv47Host[i]))) {
+        UMS_SaveInt(key,-1);
+        DataTableSetString(true,"UMS.FieldReport","Actor host unavailable "+key);
+        return;
+    }
+    if (umsv47Written[i]==2) {
+        DataTableSetString(true,"UMS.Block","Reused actor slot during capture "+key);
         return;
     }
     UMS_SaveInt(key,i);
-    if (umsv47Written[i]) { return; }
-    umsv47Written[i]=true;
+    if (umsv47Written[i]==1) { return; }
+    umsv47Written[i]=1;
     k="Visual47_"+IntToString(i);
     UMS_SaveInt(k,umsv47Kind[i]);
     UMS_SaveString(k,umsv47Model[i]);
@@ -41,6 +95,10 @@ void UMSV47_Save(string key,actor value) {
         UMS_SaveString(k+"Msg"+IntToString(j),umsv47Message[i][j]);
         j+=1;
     }
+    // Validate each live recipe once while capture can still be aborted.
+    if (!UMSV47_Record(key)) {
+        DataTableSetString(true,"UMS.Block","Incomplete actor recipe "+key);
+    }
 }
 actor UMSV47_Load(string key) {
     int i=UMS_LoadInt(key);
@@ -48,20 +106,21 @@ actor UMSV47_Load(string key) {
     int n;
     string k;
     int kind;
+    int live;
     string model;
     unit host;
     actor value=null;
-    if (i==0) { return null; }
-    if (i<0 || i>2048) { DataTableSetString(true,"UMS.Block","Invalid actor slot "+key); return null; }
+    if (i < -1 || i>2048) { DataTableSetString(true,"UMS.Block","Invalid actor slot "+key); return null; }
+    if (i<=0) { return null; }
     if (umsv47Replay[i]!=null) { return umsv47Replay[i]; }
+    if (!UMSV47_Record(key)) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid actor recipe "+key);
+        return null;
+    }
     k="Visual47_"+IntToString(i);
     kind=UMS_LoadInt(k);
     n=UMS_LoadInt(k+"Count");
     model=UMS_LoadString(k);
-    if (kind<1 || kind>7 || n<0 || n>17) {
-        DataTableSetString(true,"UMS.Block","Invalid actor recipe "+key);
-        return null;
-    }
     if (kind==1) { value=UMSV47_libNtve_gf_CreateActorAtPoint(model,UMS_LoadPoint(k)); }
     if (kind==2) { value=UMSV47_libNtve_gf_CreateModelAtPoint(model,UMS_LoadPoint(k)); }
     if (kind==3) {
@@ -79,7 +138,12 @@ actor UMSV47_Load(string key) {
             else { value=UMSV47_libNtve_gf_AttachModelToUnit(host,model,UMS_LoadString(k+"At")); }
         }
     }
-    if (value==null) { DataTableSetString(true,"UMS.FieldReport","Actor unavailable "+key); return null; }
+    live=UMSV47_Find(value);
+    if (live==0 || umsv47SavedSlot[live]!=0) {
+        DataTableSetString(true,"UMS.VerifyError","Missing or reused actor "+key);
+        return null;
+    }
+    umsv47SavedSlot[live]=i;
     if (i>umsv47ReplayTop) { umsv47ReplayTop=i; }
     umsv47Replay[i]=value;
     while (j<n) {
@@ -87,4 +151,28 @@ actor UMSV47_Load(string key) {
         j+=1;
     }
     return value;
+}
+// Check the assigned field against the replayed identity, including aliases.
+// The journal can verify command order but cannot read the animation clock.
+bool UMSV47_Matches(string key,actor value) {
+    int i=UMS_LoadInt(key);
+    int live;
+    string k;
+    int j=0;
+    if (i < -1 || i>2048) { return false; }
+    if (i<=0) { return value==null && libA55E0401_gf_GuiGet("I"+key)==IntToString(i); }
+    if (value==null || umsv47Replay[i]!=value) { return false; }
+    live=UMSV47_Find(value);
+    if (live==0 || umsv47SavedSlot[live]!=i) { return false; }
+    k="Visual47_"+IntToString(i);
+    if (umsv47Kind[live]!=UMS_LoadInt(k) || umsv47Model[live]!=UMS_LoadString(k) ||
+        umsv47Length[live]!=UMS_LoadInt(k+"Count")) { return false; }
+    if (umsv47Kind[live]>=4 && umsv47Attach[live]!=UMS_LoadString(k+"At")) { return false; }
+    if (umsv47Kind[live]>=6 && umsv47Doodad[live]!=UMS_LoadInt(k+"Site")) { return false; }
+    if ((umsv47Kind[live]==4 || umsv47Kind[live]==5) && umsv47Host[live]!=UMS_LoadUnit(k)) { return false; }
+    while (j<umsv47Length[live]) {
+        if (umsv47Message[live][j]!=UMS_LoadString(k+"Msg"+IntToString(j))) { return false; }
+        j+=1;
+    }
+    return true;
 }
