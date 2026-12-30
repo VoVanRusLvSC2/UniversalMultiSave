@@ -2,6 +2,54 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3408
+
+The first pass exposed two gaps. A Galaxy type name was used as a parameter in a generated helper, and a delayed table had no control graph or saved window slot in the independent audit. The expanded template test now checks both table variants with the Recovery grammar. The audit derives the column updates from the packed script and checks the window, each column and its setter profile.
+
+R3408 uses the game-copy generator at `1f7cadfb`. The final independent checks ran at `fbc7a458`. All 12 packages passed. The comparison matched 9,291 fields by kind and path, with no missing fields, downgrades, new Partial, Blocked, Unsupported or Unstable results. The exported scripts contained 1,840 workers, 9,395 verified wait sites and 94 placed listeners. No unresolved library waits were reported. Original inputs kept their hashes and removing UMS reproduced all 2,047 source components.
+
+| Map | Partial R3406 | Partial R3408 | Fields |
+|---|---:|---:|---:|
+| Ultimate Boss Battles | 26 | 26 | 1,423 |
+| Ice Baneling Escape 2 | 14 | 14 | 582 |
+| Zombie Fallen | 13 | 13 | 750 |
+| StarCraft Fortress | 0 | 0 | 182 |
+| KSP 3 | 6 | 6 | 314 |
+| Mercs | 17 | 17 | 889 |
+| Star Party | 33 | 29 | 1,393 |
+| Roleplaying | 5 | 2 | 1,667 |
+| Mining Station | 0 | 0 | 145 |
+| Unitazophobia | 17 | 17 | 677 |
+| Zombie World | 0 | 0 | 303 |
+| Probes vs Zealot 2 | 20 | 20 | 966 |
+| **Total** | **151** | **144** | **9,291** |
+
+Seven fields moved to Supported. Star Party gained one window and three columns. Roleplaying gained one window and two columns. The remaining fields comprise 43 controls, 42 dialogs, 22 sounds, 15 actors, eight external banks, five triggers, four cutscenes, two doodads, two regions and one string.
+
+**Checkpoint compatibility.** UMS12 bank names and map revisions are unchanged. Escape, Roleplaying and Unitazophobia have new binding signatures. Mercs has a new wait schema. The paired table in Star Party also requires a matching layout record during preflight. Use new checkpoints for these five rebuilt maps. Keep the corresponding earlier map builds for older checkpoints.
+
+**Test scope.** The Rust library and verifier suite passed 921 tests. On exported Galaxy, the table simulation completed 100 restores and rejected 20 corrupt records. The delayed table test covered roster changes, paused creation, failed constructors and 12 corruptions. Mercs passed 45 owner checks. The speed simulation exercised four sets of 100 restores on each affected map. A Windows installer was built. Installation, the SC2 Editor, offline play and Battle.net were outside this run.
+
+### Changes to the generated game copy
+
+- A table with two layouts can assign a window and an alias, create anonymous headers and populate labels and markers in different orders. The compiler checks the producers, target slots and row bounds. The bank records the layout and the occupied rows. Rebuild uses the recorded order and verifies both handles, child ownership, properties and seat visibility.
+- A delayed player table can resume before its window exists. Once created, its headers, player names and named columns must agree with the saved occupancy mask. When the roster changes, the whole layer is rebuilt in draw order. A text entry can be checked for presence. The engine does not expose a comparison of rendered translations.
+- Ordered layers are now created in phase 17 before repaint. Both the selected snapshot and the emergency snapshot run this phase. Authored before-load events keep their existing timing. The compiler also forwards failures through the engine's error channels because the dispatcher ignores a trigger's boolean return value.
+- A portrait wait can outlive the last dialog or control created by another action. The compiler captures both cursors before suspension and tracks subsequent child creation. Four replaceable controls in Mercs gained additional owner and type checks. They remain Partial because a lost window cannot yet be reconstructed on that route.
+- Scripts that change a game speed lock or minimum get a checked extension to the existing speed record. The loader validates all three values before changing the world, lowers or raises the minimum before applying the target speed, restores the lock and reads the result back. A mismatch enters the existing recovery path.
+
+### Repeating the simulations
+
+From `src`, run the following scripts with Node. Each accepts an optional path to the exported `MapScript.galaxy` of a map using that feature. Without a path it exercises a template fixture. Engine operations and bank storage are simulated.
+
+```sh
+node tests/test-table-layers51.mjs
+node tests/test-player-rows54.mjs
+node tests/test-ordered-phases54.mjs
+node tests/test-existing-owner52.mjs
+node tests/test-speed-policy54.mjs
+```
+
 ## Native Windows batch R3406
 
 This batch tests the code at `18d2aced` on 12 local maps. All 9,291 fields were matched by type and path. The earlier batch R3405 preserved the 152 Partial verdicts in R3404. Its isolated caption test passed, but the packaged script lacked all three required calls for the array. Testing the exact input from the compiler exposed two conditional assignments in an earlier, unrelated loop. R3406 handles that case and retains the checks for early returns, conditional initialization and incomplete coverage of the array.
