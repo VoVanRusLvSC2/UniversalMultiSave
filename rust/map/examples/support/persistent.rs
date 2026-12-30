@@ -4,6 +4,13 @@ use super::{invalid, io, phases::stream};
 use std::collections::{BTreeMap, HashSet};
 use ums_galaxy::keys::binding_key;
 
+fn static_helper() -> String {
+    include_str!("../../../../src/ums_scenario/galaxy/StaticChild50.galaxy").replace(
+        "DataTableSetString(true,error,",
+        "DataTableSetString(true,UMSX_TableKey(error),",
+    )
+}
+
 fn packed_helper() -> String {
     // The publication pass routes variable Data Table keys through the
     // session registry. Validate both calls in their delivered form.
@@ -29,11 +36,29 @@ fn once(words: &[&str], code: &str) -> io::Result<()> {
 }
 
 pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
+    let mut static_slots = BTreeMap::new();
+    let mut static_verdicts = HashSet::new();
     let mut witnesses = BTreeMap::new();
     let mut supported = HashSet::new();
     for row in rows {
         let cols = row.split('\t').collect::<Vec<_>>();
         match cols.as_slice() {
+            ["StaticChild50", "Control", path, parent, kind, width, height] => {
+                if parent.is_empty()
+                    || static_slots
+                        .insert(*path, (*kind, *width, *height))
+                        .is_some()
+                {
+                    return Err(invalid("Duplicate or unowned static child"));
+                }
+            }
+            ["Supported", "Control", path, reason]
+                if reason.starts_with("Permanent startup child.") =>
+            {
+                if !static_verdicts.insert(*path) {
+                    return Err(invalid("Duplicate static verdict"));
+                }
+            }
             ["PersistentChild50", "Control", path, parent, slots] => {
                 if witnesses.insert(*path, (*parent, *slots)).is_some() {
                     return Err(invalid("Duplicate persistent child"));
@@ -52,13 +77,26 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
     if witnesses.len() != supported.len() || witnesses.keys().any(|k| !supported.contains(k)) {
         return Err(invalid("Unpaired persistent child verdict"));
     }
-    if witnesses.is_empty() {
-        if words.contains(&"UMSF50_PersistentChild") {
-            return Err(invalid("Unreported persistent child"));
-        }
+    if static_slots.len() != static_verdicts.len()
+        || static_slots.keys().any(|k| !static_verdicts.contains(k))
+    {
+        return Err(invalid("Unpaired static child verdict"));
+    }
+    if witnesses.is_empty() && words.contains(&"UMSF50_PersistentChild") {
+        return Err(invalid("Unreported persistent child"));
+    }
+    if static_slots.is_empty() && words.contains(&"UMSF50_StaticChild") {
+        return Err(invalid("Unreported static child"));
+    }
+    if witnesses.is_empty() && static_slots.is_empty() {
         return Ok(());
     }
-    once(words, &packed_helper())?;
+    if !witnesses.is_empty() {
+        once(words, &packed_helper())?;
+    }
+    if !static_slots.is_empty() {
+        once(words, &static_helper())?;
+    }
     if witnesses.values().any(|(_, slots)| {
         slots.contains("c_triggerControlTypePulldown")
             || slots.contains("c_triggerControlTypeListBox")
@@ -113,6 +151,39 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
     }
     if stages.len() != 4 {
         return Err(invalid("Missing persistent child phase"));
+    }
+    for (path, (kind, width, height)) in static_slots {
+        // Look inside the real phase bodies. The same calls in a helper or
+        // in a different phase would not validate a snapshot before restore.
+        let key = binding_key(path, "Control");
+        let suffix = if path.contains("[i0]") {
+            r#"+"_"+IntToString(i0)"#
+        } else {
+            ""
+        };
+        let key_line = format!(r#"k="{key}"{suffix};"#);
+        for (phase, stage) in functions[..3].iter().enumerate() {
+            let fail = if phase == 0 {
+                "return;"
+            } else {
+                "return false;"
+            };
+            let call = format!(
+                "if (!UMSF50_StaticChild(k,{path},{kind},{width},{height},{phase})) {{{fail}}}"
+            );
+            once(&stages[stage], &call)?;
+            if phase != 0 {
+                once(&stages[stage], &format!("{key_line} {call}"))?;
+            }
+        }
+        once(
+            &stages[functions[3]],
+            &format!("if (!UMSF50_Existing(k,{path},true,2)) {{ return; }}"),
+        )?;
+        once(
+            &stages[functions[3]],
+            &format!("UMSX_Control(k,{path},false);"),
+        )?;
     }
     for (path, (parent, slots)) in witnesses {
         let key = binding_key(path, "Control");
@@ -202,6 +273,48 @@ fn occupancy_must_survive_packing_in_all_three_phases() {
             "UMSX_CheckStock47(k,cells[i0])",
             "UMSX_CheckStock47(k,cells[0])",
         ),
+    ] {
+        assert!(check(&bad, &rows).is_err());
+    }
+}
+
+#[test]
+fn shared_parent_requires_capture_preflight_restore_and_readback() {
+    let path = "cells[i0]";
+    let id = binding_key(path, "Control");
+    let rows = [
+        format!("StaticChild50\tControl\t{path}\tw\tc_triggerControlTypeButton\t42\t60"),
+        format!("Supported\tControl\t{path}\tPermanent startup child. Verified"),
+    ];
+    let key = format!(r#"k="{id}"+"_"+IntToString(i0);"#);
+    let code = format!(
+        r#"{}
+        void UMS_AutoSave() {{
+            {key} if(!UMSF50_StaticChild(k,{path},c_triggerControlTypeButton,42,60,0)){{return;}}
+        }}
+        bool UMS_AutoCheckFields() {{
+            {key} if(!UMSF50_StaticChild(k,{path},c_triggerControlTypeButton,42,60,1)){{return false;}}
+        }}
+        bool UMSX_Prepare() {{
+            {key} if(!UMSF50_StaticChild(k,{path},c_triggerControlTypeButton,42,60,2)){{return false;}}
+        }}
+        void UMS_AutoPrepareFields() {{
+            {key} if(!UMSF50_Existing(k,{path},true,2)){{return;}}
+            if({path}>0){{UMSX_Control(k,{path},false);}}
+        }}"#,
+        static_helper()
+    );
+    let check = |code: &str, rows: &[String]| verify(&stream(code).unwrap(), rows);
+    check(&code, &rows).unwrap();
+    assert!(check(&code, &rows[..1]).is_err());
+    assert!(check(&code, &rows[1..]).is_err());
+    for bad in [
+        code.replace("42,60,0", "44,60,0"),
+        code.replace("60,1)", "60,0)"),
+        code.replace("60,2)", "60,1)"),
+        code.replace(&key, "k=other;"),
+        code.replace("k,cells[i0],false", "k,cells[0],false"),
+        code.replace("DialogGetWidth", "DialogGetHeight"),
     ] {
         assert!(check(&bad, &rows).is_err());
     }
