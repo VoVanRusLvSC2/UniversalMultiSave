@@ -91,6 +91,31 @@ fn startup_dispatch(
     active_captions::dispatched(edges, startup, permanent, excluded)
 }
 
+use std::path::PathBuf;
+use ums_galaxy::inventory::stock::Rule;
+use ums_map::library::surfaces;
+type PanelGraph = (Vec<Edge>, Names, HashMap<String, String>, Names);
+#[pyfunction]
+fn panel_surfaces(
+    py: Python<'_>,
+    panels: Vec<surfaces::Candidate>,
+    graph: PanelGraph,
+    routes: HashMap<String, Vec<Rule>>,
+    folder: Option<PathBuf>,
+    report: Vec<String>,
+) -> Vec<surfaces::Change> {
+    let (edges, startup, permanent, includes) = graph;
+    let ev = surfaces::Evidence {
+        panels,
+        edges,
+        startup,
+        permanent,
+        includes,
+        routes,
+    };
+    py.allow_threads(move || ev.bind(folder.as_deref(), &report))
+}
+
 type ParentWindow = (String, usize, Vec<String>, Vec<String>, String);
 type LabelPlan = (String, String, String);
 type CaptionPlan = (String, String, String, Vec<LabelPlan>, Vec<String>);
@@ -151,6 +176,7 @@ fn active_caption_plans(
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(panel_surfaces, module)?)?;
     module.add_function(wrap_pyfunction!(startup_dispatch, module)?)?;
     module.add_function(wrap_pyfunction!(active_caption_plans, module)?)?;
     module.add_function(wrap_pyfunction!(shared_transfer, module)?)?;

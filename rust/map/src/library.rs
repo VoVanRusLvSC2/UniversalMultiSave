@@ -20,6 +20,7 @@ pub mod layout;
 pub mod loops;
 pub mod provider;
 pub mod reader;
+pub mod surfaces;
 pub mod widgets;
 pub type Types = BTreeMap<String, Option<String>>;
 pub type Members = Vec<(String, Option<String>)>;
