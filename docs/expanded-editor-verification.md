@@ -321,6 +321,17 @@ The 111 direct transfers include 43 timers, 15 timer windows, 26 sounds, 13 acto
 
 R3137 rebuilt KSP through the hosted packaging pipeline. The archive matched R2945 byte for byte with 20 Partial entries. R3138 ran the native Windows wizard smoke check on Station and inspected both report files. The wizard reported 37 workers, 108 wait sites and three objectives. No game session was run. The comparison does not change any field verdict.
 
+## Dialog planning and XML anchors
+
+R3141 rebuilt two original maps with the Rust scalar dialog planner in `1a527248`. Both the packed SC2Map and the complete TSV report matched R3055 byte for byte.
+
+| Map | Stock placements | Staged placements | Partial | Blocked | Unsupported |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mining Station | 22 | 0 | 0 | 0 | 0 |
+| Roleplaying | 236 | 29 | 5 | 0 | 0 |
+
+Commit `9b3e1161` separately rejects contradictory XML anchors before checking callback ownership. The original Recovery trees contained one stock array and three attachments in Ultimate Boss Battles and one array in Star Party. Neither tree contained conflicting facts for these bindings. Automated tests exercised conflicting and identical duplicate facts, reversed input order, missing anchors and reuse of control IDs. These two maps received an AST check only in this pass. No game session was run.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.
