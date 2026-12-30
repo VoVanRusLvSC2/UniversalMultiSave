@@ -39,7 +39,7 @@ pub fn copy(action: &str, dest: &str, src: &str) -> Result<String, String> {
     ))
 }
 
-fn checked(method: &str, phase: u8, label: &str) -> String {
+pub(super) fn checked(method: &str, phase: u8, label: &str) -> String {
     let error = if phase < 2 {
         "UMS.Block"
     } else {

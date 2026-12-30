@@ -38,6 +38,10 @@ bool UMSC47_IO@id(int phase) {
     fresh=TriggerCreate("@callback");
     if (fresh==null) { return false; }
     TriggerEnable(fresh,false);
+    if (TriggerGetFunction(fresh)!="@callback" || TriggerIsEnabled(fresh) || TriggerActiveCount(fresh)!=0) {
+        TriggerDestroy(fresh);
+        return false;
+    }
     i=0;
     while (i<n) {
         row=UMS_LoadString("Circles@id."+IntToString(i));
@@ -48,6 +52,10 @@ bool UMSC47_IO@id(int phase) {
     }
     // Phase 18 refreshes ownership before the logical counters are restored.
     // Dispatch tables rebind their slots to this new handle in phase 19.
+    if (TriggerGetFunction(fresh)!="@callback" || TriggerIsEnabled(fresh) || TriggerActiveCount(fresh)!=0) {
+        TriggerDestroy(fresh);
+        return false;
+    }
     TriggerDestroy(@target);
     @target=fresh;
     i=0;

@@ -238,9 +238,9 @@ impl Subscriptions {
             }
             notes.push(row);
         }
-        if self.shared.contains(path) {
+        if self.shared.contains(path) || self.circles.contains(path) {
             if start.events.is_empty()
-                && !self.circles.contains(path)
+                && !(self.shared.contains(path) && self.circles.contains(path))
                 && !self.destroyed.contains(path)
                 && !self.observed.contains_key(path)
                 && !self.loops.contains_key(path)
@@ -260,7 +260,11 @@ impl Subscriptions {
             notes.push(verdict(
                 path,
                 "Partial",
-                "Shared region replay. Engine delivery order pending verification",
+                if self.circles.contains(path) {
+                    "Private circle owner or registration proof incomplete"
+                } else {
+                    "Shared region replay. Engine delivery order pending verification"
+                },
             ));
             return Ok(Plan::new(binding, notes));
         }
@@ -305,9 +309,6 @@ impl Subscriptions {
     }
 
     fn description(&self, path: &str, start: &Startup, binding: &mut Binding) -> String {
-        if self.circles.contains(path) {
-            return verdict(path,"Partial","Runtime circle registrations, flags and counters replayed. Event delivery order across callbacks requires engine verification");
-        }
         if let Some(owner) = self.loops.get(path) {
             if let Some((id, callback)) = self.closed.get(path) {
                 if *id != 0

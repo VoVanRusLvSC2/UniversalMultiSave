@@ -342,6 +342,10 @@ pub fn verify(words: Words, rows: &[String], packed: bool) -> Result<(), String>
 /// Reconstruct eligibility from the shipped manifests. An edited notice, a
 /// missing observation, or a contested receiver must never pass publication.
 fn delivery_claims(rows: &[String]) -> Result<(), String> {
+    checked_delivery(rows, &[])
+}
+
+fn checked_delivery(rows: &[String], sources: &[String]) -> Result<(), String> {
     let report = Report::parse(rows)?;
     let mut plan = super::order::Plan::default();
     let mut names = HashMap::new();
@@ -356,22 +360,31 @@ fn delivery_claims(rows: &[String]) -> Result<(), String> {
             report.observed.get(n) == Some(guard),
         )?;
         for (h, cb) in handlers {
-            names.insert(h.as_str(), cb.as_str());
+            names.insert(h.as_str(), cb.clone());
         }
     }
     let mut claims = HashMap::new();
     for line in rows {
         let cells = line.split('\t').collect::<Vec<_>>();
         match cells.as_slice() {
+            ["CircleEvents", h, raw] => {
+                let circle: super::Circle = serde_json::from_str(raw)
+                    .map_err(|_| format!("Invalid circle manifest {h}"))?;
+                plan.circles(h, &circle);
+                names.insert(*h, circle.1);
+            }
             ["LocalListener50", _, h, cb, _, _] => {
                 plan.local(h, cb);
-                names.insert(*h, *cb);
+                names.insert(*h, cb.to_string());
             }
             ["UnionListener50", area, h, cb, direction, _, _] => {
                 plan.union(area, h, cb, direction);
-                names.insert(*h, *cb);
+                names.insert(*h, cb.to_string());
             }
-            ["Supported", "trigger", h, detail] if detail.starts_with(super::order::PREFIX) => {
+            ["Supported", "trigger", h, detail]
+                if detail.starts_with(super::order::PREFIX)
+                    || detail.starts_with(super::order::FILTERED) =>
+            {
                 if claims.insert(*h, *detail).is_some() {
                     return Err(format!("Repeated regional delivery proof for {h}"));
                 }
@@ -379,7 +392,19 @@ fn delivery_claims(rows: &[String]) -> Result<(), String> {
             _ => {}
         }
     }
-    let records = plan.finish();
+    let guards = if claims
+        .values()
+        .any(|detail| detail.starts_with(super::order::FILTERED))
+    {
+        super::unit_filters::Filters::inspect(
+            names.iter().map(|(h, cb)| (cb.as_str(), *h)),
+            sources.iter().map(String::as_str),
+            false,
+        )
+    } else {
+        Default::default()
+    };
+    let records = plan.finish_filtered(&guards);
     for (handler, claim) in claims {
         let verdict = names
             .get(handler)
@@ -402,14 +427,25 @@ pub fn verify_delivery<'a>(
         r.starts_with("LocalListener50\t")
             || r.starts_with("UnionListener50\t")
             || r.starts_with("RegionOrder50\t")
+            || r.starts_with("CircleEvents\t")
             || r.contains(super::order::PREFIX)
+            || r.contains(super::order::FILTERED)
     }) {
         return Ok(());
     }
-    delivery_claims(rows)?;
+    let guarded = rows.iter().any(|r| r.contains(super::order::FILTERED));
     let sources = std::iter::once(main.to_owned())
-        .chain(includes.filter(|s| s.contains(EVENT)).map(str::to_owned))
+        .chain(
+            includes
+                .filter(|s| guarded || s.contains(EVENT))
+                .map(str::to_owned),
+        )
         .collect::<Vec<_>>();
+    if guarded {
+        checked_delivery(rows, &sources)?;
+    } else {
+        delivery_claims(rows)?;
+    }
     super::single::verify(&sources, rows)?;
     observers(&sources, rows)?;
     Ok(())

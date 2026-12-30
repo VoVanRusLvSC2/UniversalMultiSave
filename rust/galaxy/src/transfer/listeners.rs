@@ -10,6 +10,7 @@ pub mod replay;
 pub mod single;
 #[cfg(test)]
 mod tests;
+pub mod unit_filters;
 use super::{closing, dispatch, Names};
 use crate::{keys::binding_key, templates::render};
 use std::collections::{BTreeMap, HashMap};

@@ -17,6 +17,7 @@ pub struct Journal {
     pub delivery:
         std::collections::HashMap<String, ums_galaxy::transfer::listeners::order::Delivery>,
     pub circles: Vec<(String, Circle)>,
+    pub filters: ums_galaxy::transfer::listeners::unit_filters::Filters,
     pub batches: Vec<usize>,
     pub unions: Vec<String>,
 }
@@ -82,6 +83,21 @@ impl Sources<'_> {
         }
         journal.batches = edits.batches;
         journal.unions = edits.unions;
+        if batches.iter().any(|b| b.handlers.len() > 1) {
+            use ums_galaxy::transfer::listeners::unit_filters::Filters;
+            let handlers = || {
+                batches
+                    .iter()
+                    .flat_map(|b| b.handlers.iter())
+                    .map(|(field, cb)| (cb.as_str(), field.as_str()))
+            };
+            let original = Filters::inspect(handlers(), std::iter::once(self.original), true);
+            let sources = std::iter::once(output.code.as_str())
+                .chain(std::iter::once(runtime.as_str()))
+                .chain(includes.iter().map(|(_, code)| code.as_str()));
+            journal.filters = Filters::inspect(handlers(), sources, false);
+            journal.filters.retain_matching(&original);
+        }
         Ok(journal)
     }
 }
@@ -141,10 +157,11 @@ impl Journal {
             order.local(field, callback);
             put(field, callback, Source::Shared, 1);
         }
-        for (field, (_, callback, ..)) in &self.circles {
+        for (field, circle @ (_, callback, ..)) in &self.circles {
+            order.circles(field, circle);
             put(field, callback, Source::Circle, 1);
         }
-        self.delivery = order.finish();
+        self.delivery = order.finish_filtered(&self.filters);
         Ok(())
     }
 

@@ -62,6 +62,81 @@ impl<'a> Sites<'a> {
         self.files.iter().map(|w| positions(w, pat).count()).sum()
     }
 
+    fn circle(&self, field: &str, circle: &super::Circle) -> Result<(), String> {
+        let (index, callback, constructor, rows) = circle;
+        let [_, radius, enter] = rows.first().map(Vec::as_slice).unwrap_or_default() else {
+            return Err(format!("Missing circle sites for {field}"));
+        };
+        let wrapper = format!("UMSC47_Circle{index}");
+        let helper = format!("UMSC47_IO{index}");
+        let values = [
+            ("id", index.to_string()),
+            ("target", field.to_string()),
+            ("callback", callback.to_string()),
+            ("constructor", constructor.to_string()),
+            ("radius", radius.to_string()),
+            ("enter", enter.to_string()),
+        ];
+        let vars = values
+            .iter()
+            .map(|(k, v)| (*k, v.as_str()))
+            .collect::<Vec<_>>();
+        for body in [galaxy!("CircleRecord"), galaxy!("CircleReplay")] {
+            let expected = rewrite(&crate::templates::render(body, &vars), Pass::Table)?;
+            let mut proof = tokens(&expected)?;
+            for w in &mut proof {
+                *w = match *w {
+                    EVENT => WRAPPED,
+                    "TriggerDestroy" => "UMSX_TriggerDestroy",
+                    _ => *w,
+                };
+            }
+            if self.count(&proof) != 1 {
+                return Err(format!("Unverified circle implementation {field}"));
+            }
+        }
+        if self.count(&[&wrapper, "("]) != rows.len() + 1
+            || self.count(&[&helper, "("]) != 5
+            || self.count(&[EVENT, "(", field, ","]) != 0
+            || self.count(&[WRAPPED, "(", field, ","]) != rows.len()
+        {
+            return Err(format!("Unexpected circle references {field}"));
+        }
+        let mut sites = std::collections::BTreeMap::new();
+        for row in rows {
+            let [center, r, e] = row.as_slice() else {
+                return Err(format!("Invalid site {field}"));
+            };
+            if r != radius || e != enter {
+                return Err(format!("Mixed circles {field}"));
+            }
+            let site = format!("{WRAPPED}({field},null,{wrapper}({center},{r}),{e});");
+            *sites.entry(site).or_insert(0usize) += 1;
+        }
+        for (site, count) in sites {
+            if self.count(&tokens(&site)?) != count {
+                return Err(format!("Different circle operand or owner {field}"));
+            }
+        }
+        for (phase, entry) in self.phases.iter().enumerate() {
+            let (idx, start, end) =
+                entry.ok_or_else(|| format!("Missing circle phase {}", OWNERS[phase]))?;
+            let label = if phase == 1 {
+                "Invalid circle subscriptions"
+            } else {
+                "Circle subscriptions"
+            };
+            let guard = closing::checked(&helper, phase as u8, &format!("{label} {field}"));
+            if positions(&self.files[idx][start..end], &tokens(&guard)?).count() != 1 {
+                return Err(format!(
+                    "Missing circle validation {} in {}",
+                    field, OWNERS[phase]
+                ));
+            }
+        }
+        Ok(())
+    }
+
     fn validate(
         &self,
         field: &str,
@@ -111,7 +186,11 @@ impl<'a> Sites<'a> {
 pub fn verify(sources: &[String], rows: &[String]) -> Result<usize, String> {
     let entries: Vec<_> = rows
         .iter()
-        .filter(|r| r.starts_with("UnionListener50\t") || r.starts_with("LocalListener50\t"))
+        .filter(|r| {
+            r.starts_with("UnionListener50\t")
+                || r.starts_with("LocalListener50\t")
+                || r.starts_with("CircleEvents\t")
+        })
         .collect();
     if entries.is_empty() {
         return Ok(0);
@@ -120,6 +199,15 @@ pub fn verify(sources: &[String], rows: &[String]) -> Result<usize, String> {
     let mut owners = HashSet::new();
     for row in &entries {
         let parts: Vec<_> = row.split('\t').collect();
+        if let ["CircleEvents", field, raw] = parts.as_slice() {
+            let circle: super::Circle = serde_json::from_str(raw)
+                .map_err(|_| format!("Invalid circle manifest {field}"))?;
+            if !owners.insert(*field) {
+                return Err(format!("Duplicate circle {field}"));
+            }
+            sites.circle(field, &circle)?;
+            continue;
+        }
         let [kind, field, handler, callback, rest @ ..] = parts.as_slice() else {
             return Err("Invalid listener entry".into());
         };
