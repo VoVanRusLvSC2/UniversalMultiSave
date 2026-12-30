@@ -13,6 +13,10 @@ bool UMS47_doodadValid(string k) {
     int key=UMS_LoadInt(k);
     return key==1 || (key>1 && key<=@last+1 && UMS47_doodadLoad(k,null)!=null);
 }
+bool UMS47_doodadMatches(string k,doodad value) {
+    int key=UMS_LoadInt(k)-1;
+    return key>=0 && key<=@last && UMS47_doodadKey(value)==key;
+}
 void UMS47_doodadSave(string k,doodad value) {
     int key=UMS47_doodadKey(value);
     if (key<0) { DataTableSetString(true,"UMS.Block","Unknown placed doodad "+k); return; }

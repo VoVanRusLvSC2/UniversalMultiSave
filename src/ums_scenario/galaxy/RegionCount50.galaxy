@@ -1,5 +1,6 @@
 if (absent) {
     if (DataTableValueExists(true,"@count")) { return false; }
+@detached
 }
 else {
     if (!DataTableValueExists(true,"@count") || DataTableGetInt(true,"@count")!=@size) { return false; }

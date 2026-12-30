@@ -10,6 +10,7 @@ pub struct Plan {
     original: String,
     pub(super) repaint: String,
     pub(super) report: String,
+    pub(super) placement_report: String,
     pub(super) conditions: usize,
     pub(super) guards: usize,
     pub(super) facts: Facts,
@@ -45,6 +46,30 @@ impl Plan {
             report: visual.report,
             ..Default::default()
         })
+    }
+
+    // The map and its generated workers share one placement namespace.
+    // Instrument them together before publishing the script, after actor
+    // ownership has been decided from the original expressions.
+    pub fn placements(
+        &mut self,
+        ast: &mut Analysis,
+        out: &mut expanded::Output,
+        refs: &Manifest,
+        folder: &std::path::Path,
+    ) -> Result<(), Failure> {
+        let (code, workers, report) = crate::doodads::project(
+            ast,
+            std::mem::take(&mut out.code),
+            std::mem::take(&mut out.runtime.frames.script),
+            refs.doodads.iter().copied().collect(),
+            Some(folder),
+        )?;
+        out.code = code;
+        out.runtime.frames.script = workers;
+        self.report.push_str(&report);
+        self.placement_report = report;
+        Ok(())
     }
 
     pub fn finish(

@@ -89,6 +89,7 @@ impl Sources<'_> {
             waits: self.imported.waits.clone(),
             modes: self.imported.modes.clone(),
             shared: journal.shared.clone(),
+            delivery: journal.delivery.clone(),
             circles: journal.circles.iter().map(|(key, _)| key.clone()).collect(),
             region_ids: self.regions.iter().map(i32::to_string).collect(),
             ..Default::default()

@@ -1,0 +1,5 @@
+// Verify the replacement while all original event owners are still alive.
+if (TriggerGetFunction(@fresh)!="@callback" || TriggerIsEnabled(@fresh) || TriggerActiveCount(@fresh)!=0) {
+    @cleanup
+    return false;
+}

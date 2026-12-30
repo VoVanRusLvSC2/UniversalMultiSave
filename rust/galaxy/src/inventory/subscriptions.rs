@@ -74,6 +74,7 @@ pub struct Subscriptions {
     pub regions: HashMap<String, (String, String)>,
     pub players: HashMap<String, Vec<Vec<String>>>,
     pub shared: Names,
+    pub delivery: HashMap<String, crate::transfer::listeners::order::Delivery>,
     pub circles: Names,
     pub loops: Routes,
     /// External owners whose effect dependencies and emitted continuation
@@ -238,6 +239,24 @@ impl Subscriptions {
             notes.push(row);
         }
         if self.shared.contains(path) {
+            if start.events.is_empty()
+                && !self.circles.contains(path)
+                && !self.destroyed.contains(path)
+                && !self.observed.contains_key(path)
+                && !self.loops.contains_key(path)
+                && !self.waits.contains_key(path)
+            {
+                if let Some((unique, detail)) =
+                    self.delivery.get(path).and_then(|d| d.detail(callback))
+                {
+                    notes.push(verdict(
+                        path,
+                        if unique { "Supported" } else { "Partial" },
+                        &detail,
+                    ));
+                    return Ok(Plan::new(binding, notes));
+                }
+            }
             notes.push(verdict(
                 path,
                 "Partial",
@@ -328,6 +347,32 @@ impl Subscriptions {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shared_receiver_needs_a_matching_sole_listener_proof() {
+        let mut registry = Subscriptions::default();
+        registry.shared.insert("gate".into());
+        let mut initial = Startup {
+            callback: "OnGate".into(),
+            ..Default::default()
+        };
+        let inspect = |s: &Subscriptions, event: &Startup| {
+            s.startup("gate", event, &UnitSlots::default())
+                .unwrap()
+                .notes
+                .iter()
+                .any(|r| r.starts_with("Supported\ttrigger\tgate\t"))
+        };
+        assert!(!inspect(&registry, &initial));
+        let mut order = crate::transfer::listeners::order::Plan::default();
+        order.local("gate", "OnGate");
+        registry.delivery = order.finish();
+        assert!(inspect(&registry, &initial));
+        initial.callback = "OnOther".into();
+        assert!(!inspect(&registry, &initial));
+        initial.callback = "OnGate".into();
+        initial.events.push("TriggerAddEventMapInit".into());
+        assert!(!inspect(&registry, &initial));
+    }
     #[test]
     fn closure_receipt_is_specific_to_its_owner_callback_and_registration() {
         let mut registry = Subscriptions::default();

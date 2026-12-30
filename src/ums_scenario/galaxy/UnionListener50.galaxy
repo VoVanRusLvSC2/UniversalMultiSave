@@ -52,6 +52,7 @@ bool UMSU50_IO@key(int phase) {
     fresh=TriggerCreate("@callback");
     if (fresh==null) { return false; }
     TriggerEnable(fresh,false);
+    @freshCheck
     while (i<wanted) {
         TriggerAddEventUnitRegion(fresh,null,nextArea,@enter);
         i+=1;

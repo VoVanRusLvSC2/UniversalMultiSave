@@ -1,5 +1,56 @@
 use super::*;
 use ums_recovery::query::Policy;
+
+#[test]
+fn placement_journal_spans_map_and_workers_and_rejects_missing_callbacks() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+    let tools = frontend(&root).unwrap();
+    let mut compiler = Compiler::new(&tools).unwrap();
+    let mut ast = Analysis {
+        frontend: &tools,
+        worker: &mut compiler.worker,
+        cache: &compiler.cache,
+        policy: Policy::Memory,
+    };
+    let folder = tempfile::tempdir().unwrap();
+    fs::write(
+        folder.path().join("Objects"),
+        r#"<Objects><ObjectDoodad Id="5" Position="1.0,2.0,0.0" TintColor="1,2,3 1.0"/></Objects>"#,
+    )
+    .unwrap();
+    let map = r#"// Global Structures
+void tint(doodad site,color c,fixed brightness){
+    ActorSend(ActorFromDoodad(site),libNtve_gf_SetTintColor(c,brightness,0.0));
+}"#;
+    let worker = r#"void step(){
+    ActorSend(ActorFromDoodad(DoodadFromId(5)),"SetZ 4");
+    ActorSend(ActorFromDoodad(DoodadFromId(5)),libNtve_gf_SetPosition2DH(7.0,8.0));
+}"#;
+    let (observed, workers, report) = crate::doodads::project(
+        &mut ast,
+        map.into(),
+        worker.into(),
+        [5].into(),
+        Some(folder.path()),
+    )
+    .unwrap();
+    assert!(report.contains("EstimatedDoodad\t3\t"));
+    assert!(observed.contains("UMSD47_Tint(site,c,brightness)"));
+    assert!(workers.contains("UMSD47_Height(DoodadFromId(5),4.0)"));
+    assert!(workers.contains("UMSD47_Move(DoodadFromId(5),7.0,8.0)"));
+    let rows = report.lines().map(String::from).collect::<Vec<_>>();
+    let linked =
+        format!("{observed}\n{workers}\nvoid cycle(){{UMSD47_IO(true);UMSD47_IO(false);}}");
+    ast.verify_doodad_actions(&linked, &rows).unwrap();
+    for bad in [
+        linked.replace("UMSD47_IO(true);", ""),
+        linked.replace("UMSD47_IO(false);", "UMSD47_IO(true);"),
+        linked.replace("UMSD47_One(5,save);", "UMSD47_One(6,save);"),
+    ] {
+        assert!(ast.verify_doodad_actions(&bad, &rows).is_err());
+    }
+}
+
 #[test]
 fn timer_parameters_are_captured_once_without_replacing_shared_inputs() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");

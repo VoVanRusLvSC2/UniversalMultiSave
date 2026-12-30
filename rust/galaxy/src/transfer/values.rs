@@ -64,6 +64,12 @@ impl Plan {
         } else if self.bindings.contains(t) {
             if save {
                 format!("UMS47_{t}Save(k,{v});")
+            } else if matches!(t, "bank" | "doodad") {
+                // A failed resolution must signal rollback before gameplay resumes.
+                galaxy!("ReferenceRestore50")
+                    .trim()
+                    .replace("@type", t)
+                    .replace("@field", v)
             } else {
                 format!("{v}=UMS47_{t}Load(k,{v});")
             }
@@ -157,6 +163,22 @@ impl Plan {
 mod tests {
     use super::super::Phase;
     use super::*;
+    #[test]
+    fn handle_readback_uses_the_same_field_after_assignment() {
+        for kind in ["bank", "doodad"] {
+            let mut plan = Plan::default();
+            plan.bindings.insert(kind.into());
+            let path = "objects[i0].handle";
+            let row = plan
+                .row(path, kind, vec![("i0".into(), "9".into())], Phase::Restore)
+                .unwrap();
+            let code = plan.statement(&row).unwrap().code;
+            assert!(code.starts_with(&format!("{path}=UMS47_{kind}Load(k,{path});")));
+            assert!(code.contains(&format!("if (!UMS47_{kind}Matches(k,{path}))")));
+            assert!(code.contains("UMS.VerifyError"));
+            assert!(!code.contains('@'));
+        }
+    }
     #[test]
     fn null_group_survives_default_elision() {
         let mut p = Plan::default();

@@ -3,6 +3,7 @@
 pub mod circles;
 pub mod discovery;
 pub mod observation;
+pub mod order;
 pub mod ownership;
 pub mod packed;
 pub mod replay;
@@ -28,6 +29,17 @@ pub fn local(guard: &str, (handler, callback, _, enter): &Local) -> String {
             ("callback", callback),
             ("guard", guard),
             ("enter", enter),
+            ("freshCheck", &single_check(callback)),
+        ],
+    )
+}
+fn single_check(callback: &str) -> String {
+    render(
+        galaxy!("RegionFresh50").trim(),
+        &[
+            ("fresh", "fresh"),
+            ("callback", callback),
+            ("cleanup", "TriggerDestroy(fresh);"),
         ],
     )
 }
@@ -37,6 +49,7 @@ pub fn union(area: &str, (handler, callback, direction, base, part): &Union) -> 
         galaxy!("UnionListener50"),
         &[
             ("receipt", &proof),
+            ("freshCheck", &single_check(callback)),
             ("area", area),
             ("handler", handler),
             ("callback", callback),
@@ -108,7 +121,9 @@ pub fn journal(
         checks.push(render(galaxy!("RegionListen50").trim(), &args));
         release.push(render(galaxy!("RegionRelease50").trim(), &args));
     }
+    let mut detached = vec![];
     for (handler, callback) in callbacks {
+        detached.push(format!(r#"    if (DataTableValueExists(true,"UMS.eventRegion.{callback}Owner") && DataTableGetTrigger(true,"UMS.eventRegion.{callback}Owner")=={handler}) {{ return false; }}"#));
         let mut targets = entries.iter().filter(|(h, _, _)| h == handler);
         let (_, area, direction) = targets
             .next()
@@ -129,6 +144,7 @@ pub fn journal(
     let verify = render(
         galaxy!("RegionCount50").trim(),
         &[
+            ("detached", &detached.join("\n")),
             ("count", &count),
             ("size", &entries.len().to_string()),
             ("bindings", &checks.join("\n")),

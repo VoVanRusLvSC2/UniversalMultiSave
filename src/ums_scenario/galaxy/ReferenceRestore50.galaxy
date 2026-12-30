@@ -1,0 +1,5 @@
+@field=UMS47_@typeLoad(k,@field);
+if (!UMS47_@typeMatches(k,@field)) {
+    DataTableSetString(true,"UMS.VerifyError","Restored @type identity differs "+k);
+    return;
+}

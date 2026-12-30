@@ -13,11 +13,20 @@ bool UMS47_bankValid(string k,bank current) {
     int key=UMS_LoadInt(k);
     int owner=UMS_LoadInt(k+"Owner");
     if (key==1) { return true; }
+    // A missing value also reads as player zero. Check the physical record
+    // in the selected bank part or emergency snapshot before remapping it.
+    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Owner")) { return false; }
     if (owner<0 || owner>=c_maxPlayers) { return false; }
     if (key==@last+2) {
         return current!=null && UMS47_bankKey(current)==@last+1 && BankPlayer(current)==UMS_GetMappedPlayer(owner);
     }
     return key>1 && key<=@last+1;
+}
+bool UMS47_bankMatches(string k,bank value) {
+    int key=UMS_LoadInt(k)-1;
+    if (key==0) { return value==null; }
+    if (key<1 || key>@last+1 || value==null) { return false; }
+    return UMS47_bankKey(value)==key && BankPlayer(value)==UMS_GetMappedPlayer(UMS_LoadInt(k+"Owner"));
 }
 void UMS47_bankSave(string k,bank value) {
     int key=UMS47_bankKey(value);

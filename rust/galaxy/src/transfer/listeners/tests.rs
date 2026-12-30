@@ -32,6 +32,11 @@ fn independent_factory_and_subscription_order() {
         code.find("(a,null,area[0],true)").unwrap() < code.find("(z,null,area[0],false)").unwrap()
     );
     assert!(code.contains("if (umsbNew1==null) { TriggerDestroy(umsbNew0); return false; }"));
+    assert!(code.contains("TriggerDestroy(umsbNew0); TriggerDestroy(umsbNew1);"));
+    assert!(
+        code.find("TriggerIsEnabled(umsbNew1)").unwrap() < code.find("TriggerDestroy(z)").unwrap()
+    );
+    assert!(code.contains("DataTableGetTrigger(true,\"UMS.eventRegion.FirstOwner\")==a)"));
     assert!(code.contains("bool absent=!run;"));
     assert!(code.contains("if (area[1]!=null)"));
     assert!(code.contains("UMS.listen50.1.3.T"));

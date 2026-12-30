@@ -72,9 +72,17 @@ impl Blocks {
             ));
             self.fresh
                 .push(format!("    TriggerEnable({local},false);"));
+            staged.push(format!("TriggerDestroy({local});"));
+            self.fresh.push(render(
+                galaxy!("RegionFresh50").trim(),
+                &[
+                    ("fresh", &local),
+                    ("callback", callback),
+                    ("cleanup", &staged.join(" ")),
+                ],
+            ));
             self.swap
                 .push(format!("    TriggerDestroy({name}); {name}={local};"));
-            staged.push(format!("TriggerDestroy({local});"));
         }
     }
 

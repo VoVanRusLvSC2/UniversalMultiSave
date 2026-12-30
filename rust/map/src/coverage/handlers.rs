@@ -595,6 +595,7 @@ impl Compiler<'_> {
         }
         .observe(&mut ast, &mut output, &mut includes)?;
         let vision = sight.apply(&mut ast, fixed, &mut output, &mut includes)?;
+        presentation.placements(&mut ast, &mut output, &references, folder)?;
         let camera_sites = sight::camera(&mut ast, &mut output, &mut includes)?;
         let sources = includes
             .iter()

@@ -339,6 +339,82 @@ pub fn verify(words: Words, rows: &[String], packed: bool) -> Result<(), String>
     Ok(())
 }
 
+/// Reconstruct eligibility from the shipped manifests. An edited notice, a
+/// missing observation, or a contested receiver must never pass publication.
+fn delivery_claims(rows: &[String]) -> Result<(), String> {
+    let report = Report::parse(rows)?;
+    let mut plan = super::order::Plan::default();
+    let mut names = HashMap::new();
+    for (n, (guard, count)) in &report.plans {
+        let handlers = report.handlers.get(n).ok_or("Missing regional owners")?;
+        if handlers.len() != *count {
+            return Err(format!("Incorrect owner count for {guard}"));
+        }
+        plan.batch(
+            report.recipe(guard)?,
+            handlers,
+            report.observed.get(n) == Some(guard),
+        )?;
+        for (h, cb) in handlers {
+            names.insert(h.as_str(), cb.as_str());
+        }
+    }
+    let mut claims = HashMap::new();
+    for line in rows {
+        let cells = line.split('\t').collect::<Vec<_>>();
+        match cells.as_slice() {
+            ["LocalListener50", _, h, cb, _, _] => {
+                plan.local(h, cb);
+                names.insert(*h, *cb);
+            }
+            ["UnionListener50", area, h, cb, direction, _, _] => {
+                plan.union(area, h, cb, direction);
+                names.insert(*h, *cb);
+            }
+            ["Supported", "trigger", h, detail] if detail.starts_with(super::order::PREFIX) => {
+                if claims.insert(*h, *detail).is_some() {
+                    return Err(format!("Repeated regional delivery proof for {h}"));
+                }
+            }
+            _ => {}
+        }
+    }
+    let records = plan.finish();
+    for (handler, claim) in claims {
+        let verdict = names
+            .get(handler)
+            .and_then(|cb| records.get(handler)?.detail(cb));
+        if !matches!(verdict,Some((true,text)) if text==claim) {
+            return Err(format!("Unproven regional delivery for {handler}"));
+        }
+    }
+    Ok(())
+}
+
+/// Validate the foreground and the rollback worker against the *same*
+/// ordered manifest. Either one may live outside MapScript.galaxy.
+pub fn verify_delivery<'a>(
+    main: &str,
+    includes: impl Iterator<Item = &'a str>,
+    rows: &[String],
+) -> Result<(), String> {
+    if !rows.iter().any(|r| {
+        r.starts_with("LocalListener50\t")
+            || r.starts_with("UnionListener50\t")
+            || r.starts_with("RegionOrder50\t")
+            || r.contains(super::order::PREFIX)
+    }) {
+        return Ok(());
+    }
+    delivery_claims(rows)?;
+    let sources = std::iter::once(main.to_owned())
+        .chain(includes.filter(|s| s.contains(EVENT)).map(str::to_owned))
+        .collect::<Vec<_>>();
+    super::single::verify(&sources, rows)?;
+    observers(&sources, rows)?;
+    Ok(())
+}
+
 // The map can move a worker to an include. Count each physical component,
 // and distinguish the real foreground from the generated rollback worker.
 // Two copies of one must never substitute for the missing other one.
@@ -431,6 +507,23 @@ mod tests {
             "RegionHandler49\t1\tgt\tCallback".into(),
             "RegionBatch49\tlib:1\tInit\t[[\"create\",\"a[1]\",\"circle\",\"1\",\"1\",\"1\"],[\"vacant\",\"a[2]\"],[\"create\",\"a[0]\",\"circle\",\"1\",\"1\",\"1\"],[\"bind\",\"a[1]\",\"gt\",\"true\"],[\"clear\",\"flag\"]]".into()
         ]
+    }
+    #[test]
+    fn receiver_claim_requires_actual_order_journal_and_single_target() {
+        let mut r = rows();
+        let mut plan = super::super::order::Plan::default();
+        let report = Report::parse(&r).unwrap();
+        plan.batch(report.recipe("flag").unwrap(), &report.handlers[&1], true)
+            .unwrap();
+        let detail = plan.finish()["gt"].detail("Callback").unwrap().1;
+        r.push(format!("Supported\ttrigger\tgt\t{detail}"));
+        assert!(delivery_claims(&r).is_ok());
+        let mut collision = r.clone();
+        collision.push("UnionListener50\ta[1]\tother\tOnOther\ttrue\tbase\textra".into());
+        assert!(delivery_claims(&collision).is_err());
+        assert!(verify_delivery("", std::iter::empty(), &r).is_err());
+        r.remove(1);
+        assert!(delivery_claims(&r).is_err());
     }
     #[test]
     fn holes_and_duplicate_claims() {

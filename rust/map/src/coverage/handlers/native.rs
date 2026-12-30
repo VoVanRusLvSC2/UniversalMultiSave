@@ -123,13 +123,14 @@ impl Build for Native<'_> {
         let slots = m.entry.slots.clone();
         let counts = (m.presentation.conditions, m.presentation.guards);
         let verify_batches = !m.regions.batches.batches.is_empty();
+        let verify_placements = !m.presentation.placement_report.is_empty();
         let program = m
             .program(adapter, review, hooks, helpers)
             .map_err(invalid)?;
         let (xml, compiled) = program
             .link(&mut ast, &effects, &id, Some(counts))
             .map_err(super::failed)?;
-        // A vision claim must match the phase bodies that actually ship.
+        // Compare claims with the linked phase bodies that actually ship.
         let rows = compiled
             .review
             .lines()
@@ -138,6 +139,10 @@ impl Build for Native<'_> {
         let words = ums_galaxy::tokens(compiled.code.trim_start_matches('\u{feff}'))
             .map(|t| t.map(|t| t.text).map_err(|e| invalid(e.to_string())))
             .collect::<io::Result<Vec<_>>>()?;
+        if verify_placements {
+            ast.verify_doodad_actions(compiled.code.trim_start_matches('\u{feff}'), &rows)
+                .map_err(super::failed)?;
+        }
         ums_galaxy::vision::packed::transaction_with_includes(
             &words,
             &rows,
@@ -156,6 +161,12 @@ impl Build for Native<'_> {
             ums_galaxy::transfer::listeners::packed::verify(&words, &rows, true)
                 .map_err(invalid)?;
         }
+        ums_galaxy::transfer::listeners::packed::verify_delivery(
+            &compiled.code,
+            compiled.locals.values().map(String::as_str),
+            &rows,
+        )
+        .map_err(invalid)?;
         publication::publish_linked(input, output, &id, &slots, &xml, &compiled)
     }
 }
@@ -366,6 +377,22 @@ impl Module {
         let mut checks = strings(&self.triggers["callbackChecks"])?;
         let mut hooks = Hooks::new();
         let mut schema = Schema::default();
+        if !self.presentation.placement_report.is_empty() {
+            // Previous native builds stored handles without a journal.
+            // An absent override in an old bank is not a map default.
+            schema.add(
+                "placement-journal-v1",
+                &[Value::Text(self.presentation.placement_report.clone())],
+            );
+            hooks
+                .entry("capture".into())
+                .or_default()
+                .push("UMSD47_IO(true);".into());
+            hooks
+                .entry("restore".into())
+                .or_default()
+                .push("UMSD47_IO(false);".into());
+        }
         for note in panel_proofs {
             schema.add("native-panel50", &[Value::Text(note)]);
         }

@@ -14,6 +14,8 @@ pub struct Journal {
     pub unit_inputs: ums_galaxy::events::selectors::Bindings,
 
     pub shared: Names,
+    pub delivery:
+        std::collections::HashMap<String, ums_galaxy::transfer::listeners::order::Delivery>,
     pub circles: Vec<(String, Circle)>,
     pub batches: Vec<usize>,
     pub unions: Vec<String>,
@@ -98,6 +100,7 @@ impl Journal {
             .and_then(serde_json::Value::as_object_mut)
             .ok_or_else(|| Failure::Query("Missing startup subscriptions".into()))?;
         self.shared.clear();
+        let mut order = ums_galaxy::transfer::listeners::order::Plan::default();
         let mut put = |field: &str, callback: &str, kind: Source, count: usize| {
             if matches!(kind, Source::Shared) {
                 self.shared.insert(field.to_owned());
@@ -116,22 +119,32 @@ impl Journal {
         for (field, (_, callback, _)) in &self.key_inputs {
             put(field, callback, Source::Key, 1);
         }
-        for batch in &regions.batches.batches {
+        for (index, batch) in regions.batches.batches.iter().enumerate() {
+            order
+                .batch(
+                    &batch.ops,
+                    &batch.handlers,
+                    self.batches.contains(&(index + 1)),
+                )
+                .map_err(Failure::InvalidPlan)?;
             for (field, callback) in &batch.handlers {
                 put(field, callback, Source::Shared, 1);
             }
         }
-        for (area, (field, callback, ..)) in &regions.listeners.unions {
+        for (area, (field, callback, enter, ..)) in &regions.listeners.unions {
             if self.unions.contains(area) {
+                order.union(area, field, callback, enter);
                 put(field, callback, Source::Shared, 1);
             }
         }
         for (_, (field, callback, ..)) in &regions.listeners.local {
+            order.local(field, callback);
             put(field, callback, Source::Shared, 1);
         }
         for (field, (_, callback, ..)) in &self.circles {
             put(field, callback, Source::Circle, 1);
         }
+        self.delivery = order.finish();
         Ok(())
     }
 
