@@ -15,7 +15,6 @@ from ums_scenario.analysis import vision
 from ums_scenario.analysis.dependencies import dependency_files, dependency_scope, library_cinema
 from ums_scenario.analysis.call_graph import functions, suspending
 from ums_scenario.analysis.globals import scan_scripts
-from ums_scenario.analysis.ownership import trigger_ids
 from ums_scenario.analysis.records import pin_fields
 from ums_scenario.compiler.custom import gate_callbacks
 from ums_scenario.compiler.frames import CAPACITY
@@ -272,12 +271,14 @@ def expand(
     owners = {}
     runtime = events = ""
     if expanded:
-        pins = pin_fields(root, code, reference)
         if reference is None:
-            from ums_scenario.analysis.records import global_ids
-            variables, trigger_names = global_ids(source, root, code, revision)
-            pins.update(variables)
-            pins.update(trigger_ids(root, original, trigger_names, revision))
+            from ums_scenario.editor_transaction import apply
+            edits, pins = core.editor_bindings(
+                _analysis(), source, snapshot(root), code, original, revision or ""
+            )
+            apply(root, edits)
+        else:
+            pins = pin_fields(root, code, reference)
         recipes = vision.regions(original, require_complete=True)
         marker_origin = code
         marker_source, markers = objective_pings(marker_origin, lifecycle)

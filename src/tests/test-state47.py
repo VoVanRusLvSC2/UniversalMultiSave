@@ -1094,6 +1094,27 @@ assert not trigger_ids(tree,source)
 assert trigger_ids(tree,source,revision=rev)=={opaque:"script:"+rev+"/"+opaque}
 assert not trigger_ids(tree,source+"void Stop(){ TriggerDestroy("+opaque+"); }",revision=rev)
 assert not trigger_ids(tree,source.replace("_Func","_Other"),revision=rev)
+from ums_scenario.frontend.recovery_ast import _analysis
+from ums_scenario.native import core
+
+with TemporaryDirectory() as folder:
+    directory = Path(folder)
+    xml = ('<TriggerData><Root><Item Type="Trigger" Id="A"/></Root>'
+           '<Element Type="Trigger" Id="A"/></TriggerData>')
+    def resolve(extra=""):
+        edits, pins = core.editor_bindings(_analysis(), directory, xml, source, source+"\n"+extra, rev)
+        assert not edits
+        return pins
+    assert resolve() == {opaque: "script:"+rev+"/"+opaque}
+    labels = directory/"frFR.SC2Data"/"LocalizedData"
+    labels.mkdir(parents=True)
+    (labels/"TriggerStrings.txt").write_text("Trigger/Name/A=abcdefghijklmnop", encoding="utf-8-sig")
+    assert resolve() == {opaque: "A"}
+    assert not resolve("void Stop(){ TriggerDestroy("+opaque+"); }")
+    assert not resolve("void Replace(){ "+opaque+"=other; }")
+_, review = generate("trigger gt_UMSStart; trigger gt_UMSShop; trigger gt_umsReward;", [], [])
+assert "gt_UMSStart" not in review and "gt_UMSShop" in review and "gt_umsReward" in review, review
+print("PASS editor bindings across locales, revision fallback and destructive sibling includes")
 print("PASS native preset base type and single-owner trigger identity limited to a map revision")
 
 named_actor="""    actor[2] lv_pending;

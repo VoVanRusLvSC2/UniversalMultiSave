@@ -11,6 +11,7 @@ use ums_recovery::{analysis::Analysis, Failure};
 
 #[derive(Default)]
 pub(super) struct Imports {
+    pub constants: Vec<ums_galaxy::inventory::Constant>,
     pub delays: BTreeSet<String>,
     pub candidates: Candidates,
     pub notes: Vec<String>,
@@ -54,8 +55,12 @@ impl Imports {
                     continue;
                 }
                 result.delays.extend(ast.timed_helpers(&body, &lib)?);
+                let script = format!("{header}\n{body}");
+                result.constants.extend(
+                    crate::library::fields::constants(&lib, &script)
+                        .map_err(Failure::InvalidPlan)?,
+                );
                 if names.iter().any(|name| name.starts_with(&prefix)) {
-                    let script = format!("{header}\n{body}");
                     let mut handles = ast.global_triggers(&script)?;
                     handles.retain(|name| name.starts_with(&prefix) && names.contains(name));
                     callbacks.extend(ast.imported_handlers(&format!("{script}\n{code}"), handles)?);

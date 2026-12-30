@@ -181,6 +181,9 @@ impl Request {
                     .iter()
                     .filter(|row| row.starts_with("Blocked\t"))
                     .count();
+                report["editorStorage"] = serde_json::json!({
+                    "revision":module.revision,"pins":module.pins.len(),"fields":module.fields.len()
+                });
                 report["scriptStorage"] = serde_json::json!({
                     "scope":"map-custom-scripts-and-local-includes",
                     "fields":module.state.plan.storage.fields.len(),

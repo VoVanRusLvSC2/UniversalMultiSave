@@ -120,6 +120,38 @@ enum RecordPlan {
     Skip,
 }
 
+/// Project immutable size expressions from the selected provider. Imported
+/// mutable globals still need their own type and lifetime evidence.
+pub fn constants(
+    library: &str,
+    source: &str,
+) -> Result<Vec<ums_galaxy::inventory::Constant>, String> {
+    use ums_galaxy::declarations::{declarations, Detail};
+    let mut facts = Evidence {
+        library: library.to_owned(),
+        ..Default::default()
+    };
+    let mut rows = Vec::new();
+    for declaration in declarations(source)? {
+        if let Detail::Constant(tokens) = declaration.detail {
+            facts
+                .rows
+                .push((declaration.name.into(), "const".into(), 0));
+            rows.push((
+                declaration.name.to_owned(),
+                tokens.into_iter().map(String::from).collect(),
+            ));
+        }
+    }
+    let indices = facts.plan().declarations;
+    let mut selected = indices.into_iter().peekable();
+    Ok(rows
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, row)| selected.next_if_eq(&i).map(|_| row))
+        .collect())
+}
+
 impl Evidence {
     fn record_plan(
         &self,
@@ -360,6 +392,42 @@ impl Evidence {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn external_bounds_use_provider_order_and_respect_local_ownership() {
+        use ums_galaxy::inventory::project::{collect, Declarations};
+        let constants = constants(
+            "LibA",
+            "
+            const int libA_N=4;
+            const int libB_N=12;
+            const int libA_N=10;
+            const int libA_Count=libA_N+1;
+            int libA_gv_value;
+        ",
+        )
+        .unwrap();
+        assert_eq!(constants.len(), 2);
+        let imported = Declarations {
+            constants,
+            ..Default::default()
+        };
+        let plan = collect("", &[], &[], &[], imported, vec![]).unwrap();
+        let sizes = plan.storage.external_sizes;
+        assert_eq!(sizes["libA_N"], 4);
+        assert_eq!(sizes["libA_Count"], 5);
+        assert!(!sizes.contains_key("libB_N"));
+        let input = Declarations {
+            constants: vec![("libA_N".into(), vec!["4".into()])],
+            ..Default::default()
+        };
+        let locals = vec![(
+            "const int libA_N=2; int[libA_N] progress;".into(),
+            Default::default(),
+        )];
+        let plan = collect("", &locals, &[], &[], input, vec![]).unwrap();
+        assert_eq!(plan.storage.fields[0].2[0].1, "2");
+    }
+
     fn field(name: &str, kind: &str) -> Row {
         (name.to_string(), kind.to_string(), 0)
     }

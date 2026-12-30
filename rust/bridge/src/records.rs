@@ -19,6 +19,22 @@ fn pin_records(
     })
 }
 #[pyfunction]
+fn editor_bindings(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    folder: std::path::PathBuf,
+    xml: &str,
+    code: &str,
+    combined: &str,
+    revision: &str,
+) -> PyResult<(Vec<ums_map::gui::transaction::Patch>, Bindings)> {
+    ast.with(py, |a| {
+        let (tx, pins) = records::document::bindings(a, &folder, xml, code, combined, revision)?;
+        Ok((tx.patches(), pins))
+    })
+}
+
+#[pyfunction]
 fn record_globals(
     py: Python<'_>,
     ast: &RecoveryAnalysis,
@@ -60,6 +76,7 @@ fn member_ownership(
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(pin_records, module)?)?;
+    module.add_function(wrap_pyfunction!(editor_bindings, module)?)?;
     module.add_function(wrap_pyfunction!(record_globals, module)?)?;
     module.add_function(wrap_pyfunction!(record_compatible, module)?)?;
     module.add_function(wrap_pyfunction!(trigger_identities, module)?)?;

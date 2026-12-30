@@ -3,6 +3,12 @@
 use crate::transfer::{registry::layout::declaration, Axes, Names, Routes};
 use std::collections::HashMap;
 
+/// Exclude only the current startup handle and the two legacy entry points.
+/// A map-owned name sharing their prefix is still part of the checkpoint.
+pub fn runtime_trigger(path: &str) -> bool {
+    ["gt_UMSStart", "gt_UMSInitialize", "gt_UMS"].contains(&path)
+}
+
 #[derive(Default)]
 pub struct Declarations {
     pub expanded: bool,
@@ -205,10 +211,7 @@ impl Declarations {
         axes: &Axes,
     ) -> (bool, Option<String>) {
         let message = |mode: &str, detail: &str| Some(format!("{mode}\t{kind}\t{path}\t{detail}"));
-        if path
-            .get(..6)
-            .is_some_and(|head| head.eq_ignore_ascii_case("gt_ums"))
-        {
+        if kind == "trigger" && runtime_trigger(path) {
             return (false, None);
         }
         if self.unused.contains(path) && (kind != "revealer" || self.owners.contains_key(name)) {

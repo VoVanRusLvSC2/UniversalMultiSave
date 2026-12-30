@@ -21,6 +21,9 @@ use ums_recovery::{
 };
 
 pub struct Module {
+    pub revision: String,
+    pub pins: crate::gui::records::Bindings,
+    pub fields: Vec<ums_galaxy::storage::Field>,
     pub state: crate::gui::storage::State,
     pub wait_sites: usize,
     pub entry: entry::Entry,
@@ -50,7 +53,9 @@ impl Module {
             .chain(&out.runtime.frames.notes)
             .collect::<Vec<_>>();
         let plan = &self.state.plan;
-        json!({"scriptStorage":{
+        json!({"editorStorage":{
+            "revision":self.revision,"pins":self.pins,"fields":self.fields
+        },"scriptStorage":{
             "scope":"map-custom-scripts-and-local-includes",
             "fields":plan.storage.fields,"handles":self.state.hints,
             "sizes":plan.storage.external_sizes,"bankDiagnostics":plan.banks,
@@ -88,6 +93,9 @@ impl Compiler<'_> {
             cache: &self.cache,
             policy: Policy::Memory,
         };
+        // Startup staging writes MapScript. Keep the same pre-edit identity as the packager.
+        let revision =
+            crate::sources::revision(folder).map_err(|e| Failure::InvalidPlan(e.to_string()))?;
         let entry = entry::prepare(
             &ast,
             &effects,
@@ -130,12 +138,17 @@ impl Compiler<'_> {
             .collect();
         files.sort_by_key(|(path, _)| *path);
         let published = files.into_iter().map(|(_, body)| body).collect();
+        let imported =
+            imports::Imports::resolve(&mut ast, &effects, adapter, folder, roots, &bodies[0])?;
         let state = crate::gui::storage::collect(
             &ast,
             &entry.document,
             &bodies[0],
             published,
-            Default::default(),
+            ums_galaxy::inventory::project::Declarations {
+                constants: imported.constants,
+                ..Default::default()
+            },
             aliases,
             &bodies,
         )?;
@@ -168,8 +181,31 @@ impl Compiler<'_> {
         }
         let cinema = film.then(|| ums_galaxy::frames::cinema::module(films.campaign > 0));
         let code = films.code;
-        let imported =
-            imports::Imports::resolve(&mut ast, &effects, adapter, folder, roots, &code)?;
+        let combined = format!("{code}\n{}", bodies.join("\n"));
+        let (edits, pins) = crate::gui::records::document::bindings(
+            &mut ast, folder, &xml, &code, &combined, &revision,
+        )?;
+        let xml = edits.apply(&xml).map_err(Failure::InvalidPlan)?;
+        let mut sizes: Vec<_> = state
+            .plan
+            .storage
+            .external_sizes
+            .iter()
+            .map(|(key, n)| (key.clone(), *n))
+            .collect();
+        sizes.sort();
+        let mut fields = ast
+            .declarations(&combined, sizes, false, true)?
+            .ok_or_else(|| Failure::InvalidPlan("Missing editor declarations".into()))?;
+        // A declaration exported by both the GUI and a script has one owner.
+        fields.retain(|(path, kind, _)| {
+            !state
+                .plan
+                .storage
+                .roots
+                .contains(ums_galaxy::inventory::domains::root(path))
+                && !(kind == "trigger" && ums_galaxy::inventory::policy::runtime_trigger(path))
+        });
         let (timed, cleanup) = ast.visual_factories(&code, &imported.delays, &bodies)?;
         if let Some((index, updated, _)) = cleanup {
             bodies[index] = updated;
@@ -192,6 +228,7 @@ impl Compiler<'_> {
                 .map(str::to_owned)
                 .chain(library.waits)
                 .collect(),
+            records_checked: true,
             registry: Some(&registry),
             claims: Some(inputs.labels),
             regions: anchors::placed_regions(folder).ids,
@@ -222,6 +259,9 @@ impl Compiler<'_> {
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
+            revision,
+            pins,
+            fields,
             state,
             wait_sites,
             entry,
@@ -273,13 +313,15 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let folder = temp.path().join("Campaign.SC2Map");
         fs::create_dir(&folder).unwrap();
-        let xml = r#"<TriggerData><Root><Item Type="Trigger" Id="A"/></Root>
+        let xml = r#"<TriggerData><Root><Item Type="Trigger" Id="A"/><Item Type="Variable" Id="V"/></Root>
+            <Element Type="Variable" Id="V"><VariableType><Type Value="int"/><ArraySize Value="1"/></VariableType></Element>
             <Element Type="CustomScript" Id="B"><ScriptCode>int[3] progress; int stale;</ScriptCode></Element>
             <Element Type="Trigger" Id="A"><Identifier>Pay</Identifier>
             <Action Type="FunctionCall" Id="W"/></Element>
             <Element Type="FunctionCall" Id="W"><FunctionDef Library="Ntve" Id="00000242"/></Element></TriggerData>"#;
         let script = r#"include "TriggerLibs/NativeLib"
 int[3] progress;
+int[2] gv_abcdefghijklmnop;
 trigger gt_Pay;
 bool gt_Pay_Func(bool testConds, bool runActions) {
     if (!runActions) {return true;}
@@ -300,6 +342,14 @@ void InitMap() {
         ] {
             fs::write(folder.join(path), text).unwrap();
         }
+        let labels = folder.join("frFR.SC2Data/LocalizedData");
+        fs::create_dir_all(&labels).unwrap();
+        fs::write(
+            labels.join("TriggerStrings.txt"),
+            "\u{feff}Variable/Name/V=abcd efgh ijkl mnop",
+        )
+        .unwrap();
+        let original_revision = crate::sources::revision(&folder).unwrap();
         let project = Project::plan(
             &folder,
             crate::project::Options {
@@ -319,6 +369,16 @@ void InitMap() {
         let before = snapshot();
         let module = compile(&project, Path::new("unused"), &root, temp.path()).unwrap();
         assert_eq!(module.wait_sites, 1);
+        assert_eq!(module.revision, original_revision);
+        assert!(module
+            .fields
+            .iter()
+            .all(|(path, _, _)| path != "gt_UMSStart" && path != "progress[i0]"));
+        assert_eq!(module.pins["gv_abcdefghijklmnop[i0]"], "V");
+        assert!(module
+            .fields
+            .iter()
+            .any(|(path, kind, _)| path == "gv_abcdefghijklmnop[i0]" && kind == "int"));
         let artifact = module.artifact();
         let fields = artifact["scriptStorage"]["fields"].as_array().unwrap();
         assert_eq!(fields.len(), 1);

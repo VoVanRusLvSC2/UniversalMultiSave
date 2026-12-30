@@ -159,6 +159,89 @@ pub fn globals(
     Ok(super::globals(&rows, &objects(&doc), locales, revision))
 }
 
+/// The editor can omit identifiers in one locale and provide them in another.
+/// Consider all translations together so a conflicting label stays ambiguous.
+fn labels(folder: &std::path::Path) -> std::io::Result<Vec<String>> {
+    let mut locales = Vec::new();
+    for item in std::fs::read_dir(folder)? {
+        let item = item?;
+        if !item
+            .file_name()
+            .to_string_lossy()
+            .to_ascii_lowercase()
+            .ends_with(".sc2data")
+            || !item.file_type()?.is_dir()
+        {
+            continue;
+        }
+        let file = item.path().join("LocalizedData/TriggerStrings.txt");
+        if file.try_exists()? {
+            locales.push(crate::xml::read(&file)?);
+        }
+    }
+    Ok(locales)
+}
+
+fn triggers(doc: &Document<'_>, inferred: &Bindings) -> Vec<(String, String)> {
+    children(doc.root_element())
+        .filter(|node| {
+            node.has_tag_name("Element")
+                && node.attribute("Type") == Some("Trigger")
+                && child(*node, "Disabled").is_none()
+        })
+        .map(|node| {
+            let id = attr(node, "Id");
+            let name = child(node, "Identifier")
+                .and_then(|n| n.text())
+                .filter(|s| !s.is_empty())
+                .or_else(|| inferred.get(&id).map(String::as_str))
+                .unwrap_or_default();
+            (name.to_owned(), id)
+        })
+        .collect()
+}
+
+/// Only record members receive XML edits. Resolve the map globals against the
+/// export alone, but reject trigger identities invalidated in sibling includes.
+pub fn bindings(
+    ast: &mut Analysis<'_>,
+    folder: &std::path::Path,
+    xml: &str,
+    code: &str,
+    combined: &str,
+    revision: &str,
+) -> Result<(Transaction, Bindings), Failure> {
+    let (edits, mut pins) = prepare(ast, xml, code, None)?;
+    let doc = Document::parse(xml).map_err(|e| Failure::InvalidPlan(e.to_string()))?;
+    let locales = labels(folder).map_err(|e| Failure::InvalidPlan(e.to_string()))?;
+    let rows = ast.declarations(code, vec![], false, false)?;
+    let (variables, inferred) = super::globals(
+        rows.as_deref().unwrap_or_default(),
+        &objects(&doc),
+        locales,
+        revision,
+    );
+    pins.extend(variables);
+    let declarations = if revision.is_empty() || !combined.contains("gt_") {
+        Vec::new()
+    } else if combined.trim_end() == code.trim_end() {
+        rows.unwrap_or_default()
+    } else {
+        ast.declarations(combined, vec![], false, false)?
+            .unwrap_or_default()
+    };
+    pins.extend(
+        ums_galaxy::inventory::identity::trigger_ids(
+            combined,
+            triggers(&doc, &inferred),
+            &declarations,
+            revision,
+        )
+        .map_err(Failure::InvalidPlan)?,
+    );
+    Ok((edits, pins))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

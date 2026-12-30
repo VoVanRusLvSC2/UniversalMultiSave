@@ -27,7 +27,7 @@ pub fn plan(
     let removed: HashSet<_> = destroyed.into_iter().collect();
     let targets: BTreeSet<_> = registered
         .into_iter()
-        .filter(|t| !removed.contains(t) && !t.to_ascii_lowercase().starts_with("gt_ums"))
+        .filter(|t| !removed.contains(t) && !crate::inventory::policy::runtime_trigger(t))
         .collect();
     let mut seen = HashSet::new();
     let mut events = Vec::new();
