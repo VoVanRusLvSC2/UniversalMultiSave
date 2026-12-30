@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3410
+
+The Rust compiler at `cb29fc23` resolves a persistent button array whose literal slots belong to different startup windows. It checks each constructor, direct use and click registration. The generated owner selector returns an invalid dialog for vacant cells. Only proven occupied slots can be read by the scenario. The binding signature includes the sorted slot-to-window mapping.
+
+In Ultimate Boss Battles, two buttons in one nine-cell array belong to a record field and a different indexed dialog. The other seven cells are empty. This closed one Partial field (26 to 25). The new Boss build requires a fresh checkpoint. Its binding signature changed from `dff743e0ee5761eb` to `fc52b8fef9d70bb1`.
+
+All 12 packages passed the startup check, handler audit, field audit and replays for empty UI and clocks. Comparing all 9,291 fields with R3408 gave 144 to 143 Partial, zero missing fields, downgrades, new Partial, Blocked, Unsupported or Unstable results. Escape retained 14 Partial fields and zero blocked handlers. The other 11 maps' scripts matched their last verified packages byte for byte (R3409 for Star Party and Mining Station, R3408 for the rest).
+
+From `src`, run `node tests/test-indexed-owner55.mjs` with an optional exported Galaxy script containing the selector. The Boss simulation ran 100 restores, including changed handle IDs, swapped seats, interrupted fades and checks for wrong parents, occupied holes and missing bank entries. The first unobserved fade value is approximate. Rust tests passed for the map library (280) and packed handler verifier (30). These checks use a simulated engine. SC2 playback and multiplayer remain unverified.
+
 ## Registered panel compatibility check R3409
 
 The R3408 per-table preflight rejected missing row metadata. The outer `Bindings19` signature could still match an older map with the same public fields. The Rust host now includes the ordered panel modules and their window identities in the binding signature. This lets the loader reject an incompatible bank before restoring those fields.
