@@ -326,8 +326,10 @@ mod tests {
     #[test]
     fn idle_timer_retains_owner_width_and_skips_construction() {
         let f = field("windows", "TimerWindow");
-        let mut clocks = Clocks::default();
-        clocks.plan = expanded();
+        let mut clocks = Clocks {
+            plan: expanded(),
+            ..Default::default()
+        };
         clocks
             .lifetimes
             .idle

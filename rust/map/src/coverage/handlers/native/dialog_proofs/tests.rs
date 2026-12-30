@@ -73,12 +73,14 @@ fn journal_keeps_the_owner_guard_and_rechecks_after_prepare() {
 
 #[test]
 fn stale_verdict_does_not_publish_any_modules_or_edits() {
-    let mut proof = Dialogs::default();
-    proof.edits = vec![
-        ("first".into(), "changed".into()),
-        ("absent".into(), "new".into()),
-    ];
-    proof.modules.push("helper".into());
+    let proof = Dialogs {
+        edits: vec![
+            ("first".into(), "changed".into()),
+            ("absent".into(), "new".into()),
+        ],
+        modules: vec!["helper".into()],
+        ..Default::default()
+    };
     let mut report = vec!["first".into()];
     let mut lines = vec![];
     assert!(proof
