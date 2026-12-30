@@ -55,6 +55,13 @@ missing=8;
 UMSD47_IO(false);
 expect(!messages.length && errors.length===1 && errors[0][0]==="UMS.VerifyError","missing late target");
 missing=null;
+errors.length=0;
+const recordHeight=globalThis.DataTableSetFixed;
+globalThis.DataTableSetFixed=(scope,key,value)=>recordHeight(scope,key,key.endsWith("Z")?value+1:value);
+UMSD47_IO(false);
+expect(errors.length===1 && errors[0][1].includes("height journal mismatch"),"lost height write");
+globalThis.DataTableSetFixed=recordHeight;
+messages.length=0;
 for(const [key,value] of [...bank]){
     if(!key.startsWith("F") && !key.startsWith("C")) continue;
     errors.length=0;

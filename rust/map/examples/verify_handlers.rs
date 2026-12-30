@@ -243,10 +243,11 @@ fn main() -> io::Result<()> {
         ordered::verify(&words, &rows)?;
         let root = folder.canonicalize()?;
         let mut includes = Vec::new();
-        if rows
-            .iter()
-            .any(|r| r.starts_with("VisionOwned50\t") || r.starts_with("VisionRetired50\t"))
-        {
+        if rows.iter().any(|r| {
+            r.starts_with("VisionOwned50\t")
+                || r.starts_with("VisionRetired50\t")
+                || r.starts_with("PlacementField51\t")
+        }) {
             for entry in data["includes"]
                 .as_array()
                 .ok_or_else(|| invalid("Missing include list"))?
@@ -261,6 +262,12 @@ fn main() -> io::Result<()> {
                 includes.push(fs::read_to_string(file)?);
             }
         }
+        ums_galaxy::presentation::doodads::fields::verify(
+            &words,
+            &rows,
+            includes.iter().map(String::as_str),
+        )
+        .map_err(invalid)?;
         ums_galaxy::vision::packed::transaction_with_includes(
             &words,
             &rows,

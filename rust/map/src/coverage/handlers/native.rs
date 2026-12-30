@@ -154,6 +154,12 @@ impl Build for Native<'_> {
             ast.verify_doodad_actions(compiled.code.trim_start_matches('\u{feff}'), &rows)
                 .map_err(super::failed)?;
         }
+        ums_galaxy::presentation::doodads::fields::verify(
+            &words,
+            &rows,
+            compiled.locals.values().map(String::as_str),
+        )
+        .map_err(invalid)?;
         ums_galaxy::clicks::packed::verify_active(
             &words,
             &rows,
@@ -287,6 +293,19 @@ impl Module {
         let mut clocks = Clocks::from_inventory(inv).map_err(|e| format!("{e:?}"))?;
         let plan = &mut clocks.plan;
         plan.sparse = std::mem::take(&mut self.linking.sparse);
+        let placements = ums_galaxy::presentation::doodads::fields::collect(
+            &schedule.fields,
+            &self.presentation.placement_report,
+            [
+                self.output.code.as_str(),
+                self.output.runtime.frames.script.as_str(),
+            ]
+            .into_iter()
+            .chain(self.includes.iter().map(|(_, code)| code.as_str())),
+        );
+        for field in placements.keys() {
+            plan.sparse.remove(field);
+        }
         let absent = absent::Absent::bind(self, plan, &schedule.fields)?;
         plan.static_refs = serde_json::from_value(self.triggers["staticRefs"].clone())
             .map_err(|e| e.to_string())?;
@@ -587,6 +606,11 @@ impl Module {
                 && !ui.shared.derived(&f.path)
                 && !vacancies.contains(f.path.as_str())
             {
+                if let Some(receipt) = placements.get(&f.path) {
+                    report.push(receipt.clone());
+                    defaults.push(format!("Supported\tdoodad\t{}\tPlaced height. Identity, original Z and override journal checked. Rendered height has no native readback.", f.path));
+                    continue;
+                }
                 if matches!(f.kind.as_str(), "bank" | "doodad") {
                     defaults.push(format!("Partial\t{}\t{}\tReference by map identity only. External state stays live.",f.kind,f.path));
                     continue;

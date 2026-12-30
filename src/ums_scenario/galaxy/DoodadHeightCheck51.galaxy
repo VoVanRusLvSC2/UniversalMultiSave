@@ -1,0 +1,7 @@
+        // The actor API has no Z getter. Check the replay journal, including
+        // removal of a future override, before another checkpoint can use it.
+        if (UMS_LoadBool(k+"V")!=DataTableValueExists(true,k+"Z") ||
+            (UMS_LoadBool(k+"V") && DataTableGetFixed(true,k+"Z")!=UMS_LoadReal(k+"Z"))) {
+            DataTableSetString(true,"UMS.VerifyError","Doodad height journal mismatch "+k);
+            return;
+        }

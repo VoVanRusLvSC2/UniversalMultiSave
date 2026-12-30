@@ -3,6 +3,7 @@
 use crate::keys::fingerprint;
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod fields;
 mod packed;
 pub use packed::verify;
 
@@ -182,6 +183,14 @@ impl Journal {
         io = io
             .replace("@saveTint", save)
             .replace("@loadTint", load)
+            .replace(
+                "@heightCheck",
+                if self.heights.is_empty() {
+                    ""
+                } else {
+                    galaxy!("DoodadHeightCheck51")
+                },
+            )
             .replace("@tintTarget", condition);
         let colors = self.tints.as_ref().filter(|t| !t.is_empty());
         if let Some(colors) = colors {

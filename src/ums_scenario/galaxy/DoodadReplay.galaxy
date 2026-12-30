@@ -38,6 +38,7 @@ void UMSD47_One(int placed,bool save) {
                 DataTableSetString(true,"UMS.FieldReport","Unknown earlier height "+k);
             }
         }
+@heightCheck
     }
 }
 void UMSD47_IO(bool save) {
