@@ -39,6 +39,58 @@ fn example(timed: bool, table: bool) -> (String, Vec<String>) {
 }
 
 #[test]
+fn provider_seats_require_verified_adoption_and_remapping() {
+    use crate::{inventory::policy::Field, vision::Registry};
+    let fields = vec![Field {
+        kind: "revealer".into(),
+        path: "eyes[i0]".into(),
+        axes: vec![("i0".into(), "7".into())],
+    }];
+    let provider = HashMap::from([("eyes".to_owned(), 19)]);
+    let registry = Registry::new(vec![10, 19], fields, None, provider.clone()).unwrap();
+    let proofs = registry.adopted(&provider, &[]);
+    assert_eq!(
+        proofs,
+        vec![("eyes[i0]".into(), 1, Rule::Adopted { recipe: 5, id: 19 })]
+    );
+    assert!(registry
+        .adopted(&HashMap::from([("eyes".to_owned(), 10)]), &[])
+        .is_empty());
+    assert!(registry.adopted(&provider, &proofs).is_empty());
+    let image = registry
+        .generate(
+            &Default::default(),
+            &Default::default(),
+            &proofs,
+            &Default::default(),
+        )
+        .unwrap()
+        .unwrap();
+    let mut report = describe(&image.entries, &image.recipes);
+    report.extend(
+        [
+            "VisionCursor50\tentry",
+            "VisionPreflight50\tentry",
+            "Supported\trevealer\teyes[i0]\tFixed region source.",
+        ]
+        .map(String::from),
+    );
+    let gate = crate::templates::sections(galaxy!("TransferPhases"))["checkVision"];
+    let script=format!("{}\n{}\nbool UMS_AutoCheckFields(){{{gate} return true;}}\nvoid UMS_AutoCapture(){{{}}}\nvoid UMS_AutoApply(){{{}}}",image.header,image.state,image.capture.join(" "),image.restore.join(" "));
+    let audit = |s: &str| transaction(&tokens(s).unwrap(), &report);
+    assert_eq!(audit(&script), Ok(true));
+    for event in [
+        "UMSR47_Adopt(eyes[p],p,RegionFromId(19));",
+        "i0=UMS_GetMappedPlayer(i0);",
+        "umsr47Player[slot]!=i0",
+        "UMSR47_ExternalVision();",
+    ] {
+        assert!(script.contains(event));
+        assert!(audit(&script.replace(event, "false")).is_err());
+    }
+}
+
+#[test]
 fn retirement_counts_both_script_and_local_includes() {
     let cleanup = components::cleanup(true).unwrap();
     let local = format!("void UMSR50_RememberRelease(revealer h);\n{cleanup}");

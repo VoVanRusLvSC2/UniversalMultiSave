@@ -47,7 +47,9 @@ pub(crate) fn codes(py: Python<'_>, value: &Rule) -> PyResult<Py<PyAny>> {
         Rule::Entire => 1,
         Rule::Placed(ids) if ids.len() == 1 => ids[0],
         Rule::Placed(ids) => return Ok(PyTuple::new(py, ids)?.into_any().unbind()),
-        Rule::Dynamic => return Err(PyValueError::new_err("Unproven vision recipe")),
+        Rule::Dynamic | Rule::Adopted { .. } => {
+            return Err(PyValueError::new_err("Unproven vision recipe"))
+        }
     };
     Ok(single.into_pyobject(py)?.into_any().unbind())
 }
@@ -134,6 +136,8 @@ pub(crate) fn project(
         fields: fields(&read("rows")?)?,
         ids: read("ids")?.extract()?,
         external: read("external")?.extract()?,
+        adopted: Default::default(),
+        entries: Default::default(),
         labels: read("labels")?.extract()?,
         motion: read("motion")?.extract()?,
         mixed: read("mixed")?.extract()?,

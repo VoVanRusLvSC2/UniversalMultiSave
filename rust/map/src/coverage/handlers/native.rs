@@ -444,6 +444,18 @@ impl Module {
                 .map(|(_, n)| n.to_string())
                 .collect::<Vec<_>>()
                 .join(",");
+            if let Some(ums_galaxy::vision::codec::Rule::Adopted { recipe, id }) =
+                self.vision.recipes.get(path)
+            {
+                schema.add(
+                    "vision-player-v1",
+                    &[
+                        Value::Text(path.clone()),
+                        Value::Integer(*recipe as i128),
+                        Value::Integer(*id as i128),
+                    ],
+                );
+            }
             schema.add(
                 "vision-grid",
                 &[
@@ -467,7 +479,7 @@ impl Module {
                     Some(Rule::Owned) => Some(Vision::Owned),
                     Some(Rule::Empty) => Some(Vision::Empty),
                     Some(Rule::Entire) => Some(Vision::World),
-                    Some(Rule::Placed(_)) => Some(Vision::Fixed),
+                    Some(Rule::Placed(_) | Rule::Adopted { .. }) => Some(Vision::Fixed),
                     _ => None,
                 };
                 let grid = self

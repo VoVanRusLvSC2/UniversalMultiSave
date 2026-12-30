@@ -17,6 +17,10 @@ pub(super) fn verify(data: &Value, report: &str) -> io::Result<()> {
             Some("entire") => Rule::Entire,
             Some("dynamic") => Rule::Dynamic,
             Some("owned") => Rule::Owned,
+            None if value.get("adopted").is_some() => {
+                let (recipe, id) = serde_json::from_value(value["adopted"].clone())?;
+                Rule::Adopted { recipe, id }
+            }
             None if value.get("placed").is_some() => {
                 let rule = Rule::from_codes(serde_json::from_value(value["placed"].clone())?)
                     .map_err(invalid)?;
@@ -37,6 +41,7 @@ pub(super) fn verify(data: &Value, report: &str) -> io::Result<()> {
             "VisionOwned50",
             "VisionEntire50",
             "VisionRetired50",
+            "VisionProvider50",
         ]
         .contains(&s.split('\t').next().unwrap_or_default())
     };

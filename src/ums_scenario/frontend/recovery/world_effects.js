@@ -71,7 +71,7 @@ function umsStaticReferences(text, names, areasOnly=false) {
 
 // A library-owned revealer can join the map registry when its array index
 // is the player and its only writer takes the immediately preceding creation.
-function umsPlayerVision(text, candidate) {
+function umsPlayerVision(text, candidate, providerOnly=false) {
     const file=umsAnalysisFile("vision.galaxy",text);
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return 0;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -82,12 +82,20 @@ function umsPlayerVision(text, candidate) {
     while(visit.length) {
         const node=visit.pop();
         sdk_utils.forEachChild(node,c=>{visit.push(c);});
-        if(tag(node)!=="Identifier" || spell(node)!==candidate) continue;
+        if(tag(node)!=="Identifier") continue;
+        if(providerOnly && ["VisRevealerLastCreated","VisRevealerCreate","RegionFromId","VisRevealerEnable"].includes(spell(node)) &&
+           tag(node.parent)==="FunctionDeclaration" && node.parent.body) return 0;
+        if(spell(node)!==candidate) continue;
         const ref=node.parent;
         if(tag(ref)==="VariableDeclaration" && ref.name===node && !ref.initializer && ref.parent===file) continue;
         if(tag(ref)!=="ElementAccessExpression" || ref.expression!==node) return 0;
         const use=ref.parent;
-        if(call(use,"VisRevealerEnable",2) && use.arguments[0]===ref) continue;
+        if(call(use,"VisRevealerEnable",2) && use.arguments[0]===ref) {
+            // A provider-local toggle bypasses the observing map wrapper.
+            if(providerOnly) return 0;
+            continue;
+        }
+        if(providerOnly && (tag(use.parent)!=="ExpressionStatement" || use.parent.expression!==use)) return 0;
         if(region || tag(use)!=="BinaryExpression" || use.left!==ref || spell(use.operatorToken)!=="=" ||
            !call(use.right,"VisRevealerLastCreated",0) || tag(ref.argumentExpression)!=="Identifier") return 0;
         const list=use.parent?.parent?.statements;

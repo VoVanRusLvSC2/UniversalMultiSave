@@ -7,6 +7,7 @@ use super::{
 };
 use crate::{calls::Syntax, inventory::policy::Field, Kind};
 use std::collections::{BTreeMap, HashMap};
+mod copied;
 
 #[derive(Default, Debug, PartialEq)]
 struct Trace {
@@ -217,6 +218,16 @@ impl<'a> Index<'a> {
 /// Require the same direct uses before and after worker extraction. An
 /// unrecognized writer leaves the original partial codec in place.
 pub fn discover(original: &str, lowered: &[&str], fields: &[Field], known: &[Proof]) -> Vec<Proof> {
+    discover_with_entries(original, lowered, fields, known, &[])
+}
+
+pub fn discover_with_entries(
+    original: &str,
+    lowered: &[&str],
+    fields: &[Field],
+    known: &[Proof],
+    entries: &[(usize, String)],
+) -> Vec<Proof> {
     let candidates = fields
         .iter()
         .filter(|f| {
@@ -237,7 +248,8 @@ pub fn discover(original: &str, lowered: &[&str], fields: &[Field], known: &[Pro
     let mut traces = BTreeMap::new();
     for field in &candidates {
         if let Some(trace) = before.trace(field, false).filter(|r| r.creates > 0) {
-            traces.insert(field.path.clone(), trace);
+            let copies = copied::origins(&before, field, entries);
+            traces.insert(field.path.clone(), (trace, copies));
         }
     }
     drop(before);
@@ -251,9 +263,13 @@ pub fn discover(original: &str, lowered: &[&str], fields: &[Field], known: &[Pro
     candidates
         .into_iter()
         .filter_map(|field| {
-            let old = traces.get(&field.path)?;
-            (after.trace(field, true)? == *old)
-                .then(|| (field.path.clone(), old.creates, Rule::Owned))
+            let (old, copies) = traces.get(&field.path)?;
+            let new = after.trace(field, true)?;
+            if new == *old || copied::matches(&after, field, old, &new, copies) {
+                Some((field.path.clone(), new.creates, Rule::Owned))
+            } else {
+                None
+            }
         })
         .collect()
 }

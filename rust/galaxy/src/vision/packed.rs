@@ -102,6 +102,15 @@ impl Inventory {
                 ["VisionEmpty50", name] => (*name, Rule::Empty),
                 ["VisionOwned50", name] => (*name, Rule::Owned),
                 ["VisionEntire50", name] => (*name, Rule::Entire),
+                ["VisionProvider50", name, recipe, id] => (
+                    *name,
+                    Rule::Adopted {
+                        recipe: number(recipe)?,
+                        id: number(id)?
+                            .try_into()
+                            .map_err(|_| "Invalid provider region")?,
+                    },
+                ),
                 ["VisionRetired50", name, options] => {
                     let values = options
                         .split(',')
@@ -139,7 +148,9 @@ impl Inventory {
                     continue;
                 }
                 ["VisionGrid50" | "VisionOwned50" | "VisionEmpty50" | "VisionEntire50"
-                | "VisionRetired50", ..] => return Err("Malformed vision inventory".into()),
+                | "VisionRetired50" | "VisionProvider50", ..] => {
+                    return Err("Malformed vision inventory".into())
+                }
                 _ => continue,
             };
             if grid.recipes.insert(path.into(), recipe).is_some() {
@@ -159,6 +170,7 @@ impl Inventory {
                 }
                 Some(Rule::Owned) => *sites > 0 && claim == Some("owned"),
                 Some(Rule::Entire) => *sites > 0 && claim == Some("entire"),
+                Some(Rule::Adopted { .. }) => *sites == 1 && claim == Some("fixed"),
                 Some(Rule::Placed(_)) => *sites > 0 && claim == Some("fixed"),
                 _ if *sites > 0 => claim == Some("named"),
                 _ => claim.is_none(),
@@ -263,6 +275,32 @@ pub fn transaction_with_includes<'a>(
             )?)
     {
         return Err("Unbound shared vision table".into());
+    }
+    for (path, axes, _) in &inventory.entries {
+        if let Some(Rule::Adopted { id, recipe }) = inventory.recipes.get(path) {
+            let root = path
+                .strip_suffix("[i0]")
+                .ok_or("Missing provider player axis")?;
+            let [(_, width)] = axes.as_slice() else {
+                return Err("Missing provider width".into());
+            };
+            if !once(words, &super::adoption(root, &width.to_string(), *id))?
+                || !once(
+                    words,
+                    &format!("if (recipe=={recipe}) {{ return RegionFromId({id}); }}"),
+                )?
+                || !once(
+                    phases["UMS_AutoCapture"],
+                    "UMSR47_ExternalVision(); UMSR47_SaveVision();",
+                )?
+                || !once(
+                    phases["UMS_AutoApply"],
+                    "UMSR47_ExternalVision(); UMSR47_LoadVision();",
+                )?
+            {
+                return Err(format!("Incomplete provider vision binding for {path}"));
+            }
+        }
     }
     let codec = Codec::build(&inventory.entries, &inventory.recipes)?;
     if !codec.release.is_empty() {

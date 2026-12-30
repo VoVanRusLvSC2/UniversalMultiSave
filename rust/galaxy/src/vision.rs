@@ -24,6 +24,10 @@ pub struct Registry {
     adoption: Vec<String>,
 }
 
+fn adoption(root: &str, width: &str, id: i32) -> String {
+    format!("    p=0; while (p<{width}) {{ UMSR47_Adopt({root}[p],p,RegionFromId({id})); p+=1; }}")
+}
+
 impl Registry {
     pub fn new(
         ids: Vec<i32>,
@@ -44,7 +48,7 @@ impl Registry {
             if width.parse::<usize>().ok()? > 16 || !ids.contains(id) {
                 return None;
             }
-            adoption.push(format!("    p=0; while (p<{width}) {{ UMSR47_Adopt({root}[p],p,RegionFromId({id})); p+=1; }}"));
+            adoption.push(self::adoption(root, width, *id));
             if let Some(fields) = &mut prefix {
                 if fields.iter().all(|other| other.path != row.path) {
                     fields.push(Field {
@@ -60,6 +64,29 @@ impl Registry {
             fields: prefix.unwrap_or(rows),
             adoption,
         })
+    }
+
+    /// Only a proven producer that publishes into its owner's exact seat
+    /// can use the remapped alias codec. Other providers keep the live route.
+    pub fn adopted(&self, sources: &HashMap<String, i32>, known: &[Proof]) -> Vec<Proof> {
+        self.fields
+            .iter()
+            .filter_map(|row| {
+                let root = row.path.strip_suffix("[i0]")?;
+                let [(_, width)] = row.axes.as_slice() else {
+                    return None;
+                };
+                let id = *sources.get(root)?;
+                if row.kind != "revealer"
+                    || known.iter().any(|r| r.0 == row.path)
+                    || !self.adoption.contains(&adoption(root, width, id))
+                {
+                    return None;
+                }
+                let recipe = self.ids.iter().position(|v| *v == id)? + 4;
+                Some((row.path.clone(), 1, codec::Rule::Adopted { recipe, id }))
+            })
+            .collect()
     }
 
     pub fn generate(

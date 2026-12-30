@@ -17,6 +17,8 @@ pub struct Project {
     pub fields: Vec<Field>,
     pub ids: Vec<i32>,
     pub external: HashMap<String, i32>,
+    pub entries: Vec<(usize, String)>,
+    pub adopted: HashMap<String, i32>,
     pub labels: Vec<String>,
     pub motion: Vec<i32>,
     pub mixed: Mixed,
@@ -34,6 +36,8 @@ impl Analysis<'_> {
             fields,
             ids,
             external,
+            adopted,
+            entries,
             labels,
             motion,
             mixed,
@@ -75,11 +79,12 @@ impl Analysis<'_> {
             if let Some(source) = original.as_deref() {
                 let mut lowered: Vec<_> = includes.iter().map(String::as_str).collect();
                 lowered.push(&runtime);
-                placed.extend(ums_galaxy::vision::owned::discover(
+                placed.extend(ums_galaxy::vision::owned::discover_with_entries(
                     source,
                     &lowered,
                     &registry.fields,
                     &placed,
+                    &entries,
                 ));
             }
             let input = Input {
@@ -135,12 +140,14 @@ impl Analysis<'_> {
         };
         let mut compiled = vec![lowered[0].as_str(), lowered[1].as_str()];
         compiled.extend(includes.iter().map(String::as_str));
-        placed.extend(ums_galaxy::vision::owned::discover(
+        placed.extend(ums_galaxy::vision::owned::discover_with_entries(
             &source,
             &compiled,
             &registry.fields,
             &placed,
+            &entries,
         ));
+        placed.extend(registry.adopted(&adopted, &placed));
         let [source, runtime] = lowered;
         let input = Input {
             source,

@@ -258,6 +258,18 @@ impl Analysis<'_> {
         name: &str,
         placed: &[i32],
     ) -> Result<Option<i32>, Failure> {
+        self.vision_origin(source, name, placed, false)
+    }
+
+    /// Check the provider alone as well as the linked program. Enable calls
+    /// outside the editable script cannot update the runtime's active flag.
+    pub fn vision_origin(
+        &mut self,
+        source: &str,
+        name: &str,
+        placed: &[i32],
+        provider_only: bool,
+    ) -> Result<Option<i32>, Failure> {
         let value = self.worker.analyze(
             self.cache,
             self.policy,
@@ -265,6 +277,7 @@ impl Analysis<'_> {
             &[
                 Scalar::Text(input(source.to_owned())),
                 Scalar::Text(name.to_owned()),
+                Scalar::Boolean(provider_only),
             ],
         )?;
         Ok(match value {

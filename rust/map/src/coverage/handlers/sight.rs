@@ -31,6 +31,7 @@ impl Lifecycle {
                 let recipe = match rule {
                     Rule::Dynamic => json!("dynamic"),
                     Rule::Owned => json!("owned"),
+                    Rule::Adopted { recipe, id } => json!({"adopted":[recipe,id]}),
                     Rule::Empty => json!("empty"),
                     Rule::Entire => json!("entire"),
                     Rule::Placed(ids) => json!({"placed":ids}),
@@ -47,6 +48,7 @@ pub(super) struct Inputs<'a> {
     pub references: &'a Manifest,
     pub regions: &'a Regions,
     pub external: HashMap<String, i32>,
+    pub providers: &'a [(String, String)],
     pub fields: &'a [storage::Field],
     pub stored: &'a [storage::Field],
 }
@@ -126,7 +128,37 @@ impl Inputs<'_> {
                 );
             }
         }
+        let mut adopted = HashMap::new();
+        for (root, id) in &self.external {
+            let mut sources = self.providers.iter().filter(|(_, s)| s.contains(root));
+            let Some((_, provider)) = sources.next() else {
+                continue;
+            };
+            if sources.next().is_none()
+                && ast.vision_origin(provider, root, &[*id], true)? == Some(*id)
+                && ast.player_vision(&format!("{provider}\n{}", self.original), root, &[*id])?
+                    == Some(*id)
+            {
+                adopted.insert(root.clone(), *id);
+            }
+        }
+        let entries = output
+            .notes
+            .iter()
+            .chain(&output.runtime.frames.notes)
+            .filter_map(|row| {
+                let mut columns = row.split('\t');
+                if columns.next()? != "RecursiveEntry" {
+                    return None;
+                }
+                let owner = columns.next()?.parse().ok()?;
+                let function = columns.next()?.to_owned();
+                columns.next().is_none().then_some((owner, function))
+            })
+            .collect();
         let project = Project {
+            entries,
+            adopted,
             original: Some(self.original.to_owned()),
             code: output.code.clone(),
             runtime: runtime.clone(),

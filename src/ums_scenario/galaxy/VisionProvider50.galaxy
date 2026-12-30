@@ -1,0 +1,91 @@
+// The provider's array index is the logical player. Never infer the
+// destination seat from the ordinal of a non-empty row in the bank.
+// @save
+    n=0;
+    i0=0;
+    while (i0<@size) {
+        if (@field!=null) {
+            slot=UMSR47_Find(@field);
+            if (slot<=0 || umsr47Recipe[slot]!=@recipe || umsr47Area[slot]!=RegionFromId(@area) || umsr47Player[slot]!=i0) {
+                DataTableSetString(true,"UMS.Block","Invalid library vision "+@prefix+IntToString(i0));
+                return;
+            }
+            key=@prefix+IntToString(n);
+            UMS_SaveInt(key,slot);
+            UMS_SaveInt(key+"i0",i0);
+            n+=1;
+        }
+        i0+=1;
+    }
+    UMS_SaveInt(@prefix,n);
+// @check
+    count=UMS_LoadInt(@prefix);
+    if (count<0 || count>@size || libA55E0401_gf_GuiGet("I"+@prefix)!=IntToString(count)) {
+        DataTableSetString(true,"UMS.Block","Invalid library vision count "+@prefix);
+        return false;
+    }
+    previous=-1;
+    position=0;
+    n=0;
+    while (n<count) {
+        key=@prefix+IntToString(n);
+        slot=UMS_LoadInt(key);
+        i0=UMS_LoadInt(key+"i0");
+        if (slot<1 || slot>total || libA55E0401_gf_GuiGet("I"+key)!=IntToString(slot) ||
+            i0<=previous || i0>=@size || libA55E0401_gf_GuiGet("I"+key+"i0")!=IntToString(i0) ||
+            UMS_LoadInt("Sight47_"+IntToString(slot))!=@recipe ||
+            UMS_LoadInt("Sight47_"+IntToString(slot)+"P")!=i0+1) {
+            DataTableSetString(true,"UMS.Block","Invalid library vision row "+key);
+            return false;
+        }
+        previous=i0;
+        if (i0>0) { i0=UMS_GetMappedPlayer(i0); }
+        if (i0<0 || i0>=@size || (previous>0 && i0==0) || (position & (1 << i0))!=0) {
+            DataTableSetString(true,"UMS.Block","Invalid library vision seat "+key);
+            return false;
+        }
+        position=position | (1 << i0);
+        n+=1;
+    }
+// @load
+    i0=0;
+    while (i0<@size) {
+        @field=null;
+        i0+=1;
+    }
+    n=0;
+    count=UMS_LoadInt(@prefix);
+    while (n<count) {
+        key=@prefix+IntToString(n);
+        slot=UMS_LoadInt(key);
+        i0=UMS_LoadInt(key+"i0");
+        if (i0>0) { i0=UMS_GetMappedPlayer(i0); }
+        @field=umsr47Live[slot];
+        n+=1;
+    }
+// @verify
+    count=UMS_LoadInt(@prefix);
+    n=0;
+    i0=0;
+    while (i0<@size) {
+        if (@field!=null) { n+=1; }
+        i0+=1;
+    }
+    if (n!=count) {
+        DataTableSetString(true,"UMS.VerifyError","Missing library vision "+@prefix);
+        return;
+    }
+    n=0;
+    while (n<count) {
+        key=@prefix+IntToString(n);
+        slot=UMS_LoadInt(key);
+        i0=UMS_LoadInt(key+"i0");
+        if (i0>0) { i0=UMS_GetMappedPlayer(i0); }
+        if (@field==null || @field!=umsr47Live[slot] || umsr47Player[slot]!=i0 ||
+            umsr47Area[slot]!=RegionFromId(@area) || umsr47Recipe[slot]!=@recipe ||
+            umsr47Active[slot]!=UMS_LoadBool("Sight47_"+IntToString(slot))) {
+            DataTableSetString(true,"UMS.VerifyError","Library vision mismatch "+key);
+            return;
+        }
+        n+=1;
+    }

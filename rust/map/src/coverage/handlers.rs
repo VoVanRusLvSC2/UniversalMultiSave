@@ -573,6 +573,7 @@ impl Compiler<'_> {
             regions: &regions,
             references: &references,
             external: imported.vision,
+            providers: &imported.cursor_sources,
             fields: &fields,
             stored: &state.plan.storage.fields,
         };

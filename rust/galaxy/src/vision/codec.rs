@@ -15,6 +15,10 @@ pub enum Rule {
     Empty,
     Entire,
     Placed(Vec<usize>),
+    Adopted {
+        recipe: usize,
+        id: i32,
+    },
 }
 
 impl Rule {
@@ -34,6 +38,7 @@ impl Rule {
     fn reject(&self, value: &str) -> String {
         match self {
             Self::Dynamic => format!("{value}<4"),
+            Self::Adopted { recipe, .. } => format!("{value}!={recipe}"),
             Self::Owned => format!("{value}<1"),
             Self::Empty => format!("{value}!=0"),
             Self::Entire => format!("{value}!=1"),
@@ -100,6 +105,39 @@ impl<'a> Cell<'a> {
             write!(lines, "\n    {v}+=1; }}").unwrap();
         }
         lines
+    }
+
+    // Ordinary grids are indexed by script data. A provider explicitly
+    // publishing by player needs the mapped seat on both write and readback.
+    fn adopted(&self, recipe: usize, id: i32) -> Result<[String; 4], String> {
+        if !self.strict
+            || recipe < 4
+            || id < 1
+            || self.size > 16
+            || !matches!(self.axes.as_slice(), [(name, _)] if name == "i0")
+            || !self.path.ends_with("[i0]")
+        {
+            return Err(format!("Invalid provider vision binding {}", self.path));
+        }
+        let parts = sections(galaxy!("VisionProvider50"));
+        let expand = |key: &str| {
+            render(
+                parts[key],
+                &[
+                    ("field", self.path),
+                    ("prefix", &self.prefix),
+                    ("size", &self.size.to_string()),
+                    ("recipe", &recipe.to_string()),
+                    ("area", &id.to_string()),
+                ],
+            )
+        };
+        Ok([
+            expand("save"),
+            expand("load"),
+            expand("check"),
+            expand("verify"),
+        ])
     }
 
     fn emit(&self, parts: &HashMap<&str, &str>) -> (String, String, String) {
@@ -245,6 +283,14 @@ impl Codec {
         let mut vars = BTreeSet::new();
         for (i, entry) in entries.iter().enumerate() {
             let cell = Cell::new(i, entry, recipes)?;
+            if let Rule::Adopted { recipe, id } = cell.rule {
+                let [save, restore, validate, readback] = cell.adopted(*recipe, *id)?;
+                capture.push(save);
+                load.push(restore);
+                check.push(validate);
+                verify.push(readback);
+                continue;
+            }
             let (save, restore, validate) = cell.emit(&parts);
             capture.push(save);
             load.push(restore);
@@ -290,6 +336,9 @@ pub fn describe(entries: &[Entry], recipes: &Recipes) -> Vec<String> {
     let mut report = vec![];
     for (i, (path, axes, sites)) in entries.iter().enumerate() {
         match recipes.get(path) {
+            Some(Rule::Adopted { recipe, id }) => {
+                report.push(format!("VisionProvider50\t{path}\t{recipe}\t{id}"))
+            }
             Some(Rule::Empty) => report.push(format!("VisionEmpty50\t{path}")),
             Some(Rule::Owned) => report.push(format!("VisionOwned50\t{path}")),
             Some(Rule::Entire) => report.push(format!("VisionEntire50\t{path}")),
