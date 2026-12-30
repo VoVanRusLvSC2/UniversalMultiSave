@@ -43,6 +43,84 @@ const SLOTS: [&str; 5] = [
     "continuations",
 ];
 
+/// Computed timers need a factory before the worker initializer. Installation
+/// still belongs to the late adapter, after the trigger handles exist.
+pub struct HandlerPhase {
+    pub early: String,
+    pub late: String,
+    pub hooks: Hooks,
+}
+
+pub fn handlers(
+    clocks: &str,
+    events: bool,
+    workers: bool,
+    camera: bool,
+    notes: &str,
+) -> Result<HandlerPhase, String> {
+    let (early, late) = if clocks.contains("timer UMSA_PrepareClock(") {
+        let at = clocks
+            .find("void UMSA_RunClock(")
+            .ok_or("Missing periodic timer installer")?;
+        clocks.split_at(at)
+    } else {
+        ("", clocks)
+    };
+    let mut install = vec![
+        "UMS_SetRestoreMode(2);".to_string(),
+        r#"UMSX_Bind(17,TriggerCreate("UMSX_Repaint"));"#.into(),
+    ];
+    let mut capture = vec![];
+    if camera {
+        install.push(r#"UMSX_Bind(18,TriggerCreate("UMS49_CameraRestore"));"#.into());
+        capture.push(r#"if (!UMS49_CameraIO(true)) { DataTableSetString(true,"UMS.Block","Invalid camera bounds"); return false; }"#.to_string());
+    }
+    // Named children must exist before the property journal runs.
+    for row in notes
+        .lines()
+        .filter_map(|s| s.strip_prefix("WindowRecipe49\t"))
+    {
+        let id = row
+            .split('\t')
+            .next()
+            .unwrap_or_default()
+            .parse::<usize>()
+            .map_err(|_| "Invalid window recipe owner")?;
+        install.push(format!(
+            r#"UMSX_Bind(18,TriggerCreate("UMSW49_PrepareWindow{id}"));"#
+        ));
+    }
+    install.push(r#"UMSX_Bind(18,TriggerCreate("UMSX_Prepare"));"#.into());
+    capture.extend([
+        "UMSX_SavePresentation();".into(),
+        "UMSX_SaveCoverage();".into(),
+    ]);
+    if !clocks.is_empty() {
+        install.push("UMSA_InstallClocks();".into());
+    }
+    let mut restore = vec![];
+    if events {
+        capture.push("UMSE_IO(true);".into());
+        restore.push("UMSE_IO(false);".into());
+    }
+    let mut continuations = vec![];
+    if workers {
+        continuations.push("UMSW_Install();".into());
+    }
+    let hooks = Hooks::from([
+        ("install".into(), install),
+        ("before_load".into(), vec![]),
+        ("capture".into(), capture),
+        ("restore".into(), restore),
+        ("continuations".into(), continuations),
+    ]);
+    Ok(HandlerPhase {
+        early: early.into(),
+        late: late.into(),
+        hooks,
+    })
+}
+
 pub fn bind(source: &str, mut hooks: Hooks) -> Result<String, String> {
     let invalid = |slot: &str| format!("Expected one lifecycle slot for {slot}");
     for name in SLOTS {
@@ -115,6 +193,21 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn handlers_split_factories_and_order_camera_windows_before_presentation() {
+        let clocks = "timer UMSA_PrepareClock(){}\nvoid UMSA_RunClock(){}";
+        let phase = handlers(clocks, true, true, true, "WindowRecipe49\t17\tx\t2").unwrap();
+        assert_eq!(phase.early + &phase.late, clocks);
+        let installs = &phase.hooks["install"];
+        assert!(installs[2].contains("CameraRestore"));
+        assert!(installs[3].contains("PrepareWindow17"));
+        assert!(installs[4].contains("UMSX_Prepare"));
+        assert_eq!(installs[5], "UMSA_InstallClocks();");
+        assert_eq!(phase.hooks["restore"], ["UMSE_IO(false);"]);
+        assert_eq!(phase.hooks["continuations"], ["UMSW_Install();"]);
+        assert!(handlers("timer UMSA_PrepareClock(", false, false, false, "").is_err());
+        assert!(handlers("", false, false, false, "WindowRecipe49\tbad").is_err());
+    }
     #[test]
     fn ambiguous_and_incomplete_verdicts_stop_the_build() {
         for invalid in [

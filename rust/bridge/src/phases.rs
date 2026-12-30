@@ -188,6 +188,18 @@ fn field_counts(rows: Vec<String>) -> PyResult<std::collections::BTreeMap<String
     lifecycle::field_counts(&rows).map_err(PyValueError::new_err)
 }
 #[pyfunction]
+fn handler_phase(
+    clocks: &str,
+    events: bool,
+    workers: bool,
+    camera: bool,
+    notes: &str,
+) -> PyResult<(String, String, Hooks)> {
+    let phase = lifecycle::handlers(clocks, events, workers, camera, notes)
+        .map_err(PyValueError::new_err)?;
+    Ok((phase.early, phase.late, phase.hooks))
+}
+#[pyfunction]
 fn bind_lifecycle(source: &str, hooks: Hooks) -> PyResult<String> {
     lifecycle::bind(source, hooks).map_err(PyValueError::new_err)
 }
@@ -210,6 +222,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     listeners::register(module)?;
     module.add_class::<TransferSetup>()?;
     module.add_function(wrap_pyfunction!(field_counts, module)?)?;
+    module.add_function(wrap_pyfunction!(handler_phase, module)?)?;
     module.add_function(wrap_pyfunction!(bind_lifecycle, module)?)?;
     module.add_function(wrap_pyfunction!(finish_fields, module)?)?;
     module.add_function(wrap_pyfunction!(field_labels, module)?)?;

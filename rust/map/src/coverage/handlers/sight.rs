@@ -154,3 +154,33 @@ impl Inputs<'_> {
         })
     }
 }
+
+pub(super) fn camera(
+    ast: &mut Analysis,
+    output: &mut expanded::Output,
+    includes: &mut [(String, String)],
+) -> Result<usize, Failure> {
+    let units = std::iter::once(&output.code)
+        .chain(std::iter::once(&output.runtime.frames.script))
+        .chain(includes.iter().map(|(_, body)| body));
+    if !units.clone().any(|s| s.contains("CameraSetBounds")) {
+        return Ok(0);
+    }
+    let Some((texts, count)) = ast.camera_bounds(units.cloned().collect())? else {
+        return Ok(0);
+    };
+    if texts.len() != includes.len() + 2 {
+        return Err(Failure::InvalidPlan(
+            "Incomplete camera source inventory".into(),
+        ));
+    }
+    let mut parts = texts.into_iter();
+    output.code = parts.next().unwrap();
+    output.runtime.frames.script = parts.next().unwrap();
+    for (index, text) in parts.enumerate() {
+        if includes[index].1 != text {
+            super::replace_include(includes, &mut output.files, index, text)?;
+        }
+    }
+    Ok(count)
+}

@@ -24,6 +24,7 @@ use ums_recovery::{
 pub struct Module {
     pub references: Manifest,
     pub vision: sight::Lifecycle,
+    pub camera_sites: usize,
     pub replay: ums_galaxy::transfer::listeners::Output,
     pub observers: observers::Journal,
     pub regions: ums_recovery::analysis::region_origins::Regions,
@@ -40,6 +41,7 @@ pub struct Module {
     pub entry: entry::Entry,
     pub clocks: std::collections::BTreeMap<String, Vec<String>>,
     pub cinema: Option<String>,
+    pub phase: ums_galaxy::transfer::lifecycle::HandlerPhase,
     pub timers: ums_galaxy::events::clocks::Plan,
     pub event_runtime: String,
     pub event_report: String,
@@ -74,7 +76,7 @@ impl Module {
             "regions":refs.regions.ids, "labels":refs.regions.labels, "moving":refs.moving
         },
         "regionOwnership":{
-            "vision":self.vision.artifact(),
+            "vision":self.vision.artifact(),"cameraSites":self.camera_sites,
             "replay":{"helpers":self.replay.lines,"checks":self.replay.checks,"report":self.replay.report},
             "circles":self.observers.circles,
             "observedBatches":self.observers.batches,
@@ -103,7 +105,7 @@ impl Module {
             "warnings":plan.warnings
         },"stage":"expanded-handlers","map":self.entry.id,"slots":self.entry.slots,
             "triggers":out.xml,"source":out.code,"includes":self.includes,
-            "libraryClocks":self.clocks,"libraryOwners":out.runtime.owners,"cinema":self.cinema,"timerBindings":{"keys":self.timers.keys,"runtime":self.timers.output.runtime,"report":self.timers.output.diagnostics},"eventBindings":{"runtime":self.event_runtime,"report":self.event_report},"runtime":out.runtime.frames.script,"workers":out.runtime.frames.workers,"waitSites":self.wait_sites,"receipts":receipts,"notes":notes,
+            "libraryClocks":self.clocks,"libraryOwners":out.runtime.owners,"cinema":self.cinema,"handlerPhase":{"early":self.phase.early,"late":self.phase.late,"hooks":self.phase.hooks},"timerBindings":{"keys":self.timers.keys,"runtime":self.timers.output.runtime,"report":self.timers.output.diagnostics},"eventBindings":{"runtime":self.event_runtime,"report":self.event_report},"runtime":out.runtime.frames.script,"workers":out.runtime.frames.workers,"waitSites":self.wait_sites,"receipts":receipts,"notes":notes,
             "routes":out.routes,"controlSites":out.runtime.frames.sites,
             "screenCallback":out.runtime.frames.screen})
     }
@@ -401,6 +403,7 @@ impl Compiler<'_> {
                 .ok_or_else(|| Failure::InvalidPlan("Missing compiled include".into()))?
                 .1 = text.clone();
         }
+        let has_workers = !output.runtime.frames.script.is_empty();
         let vision = sight::Inputs {
             original: &combined,
             regions: &regions,
@@ -410,6 +413,7 @@ impl Compiler<'_> {
             stored: &state.plan.storage.fields,
         }
         .apply(&mut ast, &mut output, &mut includes)?;
+        let camera_sites = sight::camera(&mut ast, &mut output, &mut includes)?;
         let observers = observers::Sources {
             clocks: timers.keys.keys().cloned().collect(),
             original: &combined,
@@ -429,6 +433,14 @@ impl Compiler<'_> {
             state.plan.storage.fields.iter().chain(&fields),
         )?;
         observers::publish(&mut ast, &mut replay)?;
+        let phase = ums_galaxy::transfer::lifecycle::handlers(
+            &timers.output.runtime,
+            !bindings.runtime.is_empty(),
+            has_workers,
+            camera_sites > 0,
+            &output.runtime.frames.notes.join("\n"),
+        )
+        .map_err(Failure::InvalidPlan)?;
         let profile_aliases = crate::gui::storage::profile_aliases(
             &fields,
             &output.code,
@@ -438,6 +450,8 @@ impl Compiler<'_> {
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
+            phase,
+            camera_sites,
             replay,
             vision,
             observers,

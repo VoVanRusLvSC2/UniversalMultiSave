@@ -381,6 +381,14 @@ impl RecoveryAnalysis {
         let placed = serde_json::from_str(placed).map_err(decode_error)?;
         self.json(py, |a| a.vision(source, placed, anonymous))
     }
+    fn camera_bounds(
+        &self,
+        py: Python<'_>,
+        units: Vec<String>,
+    ) -> PyResult<Option<(Vec<String>, usize)>> {
+        self.with(py, move |a| a.camera_bounds(units))
+    }
+
     fn map_vision<'py>(
         &self,
         args: &Bound<'py, pyo3::types::PyDict>,

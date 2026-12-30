@@ -421,38 +421,20 @@ def expand(
             review += f"MarkerClock50\tPing\t{path}\t{number}\t{span}\n"
         review += clock_report
         review += library_report
-        lifecycle.install.append("UMS_SetRestoreMode(2);")
-        lifecycle.bind(17, "UMSX_Repaint")
-        if scripts.camera_sites:
-            lifecycle.bind(18, "UMS49_CameraRestore")
-            lifecycle.capture.append('if (!UMS49_CameraIO(true)) { DataTableSetString(true,"UMS.Block","Invalid camera bounds"); return false; }')
-        # Named children must be re-created before the property journal runs.
-        for row in wait_report.splitlines():
-            if row.startswith("WindowRecipe49\t"):
-                site = int(row.split("\t")[1])
-                lifecycle.bind(18, f"UMSW49_PrepareWindow{site}")
-        lifecycle.bind(18, "UMSX_Prepare")
-        lifecycle.capture.extend(["UMSX_SavePresentation();", "UMSX_SaveCoverage();"])
-        if clocks:
-            if "timer UMSA_PrepareClock(" in clocks:
-                # The initializer consumes the factory before the late binding script.
-                cut = clocks.index("void UMSA_RunClock(")
-                runtime = clocks[:cut] + runtime
-                clocks = clocks[cut:]
-            adapter = clocks + adapter
-            lifecycle.install.append("UMSA_InstallClocks();")
+        early, late, hooks = core.handler_phase(
+            clocks, bool(events), has_workers, bool(scripts.camera_sites), wait_report
+        )
+        runtime = early + runtime
+        adapter = late + adapter
+        for phase, calls in hooks.items():
+            getattr(lifecycle, phase).extend(calls)
         review += event_report
-        if events:
-            lifecycle.capture.append("UMSE_IO(true);")
-            lifecycle.restore.append("UMSE_IO(false);")
         review += ''.join(row for row in wait_rows if not row.startswith(binding_prefix))
         from ums_scenario.compiler.local_panels import rebind
         runtime = rebind(runtime,scripts.local_panels)
         runtime, adapter, ai_calls = ai_workers(runtime, adapter)
         if ai_calls:
             review += f"AIWorkerCalls\t{ai_calls}\tObserved startup and rate settings\n"
-        if has_workers:
-            lifecycle.continuations.append("UMSW_Install();")
         code, conditions = rewrite_conditions(root, code)
         review += f"PlacedConditions\t{conditions}\tRebound unit references\n"
         code, gates = gate_events(root, code)

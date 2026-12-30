@@ -28,6 +28,55 @@ pub enum Check<'a> {
 }
 
 impl Analysis<'_> {
+    /// One ambiguous declaration or stale offset invalidates every component.
+    /// Publishing only part of the call set would lose camera updates on load.
+    pub fn camera_bounds(
+        &mut self,
+        units: Vec<String>,
+    ) -> Result<Option<(Vec<String>, usize)>, Failure> {
+        use ums_galaxy::vision::camera;
+        let Some(anchor) = units.first().and_then(|code| camera::native_header(code)) else {
+            return Ok(None);
+        };
+        let mut output = Vec::with_capacity(units.len());
+        let mut count = 0;
+        for (i, src) in units.into_iter().enumerate() {
+            if src.contains("UMS49_Camera") || src.contains("ums49Camera") {
+                return Ok(None);
+            }
+            let positions = if src.contains("CameraSetBounds") {
+                let tree = self.project_tree(&src)?;
+                let errors = tree["errors"]
+                    .as_array()
+                    .ok_or_else(|| invalid("Missing camera diagnostics"))?;
+                let functions = tree["functions"]
+                    .as_array()
+                    .ok_or_else(|| invalid("Missing camera functions"))?;
+                if !errors.is_empty() || functions.iter().any(|f| f[2] == "CameraSetBounds") {
+                    return Ok(None);
+                }
+                let Some(found) =
+                    sites(self.calls(src.clone(), vec!["CameraSetBounds".into()], false)?)?
+                else {
+                    return Ok(None);
+                };
+                found
+            } else {
+                vec![]
+            };
+            count += positions.len();
+            if i != 0 && positions.is_empty() {
+                output.push(src);
+                continue;
+            }
+            let Some(code) = camera::instrument(&src, positions, (i == 0).then_some(anchor)) else {
+                return Ok(None);
+            };
+            output.push(code);
+        }
+        Ok((count > 0).then_some((output, count)))
+    }
+
     fn standalone(&self, role: &str, method: &str, args: &[Scalar]) -> Result<String, Failure> {
         let bundle = self.frontend.bundle(role).map_err(Failure::Query)?;
         optional(Session::new(bundle, false).query(self.cache, self.policy, method, args)?)?

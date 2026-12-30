@@ -6,7 +6,7 @@ use pyo3::{
     types::{PyDict, PyTuple},
 };
 use std::collections::{HashMap, HashSet};
-use ums_galaxy::vision::{anchors, camera, fixed};
+use ums_galaxy::vision::{anchors, fixed};
 use ums_galaxy::{
     inventory::policy::Field,
     vision::{
@@ -204,41 +204,6 @@ fn fixed_vision_workers(
 }
 
 #[pyfunction]
-fn camera_bounds(
-    units: Vec<String>,
-    sites: &Bound<'_, PyAny>,
-) -> PyResult<Option<(Vec<String>, usize)>> {
-    let Some(anchor) = units.first().and_then(|code| camera::native_header(code)) else {
-        return Ok(None);
-    };
-    let mut output = vec![];
-    let mut count = 0;
-    for (i, src) in units.into_iter().enumerate() {
-        if src.contains("UMS49_Camera") || src.contains("ums49Camera") {
-            return Ok(None);
-        }
-        let positions = if src.contains("CameraSetBounds") {
-            let Some(found) = sites.call1((&src,))?.extract::<Option<Vec<Site>>>()? else {
-                return Ok(None);
-            };
-            found
-        } else {
-            vec![]
-        };
-        count += positions.len();
-        if i != 0 && positions.is_empty() {
-            output.push(src);
-            continue;
-        }
-        let Some(code) = camera::instrument(&src, positions, (i == 0).then_some(anchor)) else {
-            return Ok(None);
-        };
-        output.push(code);
-    }
-    Ok((count > 0).then_some((output, count)))
-}
-
-#[pyfunction]
 fn vision_include(code: &str) -> Option<usize> {
     anchors::include_end(code, false).map(|pos| code[..pos].chars().count())
 }
@@ -299,7 +264,6 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(vision_span, module)?)?;
     module.add_function(wrap_pyfunction!(vision_prototypes, module)?)?;
     module.add_function(wrap_pyfunction!(fixed_vision_workers, module)?)?;
-    module.add_function(wrap_pyfunction!(camera_bounds, module)?)?;
     module.add_function(wrap_pyfunction!(vision_registry, module)?)?;
     module.add_function(wrap_pyfunction!(vision_codec, module)?)?;
     module.add_function(wrap_pyfunction!(vision_describe, module)?)?;
