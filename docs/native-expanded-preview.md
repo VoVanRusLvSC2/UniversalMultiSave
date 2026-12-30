@@ -2,6 +2,39 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3399b
+
+The Windows build at `41bc92e1` produced all twelve game copies with **192 Partial fields**. A direct field comparison with R3370 found 66 resolved fields across the eleven maps that previously built. No fields disappeared, regressed or became newly Partial. Escape now builds and adds 17 Partial fields. Its four external wait blockers remain cleared.
+
+| Map | Partial R3370 | Partial R3395c | Partial R3399b | Resolved since R3370 |
+|---|---:|---:|---:|---:|
+| Ultimate Boss Battles | 57 | 38 | 38 | 19 |
+| Ice Baneling Escape 2 | — | 17 | 17 | — |
+| Zombie Fallen | 18 | 13 | 13 | 5 |
+| StarCraft Fortress | 0 | 0 | 0 | 0 |
+| KSP 3 | 20 | 17 | 17 | 3 |
+| Mercs | 26 | 23 | 21 | 5 |
+| Star Party | 66 | 38 | 37 | 29 |
+| Roleplaying | 5 | 5 | 5 | 0 |
+| Mining Station | 0 | 0 | 0 | 0 |
+| Unitazophobia | 27 | 22 | 22 | 5 |
+| Zombie World | 0 | 0 | 0 | 0 |
+| Probes vs Zealot 2 | 22 | 22 | 22 | 0 |
+| **Original eleven** | **241** | **178** | **175** | **66** |
+| **All twelve** | **—** | **195** | **192** | **—** |
+
+### Changes since R3395c
+
+- Star Party now binds one array of 41 buttons through the original active-player click registrations. It counts as one field. The compiler checks the active player ordinals, handler ownership and snapshot guards.
+- Mercs now restores an ordered window and its optional pulldown. The proof follows both branch exits, records whether the list existed, validates its indexed parent and checks the restored layer order. The build verifies the assembled script after embedding the runtime, before publication. Checking earlier rejected valid subscriptions because the wrapper had not yet been installed.
+- Escape retains the physical slot of a hidden external window in the same epoch. The provider schema includes the layer record and observer set. Compatibility checks apply to prior builds that used a different provider schema. The field stays Partial because a cold restore cannot prove layer order relative to an independently created window.
+
+### Verification boundary
+
+The comparison with R3395c matched 9,291 fields, with three more resolved, zero missing or downgraded fields, and zero Blocked, Unsupported or Unstable records. The packed scripts passed startup checks, independent verification of 1,840 workers, 9,395 wait sites and 94 placed listeners, and the clock and empty-control replay checks. Reverse conversion matched 2,047 original components. Each packed MapScript was byte-identical to the corresponding R3397 script after the verification changes.
+
+The remaining fields cover 69 controls, 52 dialogs, 22 sounds, 15 actors, eight bank references, eight triggers, seven cutscenes, six doodads, two pings, two regions and one string. These counts describe the audited test corpus. Neither in-game completion nor Battle.net behavior was tested in this batch.
+
 ## Native Windows batch R3395c
 
 The R3395c build with the linker fix in `c75d6cfc` and the independent verifier in `9a656938` retained all 9,291 fields from R3393. Eleven fields changed from Partial to Supported. There were no missing fields, new Partial records, downgrades, Blocked, Unsupported or Unstable records.
