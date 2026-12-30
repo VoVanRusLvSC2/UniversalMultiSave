@@ -5,26 +5,14 @@ use crate::projection::{name, number, rows};
 use std::collections::{BTreeMap, HashMap};
 use ums_galaxy::{
     frames::scroll::Claims,
-    inventory::{
-        dialog_projection,
-        widget_sites::dimensions::{Handles, Type},
-    },
-    transfer::{
-        registry::cursor::{self, Candidate, External, Prefix},
-        Names,
-    },
+    inventory::dialog_projection,
+    transfer::{registry::cursor::External, Names},
 };
 
 fn error(e: serde_json::Error) -> Failure {
     Failure::Query(e.to_string())
 }
-fn ty(row: &Value) -> Result<Type, Failure> {
-    Ok(Type {
-        name: name(&row[1])?,
-        dims: serde_json::from_value(row[2].clone()).map_err(error)?,
-    })
-}
-
+use super::widget_types::{handles, list_prefixes};
 #[derive(Default)]
 struct Candidates {
     scalar: Vec<String>,
@@ -38,11 +26,10 @@ fn candidates(tree: &Value, external: &Names, lists: bool) -> Result<Candidates,
     }
     let facts = &tree["widgets"];
     let mut counts = HashMap::new();
-    let mut registrations = vec![];
+
     for row in rows(facts, "registrations")? {
         let path = name(&row[0])?;
-        *counts.entry(path.clone()).or_insert(0usize) += 1;
-        registrations.push(path);
+        *counts.entry(path).or_insert(0usize) += 1;
     }
     let unique: Names = counts
         .into_iter()
@@ -54,38 +41,17 @@ fn candidates(tree: &Value, external: &Names, lists: bool) -> Result<Candidates,
     if unique.is_empty() {
         return Ok(Candidates::default());
     }
-    let mut types = Handles::default();
-    for key in ["unsafeScalar", "invalidWrites"] {
-        for value in rows(facts, key)? {
-            types.unsafe_names.insert(name(value)?);
-        }
-    }
-    if let Some(whole) = tree.get("wholeRecords") {
-        types.whole = serde_json::from_value(whole.clone()).map_err(error)?;
-    }
+    let types = handles(tree)?;
     let mut result = Candidates::default();
-    let state = &tree["state"];
-    for row in rows(state, "globals")? {
+    for row in rows(&tree["state"], "globals")? {
         let path = name(&row[0])?;
-        let decl = ty(row)?;
+        let decl = &types.globals[&path];
         if decl.name == "int"
             && decl.dims.is_empty()
             && unique.contains(&path)
             && !types.unsafe_names.contains(&path)
         {
             result.scalar.push(path.clone());
-        }
-        types.globals.insert(path, decl);
-    }
-    for record in rows(state, "records")? {
-        let owner = name(&record[0])?;
-        for member in record[1]
-            .as_array()
-            .ok_or_else(|| Failure::Query("Malformed UI record".into()))?
-        {
-            types
-                .fields
-                .insert((owner.clone(), name(&member[0])?), ty(member)?);
         }
     }
     // Scalar record leaves need no evaluation of unrelated array bounds.
@@ -98,41 +64,13 @@ fn candidates(tree: &Value, external: &Names, lists: bool) -> Result<Candidates,
     if !lists {
         return Ok(result);
     }
-    let mut prefixes = vec![];
-    for row in rows(facts, "registeredLists")? {
-        prefixes.push(Prefix {
-            source: Candidate {
-                site: number(&row[0])?,
-                kind: name(&row[1])?,
-                symbols: serde_json::from_value(row[2].clone()).map_err(error)?,
-            },
-            labels: serde_json::from_value(row[3].clone()).map_err(error)?,
-            selected: serde_json::from_value(row[4].clone()).map_err(error)?,
-            offset: row.get(5).map(number).transpose()?.unwrap_or_default(),
-        });
-    }
-    if !prefixes.is_empty() {
-        let mut owners = vec![];
-        for row in rows(facts, "widgetOwners")? {
-            owners.push((name(&row[0])?, name(&row[1])?, name(&row[2])?));
-        }
-        let targets = result
-            .records
-            .iter()
-            .chain(&result.scalar)
-            .cloned()
-            .collect();
-        result.prefixes = cursor::prefixes(
-            &owners,
-            registrations,
-            &targets,
-            prefixes,
-            &External::Symbols(external.clone()),
-        )
-        .map_err(Failure::InvalidPlan)?
-        .into_iter()
+    let targets = result
+        .records
+        .iter()
+        .chain(&result.scalar)
+        .cloned()
         .collect();
-    }
+    result.prefixes = list_prefixes(facts, &targets, &External::Symbols(external.clone()))?;
     Ok(result)
 }
 

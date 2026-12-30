@@ -171,6 +171,7 @@ fn main() -> io::Result<()> {
     let folder = stage.path().join("reference.SC2Map");
     ums_map::archive::stage(&reference, &folder, &adapter)?;
     let script = fs::read_to_string(folder.join("MapScript.galaxy"))?;
+    dialogs::include_claims(&data, &folder)?;
     dialogs::verify(&data, script.trim_start_matches('\u{feff}'))?;
     if let Some(path) = report {
         let rows = fs::read_to_string(path)?

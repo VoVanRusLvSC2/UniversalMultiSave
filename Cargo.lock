@@ -609,6 +609,7 @@ name = "ums-recovery"
 version = "0.1.0"
 dependencies = [
  "rquickjs",
+ "serde_core",
  "serde_json",
  "sha2",
  "ums-galaxy",

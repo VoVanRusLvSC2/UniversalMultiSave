@@ -1,0 +1,406 @@
+//! Compile named window families from one editable include. Analyze each
+//! replay body separately so the constructor and its recorded getters agree.
+use super::widget_types::{handles, list_prefixes};
+use super::{input, Analysis, Failure, Scalar, Value};
+use crate::projection::name;
+use ums_galaxy::{
+    inventory::{
+        factories::{Body, Factories, Recipe},
+        widget_sites::{
+            builders::{Builders, Loop, Scope},
+            dimensions,
+            fragment::Fragment,
+            journals::Candidates,
+            late::Late,
+            Syntax,
+        },
+    },
+    transfer::{registry::cursor::External, Names, Routes},
+};
+
+#[derive(Default)]
+pub struct Private {
+    pub factories: Factories,
+    pub borrowed: std::collections::BTreeSet<String>,
+    pub locals: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+    pub payloads: std::collections::BTreeMap<String, String>,
+    pub layers: (Vec<String>, Vec<String>),
+    pub links: std::collections::BTreeMap<String, String>,
+    pub deferred: std::collections::BTreeSet<String>,
+    pub repairs: Vec<Loop>,
+    pub fields: Routes,
+    pub indexed: Names,
+    pub delayed: Vec<(String, String)>,
+}
+fn error(e: serde_json::Error) -> Failure {
+    Failure::Query(format!("Invalid include UI evidence: {e}"))
+}
+macro_rules! from {
+    ($v:expr) => {
+        serde_json::from_value($v.clone()).map_err(error)?
+    };
+}
+
+fn builders(
+    plan: &Value,
+    scope: &Scope,
+    dims: &dimensions::Dimensions,
+) -> Result<Builders, Failure> {
+    let mut b = Builders {
+        windows: from!(plan["dialogs"]),
+        ..Default::default()
+    };
+    if let Some(children) = plan["children"].as_object() {
+        for (field, row) in children {
+            b.controls
+                .insert(field.clone(), (name(&row[0])?, name(&row[1])?));
+        }
+    }
+    if let Some(items) = plan["registered"].as_object() {
+        for (field, row) in items {
+            b.registered.push((field.clone(), from!(row)));
+        }
+    }
+    if let Some(loops) = plan["loopFamilies"].as_object() {
+        for (key, row) in loops {
+            b.loops.insert(key.clone());
+            if !b.windows.contains_key(key) {
+                continue;
+            }
+            if let Some(members) = dimensions::loop_members(
+                from!(row[0]),
+                from!(row[1]),
+                dims,
+                &scope.counts,
+                &scope.observed,
+            ) {
+                if let Some((_, targets)) = b.registered.iter_mut().find(|r| &r.0 == key) {
+                    *targets = members;
+                } else {
+                    b.registered.push((key.clone(), members));
+                }
+            }
+        }
+    }
+    if let Some(repeated) = plan.get("repeated") {
+        b.repeated = from!(repeated);
+    }
+    if let Some(repairs) = plan.get("loopChildren") {
+        b.repairs = from!(repairs);
+    }
+    Ok(b)
+}
+impl Analysis<'_> {
+    pub(crate) fn private_factories(
+        &mut self,
+        source: &str,
+        tree: &Value,
+        syntax: &Syntax,
+        others: &[String],
+        reserved: &Names,
+    ) -> Result<Private, Failure> {
+        let w = &tree["widgets"];
+        let mut counts = dimensions::Counts::new();
+        for (field, _, _) in &syntax.registrations {
+            *counts.entry(field.clone()).or_default() += 1;
+        }
+        let mut types = handles(tree)?;
+        let globals: Names = types
+            .globals
+            .iter()
+            .filter(|(_, ty)| ty.name == "int" && ty.dims.is_empty())
+            .map(|(key, _)| key.clone())
+            .collect();
+        let mut observed = syntax.observe(&Default::default()).available;
+        observed.retain(|p, _| !reserved.contains(p));
+        let mut preview = ums_galaxy::inventory::widget_sites::State {
+            observed: observed.clone(),
+            ..Default::default()
+        };
+        let borrowed = syntax.borrow(&mut preview, others, &mut Default::default(), true);
+        let workers = super::widget_rows::worker_profiles(w, &borrowed, others)?;
+        types.unsafe_names.retain(|p| !borrowed.contains(p));
+        let mut anchors = std::collections::BTreeMap::new();
+        if !others
+            .iter()
+            .any(|s| s.contains("DialogSetPositionRelative"))
+        {
+            for row in w["relativeOnly"].as_array().into_iter().flatten() {
+                let key = name(&row[0])?;
+                if observed.get(&key).is_some_and(|kind| kind == "Dialog")
+                    && !syntax.invalid.contains(&key)
+                {
+                    types.unsafe_names.remove(&key);
+                    anchors.insert(key, from!(row[1]));
+                }
+            }
+        }
+        let candidates =
+            Candidates::select(&counts, &observed, &types.unsafe_names, &globals, others);
+        if !candidates.has_window {
+            return Ok(Private::default());
+        }
+        let (dims, _) = types
+            .resolve(&candidates.scalar, false)
+            .map_err(Failure::InvalidPlan)?;
+        let slots = dimensions::literal_cells(syntax.literals.clone(), &dims, &counts, &observed);
+        let mut fields = dims
+            .iter()
+            .filter(|(k, d)| k.contains('.') && !k.contains('[') && d.is_empty())
+            .map(|(k, _)| k.clone())
+            .collect::<Vec<_>>();
+        for (_, cells) in &slots {
+            fields.extend(cells.keys().cloned());
+        }
+        anchors.retain(|key, _| candidates.scalar.contains(key));
+        let prefixes = list_prefixes(w, &candidates.scalar, &External::Source(&others.join("\n")))?;
+        let raw = self
+            .request(
+                "umsDialogBuilders",
+                &[
+                    Scalar::Text(input(source.to_owned())),
+                    Scalar::Boolean(true),
+                    Scalar::Text(serde_json::to_string(&fields).map_err(error)?),
+                    Scalar::Boolean(true),
+                    Scalar::Text("[]".into()),
+                    Scalar::Boolean(false),
+                    Scalar::Boolean(false),
+                    Scalar::Text(
+                        serde_json::to_string(&anchors.keys().collect::<Vec<_>>())
+                            .map_err(error)?,
+                    ),
+                    Scalar::Text("[]".into()),
+                    Scalar::Text(serde_json::to_string(&prefixes).map_err(error)?),
+                ],
+            )?
+            .ok_or_else(|| Failure::Query("Missing private dialog projections".into()))?;
+        let plan: Value = serde_json::from_str(&raw).map_err(error)?;
+        let scope = Scope {
+            counts,
+            observed,
+            eligible: candidates.repeated,
+            candidates: candidates.scalar,
+            slots,
+            borrowed,
+            workers,
+        };
+        let mut b = builders(&plan, &scope, &dims)?;
+        let evidence = if plan["genericEvents"] == true
+            && ["journalRows", "layerRows"]
+                .iter()
+                .any(|key| plan[key].as_array().is_some_and(|v| !v.is_empty()))
+        {
+            Some(super::widget_rows::Evidence::read(w)?)
+        } else {
+            None
+        };
+        let mut payloads = if let Some(e) = &evidence {
+            e.journals(tree, &plan, &scope, &dims, &mut b)?
+        } else {
+            Default::default()
+        };
+        let mut parser = self.project_session()?;
+        let mut project =
+            |query: Fragment, code: &str| self.project_family(&mut parser, query, code);
+        let mut result = b.bind(&scope, &mut project)?;
+        let mut deferred = std::collections::BTreeSet::new();
+        let mut delayed = vec![];
+        let mut children = vec![];
+        if plan["genericEvents"] == true {
+            let mut late = Late {
+                registrations: syntax.registrations.clone(),
+                delayed: from!(w["delayedChildren"]),
+                dimensions: dims.clone(),
+                repeated: result.equivalent.iter().map(|r| r.0.clone()).collect(),
+                repairs: result.repairs.iter().map(|r| r.0.clone()).collect(),
+                ..Default::default()
+            };
+            if let Some(detached) = plan.get("detachedRows") {
+                late.detached = from!(detached);
+            }
+            if !late.repeated.is_empty() {
+                late.explicit = from!(w["explicitChildren"]);
+                late.eligible = scope.eligible.clone();
+                late.eligible.extend(
+                    globals.into_iter().filter(|g| {
+                        scope.candidates.contains(g) && scope.counts.get(g) == Some(&1)
+                    }),
+                );
+            }
+            for recipe in &result.recipes {
+                late.fields.insert(recipe.name.clone());
+                if recipe.owner.is_empty() && matches!(recipe.body, Body::Single(_)) {
+                    late.hosts
+                        .insert(recipe.name.clone(), recipe.members.clone());
+                }
+            }
+            let extra = late.bind(&scope, &mut project)?;
+            for (host, child) in extra.members {
+                let target = result
+                    .recipes
+                    .iter_mut()
+                    .find(|r| r.name == host)
+                    .ok_or_else(|| Failure::InvalidPlan("Missing delayed owner".into()))?;
+                target.members.push(child);
+            }
+            for r in &extra.controls {
+                match &r.body {
+                    Body::Single(_) => delayed.push((r.name.clone(), r.owner.clone())),
+                    Body::Indexed(cells) => {
+                        delayed.extend(cells.iter().map(|c| (c.target.clone(), r.owner.clone())))
+                    }
+                }
+            }
+            result.repairs.extend(extra.loops);
+            result.recipes.extend(extra.controls);
+            if let Some(e) = evidence {
+                children = e.layers(
+                    &plan,
+                    &scope,
+                    dims,
+                    &mut result,
+                    &mut deferred,
+                    &mut project,
+                )?;
+            }
+        }
+        let edges: Vec<(String, String)> = from!(plan["deferredWindows"]);
+        let links = relative_links(&mut result.recipes, &anchors, &edges, &mut deferred);
+        delayed.retain(|r| !deferred.contains(&r.1));
+        result.repairs.retain(|r| !deferred.contains(&r.1));
+        payloads.retain(|key, _| {
+            result
+                .repairs
+                .iter()
+                .any(|r| r.0 == ums_galaxy::transfer::registry::layout::declaration(key))
+        });
+        children.retain(|r| !deferred.contains(&r.parent));
+        let layers = ums_galaxy::inventory::widget_sites::layers::guards(children)
+            .map_err(Failure::InvalidPlan)?;
+        let fields: Routes = result
+            .recipes
+            .iter()
+            .flat_map(|r| std::iter::once(&r.name).chain(&r.members))
+            .filter_map(|p| scope.observed.get(p).map(|k| (p.clone(), k.clone())))
+            .collect();
+        let indexed = result
+            .recipes
+            .iter()
+            .filter(|r| matches!(r.body, Body::Indexed(_)))
+            .map(|r| r.name.clone())
+            .collect();
+        let factories = Factories::build(
+            &result.recipes,
+            &fields.keys().cloned().collect(),
+            &scope.borrowed,
+            &Names::new(),
+        )
+        .map_err(Failure::InvalidPlan)?;
+        Ok(Private {
+            factories,
+            borrowed: Default::default(),
+            locals: Default::default(),
+            layers,
+            payloads,
+            links,
+            deferred,
+            fields,
+            indexed,
+            repairs: result.repairs,
+            delayed,
+        })
+    }
+}
+
+// A single ambiguous parent invalidates its whole connected component.
+// Otherwise a correct child could bind to a stale engine ID after rollback.
+fn relative_links(
+    recipes: &mut Vec<Recipe>,
+    anchors: &std::collections::BTreeMap<String, usize>,
+    edges: &[(String, String)],
+    deferred: &mut std::collections::BTreeSet<String>,
+) -> std::collections::BTreeMap<String, String> {
+    let roots: Names = recipes
+        .iter()
+        .filter(|r| r.owner.is_empty())
+        .map(|r| r.name.clone())
+        .collect();
+    let mut links = std::collections::BTreeMap::new();
+    let mut counts = std::collections::HashMap::new();
+    let mut neighbors = std::collections::HashMap::<_, Vec<_>>::new();
+    for (child, parent) in edges {
+        *counts.entry(parent).or_insert(0usize) += 1;
+        neighbors.entry(child).or_default().push(parent);
+        neighbors.entry(parent).or_default().push(child);
+        if links.insert(child.clone(), parent.clone()).is_some()
+            || child.contains('[')
+            || !roots.contains(parent)
+            || !roots.contains(child)
+            || !anchors.contains_key(parent)
+        {
+            deferred.insert(child.clone());
+        }
+    }
+    for (key, n) in anchors {
+        if counts.get(key) != Some(n) {
+            deferred.insert(key.clone());
+        }
+    }
+    let mut done = Names::new();
+    for key in links.keys() {
+        let mut path = Names::new();
+        let mut node = key;
+        while let Some(next) = links.get(node) {
+            if done.contains(node) {
+                break;
+            }
+            if !path.insert(node.clone()) {
+                deferred.insert(node.clone());
+                break;
+            }
+            node = next;
+        }
+        done.extend(path);
+    }
+    let mut pending: Vec<_> = deferred.iter().cloned().collect();
+    while let Some(name) = pending.pop() {
+        for peer in neighbors.get(&name).into_iter().flatten() {
+            if deferred.insert((*peer).clone()) {
+                pending.push((*peer).clone());
+            }
+        }
+    }
+    recipes.retain(|r| !deferred.contains(&r.name) && !deferred.contains(&r.owner));
+    links.retain(|child, _| !deferred.contains(child));
+    links
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn root(key: &str) -> Recipe {
+        Recipe {
+            name: key.into(),
+            owner: String::new(),
+            body: Body::Single(String::new()),
+            members: vec![],
+        }
+    }
+    #[test]
+    fn only_complete_acyclic_groups_survive() {
+        let mut recipes = ["a", "b", "c", "d", "e", "f", "g"]
+            .map(root)
+            .into_iter()
+            .collect();
+        let edges = [("a", "b"), ("b", "a"), ("c", "b"), ("d", "e"), ("f", "g")]
+            .map(|(x, y)| (x.into(), y.into()));
+        let anchors = [("a", 1), ("b", 2), ("e", 2), ("g", 1)]
+            .into_iter()
+            .map(|(k, n)| (k.to_owned(), n))
+            .collect();
+        let links = relative_links(&mut recipes, &anchors, &edges, &mut Default::default());
+        assert_eq!(links.len(), 1);
+        assert_eq!(links["f"], "g");
+        assert_eq!(recipes.len(), 2);
+    }
+}

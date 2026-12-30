@@ -22,6 +22,7 @@ pub type Label = (String, String, String, String, Vec<String>);
 pub type Variant = (String, String, String, Vec<String>, String);
 #[derive(Default)]
 pub struct Panels {
+    pub registered: super::private_widgets::Private,
     pub families: Vec<Recipe>,
     pub labels: Vec<Label>,
     pub variants: Vec<Variant>,
@@ -79,7 +80,10 @@ fn strings(v: &Value) -> Result<Vec<String>, Failure> {
         .collect()
 }
 
-fn available(facts: &Value, others: &[String]) -> Result<BTreeMap<String, String>, Failure> {
+pub(super) fn available(
+    facts: &Value,
+    others: &[String],
+) -> Result<BTreeMap<String, String>, Failure> {
     let mut sites = vec![];
     for key in ["registrations", "directWidgets"] {
         for r in rows(facts, key)? {
@@ -132,12 +136,26 @@ impl Analysis<'_> {
             required: fields.iter().map(|s| s.to_string()).collect(),
             ..Default::default()
         };
+        self.project_family(parser, f, body)
+    }
+    pub(super) fn project_family(
+        &self,
+        parser: &mut Session,
+        f: Fragment,
+        body: &str,
+    ) -> Result<Option<String>, Failure> {
         let code = f.source(body);
         let tree = decode(&parser.tree(self.cache, self.policy, code.clone())?)?;
         if !rows(&tree, "errors")?.is_empty() {
             return Ok(None);
         }
-        let mut syntax = Syntax::default();
+        let mut syntax = Syntax {
+            literals: serde_json::from_value(tree["widgets"]["literalSlots"].clone())
+                .map_err(|e| Failure::Query(e.to_string()))?,
+            slots: serde_json::from_value(tree["widgets"]["claimSlots"].clone())
+                .map_err(|e| Failure::Query(e.to_string()))?,
+            ..Default::default()
+        };
         for r in rows(&tree["widgets"], "registrations")? {
             syntax
                 .registrations

@@ -379,6 +379,42 @@ The comparison uses existing R3055 archives. Twelve include-owned windows are ro
 
 Unitazophobia exercised 72 shared factories. These comprise 64 constructor-family members, four attached buttons and four active captions. The comparison checks the compiled constructor and the applicable transaction fragments, including the six window validators. The field verifier requires agreement between the shared factory inventory, emitted transfers and reference diagnostics. R3205 compiled handlers for all twelve inputs and R3206 matched 9,286 field identities against R3055. This exercise covers the standalone handler artifact. End-to-end assembly and gameplay verification remain separate.
 
+## Private UI factories (R3236 / R3239)
+
+The standalone handler compiler now joins Recovery declarations and control
+publications across one editable include. It projects each replay fragment
+through the parser again, checks relative window ownership by connected
+component and uses the existing Galaxy planners for array slots, loop
+payloads, texture layers and callbacks. An incomplete or cyclic dependency
+cannot publish an independent child constructor. Dynamic assignments keep
+their index expressions. Named indexed families register after assignment.
+
+Star Party matched all 1,397 field paths in the R3055 reference. The UI
+comparison matched 258 report rows, including 176 scalar constructors, 33
+indexed recipes, 25 delayed controls, ten loop repairs, five layer rows,
+three payloads, two relative windows, three borrowed handles and one borrowed
+replay. The archive comparison also matched all 176 constructor bodies and
+121 ordered claim expressions in the include. A matching inventory does
+not establish gameplay support or change the Partial count.
+
+To check the standalone handler artifact against an independently packaged
+map, use PowerShell 7.4 or newer for byte-preserving stdout redirection.
+Run from the repository root with the executable paths, map, adapter,
+reference, report and scratch directory set for the local checkout.
+
+```powershell
+cargo build --locked --release -p ums-map --bin ums-map --example verify_fields --example verify_handlers
+if ($LASTEXITCODE) { throw "Build failed" }
+$env:UMS_AST_CACHE = Join-Path $scratch "queries"
+$artifact = Join-Path $scratch "handlers.json"
+& $compiler --compile-handlers $map --compiler-data src/ums_scenario --adapter $adapter > $artifact
+if ($LASTEXITCODE) { throw "Handler compilation failed" }
+& $verifyFields $artifact $report
+if ($LASTEXITCODE) { throw "Field comparison failed" }
+& $verifyHandlers $artifact $reference $adapter $report
+if ($LASTEXITCODE) { throw "Archive comparison failed" }
+```
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

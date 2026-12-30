@@ -101,7 +101,7 @@ pub(super) fn verify(data: &Value, script: &str) -> io::Result<()> {
     for (i, pair) in words.windows(3).enumerate() {
         if pair[0] == "void"
             && pair[2] == "("
-            && ["UMSX_UIA", "UMSX_ChildA", "UMSX_RetireA"]
+            && ["UMSX_UIA", "UMSX_ChildA", "UMSX_RetireA", "UMSX_ScalarA"]
                 .iter()
                 .any(|prefix| pair[1].starts_with(prefix))
         {
@@ -140,6 +140,39 @@ pub(super) fn verify(data: &Value, script: &str) -> io::Result<()> {
         }
         Ok(())
     };
+    if let Some(raw) = data.get("privateFactories") {
+        let code: Vec<ums_galaxy::inventory::factories::Constructor> =
+            serde_json::from_value(raw["code"].clone())?;
+        let notes: Vec<String> = serde_json::from_value(raw["notes"].clone())?;
+        let notes: Vec<_> = notes
+            .into_iter()
+            .filter(|s| s.starts_with("ScalarWidgetFactory\t"))
+            .collect();
+        if code.len() != notes.len() {
+            return Err(invalid("Private constructor inventory mismatch"));
+        }
+        let mut differences = vec![];
+        for ((path, (owner, body)), note) in code.into_iter().zip(notes) {
+            let kind = if owner.is_empty() {
+                "Dialog"
+            } else {
+                "Control"
+            };
+            if !note.starts_with(&format!("ScalarWidgetFactory\t{kind}\t{path}\t")) {
+                return Err(invalid(format!(
+                    "Wrong private constructor identity for {path}"
+                )));
+            }
+            let name = format!("UMSX_Scalar{}", binding_key(&path, kind));
+            let helper = format!("void {name}() {{\n{body}\n}}");
+            if let Err(e) = compare(name, &helper) {
+                differences.push(format!("{path}: {e}"));
+            }
+        }
+        if !differences.is_empty() {
+            return Err(invalid(differences.join("\n")));
+        }
+    }
     for (path, kind, body) in rows {
         let prefix = match kind.as_str() {
             "Dialog" => "UMSX_UI",
@@ -203,4 +236,84 @@ fn rejects_stale_delayed_target_or_repeated_dispatch() {
 fn rejects_constructor_without_seat_transfers() {
     let data = serde_json::json!({"fieldInventory":{"dialogBuilders":{"helpers":[],"private":[],"modules":[],"captions":{"label[i0]":["parent","anchor","int Build(){return 1;}"]},"captionSteps":[]}}});
     assert!(verify(&data, "int Build(){return 1;}").is_err());
+}
+
+/// Match complete calls, including index expressions and the getter kind.
+/// Keys alone would hide a wrong slot or the loss of one repeated assignment.
+fn claims(source: &str) -> io::Result<Vec<String>> {
+    let words = stream(source.trim_start_matches('\u{feff}'))?;
+    let mut result = vec![];
+    for (i, pair) in words.windows(2).enumerate() {
+        if pair != ["UMSL47_Claim", "("] || i > 0 && words[i - 1] == "int" {
+            continue;
+        }
+        let mut depth = 1;
+        let mut end = i + 2;
+        while depth > 0 {
+            match words.get(end) {
+                Some(&"(") => depth += 1,
+                Some(&")") => depth -= 1,
+                None => return Err(invalid("Unterminated private UI claim")),
+                _ => {}
+            }
+            end += 1;
+        }
+        result.push(words[i..end].join(" "));
+    }
+    Ok(result)
+}
+
+pub(super) fn include_claims(data: &Value, root: &std::path::Path) -> io::Result<()> {
+    let base = root.canonicalize()?;
+    let mut verified = 0;
+    for part in data["includes"].as_array().into_iter().flatten() {
+        let local = part[1]
+            .as_str()
+            .ok_or_else(|| invalid("Invalid private UI source"))?;
+        if !local.contains("UMSL47_Claim") {
+            continue;
+        }
+        let name = part[0]
+            .as_str()
+            .ok_or_else(|| invalid("Invalid private UI path"))?;
+        let path = base.join(name).canonicalize()?;
+        if !path.starts_with(&base) {
+            return Err(invalid("Private include outside archive"));
+        }
+        let native = claims(local)?;
+        let packed = claims(&std::fs::read_to_string(path)?)?;
+        if native != packed {
+            let at = native
+                .iter()
+                .zip(&packed)
+                .take_while(|(a, b)| a == b)
+                .count();
+            return Err(invalid(format!(
+                "Private UI assignment {at} differs in {name} ({} vs {}): native {:?}, packed {:?}",
+                native.len(),
+                packed.len(),
+                native.get(at),
+                packed.get(at)
+            )));
+        }
+        verified += native.len();
+        println!("{} matched private UI assignments", native.len());
+    }
+    if verified == 0
+        && data["privateFactories"]["code"]
+            .as_array()
+            .is_some_and(|v| !v.is_empty())
+    {
+        return Err(invalid("Private constructors have no source assignments"));
+    }
+    Ok(())
+}
+#[test]
+fn compares_claim_axes_and_duplicate_sites() {
+    let call = r#"UMSL47_Claim("a"+IntToString(i),true,Get());"#;
+    let a = claims(call).unwrap();
+    assert_eq!(a.len(), 1);
+    assert_ne!(a, claims(&call.replace("(i)", "(j)")).unwrap());
+    assert_ne!(a, claims(&call.repeat(2)).unwrap());
+    assert!(claims(&format!("// {call}")).unwrap().is_empty());
 }

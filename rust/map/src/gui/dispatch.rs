@@ -561,6 +561,42 @@ void Release(int window){ DialogDestroy(window); }"#;
     }
 
     #[test]
+    fn private_array_claims_preserve_the_callers_indices() {
+        with_sessions(|mut tree, mut ast, _, _, _| {
+            let code = r#"int gv_panel;
+int[5][4] gv_buttons;
+void Build(int x, int y) {
+    DialogCreate(640, 480, c_anchorCenter, 0, 0, false);
+    gv_panel = DialogLastCreated();
+    DialogControlCreate(gv_panel, c_triggerControlTypeButton);
+    gv_buttons[x][y] = DialogControlLastCreated();
+}
+void Drop() { DialogDestroy(gv_panel); }"#;
+            let paths = ["UI.galaxy".to_string()];
+            for (other, expected) in [
+                ("", true),
+                ("void Outside(){Read(gv_buttons[1][2]);}", false),
+            ] {
+                let item = tree
+                    .private_dialogs(&[other.into(), code.into()], &paths, &mut ast)
+                    .unwrap()
+                    .unwrap();
+                let claim = ums_galaxy::inventory::widget_sites::address(
+                    "gv_buttons[][]",
+                    "Control",
+                    &["x".into(), "y".into()],
+                );
+                assert_eq!(
+                    item.body.contains(&format!(
+                        "UMSL47_Claim({claim},true,UMSL47_DialogControlLastCreated())"
+                    )),
+                    expected
+                );
+            }
+        });
+    }
+
+    #[test]
     fn private_parent_requires_a_unique_provider_and_an_owned_dialog_recipe() {
         with_sessions(|mut tree, mut ast, _, _, _| {
             let code = r#"// 🌌

@@ -46,9 +46,12 @@ mod user_fields;
 pub mod windows;
 pub use runtime::PublishedUi;
 mod dialog_builders;
+pub mod private_widgets;
 pub mod sight;
 pub mod triggers;
 mod visual;
+mod widget_rows;
+mod widget_types;
 pub mod worker;
 
 pub struct Analysis<'a> {

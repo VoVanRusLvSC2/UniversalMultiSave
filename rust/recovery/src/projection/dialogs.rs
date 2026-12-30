@@ -52,6 +52,22 @@ fn owned(tree: &Value) -> Result<Option<(Syntax, Sites)>, Failure> {
             .iter()
             .map(name)
             .collect::<Result<_, _>>()?;
+        for call in rows(tree, "calls")? {
+            syntax.ends.insert(number(&call[0])?, number(&call[1])?);
+        }
+        syntax.whole = serde_json::from_value(tree["wholeRecords"].clone())
+            .map_err(|e| Failure::Query(e.to_string()))?;
+        syntax.owners = serde_json::from_value(facts["widgetOwners"].clone())
+            .map_err(|e| Failure::Query(e.to_string()))?;
+        syntax.axes = serde_json::from_value(facts["assignmentAxes"].clone())
+            .map_err(|e| Failure::Query(e.to_string()))?;
+        syntax.factories = serde_json::from_value(facts["factorySites"].clone())
+            .map_err(|e| Failure::Query(e.to_string()))?;
+        for row in rows(&tree["state"], "globals")? {
+            if row[1] == "int" && row[2].as_array().is_some_and(Vec::is_empty) {
+                syntax.globals.insert(name(&row[0])?);
+            }
+        }
         for site in rows(facts, "registrations")? {
             // Named siblings must participate too. Omitting them would
             // incorrectly certify a mixed family as anonymous-only.
@@ -60,7 +76,9 @@ fn owned(tree: &Value) -> Result<Option<(Syntax, Sites)>, Failure> {
                 .push((name(&site[0])?, name(&site[1])?, number(&site[2])?));
         }
         for item in rows(facts, "directWidgets")? {
-            syntax.invalid.insert(name(&item[0])?);
+            syntax
+                .direct
+                .push((name(&item[0])?, name(&item[1])?, number(&item[2])?));
         }
     }
     Ok(Some((syntax, calls)))
@@ -69,9 +87,6 @@ fn owned(tree: &Value) -> Result<Option<(Syntax, Sites)>, Failure> {
 fn candidates(facts: &Value) -> Result<slots::Candidates, Failure> {
     let mut result = slots::Candidates::default();
     let plans = rows(facts, "anonymousPlans")?;
-    if plans.is_empty() {
-        return Ok(result);
-    }
     let invalid = |e: serde_json::Error| Failure::Query(e.to_string());
     result.recipes = serde_json::from_value(facts["recipes"].clone()).map_err(invalid)?;
     result.unbound = rows(facts, "unboundChildren")?
@@ -200,18 +215,58 @@ impl Analysis<'_> {
             })?;
         }
         let candidates = candidates(&tree["widgets"])?;
+        if !others
+            .iter()
+            .any(|s| s.contains("TriggerAddEventDialogControl"))
+        {
+            syntax.literals = serde_json::from_value(tree["widgets"]["literalSlots"].clone())
+                .map_err(|e| Failure::Query(e.to_string()))?;
+            syntax.slots = serde_json::from_value(tree["widgets"]["claimSlots"].clone())
+                .map_err(|e| Failure::Query(e.to_string()))?;
+            syntax.borrowed = serde_json::from_value(tree["widgets"]["borrowedControls"].clone())
+                .map_err(|e| Failure::Query(e.to_string()))?;
+            syntax.borrowed_only = serde_json::from_value(tree["widgets"]["borrowedOnly"].clone())
+                .map_err(|e| Failure::Query(e.to_string()))?;
+            let reserved = panels.families.iter().map(|r| r.0.clone()).collect();
+            panels.registered =
+                semantic.private_factories(&source, &tree, &syntax, &others, &reserved)?;
+            let recipes: Vec<_> = panels
+                .families
+                .iter()
+                .map(
+                    |(key, parent, code, members)| ums_galaxy::inventory::factories::Recipe {
+                        name: key.clone(),
+                        owner: parent.clone(),
+                        body: ums_galaxy::inventory::factories::Body::Single(code.clone()),
+                        members: members.clone(),
+                    },
+                )
+                .collect();
+            let panels_code = ums_galaxy::inventory::factories::Factories::build(
+                &recipes,
+                &reserved,
+                &Default::default(),
+                &Default::default(),
+            )
+            .map_err(Failure::InvalidPlan)?;
+            panels.registered.factories.code.extend(panels_code.code);
+            panels.registered.factories.notes.extend(panels_code.notes);
+        }
+        let observed = syntax.observe(&Default::default());
         let mut sites = Sites::new();
         let mut fields = std::collections::HashSet::new();
         for (field, kind, at) in &syntax.registrations {
             // A record member is safe only when the panel pass proved
             // this exact path, including sibling writes and root escapes.
-            let proven = panels.families.iter().any(|r| {
-                &r.0 == field
-                    && ((kind == "Dialog" && r.1.is_empty())
-                        || (kind == "Control" && !r.1.is_empty()))
-            });
+            let proven = panels.registered.fields.get(field) == Some(kind)
+                || panels.families.iter().any(|r| {
+                    &r.0 == field
+                        && ((kind == "Dialog" && r.1.is_empty())
+                            || (kind == "Control" && !r.1.is_empty()))
+                });
             if (!proven && (kind != "Dialog" || field.contains('.')))
-                || field.contains(['[', '?'])
+                || (field.contains('[') && !proven)
+                || field.contains('?')
                 || syntax.invalid.contains(field)
                 || sources
                     .iter()
@@ -233,53 +288,110 @@ impl Analysis<'_> {
             ));
         }
         let mut indexed = slots::Plan::default();
-        if !candidates.families.is_empty() {
+        if !candidates.families.is_empty() || !candidates.recipes.is_empty() {
             let observed = syntax.observe(&Default::default());
             let names = observed.fields.into_iter().map(|(key, _)| key).collect();
             indexed = candidates
                 .plan(&syntax, &source, &others, &observed.direct, &names)
                 .map_err(Failure::InvalidPlan)?;
-            let parents: std::collections::HashSet<_> = indexed
-                .anonymous
-                .iter()
-                .map(|(_, (owner, _, _))| owner)
-                .collect();
+            // The slot planner has already excluded ambiguous families and
+            // external aliases. Named children use the same post-assignment
+            // stamp as anonymous ones, after the indexed target is written.
+            let owned: std::collections::HashSet<_> =
+                indexed.recipes.iter().map(|r| &r.0).collect();
             for (field, _, at) in &syntax.registrations {
-                if parents.contains(field) {
+                if owned.contains(field) {
                     let getter = syntax.getters.get(at).ok_or_else(|| {
-                        Failure::InvalidPlan(format!("Missing parent getter for {field}"))
+                        Failure::InvalidPlan(format!("Missing indexed getter for {field}"))
                     })?;
                     sites.insert(*at, getter.clone());
                 }
             }
-            // Avoid emitting a claim for a sibling that was not registered.
-            let keep: std::collections::HashSet<_> = indexed
-                .recipes
-                .iter()
-                .filter(|(key, _, _, _, _, _)| parents.contains(key))
-                .map(|r| r.4)
-                .collect();
-            indexed.suffixes.retain(|at, _| keep.contains(at));
-            indexed.recipes.retain(|(key, parent, _, _, _, _)| {
-                parents.contains(key) || parents.contains(parent)
-            });
         }
         if sites.is_empty() {
             return Ok(None);
         }
-        let claims = syntax
-            .stamps(&fields, &Default::default())
+        // First establish an exclusive owner. Only then instrument sibling
+        // writers. Another include may use a different cell of the same array.
+        for (field, _, at) in syntax.registrations.iter().chain(&syntax.direct) {
+            let root = field.split(['.', '[']).next().unwrap_or(field);
+            if !others.iter().any(|text| text.contains(root)) {
+                if let Some(getter) = observed.sites.get(at) {
+                    sites.insert(*at, getter.clone());
+                }
+            }
+        }
+        let mut claims = syntax
+            .stamps(&fields, &panels.registered.indexed)
             .map_err(Failure::InvalidPlan)?;
-        let plan = Rewrite {
-            edits: std::mem::take(&mut indexed.edits),
-            suffixes: std::mem::take(&mut indexed.suffixes),
-            calls,
-            assignments: Assignments {
+        let mut state = ums_galaxy::inventory::widget_sites::State {
+            observed: syntax.observe(&Default::default()).available,
+            scalars: panels
+                .registered
+                .factories
+                .code
+                .iter()
+                .map(|r| r.0.clone())
+                .collect(),
+            ..Default::default()
+        };
+        syntax.borrow(&mut state, &others, &mut claims, false);
+        for key in panels.registered.fields.keys() {
+            if syntax.borrowed_only.contains(key) && !state.borrowed.contains(key) {
+                return Err(Failure::InvalidPlan(format!(
+                    "Missing callback binding for {key}"
+                )));
+            }
+        }
+        for (key, _, at) in &syntax.registrations {
+            if state.borrowed.contains(key) {
+                sites.insert(
+                    *at,
+                    syntax
+                        .getters
+                        .get(at)
+                        .ok_or_else(|| {
+                            Failure::InvalidPlan(format!("Missing callback getter for {key}"))
+                        })?
+                        .clone(),
+                );
+            }
+        }
+        state
+            .recipes
+            .extend(indexed.recipes.iter().map(|r| r.0.clone()));
+        state
+            .scalars
+            .extend(panels.registered.indexed.iter().cloned());
+        let assignments = syntax.assign(
+            &mut state,
+            &others,
+            Assignments {
                 sites,
                 claims,
                 ..Default::default()
             },
-            ..Default::default()
+        );
+        panels.registered.borrowed = state.borrowed.into_iter().collect();
+        panels.registered.locals = state
+            .locals
+            .into_iter()
+            .map(|(key, names)| (key, names.into_iter().collect()))
+            .collect();
+        let facts = &tree["widgets"];
+        let constructors: Vec<(usize, String)> =
+            serde_json::from_value(facts["constructors"].clone())
+                .map_err(|e| Failure::Query(e.to_string()))?;
+        let plan = Rewrite {
+            constructors: constructors.into_iter().collect(),
+            delayed: serde_json::from_value(facts["delayedParents"].clone())
+                .map_err(|e| Failure::Query(e.to_string()))?,
+            scalars: state.scalars,
+            factories: observed.factories,
+            assignments,
+            edits: std::mem::take(&mut indexed.edits),
+            suffixes: std::mem::take(&mut indexed.suffixes),
+            calls,
         };
         let (body, _) = plan
             .render(&syntax, &source, &paths[i - 1])

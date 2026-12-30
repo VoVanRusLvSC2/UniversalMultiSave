@@ -166,6 +166,18 @@ impl Module {
             "libraryClocks":self.clocks,"libraryOwners":out.runtime.owners,"cinema":self.cinema,"handlerPhase":{"early":self.phase.early,"late":self.phase.late,"hooks":self.phase.hooks},"timerBindings":{"keys":self.timers.keys,"runtime":self.timers.output.runtime,"report":self.timers.output.diagnostics},"eventBindings":{"runtime":self.event_runtime,"report":self.event_report},"runtime":out.runtime.frames.script,"workers":out.runtime.frames.workers,"waitSites":self.wait_sites,"receipts":receipts,"notes":notes,
             "routes":out.routes,"controlSites":out.runtime.frames.sites,
             "screenCallback":out.runtime.frames.screen});
+        let private = &self.panels.registered;
+        artifact["privateFactories"] = json!({
+            "borrowed":private.borrowed,"locals":private.locals,
+            "code":private.factories.code,
+            "notes":private.factories.notes,
+            "layers":private.layers,
+            "payloads":private.payloads,
+            "links":private.links,
+            "deferred":private.deferred,
+            "delayed":private.delayed,
+            "repairs":private.repairs
+        });
         artifact["regionFields"] = self.region_fields.clone();
         artifact
     }
@@ -360,6 +372,16 @@ impl Compiler<'_> {
         let (anonymous, panels) = if let Some(item) = change {
             bodies[item.index] = item.body;
             let slots = item.slots;
+            for (field, kind) in &item.panels.registered.fields {
+                state.hints.insert(
+                    field.clone(),
+                    if kind == "Dialog" {
+                        "Dialog"
+                    } else {
+                        "Control"
+                    },
+                );
+            }
             for (field, parent, _, _) in &item.panels.families {
                 state.hints.insert(
                     field.clone(),
@@ -369,6 +391,17 @@ impl Compiler<'_> {
                         "Control"
                     },
                 );
+            }
+            // Restore a borrowed handle through the same codec as its
+            // declaration, including after a wait in the callback.
+            for field in &item.panels.registered.borrowed {
+                state.hints.insert(field.clone(), "Control");
+            }
+            for (callback, locals) in &item.panels.registered.locals {
+                controls
+                    .entry(callback.clone())
+                    .or_default()
+                    .extend(locals.iter().cloned());
             }
             for (callback, local, _, _, _) in &item.panels.labels {
                 controls

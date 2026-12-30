@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 ums-galaxy = { path = "../galaxy" }
 sha2 = "0.10"
+serde_core = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 rquickjs = { version = "0.15", features = ["parallel"] }
 
