@@ -109,6 +109,8 @@ R2995 (commit `caf9375d`) reproduced all twelve R2945 game archives after moving
 
 R3001 compiled Star Party with indexed anonymous control registration. All 25 generated paths, owners and constructor names matched the reference in declaration order. The independently packed archive agreed on 304 workers and 906 wait sites. The field verifier matched 1,392 paths. One delayed label and four variant images were still absent. The native artifact records control ownership, constructors, effects and local transfers for subsequent lowering. These comparisons do not change the full-build Partial count.
 
+R3006 compiled Star Party with the shared Rust delayed-label and image-branch pass. All 1,397 declared paths agreed with the independent R2981 inventory, including the five previously absent controls. The label callback, local, owner, child, effect list and the ordered variant branches also matched the R3002 report. The packed reference agreed on 304 workers and 906 wait sites. These checks cover compiler output. They do not measure in-game restoration or promote Partial fields.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.
