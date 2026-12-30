@@ -79,3 +79,43 @@ assert "UMSW_WatchDestroy(t)" in external[path] and "void Clear()" not in result
 assert len(notes) == 1 and notes[0].endswith("MapScript.galaxy:3")
 assert tree.find("Element/ScriptCode").text == "UMSW_WatchDestroy(t);"
 print("PASS dynamic plan keeps export and include identity separate and preserves line offsets")
+
+# Earlier successful local compilation cannot leak changes if installing
+# the dynamic observer fails at the end of the same editor pass.
+from ums_scenario.compiler.dynamic import WATCH_ID
+from ums_scenario.waits import expand_waits
+from ums_scenario.editor_transaction import apply
+
+document = ET.fromstring(f'<TriggerData><Root/><Element Type="CustomScript" Id="{WATCH_ID}">'
+                         '<ScriptCode>void Other() {{}}</ScriptCode></Element></TriggerData>')
+include = Path("delayed.galaxy")
+before = """trigger h;
+bool Pay(bool testConds,bool runActions){
+    if (!runActions) {return true;}
+    Wait(1.0,c_timeGame);
+    Grant(3);
+    return true;
+}
+void Register(){h=TriggerCreate("Pay");}"""
+files = {include: before}
+saved = ET.tostring(document)
+try:
+    expand_waits(document, "void Late(){TriggerCreate(Pick());}", local_files=files)
+except ValueError as exc:
+    assert "guard ID collision" in str(exc), exc
+else:
+    raise AssertionError("an occupied dynamic observer ID must reject all changes")
+assert files[include] == before and ET.tostring(document) == saved
+document.find("Element").set("Id", "Author")
+_, runtime, _ = expand_waits(document, "void Late(){TriggerCreate(Pick());}", local_files=files)
+assert "UMSW_Run1();" in files[include] and runtime.count("Grant(3);")==1
+
+document = ET.fromstring('<T><Element><ScriptCode>A</ScriptCode><ScriptCode>B</ScriptCode></Element></T>')
+try:
+    apply(document, [([], [], None, "<Other/>")], [(0,0,"A","new"), (0,1,"stale","new")])
+except ValueError as exc:
+    assert "Stale" in str(exc)
+else:
+    raise AssertionError("a stale XML edit was accepted")
+assert document.find("Element/ScriptCode").text == "A" and document.find("Other") is None
+print("PASS dynamic observer rejects collisions and stale scripts without leaking local rewrites")

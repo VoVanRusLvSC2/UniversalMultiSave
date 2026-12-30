@@ -10,8 +10,6 @@ from .analysis.records import pin_fields
 
 # The native trigger still owns its wait. Only parked invocations need a frame.
 # Slot zero means an ordinary entry. A generation invalidates obsolete sleepers.
-from .source import block
-from .compiler.dynamic import instrument_dynamic
 from .compiler.frames import emit_frames, frame_io
 
 
@@ -101,28 +99,22 @@ def expand_waits(
             from .rewind import persistent_arrays
             persistent_arrays(code,scalar=True,strict="readback",finite=timed_markers)
     paths = list(local_files or {})
-    scripts = [(node.get("Id", ""), elem)
-               for node in root.findall("Element[@Type='CustomScript']")
-               if (elem := node.find("ScriptCode")) is not None and elem.text]
     options = dict(registry=frame_controls, shapes=shape_inputs or {}, startup=startup, film=cinema,
                    markers=set(markers), timed_markers=timed_markers, timed=timed_models(),
                    allow_doodads=bool(doodads))
     # Rust pairs each edit with the original include or ScriptCode ordinal.
-    (code, family, changed, edited, routes, unsafe, unstable, report) = core.local_dispatch(
+    (code, family, changed, edited, patches, routes, unsafe, observed, report) = core.local_dispatch(
         tree_analysis(), _analysis(), current_effects(), helpers, event_catalog, scope(source), code,
         dict(options, screens=False, waits=LIBRARY_WAITS | DEPENDENCY_WAITS.get(),
-             includes=[(path.as_posix(), local_files[path]) for path in paths],
-             scripts=[(uid, elem.text) for uid, elem in scripts],
+             includes=[(str(path), local_files[path]) for path in paths], xml=snapshot(root),
              controls=control_locals or {}, closed=worker_triggers is not None),
     )
     if family is not None:
         bodies.append(family[0])
         receipts.append(family[1])
+    apply(root, patches, edited)
     for index, text in changed:
         local_files[paths[index]] = text
-    for index, text in edited:
-        scripts[index][1].text = block(text)
-    code, observed = instrument_dynamic(root, code, local_files, unstable, report)
     if observed:
         helpers = helper_graph(code, "\n".join((local_files or {}).values()))
     effects = current_effects()

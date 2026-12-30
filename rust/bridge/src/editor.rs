@@ -209,10 +209,11 @@ type LocalDispatch = (
     String,
     Option<Compiled>,
     Changes,
-    Changes,
+    Vec<ums_map::gui::document::scripts::TextEdit>,
+    Vec<Patch>,
     ums_galaxy::frames::publish::Closed,
     Vec<String>,
-    ums_galaxy::frames::registrations::Names,
+    bool,
     Vec<String>,
 );
 
@@ -229,10 +230,11 @@ pub fn local_dispatch(
     args: &Bound<'_, PyDict>,
 ) -> PyResult<LocalDispatch> {
     let py = args.py();
-    let files = ums_map::gui::dispatch::sources::Files {
-        includes: field!(args, "includes"),
-        scripts: field!(args, "scripts"),
-    };
+    let includes = field!(args, "includes");
+    let xml: String = field!(args, "xml");
+    let scripts = py
+        .allow_threads(move || ums_map::gui::document::scripts::Scripts::read(&xml, includes))
+        .map_err(PyValueError::new_err)?;
     let mut startup: PyRefMut<'_, crate::gui::Startup> = field!(args, "startup");
     if startup.links.is_some() {
         return Err(PyValueError::new_err("Local callbacks already compiled"));
@@ -243,7 +245,7 @@ pub fn local_dispatch(
     let closed = field!(args, "closed");
     let registry: Option<PyRef<'_, FrameControls>> = field!(args, "registry");
     let plan = tree.with(py, |a| {
-        files.discover(
+        scripts.sources().discover(
             a,
             &source.0.code,
             code,
@@ -271,15 +273,21 @@ pub fn local_dispatch(
     } else {
         Some(compiled(out.workers, field!(args, "allow_doodads"))?)
     };
+    let changes = ast.with(py, |a| {
+        scripts.finish(a, out.code, out.includes, out.scripts, out.routes.unstable)
+    })?;
+    let mut notes = out.routes.notes;
+    notes.extend(changes.notes);
     startup.links = Some(out.links);
     Ok((
-        out.code,
+        changes.code,
         workers,
-        out.includes,
-        out.scripts,
+        changes.files,
+        changes.text,
+        changes.edits.patches(),
         out.routes.closed,
         out.routes.unsafe_handles,
-        out.routes.unstable,
-        out.routes.notes,
+        changes.observed,
+        notes,
     ))
 }

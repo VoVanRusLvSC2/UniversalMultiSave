@@ -4,18 +4,41 @@ use ums_galaxy::frames::{
     registrations::{self, Names},
 };
 
+use ums_map::gui::{
+    document::scripts::{Scripts, TextEdit, WATCH_ID},
+    transaction::Patch,
+};
+type Dynamic = (
+    String,
+    bool,
+    Vec<(usize, String)>,
+    Vec<TextEdit>,
+    Vec<Patch>,
+    Vec<String>,
+);
+
 #[pyfunction]
 fn dynamic_plan(
     py: Python<'_>,
     tree: &RecoveryAnalysis,
-    code: &str,
+    code: String,
     files: Vec<(String, String)>,
-    snippets: Vec<String>,
+    xml: &str,
     unstable: Names,
-) -> PyResult<Option<ums_recovery::dynamic_plan::Plan>> {
-    tree.with(py, move |a| {
-        a.dynamic_plan(code, &files, &snippets, unstable)
-    })
+) -> PyResult<Dynamic> {
+    let changes = tree.with(py, move |a| {
+        Scripts::read(xml, files)
+            .map_err(ums_recovery::Failure::InvalidPlan)?
+            .finish(a, code, vec![], vec![], unstable)
+    })?;
+    Ok((
+        changes.code,
+        changes.observed,
+        changes.files,
+        changes.text,
+        changes.edits.patches(),
+        changes.notes,
+    ))
 }
 
 #[pyclass(frozen)]
@@ -105,6 +128,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(mirror_guards, module)?)?;
     module.add_function(wrap_pyfunction!(install_lazy, module)?)?;
     module.add_class::<CallbackIndex>()?;
+    module.add("WATCH_ID", WATCH_ID)?;
     module.add_function(wrap_pyfunction!(dynamic_plan, module)?)?;
     module.add_function(wrap_pyfunction!(callback_patch, module)?)?;
     Ok(())

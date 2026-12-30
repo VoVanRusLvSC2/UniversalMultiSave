@@ -5,6 +5,7 @@ pub mod cinema;
 pub mod export;
 pub mod extras;
 pub mod handlers;
+pub mod scripts;
 use super::{
     placed, presentation as edit,
     transaction::{children, Transaction},
@@ -241,15 +242,18 @@ fn script(body: &str) -> String {
         script_code(body)
     )
 }
-fn script_code(body: &str) -> String {
-    let mut xml = String::from("<ScriptCode>\n");
+fn script_text(body: &str) -> String {
+    let mut text = String::from("\n");
     for line in body.lines() {
-        xml.push_str("            ");
-        xml.push_str(&escape(line));
-        xml.push('\n');
+        text.push_str("            ");
+        text.push_str(line);
+        text.push('\n');
     }
-    xml.push_str("        </ScriptCode>");
-    xml
+    text.push_str("        ");
+    text
+}
+fn script_code(body: &str) -> String {
+    format!("<ScriptCode>{}</ScriptCode>", escape(&script_text(body)))
 }
 fn action(id: &str, library: &str) -> String {
     let attr = if library.is_empty() {
