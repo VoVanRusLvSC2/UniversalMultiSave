@@ -198,6 +198,7 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
         axes: f.axes.clone(),
     }));
     let indexed = super::indexed_ui::compile(&input, &fields)?;
+    let scalar = super::scalar_ui::compile(&input, &fields)?;
     let mut parents = Routes::new();
     for (child, row) in children {
         parents.insert(child.clone(), text(&row[0])?);
@@ -466,6 +467,6 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
     let private = policy.private.into_iter().collect::<BTreeSet<_>>();
     let direct = policy.direct.into_iter().collect::<BTreeMap<_, _>>();
     Ok(
-        json!({"indexed":indexed,"sharedSteps":shared_steps,"captionSteps":caption_steps,"delayed":delayed,"selectors":selectors,"captions":captions,"registered":registered,"recipes":recipes,"steps":steps,"checks":checks,"readback":readback,"stages":stages,"shared":shared_notes,"helpers":helpers,"private":private,"flags":direct,"modules":policy.lines,"report":notes,"deferred":deferred}),
+        json!({"indexed":indexed,"scalar":scalar,"sharedSteps":shared_steps,"captionSteps":caption_steps,"delayed":delayed,"selectors":selectors,"captions":captions,"registered":registered,"recipes":recipes,"steps":steps,"checks":checks,"readback":readback,"stages":stages,"shared":shared_notes,"helpers":helpers,"private":private,"flags":direct,"modules":policy.lines,"report":notes,"deferred":deferred}),
     )
 }

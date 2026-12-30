@@ -80,9 +80,79 @@ fn strings(v: &Value) -> Result<Vec<String>, Failure> {
         .collect()
 }
 
+/// A placement read can be discharged only if all dependants already
+/// have independent surface proofs. Inferred hosts cannot justify other hosts.
+pub(super) fn relative_hosts(
+    w: &Value,
+    others: &[String],
+    links: &BTreeMap<String, String>,
+    profiles: &mut BTreeMap<String, String>,
+) -> Result<ums_galaxy::transfer::Routes, Failure> {
+    let mut out = ums_galaxy::transfer::Routes::new();
+    if links.is_empty() {
+        return Ok(out);
+    }
+    let mut groups = BTreeMap::<_, Vec<_>>::new();
+    for (child, parent) in links {
+        groups.entry(parent).or_default().push(child);
+    }
+    let mut counts = BTreeMap::new();
+    for r in rows(w, "relativeOnly")? {
+        counts.insert(name(&r[0])?, crate::projection::number(&r[1])?);
+    }
+    let mut additions = BTreeMap::new();
+    for (parent, children) in groups {
+        if parent.contains('[')
+            || links.contains_key(parent)
+            || counts.get(parent) != Some(&children.len())
+            || children.iter().any(|c| {
+                !profiles.get(*c).is_some_and(|s| {
+                    !s.split(',')
+                        .any(|op| matches!(op, "DialogSetFullscreen" | "DialogSetPosition"))
+                })
+            })
+        {
+            continue;
+        }
+        let mut surfaces = rows(w, "windowEffects")?
+            .iter()
+            .filter(|r| r[0] == parent.as_str());
+        let Some(record) = surfaces.next() else {
+            continue;
+        };
+        if surfaces.next().is_some()
+            || record[4] != serde_json::json!(["DialogSetPositionRelative"])
+        {
+            continue;
+        }
+        let mut surface = record.clone();
+        surface[4] = serde_json::json!([]);
+        let mut facts = serde_json::Map::new();
+        for key in ["registrations", "directWidgets", "shadows", "invalidWrites"] {
+            facts.insert(key.to_owned(), w[key].clone());
+        }
+        facts.insert("windowEffects".into(), Value::Array(vec![surface]));
+        if let Some(profile) = available(&Value::Object(facts), others)?.remove(parent) {
+            additions.insert(parent.clone(), profile);
+            for child in children {
+                out.insert(child.clone(), parent.clone());
+            }
+        }
+    }
+    profiles.extend(additions);
+    Ok(out)
+}
+
 pub(super) fn available(
     facts: &Value,
     others: &[String],
+) -> Result<BTreeMap<String, String>, Failure> {
+    surface_profiles(facts, others, &Default::default())
+}
+pub(super) fn surface_profiles(
+    facts: &Value,
+    others: &[String],
+    equivalent: &std::collections::HashMap<String, usize>,
 ) -> Result<BTreeMap<String, String>, Failure> {
     let mut sites = vec![];
     for key in ["registrations", "directWidgets"] {
@@ -119,7 +189,7 @@ pub(super) fn available(
         &others.join("\n"),
         &names("shadows")?,
         &names("invalidWrites")?,
-        &Default::default(),
+        equivalent,
     )
     .into_iter()
     .collect())
@@ -402,5 +472,49 @@ impl Analysis<'_> {
                 .push((owner, name(&p["fn"])?, flag, children, profile.clone()));
         }
         text.apply(edits)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn relative_reads_require_every_child_and_no_other_escapes() {
+        let base = json!({
+          "relativeOnly":[["anchor",2]],
+          "registrations":[["anchor","Dialog",10]],
+          "directWidgets":[],"invalidWrites":[],"shadows":[],
+          "windowEffects":[["anchor",1,["DialogSetVisible"],[],["DialogSetPositionRelative"]]]
+        });
+        let links = BTreeMap::from([("a".into(), "anchor".into()), ("b".into(), "anchor".into())]);
+        let valid = BTreeMap::from([
+            ("a".into(), "constructor".into()),
+            ("b".into(), "DialogSetImage".into()),
+        ]);
+        let mut profiles = valid.clone();
+        let resolved = relative_hosts(&base, &[], &links, &mut profiles).unwrap();
+        assert_eq!(resolved.len(), 2);
+        assert_eq!(profiles["anchor"], "DialogSetVisible");
+        for (mut facts, child) in [
+            (base.clone(), None),
+            (base.clone(), Some("DialogSetPosition")),
+            (base.clone(), Some("constructor")),
+        ] {
+            let mut profiles = valid.clone();
+            if let Some(op) = child {
+                profiles.insert("a".into(), op.into());
+            } else {
+                profiles.remove("a");
+            }
+            if child == Some("constructor") {
+                facts["windowEffects"][0][4] = json!(["DialogSetPositionRelative", "UnknownCall"]);
+            }
+            assert!(relative_hosts(&facts, &[], &links, &mut profiles)
+                .unwrap()
+                .is_empty());
+            assert!(!profiles.contains_key("anchor"));
+        }
     }
 }

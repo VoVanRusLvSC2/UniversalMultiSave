@@ -8,7 +8,14 @@ use ums_galaxy::inventory::widget_sites::builders::Loop;
 fn compare(mut native: Vec<String>, report: &str) -> io::Result<()> {
     let paths: std::collections::HashSet<_> = report
         .lines()
-        .filter_map(|s| s.strip_prefix("IndexedWidget48\t")?.split('\t').next())
+        .filter_map(|s| {
+            let mut columns = s.split('\t');
+            match columns.next()? {
+                "IndexedWidget48" => columns.next(),
+                "ScalarWidgetFactory" | "LoopRepair50" | "LayerRow50" => columns.nth(1),
+                _ => None,
+            }
+        })
         .collect();
     let mut expected: Vec<_> = report
         .lines()
@@ -17,7 +24,10 @@ fn compare(mut native: Vec<String>, report: &str) -> io::Result<()> {
             let category = columns.next().unwrap_or_default();
             if matches!(
                 category,
-                "WidgetFactory"
+                "DirectClaim48"
+                    | "BorrowedSlot48"
+                    | "RelativeHost50"
+                    | "WidgetFactory"
                     | "WidgetPreflight"
                     | "WidgetFadeHold"
                     | "OwnedPosition"
@@ -38,7 +48,9 @@ fn compare(mut native: Vec<String>, report: &str) -> io::Result<()> {
             matches!(
                 row.split('\t').next(),
                 Some(
-                    "IndexedWidget48"
+                    "InheritedLabel"
+                        | "SiblingOrder49"
+                        | "IndexedWidget48"
                         | "AnonymousWidget48"
                         | "BorrowedControl48"
                         | "BorrowedReplay49"
@@ -76,7 +88,7 @@ pub(super) fn verify(data: &Value, report: &str) -> io::Result<()> {
     let raw = &data["privateFactories"];
     let mut native: Vec<String> = serde_json::from_value(raw["notes"].clone())?;
     let links: BTreeMap<String, String> = serde_json::from_value(raw["links"].clone())?;
-    let payloads: BTreeMap<String, String> = serde_json::from_value(raw["payloads"].clone())?;
+
     let repairs: Vec<Loop> = serde_json::from_value(raw["repairs"].clone())?;
     let delayed: Vec<(String, String)> = serde_json::from_value(raw["delayed"].clone())?;
     let layers: Vec<String> = serde_json::from_value(raw["layers"][0].clone())?;
@@ -87,15 +99,31 @@ pub(super) fn verify(data: &Value, report: &str) -> io::Result<()> {
         }
         key
     };
-    let indexed = &data["fieldInventory"]["dialogBuilders"]["indexed"];
-    if !indexed.is_null() {
-        native.extend(serde_json::from_value::<Vec<String>>(
-            indexed["report"].clone(),
-        )?);
+    for key in ["indexed", "scalar"] {
+        let plan = &data["fieldInventory"]["dialogBuilders"][key];
+        if !plan.is_null() {
+            native.extend(serde_json::from_value::<Vec<String>>(
+                plan["report"].clone(),
+            )?);
+        }
     }
+    let replayed: std::collections::HashSet<String> = native
+        .iter()
+        .filter_map(|s| {
+            s.strip_prefix("BorrowedReplay49\tControl\t")?
+                .split('\t')
+                .next()
+                .map(str::to_owned)
+        })
+        .collect();
     let borrowed: Vec<String> = serde_json::from_value(raw["borrowed"].clone())?;
     for field in borrowed {
         let path = array_path(field);
+        // Replay transfers produce their own refresh evidence. Other
+        // borrowed callbacks still belong to the separate include pass.
+        if replayed.contains(&path) {
+            continue;
+        }
         let key = ums_galaxy::keys::binding_key(&path, "Control");
         native.push(format!("BorrowedControl48\t{path}\t{key}"));
     }
@@ -107,9 +135,6 @@ pub(super) fn verify(data: &Value, report: &str) -> io::Result<()> {
     }
     for (name, owner) in links {
         native.push(format!("RelativeWindow48\tDialog\t{name}\t{owner}"));
-    }
-    for (name, marker) in payloads {
-        native.push(format!("LoopPayload50\tControl\t{name}\t{marker}"));
     }
     for (name, owner, low, high, _) in repairs {
         native.push(format!(
@@ -143,4 +168,18 @@ fn rejects_missing_repeated_or_moved_layers() {
     assert!(compare(vec![], row).is_err());
     assert!(compare(vec![row.into(), row.into()], row).is_err());
     assert!(compare(vec![row.replace("0:-", "1:-")], row).is_err());
+}
+
+#[test]
+fn scalar_callbacks_are_bound_to_the_actual_control() {
+    let owner = "ScalarWidgetFactory\tControl\tbutton\towned";
+    let click = "RegisteredClick49\tControl\tbutton\ttrigger\tcallback\tbutton\t1";
+    let report = format!("{owner}\n{click}");
+    assert!(compare(vec![owner.into(), click.into()], &report).is_ok());
+    assert!(compare(vec![owner.into()], &report).is_err());
+    assert!(compare(
+        vec![owner.into(), click.replace("callback", "unrelated")],
+        &report
+    )
+    .is_err());
 }

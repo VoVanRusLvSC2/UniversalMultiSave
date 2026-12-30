@@ -460,6 +460,28 @@ Across 12 original maps the standalone runs matched 9,286 fields, 1,836
 workers and 9,388 wait sites against R3055. These comparisons do not measure
 gameplay or establish end-to-end standalone Expanded packaging.
 
+## Private window and control transfers (R3256 / R3257)
+
+The standalone compiler now binds literal cells and loop-generated children
+to the same Rust transfer emitter as indexed families. It resolves private
+callback and list evidence before selecting a property profile. Window
+placement dependencies require independent checks on every child. Replay
+uses the original sibling groups and checks the generation of borrowed
+controls before reusing a handle.
+
+The Star Party comparison covered 176 scalar or fixed-cell constructors,
+10 loop repairs and 5 layered fields. The packed reference matched 191
+capture, preflight and preparation fragments each, 190 readbacks and 148
+position and fade bindings each. In total 1,195 private UI report rows
+matched, including the earlier indexed families. Separate negative cases
+broke a scalar constructor and a loop readback. The verifier reported the
+corresponding field and phase in each case.
+
+A mixed dialog array still uses several ownership strategies. One literal
+cell has a constructor but lacks a complete window profile, so the compiler
+does not claim full readback coverage. A matching reference does not prove
+that this window or a dynamic caption survives every game transition.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

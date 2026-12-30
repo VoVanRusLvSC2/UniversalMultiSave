@@ -39,7 +39,7 @@ pub struct Family {
     pub high: usize,
     pub rows: Vec<Layer>,
 }
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Clone)]
 pub struct Slots {
     pub columns: Vec<Option<usize>>,
     pub order: Vec<usize>,
@@ -213,6 +213,7 @@ impl Scope<'_> {
         })
     }
 }
+#[derive(Clone)]
 pub struct Child {
     pub path: String,
     pub parent: String,

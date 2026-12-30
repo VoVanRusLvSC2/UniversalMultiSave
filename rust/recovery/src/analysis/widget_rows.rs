@@ -111,9 +111,9 @@ pub(super) fn worker_profiles(
     w: &Value,
     borrowed: &Names,
     others: &[String],
-) -> Result<Names, Failure> {
+) -> Result<HashMap<String, Origin>, Failure> {
     if borrowed.is_empty() {
-        return Ok(Names::new());
+        return Ok(HashMap::new());
     }
     let mut data = inventory(w)?;
     let records = rows(w, "workerEffects")?;
@@ -151,11 +151,95 @@ pub(super) fn worker_profiles(
         )
         .into_iter()
         .filter(|c| c.private_worker())
-        .map(|c| c.name)
+        .map(|c| (c.name, c.origin))
         .collect())
 }
+// Accepted cursor indices are local to one AST. Never add these to the
+// raw publication table used to decide whether a layer can be rebuilt.
+type Journals = HashMap<String, subscriptions::Rows>;
+fn imports(w: &Value, data: &mut Inventory, outside: &str) -> Result<(Names, Journals), Failure> {
+    use ums_galaxy::transfer::registry::{
+        cursor::{self, Candidate, External, Flow},
+        lists::Recipe,
+    };
+    let external = External::Source(outside);
+    let candidate = |r: &Value, symbols: &Value| -> Result<Candidate, Failure> {
+        Ok(Candidate {
+            site: number(&r[0])?,
+            kind: name(&r[1])?,
+            symbols: decode(symbols)?,
+        })
+    };
+    let candidates = |k| {
+        rows(w, k)?
+            .iter()
+            .map(|r| candidate(&r[0], &r[1]))
+            .collect::<Result<Vec<_>, Failure>>()
+    };
+    let pending = candidates("flowControls")?;
+    let mut blocked = Names::new();
+    if !pending.is_empty() {
+        let mut flow = Flow {
+            sites: data.sites.clone(),
+            known: data.native.iter().map(|r| r.0).collect(),
+            pending,
+            ..Default::default()
+        };
+        for r in rows(w, "cursorCandidates")? {
+            flow.origins.insert(number(&r[0])?);
+        }
+        for r in rows(w, "cursorRequirements")? {
+            if nonempty(&r[1])? {
+                flow.required.insert(number(&r[0])?);
+            }
+        }
+        let (accepted, rejected) = flow.classify(&external).map_err(Failure::InvalidPlan)?;
+        blocked = rejected;
+        for i in accepted {
+            let c = &flow.pending[i];
+            data.native.push((c.site, c.kind.clone()));
+        }
+    }
+    for r in w["registeredEdits"].as_array().into_iter().flatten() {
+        data.native.push((number(&r[0])?, name(&r[1])?));
+    }
+    let lists = rows(w, "registeredLists")?;
+    let owners = lists
+        .iter()
+        .map(|r| candidate(r, &r[2]))
+        .collect::<Result<Vec<_>, _>>()?;
+    let extra = cursor::registered(
+        &data.sites,
+        &owners,
+        &candidates("dispatchControls")?,
+        &external,
+    )
+    .map_err(Failure::InvalidPlan)?;
+    data.native.extend(extra.types);
+    let mut journals = HashMap::new();
+    for (key, i) in extra.lists {
+        let r = &lists[i];
+        if !r.as_array().is_some_and(|a| (5..=8).contains(&a.len())) {
+            return Err(invalid("Invalid list recipe width"));
+        }
+        let recipe = Recipe {
+            labels: decode(&r[3])?,
+            selected: decode(&r[4])?,
+            publication: r.get(5).map(number).transpose()?.unwrap_or_default(),
+            layout: r.get(6).map(decode).transpose()?.unwrap_or_default(),
+            writers: r.get(7).map(decode).transpose()?.unwrap_or_default(),
+        };
+        if journals
+            .insert(key, recipe.journal().map_err(Failure::InvalidPlan)?)
+            .is_some()
+        {
+            return Err(invalid("Ambiguous list recipe"));
+        }
+    }
+    Ok((blocked, journals))
+}
 #[derive(Default)]
-pub struct Indexed {
+pub struct Subscriptions {
     pub origins: HashMap<String, Origin>,
     pub bindings: HashMap<String, Binding>,
     pub windows: BTreeMap<String, String>,
@@ -170,10 +254,16 @@ pub(super) struct Evidence {
 }
 impl Evidence {
     pub fn read(w: &Value) -> Result<Self, Failure> {
-        Self::scoped(w, "")
+        Self::scoped(w, "", false)
     }
-    fn scoped(w: &Value, outside: &str) -> Result<Self, Failure> {
-        let registry = inventory(w)?.compile().map_err(Failure::InvalidPlan)?;
+    fn scoped(w: &Value, outside: &str, registered: bool) -> Result<Self, Failure> {
+        let mut data = inventory(w)?;
+        let (blocked, lists) = if registered {
+            imports(w, &mut data, outside)?
+        } else {
+            Default::default()
+        };
+        let registry = data.compile().map_err(Failure::InvalidPlan)?;
         let events = events(w)?;
         let mut effects = HashMap::new();
         let mut summaries = vec![];
@@ -183,7 +273,7 @@ impl Evidence {
         }
         for r in rows(w, "controlEffects")? {
             let key = name(&r[0])?;
-            if counts[&key] != 1 {
+            if counts[&key] != 1 || blocked.contains(&key) {
                 continue;
             }
             let profile = Effects {
@@ -206,13 +296,7 @@ impl Evidence {
         let mut origins = HashMap::new();
         let mut pointers = Names::new();
         let mut bindings = HashMap::new();
-        for c in registry.claims(
-            summaries,
-            &events,
-            &HashMap::new(),
-            outside,
-            Some(&Names::new()),
-        ) {
+        for c in registry.claims(summaries, &events, &lists, outside, Some(&Names::new())) {
             if let Some(binding) = c.binding {
                 bindings.insert(c.name.clone(), binding);
                 pointers.insert(c.name.clone());
@@ -424,10 +508,10 @@ mod tests {
     }
 }
 
-impl Indexed {
+impl Subscriptions {
     pub fn read(w: &Value, others: &[String]) -> Result<Self, Failure> {
         // Outside references can invalidate an otherwise local event proof.
-        let evidence = Evidence::scoped(w, &others.join("\n"))?;
+        let evidence = Evidence::scoped(w, &others.join("\n"), true)?;
         Ok(Self {
             origins: evidence.origins,
             bindings: evidence.bindings,

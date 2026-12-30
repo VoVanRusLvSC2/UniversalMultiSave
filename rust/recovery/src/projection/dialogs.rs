@@ -251,6 +251,40 @@ impl Analysis<'_> {
             .map_err(Failure::InvalidPlan)?;
             panels.registered.factories.code.extend(panels_code.code);
             panels.registered.factories.notes.extend(panels_code.notes);
+            let proof = &mut panels.registered.subscriptions;
+            for (_, _, _, child, effects) in &panels.labels {
+                let style = "libNtve_gf_SetDialogItemStyle".to_string();
+                let mut writes = effects.clone();
+                writes.push(style.clone());
+                writes.sort();
+                writes.dedup();
+                proof.origins.insert(
+                    child.clone(),
+                    ("c_triggerControlTypeLabel".into(), writes, vec![style]),
+                );
+            }
+            for (parent, _, _, children, profile) in &panels.variants {
+                proof
+                    .windows
+                    .insert(parent.clone(), format!("{profile},DialogSetPosition"));
+                panels
+                    .registered
+                    .variants
+                    .insert(parent.clone(), children.clone());
+                for child in children {
+                    proof.origins.insert(
+                        child.clone(),
+                        (
+                            "c_triggerControlTypeImage".into(),
+                            vec!["DialogControlSetSize".into()],
+                            vec![],
+                        ),
+                    );
+                }
+            }
+        } else if !candidates.recipes.is_empty() || !candidates.families.is_empty() {
+            panels.registered.subscriptions =
+                crate::analysis::widget_rows::Subscriptions::read(&tree["widgets"], &others)?;
         }
         let observed = syntax.observe(&Default::default());
         let mut sites = Sites::new();
@@ -294,10 +328,6 @@ impl Analysis<'_> {
             indexed = candidates
                 .plan(&syntax, &source, &others, &observed.direct, &names)
                 .map_err(Failure::InvalidPlan)?;
-            if !indexed.recipes.is_empty() {
-                panels.registered.subscriptions =
-                    crate::analysis::widget_rows::Indexed::read(&tree["widgets"], &others)?;
-            }
             // The slot planner has already excluded ambiguous families and
             // external aliases. Named children use the same post-assignment
             // stamp as anonymous ones, after the indexed target is written.
@@ -376,6 +406,7 @@ impl Analysis<'_> {
                 ..Default::default()
             },
         );
+        panels.registered.direct = state.claimed;
         panels.registered.borrowed = state.borrowed.into_iter().collect();
         panels.registered.locals = state
             .locals

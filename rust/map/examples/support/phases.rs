@@ -134,59 +134,96 @@ pub(super) fn verify_with_layouts(
             == 1
     };
     let mut visited = HashSet::new();
-    if let Some(indexed) = children
-        .and_then(|c| c.get("indexed"))
-        .filter(|v| !v.is_null())
-    {
-        let report: Vec<String> = serde_json::from_value(indexed["report"].clone())?;
+    for key in ["indexed", "scalar"] {
+        let Some(plan) = children.and_then(|c| c.get(key)).filter(|v| !v.is_null()) else {
+            continue;
+        };
+        let report: Vec<String> = serde_json::from_value(plan["report"].clone())?;
         let mut roles = HashMap::new();
+        let mut windows = HashSet::new();
+        let mut refreshes = HashSet::new();
         for row in &report {
-            if let Some(record) = row.strip_prefix("IndexedWidget48\t") {
-                let mut columns = record.split('\t');
-                let path = columns.next().unwrap_or_default();
-                let parent = columns
-                    .next()
-                    .ok_or_else(|| invalid("Missing indexed parent"))?;
-                if roles.insert(path, parent != "-").is_some() {
-                    return Err(invalid(format!("Duplicate indexed recipe {path}")));
+            let mut columns = row.split('\t');
+            let (Some(action), Some(kind), Some(path)) =
+                (columns.next(), columns.next(), columns.next())
+            else {
+                continue;
+            };
+            match action {
+                "WidgetPreflight" => {
+                    if !matches!(kind, "Control" | "Dialog")
+                        || roles.insert(path, kind == "Control").is_some()
+                    {
+                        return Err(invalid(format!(
+                            "Invalid or duplicate registered field {path}"
+                        )));
+                    }
                 }
+                "RegisteredWindow49" => {
+                    windows.insert(path);
+                }
+                "BorrowedSlot48" => {
+                    refreshes.insert(path);
+                }
+                _ => {}
             }
         }
-        let steps: Vec<[String; 8]> = serde_json::from_value(indexed["steps"].clone())?;
+        let steps: Vec<[String; 8]> = serde_json::from_value(plan["steps"].clone())?;
         for [path, save, prepare, refresh, check, readback, links, fade] in steps {
             if !visited.insert(path.clone()) {
-                return Err(invalid(format!("Duplicate indexed field {path}")));
+                return Err(invalid(format!("Duplicate registered field {path}")));
             }
             let control = roles
                 .remove(path.as_str())
-                .ok_or_else(|| invalid(format!("Missing indexed recipe {path}")))?;
+                .ok_or_else(|| invalid(format!("Missing preflight for {path}")))?;
             for (phase, body, required) in [
                 (names[1], save, true),
                 (names[6], prepare, true),
-                (names[0], refresh, control),
+                (
+                    names[0],
+                    refresh,
+                    control && (key == "indexed" || refreshes.contains(path.as_str())),
+                ),
                 (names[3], check, true),
-                (names[7], readback, true),
+                (
+                    names[7],
+                    readback,
+                    control || windows.contains(path.as_str()),
+                ),
                 (names[1], links, control),
                 (names[8], fade, control),
             ] {
                 if required == body.is_empty() {
                     return Err(invalid(format!(
-                        "Unexpected indexed phase payload in {phase} for {path}"
+                        "Unexpected {key} phase payload in {phase} for {path}"
                     )));
                 }
-                if !required {
-                    continue;
-                }
-                if !matches_once(phase, &stream(&linked(&body)?)?) {
+                if required && !matches_once(phase, &stream(&linked(&body)?)?) {
                     return Err(invalid(format!(
-                        "Indexed UI differs in {phase} for {path}: {}",
-                        body.lines().nth(1).unwrap_or_default()
+                        "Registered {key} UI differs in {phase} for {path}: {}",
+                        body.lines().next().unwrap_or_default()
                     )));
                 }
             }
         }
         if !roles.is_empty() {
-            return Err(invalid("Missing indexed transfers"));
+            return Err(invalid("Missing registered transfers"));
+        }
+        if key == "scalar" {
+            let guards: Vec<String> = serde_json::from_value(plan["guards"].clone())?;
+            if guards.len()
+                != report
+                    .iter()
+                    .filter(|r| r.starts_with("InheritedLabel\t"))
+                    .count()
+            {
+                return Err(invalid("Missing inherited label checks"));
+            }
+            for code in guards {
+                if !matches_once(names[3], &stream(&linked(&code)?)?) {
+                    return Err(invalid("Mismatched label guard"));
+                }
+            }
         }
     }
     if let Some(rows) = children.and_then(|c| c.get("sharedSteps")) {

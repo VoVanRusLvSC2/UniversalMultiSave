@@ -20,11 +20,19 @@ use ums_galaxy::{
 
 #[derive(Default)]
 pub struct Private {
-    pub subscriptions: super::widget_rows::Indexed,
+    pub subscriptions: super::widget_rows::Subscriptions,
+    pub siblings: Vec<Vec<String>>,
+    pub hosts: Routes,
+    pub inherited: std::collections::BTreeMap<String, String>,
+    pub variants: std::collections::HashMap<String, Vec<String>>,
     pub factories: Factories,
     pub borrowed: std::collections::BTreeSet<String>,
     pub locals: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
     pub payloads: std::collections::BTreeMap<String, String>,
+    pub direct: Names,
+    pub members: std::collections::HashMap<String, Names>,
+    pub layers_plan: Vec<ums_galaxy::inventory::widget_sites::layers::Child>,
+    pub layered: Names,
     pub layers: (Vec<String>, Vec<String>),
     pub links: std::collections::BTreeMap<String, String>,
     pub deferred: std::collections::BTreeSet<String>,
@@ -119,7 +127,8 @@ impl Analysis<'_> {
             ..Default::default()
         };
         let borrowed = syntax.borrow(&mut preview, others, &mut Default::default(), true);
-        let workers = super::widget_rows::worker_profiles(w, &borrowed, others)?;
+        let worker_origins = super::widget_rows::worker_profiles(w, &borrowed, others)?;
+        let workers = worker_origins.keys().cloned().collect();
         types.unsafe_names.retain(|p| !borrowed.contains(p));
         let mut anchors = std::collections::BTreeMap::new();
         if !others
@@ -276,7 +285,12 @@ impl Analysis<'_> {
                 .any(|r| r.0 == ums_galaxy::transfer::registry::layout::declaration(key))
         });
         children.retain(|r| !deferred.contains(&r.parent));
-        let layers = ums_galaxy::inventory::widget_sites::layers::guards(children)
+        let layered = children
+            .iter()
+            .filter(|c| c.slots.is_some())
+            .map(|c| c.parent.clone())
+            .collect();
+        let layers = ums_galaxy::inventory::widget_sites::layers::guards(children.clone())
             .map_err(Failure::InvalidPlan)?;
         let fields: Routes = result
             .recipes
@@ -297,11 +311,64 @@ impl Analysis<'_> {
             &Names::new(),
         )
         .map_err(Failure::InvalidPlan)?;
+        let mut equivalent: std::collections::HashMap<_, _> =
+            result.equivalent.into_iter().collect();
+        for r in &result.recipes {
+            if let Body::Indexed(cells) = &r.body {
+                if r.owner.is_empty() && !cells.is_empty() && r.name.ends_with("[]") {
+                    equivalent.insert(r.name.clone(), cells.len());
+                }
+            }
+        }
+        let mut subscriptions = super::widget_rows::Subscriptions::read(w, others)?;
+        for (key, origin) in worker_origins {
+            if scope.borrowed.contains(&key) && result.repairs.iter().any(|r| r.0 == key) {
+                subscriptions.origins.insert(key, origin);
+            }
+        }
+        let members = result
+            .recipes
+            .iter()
+            .filter(|r| r.owner.is_empty())
+            .map(|r| (r.name.clone(), r.members.iter().cloned().collect()))
+            .collect();
+        let windows = super::panels::surface_profiles(w, others, &equivalent)?;
+        subscriptions.windows.extend(
+            windows
+                .into_iter()
+                .filter(|(k, _)| equivalent.contains_key(k)),
+        );
+        let mut inherited: std::collections::BTreeMap<String, String> =
+            if let Some(labels) = plan.get("inheritedLabels") {
+                from!(labels)
+            } else {
+                Default::default()
+            };
+        inherited.retain(|child, owner| {
+            result
+                .recipes
+                .iter()
+                .any(|r| r.name == *owner && r.members.as_slice() == [child.as_str()])
+        });
+        let siblings = ums_galaxy::inventory::widget_sites::diagnostics::siblings(
+            from!(tree["functions"]),
+            from!(w["delayedChildren"]),
+            &delayed.iter().cloned().collect(),
+        );
+        let hosts = super::panels::relative_hosts(w, others, &links, &mut subscriptions.windows)?;
         Ok(Private {
-            subscriptions: Default::default(),
+            direct: Names::new(),
+            members,
+            layers_plan: children,
+            siblings,
+            hosts,
+            inherited,
+            variants: Default::default(),
+            subscriptions,
             factories,
             borrowed: Default::default(),
             locals: Default::default(),
+            layered,
             layers,
             payloads,
             links,
