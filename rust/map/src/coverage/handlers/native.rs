@@ -45,6 +45,7 @@ mod clicks;
 mod control_proofs;
 mod dialog_proofs;
 mod existing;
+mod external;
 mod image_cells;
 mod live_windows;
 mod pairs;
@@ -294,6 +295,7 @@ impl Module {
         let mut clocks = Clocks::from_inventory(inv).map_err(|e| format!("{e:?}"))?;
         let plan = &mut clocks.plan;
         plan.sparse = std::mem::take(&mut self.linking.sparse);
+        let external_notes = external::diagnostics(self);
         let placements = ums_galaxy::presentation::doodads::fields::collect(
             &schedule.fields,
             &self.presentation.placement_report,
@@ -623,6 +625,19 @@ impl Module {
                 if let Some(notes) = receipts.describe(plan, f)? {
                     defaults.extend(notes);
                     continue;
+                }
+                if matches!(f.kind.as_str(), "Control" | "Dialog")
+                    && ui.codec(self, &f.path) == "external"
+                {
+                    let family = ums_galaxy::transfer::registry::layout::declaration(&f.path);
+                    if self.empty_ui["external"].get(&family).is_some() {
+                        let note = external_notes
+                            .get(&family)
+                            .map(|s| format!(" Conflicting receiver. {s}."))
+                            .unwrap_or_default();
+                        defaults.push(format!("Partial\t{}\t{}\tLibrary-owned widget. Saved flags require a surviving provider instance.{note}", f.kind,f.path));
+                        continue;
+                    }
                 }
                 let status = if self.values["types"].get(&f.path).is_some() {
                     "Supported"

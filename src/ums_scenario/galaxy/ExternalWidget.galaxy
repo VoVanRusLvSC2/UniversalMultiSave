@@ -1,5 +1,34 @@
+// Check the source seats without touching a provider's current handles.
+// A recorded false is distinct from a missing or malformed presence bit.
+bool UMSL51_ExternalRecord(string key,bool control) {
+    string present=libA55E0401_gf_GuiGet("B"+key+"UILive");
+    string roster=key+"Seats47";
+    int seats;
+    int p=1;
+    string flag;
+    if (present=="0") { return true; }
+    if (present!="1") { return false; }
+    if (control) { roster=key+"Seats48"; }
+    // Older maps used individual flags without an explicit seat mask.
+    if (libA55E0401_gf_GuiGet("I"+roster)=="") { return true; }
+    seats=UMS_LoadInt(roster);
+    if ((seats&1)==0) { return false; }
+    while (!control && p<c_maxPlayers) {
+        if ((seats&(1<<p))!=0) {
+            flag=libA55E0401_gf_GuiGet("B"+key+"show"+IntToString(p));
+            if (flag!="0" && flag!="1") { return false; }
+        }
+        p+=1;
+    }
+    return true;
+}
+
 // Do not query or replay a retired external control, even if its ID was reused.
 void UMSL47_ExternalWidget(string key,int id,bool control,bool save) {
     bool live=id>0 && !DataTableValueExists(true,"UMS47.ExternalUIRetired");
+    if (!save && live && !UMS_LoadBool(key+"UILive")) {
+        DataTableSetString(true,"UMS.FieldReport","External UI created after checkpoint "+key);
+        return;
+    }
     UMSL_LiveWidget(key,id,live,control,save);
 }

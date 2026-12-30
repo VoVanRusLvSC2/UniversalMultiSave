@@ -163,7 +163,14 @@ impl Router {
             }
             Route::Native
         } else if external {
-            out.code = format!("UMSL47_ExternalWidget(k,{v},{},{save});", t == "Control");
+            let control = t == "Control";
+            if save {
+                row.check(&mut out.checks, [format!(
+                    r#"if (!UMSL51_ExternalRecord(k,{control})) {{ DataTableSetString(true,"UMS.Block","Invalid external UI record "+k); return false; }}"#
+                )]);
+                out.report.push(format!("ExternalRecord51\t{t}\t{p}\tPresence and saved seat records checked. Lifetime owned by dependency."));
+            }
+            out.code = format!("UMSL47_ExternalWidget(k,{v},{control},{save});");
             Route::Native
         } else if slot_index {
             if !w.rebuild.contains(p) {
@@ -256,6 +263,35 @@ mod tests {
                 assert!(out.code.contains("UMSW_Track"));
                 assert_eq!(out.report.len(), 1);
             }
+        }
+    }
+
+    #[test]
+    fn preflight_reads_each_external_seat_before_restore() {
+        let mut r = Router::default();
+        let p = Plan {
+            expanded: true,
+            ..Default::default()
+        };
+        r.widgets.external.insert("record.items[]".into());
+        for (kind, control) in [("Dialog", false), ("Control", true)] {
+            let row = p
+                .row(
+                    "record.items[i0]",
+                    kind,
+                    vec![("i0".into(), "9".into())],
+                    Phase::Save,
+                )
+                .unwrap();
+            let (route, out) = r.route(&p, &row).unwrap();
+            assert_eq!(route, Route::Native);
+            let checks = out.checks.join("\n");
+            assert!(checks.contains("while (i0<9)") && checks.contains(&row.key_line));
+            assert!(checks.contains(&format!("UMSL51_ExternalRecord(k,{control})")));
+            assert!(out
+                .code
+                .contains(&format!("record.items[i0],{control},true")));
+            assert_eq!(out.report.len(), 1);
         }
     }
 

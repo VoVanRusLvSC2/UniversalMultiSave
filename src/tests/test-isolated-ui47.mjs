@@ -10,7 +10,7 @@ const bridge=fs.readFileSync("mod/tracked/DialogControls.galaxy","utf8")
     .replace(/^(?:int|bool) UMSX_/gm,"function UMSX_");
 const code=(bridge+"\n"+["IsolatedUI","ExternalWidget"].map(file=>
     fs.readFileSync("ums_scenario/galaxy/"+file+".galaxy","utf8")
-).join("\n")).replace(/^(?:void |bool (?=UMSL47_DialogSurface))/gm,"function ")
+).join("\n")).replace(/^(?:void |bool (?=UMSL47_DialogSurface|UMSL51_ExternalRecord))/gm,"function ")
  .replace(/\b(?:string|bool|int) (?=\w+[,)]|\w+,bool)/g,"")
  .replace(/^(\s*)(?:int|bool|string) /gm,"$1let ");
 const bank=new Map(),table=new Map();
@@ -19,6 +19,11 @@ let active=true, enabled=false, image=false, denied=false, controls=0, reads=0;
 function check(id){assert.equal(id,12);assert(active);reads++;}
 let channel=0,offscreen=false,modal=false,rejectSurface=false;
 const env={
+    libA55E0401_gf_GuiGet:k=>{
+        const key=k.substring(1);
+        if (!bank.has(key)) return "";
+        return String(k[0]==="B" ? Number(bank.get(key)) : bank.get(key));
+    },
     ums_overlayCount:0,
     DialogGetChannel:()=>channel,DialogSetChannel:(_,v)=>{if(!rejectSurface)channel=v},
     DialogIsOffscreen:()=>offscreen,DialogSetOffscreen:(_,v)=>{if(!rejectSurface)offscreen=v},
@@ -55,6 +60,25 @@ env.DialogSetFullscreen=(id,v)=>{check(id);surface.full=v};
 env.DialogSetSize=(id,w,h)=>Object.assign(surface,{w,h});
 env.DialogSetPosition=(id,a,x,y)=>Object.assign(surface,{a,x,y,parent:0});
 vm.runInNewContext(code+"\numsl47DialogEpoch=0; umsl47DialogCollect=false;",env);
+assert.equal(env.UMSL51_ExternalRecord("ext",false),false);
+bank.set("extUILive",false);
+assert.equal(env.UMSL51_ExternalRecord("ext",false),true);
+env.UMSL47_ExternalWidget("ext",12,false,false);
+assert.match(table.get("UMS.FieldReport"),/created after checkpoint/);
+table.clear();
+bank.set("extUILive",true);
+assert.equal(env.UMSL51_ExternalRecord("ext",false),true);
+bank.set("extSeats47",3);
+assert.equal(env.UMSL51_ExternalRecord("ext",false),false);
+bank.set("extshow1",false);
+assert.equal(env.UMSL51_ExternalRecord("ext",false),true);
+bank.set("extshow1",2);
+assert.equal(env.UMSL51_ExternalRecord("ext",false),false);
+bank.set("extSeats48",0);
+assert.equal(env.UMSL51_ExternalRecord("ext",true),false);
+bank.set("extSeats48",1);
+assert.equal(env.UMSL51_ExternalRecord("ext",true),true);
+bank.clear();
 for (const invoke of [
     save=>env.UMSL_Widget("A",12,4,false,save),
     save=>env.UMSL47_ExternalWidget("A",12,false,save)
@@ -154,6 +178,11 @@ let texture="", reject=false;
 const memory=new Map();
 Object.assign(env,{
     ums_report:0,ums_prompt:0,ums_dialog:0,ums_progress:0,ums_shade:0,
+    libA55E0401_gf_GuiGet:k=>{
+        const key=k.substring(1);
+        if (!bank.has(key)) return "";
+        return String(k[0]==="B" ? Number(bank.get(key)) : bank.get(key));
+    },
     ums_overlayCount:0,ums_masked:false,ums_unverified:0,ums_panelsApplied:0,
     ums_dest:[0,2,1],ums_src:1,ums_sec:"UMS12_Staging",ums_num:String,
     ums_bit:b=>b?"1":"0",ums_fix:String,ums_put:(k,v)=>memory.set(k,v),
