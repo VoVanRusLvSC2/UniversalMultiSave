@@ -28,7 +28,14 @@ fn main() -> io::Result<()> {
     let mut hash = Sha256::new();
     for file in [
         "build.rs",
-        "src",
+        // The disk cache stores only the VM's raw scalar responses. Analysis
+        // and projection consume them again on every run. Their code changes
+        // cannot change the VM's response for the same bundle, name and args.
+        "src/lib.rs",
+        "src/query.rs",
+        "src/bundle.rs",
+        "src/frontend.rs",
+        "src/parse.rs",
         "Cargo.toml",
         "../../Cargo.toml",
         "../../Cargo.lock",
