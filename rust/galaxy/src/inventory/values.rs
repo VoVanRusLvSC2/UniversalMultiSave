@@ -175,7 +175,7 @@ impl Values {
                 (Partial, detail.into())
             }
             "actor" if expanded && self.actors.contains(&name) => {
-                let mut detail="AST factory and observed transform messages. Recipe, replayed handle and journal order checked. Animation phase and actor lifetime estimated.".to_owned();
+                let mut detail="AST factory and observed transform messages. Recipe, replayed handle and journal order checked. Observed facing, default loops and bracket transitions replayed. Animation phase and actor lifetime estimated.".to_owned();
                 if self.conditional.contains(&name) {
                     detail.push_str(
                         " Conditional factory. Unregistered last actor reported at capture.",

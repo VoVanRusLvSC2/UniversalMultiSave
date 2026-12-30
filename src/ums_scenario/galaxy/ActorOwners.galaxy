@@ -7,11 +7,13 @@ string[2049] umsv47Model;
 string[2049] umsv47Attach;
 point[2049] umsv47Point;
 unit[2049] umsv47Host;
-string[2049][20] umsv47Message;
+string[2049][28] umsv47Message;
+fixed[2049] umsv47Face;
+string[2049] umsv47Loop;
 int[2049] umsv47SavedSlot;
 int[2049] umsv47Doodad;
 int[2049] umsv47Length;
-// Capture states are 0 (unwritten), 1 (published), 2 (reused after publication).
+// Capture states are 0 (unwritten), 1 (published), 2 (reused), 3 (changed).
 int[2049] umsv47Written;
 int umsv47Top;
 int umsv47ReplayTop;
@@ -28,20 +30,35 @@ int UMSV47_Find(actor value) {
     return 0;
 }
 actor UMSV47_Add(actor value,int kind,string model,point where,unit host,string attach) {
-    int i=1;
+    int i=umsv47Top+1;
+    int j=umsv47Top;
     if (value==null) { return null; }
-    while (i<=umsv47Top && umsv47Live[i]!=null) { i+=1; }
+    // A native constructor can hand back an existing object. A second
+    // slot for it would let two independent recipes share a replay handle.
+    while (j>0) {
+        if (umsv47Live[j]==value) { umsv47Lost=true; return value; }
+        if (umsv47Live[j]==null) { i=j; }
+        j-=1;
+    }
     if (i>2048) { umsv47Lost=true; return value; }
     if (i>umsv47Top) { umsv47Top=i; }
-    if (umsv47Written[i]==1) { umsv47Written[i]=2; }
+    if (umsv47Written[i]>0) { umsv47Written[i]=2; }
     umsv47Recent=i;
     umsv47Live[i]=value;
     umsv47Kind[i]=kind;
     umsv47Model[i]=model;
-    umsv47Point[i]=where;
+    // Galaxy points can be changed through an alias after construction.
+    umsv47Point[i]=null;
+    if (where!=null) {
+        umsv47Point[i]=Point(PointGetX(where),PointGetY(where));
+        PointSetHeight(umsv47Point[i],PointGetHeight(where));
+        PointSetFacing(umsv47Point[i],PointGetFacing(where));
+    }
     umsv47Host[i]=host;
     umsv47Attach[i]=attach;
     umsv47Length[i]=0;
+    umsv47Face[i]=0.0;
+    umsv47Loop[i]="";
     umsv47SavedSlot[i]=0;
     return value;
 }
@@ -111,24 +128,92 @@ int UMSV47_Property(string op) {
     if (op=="SetZ") { return 17; }
     if (op=="SetFacing") { return 18; }
     if (op=="SetCastShadows") { return 19; }
+    if (op=="ClearOpacity") { return 20; }
+    if (op=="ClearScale") { return 21; }
+    if (op=="ClearTintColor") { return 22; }
+    if (op=="AnimGlobalLoopsStart") { return 23; }
+    if (op=="AnimBracketStart") { return 24; }
+    if (op=="AnimBracketStop") { return 25; }
     return -1;
 }
-void UMSV47_ActorSend(actor value,string msg) {
-    int i=UMSV47_Find(value);
+// Typed SDK calls share the last-write order with raw messages. Their
+// markers are never sent to the engine or accepted from ActorSend.
+int UMSV47_RecipeProperty(string msg) {
+    if (msg=="@Face") { return 26; }
+    if (msg=="@Loop") { return 27; }
+    return UMSV47_Property(StringWord(msg,1));
+}
+void UMSV47_Remember(int i,string msg,bool remove) {
     int j=0;
-    string op;
-    ActorSend(value,msg);
-    if (i==0) { return; }
-    op=StringWord(msg,1);
-    if (op=="Destroy") { umsv47Live[i]=null; return; }
-    if (UMSV47_Property(op)<0) { return; }
+    string op=StringWord(msg,1);
     while (j<umsv47Length[i] && StringWord(umsv47Message[i][j],1)!=op) { j+=1; }
+    if (remove && j==umsv47Length[i]) { return; }
+    if (umsv47Written[i]==1) { umsv47Written[i]=3; }
     // Keep the relative order of the last writes. ModelSwap can reset a
     // transform that the script applied again after swapping models.
     while (j+1<umsv47Length[i]) {
         umsv47Message[i][j]=umsv47Message[i][j+1];
         j+=1;
     }
+    if (remove) {
+        umsv47Length[i]-=1;
+        umsv47Message[i][j]="";
+        return;
+    }
     if (j==umsv47Length[i]) { umsv47Length[i]+=1; }
     umsv47Message[i][j]=msg;
+}
+// A later start supersedes a pending stop of that same bracket.
+// A different named animation is not evidence that the default loop ended.
+void UMSV47_CancelNamed(int i,string op,string name) {
+    int j=0;
+    while (j<umsv47Length[i]) {
+        if (StringWord(umsv47Message[i][j],1)==op && StringWord(umsv47Message[i][j],2)==name) {
+            UMSV47_Remember(i,op,true);
+            return;
+        }
+        j+=1;
+    }
+}
+void UMSV47_ActorSend(actor value,string msg) {
+    int i=UMSV47_Find(value);
+    string op;
+    ActorSend(value,msg);
+    if (i==0) { return; }
+    op=StringWord(msg,1);
+    if (op=="Destroy") { umsv47Live[i]=null; return; }
+    if (op=="AnimBracketStart") { UMSV47_CancelNamed(i,"AnimBracketStop",StringWord(msg,2)); }
+    if (op=="AnimClearAll" || ((op=="AnimPlay" || op=="AnimClear") && StringWord(msg,2)==c_animNameDefault)) {
+        UMSV47_Remember(i,"@Loop",true);
+    }
+    if (op=="AnimClearAll") { UMSV47_Remember(i,"AnimPlay",true); }
+    if (op=="AnimClear") { UMSV47_CancelNamed(i,"AnimPlay",StringWord(msg,2)); }
+    if (UMSV47_Property(op)>=0) { UMSV47_Remember(i,msg,false); }
+}
+void UMSV47_libNtve_gf_MakeModelFaceAngle(actor value,fixed angle) {
+    int i=UMSV47_Find(value);
+    libNtve_gf_MakeModelFaceAngle(value,angle);
+    if (i==0) { return; }
+    umsv47Face[i]=angle;
+    UMSV47_Remember(i,"@Face",false);
+}
+void UMSV47_libNtve_gf_PlayAnimation(actor value,string name,string props,int flags,fixed duration) {
+    int i=UMSV47_Find(value);
+    libNtve_gf_PlayAnimation(value,name,props,flags,duration);
+    if (i==0 || name!=c_animNameDefault) { return; }
+    UMSV47_CancelNamed(i,"AnimPlay",name);
+    // A one-shot may already have expired. Cancel the previous loop but
+    // never synthesize another death, impact or completion event on load.
+    if (flags!=c_animFlagPlayForever || duration!=c_animTimeDefault || props=="") {
+        UMSV47_Remember(i,"@Loop",true);
+        return;
+    }
+    umsv47Loop[i]=props;
+    UMSV47_Remember(i,"@Loop",false);
+}
+void UMSV47_libNtve_gf_ClearAnimation(actor value,string name) {
+    int i=UMSV47_Find(value);
+    libNtve_gf_ClearAnimation(value,name);
+    if (i>0) { UMSV47_CancelNamed(i,"AnimPlay",name); }
+    if (i>0 && name==c_animNameDefault) { UMSV47_Remember(i,"@Loop",true); }
 }

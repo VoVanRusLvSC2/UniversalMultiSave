@@ -421,7 +421,7 @@ impl Module {
         let mut schema = Schema::default();
         if router.visuals {
             // Older journals omitted vacant slots. A missing key now fails preflight.
-            schema.add("actor-record-v2", &[]);
+            schema.add("actor-record-v3", &[]);
             if table_visuals {
                 schema.add("actor-table-v2", &[]);
             }

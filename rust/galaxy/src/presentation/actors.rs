@@ -111,6 +111,58 @@ impl Changes {
     }
 }
 
+/// These SDK actions send messages inside NativeLib, outside the two
+/// documents that Recovery observes. Replace only the callee so that a
+/// random angle or a nested actor factory is evaluated exactly once.
+/// A shadow in either document makes the name unsafe in both.
+fn visual_actions(map: &mut Changes, workers: &mut Changes) -> Result<(), String> {
+    let targets = [
+        ("libNtve_gf_MakeModelFaceAngle", 2),
+        ("libNtve_gf_PlayAnimation", 5),
+        ("libNtve_gf_ClearAnimation", 2),
+    ];
+    let mut blocked = Names::new();
+    let mut sites = vec![];
+    for (doc, text) in [&map.source, &workers.source].into_iter().enumerate() {
+        if !targets.iter().any(|(name, _)| text.contains(name)) {
+            continue;
+        }
+        let syntax = crate::calls::Syntax::parse(text)?;
+        for call in syntax.calls("libNtve_gf_") {
+            let Some((name, arity)) = targets.iter().find(|(name, _)| *name == call.name) else {
+                continue;
+            };
+            let prev = call.index.checked_sub(1).map(|p| syntax.items[p].text);
+            if !matches!(prev, Some(";" | "{" | "}" | ")" | "else"))
+                || call.spans.len() != *arity
+                || syntax.items.get(call.after).is_none_or(|t| t.text != ";")
+            {
+                blocked.insert((*name).to_owned());
+                continue;
+            }
+            // Placed doodads and unit models have independent replay code.
+            if matches!(
+                syntax.items[call.index + 2].text,
+                "ActorFromDoodad" | "libNtve_gf_MainActorofUnit"
+            ) {
+                continue;
+            }
+            sites.push((doc, call.start, *name));
+        }
+    }
+    for (doc, at, name) in sites {
+        if !blocked.contains(name) {
+            let edits = if doc == 0 {
+                &mut map.edits
+            } else {
+                &mut workers.edits
+            };
+            edits.push((at, at + name.len(), format!("UMSV47_{name}")));
+        }
+    }
+    Ok(())
+}
+
 pub fn rewrite(
     source: String,
     runtime: String,
@@ -125,10 +177,11 @@ pub fn rewrite(
     let mut proven = Names::new();
     let mut conditional = Names::new();
     let mut script = Changes::new(source, map, &candidates, &mut proven, &mut conditional)?;
-    let generated = Changes::new(runtime, workers, &candidates, &mut proven, &mut conditional)?;
+    let mut generated = Changes::new(runtime, workers, &candidates, &mut proven, &mut conditional)?;
     if proven.is_empty() {
         return Ok(None);
     }
+    visual_actions(&mut script, &mut generated)?;
     let mut hooks = galaxy!("ActorOwners").to_owned();
     let table_journal = proven.remove("@table");
     if table_journal {
@@ -335,6 +388,44 @@ mod tests {
         assert!(result
             .source
             .contains("UMSV47_DataTableSetActor(true,key,a)"));
+    }
+
+    #[test]
+    fn typed_actions_keep_evaluation_order_and_respect_cross_document_shadows() {
+        fn script(src: &str) -> Changes {
+            Changes {
+                source: src.into(),
+                edits: vec![],
+            }
+        }
+        let mut a = script(
+            r#"// 😀 libNtve_gf_PlayAnimation(a,b,c,d,e);
+void T() {
+    libNtve_gf_MakeModelFaceAngle /* angle */ (GetActor(), Random());
+    libNtve_gf_PlayAnimation(a,b,c,d,e);
+    libNtve_gf_PlayAnimation(ActorFromDoodad(site),b,c,d,e);
+    libNtve_gf_ClearAnimation(a,b);
+}"#,
+        );
+        let mut b = script(
+            r#"void libNtve_gf_ClearAnimation(actor a,string n) {}
+void F(){libNtve_gf_PlayAnimation(Get(), "x","y", Flags(), Delay());}"#,
+        );
+        visual_actions(&mut a, &mut b).unwrap();
+        let body = patch(&a.source, a.edits).unwrap();
+        assert_eq!(body.matches("UMSV47_").count(), 2);
+        assert!(body
+            .contains("UMSV47_libNtve_gf_MakeModelFaceAngle /* angle */ (GetActor(), Random())"));
+        assert!(body.contains("UMSV47_libNtve_gf_PlayAnimation(a,b,c,d,e);"));
+        assert!(!body.contains("UMSV47_libNtve_gf_ClearAnimation"));
+        let worker = patch(&b.source, b.edits).unwrap();
+        assert!(
+            worker.contains(r#"UMSV47_libNtve_gf_PlayAnimation(Get(), "x","y", Flags(), Delay())"#)
+        );
+        let mut wrong = script("void F(){libNtve_gf_MakeModelFaceAngle(a);}");
+        let mut valid = script("void G(){libNtve_gf_MakeModelFaceAngle(a,b);}");
+        visual_actions(&mut wrong, &mut valid).unwrap();
+        assert!(wrong.edits.is_empty() && valid.edits.is_empty());
     }
 
     #[test]

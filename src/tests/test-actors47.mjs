@@ -6,6 +6,9 @@ import vm from "node:vm";
 let last;
 const bag=new Map();
 const ctx={
+    Point:(x,y)=>({x,y}),PointSetHeight:(p,h)=>{p.height=h;},PointSetFacing:(p,a)=>{p.facing=a;},
+    PointGetX:p=>p.x,PointGetY:p=>p.y,PointGetHeight:p=>p.height??0,PointGetFacing:p=>p.facing??0,
+    c_animNameDefault:"Default", c_animTimeDefault:-1, c_animFlagPlayForever:1,
     IntToString:String,StringWord:(s,n)=>s.split(" ")[n-1]??"",
     StringLength:s=>s.length,StringSub:(s,a,b)=>s.slice(a-1,b),
     StringToInt:s=>parseInt(s,10)||0,StringFind:(s,v)=>s.indexOf(v)+1,
@@ -16,12 +19,12 @@ const ctx={
     libNtve_gf_ActorLastCreated:()=>last,
     umsv47Top:0,umsv47ReplayTop:0,umsv47Recent:0,umsv47Lost:false
 };
-for(const [t,d] of [["Int",0],["String",""],["Unit",null],["Point",null]]) {
+for(const [t,d] of [["Real",0],["Int",0],["String",""],["Unit",null],["Point",null]]) {
     ctx["UMS_Save"+t]=(k,v)=>bag.set(t+k,v);
     ctx["UMS_Load"+t]=k=>bag.get(t+k)??d;
 }
 ctx.libA55E0401_gf_GuiGet=key=>{
-    const type={I:"Int",S:"String",P:"Point",R:"Unit"}[key[0]];
+    const type={I:"Int",F:"Real",S:"String",P:"Point",R:"Unit"}[key[0]];
     const value=bag.get(type+key.slice(1));
     if(value==null) return "";
     if(type==="Unit" && typeof value==="object") return "1";
@@ -102,7 +105,7 @@ function corrupt(key,value,test) {
 }
 for(const [key,value] of [
     ["Inta",undefined],["Inta",-2],["Inta",2049],["Int"+aRecipe,0],
-    ["Int"+aRecipe+"Count",undefined],["Int"+aRecipe+"Count",21],
+    ["Int"+aRecipe+"Count",undefined],["Int"+aRecipe+"Count",29],
     ["String"+aRecipe,""],["Point"+aRecipe,undefined],["Point"+aRecipe,"1 2 3 nope"],
     ["String"+aRecipe+"Msg0","Destroy Immediate"],["String"+aRecipe+"Msg0","AnimPlay other"],
     ["String"+aRecipe+"Msg1",undefined]
@@ -247,14 +250,24 @@ console.log("PASS local provider phase only, fresh session, incomplete setup and
 const ownerSource=fs.readFileSync("ums_scenario/galaxy/ActorOwners.galaxy","utf8");
 const supported=[...ownerSource.matchAll(/op=="(\w+)"\) \{ return \d+;/g)].map(m=>m[1]);
 const width=Number(ownerSource.match(/\[2049\]\[(\d+)\] umsv47Message/)[1]);
-assert.equal(new Set(supported).size,width);
-assert.deepEqual(supported.map(ctx.UMSV47_Property),Array.from({length:width},(_,i)=>i));
+assert.equal(new Set(supported).size+2,width);
+assert.deepEqual([...supported,"@Face","@Loop"].map(ctx.UMSV47_RecipeProperty),Array.from({length:width},(_,i)=>i));
 const saturated=ctx.UMSV47_libNtve_gf_CreateModelAtPoint("m",{x:1,y:2});
 for(const value of [1,2]) for(const op of supported) ctx.UMSV47_ActorSend(saturated,op+" "+value);
 const row=ctx.umsv47Live.indexOf(saturated);
 assert.ok(row>0);
-assert.equal(ctx.umsv47Length[row],width);
+assert.equal(ctx.umsv47Length[row],width-2);
 assert.deepEqual(ctx.umsv47Message[row],supported.map(op=>op+" 2"));
+Object.assign(ctx,{
+    libNtve_gf_PlayAnimation(a,name,props,flags,duration){a.messages.push(["loop",name,props,flags,duration]);},
+    libNtve_gf_ClearAnimation(a,name){a.messages.push(["clear",name]);},
+    libNtve_gf_MakeModelFaceAngle(a,angle){a.messages.push(["angle",angle]);}
+});
+const play=(v,props,flags=1)=>ctx.UMSV47_libNtve_gf_PlayAnimation(v,"Default",props,flags,-1);
+const face=(v,angle)=>ctx.UMSV47_libNtve_gf_MakeModelFaceAngle(v,angle);
+face(saturated,90.25);
+play(saturated,"Stand Work Start");
+assert.equal(ctx.umsv47Length[row],width);
 console.log("PASS full actor message inventory fits allocated row and updates in place");
 
 bag.clear();
@@ -326,3 +339,108 @@ assert(ctx.UMSV47_Record("secondGeneration"));
 assert.equal(ctx["UMS.Block"],undefined);
 assert.equal(bag.get("StringVisual47_"+bag.get("IntsecondGeneration")),"new");
 console.log("PASS slot reuse blocked within one capture and permitted in a new checkpoint");
+
+bag.clear();
+ctx.UMSV47_Begin(false);
+const origin={x:1,y:2,height:4,facing:45};
+const live=ctx.UMSV47_libNtve_gf_CreateModelAtPoint("m",origin);
+origin.height=11;
+origin.facing=100;
+face(live,5);
+play(live,"Start");
+ctx.UMSV47_ActorSend(live,"ModelSwap m 2");
+play(live,"Stand Work Start");
+ctx.UMSV47_ActorSend(live,"AnimSetTimeScale BSD 0.250000");
+face(live,-122.125);
+ctx.UMSV47_Begin(true);
+ctx.UMSV47_Save("loop",live);
+ctx.UMSV47_Save("copy",live);
+const loopKey="Visual47_"+bag.get("Intloop");
+for(const [key,value] of [
+    ["Real"+loopKey+"Face",undefined],["Real"+loopKey+"Face","10junk"],
+    ["String"+loopKey+"Loop",""],["String"+loopKey+"Loop",undefined],
+    ["String"+loopKey+"Msg0","@Loop"],["String"+loopKey+"Msg1","@Face"],
+    ["String"+loopKey+"Msg3","@Face 45"],["String"+loopKey+"Msg3","AnimBracketStop"],
+    ["String"+loopKey+"Msg3","AnimPlay Default Dance"]
+]) corrupt(key,value,()=>assert(!ctx.UMSV47_Record("loop"),key));
+for(let turn=0;turn<100;turn++){
+    ctx.UMSV47_Begin(false);
+    const copy=ctx.UMSV47_Load("copy");
+    assert.equal(copy,ctx.UMSV47_Load("loop"));
+    assert.deepEqual(copy.point,{x:1,y:2,height:4,facing:45});
+    assert.deepEqual(copy.messages,["ModelSwap m 2",["loop","Default","Stand Work Start",1,-1],
+        "AnimSetTimeScale BSD 0.250000",["angle",-122.125]]);
+    assert(ctx.UMSV47_Matches("loop",copy));
+    corrupt("Point"+loopKey,{x:1,y:2,height:4,facing:90},()=>assert(!ctx.UMSV47_Matches("loop",copy)));
+    corrupt("Real"+loopKey+"Face",3,()=>assert(!ctx.UMSV47_Matches("loop",copy)));
+    corrupt("String"+loopKey+"Loop","Other",()=>assert(!ctx.UMSV47_Matches("loop",copy)));
+}
+for(const cancel of [
+    a=>play(a,"Death",0),
+    a=>ctx.UMSV47_libNtve_gf_ClearAnimation(a,"Default"),
+    a=>ctx.UMSV47_ActorSend(a,"AnimClearAll"),
+    a=>ctx.UMSV47_ActorSend(a,"AnimPlay Default Dance")
+]){
+    ctx.UMSV47_Begin(false);
+    const copy=ctx.UMSV47_Load("copy");
+    cancel(copy);
+    ctx.UMSV47_ActorSend(copy,"@Loop");
+    ctx.UMSV47_Begin(true);
+    ctx.UMSV47_Save("cancelled",copy);
+    ctx.UMSV47_Begin(false);
+    const stopped=ctx.UMSV47_Load("cancelled");
+    assert(!stopped.messages.some(m=>m[0]==="loop" || m==="@Loop"));
+    assert(ctx.UMSV47_Matches("cancelled",stopped));
+    // Keep the original loop fixture in the bank for the next run.
+    play(stopped,"Stand Work Start");
+    ctx.UMSV47_Begin(true);
+    ctx.UMSV47_Save("copy",stopped);
+}
+console.log("PASS typed actor actions x100, payload and order, alias, clear and one-shot cancellation");
+
+ctx.UMSV47_Begin(false);
+const aliasA=ctx.UMSV47_libNtve_gf_CreateModelAtPoint("m",{x:0,y:0});
+const aliasB=ctx.UMSV47_libNtve_gf_CreateModelAtPoint("m",{x:1,y:1});
+ctx.UMSV47_Begin(true);
+ctx.UMSV47_Save("left",aliasA);
+ctx.UMSV47_Save("right",aliasB);
+face(aliasA,1);
+ctx.UMSV47_Save("changedAlias",aliasA);
+assert.match(ctx["UMS.Block"],/during capture/);
+delete ctx["UMS.Block"];
+ctx.UMSV47_Begin(false);
+const firstLive=ctx.UMSV47_Load("left");
+ctx.libNtve_gf_CreateModelAtPoint=()=>firstLive;
+assert.equal(ctx.UMSV47_Load("right"),null);
+assert.match(ctx["UMS.VerifyError"],/reused actor/);
+ctx.libNtve_gf_CreateModelAtPoint=savedConstructor;
+assert.equal(ctx.umsv47Top,1);
+console.log("PASS repeated constructor result blocked and changed alias rejected");
+
+delete ctx["UMS.VerifyError"];
+ctx.UMSV47_Begin(false);
+const marker=ctx.UMSV47_libNtve_gf_CreateModelAtPoint("m",{x:1,y:2});
+const end="AnimBracketStop BSD 0 0.250000";
+const start="AnimBracketStart BSD Birth Stand Death OpeningPlayForever";
+const clear="ClearOpacity 0.000000 GateOff";
+play(marker,"Stand");
+ctx.UMSV47_ActorSend(marker,"AnimPlay Other Dance");
+ctx.UMSV47_ActorSend(marker,end);
+ctx.UMSV47_ActorSend(marker,clear);
+ctx.UMSV47_ActorSend(marker,start);
+ctx.UMSV47_Begin(true);
+ctx.UMSV47_Save("marker",marker);
+ctx.UMSV47_Begin(false);
+const reopened=ctx.UMSV47_Load("marker");
+assert.deepEqual(reopened.messages,[["loop","Default","Stand",1,-1],"AnimPlay Other Dance",clear,start]);
+ctx.UMSV47_ActorSend(reopened,end);
+ctx.UMSV47_Begin(true);
+ctx.UMSV47_Save("marker",reopened);
+ctx.UMSV47_Begin(false);
+const closed=ctx.UMSV47_Load("marker");
+assert.deepEqual(closed.messages,[["loop","Default","Stand",1,-1],"AnimPlay Other Dance",clear,start,end]);
+assert(ctx.UMSV47_Matches("marker",closed));
+const closedKey="Visual47_"+bag.get("Intmarker");
+corrupt("String"+closedKey+"Msg2",end,()=>corrupt("String"+closedKey+"Msg4",clear,()=>assert(!ctx.UMSV47_Record("marker"))));
+assert.equal(ctx["UMS.VerifyError"],undefined);
+console.log("PASS bracket stop restored after start, reopened bracket drops obsolete stop, independent names preserved");
