@@ -47,6 +47,7 @@ mod dialog_proofs;
 mod existing;
 mod external;
 mod image_cells;
+mod linked;
 mod live_windows;
 mod pairs;
 mod pointers;
@@ -143,55 +144,7 @@ impl Build for Native<'_> {
         let (xml, compiled) = program
             .link(&mut ast, &effects, &id, Some(counts))
             .map_err(super::failed)?;
-        // Compare claims with the linked phase bodies that actually ship.
-        let rows = compiled
-            .review
-            .lines()
-            .map(String::from)
-            .collect::<Vec<_>>();
-        let words = ums_galaxy::tokens(compiled.code.trim_start_matches('\u{feff}'))
-            .map(|t| t.map(|t| t.text).map_err(|e| invalid(e.to_string())))
-            .collect::<io::Result<Vec<_>>>()?;
-        if verify_placements {
-            ast.verify_doodad_actions(compiled.code.trim_start_matches('\u{feff}'), &rows)
-                .map_err(super::failed)?;
-        }
-        ums_galaxy::presentation::doodads::fields::verify(
-            &words,
-            &rows,
-            compiled.locals.values().map(String::as_str),
-        )
-        .map_err(invalid)?;
-        ums_galaxy::clicks::packed::verify_active(
-            &words,
-            &rows,
-            compiled.locals.values().map(String::as_str),
-        )
-        .map_err(invalid)?;
-        ums_galaxy::vision::packed::transaction_with_includes(
-            &words,
-            &rows,
-            compiled.locals.values().map(String::as_str),
-        )
-        .map_err(invalid)?;
-        if rows
-            .iter()
-            .any(|r| r.starts_with("ImagePair\t") || r.starts_with("StagedWindow53\t"))
-            || words.contains(&"UMSF53_StagedWindow")
-        {
-            ums_galaxy::transfer::registry::packed::builders::verify(&words, &rows, true)
-                .map_err(invalid)?;
-        }
-        if verify_batches {
-            ums_galaxy::transfer::listeners::packed::verify(&words, &rows, true)
-                .map_err(invalid)?;
-        }
-        ums_galaxy::transfer::listeners::packed::verify_delivery(
-            &compiled.code,
-            compiled.locals.values().map(String::as_str),
-            &rows,
-        )
-        .map_err(invalid)?;
+        linked::verify(&mut ast, &compiled, verify_placements, verify_batches)?;
         publication::publish_linked(input, output, &id, &slots, &xml, &compiled)
     }
 }

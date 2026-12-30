@@ -1,0 +1,61 @@
+//! Validate the final linked script before publishing any component.
+use crate::components::invalid;
+use std::io;
+use ums_recovery::analysis::{finish, Analysis};
+
+pub(super) fn verify(
+    ast: &mut Analysis<'_>,
+    compiled: &finish::Output,
+    verify_placements: bool,
+    verify_batches: bool,
+) -> io::Result<()> {
+    // Compare claims with the linked phase bodies that actually ship.
+    let rows = compiled
+        .review
+        .lines()
+        .map(String::from)
+        .collect::<Vec<_>>();
+    let words = ums_galaxy::tokens(compiled.code.trim_start_matches('\u{feff}'))
+        .map(|t| t.map(|t| t.text).map_err(|e| invalid(e.to_string())))
+        .collect::<io::Result<Vec<_>>>()?;
+    if verify_placements {
+        ast.verify_doodad_actions(compiled.code.trim_start_matches('\u{feff}'), &rows)
+            .map_err(super::super::failed)?;
+    }
+    ums_galaxy::presentation::doodads::fields::verify(
+        &words,
+        &rows,
+        compiled.locals.values().map(String::as_str),
+    )
+    .map_err(invalid)?;
+    ums_galaxy::clicks::packed::verify_active(
+        &words,
+        &rows,
+        compiled.locals.values().map(String::as_str),
+    )
+    .map_err(invalid)?;
+    ums_galaxy::vision::packed::transaction_with_includes(
+        &words,
+        &rows,
+        compiled.locals.values().map(String::as_str),
+    )
+    .map_err(invalid)?;
+    if rows
+        .iter()
+        .any(|r| r.starts_with("ImagePair\t") || r.starts_with("StagedWindow53\t"))
+        || words.contains(&"UMSF53_StagedWindow")
+    {
+        ums_galaxy::transfer::registry::packed::builders::verify(&words, &rows, true)
+            .map_err(invalid)?;
+    }
+    if verify_batches {
+        ums_galaxy::transfer::listeners::packed::verify(&words, &rows, true).map_err(invalid)?;
+    }
+    ums_galaxy::transfer::listeners::packed::verify_delivery(
+        &compiled.code,
+        compiled.locals.values().map(String::as_str),
+        &rows,
+    )
+    .map_err(invalid)?;
+    Ok(())
+}
