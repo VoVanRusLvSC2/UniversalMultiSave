@@ -28,7 +28,12 @@ type Screens = (Vec<String>, Vec<String>, Vec<String>);
 type Observed = (bool, bool, bool, bool, bool);
 type Options = (bool, bool, bool, bool, bool);
 mod events;
-type EventResult = (String, String, String, ums_galaxy::events::EditedScripts);
+type EventResult = (
+    String,
+    String,
+    String,
+    Vec<ums_map::gui::document::scripts::TextEdit>,
+);
 type Statements = Vec<(usize, usize, String)>;
 
 fn decode_error(e: serde_json::Error) -> PyErr {
@@ -114,11 +119,6 @@ impl RecoveryAnalysis {
         tracked: bool,
     ) -> PyResult<(String, Claims)> {
         self.with(py, |a| a.scroll_publications(source, &libraries, tracked))
-    }
-    #[staticmethod]
-    fn clock_names(py: Python<'_>, source: &str) -> PyResult<Vec<String>> {
-        py.allow_threads(|| ums_galaxy::events::clocks::names(source))
-            .map_err(PyValueError::new_err)
     }
     fn rewind_facts(&self, py: Python<'_>, source: &str, points: Vec<i64>) -> PyResult<String> {
         self.json(py, |a| {
@@ -223,34 +223,39 @@ impl RecoveryAnalysis {
         self.with(py, |a| a.marker_drops(source, &fields))
     }
 
-    fn bind_events(
-        &self,
-        py: Python<'_>,
-        source: &str,
-        actions: Vec<String>,
-    ) -> PyResult<EventResult> {
-        let (output, edits) = self.with(py, |a| a.bind_events(source, actions))?;
-        Ok((output.code, output.runtime, output.diagnostics, edits))
+    fn bind_events(&self, py: Python<'_>, source: String, xml: &str) -> PyResult<EventResult> {
+        let patch = self.with(py, |a| {
+            ums_map::gui::document::events::project(a, xml, source)
+        })?;
+        let out = patch.output;
+        Ok((out.code, out.runtime, out.diagnostics, patch.scripts))
     }
-    #[pyo3(signature=(source,index,refs,params,entry=None))]
+    #[pyo3(signature=(source,xml,entry=None))]
     fn bind_clocks(
         &self,
         py: Python<'_>,
         source: &str,
-        index: &Bound<'_, PyAny>,
-        refs: events::RefFacts,
-        params: std::collections::HashSet<String>,
+        xml: &str,
         entry: Option<String>,
     ) -> PyResult<events::ClockResult> {
-        let tree = events::tree(index)?;
-        let gui = events::editor(refs, params);
-        let plan = self.with(py, |a| a.bind_clocks(source, &tree, gui, entry))?;
+        let (plan, updates, additions) = self.with(py, |a| {
+            if entry.is_some() {
+                return Ok((
+                    a.project_clocks(source, Default::default(), entry)?,
+                    vec![],
+                    String::new(),
+                ));
+            }
+            let patch = ums_map::gui::document::clocks::project(xml, source, a)?;
+            Ok((patch.plan, patch.updates, patch.additions))
+        })?;
         let out = plan.output;
         Ok((
             out.code,
             out.runtime,
             out.diagnostics,
-            plan.changes,
+            updates,
+            additions,
             plan.keys,
         ))
     }
