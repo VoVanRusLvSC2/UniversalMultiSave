@@ -177,6 +177,28 @@ The compiler rechecks immutable region references against the linked library and
 
 R3074 matched the 30-target alias on Ice Baneling Escape 2. The report verifier checks the path, target order and transfer inventory. The packed verifier checks the save, preflight and restore statements. The separate codec simulation exercised null, two placements, fresh objects and tampered ordinals over 100 cycles. This evidence does not establish in-game visibility or event delivery order.
 
+## Trigger comparison across twelve maps
+
+These are cumulative standalone compiler comparisons against independently packaged R2981 scripts. Each artifact was checked with a verifier for its schema. After adding region alias output, older artifacts lack that section and require their original verifier or a fresh build. The new region comparison ran separately on Escape. Roleplaying needed a new build because the initial compiler missed a screen button passed through a never-called action. The repeated comparison included the original and linked AST checks.
+
+| Map | Run | Field paths | Trigger transfers |
+| --- | --- | ---: | ---: |
+| Ultimate Boss Battles | R3067 | 1,423 | 779 |
+| Ice Baneling Escape 2 | R3074 | 584 | 368 |
+| Zombie Fallen | R3063 | 753 | 135 |
+| StarCraft Fortress | R3067 | 182 | 124 |
+| KSP 3 | R3057 | 315 | 148 |
+| Mercs | R3057 | 892 | 396 |
+| Star Party | R3067 | 1,397 | 458 |
+| Roleplaying | R3076 | 1,645 | 514 |
+| Mining Station | R3057 | 145 | 100 |
+| Unitazophobia | R3057 | 680 | 195 |
+| Zombie World | R3067 | 304 | 206 |
+| Probes vs Zealot 2 | R3067 | 966 | 435 |
+| Total | | 9,286 | 3,858 |
+
+The combined comparisons covered 1,836 workers, 9,388 wait sites, 30 region functions and 25 replay helpers including 19 dispatch tables. Each trigger transfer is one field plan with separate refresh, save and restore phases. A matching plan may still have the same limitations as the packaged reference. The stricter default-handle verifier also checked Escape and Roleplaying against the AST evidence for vacant handles and sentinel readers.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

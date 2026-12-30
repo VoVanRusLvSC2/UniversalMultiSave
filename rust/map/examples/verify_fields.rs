@@ -210,6 +210,61 @@ fn banks(report: &str) -> BTreeSet<&str> {
         .collect()
 }
 
+/// Check the reason a handle can use an integer slot. A declaration by
+/// itself does not establish that an assignment is unreachable.
+fn sentinels(data: &Value, report: &str) -> io::Result<()> {
+    use ums_galaxy::{inventory::policy::Widget, transfer::registry::layout::declaration};
+    let inventory = &data["fieldInventory"];
+    let proof = &inventory["sentinels"];
+    let mut expected = vec![];
+    let mut actual = vec![];
+    for line in report.lines() {
+        let mut parts = line.splitn(4, '\t');
+        let (Some(tag), Some(kind @ ("Control" | "Dialog")), Some(path), Some(note)) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        if tag == "EmptyControl50" {
+            actual.push(line);
+            continue;
+        }
+        let name = declaration(path);
+        let widget = match (tag, note) {
+            ("Supported", text) if text.starts_with("AST default only.") => {
+                if proof["vacant"][&name] != kind {
+                    return Err(invalid(format!("Missing default proof for {path}")));
+                }
+                Widget::Vacant
+            }
+            ("Supported", text) if text.starts_with("Empty handle. No reachable constructor.") => {
+                let readers: Vec<String> = serde_json::from_value(proof["readers"][path].clone())?;
+                Widget::Sentinel(readers.join(","))
+            }
+            ("DefaultOnly", _) => {
+                let (owner_kind, wrapper): (String, String) =
+                    serde_json::from_value(proof["dormant"][path].clone())?;
+                if owner_kind != kind {
+                    return Err(invalid(format!("Wrong dormant type for {path}")));
+                }
+                Widget::Dormant(wrapper)
+            }
+            _ => continue,
+        };
+        if inventory["hints"][&name] != kind {
+            return Err(invalid(format!("Missing type evidence for {path}")));
+        }
+        actual.push(line);
+        expected.extend(widget.report(path, kind));
+    }
+    expected.sort_unstable();
+    actual.sort_unstable();
+    if actual != expected {
+        return Err(invalid("Empty control readers differ"));
+    }
+    Ok(())
+}
+
 fn area_aliases(data: &Value, report: &str) -> io::Result<()> {
     let mut expected = report
         .lines()
@@ -286,6 +341,7 @@ fn main() -> io::Result<()> {
     timers(&data, &report)?;
     triggers(&data, &report)?;
     area_aliases(&data, &report)?;
+    sentinels(&data, &report)?;
     let expected = paths(&report);
     // External bank handles are diagnostics, never portable field values.
     let mut notices: Vec<String> =
@@ -351,6 +407,14 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn sentinel_reads_need_typed_ast_evidence() {
+        let data = serde_json::json!({"fieldInventory":{"hints":{"x":"Control"},"sentinels":{"readers":{"x":["read"]}}}});
+        let report="Supported\tControl\tx\tEmpty handle. No reachable constructor. Value checked after load.\nEmptyControl50\tControl\tx\tread";
+        super::sentinels(&data, report).unwrap();
+        assert!(super::sentinels(&data, &report.replace("read", "other")).is_err());
+        assert!(super::sentinels(&data, report.lines().next().unwrap()).is_err());
+    }
     #[test]
     fn area_receipts_require_the_same_field_and_ordinal_order() {
         let rows =
