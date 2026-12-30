@@ -28,6 +28,26 @@ docs=[("Kit",base),("App",doc)]
 source=f"UI libExample_gv_ui; void Start(){{ {field}=DialogControlHookupStandard({kind},{layout}); }}"
 proof=passive_routes(hooks,docs,[source])
 assert proof=={field:(kind,layout)}
+assert not isolated([(field, (kind, layout)), (field, (kind, layout))], [source])
+
+# Check the adapter-facing path with an unresolved import and a mutation
+# originating in another library. Both invalidate the XML-only proof.
+from tempfile import TemporaryDirectory
+from ums_scenario.analysis.layout_defaults import external
+with TemporaryDirectory() as temp:
+    root = Path(temp)
+    directory = root / "Base.SC2Data/UI/Layout"
+    directory.mkdir(parents=True)
+    (directory / "DescIndex.SC2Layout").write_text(
+        '<Desc><Include path="UI/Layout/Kit.SC2Layout"/><Include path="UI/Layout/App.SC2Layout"/></Desc>')
+    for stem, node in docs:
+        (directory / (stem + ".SC2Layout")).write_text(ET.tostring(node, encoding="unicode"))
+    project = {"LibA": ("", source)}
+    assert external([root], hooks, 'include "LibA"', project)[1] == proof
+    assert not external([root], hooks, 'include "Unknown"', project)[1]
+    project["LibB"] = ("", "void Change() { Unknown(" + field + "); }")
+    assert not external([root], hooks, 'include "LibA"\ninclude "LibB"', project)[1]
+print("PASS unresolved includes, duplicate claims and cross-library writes reject isolated UI")
 for extra in [f"Unknown({field});","Unknown(libExample_gv_ui);",f"{field}=0;",
               f"DialogControlHookupStandard({kind},{layout});",f"DialogControlHookupStandard({kind},path);"]:
     assert not passive_routes(hooks,docs,[source,"void Use(){"+extra+"}"])

@@ -112,6 +112,41 @@ impl Analysis<'_> {
         }
     }
 
+    /// XML identifies potential immutable frames. Require the complete
+    /// reachable source to prove that no script observes or aliases them.
+    pub fn isolated_layouts(
+        &mut self,
+        sources: &[String],
+        candidates: Vec<(String, (String, String))>,
+    ) -> Result<BTreeMap<String, (String, String)>, Failure> {
+        if candidates.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let mut unique = BTreeMap::new();
+        let mut conflicts = Names::new();
+        for (name, rule) in candidates {
+            if unique.insert(name.clone(), rule).is_some() {
+                conflicts.insert(name);
+            }
+        }
+        unique.retain(|name, _| !conflicts.contains(name));
+        let requested = unique.iter().collect::<Vec<_>>();
+        let result = self.result(
+            "umsPassiveLayouts",
+            &[
+                Scalar::Text(input(sources.join("\n"))),
+                Scalar::Text(literal(&json!(requested))),
+            ],
+        )?;
+        let verified: Names = serde_json::from_value(result)
+            .map_err(|_| invalid("Invalid layout isolation evidence"))?;
+        if verified.iter().any(|name| !unique.contains_key(name)) {
+            return Err(invalid("Unexpected layout isolation target"));
+        }
+        unique.retain(|name, _| verified.contains(name));
+        Ok(unique)
+    }
+
     pub fn reference_targets(
         &mut self,
         source: &str,

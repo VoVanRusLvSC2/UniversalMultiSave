@@ -172,16 +172,13 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 clock_ages[field+"[i0]"] = clock
                 warnings.append(f"ExternalClockAge50\tfixed\t{field}[i0]\t{clock}\t{reads}\t{writes}")
     if layouts and transparent is not None:
-        from .layout_defaults import documents, isolated, routes
+        from .layout_defaults import external
         try:
-            docs = documents([*mods, folder])
-            inherited, candidates = routes(layouts, docs)
+            inherited, verified = external(
+                [*mods, folder], layouts, code, providers if passive is not None else {})
             transparent.update(inherited)
-            if passive is not None and candidates and providers:
-                sources=[code,*(text for pair in providers.values() for text in pair)]
-                # Unresolved project includes could mutate or alias a stock hook.
-                if core.library_passive(sources, set(providers)):
-                    passive.update(isolated(candidates, sources))
+            if passive is not None:
+                passive.update(verified)
         except (ValueError, OSError) as exc:
             warnings.append(f"ExternalLayoutDeferred\tControl\tXML defaults\t{exc}")
     if startup is not None and callbacks:

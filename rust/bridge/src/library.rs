@@ -192,12 +192,25 @@ fn library_plan<'py>(
 }
 use ums_map::library::{closure, layout, loops};
 #[pyfunction]
-fn library_descriptors(
+fn external_layouts(
     py: Python<'_>,
-    roots: Vec<PathBuf>,
+    ast: &RecoveryAnalysis,
     adapter: PathBuf,
-) -> PyResult<Vec<layout::Source>> {
-    Ok(py.allow_threads(|| Reader { adapter: &adapter }.descriptors(&roots))?)
+    roots: Vec<PathBuf>,
+    hooks: layout::Hooks,
+    code: String,
+    providers: layout::Sources,
+) -> PyResult<layout::Verified> {
+    ast.with(py, move |a| {
+        layout::external(
+            a,
+            &Reader { adapter: &adapter },
+            &roots,
+            hooks,
+            code,
+            providers,
+        )
+    })
 }
 #[pyfunction]
 fn library_layouts(hooks: layout::Hooks, sources: Vec<layout::Source>) -> PyResult<layout::Routes> {
@@ -215,8 +228,13 @@ fn library_scripts(
         .map_err(PyValueError::new_err)
 }
 #[pyfunction]
-fn library_passive(sources: Vec<String>, providers: Names) -> PyResult<bool> {
-    closure::passive_imports(&sources, &providers).map_err(PyValueError::new_err)
+fn library_passive(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    sources: Vec<String>,
+    candidates: layout::Candidates,
+) -> PyResult<std::collections::BTreeMap<String, (String, String)>> {
+    ast.with(py, move |a| a.isolated_layouts(&sources, candidates))
 }
 use ums_map::library::bindings;
 type Registry = (Vec<bindings::Handler>, ByName, ByName, Vec<String>);
@@ -256,7 +274,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(library_registry, module)?)?;
     module.add_function(wrap_pyfunction!(library_passive, module)?)?;
     module.add_function(wrap_pyfunction!(library_layouts, module)?)?;
-    module.add_function(wrap_pyfunction!(library_descriptors, module)?)?;
+    module.add_function(wrap_pyfunction!(external_layouts, module)?)?;
     module.add_function(wrap_pyfunction!(library_paths, module)?)?;
     module.add_function(wrap_pyfunction!(library_component, module)?)?;
     module.add_function(wrap_pyfunction!(library_types, module)?)?;

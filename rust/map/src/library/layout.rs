@@ -11,6 +11,41 @@ pub type Candidates = Vec<(String, (String, String))>;
 pub type Routes = (BTreeMap<String, String>, Candidates);
 pub(super) const LIMIT: usize = 256;
 
+pub type Verified = (BTreeMap<String, String>, BTreeMap<String, (String, String)>);
+pub type Sources = Vec<(String, (String, String))>;
+
+pub fn external(
+    ast: &mut ums_recovery::analysis::Analysis<'_>,
+    reader: &super::reader::Reader<'_>,
+    roots: &[std::path::PathBuf],
+    hooks: Hooks,
+    code: String,
+    providers: Sources,
+) -> Result<Verified, ums_recovery::Failure> {
+    use ums_recovery::Failure;
+    let docs = reader
+        .descriptors(roots)
+        .map_err(|e| Failure::InvalidPlan(e.to_string()))?;
+    let (transparent, candidates) =
+        routes(hooks, &docs).map_err(|e| Failure::InvalidPlan(e.to_string()))?;
+    let mut passive = BTreeMap::new();
+    if !providers.is_empty() && !candidates.is_empty() {
+        let mut names = HashSet::new();
+        let mut scripts = vec![code];
+        for (name, (header, body)) in providers {
+            if !names.insert(name) {
+                return Err(Failure::InvalidPlan("Duplicate library provider".into()));
+            }
+            scripts.extend([header, body]);
+        }
+        // Unresolved includes could change an otherwise isolated template.
+        if super::closure::passive_imports(&scripts, &names).map_err(Failure::InvalidPlan)? {
+            passive = ast.isolated_layouts(&scripts, candidates)?;
+        }
+    }
+    Ok((transparent, passive))
+}
+
 pub fn members(index: &str) -> io::Result<Vec<Source>> {
     let doc = xml::parse(index, "UI descriptor index")?;
     let mut result = vec![];
