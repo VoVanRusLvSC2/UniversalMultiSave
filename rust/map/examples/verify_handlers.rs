@@ -41,6 +41,15 @@ fn main() -> io::Result<()> {
     ums_map::archive::stage(&reference, &folder, &adapter)?;
     let script = fs::read_to_string(folder.join("MapScript.galaxy"))?;
     let expected = parking::inventory(script.trim_start_matches('\u{feff}')).map_err(invalid)?;
+    for key in actual
+        .region_codecs
+        .keys()
+        .chain(expected.region_codecs.keys())
+    {
+        if actual.region_codecs.get(key) != expected.region_codecs.get(key) {
+            return Err(invalid(format!("Wait region codec differs in {key}")));
+        }
+    }
     if actual != expected {
         for owner in actual.owners.keys().chain(expected.owners.keys()) {
             if actual.owners.get(owner) != expected.owners.get(owner) {
@@ -54,9 +63,10 @@ fn main() -> io::Result<()> {
         return Err(invalid("Wait sites differ"));
     }
     println!(
-        "{} workers, {} verified wait sites",
+        "{} workers, {} verified wait sites, {} region functions",
         workers.len(),
-        actual.sites
+        actual.sites,
+        actual.region_codecs.len()
     );
     Ok(())
 }

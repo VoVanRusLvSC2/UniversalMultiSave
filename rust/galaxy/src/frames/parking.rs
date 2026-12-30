@@ -11,6 +11,9 @@ pub fn verify(source: &str) -> Result<usize, String> {
 #[derive(Default, Debug, Eq, PartialEq)]
 pub struct Inventory {
     pub sites: usize,
+    /// Compare complete token sequences, preserving both the ID table
+    /// and the inverse mapping even when every wait count still matches.
+    pub region_codecs: BTreeMap<String, Vec<String>>,
     pub owners: BTreeMap<u32, (String, usize)>,
 }
 
@@ -22,12 +25,31 @@ pub fn inventory(source: &str) -> Result<Inventory, String> {
     }
     let syntax = Syntax::parse(source)?;
     let ts = &syntax.items;
+    let mut region_codecs = BTreeMap::new();
     let mut bindings = BTreeMap::new();
     let mut targets = BTreeMap::new();
     let mut limits = BTreeMap::new();
     let mut runs = BTreeMap::new();
     let words = |slice: &[Token<'_>]| slice.iter().map(|t| t.text).collect::<String>();
     for (i, w) in ts.windows(6).enumerate() {
+        if matches!(
+            (w[0].text, w[1].text),
+            ("region", "UMSW_RegionValue" | "UMSW_LoadRegion")
+                | ("int", "UMSW_RegionKey" | "UMSW_FindPlaced")
+                | ("bool", "UMSW_ValidRegion" | "UMSW_ValidRegionRecord")
+        ) && w[2].text == "("
+        {
+            let open = syntax.closes[i + 2] + 1;
+            if ts.get(open).is_some_and(|t| t.text == "{") {
+                let body = ts[i..=syntax.closes[open]]
+                    .iter()
+                    .map(|t| t.text.to_owned())
+                    .collect();
+                if region_codecs.insert(w[1].text.to_owned(), body).is_some() {
+                    return Err(format!("Duplicate wait region function {}", w[1].text));
+                }
+            }
+        }
         if w[0].text == "bool"
             && w[2].text == "("
             && ts
@@ -150,6 +172,7 @@ pub fn inventory(source: &str) -> Result<Inventory, String> {
         })
         .collect();
     Ok(Inventory {
+        region_codecs,
         sites: seen.len(),
         owners,
     })
@@ -158,6 +181,23 @@ pub fn inventory(source: &str) -> Result<Inventory, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn region_ordinals_are_part_of_wait_identity() {
+        let codec =
+            "region UMSW_RegionValue(int key){ if (key==42) {return gv_zone;} return null; }";
+        let scan = |s: &str| inventory(&format!("{SRC}\n{s}"));
+        let original = scan(codec).unwrap();
+        assert_eq!(
+            original,
+            scan(&codec.replace("return gv_zone", "return /* check */ gv_zone")).unwrap()
+        );
+        assert_ne!(original, scan(&codec.replace("42", "43")).unwrap());
+        assert_ne!(
+            original,
+            scan(&codec.replace("gv_zone", "gv_other")).unwrap()
+        );
+        assert!(scan(&codec.repeat(2)).is_err());
+    }
     const SRC: &str = r#"void Init(){uwMap[4]=gt_Callback;uwLimit[4]=2;}
         bool UMSW_Run4(){
             Print("UMSW_Park(4,1,uwDelay,bad);");
