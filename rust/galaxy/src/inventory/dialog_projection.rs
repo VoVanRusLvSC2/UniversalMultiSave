@@ -3,6 +3,7 @@
 use super::policy::Field;
 use crate::transfer::{Names, Routes};
 use serde_json::{Map, Value};
+mod seat_exit;
 
 pub fn retained(code: &str, ranges: &[(usize, usize)]) -> bool {
     let [(start, end)] = ranges else { return false };
@@ -81,7 +82,8 @@ pub fn normalize(json: &str, imports: &Names, hide: bool, scroll: bool) -> Resul
     }
     inputs.retain(|name, _| dialogs.contains_key(name));
     presets.retain(|name, _| dialogs.contains_key(name));
-    let retained = take(&mut result, "retainedWindows")?;
+    let mut retained = take(&mut result, "retainedWindows")?;
+    retained.retain(|name, row| seat_exit::resolve(name, row, imports, &dialogs, &children));
     let mut safe = Map::new();
     if !imports.contains("c_invalidDialogId") {
         // A presence-only row never calls the optional hide helper.

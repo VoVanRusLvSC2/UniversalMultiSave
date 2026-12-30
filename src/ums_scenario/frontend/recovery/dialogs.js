@@ -846,14 +846,24 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     }
                     // Retention is different from single-shot construction.
                     // Preserve the actual publication order for reverse cleanup.
-                    if(!stamped && !aliases.size && !suspends && members.length &&
+                    if(!stamped && !aliases.size && members.length &&
                        position.get(block[stop-1])-position.get(block[i])===stop-1-i &&
                        members.every(id=>children.get(id)?.[0]===key)) {
                         const family=block.slice(i,stop);
                         const bars=refresh && block[stop]===refresh.loop &&
                             umsMeterFamily(family,members,refresh,stable,locals,{tag,text,call,expr,binary,last,available});
-                        if(bars || family.every(s=>tag(s)==="ExpressionStatement"))
+                        if(!suspends && (bars || family.every(s=>tag(s)==="ExpressionStatement")))
                             retainedSites.set(key,[fn,members,family,stable,bars]);
+                        else if(!bars && !branch && family.some(s=>seatVisibility.has(s)) &&
+                            !imports.has("PlayerGroupSingle") && !imports.has("DialogSetVisible") &&
+                            !collisions.has("PlayerGroupSingle") && !collisions.has("DialogSetVisible") &&
+                            (!suspends || umsEveryNode(fn.body,n=>n.pos>=family.at(-1).end || call(n)!=="Wait")) &&
+                            umsSegmentBody(fn,block,i,stop,members,stable,
+                                {tag,text,expr,call,binary,create,shadow,collisions,graphWrite,imports,seatVisibility})) {
+                            // Keep the entire loop in the replay helper. Only the
+                            // ownership scan skips the proved seat writes and seeds.
+                            retainedSites.set(key,[fn,members,family,stable,null,seatVisibility]);
+                        }
                     }
                     if (closed && members.length) {
                         // Reject a second LastCreated binding, including one hidden

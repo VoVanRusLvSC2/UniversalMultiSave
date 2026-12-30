@@ -480,20 +480,22 @@ function umsRetainedWindows(sites,ctx) {
     if(!sites.size) return windows;
     const borrowed=umsRetainedBorrows(eventReads,ctx);
     if(!borrowed) return windows;
-    for(const [key,[fn,members,body,stable,bars]] of sites) {
+    for(const [key,[fn,members,body,stable,bars,seated]] of sites) {
         if(!recipes.has(key) || activations.get(text(fn.name))!==1 ||
            members.some(id=>children.get(id)?.[0]!==key)) continue;
         const end=body.at(-1), outer=fn.body.statements;
         if(!outer.includes(end)) continue;
         // An implicit reference after publication can leak either handle.
         // An unrelated subsequent dialog does not replace the control cursor.
-        if([...implicit].some(n=>n.pos>=end.end && n.end<=fn.body.end) &&
-           !umsFamilyExit(outer.slice(outer.indexOf(end)+1),stable,ctx)) continue;
+        const tail=outer.slice(outer.indexOf(end)+1);
+        if(!seated && [...implicit].some(n=>n.pos>=end.end && n.end<=fn.body.end) &&
+           !umsFamilyExit(tail,stable,ctx)) continue;
         // The published window and its implicit cursor coincide inside
         // this contiguous, non-yielding sequence. Never accept a peer ID.
         const claim=body.find(s=>binary(expr(s))==="=" && text(expr(s).left)===key);
         const parent=e=>call(e)==="DialogLastCreated" || (claim && e.pos>=claim.end && text(e)===key);
-        if(body.some(s=>{
+        if(body.some((s,index)=>{
+            if(seated && (seated.has(s) || seated.has(body[index+1]))) return false;
             if(bars && bars.settings.has(s)) return false;
             const e=expr(s);
             if(bindings.has(e)) {
@@ -560,8 +562,60 @@ function umsRetainedWindows(sites,ctx) {
         if(![key,...members].every(owned)) continue;
         if(hides) windows[key]=[text(fn.name),hides,members];
         else if(presenceTests) windows[key]=[text(fn.name),presenceTests,members,"presence"];
+        if(seated && Object.hasOwn(windows,key)) {
+            windows[key].push(umsSeatCursorTail(tail,ctx));
+        }
     }
     return windows;
+}
+
+// Project call order up to the next top-level child allocation. A loop or
+// branch may execute zero times. Rust must prove both independent cursors
+// are replaced, without relying on an allocation inside an optional path.
+function umsSeatCursorTail(tail,{tag,text,call,expr,functions,shadow,collisions,create}) {
+    let remaining=512;
+    function calls(node,out,direct=null,predicate=false) {
+        if(!node || remaining<0) return;
+        if(--remaining<0) {out.push(null);return;}
+        if(tag(node)!=="CallExpression") {
+            sdk_utils.forEachChild(node,n=>{calls(n,out,null,predicate);});
+            return;
+        }
+        const id=call(node), size=node.arguments.length;
+        if(!id || tag(node.expression)!=="Identifier" || collisions.has(id)) {out.push(null);return;}
+        for(const arg of node.arguments) calls(arg,out,null,predicate);
+        if(shadow.has(id)) {
+            const targets=functions.filter(f=>text(f.name)===id);
+            if(predicate || targets.length!==1 || targets[0].parameters.length!==size ||
+               text(targets[0].type)!=="bool") {out.push(null);return;}
+            const body=[];
+            calls(targets[0].body,body,null,true);
+            out.push(["predicate",id,body]);
+            return;
+        }
+        const maker=node===direct && umsUIArities.get(id)===size &&
+            (id==="DialogCreate" || create.has(id));
+        out.push([maker?"allocate":"call",id,size]);
+    }
+    function block(statements,depth) {
+        if(depth>8) return [null];
+        const out=[];
+        for(const s of statements) {
+            if(remaining<0) return [null];
+            if(tag(s)==="ExpressionStatement") {
+                calls(expr(s),out,expr(s));
+                if(create.has(call(expr(s)))) break;
+            } else if(tag(s)==="ForStatement" && tag(s.statement)==="Block") {
+                for(const n of [s.initializer,s.condition,s.incrementor]) calls(n,out);
+                out.push(["branch","",block(s.statement.statements,depth+1)]);
+            } else if(tag(s)==="IfStatement" && tag(s.thenStatement)==="Block" && !s.elseStatement) {
+                calls(s.expression,out);
+                out.push(["branch","",block(s.thenStatement.statements,depth+1)]);
+            } else {out.push(null);break;}
+        }
+        return out;
+    }
+    return block(tail,0);
 }
 
 // A transient dialog local cannot be an alias of a retained map window
@@ -722,7 +776,7 @@ function umsStartupHandoff(list,next,stable,ctx) {
     return !!dependencies && dependencies.every(name=>!hidden.has(name));
 }
 
-function umsStartupSegment(fn, block, start, stop, members, stable, ctx) {
+function umsSegmentBody(fn, block, start, stop, members, stable, ctx) {
     const {tag,text,expr,call,binary,create,shadow,collisions,graphWrite}=ctx;
     const native=e=>call(e) && !shadow.has(call(e)) && !collisions.has(call(e)) &&
         umsUIArities.get(call(e))===e.arguments.length;
@@ -766,7 +820,14 @@ function umsStartupSegment(fn, block, start, stop, members, stable, ctx) {
                   !["DialogControlFadeTransparency","DialogControlSetFullDialog",
                     "DialogControlSetVisible","DialogControlSetEnabled"].includes(call(e))) return false;
     }
-    if(pending || published!==members.length) return false;
+    return !pending && published===members.length;
+}
+
+function umsStartupSegment(fn, block, start, stop, members, stable, ctx) {
+    if(!umsSegmentBody(fn,block,start,stop,members,stable,ctx)) return false;
+    const {expr,graphWrite,call}=ctx;
+    const original=fn.body.statements, begin=original.indexOf(block[start]);
+    const windowOp=e=>graphWrite(e) || call(e)==="DialogSetFullscreen";
     let next=begin+stop-start;
     while (next<original.length && umsIndependentDispatch(expr(original[next]),members,ctx)) next++;
     return umsNextFamily(original,next,stable,{...ctx,graphWrite:windowOp}) ||

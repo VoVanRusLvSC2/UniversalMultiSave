@@ -1,0 +1,46 @@
+int panel;
+int pin;
+int other;
+int i2;
+trigger started;
+void InitGlobals(){
+    panel=c_invalidDialogId;
+    pin=c_invalidDialogControlId;
+    other=c_invalidDialogId;
+}
+bool Active(int p){
+    return PlayerStatus(p)==c_playerStatusActive;
+}
+bool Setup(bool check,bool run){
+    int i;
+    if(!run){return true;}
+    DialogCreate(150,40,c_anchorCenter,0,0,true);
+    panel=DialogLastCreated();
+    i=1;
+    for( ; i<=8; i+=1){
+        DialogSetVisible(DialogLastCreated(),PlayerGroupSingle(i),true);
+    }
+    libNtve_gf_CreateDialogItemButton(DialogLastCreated(),150,40,c_anchorCenter,0,0,StringExternal("a"),StringExternal("b"),"stock");
+    pin=DialogControlLastCreated();
+    DialogSetImageVisible(DialogLastCreated(),false);
+    DialogCreate(300,600,c_anchorRight,0,-100,true);
+    other=DialogLastCreated();
+    i=1;
+    for(;i<=8;i+=1){
+        if(Active(i)){
+            libNtve_gf_CreateDialogItemButton(DialogLastCreated(),100,20,c_anchorCenter,0,0,StringExternal("a"),StringExternal("b"),"stock");
+            i2=DialogControlLastCreated();
+        }
+    }
+    libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),120,20,c_anchorCenter,0,0,StringToText(""),Color(100,100,100),false,2.0);
+    Wait(1.0, c_timeGame);
+    return true;
+}
+void Check(){
+    if(panel!=c_invalidDialogId){ DialogSetVisible(panel,PlayerGroupAll(),false); }
+}
+void InitMap(){
+    InitGlobals();
+    started=TriggerCreate("Setup");
+    TriggerAddEventMapInit(started);
+}
