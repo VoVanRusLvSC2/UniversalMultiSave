@@ -6,10 +6,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 type Bodies<'a> = BTreeMap<&'a str, &'a [&'a str]>;
 
-fn definitions<'a>(words: &'a [&'a str], names: &BTreeSet<String>) -> io::Result<Bodies<'a>> {
+fn index<'a>(words: &'a [&'a str], select: impl Fn(&str) -> bool) -> io::Result<Bodies<'a>> {
     let mut result = BTreeMap::new();
     for (i, part) in words.windows(3).enumerate() {
-        if !matches!(part[0], "void" | "bool") || part[2] != "(" || !names.contains(part[1]) {
+        if !matches!(part[0], "void" | "bool") || part[2] != "(" || !select(part[1]) {
             continue;
         }
         let Some(close) = words[i + 3..].iter().position(|v| *v == ")") else {
@@ -34,12 +34,115 @@ fn definitions<'a>(words: &'a [&'a str], names: &BTreeSet<String>) -> io::Result
             return Err(invalid(format!("Duplicate library definition {}", part[1])));
         }
     }
+    Ok(result)
+}
+
+fn definitions<'a>(words: &'a [&'a str], names: &BTreeSet<String>) -> io::Result<Bodies<'a>> {
+    let result = index(words, |name| names.contains(name))?;
     for name in names {
         if !result.contains_key(name.as_str()) {
             return Err(invalid(format!("Missing library definition {name}")));
         }
     }
     Ok(result)
+}
+
+/// Bind each reported constructor to its original handler. The full body
+/// includes the local limits, cursor initialization, nested loop headers
+/// and any statements capable of changing the number of published cells.
+pub(super) fn grid_handlers(data: &Value, packed: &[&str], rows: &[String]) -> io::Result<()> {
+    let mut grids = rows
+        .iter()
+        .filter(|row| row.starts_with("StartupCell52\t"))
+        .peekable();
+    if grids.peek().is_none() {
+        return Ok(());
+    }
+    let source = data["source"]
+        .as_str()
+        .ok_or_else(|| invalid("Missing startup grid source"))?;
+    // Route known observer calls on the source side only. A changed
+    // observer or an extra prefix in the packed script must fail.
+    let linked = super::phases::linked(source.trim_start_matches('\u{feff}'))?;
+    let words = stream(&linked)?;
+    let handlers = index(&words, |_| true)?;
+    let mut names = BTreeSet::new();
+    for row in grids {
+        let fields = row.split('\t').collect::<Vec<_>>();
+        let ["StartupCell52", "Control", path, _, _, _, _, _, construction] = fields.as_slice()
+        else {
+            return Err(invalid("Malformed startup grid receipt"));
+        };
+        let site = stream(construction)?;
+        if site.is_empty() {
+            return Err(invalid("Empty startup grid constructor"));
+        }
+        let mut owners = handlers
+            .iter()
+            .filter(|(_, body)| body.windows(site.len()).any(|w| w == site));
+        let Some((&name, _)) = owners.next() else {
+            return Err(invalid(format!(
+                "Missing startup grid constructor for {path}"
+            )));
+        };
+        if owners.next().is_some() {
+            return Err(invalid(format!(
+                "Ambiguous startup grid constructor for {path}"
+            )));
+        }
+        names.insert(name.to_owned());
+    }
+    let actual = definitions(packed, &names)?;
+    for name in names {
+        if actual[name.as_str()] != handlers[name.as_str()] {
+            return Err(invalid(format!("Startup grid handler differs in {name}")));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn startup_grid_requires_the_original_enclosing_loops() {
+    let site = "DialogControlCreate(host,c_triggerControlTypeImage);cells[row][col]=DialogControlLastCreated();";
+    let source = format!(
+        r#"
+        bool Open();
+        bool Open(){{
+            const int last = 9;
+            const int step = 1;
+            int row;
+            int col;
+            row = 2;
+            for (; row <= last; row += step) {{
+                for (col = 0; col < 7; col += 1) {{ {site} }}
+            }}
+            return true;
+        }}"#
+    );
+    let data = serde_json::json!({"source": source});
+    let rows = [format!("StartupCell52\tControl\tcells[i0][i1]\thost\t0\tc_triggerControlTypeImage\ti0>=2 && i0<=9 && i1>=0 && i1<=6\t10,7\tUMSX_{site}")];
+    let packed = source.replace(site, &format!("UMSX_{site}"));
+    let check = |code: &str| grid_handlers(&data, &stream(code).unwrap(), &rows);
+    check(&packed.replace("last = 9", "last /* bound */ = 9")).unwrap();
+    for bad in [
+        packed.replace("last = 9", "last = 8"),
+        packed.replace("step = 1", "step = 2"),
+        packed.replace("row = 2", "row = 1"),
+        packed.replace("col < 7", "col <= 7"),
+        packed.replace("bool Open(){", "bool Other(){"),
+        packed.replace("UMSX_DialogControlCreate", "DialogControlCreate"),
+        packed.replace("DialogControlLastCreated", "UMSX_DialogControlLastCreated"),
+        packed.replace(
+            "UMSX_DialogControlCreate",
+            "if (enabled) UMSX_DialogControlCreate",
+        ),
+        format!("{packed}{packed}"),
+    ] {
+        assert!(check(&bad).is_err());
+    }
+    let ambiguous =
+        serde_json::json!({"source": format!("{source} {}", source.replace("Open", "Other"))});
+    assert!(grid_handlers(&ambiguous, &stream(&packed).unwrap(), &rows).is_err());
 }
 
 fn init_calls(body: &[&str]) -> Vec<String> {
