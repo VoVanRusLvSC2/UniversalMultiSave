@@ -229,6 +229,7 @@ fn writers(
         .classify(&External::Symbols(external.clone()))
         .map_err(Failure::InvalidPlan)?;
     let mut plan = Writers {
+        bands: read(w, "writerBands")?,
         fixed: fixed(w, graph)?,
         builders: builders.keys().cloned().collect(),
         replacements: read(w, "replacedControls")?,

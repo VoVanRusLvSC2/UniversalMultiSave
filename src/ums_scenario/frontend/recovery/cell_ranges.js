@@ -64,6 +64,57 @@ function umsCellRange(lhs,ctx) {
     return [low,high];
 }
 
+// The editor lowers "for each integer" to two comparisons selected by
+// the sign of a local stride. This witness describes only the index set
+// of one publication. It grants no permission to replay the loop body.
+function umsWriterBand(lhs,{tag,spell}) {
+    if(tag(lhs)!=="ElementAccessExpression" || tag(lhs.argumentExpression)!=="Identifier") return;
+    const block=lhs.parent?.parent?.parent, loop=block?.parent;
+    if(tag(loop)!=="ForStatement" || loop.statement!==block || loop.initializer ||
+       tag(loop.parent?.parent)!=="FunctionDeclaration") return;
+    const list=loop.parent.statements, at=list.indexOf(loop);
+    if(at<3) return;
+    const axis=spell(lhs.argumentExpression);
+    const bare=n=>tag(n)==="ParenthesizedExpression" ? bare(n.expression) : n;
+    const op=(n,x)=>tag(n)==="BinaryExpression" && spell(n.operatorToken)===x;
+    const id=(n,name)=>tag(n)==="Identifier" && spell(n)===name;
+    const numeric=n=>tag(n)==="NumericLiteral" && /^(0|[1-9][0-9]{0,5})$/.test(spell(n));
+    const init=list.slice(at-3,at).map(s=>s.expression);
+    if(!init.every(n=>op(n,"=") && tag(n.left)==="Identifier" && numeric(n.right))) return;
+    const [bound,step,start]=init.map(n=>spell(n.left));
+    const [hi,stride,lo]=init.map(n=>Number(spell(n.right)));
+    if(start!==axis || stride!==1 || lo>hi || new Set([bound,step,start]).size!==3) return;
+    const local=name=>list.slice(0,at-3).some(s=>tag(s)==="VariableDeclaration" &&
+        id(s.name,name) && spell(s.type)==="int");
+    if(![axis,bound,step].every(local)) return;
+    const inc=loop.incrementor, cond=bare(loop.condition);
+    if(!op(inc,"+=") || !id(inc.left,axis) || !id(inc.right,step) || !op(cond,"||")) return;
+    function arm(n,sign,order) {
+        const pair=bare(n);
+        if(!op(pair,"&&")) return false;
+        const test=bare(pair.left), limit=bare(pair.right);
+        return op(test,sign) && id(test.left,step) && numeric(test.right) && spell(test.right)==="0" &&
+            op(limit,order) && id(limit.left,axis) && id(limit.right,bound);
+    }
+    if(!arm(cond.left,">=","<=") || !arm(cond.right,"<=",">=")) return;
+    // These are scalar locals. The index may appear in geometry, captions
+    // and sibling subscripts, but never as a mutable target.
+    if(!block.statements?.every(s=>tag(s)==="ExpressionStatement")) return;
+    const stack=[block];
+    while(stack.length) {
+        const n=stack.pop();
+        if(id(n,step)||id(n,bound)) return;
+        if(id(n,axis)) {
+            const p=n.parent;
+            if(!(tag(p)==="ElementAccessExpression" && p.argumentExpression===n) &&
+               !(tag(p)==="BinaryExpression" && ["+","-","*","/"].includes(spell(p.operatorToken))) &&
+               !(tag(p)==="CallExpression" && p.arguments.includes(n))) return;
+        }
+        sdk_utils.forEachChild(n,c=>{stack.push(c);});
+    }
+    return [axis,lo,hi];
+}
+
 // A progress bar is safe to sample only after the value is materialized.
 // Allow straight-line setters with literal operands and no escaping cursor.
 function umsProgressTail(list,at,lhs,ctx) {

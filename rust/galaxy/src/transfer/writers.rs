@@ -14,6 +14,7 @@ type Slot = Vec<String>;
 
 #[derive(Default)]
 pub struct Writers {
+    pub bands: Vec<(usize, String, u32, u32)>,
     pub rows: Vec<(usize, String, Slot)>,
     pub anchors: Vec<Edge>,
     pub replacements: HashSet<usize>,
@@ -78,6 +79,7 @@ fn distinct(slots: &[Slot], bounds: &Axes) -> bool {
 
 #[derive(Default)]
 struct Family {
+    order: Vec<usize>,
     sites: HashSet<usize>,
     slots: Vec<Slot>,
     first: usize,
@@ -86,6 +88,55 @@ struct Family {
 }
 
 impl Writers {
+    // A literal header and an editor-generated row loop often publish the
+    // same native kind. Keep a single kind only for a complete partition.
+    // Unknown, repeated or overlapping writers still require a handoff.
+    fn partitioned(&self, family: &Family, axes: &Axes) -> bool {
+        let [(_, size)] = axes.as_slice() else {
+            return false;
+        };
+        let Ok(size) = size.parse::<u32>() else {
+            return false;
+        };
+        if family.first != family.slots.len()
+            || !matches!(
+                family.native.strip_prefix("c_triggerControlType"),
+                Some("Label" | "Button" | "Image")
+            )
+        {
+            return false;
+        }
+        let mut ranges = Vec::new();
+        for (site, slot) in family.order.iter().zip(&family.slots) {
+            let [index] = slot.as_slice() else {
+                return false;
+            };
+            let mut bands = self.bands.iter().filter(|row| row.0 == *site);
+            if let Some((_, axis, lo, hi)) = bands.next() {
+                if axis != index || !cursor(axis) || bands.next().is_some() || lo > hi {
+                    return false;
+                }
+                ranges.push((*lo, *hi));
+            } else if let Ok(i) = index.parse::<u32>() {
+                if i.to_string() != *index {
+                    return false;
+                }
+                ranges.push((i, i));
+            } else {
+                return false;
+            }
+        }
+        ranges.sort_unstable();
+        let mut next = 0;
+        for (low, high) in ranges {
+            if low != next || high >= size {
+                return false;
+            }
+            next = high + 1;
+        }
+        next == size
+    }
+
     fn progress(&self, field: &str, path: &str, owner: &str, axes: &Axes, family: &Family) -> bool {
         if family.sites.len() != 1 {
             return false;
@@ -182,6 +233,7 @@ impl Writers {
             if !self.replacements.contains(&i) {
                 family.first += 1;
             }
+            family.order.push(i);
             family.slots.push(slot);
         }
         let empty = Axes::new();
@@ -205,7 +257,11 @@ impl Writers {
                         .all(|s| s.len() == axes.len() && s.iter().all(|key| cursor(key)));
                 let repeated = f.first <= 1 && dynamic;
                 let exclusive = dynamic && axes.len() == 1 && self.exclusive(&f);
-                if !repeated && !exclusive && !distinct(&f.slots, axes) {
+                if !repeated
+                    && !exclusive
+                    && !distinct(&f.slots, axes)
+                    && !self.partitioned(&f, axes)
+                {
                     if !dynamic
                         || axes.len() != 1
                         || self.builders.contains(owner)
@@ -226,6 +282,50 @@ impl Writers {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn exact_partition_requires_a_unique_bounded_witness_for_every_dynamic_site() {
+        let path = "widgets[i0]".to_string();
+        let name = "widgets[]".to_string();
+        let graph = Graph {
+            sites: vec![(name.clone(), "Control".into()); 2],
+            paths: HashMap::from([(name, path.clone())]),
+            owners: HashMap::from([(path.clone(), "dialog".into())]),
+            dimensions: HashMap::from([(path, vec![("i0".into(), "7".into())])]),
+            ..Graph::default()
+        };
+        let plan = || Writers {
+            rows: vec![
+                (1, "c_triggerControlTypeLabel".into(), vec!["i".into()]),
+                (0, "c_triggerControlTypeLabel".into(), vec!["0".into()]),
+            ],
+            bands: vec![(1, "i".into(), 1, 6)],
+            ..Writers::default()
+        };
+        assert_eq!(plan().classify(&graph).unwrap().len(), 1);
+        for (site, index, lo, hi) in [
+            (0, "i", 1, 6),
+            (1, "j", 1, 6),
+            (1, "i", 0, 6),
+            (1, "i", 2, 6),
+            (1, "i", 1, 7),
+            (1, "i", 1, 5),
+            (1, "i", 6, 1),
+        ] {
+            let mut invalid = plan();
+            invalid.bands = vec![(site, index.into(), lo, hi)];
+            assert!(invalid.classify(&graph).unwrap().is_empty());
+        }
+        let mut invalid = plan();
+        invalid.bands.extend_from_within(..);
+        assert!(invalid.classify(&graph).unwrap().is_empty());
+        let mut invalid = plan();
+        invalid.rows[1].1 = BUTTON.into();
+        assert!(invalid.classify(&graph).unwrap().is_empty());
+        let mut invalid = plan();
+        invalid.replacements.insert(1);
+        assert!(invalid.classify(&graph).unwrap().is_empty());
+    }
+
     fn slot(a: &str, b: &str) -> Slot {
         vec![a.into(), b.into()]
     }
