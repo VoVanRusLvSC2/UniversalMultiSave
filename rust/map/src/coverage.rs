@@ -26,7 +26,7 @@ use ums_galaxy::{
 use ums_recovery::{
     analysis::Analysis,
     frontend::Frontend,
-    query::{Cache, Policy, Session},
+    query::{Cache, Session},
     Failure,
 };
 
@@ -76,6 +76,7 @@ pub struct Compiler<'a> {
     worker: Session,
     tools: &'a Frontend,
     cache: Cache,
+    queries: crate::cache::queries::Queries,
     audit: Option<&'a Path>,
 }
 
@@ -86,6 +87,7 @@ impl<'a> Compiler<'a> {
             worker: Session::new(tools.bundle("worker").map_err(invalid)?, false),
             tools,
             cache: Cache::default(),
+            queries: crate::cache::queries::Queries::configured(),
             audit: None,
         })
     }
@@ -97,7 +99,7 @@ impl<'a> Compiler<'a> {
 
     fn tree(&mut self, source: &str) -> io::Result<Option<ums_galaxy::effects::Recovery>> {
         self.syntax
-            .syntax(&self.cache, Policy::Memory, source)
+            .syntax(&self.cache, self.queries.policy(), source)
             .map_err(failed)
     }
 
@@ -108,7 +110,7 @@ impl<'a> Compiler<'a> {
             .syntax
             .dependency_files(
                 &self.cache,
-                Policy::Memory,
+                self.queries.policy(),
                 inputs
                     .1
                     .iter()
@@ -160,7 +162,7 @@ impl<'a> Compiler<'a> {
                 frontend: self.tools,
                 worker: &mut self.worker,
                 cache: &self.cache,
-                policy: Policy::Memory,
+                policy: self.queries.policy(),
             }
             .observed_names(text)
             .map_err(failed)?;
@@ -198,7 +200,14 @@ impl<'a> Compiler<'a> {
         })
         .map_err(invalid)?;
         if let Some((audit, data)) = audit.zip(self.audit) {
-            audit.attach(&mut value, data, self.tools, &self.cache, inputs)?;
+            audit.attach(
+                &mut value,
+                data,
+                self.tools,
+                &self.cache,
+                self.queries.policy(),
+                inputs,
+            )?;
         }
         Ok(value)
     }

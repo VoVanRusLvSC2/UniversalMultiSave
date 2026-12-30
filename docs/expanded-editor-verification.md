@@ -226,6 +226,18 @@ The handler artifact also carries two independent tables.
 
 Use artifacts generated with the corresponding schema. Earlier JSON files without these plans cannot verify them. The packaged references for these checks came from R2981. A successful comparison establishes agreement with the reference script only.
 
+## Reusing Recovery queries
+
+The native compiler and the transitional host accept `UMS_AST_CACHE`. Leave it unset for memory-only caching, set it to `off` to skip caching, or use a private directory outside the map and its dependency roots. Cached results can contain source text. Do not share this folder with untrusted writers.
+
+```powershell
+$env:UMS_AST_CACHE = Join-Path $env:LOCALAPPDATA 'UniversalMultiSave/Recovery'
+```
+
+The cache separates compiler binaries by digest. A query also depends on the loaded Recovery bundle, operation and typed arguments, including supplied scripts. Only successful results from eligible large queries reach disk. Incomplete records are treated as misses. This cache does not store a finished map or a player checkpoint.
+
+In R3114, two separate processes compiled the Station handler inventory in 13.96 seconds with an empty directory and 2.32 seconds on the next run. Both outputs matched the uncached R3111 artifact byte for byte. These timings cover handler compilation on one machine.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

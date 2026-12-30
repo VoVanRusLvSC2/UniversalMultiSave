@@ -55,6 +55,7 @@ impl Audit {
         data: &Path,
         tools: &Frontend,
         cache: &Cache,
+        policy: Policy<'_>,
         inputs: &Sources,
     ) -> io::Result<()> {
         let read = |file: &str| fs::read_to_string(data.join("catalog").join(file));
@@ -81,7 +82,7 @@ impl Audit {
             files.push((format!("@dependency/{number}/{name}"), text.clone()));
         }
         let raw = Session::new(tools.bundle("project").map_err(invalid)?, true)
-            .project(cache, Policy::Memory, files.clone(), tools.signatures())
+            .project(cache, policy, files.clone(), tools.signatures())
             .map_err(failed)?;
         let rows: Vec<Value> = serde_json::from_str(&raw)?;
         drop(raw);

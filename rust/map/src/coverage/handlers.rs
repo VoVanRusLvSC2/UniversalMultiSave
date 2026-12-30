@@ -17,7 +17,6 @@ use ums_galaxy::{
 };
 use ums_recovery::{
     analysis::{region_origins::Graph, Analysis},
-    query::Policy,
     Failure,
 };
 
@@ -165,13 +164,13 @@ impl Compiler<'_> {
             frontend: self.tools,
             worker: &mut self.syntax,
             cache: &self.cache,
-            policy: Policy::Memory,
+            policy: self.queries.policy(),
         };
         let mut ast = Analysis {
             frontend: self.tools,
             worker: &mut self.worker,
             cache: &self.cache,
-            policy: Policy::Memory,
+            policy: self.queries.policy(),
         };
         // Startup staging writes MapScript. Keep the same pre-edit identity as the packager.
         let revision =
@@ -630,6 +629,7 @@ pub(crate) fn compile_staged(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ums_recovery::query::Policy;
     #[test]
     fn timer_parameters_are_captured_once_without_replacing_shared_inputs() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");

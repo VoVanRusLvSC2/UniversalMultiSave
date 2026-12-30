@@ -6,6 +6,8 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+pub mod queries;
+
 fn part(state: &mut Sha256, data: &[u8]) {
     state.update((data.len() as u64).to_be_bytes());
     state.update(data);

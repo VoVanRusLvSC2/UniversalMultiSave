@@ -11,27 +11,17 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 use ums_recovery::{
-    query::{Cache, Policy, Session, Storage},
+    query::{Cache, Policy, Session},
     Failure,
 };
 
 static RESULTS: LazyLock<Cache> = LazyLock::new(Cache::default);
-struct Files(PathBuf);
+use ums_map::cache::queries::Files;
 fn policy(disabled: bool, files: &Option<Files>) -> Policy<'_> {
     match files {
         _ if disabled => Policy::Disabled,
         Some(store) => Policy::Persistent(store),
         None => Policy::Memory,
-    }
-}
-impl Storage for Files {
-    fn read(&self, key: &str) -> Option<Vec<u8>> {
-        ums_map::cache::read(&self.0.join(&key[..2]), key)
-            .ok()
-            .flatten()
-    }
-    fn write(&self, key: &str, value: &[u8]) {
-        let _ = ums_map::cache::write(&self.0.join(&key[..2]), key, value);
     }
 }
 #[pyclass(frozen, module = "_ums_native")]
