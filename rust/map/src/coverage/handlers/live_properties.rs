@@ -253,7 +253,7 @@ pub(super) fn compile(
     profiles.sort();
     report.sort();
     Ok(
-        json!({"steps":steps,"report":report,"profiles":profiles,"samples":patch.samples,"panels":patch.panels,"named":patch.named,"meters":g.fixed}),
+        json!({"approvals":patch.replace.into_iter().map(|(_,r)|r).collect::<Vec<_>>(),"steps":steps,"report":report,"profiles":profiles,"samples":patch.samples,"panels":patch.panels,"named":patch.named,"meters":g.fixed}),
     )
 }
 

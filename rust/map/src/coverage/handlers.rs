@@ -207,6 +207,7 @@ mod scalar_ui;
 mod selected_ui;
 mod shared_ui;
 mod sight;
+mod startup_windows;
 mod timers;
 mod triggers;
 mod values;
@@ -764,6 +765,7 @@ impl Compiler<'_> {
                 anchors,
             },
             dialog_families::Inputs {
+                clocks: &timers.keys,
                 selections: &selections,
                 panels: inventory
                     .layouts

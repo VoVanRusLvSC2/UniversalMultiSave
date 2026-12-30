@@ -42,6 +42,38 @@ pub(super) fn locations(data: &Value, key: &str) -> Result<Vec<(usize, String)>,
         .map(|row| Ok((decode!(row[0]), text(&row[1])?)))
         .collect()
 }
+pub(super) fn inventory(w: &Value) -> Result<Inventory, Failure> {
+    let mut inventory = Inventory {
+        sites: decode!(w["widgetOwners"]),
+        native: locations(w, "rawControls")?,
+        anchors: locations(w, "relativeControls")?,
+        registrations: decode!(w["registrations"]),
+        writes: decode!(w["invalidWrites"]),
+        destroyed: decode!(w["destroyed"]),
+        ..Default::default()
+    };
+    for row in rows(w, "linkedControls") {
+        inventory
+            .layout
+            .anchors
+            .push(ums_galaxy::transfer::registry::layout::Anchor {
+                site: decode!(row[0]),
+                kind: text(&row[1])?,
+                borrowers: decode!(row[3][0]),
+                copied: row[3][1].as_array().is_none_or(|a| !a.is_empty()),
+            });
+    }
+    for row in rows(w, "unboundChildren") {
+        inventory.unbound.push((text(&row[0])?, decode!(row[2])));
+    }
+    for row in rows(w, "widgetRetirements") {
+        inventory
+            .retirements
+            .push((text(&row[0])?, decode!(row[1])));
+    }
+    Ok(inventory)
+}
+
 pub(super) fn bind(
     input: &Inputs<'_>,
     fields: &[Field],
@@ -101,34 +133,7 @@ pub(super) fn bind(
             .or_default()
             .extend(hosts);
     }
-    let mut inventory = Inventory {
-        sites: decode!(w["widgetOwners"]),
-        native: locations(w, "rawControls")?,
-        anchors: locations(w, "relativeControls")?,
-        registrations: decode!(w["registrations"]),
-        writes: decode!(w["invalidWrites"]),
-        destroyed: decode!(w["destroyed"]),
-        ..Default::default()
-    };
-    for row in rows(w, "linkedControls") {
-        inventory
-            .layout
-            .anchors
-            .push(ums_galaxy::transfer::registry::layout::Anchor {
-                site: decode!(row[0]),
-                kind: text(&row[1])?,
-                borrowers: decode!(row[3][0]),
-                copied: row[3][1].as_array().is_none_or(|a| !a.is_empty()),
-            });
-    }
-    for row in rows(w, "unboundChildren") {
-        inventory.unbound.push((text(&row[0])?, decode!(row[2])));
-    }
-    for row in rows(w, "widgetRetirements") {
-        inventory
-            .retirements
-            .push((text(&row[0])?, decode!(row[1])));
-    }
+    let mut inventory = inventory(w)?;
     let mut flow = super::live_ui::flow(w)?;
     flow.guarded = ums_galaxy::transfer::builder::bind::Scope::from_rows(&report)
         .map_err(Failure::InvalidPlan)?

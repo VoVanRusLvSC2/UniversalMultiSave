@@ -276,6 +276,111 @@ pub(super) fn verify_with_layouts(
             return Err(invalid(format!("Missing builder transfers {expected:?}")));
         }
     }
+    if let Some(family) = children.filter(|c| c["live"].get("startup").is_some()) {
+        let startup = &family["live"]["startup"];
+        let notes: Vec<String> = serde_json::from_value(startup["report"].clone())?;
+        let mut expected = notes
+            .iter()
+            .filter_map(|s| {
+                s.strip_prefix("WindowSlots50\tDialog\t")?
+                    .split('\t')
+                    .next()
+            })
+            .collect::<HashSet<_>>();
+        let mut guards = serde_json::from_value::<Vec<String>>(startup["guards"].clone())?;
+        // A truncated sequence can still match the suffix of the real
+        // preflight. Reconstruct the required guards from roster evidence.
+        let bindings: Vec<String> = serde_json::from_value(family["report"].clone())?;
+        let mut required = vec![];
+        let mut slots = vec![];
+        let mut fixed = HashSet::new();
+        for row in &notes {
+            if row.starts_with("FixedBounded50\t") {
+                required.extend(
+                    ums_galaxy::transfer::startup_rosters::guards(row, &bindings)
+                        .map_err(invalid)?,
+                );
+            }
+            let mut cols = row.split('\t');
+            let (Some(tag), Some("Dialog"), Some(path)) = (cols.next(), cols.next(), cols.next())
+            else {
+                continue;
+            };
+            match tag {
+                "WindowSlots50" => {
+                    let widths = cols.next().ok_or_else(|| invalid("Missing window width"))?;
+                    let axes = widths
+                        .split(',')
+                        .filter(|w| *w != "-")
+                        .enumerate()
+                        .map(|(i, w)| (format!("i{i}"), w.to_owned()))
+                        .collect();
+                    slots.push((path.to_owned(), "Dialog".to_owned(), axes));
+                }
+                "FixedWindow49" | "AtomicWindow50" => {
+                    fixed.insert(path);
+                }
+                _ => {}
+            }
+        }
+        let (required_slots, _) = ums_galaxy::transfer::window_slots::emit(
+            &slots,
+            &expected.iter().map(|p| p.to_string()).collect(),
+        );
+        if guards != required
+            || startup["slots"] != serde_json::json!(required_slots)
+            || slots.len() != expected.len()
+        {
+            return Err(invalid("Incomplete window slot or bounded roster guards"));
+        }
+        guards.extend(serde_json::from_value::<Vec<String>>(
+            startup["slots"].clone(),
+        )?);
+        if !expected.is_empty() && !matches_once(names[3], &stream(&linked(&guards.join("\n"))?)?) {
+            return Err(invalid("Window slot checks differ in bank preflight"));
+        }
+        let rows: Vec<(String, [String; 3], Vec<String>)> =
+            serde_json::from_value(startup["steps"].clone())?;
+        for (path, steps, checks) in rows {
+            if !expected.remove(path.as_str()) {
+                return Err(invalid(format!("Unexpected window {path}")));
+            }
+            for (phase, source) in [names[1], names[6], names[2]].into_iter().zip(steps) {
+                if !matches_once(phase, &stream(&linked(&source)?)?) {
+                    return Err(invalid(format!("Window {path} differs in {phase}")));
+                }
+            }
+            if fixed.contains(path.as_str()) == checks.is_empty() {
+                return Err(invalid(format!(
+                    "Missing or unexpected fixed window checks for {path}"
+                )));
+            }
+            if !checks.is_empty() && !matches_once(names[3], &stream(&linked(&checks.join("\n"))?)?)
+            {
+                return Err(invalid(format!("Window {path} has different checks")));
+            }
+        }
+        if !expected.is_empty() {
+            return Err(invalid("Missing window transfers"));
+        }
+        for helper in serde_json::from_value::<Vec<String>>(startup["helpers"].clone())? {
+            let code = linked(&helper)?;
+            let tokens = stream(&code)?;
+            if tokens.is_empty()
+                || words
+                    .windows(tokens.len())
+                    .filter(|w| *w == tokens)
+                    .take(2)
+                    .count()
+                    != 1
+            {
+                return Err(invalid(format!(
+                    "Missing startup window helper {}",
+                    helper.lines().next().unwrap_or_default()
+                )));
+            }
+        }
+    }
     for key in ["indexed", "scalar"] {
         let Some(plan) = children.and_then(|c| c.get(key)).filter(|v| !v.is_null()) else {
             continue;

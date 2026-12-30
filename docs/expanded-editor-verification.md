@@ -579,6 +579,24 @@ in the hero selection button readback failed at `UMSX_Prepare`.
 These checks compare fragments with the R3055 packed maps. Native end-to-end
 packaging and in-game rollback remain separate checks.
 
+## Startup windows and bank validation
+
+R3312 joins the startup trigger, window construction, roster, clock and
+child-effect evidence before generating dialog transfers. Projected cells
+require exact indices. Bounded factories also require matching type intervals
+and constructor tokens. Atomic families retire future children together.
+
+R3316 compared 47 window slot scans and their save, prepare and restore
+fragments with the 12 R3055 packed references. These included 14 fixed
+windows and three atomic families. One family uses a one-shot clock.
+Removing the first bounded guard from a copy of the KSP plan exposed a
+suffix match in the initial verifier. It now reconstructs the required
+guards from the roster and dimensions before matching the packed tokens.
+The edited plan failed and all 12 intact plans passed.
+
+This comparison covers generated code. It does not exercise the SC2 engine
+or prove that all visual properties can be recovered in a new game.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

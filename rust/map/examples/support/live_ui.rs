@@ -34,6 +34,18 @@ pub(super) fn verify(plan: &Value, report: &str) -> io::Result<()> {
             constructed["report"].clone(),
         )?);
     }
+    let mut atomic = std::collections::HashSet::new();
+    if let Some(startup) = plan.get("startup") {
+        actual.extend(serde_json::from_value::<Vec<String>>(
+            startup["report"].clone(),
+        )?);
+        for row in report
+            .lines()
+            .filter_map(|s| s.strip_prefix("AtomicWindow50\tDialog\t"))
+        {
+            atomic.insert(row.split('\t').next().unwrap());
+        }
+    }
     // Local click listeners can also be emitted by the constructor path.
     // Use the reference ownership graph to partition those shared categories.
     let fields = |tag: &str| {
@@ -52,6 +64,7 @@ pub(super) fn verify(plan: &Value, report: &str) -> io::Result<()> {
         .filter(|line| {
             let mut cols = line.split('\t');
             match cols.next() {
+                Some("DialogLifetime") => return cols.nth(1).is_some_and(|p| atomic.contains(p)),
                 Some("LocalClick49") => return cols.nth(1).is_some_and(|p| live.contains(p)),
                 Some("StockSample49") => return cols.nth(1).is_some_and(|p| edges.contains(p)),
                 Some("SelectionUse50") => return cols.nth(2).is_some_and(|p| edges.contains(p)),
@@ -61,6 +74,15 @@ pub(super) fn verify(plan: &Value, report: &str) -> io::Result<()> {
                 line.split('\t').next(),
                 Some(
                     "LiveOwnerCheck"
+                        | "FixedBuilder50"
+                        | "FixedProjection50"
+                        | "FixedBounded50"
+                        | "FixedHide50"
+                        | "FixedWindow49"
+                        | "FixedCell49"
+                        | "AtomicWindow50"
+                        | "OnceWindow50"
+                        | "WindowSlots50"
                         | "Decoration49"
                         | "CursorOwner49"
                         | "ClickRoute48"

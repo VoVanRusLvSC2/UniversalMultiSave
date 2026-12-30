@@ -20,6 +20,7 @@ use ums_galaxy::{
 
 pub(super) struct Inputs<'a> {
     pub panels: Routes,
+    pub clocks: &'a BTreeMap<String, String>,
     pub selections: &'a super::selected_ui::Aliases,
     pub worker_images: &'a BTreeMap<String, (String, String)>,
     pub indexed: &'a ums_galaxy::inventory::widget_sites::slots::Plan,
@@ -473,6 +474,7 @@ pub(super) fn compile(
         };
         emit(child, widget, &mut notes)?;
     }
+    let mut recipes_for_startup = Vec::new();
     let mut registered = BTreeSet::new();
     for (path, recipe) in builders {
         // An include-owned record must go through the allocation registry.
@@ -492,8 +494,9 @@ pub(super) fn compile(
             continue;
         }
         let key = binding_key(path, "Dialog");
-        let body =
-            ast.guarded_dialog(overrides.remove(path).unwrap_or(text(recipe)?), &key, false)?;
+        let source = overrides.remove(path).unwrap_or(text(recipe)?);
+        recipes_for_startup.push((path.clone(), source.clone()));
+        let body = ast.guarded_dialog(source, &key, false)?;
         let (code, _) = dialogs::constructor(path, None, &body, &key);
         helpers.push((path.clone(), "Dialog", code));
     }
@@ -542,6 +545,17 @@ pub(super) fn compile(
     let delayed = ums_galaxy::transfer::clicks::emit(delayed).map_err(Failure::InvalidPlan)?;
     live["properties"] = properties;
     live["selected"] = selected;
+    let startup = super::startup_windows::Inputs {
+        fields: &fields,
+        live: &live,
+        builders: recipes_for_startup,
+        private: &policy.private,
+        built: bindings.built,
+        notes: &notes,
+        approvals: bindings.edits.into_iter().map(|(_, r)| r).collect(),
+    }
+    .compile(ast, &input)?;
+    live["startup"] = startup;
     let private = policy.private.into_iter().collect::<BTreeSet<_>>();
     let direct = policy.direct.into_iter().collect::<BTreeMap<_, _>>();
     Ok(
