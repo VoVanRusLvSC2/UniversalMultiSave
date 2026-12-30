@@ -2,6 +2,8 @@
 //! Library and map IDs are independent. Never follow a foreign reference
 //! into a local function call just because the two identifiers coincide.
 pub mod cinema;
+pub mod clocks;
+pub mod events;
 pub mod export;
 pub mod extras;
 pub mod handlers;

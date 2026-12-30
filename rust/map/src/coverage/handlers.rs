@@ -40,6 +40,9 @@ pub struct Module {
     pub entry: entry::Entry,
     pub clocks: std::collections::BTreeMap<String, Vec<String>>,
     pub cinema: Option<String>,
+    pub timers: ums_galaxy::events::clocks::Plan,
+    pub event_runtime: String,
+    pub event_report: String,
     pub includes: Vec<(String, String)>,
     pub output: expanded::Output,
 }
@@ -100,7 +103,7 @@ impl Module {
             "warnings":plan.warnings
         },"stage":"expanded-handlers","map":self.entry.id,"slots":self.entry.slots,
             "triggers":out.xml,"source":out.code,"includes":self.includes,
-            "libraryClocks":self.clocks,"libraryOwners":out.runtime.owners,"cinema":self.cinema,"runtime":out.runtime.frames.script,"workers":out.runtime.frames.workers,"waitSites":self.wait_sites,"receipts":receipts,"notes":notes,
+            "libraryClocks":self.clocks,"libraryOwners":out.runtime.owners,"cinema":self.cinema,"timerBindings":{"keys":self.timers.keys,"runtime":self.timers.output.runtime,"report":self.timers.output.diagnostics},"eventBindings":{"runtime":self.event_runtime,"report":self.event_report},"runtime":out.runtime.frames.script,"workers":out.runtime.frames.workers,"waitSites":self.wait_sites,"receipts":receipts,"notes":notes,
             "routes":out.routes,"controlSites":out.runtime.frames.sites,
             "screenCallback":out.runtime.frames.screen})
     }
@@ -344,6 +347,14 @@ impl Compiler<'_> {
                 .contains(ums_galaxy::inventory::domains::root(path))
                 && !(kind == "trigger" && ums_galaxy::inventory::policy::runtime_trigger(path))
         });
+        let (xml, mut timers) =
+            crate::gui::document::clocks::bind(&mut ast, xml, code, &paths, &mut bodies)?;
+        let (xml, bindings) = crate::gui::document::events::bind(
+            &mut ast,
+            xml,
+            std::mem::take(&mut timers.output.code),
+        )?;
+        let code = bindings.code;
         let (timed, cleanup) = ast.visual_factories(&code, &imported.delays, &bodies)?;
         if let Some((index, updated, _)) = cleanup {
             bodies[index] = updated;
@@ -400,6 +411,7 @@ impl Compiler<'_> {
         }
         .apply(&mut ast, &mut output, &mut includes)?;
         let observers = observers::Sources {
+            clocks: timers.keys.keys().cloned().collect(),
             original: &combined,
             regions: &regions,
             included: scope.include,
@@ -411,11 +423,12 @@ impl Compiler<'_> {
                 .collect(),
         }
         .instrument(&mut ast, &mut output, &mut includes)?;
-        let replay = observers.replay(
+        let mut replay = observers.replay(
             &regions,
             &references.regions.ids,
             state.plan.storage.fields.iter().chain(&fields),
         )?;
+        observers::publish(&mut ast, &mut replay)?;
         let profile_aliases = crate::gui::storage::profile_aliases(
             &fields,
             &output.code,
@@ -443,6 +456,9 @@ impl Compiler<'_> {
             entry,
             clocks: imported.clocks,
             cinema,
+            timers,
+            event_runtime: bindings.runtime,
+            event_report: bindings.diagnostics,
             includes,
             output,
         })
@@ -484,6 +500,93 @@ pub(crate) fn compile_staged(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn timer_parameters_are_captured_once_without_replacing_shared_inputs() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let tools = frontend(&root).unwrap();
+        let mut compiler = Compiler::new(&tools).unwrap();
+        let mut ast = Analysis {
+            frontend: &tools,
+            worker: &mut compiler.worker,
+            cache: &compiler.cache,
+            policy: Policy::Memory,
+        };
+        let periodic = r#"/* 🕰 */ trigger gt_Wave;
+bool gt_Wave_Func(bool testConds,bool runActions){return true;}
+void gt_Wave_Init(){ gt_Wave=TriggerCreate("gt_Wave_Func"); TriggerAddEventTimePeriodic(gt_Wave, 5.0, c_timeGame); }
+void umsSourceInit(){gt_Wave_Init();}"#;
+        let clock = ast
+            .project_clocks(periodic, Default::default(), Some("umsSourceInit".into()))
+            .unwrap();
+        assert!(
+            clock.keys.contains_key("gt_Wave"),
+            "{}",
+            clock.output.diagnostics
+        );
+        assert!(!clock.output.code.contains("TriggerAddEventTimePeriodic("));
+        assert!(!clock.output.runtime.is_empty());
+        let xml = r#"<TriggerData><Root><Item Type="Trigger" Id="T"/></Root>
+            <Element Type="Trigger" Id="T"><Identifier>Wave</Identifier><Event Type="FunctionCall" Id="C"/></Element>
+            <Element Type="FunctionCall" Id="C"><FunctionDef Library="Ntve" Id="6D565EB4"/><Parameter Id="P"/><Parameter Id="Q"/></Element>
+            <Element Type="Param" Id="P"><Value>old</Value></Element></TriggerData>"#;
+        let bind = crate::gui::document::clocks::bind;
+        let (trimmed, literal) = bind(&mut ast, xml.into(), periodic.into(), &[], &mut []).unwrap();
+        assert!(!trimmed.contains("<Event "));
+        assert_eq!(literal.keys, clock.keys);
+        let dynamic = periodic.replace("5.0", "NextPeriod()");
+        let (changed, computed) =
+            bind(&mut ast, xml.into(), dynamic.clone(), &[], &mut []).unwrap();
+        assert!(changed.contains(r#"Id="00000049""#), "{changed}");
+        assert!(changed.contains("<Value>old</Value>"));
+        assert_eq!(changed.matches("NextPeriod()").count(), 1);
+        assert_eq!(computed.output.code.matches("NextPeriod()").count(), 1);
+        assert!(!computed.output.runtime.contains("NextPeriod()"));
+        let shared = xml.replace(
+            "</TriggerData>",
+            r#"<Library><Event Id="C"/></Library></TriggerData>"#,
+        );
+        let (same, skip) = bind(&mut ast, shared.clone(), dynamic.clone(), &[], &mut []).unwrap();
+        assert_eq!(same, shared);
+        assert_eq!(skip.output.code, dynamic);
+        assert!(skip.keys.is_empty());
+    }
+
+    #[test]
+    fn editor_event_pairing_and_shadowing() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let tools = frontend(&root).unwrap();
+        let mut compiler = Compiler::new(&tools).unwrap();
+        let mut ast = Analysis {
+            frontend: &tools,
+            worker: &mut compiler.worker,
+            cache: &compiler.cache,
+            policy: Policy::Memory,
+        };
+        let call = "TriggerAddEventTimer(gt_Expired, gv_wave);";
+        let action = format!(
+            r#"<Element Type="FunctionCall" Id="A"><ScriptCode Flag="keep">{call}</ScriptCode></Element>"#
+        );
+        let library = format!("<Library>{action}</Library>");
+        let source=format!("timer gv_wave; trigger gt_Expired; bool gt_Expired_Func(bool testConds,bool runActions){{return true;}} void Init(){{{call}}}");
+        let xml = format!("<TriggerData>{library}{action}</TriggerData>");
+        let (updated, events) =
+            crate::gui::document::events::bind(&mut ast, xml.clone(), source.clone()).unwrap();
+        assert!(updated.contains(&library));
+        assert!(
+            updated.contains(r#"<ScriptCode Flag="keep">UMSE_1Bind"#),
+            "{updated}"
+        );
+        assert!(events.code.contains("UMSE_1Bind"));
+        assert!(events.runtime.contains("UMSE_IO"));
+        let duplicate = source.replace(call, &call.repeat(2));
+        let (unchanged, events) =
+            crate::gui::document::events::bind(&mut ast, xml.clone(), duplicate.clone()).unwrap();
+        assert_eq!(xml, unchanged);
+        assert_eq!(duplicate, events.code);
+        assert!(events.runtime.is_empty());
+        assert!(events.diagnostics.contains("ambiguous"));
+    }
+
     #[test]
     fn compile_component_map_without_publishing_or_editing_author_sources() {
         let temp = tempfile::tempdir().unwrap();

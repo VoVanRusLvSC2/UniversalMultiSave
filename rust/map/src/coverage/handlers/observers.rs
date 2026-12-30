@@ -15,6 +15,7 @@ pub struct Journal {
 }
 
 pub(super) struct Sources<'a> {
+    pub clocks: Vec<String>,
     pub original: &'a str,
     pub regions: &'a Regions,
     pub included: Names,
@@ -40,10 +41,8 @@ impl Sources<'_> {
                 private: self.private,
                 reserved: self.reserved,
             };
-            // Only admit plain startup handlers until periodic clock lowering
-            // supplies the exact set of rewritten handles.
             if let Some((text, entries)) =
-                ast.circles(self.original, runtime, Vec::new(), inputs)?
+                ast.circles(self.original, runtime, self.clocks, inputs)?
             {
                 *runtime = text;
                 journal.circles = entries;
@@ -119,6 +118,28 @@ impl Journal {
         }
         schedule.emit().map_err(Failure::InvalidPlan)
     }
+}
+
+/// The raw schedule is also consumed by the legacy host, which applies
+/// these passes later to its whole adapter. Emit package-ready bodies here.
+pub(super) fn publish(
+    ast: &mut Analysis,
+    replay: &mut ums_galaxy::transfer::listeners::Output,
+) -> Result<(), Failure> {
+    use ums_galaxy::{
+        observers,
+        presentation::{rewrite, Pass},
+    };
+    if replay.lines.is_empty() {
+        return Ok(());
+    }
+    let wanted = observers::targets().map(String::from).collect();
+    for line in &mut replay.lines {
+        let body = rewrite(line, Pass::Table).map_err(Failure::InvalidPlan)?;
+        let sites = ast.observer_sites(&body, &wanted)?;
+        *line = observers::route(&body, &sites).map_err(Failure::InvalidPlan)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

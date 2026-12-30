@@ -117,6 +117,24 @@ R3002 exposed a signature regression on Unitazophobia. The field inventory match
 
 R3012 matched all 906 wait sites for Star Party but failed the stronger region function comparison. Five startup origins were present. Another 34 regions belonged to three registration batches. R3015 resolves both groups in order and includes 39 startup keys. All six wait-region functions matched the R2981 packed reference token for token, including forward and inverse ID lookups. The batch inventory contains seven handler bindings. This check covers region keys, not live event delivery after loading.
 
+## Region listeners and visibility
+
+The R3013 packaging run (commit `4f254b44`) matched the archive digests and field inventory for all twelve inputs. The R3017 subset (commit `c771c452`) matched both Star Party and Ice Baneling Escape 2. The full inventory still contained 8,993 Supported, 260 Partial, 22 PersistentMarker and three ExternalSkipped entries. No field was promoted by comparing generated code.
+
+The native handler compiler resolves visibility ownership before it instruments region callbacks. A single owner supplies the vision wrappers in the map or an include. Source regions and final worker registrations must agree on callback order, arguments and event direction. Observed unions and live batches are recorded separately from candidate registrations. Restoring a circle requires a scalar trigger owner. The wait codec and replay code use the same startup numbering.
+
+R3019 compiled Star Party with three revealer arrays and the wrapped circle constructor. All 42 foreground journal entries matched the reference in registration order (nine in the worker and 33 in its include), allowing for the outer event wrapper added at packaging. The independent handler check matched 304 workers, 906 wait sites and six region functions. The field comparison matched 1,397 paths. These are compiler checks. Event delivery, fog visibility, and repeated rollback still require game tests.
+
+The `regionOwnership` section of `--compile-handlers` includes the vision lifecycle, observed registration indices, replay helpers and load checks. The module is intermediate output. The release packaging path still uses the host. To check a newly generated artifact against an independently built map, run the following from the repository root.
+
+```powershell
+cargo run --release --locked -p ums-map --example verify_handlers -- $artifact $referenceMap $archiveAdapter
+```
+
+R3023 exposed a difference in all six replay helpers. Native output was missing the observer wrappers and the union replay also needed table key routing. R3025 applied both existing passes before emission. All six bodies then matched without relaxing the comparison.
+
+The check requires every emitted region helper body exactly once in the reference token stream. A missing replay section is an error. Rebuild old handler artifacts before running the new verifier.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.
