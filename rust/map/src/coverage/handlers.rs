@@ -27,6 +27,7 @@ pub struct Module {
     pub inventory: inventory::Inventory,
     pub triggers: Value,
     pub empty_ui: Value,
+    pub values: Value,
     pub area_aliases: Value,
     pub camera_sites: usize,
     pub replay: ums_galaxy::transfer::listeners::Output,
@@ -81,7 +82,7 @@ impl Module {
         },
         "presentation": self.presentation.artifact(),
         "fieldInventory":self.inventory.artifact(),
-        "emptyUI":self.empty_ui,"triggerPlan":self.triggers,"areaAliases":self.area_aliases,
+        "typedValues":self.values,"emptyUI":self.empty_ui,"triggerPlan":self.triggers,"areaAliases":self.area_aliases,
         "namedInputs":self.observers.named_inputs,"keyInputs":self.observers.key_inputs,"unitInputs":self.observers.unit_inputs,
         "regionOwnership":{
             "vision":self.vision.artifact(),"cameraSites":self.camera_sites,
@@ -129,6 +130,7 @@ mod presentation;
 mod sight;
 mod timers;
 mod triggers;
+mod values;
 
 /// Keep both the ordered source inventory and the sparse publish list current.
 fn replace_include(
@@ -509,6 +511,7 @@ impl Compiler<'_> {
         .map_err(Failure::InvalidPlan)?;
         presentation.finish(&mut ast, &mut output, &references)?;
         let mut inventory = inventory::Inputs {
+            layouts: imported.layouts,
             folder,
             dormant,
             original: &combined,
@@ -531,7 +534,17 @@ impl Compiler<'_> {
             &imported.clocks,
             &output.runtime.owners,
         )?;
-        let empty_ui = empty_ui::compile(&inventory, &pins, &scope.include, external_widgets)?;
+        let declarations = inventory.declarations(&pins);
+        let values = values::compile(
+            &inventory,
+            &imported.ages,
+            &declarations,
+            &scope.include,
+            &combined,
+            &mut ast,
+        )?;
+        let empty_ui =
+            empty_ui::compile(&inventory, &declarations, &scope.include, external_widgets)?;
         let compiled = triggers::Sources {
             inventory: &inventory,
             journal: &observers,
@@ -541,9 +554,8 @@ impl Compiler<'_> {
             clocks: &timers.keys,
             regions: &references.regions.ids,
             includes: &scope.include,
-            pins: &pins,
         }
-        .compile()?;
+        .compile(declarations)?;
         let mut replay = observers.replay(
             &regions,
             compiled.tables,
@@ -560,6 +572,7 @@ impl Compiler<'_> {
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
+            values,
             empty_ui,
             triggers: compiled.artifact,
             area_aliases,

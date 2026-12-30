@@ -13,7 +13,7 @@ use ums_galaxy::{
         selection::Facts,
         subscriptions::{Input, Observed, Placed, Startup, Subscriptions},
     },
-    transfer::{dispatch, events::Events, Names, Phase, Plan, Routes},
+    transfer::{dispatch, events::Events, Names, Phase, Plan},
 };
 
 fn bad(e: serde_json::Error) -> Failure {
@@ -60,7 +60,6 @@ pub(super) struct Sources<'a> {
     pub clocks: &'a BTreeMap<String, String>,
     pub regions: &'a [i32],
     pub includes: &'a Names,
-    pub pins: &'a Routes,
 }
 
 impl Sources<'_> {
@@ -143,7 +142,7 @@ impl Sources<'_> {
         Ok(events)
     }
 
-    pub fn compile(self) -> Result<Compiled, Failure> {
+    pub fn compile(self, declarations: Declarations) -> Result<Compiled, Failure> {
         let domains = &self.inventory.domains;
         // Variable unit listeners may refer to a field declared later. Run
         // them through the full unit-slot pass before assigning any callback.
@@ -158,13 +157,8 @@ impl Sources<'_> {
             })
             .collect::<Vec<_>>();
         let facts = Facts {
-            declarations: Declarations {
-                expanded: true,
-                pins: self.pins.clone(),
-                exports: domains.exports.clone(),
-                ..Default::default()
-            },
             events: self.subscriptions()?,
+            declarations,
             widgets: Default::default(),
             handles: ums_galaxy::inventory::lifetime::Handles {
                 targets: self

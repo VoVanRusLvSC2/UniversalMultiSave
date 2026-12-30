@@ -17,6 +17,7 @@ pub(super) struct Imports {
     pub references: Vec<String>,
     pub declarations: ums_galaxy::inventory::project::Declarations,
     pub projected: Vec<String>,
+    pub layouts: ums_galaxy::transfer::Names,
     pub widgets: crate::library::widgets::ByName,
     pub ages: crate::library::widgets::ByName,
     pub diagnostics: Vec<String>,
@@ -116,6 +117,7 @@ impl Imports {
                 result.delays.extend(resolved.helpers);
                 result.diagnostics.extend(plan.reports);
                 result.projected.extend(plan.projected);
+                result.layouts.extend(plan.layouts);
                 result.widgets.extend(plan.widgets);
                 for name in plan.vision {
                     let id = resolved.regions.get(&name).ok_or_else(|| {

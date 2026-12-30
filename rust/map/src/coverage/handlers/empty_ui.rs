@@ -10,33 +10,17 @@ use ums_galaxy::{
         selection::{Route, Selected},
         slots::Candidates,
     },
-    transfer::{
-        registry::layout::declaration,
-        router::{Route as Transfer, Router},
-        Names, Phase, Plan, Routes,
-    },
+    transfer::{registry::layout::declaration, router::Router, Names, Plan, Routes},
 };
 
 pub(super) fn compile(
     inventory: &Inventory,
-    pins: &Routes,
+    declarations: &Declarations,
     includes: &Names,
     external: Routes,
 ) -> Result<Value, Failure> {
     let domains = &inventory.domains;
     let ui = &inventory.dormant;
-    let declarations = Declarations {
-        expanded: true,
-        pins: pins.clone(),
-        exports: domains.exports.clone(),
-        hints: inventory
-            .handles
-            .hints
-            .iter()
-            .map(|(k, v)| (k.clone(), v.to_string()))
-            .collect(),
-        ..Default::default()
-    };
     let widgets = Widgets {
         external,
         include_names: includes.clone(),
@@ -46,7 +30,7 @@ pub(super) fn compile(
         ..Default::default()
     };
     let mut result =
-        project(&domains.fields, &declarations, &widgets).map_err(Failure::InvalidPlan)?;
+        project(&domains.fields, declarations, &widgets).map_err(Failure::InvalidPlan)?;
     result["external"] = json!(widgets.external);
     Ok(result)
 }
@@ -109,24 +93,7 @@ fn emit(fields: &[Field], decl: &Declarations, widgets: &Widgets) -> Result<Valu
     };
     let mut router = Router::default();
     router.widgets.dormant = out.dormant.into_iter().collect();
-    let mut steps = vec![];
-    for field in rows {
-        let mut phases = vec![];
-        for phase in [Phase::Save, Phase::Restore] {
-            let row = plan.row(&field.path, &field.kind, field.axes.clone(), phase)?;
-            let (route, mut stmt) = router.route(&plan, &row)?;
-            if route != Transfer::Native {
-                return Err(format!("Missing empty UI transfer for {}", field.path));
-            }
-            let mut lines = router.opening(&plan, &row, &mut stmt)?;
-            if row.compact() {
-                lines.pop();
-            }
-            lines.extend(row.finish(&stmt.code)?);
-            phases.push(json!([lines.join("\n"), stmt.checks.join("\n")]));
-        }
-        steps.push(json!([field.path, field.axes, phases]));
-    }
+    let steps = super::values::steps(rows, &plan, &router)?;
     let report = out
         .notices
         .into_iter()

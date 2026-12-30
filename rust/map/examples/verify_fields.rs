@@ -259,6 +259,82 @@ fn area_aliases(data: &Value, report: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Compare both directions. An extra integer can mean that an opaque UI
+/// handle would be written as a portable value.
+fn typed_values(data: &Value, report: &str) -> io::Result<()> {
+    use std::collections::BTreeMap;
+    let mut expected = BTreeMap::new();
+    let mut ages = BTreeMap::new();
+    for line in report.lines() {
+        if line.starts_with("ClockAge50\t") {
+            let fields = line.split('\t').collect::<Vec<_>>();
+            let ["ClockAge50", "fixed", path, timer, size] = fields.as_slice() else {
+                return Err(invalid("Invalid clock age report"));
+            };
+            if ages.insert(*path, (*timer, *size)).is_some()
+                || expected.insert(*path, "fixed").is_some()
+            {
+                return Err(invalid(format!("Duplicate timestamp {path}")));
+            }
+        }
+        let mut row = line.splitn(4, '\t');
+        if let (Some("Supported"), Some(kind), Some(path), Some("Typed checkpoint value")) =
+            (row.next(), row.next(), row.next(), row.next())
+        {
+            if expected.insert(path, kind).is_some() {
+                return Err(invalid(format!("Duplicate typed reference {path}")));
+            }
+        }
+    }
+    if data["clockAges"].as_object().map_or(0, |o| o.len()) != ages.len() {
+        return Err(invalid("Clock age count differs"));
+    }
+    let plan = &data["typedValues"];
+    let mut actual = BTreeMap::new();
+    for entry in plan["steps"]
+        .as_array()
+        .ok_or_else(|| invalid("Missing typed value transfers"))?
+    {
+        let path = entry[0]
+            .as_str()
+            .ok_or_else(|| invalid("Invalid typed path"))?;
+        let kind = plan["types"][path]
+            .as_str()
+            .ok_or_else(|| invalid(format!("Missing type of {path}")))?;
+        if let Some((timer, size)) = ages.get(path) {
+            if data["clockAges"][path].as_str() != Some(*timer)
+                || entry[1].as_array().map(Vec::len) != Some(1)
+                || entry[1][0][1].as_str() != Some(*size)
+            {
+                return Err(invalid(format!(
+                    "Clock owner or dimensions differ for {path}"
+                )));
+            }
+        }
+        if actual.insert(path, kind).is_some() {
+            return Err(invalid(format!("Duplicate typed transfer {path}")));
+        }
+    }
+    if expected != actual || Some(actual.len()) != plan["types"].as_object().map(|m| m.len()) {
+        let absent = expected
+            .iter()
+            .filter(|(k, v)| actual.get(*k) != Some(*v))
+            .take(4)
+            .collect::<Vec<_>>();
+        let extra = actual
+            .iter()
+            .filter(|(k, v)| expected.get(*k) != Some(*v))
+            .take(4)
+            .collect::<Vec<_>>();
+        return Err(invalid(format!(
+            "Typed transfers {} vs {}. Missing {absent:?}, extra {extra:?}",
+            actual.len(),
+            expected.len()
+        )));
+    }
+    Ok(())
+}
+
 fn main() -> io::Result<()> {
     let [artifact, report]: [PathBuf; 2] = env::args_os()
         .skip(1)
@@ -305,6 +381,7 @@ fn main() -> io::Result<()> {
     {
         return Err(invalid("UserData fields or selector diagnostics differ"));
     }
+    typed_values(&data, &report)?;
     selectors(&data, &report)?;
     timers(&data, &report)?;
     triggers(&data, &report)?;
@@ -375,6 +452,41 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn relative_timestamps_are_distinct_from_ordinary_fixed_values() {
+        let report = "ClockAge50\tfixed\tlast[i0]\tclock\t11";
+        let data = serde_json::json!({"clockAges":{"last[i0]":"clock"},"typedValues":{"types":{"last[i0]":"fixed"},"steps":[["last[i0]",[["i0","11"]]]]}});
+        super::typed_values(&data, report).unwrap();
+        for bad in [
+            report.replace("11", "1"),
+            report.replace("clock", "other"),
+            String::new(),
+        ] {
+            assert!(super::typed_values(&data, &bad).is_err());
+        }
+    }
+
+    #[test]
+    fn typed_transfers_reject_missing_duplicate_or_retyped_fields_and_extra_ui_ids() {
+        let report =
+            "Supported\tint\tgold\tTyped checkpoint value\nSupported\tControl\ticon\tStatic UI";
+        let mut data =
+            serde_json::json!({"typedValues":{"types":{"gold":"int"},"steps":[["gold"]]}});
+        super::typed_values(&data, report).unwrap();
+        for bad in [
+            serde_json::json!([]),
+            serde_json::json!([["gold"], ["gold"]]),
+        ] {
+            data["typedValues"]["steps"] = bad;
+            assert!(super::typed_values(&data, report).is_err());
+        }
+        data["typedValues"] = serde_json::json!({"types":{"gold":"fixed"},"steps":[["gold"]]});
+        assert!(super::typed_values(&data, report).is_err());
+        data["typedValues"] =
+            serde_json::json!({"types":{"gold":"int","icon":"int"},"steps":[["gold"],["icon"]]});
+        assert!(super::typed_values(&data, report).is_err());
+    }
+
     #[test]
     fn sentinel_reads_need_typed_ast_evidence() {
         let mut data = serde_json::json!({"fieldInventory":{"hints":{"x":"Control"},"sentinels":{"readers":{"x":["read"]}}}});

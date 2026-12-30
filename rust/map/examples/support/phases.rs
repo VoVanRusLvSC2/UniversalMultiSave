@@ -10,7 +10,7 @@ pub(super) fn stream(code: &str) -> io::Result<Vec<&str>> {
 
 pub(super) fn verify_phases(
     plans: &[&Value],
-    empty_ui: &[Value],
+    value_groups: &[&[Value]],
     inventory: Option<&Value>,
     reference: &str,
 ) -> io::Result<()> {
@@ -148,22 +148,22 @@ pub(super) fn verify_phases(
         }
     }
     let mut fields = HashSet::new();
-    for row in empty_ui {
+    for row in value_groups.iter().flat_map(|group| group.iter()) {
         let path = row[0]
             .as_str()
-            .ok_or_else(|| invalid("Invalid empty UI path"))?;
+            .ok_or_else(|| invalid("Invalid value path"))?;
         if !fields.insert(path) {
-            return Err(invalid(format!("Duplicate empty UI transfer {path}")));
+            return Err(invalid(format!("Duplicate value transfer {path}")));
         }
         let steps: [(String, String); 2] = serde_json::from_value(row[2].clone())?;
         for (phase, (statement, check)) in names[1..3].iter().zip(steps) {
             if !matches_once(phase, &stream(&statement)?) {
                 return Err(invalid(format!(
-                    "Empty UI transfer differs in {phase} for {path}"
+                    "Value transfer differs in {phase} for {path}"
                 )));
             }
             if !check.is_empty() && !matches_once(names[3], &stream(&check)?) {
-                return Err(invalid(format!("Empty UI preflight differs for {path}")));
+                return Err(invalid(format!("Value preflight differs for {path}")));
             }
         }
     }

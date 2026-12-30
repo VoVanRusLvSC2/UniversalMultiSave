@@ -9,14 +9,15 @@ use ums_galaxy::{
     handles::{Evidence, Lifetime},
     inventory::{
         domains::{Domains, Members},
-        policy::Field,
+        policy::{Declarations, Field},
     },
     storage,
-    transfer::Names,
+    transfer::{Names, Routes},
 };
 use ums_recovery::analysis::{objects::Objects, triggers::Startup};
 
 pub struct Inventory {
+    pub stock: Names,
     pub dormant: ums_galaxy::inventory::widget_sites::lifetime::Handles,
     pub domains: Domains,
     pub handles: Evidence,
@@ -39,11 +40,30 @@ fn sorted<T: Ord>(values: impl Iterator<Item = T>) -> Vec<T> {
 }
 
 impl Inventory {
+    /// Decide whether an integer can be a portable value before any pass
+    /// attempts to lower it as a control, trigger dependency or scalar.
+    pub fn declarations(&self, pins: &Routes) -> Declarations {
+        Declarations {
+            expanded: true,
+            exports: self.domains.exports.clone(),
+            pins: pins.clone(),
+            unused: self.domains.unused.clone(),
+            stock: self.stock.clone(),
+            hints: self
+                .handles
+                .hints
+                .iter()
+                .map(|(k, v)| (k.clone(), v.to_string()))
+                .collect(),
+            ..Default::default()
+        }
+    }
+
     pub fn artifact(&self) -> Value {
         let d = &self.domains;
         let life = &self.lifetime;
         json!({
-            "hints":self.handles.hints,
+            "hints":self.handles.hints,"stock":sorted(self.stock.iter()),
             "sentinels":{"dormant":self.dormant.dormant,"vacant":self.dormant.vacant,
                 "readers":self.dormant.readers,"unused":sorted(self.dormant.unused.iter())},
             "boards":sorted(self.handles.boards.iter()),
@@ -76,6 +96,7 @@ pub(super) struct Inputs<'a> {
     pub dormant: ums_galaxy::inventory::widget_sites::lifetime::Handles,
     pub original: &'a str,
     pub folder: &'a std::path::Path,
+    pub layouts: Names,
     pub fields: &'a [storage::Field],
     pub state: &'a State,
     pub actions: &'a Names,
@@ -145,9 +166,25 @@ impl Inputs<'_> {
         }
         let mut dispatch = std::collections::HashMap::new();
         let mut linked_unused = Default::default();
+        let mut stock = self.layouts;
+        stock.retain(|p| {
+            !self
+                .state
+                .plan
+                .local
+                .contains(ums_galaxy::inventory::domains::root(p))
+        });
         let members = {
             let mut tree = ast.project_tree(self.original)?;
             if tree["errors"].as_array().is_some_and(Vec::is_empty) {
+                if let Some(recipes) = tree.get_mut("stockRecipes") {
+                    let entries = serde_json::from_value(recipes.take())
+                        .map_err(|e| Failure::Query(format!("Bad layout recipes: {e}")))?;
+                    stock.extend(
+                        ums_galaxy::inventory::stock::layouts::paths(&entries)
+                            .map_err(Failure::InvalidPlan)?,
+                    );
+                }
                 if !self.dormant.unused.is_empty()
                     && self.original.contains("libNtve_gf_DisplayScreenButton")
                 {
@@ -207,6 +244,7 @@ impl Inputs<'_> {
         )?;
         let windows = ast.timer_windows(self.original, self.included, self.actions)?;
         Ok(Inventory {
+            stock,
             dormant: self.dormant,
             dispatch,
             windows,

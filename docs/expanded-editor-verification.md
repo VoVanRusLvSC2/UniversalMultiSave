@@ -226,6 +226,41 @@ The handler artifact also carries two independent tables.
 
 Use artifacts generated with the corresponding schema. Earlier JSON files without these plans cannot verify them. The packaged references for these checks came from R2981. A successful comparison establishes agreement with the reference script only.
 
+## Typed value transfers
+
+The native handler compiler uses one declaration inventory for value transfers, empty UI slots and trigger dependencies. The inventory includes editor pins, script exports, unused members, integer handle hints and XML layout paths. Imported paths yield to local declarations. Recovery also traces selection references to their control arrays before the sparse array pass. Board IDs and control selections cannot use the plain integer codec.
+
+`typedValues.types` maps each selected path to its resolved type. `typedValues.steps` records dimensions, complete save and restore loops and their preflight code. Empty UI slots use the same loop emitter with separate ownership evidence. Run both checks against a separate build of the same original map.
+
+```powershell
+cargo run --release --locked -p ums-map --example verify_fields -- $artifact $referenceReport
+cargo run --release --locked -p ums-map --example verify_handlers -- $artifact $referenceMap $archiveAdapter
+```
+
+The first check compares typed paths and types in both directions. The second matches the generated statements in the corresponding Galaxy functions and rejects duplicate ownership. These checks cover what the scripts store. They cannot establish that an engine object survives a reload or that every effect of a trigger is observable.
+
+### Packed comparisons R3120
+
+The same two verifiers checked twelve native handler artifacts against independent R2981 packages and reports. The initial R3111 run found two incorrect ordinary fixed transfers in Escape. Their values depend on a library timer. The compiler now uses the relative age codec in all three phases and validates the clock identity and array width. R3120 uses the corrected R3119 artifact for Escape, R3118 for Fallen and Unitazo after sharing the declaration policy, and R3111 for the other nine. The compiler selected 3,517 ordinary values and two provider timestamps. Array counts refer to declarations, including multidimensional declarations once each.
+
+| Input | Paths | Typed transfers | Arrays | Rank 2+ | Empty UI | Wait sites |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Boss | 1,423 | 346 | 210 | 50 | 44 | 1,322 |
+| Escape | 584 | 181 | 133 | 25 | 0 | 404 |
+| Fallen | 753 | 499 | 311 | 39 | 9 | 43 |
+| Fortress | 182 | 46 | 36 | 8 | 0 | 854 |
+| KSP | 315 | 101 | 29 | 2 | 3 | 299 |
+| Mercs | 892 | 424 | 169 | 22 | 5 | 698 |
+| Party | 1,397 | 630 | 237 | 11 | 8 | 906 |
+| Roleplay | 1,645 | 565 | 382 | 77 | 18 | 4,126 |
+| Station | 145 | 13 | 0 | 0 | 0 | 108 |
+| Unitazo | 680 | 259 | 138 | 0 | 40 | 396 |
+| World | 304 | 84 | 61 | 0 | 0 | 129 |
+| Zealot | 966 | 371 | 144 | 10 | 12 | 103 |
+| Total | 9,286 | 3,519 | 1,850 | 244 | 139 | 9,388 |
+
+These are compiler comparisons across revisions. They do not update the packaging coverage count or test gameplay.
+
 ## Reusing Recovery queries
 
 The native compiler and the transitional host accept `UMS_AST_CACHE`. Leave it unset for memory-only caching, set it to `off` to skip caching, or use a private directory outside the map and its dependency roots. Cached results can contain source text. Do not share this folder with untrusted writers.

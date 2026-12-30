@@ -127,9 +127,14 @@ fn main() -> io::Result<()> {
     }
     verify_phases(
         &[&data["areaAliases"], &data["triggerPlan"]],
-        data["emptyUI"]["steps"]
-            .as_array()
-            .ok_or_else(|| invalid("Missing empty UI transfers"))?,
+        &[
+            data["typedValues"]["steps"]
+                .as_array()
+                .ok_or_else(|| invalid("Missing typed value transfers"))?,
+            data["emptyUI"]["steps"]
+                .as_array()
+                .ok_or_else(|| invalid("Missing empty UI transfers"))?,
+        ],
         Some(&data["fieldInventory"]),
         script.trim_start_matches('\u{feff}'),
     )?;
@@ -177,13 +182,14 @@ mod tests {
         ]]);
         let rows = steps.as_array().unwrap();
         let source="void UMS_AutoSave(){ i=0;while(i<3){save(i);i+=1;} } void UMS_AutoRestore(){ restore(); } bool UMS_AutoCheckFields(){ check(); }";
-        super::verify_phases(&[], rows, None, source).unwrap();
+        super::verify_phases(&[], &[rows], None, source).unwrap();
+        assert!(super::verify_phases(&[], &[rows, rows], None, source).is_err());
         for bad in [
             source.replace("<3", "<2"),
             source.replace("check();", ""),
             source.replace("restore();", "restore();restore();"),
         ] {
-            assert!(super::verify_phases(&[], rows, None, &bad).is_err());
+            assert!(super::verify_phases(&[], &[rows], None, &bad).is_err());
         }
     }
 
