@@ -1,0 +1,175 @@
+//! Match source ownership against actual worker registrations after lowering.
+//! Proofs only describe the sites instrumented in this compilation.
+use super::{expanded, Analysis, Failure};
+use ums_galaxy::transfer::{
+    listeners::{circles, Circle},
+    Names,
+};
+use ums_recovery::analysis::region_origins::Regions;
+
+#[derive(Default)]
+pub struct Journal {
+    pub circles: Vec<(String, Circle)>,
+    pub batches: Vec<usize>,
+    pub unions: Vec<String>,
+}
+
+pub(super) struct Sources<'a> {
+    pub original: &'a str,
+    pub regions: &'a Regions,
+    pub included: Names,
+    pub private: Names,
+    pub reserved: Names,
+}
+
+impl Sources<'_> {
+    pub fn instrument(
+        self,
+        ast: &mut Analysis,
+        output: &mut expanded::Output,
+        includes: &mut [(String, String)],
+    ) -> Result<Journal, Failure> {
+        let runtime = &mut output.runtime.frames.script;
+        let mut journal = Journal::default();
+        if circles::eligible(self.original, runtime) {
+            let inputs = circles::Inputs {
+                calls: Default::default(),
+                plans: Default::default(),
+                libraries: includes.iter().map(|(_, body)| body.clone()).collect(),
+                included: self.included,
+                private: self.private,
+                reserved: self.reserved,
+            };
+            // Only admit plain startup handlers until periodic clock lowering
+            // supplies the exact set of rewritten handles.
+            if let Some((text, entries)) =
+                ast.circles(self.original, runtime, Vec::new(), inputs)?
+            {
+                *runtime = text;
+                journal.circles = entries;
+            }
+        }
+        let batches = &self.regions.batches.batches;
+        let unions = &self.regions.listeners.unions;
+        if batches.is_empty() && unions.is_empty() {
+            return Ok(journal);
+        }
+        let owned = journal.circles.iter().map(|(key, _)| key.clone()).collect();
+        let texts = std::iter::once(runtime.clone())
+            .chain(includes.iter().map(|(_, body)| body.clone()))
+            .collect::<Vec<_>>();
+        let edits = ast.observe_regions(&texts, batches, unions, &owned)?;
+        // Component zero is the worker. Include indices in Output::files
+        // are zero-based and only changed includes appear there.
+        let mut seen = std::collections::HashSet::new();
+        for (index, text) in edits.text {
+            if index >= texts.len() || !seen.insert(index) {
+                return Err(Failure::InvalidPlan(
+                    "Invalid region journal component".into(),
+                ));
+            }
+            if index == 0 {
+                *runtime = text;
+                continue;
+            }
+            super::replace_include(includes, &mut output.files, index - 1, text)?;
+        }
+        journal.batches = edits.batches;
+        journal.unions = edits.unions;
+        Ok(journal)
+    }
+}
+
+impl Journal {
+    /// Use the same startup numbering as the wait-frame codec. Never install
+    /// a union listener unless the final worker actually records its owner.
+    pub fn replay<'a>(
+        &self,
+        regions: &Regions,
+        placed: &[i32],
+        fields: impl Iterator<Item = &'a ums_galaxy::storage::Field>,
+    ) -> Result<ums_galaxy::transfer::listeners::Output, Failure> {
+        use ums_galaxy::{inventory::region_keys::Keys, transfer::listeners::Schedule};
+        let mut schedule = Schedule {
+            triggers: fields
+                .filter(|(_, kind, dims)| kind == "trigger" && dims.is_empty())
+                .map(|(key, _, _)| key.clone())
+                .collect(),
+            circles: self.circles.clone(),
+            local: regions.listeners.local.iter().cloned().collect(),
+            unions: regions
+                .listeners
+                .unions
+                .iter()
+                .filter(|(area, _)| self.unions.contains(area))
+                .cloned()
+                .collect(),
+            observed: self.batches.iter().copied().collect(),
+            ..Default::default()
+        };
+        if !regions.batches.batches.is_empty() {
+            let keys = Keys::new(placed.to_vec(), regions.startup.clone())
+                .map_err(Failure::InvalidPlan)?;
+            schedule.codes = keys
+                .startup
+                .into_iter()
+                .map(|(name, _, code)| (name, code))
+                .collect();
+            schedule.batches = regions.batches.batches.clone();
+        }
+        schedule.emit().map_err(Failure::InvalidPlan)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn replay_needs_live_union_evidence_and_scalar_trigger_identity() {
+        let mut regions = Regions::default();
+        regions.listeners.unions.push((
+            "area".into(),
+            (
+                "gate".into(),
+                "OnGate".into(),
+                "true".into(),
+                "RegionEntireMap()".into(),
+                "RegionCircle(center,1.0)".into(),
+            ),
+        ));
+        let mut journal = Journal::default();
+        let fields = [("gate".into(), "trigger".into(), vec![])];
+        assert!(journal
+            .replay(&regions, &[], fields.iter())
+            .unwrap()
+            .lines
+            .is_empty());
+        journal.unions.push("area".into());
+        let replay = journal.replay(&regions, &[], fields.iter()).unwrap();
+        assert_eq!(replay.lines.len(), 1);
+        assert!(replay.lines[0].contains("OnGate"));
+        journal.circles.push((
+            "circle".into(),
+            (
+                1,
+                "OnCircle".into(),
+                "RegionCircle".into(),
+                vec![vec!["center".into(), "1.0".into(), "true".into()]],
+            ),
+        ));
+        let mut handles = [(
+            "circle".into(),
+            "trigger".into(),
+            vec![("i0".into(), "2".into())],
+        )];
+        assert!(journal
+            .replay(&regions, &[], fields.iter().chain(&handles))
+            .is_err());
+        handles[0].2.clear();
+        let replay = journal
+            .replay(&regions, &[], fields.iter().chain(&handles))
+            .unwrap();
+        assert_eq!(replay.lines.len(), 2);
+        assert!(replay.lines[0].contains("OnCircle"));
+    }
+}

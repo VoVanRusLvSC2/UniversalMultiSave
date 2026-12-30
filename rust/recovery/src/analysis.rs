@@ -505,6 +505,37 @@ mod tests {
         );
         assert_eq!(plan.batches.records[0].0, 1);
         assert!(plan.listeners.local.is_empty());
+
+        let mut observe = |texts: &[String]| {
+            reader
+                .observe_regions(texts, &plan.batches.batches, &[], &Default::default())
+                .unwrap()
+        };
+        let journal = observe(&sources);
+        assert_eq!(journal.batches, [1]);
+        assert_eq!(journal.text.len(), 1);
+        assert_eq!(journal.text[0].0, 1);
+        assert!(journal.text[0].1.contains("UMS.listen50.1"));
+        let left = "TriggerAddEventUnitRegion(gt_Left,null,gv_stage.pad,true);";
+        let right = "TriggerAddEventUnitRegion(gt_Right,null,gv_stage.pad,false);";
+        let swapped = code
+            .replace(left, "PLACEHOLDER")
+            .replace(right, left)
+            .replace("PLACEHOLDER", right);
+        // Keep the original ownership plan and alter only the final worker.
+        for stale in [
+            vec![String::new(), swapped],
+            vec![
+                String::new(),
+                code.replace(right, &right.replace("false", "true")),
+            ],
+            vec![format!("void Extra(){{{left}}}"), code.to_owned()],
+            vec![String::new(), journal.text[0].1.clone()],
+        ] {
+            let denied = observe(&stale);
+            assert!(denied.batches.is_empty());
+            assert!(denied.text.is_empty());
+        }
     }
 
     #[test]

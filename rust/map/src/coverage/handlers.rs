@@ -23,6 +23,9 @@ use ums_recovery::{
 
 pub struct Module {
     pub references: Manifest,
+    pub vision: sight::Lifecycle,
+    pub replay: ums_galaxy::transfer::listeners::Output,
+    pub observers: observers::Journal,
     pub regions: ums_recovery::analysis::region_origins::Regions,
     pub panels: ums_recovery::analysis::panels::Panels,
     pub anonymous: ums_galaxy::inventory::widget_sites::slots::Plan,
@@ -68,6 +71,11 @@ impl Module {
             "regions":refs.regions.ids, "labels":refs.regions.labels, "moving":refs.moving
         },
         "regionOwnership":{
+            "vision":self.vision.artifact(),
+            "replay":{"helpers":self.replay.lines,"checks":self.replay.checks,"report":self.replay.report},
+            "circles":self.observers.circles,
+            "observedBatches":self.observers.batches,
+            "observedUnions":self.observers.unions,
             "eventBatches":self.regions.batches.batches.iter().map(|b|(&b.guard,&b.ops,&b.handlers)).collect::<Vec<_>>(),
             "registrations":self.regions.batches.records,
             "local":self.regions.listeners.local, "unions":self.regions.listeners.unions,
@@ -99,6 +107,27 @@ impl Module {
 }
 
 mod imports;
+mod observers;
+mod sight;
+
+/// Keep both the ordered source inventory and the sparse publish list current.
+fn replace_include(
+    includes: &mut [(String, String)],
+    files: &mut Vec<(usize, String)>,
+    index: usize,
+    text: String,
+) -> Result<(), Failure> {
+    includes
+        .get_mut(index)
+        .ok_or_else(|| Failure::InvalidPlan("Missing observed include".into()))?
+        .1 = text.clone();
+    if let Some((_, body)) = files.iter_mut().find(|(i, _)| *i == index) {
+        *body = text;
+    } else {
+        files.push((index, text));
+    }
+    Ok(())
+}
 
 impl Compiler<'_> {
     fn handlers(
@@ -361,6 +390,32 @@ impl Compiler<'_> {
                 .ok_or_else(|| Failure::InvalidPlan("Missing compiled include".into()))?
                 .1 = text.clone();
         }
+        let vision = sight::Inputs {
+            original: &combined,
+            regions: &regions,
+            references: &references,
+            external: imported.vision,
+            fields: &fields,
+            stored: &state.plan.storage.fields,
+        }
+        .apply(&mut ast, &mut output, &mut includes)?;
+        let observers = observers::Sources {
+            original: &combined,
+            regions: &regions,
+            included: scope.include,
+            private: scope.private,
+            reserved: imported
+                .references
+                .into_iter()
+                .chain(output.routes.keys().cloned())
+                .collect(),
+        }
+        .instrument(&mut ast, &mut output, &mut includes)?;
+        let replay = observers.replay(
+            &regions,
+            &references.regions.ids,
+            state.plan.storage.fields.iter().chain(&fields),
+        )?;
         let profile_aliases = crate::gui::storage::profile_aliases(
             &fields,
             &output.code,
@@ -370,6 +425,9 @@ impl Compiler<'_> {
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
+            replay,
+            vision,
+            observers,
             regions,
             references,
             panels,
@@ -444,6 +502,7 @@ trigger gt_Pay;
 bool gt_Pay_Func(bool testConds, bool runActions) {
     doodad lv_prop;
     if (!runActions) {return true;}
+    VisRevealerCreate(1,RegionEntireMap());
     lv_prop = DoodadFromId(5);
     Wait(1.0, c_timeGame);
     if (lv_prop == null) { return false; }
@@ -528,6 +587,20 @@ void InitMap() {
         let runtime = &module.output.runtime.frames.script;
         assert!(runtime.contains("if (value==DoodadFromId(5)) { return 1; }"));
         assert!(!runtime.contains("DoodadFromId(6)"));
+        assert!(runtime.contains("void UMSR47_LoadVision()"));
+        let calls = runtime
+            .lines()
+            .chain(module.output.code.lines())
+            .chain(module.includes.iter().flat_map(|(_, body)| body.lines()))
+            .filter(|line| line.contains("VisRevealerCreate(1,"))
+            .collect::<Vec<_>>();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert!(
+            calls[0].contains("UMSR47_VisRevealerCreate(1,UMSR47_RegionEntireMap())"),
+            "{calls:?}"
+        );
+        assert!(module.vision.capture.contains(&"UMSR47_SaveVision();"));
+        assert!(module.vision.restore.contains(&"UMSR47_LoadVision();"));
         assert_eq!(
             module
                 .output

@@ -11,6 +11,8 @@ use ums_recovery::{analysis::Analysis, Failure};
 
 #[derive(Default)]
 pub(super) struct Imports {
+    pub vision: std::collections::HashMap<String, i32>,
+    pub references: Vec<String>,
     pub declarations: ums_galaxy::inventory::project::Declarations,
     pub projected: Vec<String>,
     pub widgets: crate::library::widgets::ByName,
@@ -110,6 +112,13 @@ impl Imports {
                 result.diagnostics.extend(plan.reports);
                 result.projected.extend(plan.projected);
                 result.widgets.extend(plan.widgets);
+                for name in plan.vision {
+                    let id = resolved.regions.get(&name).ok_or_else(|| {
+                        Failure::InvalidPlan(format!("Missing external region for {name}"))
+                    })?;
+                    result.vision.insert(name, *id);
+                }
+                result.references.extend(plan.references);
                 callbacks.extend(plan.callbacks);
                 known = plan.known;
                 found = true;

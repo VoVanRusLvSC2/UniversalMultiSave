@@ -4,6 +4,7 @@ use super::{journal, Callbacks, Entry};
 use crate::{inventory::region_keys::address, keys::binding_key, templates::render};
 use std::collections::{HashMap, HashSet};
 
+#[derive(Clone)]
 pub struct Batch {
     pub guard: String,
     pub ops: Vec<Vec<String>>,
