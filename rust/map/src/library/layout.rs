@@ -9,7 +9,7 @@ pub type Source = (String, String); // file stem and descriptor body
 pub type Hooks = Vec<(String, Vec<(bool, String, String)>)>;
 pub type Candidates = Vec<(String, (String, String))>;
 pub type Routes = (BTreeMap<String, String>, Candidates);
-const LIMIT: usize = 256;
+pub(super) const LIMIT: usize = 256;
 
 pub fn members(index: &str) -> io::Result<Vec<Source>> {
     let doc = xml::parse(index, "UI descriptor index")?;

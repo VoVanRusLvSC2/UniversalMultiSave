@@ -3,25 +3,11 @@ import json
 
 from ..frontend.recovery_ast import _query, _parser_input
 from ..native import core
+from ..pack import ADAPTER
 
 
-def documents(roots, read_member):
-    result = []
-    remaining = 16_777_216
-    for root in roots:
-        index = read_member(root, r"Base.SC2Data\UI\Layout\DescIndex.SC2Layout")
-        if not index:
-            continue
-        members = core.library_descriptors(index)
-        if len(result) + len(members) > 256:
-            raise ValueError("Too many UI descriptors")
-        for stem, path in members:
-            content = read_member(root, path)
-            remaining -= len(content.encode("utf-8"))
-            if not content or remaining < 0:
-                raise ValueError(f"Missing descriptor or UI analysis limit reached at {path}")
-            result.append((stem, content))
-    return result
+def documents(roots):
+    return core.library_descriptors(roots, ADAPTER)
 
 
 def routes(layouts, docs):

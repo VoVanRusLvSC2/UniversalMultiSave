@@ -4,6 +4,7 @@ from pathlib import Path
 
 from .globals import declarations
 from ..native import core
+from ..pack import ADAPTER
 from ..frontend.recovery_ast import _analysis, index
 
 
@@ -12,32 +13,13 @@ def read_source(mod, filename):
 
 
 def read_member(mod, filename):
-    if mod.is_dir():
-        return core.library_component(mod, filename)
-    import mpyq
-    with mod.open("rb") as stream:
-        archive = mpyq.MPQArchive(stream, listfile=False)
-        key = filename
-        entry = archive.get_hash_table_entry(key)
-        if not entry:
-            return ""
-        if archive.block_table[entry.block_table_index].size > 16_777_216:
-            raise ValueError("Oversized library script")
-        return (archive.read_file(key) or b"").decode("utf-8-sig")
+    return core.library_component(mod, filename, ADAPTER)
 
 
 def variable_types(mod, library, structures=None):
     """Match a unique GUI variable ID, declared type and a global in the same mod."""
     try:
-        triggers = read_member(mod, "Triggers")
-        if not triggers:
-            return {}
-        strings = ""
-        for locale in ("enUS", "ruRU"):
-            strings = read_member(mod, locale + r".SC2Data\LocalizedData\TriggerStrings.txt")
-            if strings:
-                break
-        types, records = core.library_types(triggers, strings, library)
+        types, records = core.library_types(mod, library, ADAPTER)
     except (ValueError, OSError):
         return {}
     if structures is not None:
@@ -192,7 +174,7 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
     if layouts and transparent is not None:
         from .layout_defaults import documents, isolated, routes
         try:
-            docs = documents([*mods, folder], read_member)
+            docs = documents([*mods, folder])
             inherited, candidates = routes(layouts, docs)
             transparent.update(inherited)
             if passive is not None and candidates and providers:

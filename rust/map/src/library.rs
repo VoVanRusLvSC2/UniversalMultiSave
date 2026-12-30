@@ -19,6 +19,7 @@ pub mod fields;
 pub mod layout;
 pub mod loops;
 pub mod provider;
+pub mod reader;
 pub mod widgets;
 pub type Types = BTreeMap<String, Option<String>>;
 pub type Members = Vec<(String, Option<String>)>;
@@ -66,10 +67,14 @@ pub fn read_component(root: &Path, name: &str) -> io::Result<String> {
     fs::File::open(path)?
         .take(MAX_SCRIPT + 1)
         .read_to_end(&mut buf)?;
+    decode_component(&buf)
+}
+
+fn decode_component(buf: &[u8]) -> io::Result<String> {
     if buf.len() as u64 > MAX_SCRIPT {
         return Err(invalid("Oversized library script"));
     }
-    let s = std::str::from_utf8(&buf).map_err(|_| invalid("Invalid UTF-8 library script"))?;
+    let s = std::str::from_utf8(buf).map_err(|_| invalid("Invalid UTF-8 library script"))?;
     Ok(s.trim_start_matches('\u{feff}')
         .replace("\r\n", "\n")
         .replace('\r', "\n"))

@@ -475,9 +475,11 @@ python run-tests.py
 
 For GUI regeneration use pycparser, set NATIVE to NativeLib.TriggerLib and NAT to natives.galaxy from your SC2 installation or development data. Run layout.py and build.py from src. Compile the resulting components in the SC2 Editor, set UMS_GENERATED to the editor-generated library script, and run build.py again to compare bodies. Save as a packed mod or use SC2EditorMCP map.export. Always regenerate and verify the Galaxy script after changing the GUI.
 
-To build the Windows wizard from this checkout, install Rust with MSVC, Python 3.11+ with Tk, tkinterdnd2, mpyq and PyInstaller. From src run **pwsh -File build_setup.ps1**. The output folder contains UMS-Setup.exe, the [UMS license](LICENSE), the [mpyq notice](docs/mpyq-license.txt) and the [QuickJS notices](docs/quickjs-licenses.txt).
+To build the Windows wizard from this checkout, install Rust with MSVC, Python 3.11+ with Tk, tkinterdnd2 and PyInstaller. From src run **pwsh -File build_setup.ps1**. The output folder contains UMS-Setup.exe, the [UMS license](LICENSE), the [mpyq notice](docs/mpyq-license.txt) and the [QuickJS notices](docs/quickjs-licenses.txt).
 
 ## Archive adapter
+
+Rust reads packed SC2Mod dependencies using the same verified StormLib adapter as the map packer. It reads individual neutral entries, including Galaxy headers, scripts, editor metadata and UI descriptors. Both packed and folder inputs use a 16 MiB per-component limit and normalized UTF-8 text. The wizard no longer needs the Python mpyq package. Some standalone QA tools and reference tests still use it.
 
 Uses the map.export MPQ archive adapter from SC2Editor-MCP-Codex by VoVanRusLvSC2.
 https://github.com/VoVanRusLvSC2/SC2Editor-MCP-Codex

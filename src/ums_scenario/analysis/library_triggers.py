@@ -3,14 +3,14 @@
 from ..frontend.recovery_ast import _analysis
 from .call_graph import current_effects
 from ..native import core
-from .external_state import read_member
+from ..pack import ADAPTER
 
 
 def prove_bindings(code, roots, mods, imported, aliases, warnings, session_modes=None, waits=None, loops=None):
     """Only extend the permanent registry for already bound library fields."""
     if not imported:
         return {}
-    files = dict(core.library_scripts(code, roots, mods, read_member))
+    files = dict(core.library_scripts(code, roots, mods, ADAPTER))
     # Region aliases contain integer IDs and cannot own a trigger callback.
     groups = {name: set(ids) for name, ids in aliases.items()
               if ids and all(isinstance(value, str) for value in ids)}

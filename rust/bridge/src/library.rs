@@ -3,11 +3,11 @@ use crate::queries::analysis::RecoveryAnalysis;
 use pyo3::types::{PyDict, PyTuple};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use std::path::PathBuf;
-use ums_map::library::provider::Provider;
 use ums_map::library::{
     self,
     widgets::{self, ByName, Names, Origin, Retirement},
 };
+use ums_map::library::{provider::Provider, reader::Reader};
 use ums_recovery::analysis::imports::Targets;
 
 #[pyfunction]
@@ -15,22 +15,22 @@ fn library_paths(info: &str, roots: Vec<PathBuf>) -> PyResult<Vec<PathBuf>> {
     Ok(library::dependencies(info, &roots)?)
 }
 #[pyfunction]
-fn library_component(root: PathBuf, name: &str) -> PyResult<String> {
-    library::read_component(&root, name).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::InvalidData {
-            PyValueError::new_err(e.to_string())
-        } else {
-            e.into()
-        }
-    })
+fn library_component(
+    py: Python<'_>,
+    root: PathBuf,
+    name: &str,
+    adapter: PathBuf,
+) -> PyResult<String> {
+    Ok(py.allow_threads(|| Reader { adapter: &adapter }.member(&root, name))?)
 }
 #[pyfunction]
 fn library_types(
-    triggers: &str,
-    strings: &str,
+    py: Python<'_>,
+    root: PathBuf,
     library: &str,
+    adapter: PathBuf,
 ) -> PyResult<(library::Types, library::Records)> {
-    library::metadata(triggers, strings, library).map_err(|e| PyValueError::new_err(e.to_string()))
+    Ok(py.allow_threads(|| Reader { adapter: &adapter }.types(&root, library))?)
 }
 #[pyfunction]
 fn library_widgets(
@@ -192,8 +192,12 @@ fn library_plan<'py>(
 }
 use ums_map::library::{closure, layout, loops};
 #[pyfunction]
-fn library_descriptors(index: &str) -> PyResult<Vec<layout::Source>> {
-    Ok(layout::members(index)?)
+fn library_descriptors(
+    py: Python<'_>,
+    roots: Vec<PathBuf>,
+    adapter: PathBuf,
+) -> PyResult<Vec<layout::Source>> {
+    Ok(py.allow_threads(|| Reader { adapter: &adapter }.descriptors(&roots))?)
 }
 #[pyfunction]
 fn library_layouts(hooks: layout::Hooks, sources: Vec<layout::Source>) -> PyResult<layout::Routes> {
@@ -201,20 +205,14 @@ fn library_layouts(hooks: layout::Hooks, sources: Vec<layout::Source>) -> PyResu
 }
 #[pyfunction]
 fn library_scripts(
+    py: Python<'_>,
     code: &str,
     roots: Vec<PathBuf>,
     mods: Vec<PathBuf>,
-    read: &Bound<'_, PyAny>,
+    adapter: PathBuf,
 ) -> PyResult<Vec<closure::Script>> {
-    closure::sources(code, &roots, &mods, |path, name| {
-        if path.is_dir() {
-            return library::read_component(path, name).map_err(|e| e.to_string());
-        }
-        read.call1((path, name))
-            .and_then(|v| v.extract())
-            .map_err(|e| e.to_string())
-    })
-    .map_err(PyValueError::new_err)
+    py.allow_threads(|| Reader { adapter: &adapter }.scripts(code, &roots, &mods))
+        .map_err(PyValueError::new_err)
 }
 #[pyfunction]
 fn library_passive(sources: Vec<String>, providers: Names) -> PyResult<bool> {

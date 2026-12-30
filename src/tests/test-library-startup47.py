@@ -1,5 +1,6 @@
 """Library startup proofs must survive a fresh session and alias reset."""
 
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -68,6 +69,26 @@ with TemporaryDirectory() as tmp:
     state = analyze(root)
     assert state.external_triggers == EXPECTED, (state.external_triggers, state.warnings)
     assert state.static_refs == {"libA_gv_callback": ("gt_Run",)}
+    if sys.platform == "win32":
+        # Reuse the same graph with both providers packed and mpyq unavailable.
+        from unittest.mock import patch
+        from ums_scenario.pack import ADAPTER, map_core
+        packed = root / "Packed"
+        write(packed, "DocumentInfo", document("A"))
+        for provider in (lib, nested):
+            work = packed / provider.name
+            work.mkdir()
+            archive = map_core().pack_components(provider, work, ADAPTER, [])
+            destination = packed / "Mods" / provider.name
+            destination.parent.mkdir(exist_ok=True)
+            Path(archive.path).rename(destination)
+        with patch.dict(sys.modules, {"mpyq": None}):
+            archive_state = analyze(packed)
+        assert archive_state.external_triggers == EXPECTED, archive_state.warnings
+        assert archive_state.static_refs == state.static_refs
+        assert archive_state.warnings == state.warnings
+        assert archive_state.rows == state.rows
+        print("PASS packed and folder dependencies produce identical external trigger and field plans")
     code, report = generate(SCRIPT, [], [], expanded=True, scripts=state)
     assert not index(code)["errors"]
     for key, (cb, _) in EXPECTED.items():
