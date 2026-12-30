@@ -130,7 +130,8 @@ pub fn lower(
         }
     }
     prefix.collect(&rows, &mut pos, true, private, constants)?;
-    let guarded = !private && preamble.is_none();
+    let preamble_absent = preamble.is_none();
+    let guarded = !private && preamble_absent;
     if let Some((_, conditions, tail)) = preamble {
         for token in tokens(&conditions) {
             if prefix
@@ -158,10 +159,15 @@ pub fn lower(
     let Some((line, _, stop)) = rows.get(pos) else {
         return Err("empty callback".into());
     };
-    if guarded {
+    // A private eventless callback may still contain the standard editor
+    // action gate. Dispatch already evaluates it before entering the worker.
+    let condition = compact(line);
+    let optional_gate = private
+        && preamble_absent
+        && (condition == format!("if(!{run})") || condition == format!("if({run})"));
+    if guarded || optional_gate {
         let error = "custom conditions or side effects before the action guard";
         let end = stop.ok_or(error)?;
-        let condition = compact(line);
         if condition == format!("if({run})")
             && end + 1 == rows.len()
             && rows[end].0 == "return true;"
@@ -226,6 +232,29 @@ mod tests {
             None,
             &Constants::from([("K".into(), 3)]),
         )
+    }
+    #[test]
+    fn private_actions_accept_only_exact_flag_guards() {
+        let lower_private = |s| {
+            lower(
+                "bool",
+                "bool test, bool run",
+                s,
+                true,
+                None,
+                &Constants::new(),
+            )
+        };
+        for body in [
+            "if(!run){return true;} Wait(1,1); return true;",
+            "if(run){Wait(1,1);} return true;",
+            "Wait(1,1); return true;",
+        ] {
+            let (_, worker, _) = lower_private(body).unwrap();
+            assert_eq!(worker.matches("Wait(").count(), 1);
+        }
+        assert!(lower_private("if(!run){Grant();return true;} Wait(1,1);return true;").is_err());
+        assert!(lower_private("if(!run){return true;} Use(run);return true;").is_err());
     }
     #[test]
     fn guarded_call_effect_occurs_once() {

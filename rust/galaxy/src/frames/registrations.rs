@@ -18,6 +18,16 @@ fn stream(source: &str) -> Result<Vec<Token<'_>>, String> {
         .collect::<Result<_, _>>()
         .map_err(|e| e.to_string())
 }
+// Only a global declaration may initialize the empty handle without
+// replacing an existing registration. A later assignment to null is a write.
+fn empty_initializer(ts: &[Token<'_>], name: usize) -> bool {
+    name > 0
+        && ts[name - 1].text == "trigger"
+        && ts
+            .get(name + 1..name + 4)
+            .is_some_and(|tail| tail.iter().map(|t| t.text).eq(["=", "null", ";"]))
+}
+
 fn prototype(t: &[Token<'_>], i: usize) -> bool {
     i > 0
         && t[i - 1].text == "bool"
@@ -47,7 +57,13 @@ impl Index {
         let ts = stream(source)?;
         let word = |i: usize| ts.get(i).map_or("", |t| t.text);
         let mut out = Self::default();
+        let mut depth = 0usize;
         for (i, t) in ts.iter().enumerate() {
+            match t.text {
+                "{" => depth += 1,
+                "}" => depth = depth.saturating_sub(1),
+                _ => {}
+            }
             if t.kind != Kind::Name {
                 continue;
             }
@@ -58,7 +74,7 @@ impl Index {
             if i > 0 && word(i - 1) == "." {
                 continue;
             }
-            if word(i + 1) == "=" {
+            if word(i + 1) == "=" && !(depth == 0 && empty_initializer(&ts, i)) {
                 *out.writes.entry(name.into()).or_default() += 1;
                 if word(i + 2) == "TriggerCreate"
                     && word(i + 3) == "("
@@ -169,11 +185,15 @@ pub fn declarations(source: &str) -> Result<HashMap<String, usize>, String> {
     let ts = stream(source)?;
     let mut depth = 0isize;
     let mut result = HashMap::new();
-    for row in ts.windows(3) {
+    for (i, row) in ts.windows(3).enumerate() {
         match row[0].text {
             "{" => depth += 1,
             "}" => depth -= 1,
-            "trigger" if depth == 0 && row[1].kind == Kind::Name && row[2].text == ";" => {
+            "trigger"
+                if depth == 0
+                    && row[1].kind == Kind::Name
+                    && (row[2].text == ";" || empty_initializer(&ts, i + 1)) =>
+            {
                 result.insert(row[1].text.into(), row[0].start);
             }
             _ => {}
@@ -247,6 +267,21 @@ pub fn patch(source: &str, mut edits: Vec<Edit>) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn global_empty_initializer_is_distinct_from_reassignment() {
+        let src = r#"trigger h = null; void Init(){ h=TriggerCreate("Pay"); }"#;
+        assert!(declarations(src).unwrap().contains_key("h"));
+        assert!(Index::scan(src).unwrap().single_registration("h", "Pay"));
+        for tail in [
+            "void Reset(){h=null;}",
+            "void Shadow(){trigger h=null;}",
+            "void Again(){h=TriggerCreate(\"Pay\");}",
+        ] {
+            assert!(!Index::scan(&format!("{src}{tail}"))
+                .unwrap()
+                .single_registration("h", "Pay"));
+        }
+    }
     #[test]
     fn guarded_only_when_a_global_owns_the_event() {
         let src = r#"trigger h;
