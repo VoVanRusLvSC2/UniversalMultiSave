@@ -1332,7 +1332,8 @@ assert not ownership(window_uses + "Other(gv_a[i].lv_w);", {"gv_a"})
 assert not ownership(window_uses.replace("udWindow[x]", "Other()"), {"gv_a"})
 print("PASS GUI identity, timer window ownership and write-only external bank checks")
 
-from ums_scenario.compiler.custom import action_body, functions as parse_callbacks
+from ums_scenario.compiler.custom import action_body
+from ums_scenario.analysis.call_graph import functions as parse_callbacks
 from ums_scenario.fields import generate as generate_fields
 callback = """bool Handler(bool testConds, bool runActions) {
     const int limit = 6;
