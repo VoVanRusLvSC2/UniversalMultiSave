@@ -159,6 +159,7 @@ impl TransferPlan {
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(publication::scenario_inputs, module)?)?;
     module.add_function(wrap_pyfunction!(publication::retain_controls, module)?)?;
+    module.add_function(wrap_pyfunction!(callback_guards, module)?)?;
     module.add_function(wrap_pyfunction!(checkpoint_ref, module)?)?;
     module.add_function(wrap_pyfunction!(area_witness, module)?)?;
     module.add_function(wrap_pyfunction!(null_statement, module)?)?;
@@ -233,6 +234,15 @@ fn targets(scripts: &Bound<'_, PyAny>) -> PyResult<std::collections::HashMap<Str
             Ok((key.extract::<String>()?, keys(&refs.get_item(&key)?)?))
         })
         .collect()
+}
+#[pyfunction]
+fn callback_guards(
+    fixed: ums_galaxy::transfer::Routes,
+    external: ums_galaxy::transfer::Routes,
+    modes: ums_galaxy::transfer::Routes,
+    aliases: std::collections::BTreeMap<String, Vec<String>>,
+) -> (Lines, ums_galaxy::transfer::Routes) {
+    references::callback_guards(&fixed, &external, &modes, &aliases)
 }
 #[pyfunction]
 fn checkpoint_ref(

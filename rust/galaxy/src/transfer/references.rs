@@ -2,6 +2,31 @@
 //! before applying coordinates so a damaged ordinal cannot redirect a region.
 use super::{Plan, Row, Statement};
 
+/// Only a selected, emitted startup callback with the same identity can
+/// own a nullable alias. Return guards in deterministic bank-check order.
+pub fn callback_guards(
+    fixed: &super::Routes,
+    external: &super::Routes,
+    modes: &super::Routes,
+    aliases: &std::collections::BTreeMap<String, Vec<String>>,
+) -> (Vec<String>, super::Routes) {
+    let proven = fixed
+        .iter()
+        .filter(|(k, v)| external.get(*k) == Some(*v))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let guards = proven.iter().map(|(key, callback)| {
+        let condition = format!(r#"{key}==null || TriggerGetFunction({key})!="{callback}""#);
+        let condition = match modes.get(*key).filter(|s| !s.is_empty()) {
+            Some(mode) => format!("{mode} && ({condition})"),
+            None => condition,
+        };
+        format!(r#"    if ({condition}) {{ DataTableSetString(true,"UMS.Block","Incompatible library trigger {key}"); return false; }}"#)
+    }).collect();
+    let notes = aliases.iter().filter(|(_,ids)| !ids.is_empty() && ids.iter().all(|n| proven.contains_key(n)))
+        .map(|(key,ids)| (key.clone(),format!("Supported\ttrigger\t{key}\tNullable callback reference with {} startup owners checked before load and after rebinding",ids.len()))).collect();
+    (guards, notes)
+}
+
 pub fn reference(kind: &str, v: &str, keys: &[String], save: bool, key_line: &str) -> Statement {
     let label = v.strip_prefix("@global@").unwrap_or(v);
     let mut out = Statement::default();
@@ -172,6 +197,29 @@ impl Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn aliases_require_every_emitted_owner_and_preserve_mode_gates() {
+        let fixed = [("a".into(), "fa".into()), ("b".into(), "fb".into())].into();
+        let external = [("a".into(), "fa".into()), ("b".into(), "changed".into())].into();
+        let aliases = [
+            ("complete".into(), vec!["a".into()]),
+            ("missing".into(), vec!["a".into(), "c".into()]),
+            ("changed".into(), vec!["b".into()]),
+            ("empty".into(), vec![]),
+        ]
+        .into();
+        let (guards, notes) = callback_guards(
+            &fixed,
+            &external,
+            &[("a".into(), "active".into())].into(),
+            &aliases,
+        );
+        assert_eq!(guards.len(), 1);
+        assert!(guards[0].contains(r#"active && (a==null || TriggerGetFunction(a)!="fa")"#));
+        assert_eq!(notes.len(), 1);
+        assert!(notes.contains_key("complete"));
+    }
+
     #[test]
     fn verify_identity_before_region_offset() {
         let ids = ["2".into(), "14".into()];

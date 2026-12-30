@@ -17,6 +17,51 @@ pub struct Table {
     pub targets: Vec<String>,
 }
 
+/// Array aliases may precede their owners. Both frontends must collect
+/// every scalar owner before resolving any table, including forward references.
+#[derive(Default)]
+pub struct Inventory {
+    owners: Names,
+    candidates: Vec<Candidate>,
+}
+
+impl Inventory {
+    pub fn include(
+        &mut self,
+        row: usize,
+        path: &str,
+        extents: &[String],
+        diagnostic: Option<usize>,
+    ) -> Result<(), String> {
+        if extents.is_empty() {
+            self.owners.insert(path.to_owned());
+        }
+        if let Some(diagnostic) = diagnostic {
+            let sizes = extents
+                .iter()
+                .map(|size| {
+                    size.parse::<u32>()
+                        .map_err(|_| format!("Invalid trigger size {size} for {path}"))
+                })
+                .collect::<Result<_, _>>()?;
+            self.candidates.push(Candidate {
+                row,
+                diagnostic,
+                path: path.to_owned(),
+                sizes,
+            });
+        }
+        Ok(())
+    }
+    pub fn resolve(
+        self,
+        declarations: &HashMap<String, Vec<String>>,
+        fixed: &Names,
+    ) -> Result<Vec<(Candidate, Table, String)>, String> {
+        select(self.candidates, declarations, &self.owners, fixed)
+    }
+}
+
 fn slots(sizes: &[u32]) -> Result<u32, String> {
     sizes.iter().try_fold(1u32, |total, &size| {
         total
