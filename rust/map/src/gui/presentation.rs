@@ -157,6 +157,7 @@ pub struct Output {
     pub code: String,
     pub runtime: String,
     pub repaint: String,
+    pub(crate) per_player_repaint: Option<String>,
     pub report: String,
     pub changes: Vec<Update>,
 }
@@ -287,7 +288,8 @@ pub fn plan(
     }
     out.code = patch(code, patches).map_err(Failure::InvalidPlan)?;
     out.runtime = observed + "\n" + &helpers.join("\n");
-    out.repaint = gui::replay(log.actors.into_iter().collect(), log.recipes);
+    (out.repaint, out.per_player_repaint) =
+        gui::replay_variants(log.actors.into_iter().collect(), log.recipes);
     for (name, count) in log.counts {
         out.report.push_str(&format!("Observed\t{count}\t{name}\n"));
     }

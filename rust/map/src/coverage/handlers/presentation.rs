@@ -9,6 +9,7 @@ use ums_galaxy::events::rewind::{Facts, Listener};
 pub struct Plan {
     original: String,
     pub(super) repaint: String,
+    per_player_repaint: Option<String>,
     pub(super) report: String,
     pub(super) placement_report: String,
     pub(super) conditions: usize,
@@ -43,9 +44,19 @@ impl Plan {
         Ok(Self {
             original,
             repaint: visual.repaint,
+            per_player_repaint: visual.per_player_repaint,
             report: visual.report,
             ..Default::default()
         })
+    }
+
+    pub fn camera(&mut self, sites: usize) {
+        if let Some(repaint) = self.per_player_repaint.take().filter(|_| sites > 0) {
+            self.repaint = repaint;
+            self.report.push_str(&format!(
+                "CameraStage49\t{sites}\tPer-player checkpoint takes precedence over constant camera replay\n"
+            ));
+        }
     }
 
     // The map and its generated workers share one placement namespace.
@@ -102,5 +113,59 @@ impl Plan {
     pub fn artifact(&self) -> Value {
         json!({"repaint":self.repaint,"report":self.report,"placedConditions":self.conditions,
             "pauseGuards":self.guards,"originalEvents":self.facts,"placedListeners":self.placed})
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::coverage::{frontend, Compiler};
+    use ums_recovery::query::Policy;
+
+    #[test]
+    fn only_a_complete_camera_transaction_can_replace_the_constant_stage() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let tools = frontend(&root).unwrap();
+        let mut compiler = Compiler::new(&tools).unwrap();
+        let mut ast = Analysis {
+            frontend: &tools,
+            worker: &mut compiler.worker,
+            cache: &compiler.cache,
+            policy: Policy::Memory,
+        };
+        let code = "include \"TriggerLibs/NativeLib\"\nvoid Reset(){CameraSetBounds(PlayerGroupAll(),RegionEntireMap(),true);}";
+        let worker = "void Move(region box){CameraSetBounds(PlayerGroupSingle(2),box,false);}";
+        let (_, journal) = ast
+            .observe_actions(code, false, &Default::default())
+            .unwrap();
+        assert_eq!(journal.recipes.len(), 1);
+        for (include, covered) in [
+            (
+                "void Show(region r){CameraSetBounds(PlayerGroupAll(),r,true);}",
+                true,
+            ),
+            (
+                "void CameraSetBounds(playergroup g,region r,bool option){}",
+                false,
+            ),
+            ("void Broken({CameraSetBounds()", false),
+        ] {
+            let sites = ast
+                .camera_bounds(vec![code.into(), worker.into(), include.into()])
+                .unwrap()
+                .map_or(0, |(_, count)| count);
+            assert_eq!(sites, if covered { 3 } else { 0 });
+            let (repaint, per_player_repaint) =
+                ums_galaxy::presentation::gui::replay_variants(vec![], journal.recipes.clone());
+            let mut plan = Plan {
+                repaint,
+                per_player_repaint,
+                ..Plan::default()
+            };
+            plan.camera(sites);
+            assert_eq!(plan.repaint.contains("void UMSR_Stage()"), !covered);
+            assert_eq!(plan.report.contains("CameraStage49\t"), covered);
+            assert!(plan.repaint.contains("CameraSetBounds("));
+        }
     }
 }

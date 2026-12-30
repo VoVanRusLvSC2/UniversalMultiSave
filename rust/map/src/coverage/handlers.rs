@@ -606,6 +606,7 @@ impl Compiler<'_> {
         let vision = sight.apply(&mut ast, fixed, &mut output, &mut includes)?;
         presentation.placements(&mut ast, &mut output, &references, folder)?;
         let camera_sites = sight::camera(&mut ast, &mut output, &mut includes)?;
+        presentation.camera(camera_sites);
         let sources = includes
             .iter()
             .map(|(_, body)| body.clone())

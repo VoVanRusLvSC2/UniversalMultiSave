@@ -182,6 +182,17 @@ pub fn guard() -> String {
 }
 
 pub fn replay(actors: Vec<String>, commands: Vec<(String, String)>) -> String {
+    replay_variants(actors, commands).0
+}
+
+/// Phase 17 replays the constant journal before per-player bounds are
+/// restored in phase 18. Phase 19 must not replay an older camera token
+/// over those bounds. Keep the original stage until the all-file camera
+/// observer has committed, including every lifted worker and include.
+pub fn replay_variants(
+    actors: Vec<String>,
+    commands: Vec<(String, String)>,
+) -> (String, Option<String>) {
     let mut actors = actors;
     actors.sort_unstable();
     let mut retire = String::new();
@@ -192,13 +203,15 @@ pub fn replay(actors: Vec<String>, commands: Vec<(String, String)>) -> String {
     }
     let mut writes = String::new();
     let mut stage = String::new();
+    let mut masks = String::new();
     for (key, line) in commands {
         let args = [("key", key.as_str()), ("line", line.as_str())];
         writes.push_str(&snippet("write", &args));
         writes.push('\n');
         // Restore the mask after the engine updates fog and the minimap.
+        let action = line.split_once('(').map(|v| v.0);
         if matches!(
-            line.split_once('(').map(|v| v.0),
+            action,
             Some(
                 "TerrainShowRegion"
                     | "PlayerSetBounds"
@@ -207,16 +220,23 @@ pub fn replay(actors: Vec<String>, commands: Vec<(String, String)>) -> String {
                     | "libNtve_gf_ShowHideDoodadsInRegion"
             )
         ) {
-            stage.push_str(&snippet("stage_write", &args));
-            stage.push('\n');
+            let entry = snippet("stage_write", &args) + "\n";
+            if action != Some("CameraSetBounds") {
+                masks.push_str(&entry);
+            }
+            stage.push_str(&entry);
         }
     }
-    let mut result = snippet("repaint", &[("actors", &retire), ("writes", &writes)]);
-    if !stage.is_empty() {
-        result.push('\n');
-        result.push_str(&snippet("stage", &[("writes", &stage)]));
-    }
-    result
+    let repaint = snippet("repaint", &[("actors", &retire), ("writes", &writes)]);
+    let finish = |mut code: String, entries: &str| {
+        if !entries.is_empty() {
+            code.push('\n');
+            code.push_str(&snippet("stage", &[("writes", entries)]));
+        }
+        code
+    };
+    let observed = (masks.len() != stage.len()).then(|| finish(repaint.clone(), &masks));
+    (finish(repaint, &stage), observed)
 }
 
 #[cfg(test)]

@@ -106,3 +106,39 @@ fn witnessed_rectangle_survives_cache_eviction_and_rollback() {
     let context = Context::full(&engine).unwrap();
     context.with(|ctx| ctx.eval::<(), _>(fixture()).catch(&ctx).unwrap());
 }
+
+#[test]
+fn camera_stage_respects_the_last_observed_action_per_seat() {
+    use ums_galaxy::presentation::gui;
+    let (constant, observed) = gui::replay_variants(
+        vec![],
+        vec![
+            (
+                "world".into(),
+                "CameraSetBounds(PlayerGroupAll(),RegionEntireMap(),true);".into(),
+            ),
+            (
+                "solo".into(),
+                "CameraSetBounds(PlayerGroupSingle(2),RegionEntireMap(),false);".into(),
+            ),
+            (
+                "mask".into(),
+                "TerrainShowRegion(RegionEntireMap(),false);".into(),
+            ),
+        ],
+    );
+    for (use_observer, replay) in [(true, observed.unwrap()), (false, constant)] {
+        let template = [
+            include_str!("../../../src/ums_scenario/galaxy/CameraBounds49.galaxy"),
+            include_str!("../../../src/ums_scenario/galaxy/CameraCheckpoint49.galaxy"),
+            &replay,
+        ]
+        .join("\n");
+        let body = include_str!("region_camera.js")
+            .replace("/* EMITTED */", &javascript(&template))
+            .replace("USE_OBSERVER", &use_observer.to_string());
+        let engine = Runtime::new().unwrap();
+        let context = Context::full(&engine).unwrap();
+        context.with(|ctx| ctx.eval::<(), _>(body).catch(&ctx).unwrap());
+    }
+}
