@@ -1,0 +1,24 @@
+// An active-seat alias is not a second control. The caller transfers the
+// physical surface once. Existing keeps a generation witness for each slot.
+bool UMSF51_ActiveChild(string key,int id,int parent,int kind,int phase) {
+    string error="UMS.Block";
+    int record=kind+2;
+    if (phase==2) { error="UMS.VerifyError"; }
+    if (parent<=0 || (kind<0 && id!=c_invalidDialogControlId) ||
+        (kind>=0 && (id<=0 || DialogControlGetDialog(id)!=parent ||
+        DialogControlGetType(id)!=kind || !UMSX_StandardControl(id)))) {
+        DataTableSetString(true,error,"Wrong active startup child "+key);
+        return false;
+    }
+    if (phase==0) {
+        UMS_SaveInt(key+"Raw48",record);
+        return true;
+    }
+    if (UMS_LoadInt(key+"Raw48")!=record || (kind<0 && UMS_LoadInt(key+"Seats48")!=0)) {
+        DataTableSetString(true,error,"Wrong active startup slot "+key);
+        return false;
+    }
+    if (kind<0) { return true; }
+    if (kind==c_triggerControlTypeEditBox) { return UMSF49_SharedEdit(key,id,phase==1); }
+    return UMSF49_SeatRecord(key,id,parent,kind,phase==1,record);
+}

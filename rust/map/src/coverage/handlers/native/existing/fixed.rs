@@ -11,6 +11,8 @@ use ums_galaxy::transfer::{
     router::Router,
 };
 
+mod active;
+pub(super) use active::Active;
 mod proof;
 mod static_child;
 pub(super) use static_child::StaticChild;
@@ -458,6 +460,14 @@ impl Existing {
                 }
             }
         }
+        for group in facts.active_groups(&module.linking.imports, &module.triggers) {
+            self.bind_group(group, schedule, |p| {
+                !module.linking.sparse.contains(p)
+                    && !fixed.contains_key(p)
+                    && dialogs.get(p).is_none()
+                    && module.empty_ui["external"].get(declaration(p)).is_none()
+            });
+        }
         // Projected roots retain their dependency graph and window lookup.
         // Transfer only the presence proof to the route emitting the row.
         for (path, window) in fixed {
@@ -472,10 +482,16 @@ impl Existing {
 
     pub(in super::super) fn configure(&self, router: &mut Router) {
         router.widgets.dialogs.extend(self.fixed.keys().cloned());
+        router.widgets.dialogs.extend(
+            self.active
+                .keys()
+                .filter(|p| self.kind(p) == Some("Dialog"))
+                .cloned(),
+        );
     }
 
     pub(super) fn install_fixed(&self, lines: &mut Vec<String>) {
-        if self.fixed.is_empty() {
+        if self.fixed.is_empty() && self.active.is_empty() {
             return;
         }
         macro_rules! module {
@@ -505,6 +521,10 @@ impl Existing {
         program: &Program,
     ) -> Result<(), String> {
         for field in &pipeline.schedule.fields {
+            if self.active.contains_key(&field.path) {
+                self.verify_group(field, pipeline, program)?;
+                continue;
+            }
             if field.kind != "Dialog" || !self.fixed.contains_key(&field.path) {
                 continue;
             }

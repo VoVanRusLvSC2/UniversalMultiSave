@@ -14,6 +14,7 @@ use ums_galaxy::{
 
 #[derive(Default)]
 pub(super) struct Existing {
+    active: BTreeMap<String, fixed::Active>,
     handles: BTreeMap<String, &'static str>,
     fixed: BTreeMap<String, fixed::Window>,
     static_children: BTreeMap<String, fixed::StaticChild>,
@@ -144,7 +145,10 @@ fn origins(
 
 impl Existing {
     pub(super) fn take_ordinary_control(&mut self, path: &str) -> bool {
-        if self.kind(path) != Some("Control") || self.static_children.contains_key(path) {
+        if self.kind(path) != Some("Control")
+            || self.active.contains_key(path)
+            || self.static_children.contains_key(path)
+        {
             return false;
         }
         self.handles.remove(path).is_some()
@@ -188,7 +192,9 @@ impl Existing {
         self.handles.get(path).copied()
     }
     pub(super) fn codec(&self, path: &str) -> &'static str {
-        if self.static_children.contains_key(path) {
+        if self.active.contains_key(path) {
+            "existing-active-group-v1"
+        } else if self.static_children.contains_key(path) {
             "existing-static-child-v1"
         } else {
             "existing-v1"
@@ -209,6 +215,9 @@ impl Existing {
             fixed::StaticChild::install(lines);
         }
         self.install_fixed(lines);
+        for entry in self.active.values() {
+            entry.install(lines);
+        }
         // Preflight runs before the recovery capture refresh. Refresh the
         // lookup first, including windows declared after their children.
         for f in &schedule.fields {
@@ -227,6 +236,9 @@ impl Existing {
     pub(super) fn step(&self, plan: &Plan, row: &Row, index: bool) -> Result<Output, String> {
         if self.kind(&row.path) != Some(row.kind.as_str()) {
             return Err(format!("Missing existing UI origin for {}", row.path));
+        }
+        if let Some(entry) = self.active.get(&row.path) {
+            return entry.step(row, index);
         }
         if self.builders.contains(&row.path) {
             return self
