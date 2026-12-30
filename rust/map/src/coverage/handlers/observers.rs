@@ -13,6 +13,7 @@ pub struct Journal {
     pub key_inputs: ums_galaxy::events::selectors::Bindings,
     pub unit_inputs: ums_galaxy::events::selectors::Bindings,
 
+    pub shared: Names,
     pub circles: Vec<(String, Circle)>,
     pub batches: Vec<usize>,
     pub unions: Vec<String>,
@@ -87,7 +88,7 @@ impl Journal {
     /// Replace the raw startup row only after the emission pass accepted
     /// the registrations. Preserve the same precedence as the host adapter.
     pub fn register(
-        &self,
+        &mut self,
         regions: &Regions,
         startup: &mut serde_json::Value,
     ) -> Result<(), Failure> {
@@ -96,7 +97,11 @@ impl Journal {
             .get_mut("triggers")
             .and_then(serde_json::Value::as_object_mut)
             .ok_or_else(|| Failure::Query("Missing startup subscriptions".into()))?;
+        self.shared.clear();
         let mut put = |field: &str, callback: &str, kind: Source, count: usize| {
+            if matches!(kind, Source::Shared) {
+                self.shared.insert(field.to_owned());
+            }
             table.insert(
                 field.into(),
                 serde_json::json!([callback, kind.events(count)]),
@@ -135,11 +140,13 @@ impl Journal {
     pub fn replay<'a>(
         &self,
         regions: &Regions,
+        tables: Vec<ums_galaxy::transfer::dispatch::Table>,
         placed: &[i32],
         fields: impl Iterator<Item = &'a ums_galaxy::storage::Field>,
     ) -> Result<ums_galaxy::transfer::listeners::Output, Failure> {
         use ums_galaxy::{inventory::region_keys::Keys, transfer::listeners::Schedule};
         let mut schedule = Schedule {
+            tables,
             triggers: fields
                 .filter(|(_, kind, dims)| kind == "trigger" && dims.is_empty())
                 .map(|(key, _, _)| key.clone())
@@ -211,7 +218,7 @@ mod tests {
         let mut journal = Journal::default();
         let fields = [("gate".into(), "trigger".into(), vec![])];
         assert!(journal
-            .replay(&regions, &[], fields.iter())
+            .replay(&regions, vec![], &[], fields.iter())
             .unwrap()
             .lines
             .is_empty());
@@ -229,7 +236,9 @@ mod tests {
             serde_json::json!(["OnGate", []])
         );
         assert_eq!(startup["triggers"]["other"][0], "existing");
-        let replay = journal.replay(&regions, &[], fields.iter()).unwrap();
+        let replay = journal
+            .replay(&regions, vec![], &[], fields.iter())
+            .unwrap();
         assert_eq!(replay.lines.len(), 1);
         assert!(replay.lines[0].contains("OnGate"));
         journal.circles.push((
@@ -247,11 +256,11 @@ mod tests {
             vec![("i0".into(), "2".into())],
         )];
         assert!(journal
-            .replay(&regions, &[], fields.iter().chain(&handles))
+            .replay(&regions, vec![], &[], fields.iter().chain(&handles))
             .is_err());
         handles[0].2.clear();
         let replay = journal
-            .replay(&regions, &[], fields.iter().chain(&handles))
+            .replay(&regions, vec![], &[], fields.iter().chain(&handles))
             .unwrap();
         assert_eq!(replay.lines.len(), 2);
         assert!(replay.lines[0].contains("OnCircle"));

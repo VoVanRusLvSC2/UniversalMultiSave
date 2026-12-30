@@ -22,6 +22,7 @@ pub struct Inventory {
     pub lifetime: Lifetime,
     pub checked_boards: Names,
     pub member_goals: Value,
+    pub dispatch: std::collections::HashMap<String, Vec<String>>,
     pub factories: Value,
     pub startup: Value,
     pub windows: ums_recovery::analysis::windows::Windows,
@@ -135,9 +136,15 @@ impl Inputs<'_> {
                 );
             }
         }
+        let mut dispatch = std::collections::HashMap::new();
         let members = {
             let mut tree = ast.project_tree(self.original)?;
             if tree["errors"].as_array().is_some_and(Vec::is_empty) {
+                if let Some(rows) = tree["state"].get("dispatch") {
+                    let entries: Vec<(String, Vec<String>)> = serde_json::from_value(rows.clone())
+                        .map_err(|e| Failure::Query(e.to_string()))?;
+                    dispatch.extend(entries);
+                }
                 let mut read = |key: &str| {
                     tree.get_mut(key)
                         .map(|v| names(v.take()))
@@ -177,6 +184,7 @@ impl Inputs<'_> {
         )?;
         let windows = ast.timer_windows(self.original, self.included, self.actions)?;
         Ok(Inventory {
+            dispatch,
             windows,
             timer_bindings: Default::default(),
             domains,

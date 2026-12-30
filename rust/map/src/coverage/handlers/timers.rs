@@ -10,7 +10,10 @@ use ums_galaxy::{
 
 #[derive(Default)]
 pub(super) struct Imported {
+    pub aliases: crate::library::bindings::Aliases,
     pub clocks: Names,
+    pub modes: ums_galaxy::transfer::Routes,
+    pub waits: ums_galaxy::transfer::Routes,
     pub handlers: Vec<crate::library::bindings::Handler>,
 }
 

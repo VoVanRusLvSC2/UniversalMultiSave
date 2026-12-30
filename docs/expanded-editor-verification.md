@@ -161,6 +161,16 @@ The field verifier checks emitted timer receipts against this plan, including co
 
 R3050 matched the reference receipts for three KSP timer windows, both Zombie Fallen layouts and its disconnected window array, and the Ice Baneling Escape 2 library clock reader. These are compiler checks. They do not measure display timing or engine event order.
 
+## Trigger transfers and library references
+
+The standalone compiler writes three ordered phases per trigger in `triggerPlan.steps`. The selection pass resolves all scalar owners before assigning array dispatch slots. Both the packaging bridge and standalone compiler use the same dispatch rules and library callback guards. A nullable library reference requires a nonempty set of targets. Each target must match the emitted startup callback before the compiler can confirm the reference. The alias shares its owner's refresh registration and stores a separate ordinal for save and restore.
+
+Run `verify_fields` against the independent report to compare trigger paths and receipts, including their multiplicity. Run `verify_handlers` against the packed map to check each key and statement in its actual phase. Library guards must appear exactly once inside `UMS_AutoCheckFields`. A successful report comparison alone cannot establish that the generated script applies the state.
+
+R3045 and R3047 together checked the twelve reference maps before adding the trigger transfer comparison. They covered 9,286 paths, 1,836 workers, 9,388 wait sites, 30 region functions and six replay helpers. In the first six-map comparison with the stronger verifier, R3057 matched Station, Zombie Fallen, KSP, Mercs and Unitazophobia. Ice Baneling Escape 2 exposed a dropped set of library targets affecting one startup owner and its alias. These checks measure compiler parity only.
+
+R3063 restored the missing target set and matched 408 trigger receipts and 584 field paths on Escape. All 404 wait sites and nine replay helpers matched the separately packaged map. Zombie Fallen also matched on the repeat run. The two corrected receipts restore parity with the existing compiler. They do not reduce its outstanding Partial count.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

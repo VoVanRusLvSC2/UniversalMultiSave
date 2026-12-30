@@ -93,6 +93,85 @@ fn timers(data: &Value, report: &str) -> io::Result<()> {
     Ok(())
 }
 
+fn triggers(data: &Value, report: &str) -> io::Result<()> {
+    fn relevant(row: &str) -> bool {
+        let mut cols = row.split('\t');
+        match cols.next() {
+            Some(
+                "Supported" | "Partial" | "Unsupported" | "Blocked" | "Unstable" | "ScriptGlobal"
+                | "PinnedTrigger" | "TriggerFactory" | "DispatchArray" | "TimerFilter49"
+                | "NamedInput50" | "UnitInput50" | "KeyInput50",
+            ) => cols.next() == Some("trigger"),
+            Some(
+                "PlacedSubscription" | "RangePointBinding" | "EventRegionBinding" | "PlayerBinding"
+                | "WorkerTrigger" | "ImmediateTrigger",
+            ) => true,
+            _ => false,
+        }
+    }
+    let subset = |mut rows: Vec<String>| {
+        rows.retain(|row| relevant(row));
+        rows.sort_unstable();
+        rows
+    };
+    let expected = subset(
+        report
+            .trim_start_matches('\u{feff}')
+            .lines()
+            .map(String::from)
+            .collect(),
+    );
+    let actual = subset(serde_json::from_value(
+        data["triggerPlan"]["report"].clone(),
+    )?);
+    let mut paths = expected
+        .iter()
+        .filter_map(|row| {
+            let mut cols = row.split('\t');
+            if matches!(
+                cols.next(),
+                Some("Supported" | "Partial" | "TriggerFactory")
+            ) && cols.next() == Some("trigger")
+            {
+                return cols.next();
+            }
+            None
+        })
+        .collect::<Vec<_>>();
+    paths.sort_unstable();
+    let mut steps = data["triggerPlan"]["steps"]
+        .as_array()
+        .ok_or_else(|| invalid("Missing trigger steps"))?
+        .iter()
+        .map(|row| {
+            row[0]
+                .as_str()
+                .ok_or_else(|| invalid("Invalid trigger step"))
+        })
+        .collect::<io::Result<Vec<_>>>()?;
+    steps.sort_unstable();
+    if paths != steps {
+        return Err(invalid(format!(
+            "Trigger transfer paths differ: {} expected, {} actual",
+            paths.len(),
+            steps.len()
+        )));
+    }
+    if expected != actual {
+        let i = expected
+            .iter()
+            .zip(&actual)
+            .take_while(|(a, b)| a == b)
+            .count();
+        return Err(invalid(format!(
+            "Trigger receipt {i} differs: expected {:?}, found {:?}",
+            expected.get(i),
+            actual.get(i)
+        )));
+    }
+    Ok(())
+}
+
 fn paths(report: &str) -> BTreeSet<&str> {
     report
         .trim_start_matches('\u{feff}')
@@ -160,6 +239,7 @@ fn main() -> io::Result<()> {
     let report = fs::read_to_string(report)?;
     selectors(&data, &report)?;
     timers(&data, &report)?;
+    triggers(&data, &report)?;
     let expected = paths(&report);
     // External bank handles are diagnostics, never portable field values.
     let mut notices: Vec<String> =
@@ -225,6 +305,15 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn trigger_receipt_cannot_replace_the_actual_transfer() {
+        let row = "Supported\ttrigger\tgate\tCaptured";
+        let mut data = serde_json::json!({"triggerPlan":{"report":[row],"steps":[["gate",[],[]]]}});
+        super::triggers(&data, row).unwrap();
+        data["triggerPlan"]["steps"] = serde_json::json!([]);
+        assert!(super::triggers(&data, row).is_err());
+    }
+
     #[test]
     fn timer_receipts_require_the_same_live_clock_and_all_targets() {
         let mut data = serde_json::json!({"fieldInventory":{"clockReads":[],"timerWindows":{"clocks":{"w":"a"}},"startup":{"triggers":{"t":["cb",[]]},"filters":{"t":["a","b"]},"timers":["a","b"]}}});

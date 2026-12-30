@@ -26,6 +26,7 @@ pub struct Module {
     pub vision: sight::Lifecycle,
     pub presentation: presentation::Plan,
     pub inventory: inventory::Inventory,
+    pub triggers: Value,
     pub camera_sites: usize,
     pub replay: ums_galaxy::transfer::listeners::Output,
     pub observers: observers::Journal,
@@ -79,12 +80,14 @@ impl Module {
         },
         "presentation": self.presentation.artifact(),
         "fieldInventory":self.inventory.artifact(),
+        "triggerPlan":self.triggers,
         "namedInputs":self.observers.named_inputs,"keyInputs":self.observers.key_inputs,"unitInputs":self.observers.unit_inputs,
         "regionOwnership":{
             "vision":self.vision.artifact(),"cameraSites":self.camera_sites,
             "replay":{"helpers":self.replay.lines,"checks":self.replay.checks,"report":self.replay.report},
             "circles":self.observers.circles,
             "observedBatches":self.observers.batches,
+            "dispatch":self.triggers["dispatch"],
             "observedUnions":self.observers.unions,
             "eventBatches":self.regions.batches.batches.iter().map(|b|(&b.guard,&b.ops,&b.handlers)).collect::<Vec<_>>(),
             "registrations":self.regions.batches.records,
@@ -122,6 +125,7 @@ mod observers;
 mod presentation;
 mod sight;
 mod timers;
+mod triggers;
 
 /// Keep both the ordered source inventory and the sparse publish list current.
 fn replace_include(
@@ -475,12 +479,6 @@ impl Compiler<'_> {
         observers.named_inputs = named_inputs;
         observers.key_inputs = key_inputs;
         observers.unit_inputs = unit_inputs;
-        let mut replay = observers.replay(
-            &regions,
-            &references.regions.ids,
-            state.plan.storage.fields.iter().chain(&fields),
-        )?;
-        observers::publish(&mut ast, &mut replay)?;
         let phase = ums_galaxy::transfer::lifecycle::handlers(
             &timers.output.runtime,
             !bindings.runtime.is_empty(),
@@ -511,6 +509,25 @@ impl Compiler<'_> {
             &imported.clocks,
             &output.runtime.owners,
         )?;
+        let compiled = triggers::Sources {
+            inventory: &inventory,
+            journal: &observers,
+            imported: &imported.startup,
+            owners: &output.runtime.owners,
+            workers: &output.routes,
+            clocks: &timers.keys,
+            regions: &references.regions.ids,
+            includes: &scope.include,
+            pins: &pins,
+        }
+        .compile()?;
+        let mut replay = observers.replay(
+            &regions,
+            compiled.tables,
+            &references.regions.ids,
+            state.plan.storage.fields.iter().chain(&fields),
+        )?;
+        observers::publish(&mut ast, &mut replay)?;
         let profile_aliases = crate::gui::storage::profile_aliases(
             &fields,
             &output.code,
@@ -520,6 +537,7 @@ impl Compiler<'_> {
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
+            triggers: compiled.artifact,
             inventory,
             presentation,
             phase,

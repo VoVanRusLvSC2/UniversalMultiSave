@@ -122,6 +122,18 @@ impl Imports {
                     })?;
                     result.vision.insert(name, *id);
                 }
+                // Retain the proven target set, not just its declaration. The
+                // registry rechecks it against the complete dependency closure.
+                for name in &plan.references {
+                    if let Some(keys) = resolved
+                        .targets
+                        .triggers
+                        .get(name)
+                        .filter(|s| !s.is_empty())
+                    {
+                        result.startup.aliases.insert(name.clone(), keys.clone());
+                    }
+                }
                 result.references.extend(plan.references);
                 callbacks.extend(plan.callbacks);
                 known = plan.known;
@@ -143,13 +155,15 @@ impl Imports {
             };
             let request = bindings::Request {
                 callbacks,
-                aliases: Default::default(),
+                aliases: result.startup.aliases.clone(),
                 modes: true,
                 waits: true,
             };
             let (registry, eligible) = bindings::registry(ast, effects, code, deps, request, true)?;
             if project {
                 result.startup.handlers = registry.handlers;
+                result.startup.modes = registry.modes.into_iter().collect();
+                result.startup.waits = registry.risks.into_iter().collect();
             }
             result.notes = registry.reports;
             for (handle, (candidate, clocks)) in eligible {
