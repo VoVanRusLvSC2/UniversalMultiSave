@@ -18,6 +18,7 @@ pub mod closure;
 pub mod fields;
 pub mod layout;
 pub mod loops;
+pub mod lower;
 pub mod provider;
 pub mod reader;
 pub mod surfaces;

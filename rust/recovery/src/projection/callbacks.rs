@@ -174,3 +174,23 @@ mod tests {
         assert!(editor_spans(&tree).is_err());
     }
 }
+
+type DispatchCall = (usize, usize, isize, String, usize);
+impl Analysis<'_> {
+    pub fn dispatch_calls(&mut self, source: &str) -> Result<Option<Vec<DispatchCall>>, Failure> {
+        let tree = self.callback_tree(source)?;
+        if !valid(&tree)? {
+            return Ok(None);
+        }
+        let mut calls = vec![];
+        for row in rows(&tree, "calls")? {
+            if matches!(row[3].as_str(), Some("TriggerExecute" | "TriggerStop")) {
+                calls.push(
+                    serde_json::from_value(row.clone())
+                        .map_err(|e| Failure::Query(e.to_string()))?,
+                );
+            }
+        }
+        Ok(Some(calls))
+    }
+}

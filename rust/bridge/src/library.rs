@@ -71,6 +71,51 @@ macro_rules! field {
             .extract()?
     };
 }
+use ums_map::library::lower;
+type Lowered = (
+    Vec<lower::Caller>,
+    Vec<ums_map::gui::receipts::Row>,
+    Vec<(String, u32)>,
+    Vec<String>,
+    Vec<String>,
+    Vec<String>,
+    Vec<String>,
+);
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+fn lower_libraries(
+    tree: &RecoveryAnalysis,
+    ast: &RecoveryAnalysis,
+    effects: &crate::effects::Effects,
+    events: &crate::entry::EventCatalog,
+    source: &crate::planning::FrameSource,
+    code: &str,
+    workers: Vec<lower::Caller>,
+    first: u32,
+    plans: lower::Candidates,
+    timed: ums_galaxy::frames::models::Timed,
+    py: Python<'_>,
+) -> PyResult<Lowered> {
+    let proof = tree.with(py, |a| lower::Plan::discover(a, code, &workers, &plans))?;
+    let compiler = lower::Compiler {
+        source: &source.0,
+        effects: &effects.0,
+        events: &events.0,
+        timed,
+    };
+    let out = ast.with(py, move |a| {
+        compiler.lower(a, &workers, first, plans, proof)
+    })?;
+    Ok((
+        out.edits,
+        out.workers,
+        out.owners,
+        out.declarations,
+        out.install,
+        out.callbacks,
+        out.notes,
+    ))
+}
 #[pyfunction]
 fn library_dispatch(
     source: &str,
@@ -262,6 +307,7 @@ fn library_registry(
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(lower_libraries, module)?)?;
     module.add_function(wrap_pyfunction!(library_dispatch, module)?)?;
     module.add_function(wrap_pyfunction!(library_candidates, module)?)?;
     module.add_function(wrap_pyfunction!(library_bindings, module)?)?;

@@ -7,7 +7,6 @@ from ums_scenario.analysis.library_loops import candidates
 from ums_scenario.compiler.library_loops import lower
 from ums_scenario.compiler.frames import frame_io
 from ums_scenario.frontend.recovery_ast import index
-from ums_scenario.waits import wait_worker
 
 LIB = """trigger libX_gt_Periodic;
 bool Worker(bool testConds,bool runActions){
@@ -60,11 +59,11 @@ for broken in (SOURCE.replace("TriggerStop(libX_gt_Periodic);",""),
     table = {1:("host",broken,0,{})}
     before = table.copy()
     report = []
-    assert lower(table,"",SOURCE,2,plans,wait_worker,report)==([],[],[])
+    assert lower(table,"",SOURCE,2,plans,report)==([],[],[])
     assert table==before and "LibraryDispatchDeferred" in report[0]
 report=[]
 workers = original.copy()
-decl, install, callbacks = lower(workers,"",SOURCE,2,plans,wait_worker,report)
+decl, install, callbacks = lower(workers,"",SOURCE,2,plans,report)
 assert len(workers)==2 and len(callbacks)==len(decl)==len(install)==1,report
 assert "TriggerExecute(UMSW_Library2(),true,false);" in workers[1][1]
 assert "TriggerStop(UMSW_Library2());" in workers[1][1]
@@ -175,6 +174,25 @@ for broken in (runtime, with_clock.replace("UMSX_TimerGetElapsed", "TimerGetElap
         continue
     raise AssertionError("unconverted timer access")
 assert plans[HANDLE].owner==2
-assert not lower({},SOURCE,SOURCE,2,plans,wait_worker,[])[0]
+assert not lower({},SOURCE,SOURCE,2,plans,[])[0]
 assert not plans[HANDLE].owner
 print("PASS external timer reader proof requires an installed owner and no access from unconverted code")
+
+# Two dispatchers in one Unicode caller share AST positions. A rejected
+# candidate must neither consume an ID nor shift the surviving edits.
+from copy import deepcopy
+other = "libY_gt_Loop"
+both = "// 🟢\n" + SOURCE + "\n" + SOURCE.replace(HANDLE, other).replace("Start", "StartY").replace("Cancel", "CancelY")
+for partial in (False, True):
+    text = both.replace("TriggerStop(" + HANDLE + ");", "") if partial else both
+    table = {1: ("host", text, 0, {})}
+    candidates2 = {other: deepcopy(plans[HANDLE]), HANDLE: deepcopy(plans[HANDLE])}
+    notes = []
+    lower(table, "", text, 2, candidates2, notes)
+    assert candidates2[other].owner == (2 if partial else 3), notes
+    assert candidates2[HANDLE].owner == (0 if partial else 2), notes
+    assert table[1][1].count("UMSW_Library2()") == 2
+    assert table[1][1].count("UMSW_Library3()") == (0 if partial else 2)
+    assert (HANDLE in table[1][1]) == partial
+    assert other not in table[1][1] and table[1][1].startswith("// 🟢")
+print("PASS shared AST offsets and owner reuse across accepted and deferred library loops")

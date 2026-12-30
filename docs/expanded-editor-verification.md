@@ -1,6 +1,6 @@
 # Expanded editor migration verification
 
-The first run (R2945, commit `9f51d20e`) rebuilt all twelve private inputs with the native callback projection. Each output archive matched its R2928 baseline byte for byte. The second run (R2951, commit `07bbc029`) repeated four builds after moving editor dispatch and recursive child compilation into Rust. Only the four rows marked **yes** cover that later change.
+The first run (R2945, commit `9f51d20e`) rebuilt all twelve private inputs with the native callback projection. Each output archive matched its R2928 baseline byte for byte. The second run (R2951, commit `07bbc029`) repeated four builds after moving editor dispatch and recursive child compilation into Rust. The four rows marked **yes** identify that subset. R2953 (commit `b12426ca`) subsequently repeated all twelve builds with the native callback mirror pass. Every archive matched R2928 byte for byte. The field inventory matched by status, type and identity including multiplicity. This covers 1,423 editor dispatches and 407 click routes. There were no Blocked or Unsupported entries. Three external entries remain skipped.
 
 | Map | Supported | Partial | ExternalSkipped | Workers | Wait sites | R2951 retest |
 | --- | ---: | ---: | ---: | ---: | ---: | :---: |
@@ -32,6 +32,8 @@ The [frame runtime](../rust/map/src/gui/runtime.rs) accepts committed workers, p
 The [Rust integration test](../rust/map/src/gui/workers.rs) compiles an editor startup and a nested action into two runnable workers without a Python host. It checks that a reserved owner rejects the batch. The [screen test](../src/tests/test-screen-slot50.py) inserts a duplicate worker in the final callbacks and checks that compilation rejects it without publishing the pending screen binding. These tests run separately from the packed map comparisons above.
 
 The Expanded host still supplies the editor document, analysis settings and worker receipts. It also writes the resulting editor changes and reports. The native runtime is one stage of the migration to a standalone compiler.
+
+The [worker receipts](../rust/map/src/gui/receipts.rs) travel with the compiled family until final dispatch. Each receipt must match the final owner, handle and ordered slot widths. The [library pass](../rust/map/src/library/lower.rs) gathers starts and stops from each original caller tree, then commits edits for complete families together. The native tests and integration suites cover these changes separately from R2953.
 
 ## Reproduction
 

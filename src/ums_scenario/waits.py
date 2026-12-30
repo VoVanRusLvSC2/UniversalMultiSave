@@ -159,7 +159,7 @@ def expand_waits(
     if library_loops:
         from .compiler.library_loops import lower
         declarations, startups, library_callbacks = lower(
-            workers, code, source, len(names)+1, library_loops, wait_worker, report)
+            workers, code, source, len(names)+1, library_loops, report)
         install.extend(startups)
         callbacks.extend(library_callbacks)
     if not workers and not guarded and not unsafe and not observed:
