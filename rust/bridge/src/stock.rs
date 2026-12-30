@@ -73,26 +73,20 @@ fn stock_arrays(
     excluded: Names,
 ) -> PyResult<Vec<Edit<(String, Layout)>>> {
     let ctx = context(rows, scope, report)?;
-    let mut edits = vec![];
-    let mut claimed = HashSet::new();
-    for (name, width, sized, chain) in facts {
-        let Some(rules) = bindings.get(&format!("{name}[i0]")) else {
-            continue;
-        };
-        let candidate = Roster {
+    let facts = facts
+        .into_iter()
+        .map(|(name, width, sized, chain)| Roster {
             name,
             width,
             sized,
             chain,
-        };
-        if let Some(change) = ctx.roster(candidate, rules, &positioned, &excluded) {
-            if !claimed.insert(change.row) {
-                continue;
-            }
-            edits.push((change.row, change.message, change.note, array(change.value)));
-        }
-    }
-    Ok(edits)
+        })
+        .collect();
+    Ok(ctx
+        .arrays(facts, &bindings, &positioned, &excluded)
+        .into_iter()
+        .map(|c| (c.row, c.message, c.note, array(c.value)))
+        .collect())
 }
 
 #[pyfunction]
@@ -105,32 +99,26 @@ fn stock_children(
     targets: HashMap<String, HashSet<usize>>,
 ) -> PyResult<Vec<Edit<Attachment>>> {
     let ctx = context(rows, scope, report)?;
-    let mut edits = vec![];
-    let mut claimed = HashSet::new();
-    for (name, panel, kind, base, offset, range, writes, chain) in facts {
-        let candidate = Child {
-            name,
-            panel,
-            kind,
-            base,
-            offset,
-            range,
-            writes,
-            chain,
-        };
-        if let Some(change) = ctx.child(candidate, &panels, &targets) {
-            if !claimed.insert(change.row) {
-                continue;
-            }
-            edits.push((
-                change.row,
-                change.message,
-                change.note,
-                attachment(change.value),
-            ));
-        }
-    }
-    Ok(edits)
+    let facts = facts
+        .into_iter()
+        .map(
+            |(name, panel, kind, base, offset, range, writes, chain)| Child {
+                name,
+                panel,
+                kind,
+                base,
+                offset,
+                range,
+                writes,
+                chain,
+            },
+        )
+        .collect();
+    Ok(ctx
+        .attachments(facts, &panels, &targets)
+        .into_iter()
+        .map(|c| (c.row, c.message, c.note, attachment(c.value)))
+        .collect())
 }
 
 #[pyfunction]

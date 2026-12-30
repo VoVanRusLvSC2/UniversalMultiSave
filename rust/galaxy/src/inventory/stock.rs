@@ -13,12 +13,14 @@ pub mod layouts;
 pub type Rule = (Vec<String>, String, String);
 pub type Cells = Vec<(usize, String)>;
 
+#[derive(PartialEq, Eq)]
 pub struct Roster {
     pub name: String,
     pub width: usize,
     pub sized: bool,
     pub chain: Vec<String>,
 }
+#[derive(PartialEq, Eq)]
 pub struct Child {
     pub name: String,
     pub panel: String,
@@ -75,7 +77,52 @@ fn xml_path(layout: &str) -> bool {
         })
 }
 
+// Group before validating. A second constructor with an unprovable owner
+// must invalidate the first one too, independent of AST traversal order.
+fn unambiguous<T: Eq>(facts: Vec<T>, key: impl Fn(&T) -> &str) -> impl Iterator<Item = T> {
+    let mut first = HashMap::<&str, usize>::new();
+    let mut keep = vec![false; facts.len()];
+    for (i, fact) in facts.iter().enumerate() {
+        let index = *first.entry(key(fact)).or_insert(i);
+        if index == i {
+            keep[i] = true;
+        } else if facts[index] != *fact {
+            keep[index] = false;
+        }
+    }
+    facts
+        .into_iter()
+        .zip(keep)
+        .filter_map(|(fact, valid)| valid.then_some(fact))
+}
+
 impl Startup {
+    pub fn arrays(
+        &self,
+        facts: Vec<Roster>,
+        bindings: &HashMap<String, Vec<Rule>>,
+        positioned: &Names,
+        excluded: &Names,
+    ) -> Vec<Change<(String, Slots)>> {
+        unambiguous(facts, |fact| &fact.name)
+            .filter_map(|fact| {
+                let rules = bindings.get(&format!("{}[i0]", fact.name))?;
+                self.roster(fact, rules, positioned, excluded)
+            })
+            .collect()
+    }
+
+    pub fn attachments(
+        &self,
+        facts: Vec<Child>,
+        panels: &Names,
+        targets: &HashMap<String, HashSet<usize>>,
+    ) -> Vec<Change<Part>> {
+        unambiguous(facts, |fact| &fact.name)
+            .filter_map(|fact| self.child(fact, panels, targets))
+            .collect()
+    }
+
     pub fn new(
         rows: Vec<Field>,
         triggers: Routes,
@@ -407,6 +454,25 @@ mod tests {
             )
         };
         let rules = [rule("2", "UI/B"), rule("0", "UI/A")];
+        let bindings = HashMap::from([("buttons[i0]".into(), rules.to_vec())]);
+        let mismatched = Roster {
+            sized: false,
+            ..roster()
+        };
+        assert!(startup
+            .arrays(
+                vec![roster(), mismatched, roster()],
+                &bindings,
+                &names,
+                &Names::new()
+            )
+            .is_empty());
+        assert_eq!(
+            startup
+                .arrays(vec![roster(), roster()], &bindings, &names, &Names::new())
+                .len(),
+            1
+        );
         let change = startup
             .roster(roster(), &rules, &names, &Names::new())
             .unwrap();
@@ -444,6 +510,15 @@ mod tests {
         let cells = HashMap::from([("buttons[i0]".into(), HashSet::from([2]))]);
         assert!(startup.child(child(0), &panels, &cells).is_none());
         assert!(startup.child(child(usize::MAX), &panels, &cells).is_none());
+        for facts in [vec![child(0), child(2)], vec![child(2), child(0)]] {
+            assert!(startup.attachments(facts, &panels, &cells).is_empty());
+        }
+        assert_eq!(
+            startup
+                .attachments(vec![child(2), child(2)], &panels, &cells)
+                .len(),
+            1
+        );
         let part = startup.child(child(2), &panels, &cells).unwrap().value;
         assert!(part.guard(false).contains("buttons[2]"));
         assert!(!part.guard(true).contains("buttons[2]"));
