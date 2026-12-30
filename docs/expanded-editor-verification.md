@@ -37,7 +37,7 @@ The Expanded host still supplies the editor document and analysis settings. It a
 
 The [worker receipts](../rust/map/src/gui/receipts.rs) travel with the compiled family until final dispatch. Each receipt must match the final owner, handle and ordered slot widths. The [library pass](../rust/map/src/library/lower.rs) gathers starts and stops from each original caller tree, then commits edits for complete families together. R2960 covers both passes.
 
-Later changes keep editor, startup and recursive worker bodies in Rust until [final assembly](../rust/map/src/gui/assembly.rs). The host reads startup counts and routing identifiers. The bridge transfers each batch once. The dispatcher checks the entire module before returning library owners. The [library tests](../src/tests/test-library-loops47.py) check that a failed dispatch preserves the previous owner. These later changes are outside the R2960 comparison.
+Later changes keep editor, startup and recursive worker bodies in Rust until [final assembly](../rust/map/src/gui/assembly.rs). The host reads startup counts and routing identifiers. The bridge transfers each batch once. The dispatcher checks the entire module before returning library owners. The [library tests](../src/tests/test-library-loops47.py) check that a failed dispatch preserves the previous owner. R2967 (commit `0cc02247`) checked these changes on Mining Station and Zombie World. Both packed archives matched R2945 byte for byte and both field inventories matched R2928. This subset covers 448 supported fields, 110 workers and 237 wait sites. The other ten maps have not been retested on this revision.
 
 ## Reproduction
 
