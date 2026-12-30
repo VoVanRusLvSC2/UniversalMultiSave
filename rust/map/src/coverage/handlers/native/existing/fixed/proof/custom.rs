@@ -4,7 +4,10 @@
 use super::{children::Slots, declaration, offset, root, rows, Index, Names, Value, Window};
 use std::collections::{BTreeMap, HashSet};
 
+mod captions;
 mod uses;
+
+const LABEL: &str = "c_triggerControlTypeLabel";
 
 const IMAGE: &str = "c_triggerControlTypeImage";
 const SLIDER: &str = "c_triggerControlTypeSlider";

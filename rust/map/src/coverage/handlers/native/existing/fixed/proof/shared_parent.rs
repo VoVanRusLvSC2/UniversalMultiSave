@@ -14,7 +14,7 @@ const BUTTON: &str = "c_triggerControlTypeButton";
 const LABEL: &str = "c_triggerControlTypeLabel";
 
 impl Index<'_> {
-    fn sentinel(&self, site: usize, imports: &Names) -> Option<Vec<usize>> {
+    pub(super) fn sentinel(&self, site: usize, imports: &Names) -> Option<Vec<usize>> {
         let f = self.containing(site)?;
         let name = f[2].as_str()?;
         let mut callers = self.calls.iter().filter(|(_, r)| r[3] == name);

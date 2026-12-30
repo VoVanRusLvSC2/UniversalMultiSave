@@ -1,6 +1,8 @@
 //! A helper can leave its result exposed via LastCreated even after the
 //! named field has been published. Check both channels independently.
-use super::{offset, HashSet, Index, Names, Value, CHECK, CURSOR, EDIT, IMAGE, PANEL, SLIDER};
+use super::{
+    offset, HashSet, Index, Names, Value, CHECK, CURSOR, EDIT, IMAGE, LABEL, PANEL, SLIDER,
+};
 
 impl Index<'_> {
     pub(super) fn cursor_tail(&self, getter: usize, kind: &str, imports: &Names) -> Option<()> {
@@ -173,7 +175,8 @@ impl Index<'_> {
                 return None;
             }
             match (kind, name, offset(&call[4])?) {
-                (IMAGE, "DialogControlFadeTransparency", 4)
+                (LABEL, "libNtve_gf_SetDialogItemText" | "DialogControlSetVisible", 3)
+                | (IMAGE, "DialogControlFadeTransparency", 4)
                 | (IMAGE, "libNtve_gf_SetDialogItemColor", 3)
                 | (CHECK, "libNtve_gf_DialogItemIsChecked", 2)
                 | (CHECK, "libNtve_gf_SetDialogItemChecked", 3)

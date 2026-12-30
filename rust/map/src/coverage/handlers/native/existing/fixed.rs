@@ -158,14 +158,41 @@ impl Existing {
                         .is_none()
             })
             .collect::<Vec<_>>();
-        if fields.is_empty()
-            && !schedule.fields.iter().any(|field| {
+        let pending = !fields.is_empty()
+            || schedule.fields.iter().any(|field| {
                 field.kind == "Control"
                     && projected
                         .persistent_parent(&field.path)
                         .is_some_and(|parent| projected.fixed_loop_owner(parent))
-            })
+            });
+        // A setter may have prevented a live link from being inferred.
+        // Look only at ordinary fallback rows with a fixed startup owner
+        // available, even when every window already has a verdict.
+        let mut captions = Vec::new();
+        if schedule
+            .fields
+            .iter()
+            .any(|f| f.kind == "Dialog" && projected.fixed_loop_owner(&f.path))
         {
+            for field in &schedule.fields {
+                let path = &field.path;
+                let [(axis, n)] = field.axes.as_slice() else {
+                    continue;
+                };
+                if field.kind == "Control"
+                    && axis == "i0"
+                    && self.kind(path) == Some("Control")
+                    && projected.kind(path).is_none()
+                    && dialogs.get(path).is_none()
+                    && !schedule.branches.contains_key(path)
+                    && !module.linking.sparse.contains(path)
+                    && module.empty_ui["external"].get(declaration(path)).is_none()
+                {
+                    captions.push((path, n));
+                }
+            }
+        }
+        if !pending && captions.is_empty() {
             return Ok(());
         }
         let source = &module.linking.marker_origin;
@@ -176,6 +203,24 @@ impl Existing {
         else {
             return Ok(());
         };
+        for (path, width) in captions {
+            let Some((parent, slots)) = facts.caption_loop(
+                path,
+                width.parse().unwrap_or(0),
+                &module.inventory.dialogs["live"]["startup"],
+                &module.linking.imports,
+                &module.triggers,
+            ) else {
+                continue;
+            };
+            if projected.fixed_loop_owner(&parent) {
+                projected.adopt_aligned(path, &parent, slots)?;
+                self.handles.remove(path);
+            }
+        }
+        if !pending {
+            return Ok(());
+        }
         let mut fixed = BTreeMap::new();
         for field in &fields {
             let Some(sizes) = field

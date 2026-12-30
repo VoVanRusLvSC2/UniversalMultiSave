@@ -250,3 +250,126 @@ fn alias_and_cursor_are_bound_per_site_and_listener() {
         );
     }
 }
+
+#[test]
+fn journaled_caption_needs_an_unconditional_final_constructor_and_a_fixed_owner() {
+    use super::super::super::super::projected::Projected;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+    let api = crate::coverage::frontend(&root).unwrap();
+    let cache = Cache::default();
+    let mut vm = Session::new(api.bundle("worker").unwrap(), false);
+    let ast = Analysis {
+        frontend: &api,
+        worker: &mut vm,
+        cache: &cache,
+        policy: Policy::Memory,
+    };
+    let source = SOURCE
+        .replace("void InitMap(){", "void InitMap(){InitGlobals();")
+        .replace("int search;", "int search; int hostId; int[5] values;")
+        .replace("gv_ui.search=c_invalidDialogControlId;", r#"
+            gv_ui.search=c_invalidDialogControlId;
+            for(i=0;i<5;i+=1){gv_ui.values[i]=c_invalidDialogControlId;}"#)
+        .replace("gv_windows[1]=DialogLastCreated();", "gv_ui.hostId=DialogLastCreated();")
+        .replace("parent=gv_windows[1];", "parent=gv_ui.hostId;")
+        .replace("bool Setup(", "int Span(int index){return index+1;} bool Setup(")
+        .replace("    IntLoopEnd();\n    return true;",r#"    IntLoopEnd();
+    IntLoopBegin(2,4);
+    for(;!IntLoopDone();IntLoopStep()){
+        next=Span(IntLoopCurrentDeprecated());
+        Add(c_triggerControlTypeLabel,parent,scratch,1.0,1.0,c_anchorTop,c_anchorTop,0.0,0.0);
+        libNtve_gf_SetDialogItemText(DialogControlLastCreated(),StringExternal("price")+IntToText(RandomInt(3,98)),PlayerGroupAll());
+        gv_ui.values[IntLoopCurrentDeprecated()]=DialogControlLastCreated();
+    }
+    IntLoopEnd();
+    return true;"#);
+    let source = source.replace(
+        "if(gv_ui.filters[1]",
+        r#"
+        DialogControlSetVisible(gv_ui.values[2],PlayerGroupSingle(1),false);
+        libNtve_gf_SetDialogItemText(gv_ui.values[2],StringToText("new"),PlayerGroupSingle(1));
+        if(gv_ui.filters[1]"#,
+    );
+    let path = "gv_ui.values[i0]";
+    let startup = json!({"fixed":[["gv_ui.hostId",["Host"]]]});
+    let triggers = json!({"initializers":[["host","Host"],["setup","Setup"]]});
+    let inspect = |source: &str| {
+        let tree = ast.project_tree(source).unwrap();
+        let ix = proof::Index::new(source, &tree, &triggers["initializers"])?;
+        ix.caption_loop(path, 5, &startup, &Names::new(), &triggers)
+    };
+    let (parent, slots) = inspect(&source).expect("startup label");
+    assert_eq!(parent, "gv_ui.hostId");
+    assert_eq!(
+        slots,
+        (2..=4).map(|k| (k, "c_triggerControlTypeLabel")).collect()
+    );
+    let mut projected = Projected::default();
+    projected.adopt_aligned(path, &parent, slots).unwrap();
+    let plan = Plan {
+        expanded: true,
+        ..Default::default()
+    };
+    let emit = |phase| {
+        let row = plan
+            .row(path, "Control", vec![("i0".into(), "5".into())], phase)
+            .unwrap();
+        projected.step(&plan, &row, true).unwrap()
+    };
+    let save = emit(Phase::Save);
+    for body in [
+        &save.code,
+        &save.checks.join("\n"),
+        &save.readback.join("\n"),
+    ] {
+        assert!(body.contains("UMSF50_PersistentChild(k,gv_ui.values[i0],gv_ui.hostId,"));
+    }
+    let prepare = emit(Phase::Prepare);
+    assert!(prepare.code.contains("UMSX_Control"));
+    assert!(!prepare.code.contains("RandomInt") && !prepare.code.contains("Add("));
+    for (from, to) in [
+        ("IntLoopBegin(2,4)", "IntLoopBegin(2,5)"),
+        ("i<5;i+=1", "i<4;i+=1"),
+        ("int next;", "int next; int c_triggerControlTypeLabel;"),
+        ("next=Span", "parent=0;next=Span"),
+        (
+            "InitGlobals();HostInit();",
+            "HostInit();InitGlobals();InitGlobals();",
+        ),
+        ("next=Span", "next=DialogControlLastCreated();next=Span"),
+        ("parent=gv_ui.hostId;", "parent=gv_windows[1];"),
+        ("HostInit();SetupInit();", "SetupInit();HostInit();"),
+        ("return index+1;", "IntLoopStep();return index;"),
+        ("RandomInt(3,98)", "External(3,98)"),
+        (
+            "IntToText(RandomInt",
+            "IntToText(DialogControlCreate(parent,1)+RandomInt",
+        ),
+        (
+            "PlayerGroupAll());\n        gv_ui.values",
+            "PlayerGroupSingle(2));\n        gv_ui.values",
+        ),
+        ("next=Span", "if(false){break;}next=Span"),
+        (
+            "gv_ui.values[IntLoop",
+            "Wait(1.0,c_timeGame);gv_ui.values[IntLoop",
+        ),
+        (
+            "gv_ui.values[IntLoop",
+            "gv_ui.values[1]=0;gv_ui.values[IntLoop",
+        ),
+        ("next=Span", "Unknown(gv_ui.values[3]);next=Span"),
+        (
+            "next=Span",
+            "DialogControlDestroy(gv_ui.values[2]);next=Span",
+        ),
+        (
+            "DialogControlSetVisible(gv_ui.values[2]",
+            "Unknown(gv_ui.values[2]",
+        ),
+    ] {
+        let changed = source.replace(from, to);
+        assert_ne!(changed, source);
+        assert!(inspect(&changed).is_none(), "unexpected proof after {to}");
+    }
+}
