@@ -135,6 +135,56 @@ fn rejects_stale_and_duplicate_listeners() {
     assert!(check_listeners(&data).is_err());
 }
 
+// Bind the writer to its destination as well as its bank key. Comparing
+// only the number of handoffs cannot detect a stale per-player index.
+fn handoffs(code: &str) -> io::Result<Vec<String>> {
+    if !code.contains("UMSF48_Handoff") {
+        return Ok(vec![]);
+    }
+    let words = stream(code.trim_start_matches('\u{feff}'))?;
+    let mut calls = vec![];
+    for (i, pair) in words.windows(2).enumerate() {
+        if pair != ["=", "UMSF48_Handoff"] {
+            continue;
+        }
+        let start = words[..i]
+            .iter()
+            .rposition(|t| matches!(*t, ";" | "{" | "}"))
+            .map_or(0, |p| p + 1);
+        let end = words[i..]
+            .iter()
+            .position(|t| *t == ";")
+            .ok_or_else(|| invalid("Incomplete control handoff"))?;
+        calls.push(words[start..i + end].join(" "));
+    }
+    Ok(calls)
+}
+fn verify_handoffs(data: &Value, script: &str) -> io::Result<()> {
+    let mut native = vec![];
+    for key in ["source", "runtime"] {
+        native.extend(handoffs(
+            data[key]
+                .as_str()
+                .ok_or_else(|| invalid("Missing executable source"))?,
+        )?);
+    }
+    let mut packed = handoffs(script)?;
+    native.sort_unstable();
+    packed.sort_unstable();
+    if native != packed {
+        return Err(invalid("Displaced control assignments differ"));
+    }
+    Ok(())
+}
+#[test]
+fn displaced_control_indices_must_match_the_worker() {
+    let code = "void F(){c[i]=UMSF48_Handoff(k,c[i],Last());}";
+    let data = serde_json::json!({"source":"","runtime":code});
+    verify_handoffs(&data, code).unwrap();
+    assert!(verify_handoffs(&data, &code.replacen("c[i]", "c[j]", 1)).is_err());
+    assert!(verify_handoffs(&data, &code.repeat(2)).is_err());
+}
+
 fn main() -> io::Result<()> {
     let mut args = env::args_os()
         .skip(1)
@@ -171,6 +221,7 @@ fn main() -> io::Result<()> {
     let folder = stage.path().join("reference.SC2Map");
     ums_map::archive::stage(&reference, &folder, &adapter)?;
     let script = fs::read_to_string(folder.join("MapScript.galaxy"))?;
+    verify_handoffs(&data, &script)?;
     dialogs::include_claims(&data, &folder)?;
     dialogs::verify(&data, script.trim_start_matches('\u{feff}'))?;
     if let Some(path) = report {
@@ -183,6 +234,8 @@ fn main() -> io::Result<()> {
         // A panel may be referenced by a suspended worker. Its frame and
         // capability evidence belong to the full report, outside UI rows.
         ums_galaxy::transfer::registry::packed::panels::verify(&words, &rows).map_err(invalid)?;
+        ums_galaxy::transfer::registry::packed::owners::verify_graph(&words, &rows, true)
+            .map_err(invalid)?;
     }
     let expected = parking::inventory(script.trim_start_matches('\u{feff}')).map_err(invalid)?;
     for key in actual

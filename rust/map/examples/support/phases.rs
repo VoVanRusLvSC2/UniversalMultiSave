@@ -134,6 +134,30 @@ pub(super) fn verify_with_layouts(
             == 1
     };
     let mut visited = HashSet::new();
+    if let Some(steps) = children
+        .and_then(|c| c.get("live"))
+        .and_then(|v| v.get("links"))
+    {
+        for row in steps
+            .as_array()
+            .ok_or_else(|| invalid("Invalid live links"))?
+        {
+            let path = row[0]
+                .as_str()
+                .ok_or_else(|| invalid("Missing live path"))?;
+            if !visited.insert(path.to_owned()) {
+                return Err(invalid(format!("Duplicate live control {path}")));
+            }
+            let guards: [String; 2] = serde_json::from_value(row[2].clone())?;
+            for (phase, source) in [names[1], names[6]].into_iter().zip(guards) {
+                if !matches_once(phase, &stream(&source)?) {
+                    return Err(invalid(format!(
+                        "Incorrect parent guard for {path} in {phase}"
+                    )));
+                }
+            }
+        }
+    }
     for key in ["indexed", "scalar"] {
         let Some(plan) = children.and_then(|c| c.get(key)).filter(|v| !v.is_null()) else {
             continue;

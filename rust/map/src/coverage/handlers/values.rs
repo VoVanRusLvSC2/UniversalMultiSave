@@ -79,7 +79,7 @@ pub(super) fn compile(
     includes: &Names,
     source: &str,
     ast: &mut Analysis,
-) -> Result<Value, Failure> {
+) -> Result<(Value, ums_galaxy::transfer::Routes), Failure> {
     let candidates = Candidates::collect(&fields, &inventory.handles.boards, true)
         .map_err(Failure::InvalidPlan)?;
     let dims = candidates
@@ -99,6 +99,11 @@ pub(super) fn compile(
     let layout = candidates
         .resolve(origins, &Names::new(), true)
         .map_err(Failure::InvalidPlan)?;
+    let selections = layout
+        .aliases
+        .iter()
+        .map(|(dest, i)| (declaration(dest), fields[*i].path.clone()))
+        .collect();
     project(
         fields,
         &inventory.handles.boards,
@@ -106,6 +111,7 @@ pub(super) fn compile(
         layout.sparse,
         ages,
     )
+    .map(|v| (v, selections))
     .map_err(Failure::InvalidPlan)
 }
 

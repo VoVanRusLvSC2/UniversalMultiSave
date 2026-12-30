@@ -11,6 +11,7 @@ use ums_recovery::{analysis::Analysis, Failure};
 
 #[derive(Default)]
 pub(super) struct Imports {
+    pub cursor_sources: ums_recovery::analysis::cursors::Sources,
     pub areas: super::areas::Candidates,
     pub startup: super::timers::Imported,
     pub vision: std::collections::HashMap<String, i32>,
@@ -157,6 +158,7 @@ impl Imports {
                         result.areas.targets.insert(key, ids.into_iter().collect());
                     }
                 }
+                result.cursor_sources.push((lib.clone(), script.clone()));
                 result.areas.providers.push(script);
                 result.references.extend(plan.references);
                 callbacks.extend(plan.callbacks);

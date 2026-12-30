@@ -19,6 +19,7 @@ use ums_galaxy::{
 };
 
 pub(super) struct Inputs<'a> {
+    pub selections: &'a Routes,
     pub worker_images: &'a BTreeMap<String, (String, String)>,
     pub indexed: &'a ums_galaxy::inventory::widget_sites::slots::Plan,
     pub private: &'a ums_recovery::analysis::private_widgets::Private,
@@ -188,7 +189,11 @@ fn control(child: &str, row: &Value) -> Result<Control, Failure> {
     })
 }
 
-pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<Value, Failure> {
+pub(super) fn compile(
+    ast: &mut Analysis<'_>,
+    scripts: super::live_ui::Executable<'_>,
+    mut input: Inputs<'_>,
+) -> Result<Value, Failure> {
     let data = input.projection;
     let builders = object(data, "dialogs")?;
     let children = object(data, "children")?;
@@ -277,7 +282,7 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
         builders: layout.builders.clone(),
         parents: layout.parents,
         specialized: input.stock.clone(),
-        shared: blocked,
+        shared: blocked.clone(),
         workers: workers(input.receipts),
         images,
         imports: input.imports.clone(),
@@ -429,7 +434,7 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
         let owner = text(&row[0])?;
         let (code, note) = dialogs::constructor(child, Some(&owner), &body, &key);
         notes.extend(note);
-        helpers.push((child, "Control", code));
+        helpers.push((child.clone(), "Control", code));
         let widget = Widget {
             parent: Some(owner),
             scroll: bindings.scroll.contains(child),
@@ -469,7 +474,7 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
         let body =
             ast.guarded_dialog(overrides.remove(path).unwrap_or(text(recipe)?), &key, false)?;
         let (code, _) = dialogs::constructor(path, None, &body, &key);
-        helpers.push((path, "Dialog", code));
+        helpers.push((path.clone(), "Dialog", code));
     }
     let recipes: BTreeMap<_, _> = data
         .as_object()
@@ -482,6 +487,8 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
                     | "startupEdges"
                     | "sharedStartup"
                     | "functions"
+                    | "ownerGlobals"
+                    | "ownerLazy"
                     | "widgets"
                     | "wholeRecords"
                     | "sharedUses"
@@ -492,9 +499,30 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
             )
         })
         .collect();
+    let mut reserved: Names = blocked.clone();
+    reserved.extend(input.worker_images.keys().cloned());
+    reserved.extend(policy.children.iter().cloned());
+    reserved.extend(policy.private.iter().cloned());
+    reserved.extend(input.stock.iter().cloned());
+    for parts in [&indexed, &scalar, &scalar["retained"]] {
+        for step in parts["steps"].as_array().into_iter().flatten() {
+            reserved.insert(text(&step[0])?);
+        }
+    }
+    let live =
+        ast.in_project(|tree| super::live_ui::compile(tree, &input, &fields, &reserved, scripts))?;
+    for (name, recipe, release_image) in
+        serde_json::from_value::<Vec<(String, String, bool)>>(live["windows"].clone())
+            .map_err(invalid)?
+    {
+        let key = binding_key(&name, "Dialog");
+        let body = ast.guarded_dialog(recipe, &key, release_image)?;
+        let (code, _) = dialogs::constructor(&name, None, &body, &key);
+        helpers.push((name, "Dialog", code));
+    }
     let private = policy.private.into_iter().collect::<BTreeSet<_>>();
     let direct = policy.direct.into_iter().collect::<BTreeMap<_, _>>();
     Ok(
-        json!({"indexed":indexed,"scalar":scalar,"sharedSteps":shared_steps,"captionSteps":caption_steps,"delayed":delayed,"selectors":selectors,"captions":captions,"registered":registered,"recipes":recipes,"steps":steps,"checks":checks,"readback":readback,"stages":stages,"shared":shared_notes,"helpers":helpers,"private":private,"flags":direct,"modules":policy.lines,"report":notes,"deferred":deferred}),
+        json!({"live":live,"indexed":indexed,"scalar":scalar,"sharedSteps":shared_steps,"captionSteps":caption_steps,"delayed":delayed,"selectors":selectors,"captions":captions,"registered":registered,"recipes":recipes,"steps":steps,"checks":checks,"readback":readback,"stages":stages,"shared":shared_notes,"helpers":helpers,"private":private,"flags":direct,"modules":policy.lines,"report":notes,"deferred":deferred}),
     )
 }

@@ -504,6 +504,28 @@ does not establish independent readback of every rendered property.
 These comparisons measure the Rust port against existing archives. They do
 not measure gameplay or reduce the reference Partial count.
 
+## Live control ownership and constructor replay
+
+The native handler path uses the original Recovery tree to resolve a
+control's parent and selectors. Imported functions can refine cursor
+effects only when the second analysis preserves the original writers and
+registrations. Constructors that publish the child themselves are analyzed
+in the project parser. A split child must have independent allocation
+evidence. The lowered script is checked again before inserting handoffs.
+
+Across the twelve R3055 archives, R3288 matched 398 live parent bindings
+and 375 native control types. The other 23 have parent guards only. The
+comparison includes four mixed-array ranges, six branch-owned fields,
+41 guarded cursor bindings, 14 checkbox routes and 34 handoff writes in
+eight displaced button arrays. The two additional window factories
+reconstruct 21 startup fields and 17 named form children respectively.
+
+The field verifier compares the evidence as a multiset. The archive
+verifier checks save and prepare guard tokens, the complete window helper
+definitions, assignment destinations and the packed ownership graph.
+These checks do not cover every property transfer or simulate a running
+client. Expanded publication still requires the existing build driver.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

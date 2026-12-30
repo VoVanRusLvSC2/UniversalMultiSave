@@ -69,7 +69,7 @@ fn evidence(info: &Value, name: &str, parent: &str, uses: &Uses) -> Result<Evide
     })
 }
 
-fn facts(w: &Value) -> Result<(Inventory, Facts), Failure> {
+pub(super) fn facts(w: &Value) -> Result<(Inventory, Facts), Failure> {
     let mut inventory = Inventory {
         sites: decode!(w["widgetOwners"]),
         destroyed: decode!(w["destroyed"]),

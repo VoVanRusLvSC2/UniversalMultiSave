@@ -28,7 +28,7 @@ macro_rules! decode {
         serde_json::from_value($v.clone()).map_err(invalid)?
     };
 }
-fn effects(row: &Value) -> Result<(String, Effects), Failure> {
+pub(super) fn effects(row: &Value) -> Result<(String, Effects), Failure> {
     Ok((
         text(&row[0])?,
         Effects {
@@ -40,7 +40,7 @@ fn effects(row: &Value) -> Result<(String, Effects), Failure> {
         },
     ))
 }
-fn locations(data: &Value, key: &str) -> Result<Vec<(usize, String)>, Failure> {
+pub(super) fn locations(data: &Value, key: &str) -> Result<Vec<(usize, String)>, Failure> {
     rows(data, key)
         .map(|row| Ok((decode!(row[0]), text(&row[1])?)))
         .collect()

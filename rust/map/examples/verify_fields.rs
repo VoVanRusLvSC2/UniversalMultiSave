@@ -3,6 +3,8 @@
 //! the runtime codec, its status or the success of a subsequent restore.
 #[path = "support/clocks.rs"]
 mod clocks;
+#[path = "support/live_ui.rs"]
+mod live_ui;
 #[path = "support/private_ui.rs"]
 mod private_ui;
 #[path = "support/sight.rs"]
@@ -607,6 +609,7 @@ fn main() -> io::Result<()> {
     let shared: Vec<String> = serde_json::from_value(family["shared"].clone())?;
     let reference: std::collections::HashSet<_> = report.lines().collect();
     private_ui::verify(&data, &report)?;
+    live_ui::verify(&family["live"], &report)?;
     for row in &shared {
         if !reference.contains(row.as_str()) {
             return Err(invalid(format!("Unexpected shared evidence {row}")));

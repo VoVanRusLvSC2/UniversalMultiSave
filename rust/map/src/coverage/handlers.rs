@@ -192,6 +192,9 @@ mod imports;
 mod indexed_ui;
 mod inventory;
 mod layouts;
+mod live_providers;
+mod live_ui;
+mod live_windows;
 mod loop_ui;
 mod media;
 mod observers;
@@ -712,7 +715,7 @@ impl Compiler<'_> {
                 axes: f.axes.clone(),
             })
             .collect();
-        let values = values::compile(
+        let (values, selections) = values::compile(
             &inventory,
             &imported.ages,
             groups.values,
@@ -733,9 +736,30 @@ impl Compiler<'_> {
             includes: &scope.include,
         }
         .compile(declarations)?;
+        let providers = live_providers::Providers::connect(
+            &mut tree,
+            &combined,
+            &mut inventory.dialogs,
+            imported.cursor_sources,
+            &scope.include,
+        )?;
+        let anchors = inventory
+            .layouts
+            .rules
+            .iter()
+            .filter(|(p, r)| !p.contains('[') && r.len() == 1)
+            .map(|(p, _)| p.clone())
+            .collect();
         inventory.dialogs = dialog_families::compile(
             &mut ast,
+            live_ui::Executable {
+                code: &mut output.code,
+                workers: &mut output.runtime.frames.script,
+                waits: &output.runtime.frames.sites,
+                anchors,
+            },
             dialog_families::Inputs {
+                selections: &selections,
                 worker_images: &worker_images,
                 indexed: &anonymous,
                 private: &panels.registered,
@@ -751,6 +775,7 @@ impl Compiler<'_> {
                 triggers: &compiled.artifact,
             },
         )?;
+        providers.describe(&mut tree, &combined, &mut inventory.dialogs)?;
         let layouts = std::mem::take(&mut inventory.layouts)
             .compile(
                 controls,

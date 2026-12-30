@@ -252,6 +252,8 @@ impl Inputs<'_> {
                     dispatch.extend(entries);
                 }
                 // Transfer the linked AST only after the layout and dormant passes.
+                dialogs["ownerLazy"] = tree["lazy"].take();
+                dialogs["ownerGlobals"] = tree["state"]["globals"].take();
                 dialogs["widgets"] = tree["widgets"].take();
                 let mut read = |key: &str| {
                     tree.get_mut(key)
