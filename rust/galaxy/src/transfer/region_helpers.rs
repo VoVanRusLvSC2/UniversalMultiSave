@@ -1,6 +1,7 @@
 //! Generate the bounded helper functions used by the region transfer rows.
 pub mod audit;
 pub mod identities;
+pub mod vision;
 use crate::{inventory::shapes::MAX_CELLS, keys::binding_key, transfer::Names};
 use std::collections::BTreeMap;
 

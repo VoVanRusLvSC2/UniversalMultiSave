@@ -50,11 +50,21 @@ fn note(path: &str, complete: bool, detail: &str) -> String {
 
 pub fn rectangle(path: &str, ids: &[String], effects: &[String]) -> Plan {
     let codes = ids.join(",");
-    let detail = if effects.is_empty() {
-        ""
-    } else {
-        " External effects need separate verification."
-    };
+    let mut detail = String::new();
+    let mut calls = vec![];
+    for effect in effects {
+        if effect == "UnlistedOrigin" {
+            detail.push_str(" A placement is absent from Regions. Only witnessed rectangles can be captured as geometry.");
+        } else {
+            calls.push(effect.split('/').next().unwrap_or(effect));
+        }
+    }
+    if !calls.is_empty() {
+        detail.push_str(&format!(
+            " External effects need separate verification ({})",
+            calls.join(", ")
+        ));
+    }
     let mut plan = Plan::new(
         Role::Mixed(format!("MixedRect49:{codes}")),
         note(
@@ -173,6 +183,16 @@ mod tests {
         let external = rectangle("r", &ids, &["UnlistedOrigin".into()]);
         assert!(external.notes[0].starts_with("Partial\t"));
         assert!(external.notes[1].ends_with("\tUnlistedOrigin"));
+        assert!(external.notes[0].contains("absent from Regions"));
+        assert!(!external.notes[0].contains("External effects"));
+        let visible = rectangle(
+            "r",
+            &ids,
+            &["VisRevealerCreate/2/1".into(), "UnlistedOrigin".into()],
+        );
+        assert!(visible.notes[0].starts_with("Partial\t"));
+        assert!(visible.notes[0].contains("absent from Regions"));
+        assert!(visible.notes[0].contains("VisRevealerCreate"));
     }
     #[test]
     fn startup_and_private_fields_do_not_borrow_rectangles() {

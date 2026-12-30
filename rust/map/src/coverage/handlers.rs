@@ -707,6 +707,7 @@ impl Compiler<'_> {
             &mut ast,
             &regions,
             &groups.areas,
+            vision.capture.contains(&"UMSR47_SaveVision();"),
             &combined,
             &mut output,
             &mut includes,

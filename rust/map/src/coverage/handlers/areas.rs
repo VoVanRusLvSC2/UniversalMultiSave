@@ -79,19 +79,25 @@ use ums_galaxy::inventory::{
 use ums_galaxy::transfer::{region_helpers, router::Router};
 use ums_recovery::analysis::region_origins::Regions as Origins;
 
+pub(super) struct Witness {
+    sites: usize,
+    vision: bool,
+}
+
 /// An unlisted placement cannot prove which constructor supplied the current
 /// value. Only instrument a unique component, after all worker rewrites.
 pub(super) fn witnesses(
     ast: &mut Analysis<'_>,
     origins: &Origins,
     fields: &[Field],
+    vision: bool,
     source: &str,
     output: &mut super::expanded::Output,
     includes: &mut [(String, String)],
-) -> Result<BTreeMap<String, usize>, Failure> {
+) -> Result<BTreeMap<String, Witness>, Failure> {
     use ums_galaxy::{keys::binding_key, transfer::publications};
     let mut counts = BTreeMap::new();
-    for (path, (_, _, missing)) in &origins.rectangles {
+    for (path, (_, effects, missing)) in &origins.rectangles {
         if missing.is_empty()
             || path.contains('.')
             || !fields.iter().any(|f| f.path == *path && f.axes.is_empty())
@@ -130,20 +136,33 @@ pub(super) fn witnesses(
             rectangles: vec![reserved[0].clone()],
             ..Default::default()
         };
-        let (changed, _) =
+        let (mut changed, _) =
             publications::render(body, "", edits, &declarations).map_err(Failure::InvalidPlan)?;
+        let linked = vision
+            && effects.iter().any(|e| e == "VisRevealerCreate/2/1")
+            && !std::iter::once(&output.code)
+                .chain([&output.runtime.frames.script])
+                .chain(includes.iter().map(|(_, text)| text))
+                .any(|s| s.contains(&format!("UMSF50_VisionRect{key}")))
+            && region_helpers::vision::bind(&mut changed, path);
         if let Some(i) = index {
             super::replace_include(includes, &mut output.files, i, changed)?;
         } else {
             output.code = changed;
         }
-        counts.insert(path.clone(), count);
+        counts.insert(
+            path.clone(),
+            Witness {
+                sites: count,
+                vision: linked,
+            },
+        );
     }
     Ok(counts)
 }
 
 pub(super) struct Fields<'a> {
-    pub witnesses: BTreeMap<String, usize>,
+    pub witnesses: BTreeMap<String, Witness>,
     pub aliases: Names,
     pub origins: &'a Origins,
     pub placed: &'a [i32],
@@ -207,6 +226,7 @@ impl Fields<'_> {
         };
         let mut report = vec![];
         let mut available = Names::new();
+        let mut vision = Vec::new();
         let mut rows = vec![];
         for field in fields {
             // The external provider already emitted the ordinal and origin witness.
@@ -231,7 +251,8 @@ impl Fields<'_> {
                 .select(&field, "region")
                 .ok_or_else(|| format!("Missing region policy for {path}"))?;
             if decision.probe {
-                if let Some(count) = self.witnesses.get(&path) {
+                if let Some(witness) = self.witnesses.get(&path) {
+                    let count = witness.sites;
                     let (ids, effects, missing) = &o.rectangles[&path];
                     let mut effects = effects.clone();
                     effects.push("UnlistedOrigin".into());
@@ -246,6 +267,10 @@ impl Fields<'_> {
                         .collect::<Vec<_>>()
                         .join(",");
                     report.push(format!("RectangleWitness50\t{path}\t{count}\t{absent}"));
+                    if witness.vision {
+                        vision.push(region_helpers::vision::definition(&path));
+                        report.push(format!("RectangleVision50\t{path}"));
+                    }
                 }
             }
             report.extend(decision.notes);
@@ -293,11 +318,12 @@ impl Fields<'_> {
             report.push(claim.evidence);
             plan.geometries.insert(claim.path, claim.recipe);
         }
-        let helpers = region_helpers::emit(
+        let mut helpers = region_helpers::emit(
             plan.geometries.clone().into_iter().collect(),
             width,
             self.witnesses.into_keys().collect(),
         )?;
+        helpers.extend(vision);
         let steps = super::values::steps(rows, &plan, &Router::default())?;
         let unions = facts
             .unions

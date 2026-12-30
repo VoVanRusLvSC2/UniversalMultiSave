@@ -135,6 +135,7 @@ pub fn verify_mixed(
     manifest: Option<&BTreeSet<i64>>,
 ) -> Result<(), String> {
     let mut witnesses = HashMap::new();
+    let mut vision = BTreeSet::new();
     let mut entries = vec![];
     for row in rows {
         if let Some(raw) = row.strip_prefix("RectangleWitness50\t") {
@@ -157,6 +158,10 @@ pub fn verify_mixed(
             if count == 0 || witnesses.insert(*path, count).is_some() {
                 return Err(format!("Duplicate or empty rectangle witness {path}"));
             }
+        } else if let Some(path) = row.strip_prefix("RectangleVision50\t") {
+            if !vision.insert(path) {
+                return Err(format!("Duplicate rectangle vision witness {path}"));
+            }
         } else if row.starts_with("MixedRect49\t") {
             entries.push(row)
         }
@@ -166,7 +171,8 @@ pub fn verify_mixed(
         .copied()
         .filter(|w| w.starts_with("UMSF49_MixedAllowed"))
         .collect();
-    if present.is_empty() && entries.is_empty() && witnesses.is_empty() {
+    super::vision::verify(words, &vision)?;
+    if present.is_empty() && entries.is_empty() && witnesses.is_empty() && vision.is_empty() {
         return Ok(());
     }
     let script = Script::parse(words)?;
@@ -194,6 +200,10 @@ pub fn verify_mixed(
             return Err(format!("Missing mixed region coverage {path}"));
         }
         let proof = witnesses.remove(*path);
+        if vision.remove(*path) && (proof.is_none() || !effects.contains(&"VisRevealerCreate/2/1"))
+        {
+            return Err(format!("Unproven rectangle vision source {path}"));
+        }
         if proof.is_some() != effects.contains(&"UnlistedOrigin") {
             return Err(format!("Missing rectangle witness {path}"));
         }
@@ -207,7 +217,7 @@ pub fn verify_mixed(
             &[],
         )?;
     }
-    if !present.is_empty() || !witnesses.is_empty() {
+    if !present.is_empty() || !witnesses.is_empty() || !vision.is_empty() {
         return Err("Unreported mixed region helper".into());
     }
     Ok(())
