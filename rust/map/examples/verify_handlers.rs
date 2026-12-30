@@ -180,6 +180,9 @@ fn main() -> io::Result<()> {
             .collect::<Vec<_>>();
         let words = stream(script.trim_start_matches('\u{feff}'))?;
         ums_galaxy::vision::packed::transaction(&words, &rows).map_err(invalid)?;
+        // A panel may be referenced by a suspended worker. Its frame and
+        // capability evidence belong to the full report, outside UI rows.
+        ums_galaxy::transfer::registry::packed::panels::verify(&words, &rows).map_err(invalid)?;
     }
     let expected = parking::inventory(script.trim_start_matches('\u{feff}')).map_err(invalid)?;
     for key in actual

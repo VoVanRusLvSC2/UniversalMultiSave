@@ -263,6 +263,7 @@ pub(super) fn verify_with_layouts(
         let isolated: HashMap<String, String> = serde_json::from_value(plan["isolated"].clone())?;
         paths.extend(isolated.keys().map(String::as_str));
         let steps: Vec<[String; 8]> = serde_json::from_value(plan["steps"].clone())?;
+        verify_panel_order(&report, steps.iter().map(|s| s[0].as_str()))?;
         for [path, save, prepare, index, check, readback, links, fade] in steps {
             if !paths.remove(path.as_str()) || !visited.insert(path.clone()) {
                 return Err(invalid(format!(
@@ -579,4 +580,56 @@ pub(super) fn verify_with_layouts(
         }
     }
     Ok(())
+}
+
+// Individual snippets can all match while the new compiler emits siblings
+// in the wrong order. Check the native sequence independently of the archive.
+fn verify_panel_order<'a>(rows: &[String], paths: impl Iterator<Item = &'a str>) -> io::Result<()> {
+    let order: std::collections::HashMap<_, _> = paths.enumerate().map(|(i, p)| (p, i)).collect();
+    let rank = |path: &str| {
+        order
+            .get(path)
+            .copied()
+            .ok_or_else(|| invalid(format!("Missing panel transfer {path}")))
+    };
+    for row in rows {
+        if let Some(item) = row.strip_prefix("PanelRepair49\tControl\t") {
+            let mut columns = item.split('\t');
+            let child = columns.next().unwrap_or_default();
+            let parent = columns.next().unwrap_or_default();
+            if rank(parent)? >= rank(child)? {
+                return Err(invalid(format!("Late parent {parent} for {child}")));
+            }
+        } else if let Some(item) = row.strip_prefix("PanelOrder49\tControl\t") {
+            let (parent, children) = item
+                .split_once('\t')
+                .ok_or_else(|| invalid("Invalid panel order"))?;
+            let mut last = rank(parent)?;
+            for child in children.split(',') {
+                let current = rank(child)?;
+                if current <= last {
+                    return Err(invalid(format!("Misordered panel child {child}")));
+                }
+                last = current;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn retained_children_follow_their_parent_and_each_other() {
+    let rows = [
+        "PanelOrder49\tControl\tpanel\ticon,label".into(),
+        "PanelRepair49\tControl\ticon\tpanel\tImage\tTemplate".into(),
+    ];
+    assert!(verify_panel_order(&rows, ["panel", "icon", "label"].into_iter()).is_ok());
+    for bad in [
+        ["panel", "label", "icon"],
+        ["icon", "panel", "label"],
+        ["panel", "icon", "unrelated"],
+    ] {
+        assert!(verify_panel_order(&rows, bad.into_iter()).is_err());
+    }
+    assert!(verify_panel_order(&rows[1..], ["icon", "panel"].into_iter()).is_err());
 }
