@@ -10,7 +10,7 @@ use ums_galaxy::{
     transfer::{
         art_order,
         builder_surfaces::{self, Candidate, Graph, Origin},
-        dialogs, names,
+        dialogs, names, pair_history,
         pipeline::{Pipeline, Program},
         publications,
         registry::packed::parked,
@@ -106,7 +106,7 @@ pub(super) struct Dialogs {
     checks: Vec<String>,
     // Each promotion consumes the original pending verdict exactly once.
     edits: Vec<(String, String)>,
-    family_history: bool,
+    history_groups: art_order::Children,
     art_order: bool,
 }
 
@@ -189,9 +189,12 @@ impl Dialogs {
                         return Err(format!("Ambiguous window candidate {name}"));
                     }
                 }
-                ["ScrollFrame50", child, owner, handler, _, _]
+                ["ScrollFrame50", child, owner, handler, local, _]
                     if m.linking.widgets.get(*child).is_some_and(|c| c.scroll) =>
                 {
+                    graph
+                        .scroll_locals
+                        .insert(child.to_string(), local.to_string());
                     graph
                         .scroll
                         .insert(child.to_string(), (owner.to_string(), handler.to_string()));
@@ -201,16 +204,27 @@ impl Dialogs {
         }
         out.private(&closed, recipes, &evidence, m)?;
         let mut sites = candidates(recipes)?;
+        if graph.pending.keys().any(|p| p.contains('.')) {
+            let script = format!("{}\n{}", m.output.code, m.output.runtime.frames.script);
+            if let Ok(index) = builder_surfaces::records::Index::parse(&script) {
+                for path in graph.pending.keys().filter(|p| p.contains('.')) {
+                    let Some(recipe) = recipes["dialogs"][path].as_str() else {
+                        continue;
+                    };
+                    if !sites.contains_key(path) {
+                        if let Some(site) = index.candidate(path, recipe, &graph) {
+                            sites.insert(path.clone(), site);
+                        }
+                    }
+                }
+            }
+        }
         // A constructor rewrite can remove a suffix owned by another route.
         // Match the exact order still present in the guarded, linked helper.
         sites.retain(|path, candidate| {
             graph.builders.contains(path)
                 && constructor(data, path).is_ok_and(|words| {
-                    words
-                        .windows(3)
-                        .filter(|w| w[1..] == ["=", "DialogControlLastCreated"])
-                        .map(|w| w[0])
-                        .eq(candidate.members.iter().map(String::as_str))
+                    builder_surfaces::published_members(&words).as_ref() == Some(&candidate.members)
                 })
         });
         let mut result = builder_surfaces::Output::default();
@@ -271,11 +285,12 @@ impl Dialogs {
             let proof = format!("DialogLifetime\tDialog\t{p}\tPrivate constructor, 0 children, explicit absence");
             closed.available.contains(*p) && evidence.contains(&proof)
         }).cloned().collect();
-        if !ui.pairs.history
-            && ((!art.is_empty() && art.len() == artwork.len())
-                || (artwork.is_empty() && !recurring.is_empty()))
+        let pair_extent = ui.pairs.members.values().map(|(_, n)| *n).sum::<usize>();
+        if art.len() == artwork.len()
+            && (!art.is_empty() || !recurring.is_empty())
+            && (!ui.pairs.history || pair_extent + art.len() + recurring.len() <= 64)
         {
-            out.history(m, ast, art, recurring, &evidence)?;
+            out.history(m, ast, art, recurring, &evidence, ui.pairs.history)?;
         }
         Ok(out)
     }
@@ -635,16 +650,13 @@ impl Dialogs {
         art: Vec<String>,
         groups: art_order::Children,
         evidence: &[String],
+        pairs: bool,
     ) -> Result<(), String> {
-        let family = art.is_empty();
-        let paths = if family {
-            groups.keys().cloned().collect::<Vec<_>>()
-        } else {
-            art
-        };
+        let family = !groups.is_empty() || pairs;
+        let paths = groups.keys().chain(&art).cloned().collect::<Vec<_>>();
         let workers = &m.output.runtime.frames.script;
         let source = format!("{}\n{workers}", m.output.code);
-        if source.contains("UMSF49_ArtHandoff") || source.contains("UMSF50_Publish") {
+        if source.contains("UMSF49_ArtHandoff") || source.contains("UMSF50_Publish") != pairs {
             return Ok(());
         }
         // Prior worker and UI transformations may have moved every offset.
@@ -653,6 +665,10 @@ impl Dialogs {
             .project_tree(&source)
             .map_err(|e| format!("Dialog publication tree: {e:?}"))?;
         let Some(edits) = publication_edits(&tree, &paths, family)? else {
+            // New scalar candidates must never displace a verified artwork plan.
+            if !groups.is_empty() && !art.is_empty() && !pairs {
+                return self.history(m, ast, art, Default::default(), evidence, false);
+            }
             return Ok(());
         };
         let members = paths
@@ -665,7 +681,7 @@ impl Dialogs {
             digests.insert(path.clone(), art_order::fingerprint(&body));
         }
         let decl = publications::Declarations {
-            family,
+            family: family && !pairs,
             art: !family,
             ..Default::default()
         };
@@ -675,11 +691,8 @@ impl Dialogs {
             template!("FixedWindow49").into(),
         ]);
         if family {
-            self.modules.extend(art_order::family(&members, &groups)?);
-            self.checks
-                .push("    if (!UMSF50_FamilyHistory(1)) { return false; }".into());
-            self.family_history = true;
-            for (path, controls) in groups {
+            self.history_groups = groups;
+            for (path, controls) in &self.history_groups {
                 let key = format!("Partial\tDialog\t{path}\tRetained dialog.");
                 let update = self
                     .edits
@@ -694,7 +707,7 @@ impl Dialogs {
                     .join(",");
                 self.notes.push(format!(
                     "FamilyHistory50\tDialog\t{path}\t{names}\t{}",
-                    digests[&path]
+                    digests[path]
                 ));
                 for (child, kind, _) in controls {
                     if kind == "c_triggerControlTypeProgressBar" {
@@ -711,21 +724,29 @@ impl Dialogs {
                     }
                 }
             }
-        } else {
-            self.art_order = members.len() > 1;
+        }
+        if !art.is_empty() {
+            self.art_order = !family && art.len() > 1;
             self.modules.push(template!("PrivateWindow49").into());
-            self.modules.push(art_order::history(members.len(), false));
-            for (i, (path, key, _)) in members.iter().enumerate() {
+            if !family {
+                self.modules.push(art_order::history(art.len(), false));
+            }
+            for (i, path) in art.iter().enumerate() {
                 let mut window = private_window(vec![]);
-                window.art = true;
-                window.first_art = self.art_order && i == 0;
+                if family {
+                    self.history_groups.insert(path.clone(), vec![]);
+                    self.notes.push(format!("ArtFamily50\tDialog\t{path}"));
+                } else {
+                    window.art = true;
+                    window.first_art = self.art_order && i == 0;
+                    self.modules.push(
+                        template!("ArtPrepare49")
+                            .replace("@key", &binding_key(path, "Dialog"))
+                            .replace("@owner", path),
+                    );
+                    self.notes.push(format!("ArtHistory49\tDialog\t{path}"));
+                }
                 self.windows.insert(path.clone(), window);
-                self.modules.push(
-                    template!("ArtPrepare49")
-                        .replace("@key", key)
-                        .replace("@owner", path),
-                );
-                self.notes.push(format!("ArtHistory49\tDialog\t{path}"));
                 self.notes
                     .push(format!("ArtWindow49\tDialog\t{path}\t{}", digests[path]));
             }
@@ -734,13 +755,13 @@ impl Dialogs {
                 self.checks
                     .push("    if (!UMSF49_ArtOrder(1)) { return false; }".into());
             }
-            let pending = paths
+            let pending = art
                 .iter()
                 .enumerate()
                 .map(|(i, p)| (p.clone(), i))
                 .collect();
             self.notes.extend(
-                art_order::certify(pending, paths.into_iter().collect())
+                art_order::certify(pending, art.into_iter().collect())
                     .into_iter()
                     .map(|(_, r)| r),
             );
@@ -795,12 +816,12 @@ impl Dialogs {
             return Some("list-journal50");
         }
         let w = self.windows.get(path)?;
-        Some(if w.art {
+        Some(if self.history_groups.contains_key(path) {
+            "family-history50"
+        } else if w.art {
             "art-history49"
         } else if w.parked {
             "parked50"
-        } else if !w.conditional.is_empty() && self.family_history {
-            "family-history50"
         } else if !w.conditional.is_empty() {
             "conditional50"
         } else if w.private_children.is_some() {
@@ -814,11 +835,13 @@ impl Dialogs {
     pub fn install(
         &self,
         setup: &mut Setup,
+        pairs: &pair_history::Plans,
         lines: &mut Vec<String>,
         checks: &mut Vec<String>,
         report: &mut Vec<String>,
     ) -> Result<(), String> {
-        if (self.family_history || self.art_order) && (setup.family_history || setup.art_order) {
+        let joint = setup.family_history || !self.history_groups.is_empty();
+        if (self.art_order && setup.art_order) || (joint && (self.art_order || setup.art_order)) {
             return Err("Conflicting window history owners".into());
         }
         let mut edits = BTreeMap::new();
@@ -843,7 +866,19 @@ impl Dialogs {
                 lines.push(module.clone());
             }
         }
-        setup.family_history |= self.family_history;
+        if joint {
+            let plans = if setup.family_history {
+                pairs.clone()
+            } else {
+                Default::default()
+            };
+            lines.extend(pair_history::render_with(
+                plans,
+                self.history_groups.clone(),
+            )?);
+            checks.push("    if (!UMSF50_FamilyHistory(1)) { return false; }".into());
+            setup.family_history = true;
+        }
         setup.art_order |= self.art_order;
         checks.extend_from_slice(&self.checks);
         report.extend_from_slice(&self.notes);

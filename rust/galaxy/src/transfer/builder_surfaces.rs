@@ -1,9 +1,42 @@
 //! Resolve builder ownership once the child graph and trigger routes are final.
 //! A constructor alone says nothing about whether an absent family may be
 //! retired, or whether the trigger can produce a second generation.
+pub mod records;
 use super::{dialogs, startup::Pending, Names, Routes};
 use crate::keys::binding_key;
 use std::collections::{BTreeMap, HashMap, HashSet};
+
+/// Recover the complete lvalue from each publication in the linked builder.
+/// A suffix is not an identity: two records can have the same member name.
+/// Indexed writes require an axis proof and cannot use this scalar route.
+pub fn published_members(words: &[&str]) -> Option<Vec<String>> {
+    let mut result = Vec::new();
+    for (eq, pair) in words.windows(2).enumerate() {
+        if pair != ["=", "DialogControlLastCreated"] {
+            continue;
+        }
+        if !words[eq + 2..].starts_with(&["(", ")", ";"]) {
+            return None;
+        }
+        let mut start = eq.checked_sub(1)?;
+        loop {
+            let item = words[start];
+            let token = crate::tokens(item).next()?.ok()?;
+            if token.kind != crate::Kind::Name || token.text != item {
+                return None;
+            }
+            if start == 0 || matches!(words[start - 1], ";" | "{" | "}") {
+                break;
+            }
+            if words[start - 1] != "." {
+                return None;
+            }
+            start = start.checked_sub(2)?;
+        }
+        result.push(words[start..eq].concat());
+    }
+    Some(result)
+}
 
 #[derive(Debug)]
 pub enum Origin {
@@ -34,6 +67,7 @@ pub struct Graph {
     pub children: Routes,
     pub triggers: Routes,
     pub scroll: HashMap<String, (String, String)>,
+    pub scroll_locals: Routes,
     pub imports: Names,
 }
 #[derive(Default)]
@@ -267,6 +301,33 @@ impl Graph {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn published_order_is_qualified_and_rejects_non_scalar_writes() {
+        let read = |s: &str| {
+            let words = crate::tokens(s)
+                .map(|t| t.unwrap().text)
+                .collect::<Vec<_>>();
+            published_members(&words)
+        };
+        let fields =
+            read("left.a.x=DialogControlLastCreated(); right.a.x=DialogControlLastCreated();")
+                .unwrap();
+        assert_eq!(fields, ["left.a.x", "right.a.x"]);
+        assert_ne!(fields, ["right.a.x", "left.a.x"]);
+        assert_eq!(
+            read("Paint(DialogControlLastCreated()); x=DialogControlLastCreated();").unwrap(),
+            ["x"]
+        );
+        for source in [
+            "a[i].x=DialogControlLastCreated();",
+            "a=b=DialogControlLastCreated();",
+            "x=DialogControlLastCreated()+1;",
+            "x=DialogControlLastCreated(1);",
+        ] {
+            assert!(read(source).is_none(), "{source}");
+        }
+    }
+
     fn family() -> (Graph, BTreeMap<String, Candidate>, Vec<String>) {
         let path = "menu";
         let graph = Graph {

@@ -82,7 +82,13 @@ fn stale_verdict_does_not_publish_any_modules_or_edits() {
     let mut report = vec!["first".into()];
     let mut lines = vec![];
     assert!(proof
-        .install(&mut Setup::default(), &mut lines, &mut vec![], &mut report)
+        .install(
+            &mut Setup::default(),
+            &Default::default(),
+            &mut lines,
+            &mut vec![],
+            &mut report
+        )
         .is_err());
     assert_eq!(report, ["first"]);
     assert!(lines.is_empty());

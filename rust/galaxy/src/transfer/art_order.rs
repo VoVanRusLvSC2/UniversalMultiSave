@@ -168,6 +168,7 @@ pub fn fingerprint(words: &[&str]) -> String {
 }
 
 pub const HISTORY_KINDS: &[&str] = &[
+    "c_triggerControlTypeImage",
     "c_triggerControlTypeButton",
     "c_triggerControlTypeLabel",
     "c_triggerControlTypeCheckBox",

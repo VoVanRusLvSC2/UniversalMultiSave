@@ -93,8 +93,16 @@ pub fn sites(
 }
 
 pub fn render(plans: Plans) -> Result<Vec<String>, String> {
-    let mut members = Vec::new();
-    let mut children = art_order::Children::new();
+    render_with(plans, art_order::Children::new())
+}
+
+/// All constructors share the same engine z-order. Separate journals could
+/// reverse equal-priority windows on replay even with correct local order.
+pub fn render_with(plans: Plans, mut children: art_order::Children) -> Result<Vec<String>, String> {
+    let mut members = children
+        .keys()
+        .map(|path| (path.clone(), binding_key(path, "Dialog"), None))
+        .collect::<Vec<art_order::Member>>();
     let mut releases = Vec::new();
     for (path, (child, n)) in plans {
         let indexed = path.contains("[i0]");
@@ -125,6 +133,9 @@ pub fn render(plans: Plans) -> Result<Vec<String>, String> {
                     .replace("@owner", &panel)
                     .replace("\r\n", "\n"),
             );
+            if children.contains_key(&panel) {
+                return Err(format!("Duplicate dialog generation owner {panel}"));
+            }
             children.insert(
                 panel.clone(),
                 vec![(image, "c_triggerControlTypeImage".into(), image_key)],
@@ -139,6 +150,33 @@ pub fn render(plans: Plans) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn interleaved_images_windows_and_art_have_one_dispatcher() {
+        let plans = Plans::from([("seats[i0].box".into(), ("seats[i0].image".into(), 2))]);
+        let groups = art_order::Children::from([
+            ("screen.art".into(), vec![]),
+            (
+                "screen.menu".into(),
+                vec![(
+                    "screen.button".into(),
+                    "c_triggerControlTypeButton".into(),
+                    "buttonKey".into(),
+                )],
+            ),
+        ]);
+        let code = render_with(plans.clone(), groups.clone())
+            .unwrap()
+            .join("\n");
+        assert_eq!(code.matches("bool UMSF50_FamilyHistory(").count(), 1);
+        assert_eq!(code.matches("bool UMSF49_ArtOrder(").count(), 1);
+        assert_eq!(code.matches("bool UMSF49_ArtTrim").count(), 4);
+        for path in ["seats[0].box", "seats[1].box", "screen.menu", "screen.art"] {
+            assert!(code.contains(&format!("old={path}; if (old>0) {{ UMSF50_Keep(key); }}")));
+        }
+        let mut overlapping = groups;
+        overlapping.insert("seats[1].box".into(), vec![]);
+        assert!(render_with(plans, overlapping).is_err());
+    }
     #[test]
     fn only_adjacent_publications_with_the_same_plain_selector() {
         let pairs = Routes::from([("p[i0]".into(), "im[i0]".into())]);

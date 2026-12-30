@@ -38,7 +38,7 @@ fn family(
     index: &Bodies,
     packed: bool,
     plans: &[[&str; 4]],
-) -> Check<Vec<String>> {
+) -> Check<art_order::Children> {
     let mut owners = HashMap::new();
     for tag in ["PresenceWindow50", "RetainedWindow50"] {
         for [kind, parent, _, _, children] in rows_of(rows, tag)? {
@@ -53,7 +53,6 @@ fn family(
             return Err(format!("Ambiguous history member {path}"));
         }
     }
-    let mut members = vec![];
     let mut groups = art_order::Children::new();
     for &[kind, parent, children, digest] in plans {
         if kind != "Dialog" || groups.contains_key(parent) || owners.get(parent) != Some(&children)
@@ -80,9 +79,8 @@ fn family(
             controls.push((child.into(), kind.into(), binding_key(child, "Control")));
         }
         groups.insert(parent.to_string(), controls);
-        members.push((parent.into(), key, None));
     }
-    art_order::family(&members, &groups)
+    Ok(groups)
 }
 
 fn pairs<'a>(
@@ -91,7 +89,7 @@ fn pairs<'a>(
     packed: bool,
     records: &[[&'a str; 5]],
     mut pending: HashSet<(&'a str, &'a str)>,
-) -> Check<Vec<String>> {
+) -> Check<pair_history::Plans> {
     let mut plans = pair_history::Plans::new();
     for &[path, child, size, selector, digest] in records {
         let axis = if selector == "-" { "" } else { selector };
@@ -142,7 +140,7 @@ fn pairs<'a>(
     if !pending.is_empty() {
         return Err("Incomplete image pair sequence".into());
     }
-    pair_history::render(plans)
+    Ok(plans)
 }
 
 fn surfaces(words: &[&str], index: &Bodies, pairs: &HashSet<(&str, &str)>) -> Check<()> {
@@ -193,13 +191,34 @@ pub(super) fn verify_index(
     }
     let families = rows_of(rows, "FamilyHistory50")?;
     let sequences = rows_of(rows, "PairHistory50")?;
-    let code = match (families.is_empty(), sequences.is_empty()) {
-        (true, true) => return Ok(()),
-        (true, false) => pairs(words, index, packed, &sequences, pending)?,
-        (false, true) => family(words, rows, index, packed, &families)?,
-        _ => return Err("Conflicting history dispatchers".into()),
+    let artwork = rows_of::<2>(rows, "ArtFamily50")?;
+    if families.is_empty() && sequences.is_empty() {
+        return if artwork.is_empty() {
+            Ok(())
+        } else {
+            Err("Orphaned artwork sequence".into())
+        };
+    }
+    let plans = if sequences.is_empty() {
+        pair_history::Plans::new()
+    } else {
+        pairs(words, index, packed, &sequences, pending)?
     };
-    if count(words, "UMSF50_Publish(")? != 2 + families.len() + sequences.len() {
+    let mut groups = family(words, rows, index, packed, &families)?;
+    for &[kind, parent] in &artwork {
+        let key = binding_key(parent, kind);
+        if kind != "Dialog"
+            || groups.insert(parent.to_owned(), vec![]).is_some()
+            || count(
+                words,
+                &format!(r#"{parent}=UMSF50_Publish("{key}",{parent},DialogLastCreated());"#),
+            )? != 1
+        {
+            return Err(format!("Invalid artwork publication {parent}"));
+        }
+    }
+    let code = pair_history::render_with(plans, groups)?;
+    if count(words, "UMSF50_Publish(")? != 2 + families.len() + sequences.len() + artwork.len() {
         return Err("Unexpected family publication".into());
     }
     dependency(words, "FixedWindow49", galaxy!("FixedWindow49"))?;

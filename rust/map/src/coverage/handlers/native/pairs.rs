@@ -206,10 +206,8 @@ impl Pairs {
                 sites.clone(),
             )?;
             out.modules.push(template!("FixedWindow49").into());
-            out.modules
-                .extend(pair_history::render(out.members.clone())?);
-            out.checks
-                .push("    if (!UMSF50_FamilyHistory(1)) { return false; }".into());
+            // The final dispatcher is emitted once, after all scalar family
+            // and artwork claimants have supplied their constructor order.
         }
         for (path, (child, n)) in &out.members {
             out.notes.push(format!("ImagePair\t{path}\t{child}\tExclusive factory, parent and child checked before retirement"));

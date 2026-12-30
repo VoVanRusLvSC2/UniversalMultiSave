@@ -10,7 +10,7 @@ use super::{
 use crate::{
     keys::binding_key,
     presentation::{rewrite, Pass},
-    transfer::{pair_history::valid_axis, Routes},
+    transfer::{builder_surfaces::published_members, pair_history::valid_axis, Routes},
 };
 use std::collections::{HashMap, HashSet};
 type Check<T> = Result<T, String>;
@@ -205,12 +205,7 @@ impl<'a> Script<'a> {
             return Err(format!("Invalid conditional ownership {parent}"));
         }
         let body = builder(&self.index, self.words, &key, false)?;
-        if !body
-            .windows(3)
-            .filter(|w| w[1..] == ["=", "DialogControlLastCreated"])
-            .map(|w| w[0])
-            .eq(children.iter().copied())
-        {
+        if !published_members(body).is_some_and(|paths| paths == children) {
             return Err(format!("Changed conditional child order {parent}"));
         }
         retirement(

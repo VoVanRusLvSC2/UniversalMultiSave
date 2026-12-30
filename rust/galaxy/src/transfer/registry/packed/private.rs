@@ -96,8 +96,19 @@ impl<'a> Inventory<'a> {
                 return Err(format!("Invalid history ownership {parent}"));
             }
         }
+        let mut history_owners = plan.histories.clone();
+        for [kind, parent] in rows_of(rows, "ArtFamily50")? {
+            if kind != "Dialog"
+                || !plan.histories.is_empty()
+                || !plan.art.contains_key(parent)
+                || !certified.contains(parent)
+                || !history_owners.insert(parent)
+            {
+                return Err(format!("Invalid shared history ownership {parent}"));
+            }
+        }
         if !certified.is_empty()
-            && (certified != plan.histories || certified.len() != plan.art.len())
+            && (certified != history_owners || certified.len() != plan.art.len())
         {
             return Err("Incomplete artwork history coverage".into());
         }
