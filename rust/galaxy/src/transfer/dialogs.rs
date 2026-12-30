@@ -1,5 +1,6 @@
 //! Dialog lifetimes and z-order dependencies share the same child keys.
 //! Keep allocation order separate from the sorted declaration inventory.
+pub mod children;
 use crate::{
     inventory::dialogs::ui_escapes,
     keys::binding_key,

@@ -7,10 +7,10 @@ use pyo3::{
 };
 use std::collections::BTreeMap;
 use ums_galaxy::{
-    inventory::dialogs::{Claim, Control, Edge, Ownership, Staged, Workers},
+    inventory::dialogs::{Claim, Control, Edge, Staged, Workers},
     keys::binding_key,
     transfer::{
-        dialogs::{self, Families},
+        dialogs::{self, children::Inputs, Families},
         Names, Routes,
     },
 };
@@ -63,22 +63,48 @@ fn edge(row: &Bound<'_, PyAny>) -> PyResult<Edge> {
     })
 }
 
-type Proofs = (Vec<Claim>, Vec<Claim>, Families, Vec<String>);
+type ChildPlan = (
+    Names,
+    Names,
+    Names,
+    Names,
+    Vec<Claim>,
+    Vec<Claim>,
+    Families,
+    Vec<String>,
+    Vec<String>,
+    Vec<String>,
+);
 #[pyfunction]
-fn dialog_evidence(
+#[pyo3(signature=(scripts, fields, children, private, scalar, flags, images, **options))]
+#[allow(clippy::too_many_arguments)]
+fn child_plan(
     scripts: &Bound<'_, PyAny>,
-    initializers: Routes,
+    fields: &Bound<'_, PyList>,
     children: &Bound<'_, PyDict>,
-    private: Names,
+    private: &Bound<'_, PyDict>,
+    scalar: &Bound<'_, PyDict>,
     flags: &Bound<'_, PyDict>,
     images: &Bound<'_, PyDict>,
-) -> PyResult<Proofs> {
-    let policy = Ownership {
-        initializers,
-        children: owners(children)?,
-        private,
-        imports: names(scripts, "include_names")?,
-    };
+    options: Option<&Bound<'_, PyDict>>,
+) -> PyResult<ChildPlan> {
+    let opts = options
+        .ok_or_else(|| pyo3::exceptions::PyTypeError::new_err("Missing dialog inputs"))?
+        .as_any();
+    let fields = fields
+        .iter()
+        .map(|row| super::domains::field(&row))
+        .collect::<PyResult<Vec<_>>>()?;
+    let factories = scalar
+        .iter()
+        .map(|(name, row)| {
+            Ok((
+                name.extract()?,
+                row.get_item(0)?.is_truthy()?,
+                row.get_item(1)?.extract()?,
+            ))
+        })
+        .collect::<PyResult<_>>()?;
     let flags = flags
         .iter()
         .map(|(child, row)| control(&child, &row))
@@ -103,12 +129,38 @@ fn dialog_evidence(
             workers.record(value.get_item(0)?.extract()?, edges);
         }
     }
-    let staged = policy.staged(&images, &workers);
+    let input = Inputs {
+        flags,
+        images,
+        workers,
+        factories,
+        parents: owners(children)?,
+        families: families(private)?,
+        imports: names(scripts, "include_names")?,
+        builders: opts.get_item("builders")?.extract()?,
+        shared: opts.get_item("shared")?.extract()?,
+        specialized: opts.get_item("specialized")?.extract()?,
+        initializers: opts.get_item("initializers")?.extract()?,
+        copies: opts.get_item("copies")?.extract()?,
+        image_candidates: opts.get_item("image_candidates")?.extract()?,
+        moving: opts.get_item("moving")?.extract()?,
+        positioned: opts.get_item("positioned")?.extract()?,
+        rebuild: opts.get_item("rebuild")?.is_truthy()?,
+        forget: opts.get_item("forget")?.is_truthy()?,
+        guards: opts.get_item("guards")?.extract()?,
+    };
+    let plan = input.plan(&fields);
     Ok((
-        policy.direct(flags),
-        staged.controls,
-        staged.panels,
-        staged.notes,
+        plan.eligible,
+        plan.children,
+        plan.private,
+        plan.discard,
+        plan.direct,
+        plan.staged,
+        plan.panels,
+        plan.extra,
+        plan.lines,
+        plan.notes,
     ))
 }
 
@@ -174,7 +226,7 @@ fn dialog_constructors(
     Ok(())
 }
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(dialog_evidence, module)?)?;
+    module.add_function(wrap_pyfunction!(child_plan, module)?)?;
     module.add_function(wrap_pyfunction!(retire_dialogs, module)?)?;
     module.add_function(wrap_pyfunction!(reset_labels, module)?)?;
     module.add_function(wrap_pyfunction!(inherited_labels, module)?)?;

@@ -10,7 +10,6 @@ from .compiler import live_owners, image_pairs, player_images
 from .compiler.dialogs import project_families as dialog_families, dialog_templates, dialog_projection
 from .compiler.window_templates import window_templates
 from .compiler.startup_windows import layout_recipes
-from .presentation import binding_key
 from .source import (
     UI,
     clean,
@@ -410,47 +409,27 @@ def generate(
         source=source, cinema=cinema,
     )
     if expanded:
-        eligible = {path for path,kind,_ in rows if kind=="Dialog"}
-        children = {name: pair for name, pair in children.items()
-                    if pair[0] in eligible and pair[0] in builders and name not in frames
-                    and name not in image_recipes}
-        controls_to_bind = {path for path, kind, loops in rows if kind=="Control" and not loops}
-        children = {name: pair for name, pair in children.items() if name in controls_to_bind and name not in shared}
-        if scalar or rebuild:
-            lines.append(galaxy("WidgetPreflight"))
-        lines.extend(layer_guards)
-        for name, (parent, body) in scalar.items():
-            ident = binding_key(name, "Control" if parent else "Dialog")
-            lines.append(f"void UMSX_Scalar{ident}() {{\n{body}\n}}")
-        if children or image_recipes or rebuild or scalar or paired:
-            lines.append(galaxy("ForgetControl"))
-        control_copies.filter_families(copies,rows,private,children,scripts.include_names,shared,staged_images)
         from .compiler.dialogs import retirement
-        private = retirement(lines, report, private, children, scripts.include_names)
-        direct, pending, staged_panels, notes = core.dialog_evidence(
-            scripts, out.initializers, children, private, flag_controls,
+        (eligible, selected, private, discarded, direct, pending, staged_panels,
+         extra_children, helpers, notes) = core.child_plan(
+            scripts, rows, children, private, scalar, flag_controls,
             staged_images if transformed else {},
+            builders=set(builders), shared=set(shared), specialized=set(frames) | set(image_recipes),
+            initializers=out.initializers, copies=copies, image_candidates=set(staged_images),
+            moving=moving_children, positioned=positioned, rebuild=bool(rebuild),
+            forget=bool(image_recipes or paired), guards=layer_guards,
         )
+        children = {name: pair for name, pair in children.items() if name in selected}
+        for name in discarded:
+            del copies[name]
         verified_controls, staged = dict(direct), dict(pending)
+        verified_controls.update(staged)
         flag_panels.update(staged_panels)
+        lines.extend(helpers)
         report.extend(notes)
-        if staged:
-            moving_children.intersection_update(staged)
-            if moving_children and not positioned:
-                lines.append(galaxy("StockPosition"))
-            positioned.update(moving_children)
-            report.extend("StagedPosition\tControl\t"+key for key in sorted(moving_children))
-            verified_controls.update(staged)
-            lines.append(galaxy("CheckStartupImage"))
-        # Named children may move after construction without the original
-        # setter journal reflecting their final anchor or inherited size.
-        extra_children = set(children) - positioned
+        positioned.update(selected)
         if extra_children:
-            if not positioned:
-                lines.append(galaxy("StockPosition"))
-            positioned.update(extra_children)
-            report.extend("StockPosition\tControl\t"+key for key in sorted(extra_children))
-            signature.record("child-placement48", sorted(extra_children))
+            signature.record("child-placement48", extra_children)
         from .verification.ui_contracts import describe_widgets
         describe_widgets(report, children=children, builders=builders, eligible=eligible,
                          shared_recipes=shared_recipes, private=private, flag_panels=flag_panels,
