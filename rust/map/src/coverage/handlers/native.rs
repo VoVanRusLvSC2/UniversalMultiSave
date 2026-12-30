@@ -398,7 +398,7 @@ impl Module {
         let mut hooks = Hooks::new();
         let mut schema = Schema::default();
         for signature in &provider.signatures {
-            schema.add("provider-window-51", &[Value::Text(signature.clone())]);
+            schema.add("provider-window-52", &[Value::Text(signature.clone())]);
         }
         for signature in ordered.signatures() {
             schema.add("ordered-widgets-50", &[Value::Text(signature)]);

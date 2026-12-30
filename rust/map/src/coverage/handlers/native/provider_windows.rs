@@ -46,16 +46,25 @@ pub(crate) fn resolve(
 pub(super) struct Linked {
     pub signatures: Vec<String>,
     pub readback: Vec<String>,
-    windows: BTreeMap<String, String>,
+    windows: BTreeMap<String, (String, [usize; 3])>,
 }
 
 fn symbol(path: &str) -> String {
     format!("UMSP51{}", binding_key(path, "Dialog"))
 }
 
-fn helper(recipe: &Recipe) -> String {
-    let (field, entry, args, image) = recipe;
+fn helper(recipe: &Recipe, observed: bool) -> String {
+    let (field, entry, args, image, _, _) = recipe;
     include_str!("../../../../../../src/ums_scenario/galaxy/ProviderWindow51.galaxy")
+        .replace("@unknown", if observed { "false" } else { "true" })
+        .replace(
+            "@siblings",
+            if recipe.4[0] == 1 && recipe.4[1] == 0 {
+                "false"
+            } else {
+                "true"
+            },
+        )
         .replace("@field", field)
         .replace("@entry", entry)
         .replace("@args", &args.join(","))
@@ -124,12 +133,50 @@ impl Linked {
             }
             let name = symbol(field);
             edits.push((site[0].start, site[0].end, format!("{name}Publish")));
-            prelude.push_str(&helper(row));
+            let mut guards = vec![];
+            let mut observers = String::new();
+            for (ix, peer) in row.5.iter().enumerate() {
+                if m.output.code.contains(peer.as_str())
+                    || !peer.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                    || m.linking
+                        .provider_windows
+                        .iter()
+                        .any(|r| r.1 == *peer || (r.0 != *field && r.5.contains(peer)))
+                    || items.iter().filter(|t| t.text == peer.as_str()).count() != 1
+                {
+                    break;
+                }
+                let Some(call) = items.windows(4).find(|x| {
+                    x[0].text == peer.as_str()
+                        && x[1].text == "("
+                        && x[2].text == ")"
+                        && x[3].text == ";"
+                }) else {
+                    break;
+                };
+                let observer = format!("{name}Observe{ix}");
+                observers.push_str(
+                    &include_str!(
+                        "../../../../../../src/ums_scenario/galaxy/ProviderObserver52.galaxy"
+                    )
+                    .replace("@observer", &observer)
+                    .replace("@entry", peer)
+                    .replace("@key", &binding_key(field, "Dialog")),
+                );
+                observers.push('\n');
+                guards.push((call[0].start, call[0].end, observer));
+            }
+            let watched = !guards.is_empty() && guards.len() == row.5.len();
+            prelude.push_str(&helper(row, row.4[2] == 0 || watched));
             prelude.push('\n');
-            out.signatures.push(format!("{row:?}"));
+            if watched {
+                edits.extend(guards);
+                prelude.push_str(&observers);
+            }
+            out.signatures.push(format!("{row:?} watched={watched}"));
             out.readback
                 .push(format!("    if (!{name}Window(3)) {{ return false; }}"));
-            out.windows.insert(field.clone(), name);
+            out.windows.insert(field.clone(), (name, row.4));
         }
         if !edits.is_empty() {
             m.output.runtime.frames.script = prelude + &patch(script, edits)?;
@@ -138,7 +185,11 @@ impl Linked {
     }
 
     pub(super) fn configure(&self, router: &mut Router) {
-        router.widgets.provider_windows.extend(self.windows.clone());
+        router.widgets.provider_windows.extend(
+            self.windows
+                .iter()
+                .map(|(field, (symbol, _))| (field.clone(), symbol.clone())),
+        );
     }
 
     pub(super) fn verify(
@@ -147,7 +198,7 @@ impl Linked {
         body: &Program,
     ) -> Result<Vec<String>, String> {
         let mut report = vec![];
-        for (field, symbol) in &self.windows {
+        for (field, (symbol, counts)) in &self.windows {
             for (phase, id) in [(Phase::Save, 0), (Phase::Prepare, 2)] {
                 let row = pipeline.plan.row(field, "Dialog", vec![], phase)?;
                 let expected = Output {
@@ -167,10 +218,36 @@ impl Linked {
             {
                 return Err(format!("Missing external dialog validation {field}"));
             }
-            // Keep Partial until cross-stage rendering order and the actual
-            // linked provider closure are independently confirmed.
-            report.push(format!("Partial\tDialog\t{field}\tEpoch-bound provider window. Presence, recipe and seat visibility verified. Layer order pending."));
+            report.push(verdict(field, *counts));
         }
         Ok(report)
+    }
+}
+
+fn verdict(field: &str, [together, earlier, independent]: [usize; 3]) -> String {
+    let detail = format!("Provider publication. Same entry {together}, earlier {earlier}, independent or unknown {independent}. Presence, recipe, seat visibility, priority and channel checked.");
+    // Restoring siblings from independent save fields can reorder even
+    // jointly created windows. A single authored layer has no such tie.
+    if together == 1 && earlier == 0 && independent == 0 {
+        format!("Supported\tDialog\t{field}\t{detail} Physical slot retained across same-epoch rollback.")
+    } else {
+        format!("Partial\tDialog\t{field}\t{detail} Cross-epoch order against sibling windows not proved.")
+    }
+}
+
+#[test]
+fn identity_does_not_prove_global_layer_order() {
+    for (counts, expected) in [
+        ([1, 0, 0], "Supported"),
+        ([3, 1, 0], "Partial"),
+        ([3, 0, 0], "Partial"),
+        ([0, 1, 0], "Partial"),
+        ([3, 0, 1], "Partial"),
+        ([15, 1, 1], "Partial"),
+    ] {
+        assert_eq!(
+            verdict("hud.panel", counts).split('\t').next(),
+            Some(expected)
+        );
     }
 }

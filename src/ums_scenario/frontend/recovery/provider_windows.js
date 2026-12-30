@@ -68,6 +68,54 @@ function umsProviderWindows(source, requested, map) {
         }
         return null;
     }
+    // Windows in one publication share their birth order until DestroyAll.
+    // Equal priorities alone cannot prove that order after a cold restore.
+    // Classify every constructor, including anonymous dialogs and helpers in
+    // other providers. A different callback or dynamic target keeps Partial.
+    function order(entry) {
+        const publish=oneCaller(defs.get(entry));
+        const groups=[0,0,0]; // same invocation, earlier, uncertain
+        if(!publish) return [[0,0,1],[]];
+        const guards=[];
+        function position(n) {
+            const seen=new Set();
+            let fn=owner(n);
+            while(fn && !seen.has(fn)) {
+                if(!direct(n) || n.parent.parent!==fn.body) return 2;
+                if(text(fn.name)===entry) return 0;
+                if(fn===frame) return n.pos>reset[0].end && n.end<publish.pos ? 1 : 2;
+                seen.add(fn);
+                n=oneCaller(fn);
+                if(!n) return 2;
+                fn=owner(n);
+            }
+            return 2;
+        }
+        for(const ref of ids.get("DialogCreate")||[]) {
+            const n=ref.parent;
+            if(call(n)!=="DialogCreate" || n.expression!==ref) groups[2]++;
+            else {
+                const rank=position(n);
+                groups[rank]++;
+                if(rank===2) {
+                    // A direct call in another event can mark the epoch
+                    // ambiguous without probing an already-destroyed peer.
+                    const fn=owner(n);
+                    if(!fn || fn.pos<=map.length) continue;
+                    const c=oneCaller(fn);
+                    if(c && c.end<=map.length && call(c)!==entry) guards.push(call(c));
+                }
+            }
+        }
+        for(const [name,refs] of ids) {
+            if(/^DialogCreate/.test(name) && name!=="DialogCreate" ||
+               /^Dialog(SetRenderPriority|SetChannel|SetRelative|SetPositionRelative|SetOffscreen)/.test(name)) {
+                groups[2]+=refs.length;
+            }
+        }
+        return [groups,groups[2]===guards.length ? [...new Set(guards)].sort() : []];
+    }
+
     function inspect(field) {
         const path=field.split(".");
         if(path.length!==2 || !path.every(s=>/^[A-Za-z_]\w*$/.test(s))) return null;
@@ -99,13 +147,19 @@ function umsProviderWindows(source, requested, map) {
         if(call(create)!=="DialogCreate" || create.arguments.length!==6 ||
             call(image)!=="DialogSetImage" || image.arguments.length!==2 ||
             call(image.arguments[0])!=="DialogLastCreated" || kind(image.arguments[1])!=="StringLiteral" ||
-            call(next)!=="DialogCreate" || next.arguments.some(a=>call(a) || text(a).includes("DialogLastCreated"))) return null;
+            (i+1!==steps.length && (call(next)!=="DialogCreate" ||
+                next.arguments.some(a=>call(a) || text(a).includes("DialogLastCreated"))))) return null;
+        // A terminal publication has no following constructor to consume the
+        // implicit last-created slot. Reject any later use without a local
+        // create already checked above, including the caller of this helper.
+        if(i+1===steps.length && calls.some(n=>call(n)==="DialogLastCreated" &&
+            n.pos!==image.arguments[0].pos && n.pos!==published.expression.right.pos)) return null;
         const args=create.arguments.map(text);
         if(!args.slice(0,2).every(v=>/^[1-9]\d*$/.test(v)) || !/^c_anchor[A-Za-z]+$/.test(args[2]) ||
             !args.slice(3,5).every(v=>/^-?\d+$/.test(v)) || !["false","true"].includes(args[5])) return null;
         const entry=chain(fn), texture=text(image.arguments[1]);
         if(!entry || !/^"[A-Za-z0-9_./\\ -]+"$/.test(texture)) return null;
-        return [field,entry,args,texture];
+        return [field,entry,args,texture,...order(entry)];
     }
     return JSON.stringify(JSON.parse(requested).map(inspect).filter(Boolean));
 }

@@ -7,8 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 type Names = BTreeSet<String>;
 pub type ByName = BTreeMap<String, String>;
-/// ABI of umsProviderWindows: target, publishing entry, constructor arguments and image.
-pub type ProviderWindow = (String, String, [String; 6], String);
+/// Target, publisher, arguments, image, and constructor counts by publication
+/// order (same call, strict predecessor, independent or unknown), and direct
+/// publishers covering every independent creation if such a cut exists.
+pub type ProviderWindow = (String, String, [String; 6], String, [usize; 3], Vec<String>);
 
 #[derive(Default, Debug)]
 pub struct Targets {

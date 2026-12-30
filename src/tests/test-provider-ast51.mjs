@@ -8,7 +8,17 @@ const run=vm.runInNewContext(read(root,"analysis_file")+"\n"+read(local,"provide
 const map="void OnStart(){ DialogDestroyAll(); Wait(1.0, c_timeGame); InitUI(); }";
 const provider='UI hud; void Demo_InitVariables(){hud.panel = c_invalidDialogId;} void CreateUI(){ DialogCreate(90, 50, c_anchorTopLeft, -2, 0, true); DialogSetImage(DialogLastCreated(), "art.dds"); hud.panel=DialogLastCreated(); DialogCreate(5,6,c_anchorTop,0,0,false); } void InitUI(){CreateUI();} void Press(){DialogSetVisible(hud.panel,PlayerGroupAll(),true);}';
 const inspect=(p,m=map)=>JSON.parse(run(m+"\n"+p,'["hud.panel"]',m));
-assert.deepEqual(inspect(provider),[["hud.panel","InitUI",["90","50","c_anchorTopLeft","-2","0","true"],'"art.dds"']]);
+assert.deepEqual(inspect(provider),[["hud.panel","InitUI",["90","50","c_anchorTopLeft","-2","0","true"],'"art.dds"',[2,0,0],[]]]);
+const peer='void Other(){ DialogCreate(10,20,c_anchorTop,0,0,true); }';
+const single=provider.replace("DialogCreate(5,6,c_anchorTop,0,0,false);","");
+assert.deepEqual(inspect(single)[0][4],[1,0,0]);
+assert.deepEqual(inspect(single.replace("CreateUI();","CreateUI(); Use(DialogLastCreated());")),[]);
+assert.deepEqual(inspect(provider+peer)[0][4],[2,0,1]);
+assert.deepEqual(inspect(provider+peer,map.replace("InitUI();","Other(); InitUI();"))[0][4],[2,1,0]);
+assert.deepEqual(inspect(provider+peer,map.replace("InitUI();","InitUI(); Other();"))[0][4],[2,0,1]);
+assert.deepEqual(inspect(provider+peer,map.replace("InitUI();","if(true){Other();} InitUI();"))[0][4],[2,0,1]);
+assert.deepEqual(inspect(provider+' void Change(){DialogSetRenderPriority(other, 2);}')[0][4],[2,0,1]);
+assert.deepEqual(inspect(provider+peer,map.replace("InitUI();","InitUI(); Other();"))[0][5],["Other"]);
 for(const p of [
     provider+' void Other(){Use(hud);}',
     provider+' void Other(){DialogDestroy(hud.panel);}',

@@ -1,0 +1,7 @@
+// Observe an independent publisher only at its original worker call. Never
+// replay the event, hold its ID or assume its child controls are still live.
+void @observer() {
+    umsp51@keyPeerEpoch=uxDialogEpoch;
+    @entry();
+    umsp51@keyPeerEpoch=uxDialogEpoch;
+}

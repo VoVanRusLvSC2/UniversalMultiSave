@@ -2,11 +2,21 @@
 int umsp51@keyEpoch=-1;
 int umsp51@keyId;
 int umsp51@keyPublishing=-1;
+bool umsp51@keyDetached;
+int umsp51@keyPeerEpoch=-1;
 
 void UMSP51@keyPublish() {
     int epoch=uxDialogEpoch;
     // This call is the author's original invocation. It is never executed
     // by load, rollback, or verification.
+    // A resumed branch may reach this publication without repeating its
+    // earlier DestroyAll. Retire our private shell before the real creation.
+    if (umsp51@keyDetached && umsp51@keyEpoch==epoch) {
+        UMSX_DialogDestroy(umsp51@keyId);
+        umsp51@keyEpoch=-1;
+        umsp51@keyId=0;
+    }
+    umsp51@keyDetached=false;
     umsp51@keyPublishing=epoch;
     @entry();
     if (epoch==uxDialogEpoch) {
@@ -18,9 +28,18 @@ void UMSP51@keyPublish() {
 
 bool UMSP51@keyIdentity() {
     int id=umsp51@keyId;
+    int player=1;
     if (umsp51@keyPublishing==uxDialogEpoch) { return false; }
     if (umsp51@keyEpoch!=uxDialogEpoch) { return true; }
-    if (id<=0 || @field!=id || UMSX_OverlayIndex(id)>=0) { return false; }
+    if (id<=0 || UMSX_OverlayIndex(id)>=0) { return false; }
+    if (umsp51@keyDetached) {
+        if (@field!=c_invalidDialogId || DialogIsEnabled(id)) { return false; }
+        while (player<c_maxPlayers) {
+            if (DialogIsVisible(id,player)) { return false; }
+            player+=1;
+        }
+    }
+    else if (@field!=id) { return false; }
     // Only the epoch + unique publication proof permits touching this ID.
     // Dimensions and image are checks, never evidence of ownership.
     return DialogGetWidth(id)==@width && DialogGetHeight(id)==@height &&
@@ -42,7 +61,14 @@ bool UMSP51@keyWindow(int phase) {
     int player;
     int used=1;
     bool expected;
-    bool live=umsp51@keyEpoch==uxDialogEpoch;
+    bool owned=umsp51@keyEpoch==uxDialogEpoch;
+    bool live=owned && !umsp51@keyDetached;
+    int priority;
+    int channel;
+    int enabled;
+    string layer="-";
+    int orderStamp=1;
+    bool uncertain=@unknown || umsp51@keyPeerEpoch==uxDialogEpoch;
     if (phase>=2) { error="UMS.VerifyError"; }
     if (!UMSP51@keyIdentity()) {
         DataTableSetString(true,error,"External dialog generation mismatch "+key);
@@ -51,6 +77,8 @@ bool UMSP51@keyWindow(int phase) {
     if (phase==0) {
         if (live) {
             state=2;
+            if (uncertain) { orderStamp=2; }
+            layer=IntToString(DialogGetRenderPriority(id))+" "+IntToString(DialogGetChannel(id))+" "+IntToString(BoolToInt(DialogIsEnabled(id)));
             while (seat<c_maxPlayers) {
                 if (PlayerType(seat)==c_playerTypeUser && PlayerStatus(seat)==c_playerStatusActive) {
                     seats=seats | (1<<seat);
@@ -62,22 +90,36 @@ bool UMSP51@keyWindow(int phase) {
         UMS_SaveInt(key+"PW",state);
         UMS_SaveInt(key+"PS",seats);
         UMS_SaveInt(key+"PV",visible);
+        UMS_SaveString(key+"PL",layer);
+        UMS_SaveInt(key+"PO",orderStamp);
         return true;
     }
     state=UMS_LoadInt(key+"PW");
     seats=UMS_LoadInt(key+"PS");
     visible=UMS_LoadInt(key+"PV");
+    layer=UMS_LoadString(key+"PL");
+    orderStamp=UMS_LoadInt(key+"PO");
     if ((state!=1 && state!=2) || seats<=0 || (seats & 1)==0 ||
+        (orderStamp!=1 && orderStamp!=2) || (state==1 && orderStamp!=1) ||
         (seats >> c_maxPlayers)!=0 || (visible & 1)==0 ||
         (seats & visible)!=visible || (state==1 && seats!=1)) {
         DataTableSetString(true,error,"Invalid provider dialog payload "+key);
         return false;
     }
     if (state==1) {
+        if (layer!="-") {
+            DataTableSetString(true,error,"Invalid absent provider layer "+key);
+            return false;
+        }
         if (phase==2) {
-            if (live) { UMSX_DialogDestroy(id); }
-            umsp51@keyEpoch=-1;
-            umsp51@keyId=0;
+            if (live) {
+                // A fresh creation is ordered after its siblings even at the
+                // same render priority. Retain one private, inert slot until
+                // the next publication, reset or same-epoch reactivation.
+                DialogSetVisible(id,PlayerGroupAll(),false);
+                DialogSetEnabled(id,false);
+                umsp51@keyDetached=true;
+            }
             @field=c_invalidDialogId;
         }
         if (phase==3 && (live || @field!=c_invalidDialogId)) {
@@ -86,7 +128,14 @@ bool UMSP51@keyWindow(int phase) {
         }
         return true;
     }
-    if (phase==2 && !live) {
+    priority=StringToInt(StringWord(layer,1));
+    channel=StringToInt(StringWord(layer,2));
+    enabled=StringToInt(StringWord(layer,3));
+    if ((enabled!=0 && enabled!=1) || layer!=IntToString(priority)+" "+IntToString(channel)+" "+IntToString(enabled)) {
+        DataTableSetString(true,error,"Invalid provider layer "+key);
+        return false;
+    }
+    if (phase==2 && !owned) {
         id=DialogCreate(@args);
         if (id<=0) {
             DataTableSetString(true,error,"Provider dialog creation failed "+key);
@@ -95,7 +144,11 @@ bool UMSP51@keyWindow(int phase) {
         @field=id;
         umsp51@keyId=id;
         umsp51@keyEpoch=uxDialogEpoch;
+        umsp51@keyDetached=false;
         DialogSetImage(id,@image);
+        // A missing physical slot loses its insertion position relative
+        // to other fields, even if those windows share the same publisher.
+        if (@siblings) { umsp51@keyPeerEpoch=uxDialogEpoch; }
         live=true;
         if (!UMSP51@keyIdentity()) {
             UMSX_DialogDestroy(id);
@@ -106,8 +159,25 @@ bool UMSP51@keyWindow(int phase) {
             return false;
         }
     }
+    if (phase==2) {
+        if (!live) {
+            umsp51@keyDetached=false;
+            @field=id;
+            live=true;
+        }
+        // Avoid reassigning an unchanged priority. Some UI engines resolve
+        // ties using the most recent insertion into the layer.
+        if (DialogGetChannel(id)!=channel) { DialogSetChannel(id,channel); }
+        if (DialogGetRenderPriority(id)!=priority) { DialogSetRenderPriority(id,priority); }
+        if (DialogIsEnabled(id)!=(enabled==1)) { DialogSetEnabled(id,enabled==1); }
+    }
     if (phase>=2 && !live) {
         DataTableSetString(true,error,"Missing provider dialog "+key);
+        return false;
+    }
+    if (phase>=2 && (DialogGetChannel(id)!=channel || DialogGetRenderPriority(id)!=priority ||
+        DialogIsEnabled(id)!=(enabled==1))) {
+        DataTableSetString(true,error,"Provider layer mismatch "+key);
         return false;
     }
     while (seat<c_maxPlayers) {
@@ -120,7 +190,9 @@ bool UMSP51@keyWindow(int phase) {
                 }
                 used=used | (1<<player);
                 expected=(visible & (1<<seat))!=0;
-                if (phase==2) { DialogSetVisible(id,PlayerGroupSingle(player),expected); }
+                if (phase==2 && DialogIsVisible(id,player)!=expected) {
+                    DialogSetVisible(id,PlayerGroupSingle(player),expected);
+                }
                 if (phase>=2 && DialogIsVisible(id,player)!=expected) {
                     DataTableSetString(true,error,"Provider dialog visibility mismatch "+key+" P"+IntToString(player));
                     return false;
@@ -128,6 +200,13 @@ bool UMSP51@keyWindow(int phase) {
             }
         }
         seat+=1;
+    }
+    if (phase==3 && (orderStamp==2 || uncertain)) {
+        // A later save must not erase uncertainty inherited on cold restore.
+        umsp51@keyPeerEpoch=uxDialogEpoch;
+        if (DataTableGetString(true,"UMS.FieldReport")=="") {
+            DataTableSetString(true,"UMS.FieldReport","External dialog layer order estimated "+key);
+        }
     }
     return true;
 }
