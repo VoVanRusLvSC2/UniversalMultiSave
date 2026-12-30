@@ -27,8 +27,6 @@ pub struct Module {
     pub presentation: presentation::Plan,
     pub inventory: inventory::Inventory,
     pub camera_sites: usize,
-    pub key_inputs: ums_galaxy::events::selectors::Bindings,
-    pub unit_inputs: ums_galaxy::events::selectors::Bindings,
     pub replay: ums_galaxy::transfer::listeners::Output,
     pub observers: observers::Journal,
     pub regions: ums_recovery::analysis::region_origins::Regions,
@@ -81,7 +79,7 @@ impl Module {
         },
         "presentation": self.presentation.artifact(),
         "fieldInventory":self.inventory.artifact(),
-        "keyInputs":self.key_inputs,"unitInputs":self.unit_inputs,
+        "namedInputs":self.observers.named_inputs,"keyInputs":self.observers.key_inputs,"unitInputs":self.observers.unit_inputs,
         "regionOwnership":{
             "vision":self.vision.artifact(),"cameraSites":self.camera_sites,
             "replay":{"helpers":self.replay.lines,"checks":self.replay.checks,"report":self.replay.report},
@@ -431,25 +429,36 @@ impl Compiler<'_> {
         )?;
         let vision = sight.apply(&mut ast, fixed, &mut output, &mut includes)?;
         let camera_sites = sight::camera(&mut ast, &mut output, &mut includes)?;
+        let sources = includes
+            .iter()
+            .map(|(_, body)| body.clone())
+            .collect::<Vec<_>>();
+        let ids = references
+            .regions
+            .ids
+            .iter()
+            .copied()
+            .map(i64::from)
+            .collect::<Vec<_>>();
         let (code, runtime, key_inputs, unit_inputs) = ast.selectors(
             &combined,
             output.code,
             output.runtime.frames.script,
-            &includes
-                .iter()
-                .map(|(_, body)| body.clone())
-                .collect::<Vec<_>>(),
-            &references
-                .regions
-                .ids
-                .iter()
-                .copied()
-                .map(i64::from)
-                .collect::<Vec<_>>(),
+            &sources,
+            &ids,
         )?;
+        let (code, runtime, named_inputs) = ast.named_selectors(
+            &combined,
+            code,
+            runtime,
+            &sources,
+            &ids,
+            &references.regions.labels,
+        )?;
+        drop(sources);
         output.code = code;
         output.runtime.frames.script = runtime;
-        let observers = observers::Sources {
+        let mut observers = observers::Sources {
             clocks: timers.keys.keys().cloned().collect(),
             original: &combined,
             regions: &regions,
@@ -462,6 +471,9 @@ impl Compiler<'_> {
                 .collect(),
         }
         .instrument(&mut ast, &mut output, &mut includes)?;
+        observers.named_inputs = named_inputs;
+        observers.key_inputs = key_inputs;
+        observers.unit_inputs = unit_inputs;
         let mut replay = observers.replay(
             &regions,
             &references.regions.ids,
@@ -477,7 +489,7 @@ impl Compiler<'_> {
         )
         .map_err(Failure::InvalidPlan)?;
         presentation.finish(&mut ast, &mut output, &references)?;
-        let inventory = inventory::Inputs {
+        let mut inventory = inventory::Inputs {
             original: &combined,
             fields: &fields,
             state: &state,
@@ -489,6 +501,7 @@ impl Compiler<'_> {
             screens: output.runtime.frames.screen.iter().cloned().collect(),
         }
         .collect(&mut ast)?;
+        observers.register(&regions, &mut inventory.startup)?;
         let profile_aliases = crate::gui::storage::profile_aliases(
             &fields,
             &output.code,
@@ -502,8 +515,6 @@ impl Compiler<'_> {
             presentation,
             phase,
             camera_sites,
-            key_inputs,
-            unit_inputs,
             replay,
             vision,
             observers,

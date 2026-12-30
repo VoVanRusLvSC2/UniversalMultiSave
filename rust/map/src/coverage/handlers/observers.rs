@@ -9,6 +9,10 @@ use ums_recovery::analysis::region_origins::Regions;
 
 #[derive(Default)]
 pub struct Journal {
+    pub named_inputs: ums_galaxy::events::named::Bindings,
+    pub key_inputs: ums_galaxy::events::selectors::Bindings,
+    pub unit_inputs: ums_galaxy::events::selectors::Bindings,
+
     pub circles: Vec<(String, Circle)>,
     pub batches: Vec<usize>,
     pub unions: Vec<String>,
@@ -80,6 +84,52 @@ impl Sources<'_> {
 }
 
 impl Journal {
+    /// Replace the raw startup row only after the emission pass accepted
+    /// the registrations. Preserve the same precedence as the host adapter.
+    pub fn register(
+        &self,
+        regions: &Regions,
+        startup: &mut serde_json::Value,
+    ) -> Result<(), Failure> {
+        use ums_galaxy::inventory::startup::Source;
+        let table = startup
+            .get_mut("triggers")
+            .and_then(serde_json::Value::as_object_mut)
+            .ok_or_else(|| Failure::Query("Missing startup subscriptions".into()))?;
+        let mut put = |field: &str, callback: &str, kind: Source, count: usize| {
+            table.insert(
+                field.into(),
+                serde_json::json!([callback, kind.events(count)]),
+            );
+        };
+        for (field, (_, callback, count, _)) in &self.named_inputs {
+            put(field, callback, Source::Named, *count);
+        }
+        for (field, (_, callback, _)) in &self.unit_inputs {
+            put(field, callback, Source::Unit, 1);
+        }
+        for (field, (_, callback, _)) in &self.key_inputs {
+            put(field, callback, Source::Key, 1);
+        }
+        for batch in &regions.batches.batches {
+            for (field, callback) in &batch.handlers {
+                put(field, callback, Source::Shared, 1);
+            }
+        }
+        for (area, (field, callback, ..)) in &regions.listeners.unions {
+            if self.unions.contains(area) {
+                put(field, callback, Source::Shared, 1);
+            }
+        }
+        for (_, (field, callback, ..)) in &regions.listeners.local {
+            put(field, callback, Source::Shared, 1);
+        }
+        for (field, (_, callback, ..)) in &self.circles {
+            put(field, callback, Source::Circle, 1);
+        }
+        Ok(())
+    }
+
     /// Use the same startup numbering as the wait-frame codec. Never install
     /// a union listener unless the final worker actually records its owner.
     pub fn replay<'a>(
@@ -165,7 +215,20 @@ mod tests {
             .unwrap()
             .lines
             .is_empty());
+        let mut startup = serde_json::json!({"triggers":{"other":["existing",[]]}});
+        journal
+            .named_inputs
+            .insert("named".into(), (1, "OnNamed".into(), 2, "id".into()));
+        journal.register(&regions, &mut startup).unwrap();
+        assert!(startup["triggers"].get("gate").is_none());
+        assert_eq!(startup["triggers"]["named"][1].as_array().unwrap().len(), 2);
         journal.unions.push("area".into());
+        journal.register(&regions, &mut startup).unwrap();
+        assert_eq!(
+            startup["triggers"]["gate"],
+            serde_json::json!(["OnGate", []])
+        );
+        assert_eq!(startup["triggers"]["other"][0], "existing");
         let replay = journal.replay(&regions, &[], fields.iter()).unwrap();
         assert_eq!(replay.lines.len(), 1);
         assert!(replay.lines[0].contains("OnGate"));

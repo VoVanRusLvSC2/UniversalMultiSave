@@ -13,6 +13,7 @@ use std::sync::LazyLock;
 
 pub mod clocks;
 pub mod conditions;
+pub mod named;
 pub mod rewind;
 pub mod selectors;
 static PARTS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| sections(galaxy!("EventBindings")));

@@ -400,6 +400,20 @@ impl RecoveryAnalysis {
         })
     }
 
+    fn named_selectors(
+        &self,
+        py: Python<'_>,
+        original: String,
+        code: String,
+        runtime: String,
+        libraries: Vec<String>,
+        regions: (Vec<i64>, Vec<String>),
+    ) -> PyResult<ums_galaxy::events::named::Output> {
+        self.with(py, move |a| {
+            a.named_selectors(&original, code, runtime, &libraries, &regions.0, &regions.1)
+        })
+    }
+
     fn camera_bounds(
         &self,
         py: Python<'_>,

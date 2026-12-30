@@ -9,6 +9,45 @@ fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
 }
 
+/// Path equality alone cannot detect a different key, reordered named areas
+/// or a subscription transferred to the wrong handler.
+fn selectors(data: &Value, report: &str) -> io::Result<()> {
+    use ums_galaxy::events::{named, selectors};
+    let mut actual = vec![];
+    for (key, tag) in [("keyInputs", "KeyInput50"), ("unitInputs", "UnitInput50")] {
+        let rows: selectors::Bindings = serde_json::from_value(data[key].clone())?;
+        for (field, (n, callback, args)) in rows {
+            actual.push(format!("{tag}\ttrigger\t{field}\t{callback}\t{n}\t{args}"));
+        }
+    }
+    let ids: Vec<i32> = serde_json::from_value(data["references"]["regions"].clone())?;
+    let ids = ids.iter().map(i32::to_string).collect::<Vec<_>>().join(",");
+    let rows: named::Bindings = serde_json::from_value(data["namedInputs"].clone())?;
+    for (field, (n, callback, count, digest)) in rows {
+        actual.push(format!(
+            "NamedInput50\ttrigger\t{field}\t{callback}\t{n}\t{count}\t{digest}\t{ids}"
+        ));
+    }
+    let mut expected = report
+        .trim_start_matches('\u{feff}')
+        .lines()
+        .filter(|row| {
+            matches!(
+                row.split('\t').next(),
+                Some("NamedInput50" | "KeyInput50" | "UnitInput50")
+            )
+        })
+        .collect::<Vec<_>>();
+    actual.sort_unstable();
+    expected.sort_unstable();
+    if actual != expected {
+        return Err(invalid(format!(
+            "Startup selectors differ: reference {expected:?}, native {actual:?}"
+        )));
+    }
+    Ok(())
+}
+
 fn paths(report: &str) -> BTreeSet<&str> {
     report
         .trim_start_matches('\u{feff}')
@@ -74,6 +113,7 @@ fn main() -> io::Result<()> {
         }
     }
     let report = fs::read_to_string(report)?;
+    selectors(&data, &report)?;
     let expected = paths(&report);
     // External bank handles are diagnostics, never portable field values.
     let mut notices: Vec<String> =
@@ -139,6 +179,21 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn selector_order_and_multiplicity_are_significant() {
+        let data = serde_json::json!({"keyInputs":{},"unitInputs":{},"namedInputs":{"t":[1,"watch",2,"digest"]},"references":{"regions":[4,9]}});
+        let row = "NamedInput50\ttrigger\tt\twatch\t1\t2\tdigest\t4,9";
+        assert!(super::selectors(&data, row).is_ok());
+        for changed in [
+            row.replace("4,9", "9,4"),
+            row.replace("digest", "different"),
+            format!("{row}\n{row}"),
+            String::new(),
+        ] {
+            assert!(super::selectors(&data, &changed).is_err());
+        }
+    }
+
     #[test]
     fn external_bank_is_not_a_stored_value() {
         let row = "ExternalBank\tbank\tprofile\tHandle only";

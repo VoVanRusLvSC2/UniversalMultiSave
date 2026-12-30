@@ -143,6 +143,16 @@ The subsequent event migration uses the same Recovery tree and document projecti
 
 The handler phase orders camera restoration and named window creation ahead of presentation replay. A separate continuation hook starts waiting workers after restoration. The camera plan is atomic across the main script, lowered workers and includes. A shadowed function, collision or invalid call inventory prevents publication of the camera edits.
 
+## Startup selector verification
+
+R3031 used the packaging path at `54eaee85` with the shared event and timer XML projection. All twelve archives matched R2945 byte for byte. The reports contained 8,993 Supported entries, 260 Partial entries, three ExternalSkipped entries and zero Blocked or Unsupported entries.
+
+The standalone handler compiler now records `keyInputs`, `unitInputs` and `namedInputs`. Use a matching build of `verify_fields` with freshly generated artifacts. Missing tables are an error even when the map has no selectors. A field path alone cannot establish that the same key, unit or named region was registered.
+
+For each selector, the verifier compares the trigger, callback, ordinal and operands with a separate Expanded report. For named inputs it checks the ordered region ID list, event count and digest of the original labels and directions. Reordering two subscriptions changes the digest even if their handler and names are identical. These checks complement the runtime checks for missing snapshots, changed owners and changed region identities.
+
+R3045 checked all three maps with these selector types in the R2981 reference set. Station matched one unit selector, Zombie World matched one key selector and Probes vs Zealot 2 matched two ordered named-region sequences of 68 and 67 registrations. The native startup inventory assigned each sequence to the expected callback. Field and handler comparisons matched 1,415 paths and 340 wait sites across the three maps.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.
