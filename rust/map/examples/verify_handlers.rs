@@ -244,6 +244,12 @@ fn main() -> io::Result<()> {
         active::verify(script.trim_start_matches('\u{feff}'), &words, &rows)?;
         persistent::verify(&words, &rows)?;
         ordered::verify(&words, &rows)?;
+        if rows.iter().any(|row| row.starts_with("StagedWindow53\t"))
+            || words.contains(&"UMSF53_StagedWindow")
+        {
+            ums_galaxy::transfer::registry::packed::builders::verify(&words, &rows, true)
+                .map_err(invalid)?;
+        }
         let root = folder.canonicalize()?;
         let mut includes = Vec::new();
         if rows.iter().any(|r| {

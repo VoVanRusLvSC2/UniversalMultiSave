@@ -449,9 +449,13 @@ impl<'a> Script<'a> {
             .count()
             != 3 * rows.len() + usize::from(!rows.is_empty())
             || claims.len() != rows.len()
-            || (!rows.is_empty() && count(self.words, &runtime())? != 1)
         {
             return Err("Missing staged window validator or claims".into());
+        }
+        // Table indexing can rewrite the error key when packing. Accept one
+        // complete canonical body, never a mixture of the two variants.
+        if !rows.is_empty() {
+            dependency(self.words, "staged window", &runtime())?;
         }
         let source = (self.packed && !rows.is_empty()).then(|| self.words.join(" "));
         let linked = source.as_deref().map(Index::parse).transpose()?;
@@ -703,4 +707,16 @@ pub fn scroll(words: &[&str], rows: &[String], packed: bool) -> Check<()> {
 }
 pub fn verify(words: &[&str], rows: &[String], packed: bool) -> Check<()> {
     Script::new(words, rows, packed)?.verify()
+}
+
+#[test]
+fn staged_validator_requires_one_intact_raw_or_linked_body() {
+    let source = crate::transfer::builder_surfaces::records::stages::runtime();
+    let linked = rewrite(&source, Pass::Table).unwrap();
+    let verify = |code: &str| dependency(&lex(code).unwrap(), "staged window", &source);
+    assert_ne!(lex(&source).unwrap(), lex(&linked).unwrap());
+    verify(&source).unwrap();
+    verify(&linked).unwrap();
+    assert!(verify(&format!("{source}\n{linked}")).is_err());
+    assert!(verify(&linked.replace("late!=first", "late==first")).is_err());
 }
