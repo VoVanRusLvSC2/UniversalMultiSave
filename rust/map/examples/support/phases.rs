@@ -1,4 +1,6 @@
 use super::{invalid, io, Value};
+#[path = "projected.rs"]
+mod projected;
 pub(super) fn stream(code: &str) -> io::Result<Vec<&str>> {
     ums_galaxy::tokens(code)
         .map(|t| {
@@ -49,10 +51,11 @@ pub(super) fn verify_with_layouts(
     prepare: Option<&Value>,
     inventory: Option<&Value>,
     layouts: Option<&Value>,
-    children: Option<&Value>,
+    builders: Option<(&Value, &[String])>,
     reference: &str,
 ) -> io::Result<()> {
     use std::collections::{HashMap, HashSet};
+    let (children, receipts) = builders.map_or((None, &[][..]), |(v, rows)| (Some(v), rows));
     let names = [
         "UMS_AutoRefresh",
         "UMS_AutoSave",
@@ -358,7 +361,11 @@ pub(super) fn verify_with_layouts(
         }
         let rows: Vec<(String, [String; 3], Vec<String>)> =
             serde_json::from_value(startup["steps"].clone())?;
-        for (path, steps, checks) in rows {
+        let mut masks = projected::masks(receipts)?;
+        for (path, mut steps, checks) in rows {
+            if let Some(mask) = masks.remove(path.as_str()) {
+                projected::require(&mut steps, &path, mask)?;
+            }
             if !expected.remove(path.as_str()) {
                 return Err(invalid(format!("Unexpected window {path}")));
             }
@@ -377,7 +384,7 @@ pub(super) fn verify_with_layouts(
                 return Err(invalid(format!("Window {path} has different checks")));
             }
         }
-        if !expected.is_empty() {
+        if !expected.is_empty() || !masks.is_empty() {
             return Err(invalid("Missing window transfers"));
         }
         for helper in serde_json::from_value::<Vec<String>>(startup["helpers"].clone())? {

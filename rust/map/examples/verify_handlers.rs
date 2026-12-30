@@ -229,6 +229,7 @@ fn main() -> io::Result<()> {
     library::verify(&data, &script)?;
     dialogs::include_claims(&data, &folder)?;
     dialogs::verify(&data, script.trim_start_matches('\u{feff}'))?;
+    let mut receipts = Vec::new();
     if let Some(path) = report {
         let rows = fs::read_to_string(path)?
             .lines()
@@ -267,6 +268,7 @@ fn main() -> io::Result<()> {
         ums_galaxy::transfer::registry::packed::panels::verify(&words, &rows).map_err(invalid)?;
         ums_galaxy::transfer::registry::packed::owners::verify_graph(&words, &rows, true)
             .map_err(invalid)?;
+        receipts = rows;
     }
     let expected = parking::inventory(script.trim_start_matches('\u{feff}')).map_err(invalid)?;
     for key in actual
@@ -312,7 +314,7 @@ fn main() -> io::Result<()> {
         Some(&data["countdowns"]["prepare"]),
         Some(&data["fieldInventory"]),
         Some(&data["xmlControls"]),
-        Some(&data["fieldInventory"]["dialogBuilders"]),
+        Some((&data["fieldInventory"]["dialogBuilders"], &receipts)),
         script.trim_start_matches('\u{feff}'),
     )?;
     let evidence: Vec<String> = serde_json::from_value(data["regionFields"]["report"].clone())?;
