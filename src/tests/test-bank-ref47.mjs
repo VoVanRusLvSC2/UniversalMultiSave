@@ -185,3 +185,73 @@ ctx.UMSX_FreeRecovery();
 assert.equal(table.size,0);
 assert.equal(ctx.UMS47_bankRetained(k),null);
 console.log("PASS successful load releases the recovery handle without reopening a profile");
+
+// Two handles may share a name and player but carry different pending edits.
+// A selected checkpoint may open a fresh bank. Rollback must never do so.
+for(const scratchSection of ["UMS12_Recovery","UMS12_Staging"]) {
+    const previousErrors=errors.length;
+    for(let i=0;i<100;i++) {
+        const original={name:"Known",owner:1,pending:i};
+        const peer={...original,pending:-1};
+        const slot="UMS.ram.bank52."+k;
+        data.clear();
+        staging.clear();
+        ctx.libA55E0401_gv_ums_sec=scratchSection;
+        ctx.libA55E0401_gv_ums_backup=true;
+        ctx.UMS47_bankSave(k,original);
+        ctx.UMS47_bankSave("peer",peer);
+        ctx.UMS47_bankSave("empty",null);
+        ctx.libA55E0401_gv_ums_backup=false;
+        assert.equal(ctx.UMS47_bankRetained(k),original);
+        assert.equal(ctx.UMS47_bankRetained("empty"),null);
+        assert.equal(ctx.uxRecoveryCount,scratchSection==="UMS12_Recovery"?7:2);
+        ctx.libA55E0401_gv_ums_sec="slot";
+        ctx.UMS47_bankSave(k,{name:"Known",owner:1});
+        const n=opened.length;
+        const fresh=ctx.UMS47_bankLoad(k,null);
+        assert.equal(opened.length,n+1);
+        assert.notEqual(fresh,original);
+        assert.equal(ctx.UMS47_bankLoad(k,fresh),fresh);
+        assert(ctx.UMS47_bankMatches(k,fresh));
+        ctx.libA55E0401_gv_ums_sec=scratchSection;
+        ctx.libA55E0401_gv_ums_reverting=true;
+        assert.equal(ctx.UMS47_bankLoad(k,fresh),original);
+        assert.equal(ctx.UMS47_bankLoad("peer",null),peer);
+        assert.equal(ctx.UMS47_bankLoad("empty",fresh),null);
+        assert(ctx.UMS47_bankMatches("empty",null));
+        assert(ctx.UMS47_bankMatches(k,original));
+        assert(!ctx.UMS47_bankMatches(k,peer));
+        assert(!ctx.UMS47_bankMatches(k,fresh));
+        // No fallback to a live namesake or disk when the pin is gone or stale.
+        for(const value of [null,{name:"Known",owner:2},{name:"",owner:1}]) {
+            if(value)ctx.DataTableSetBank(true,slot,value);
+            else table.delete(slot);
+            assert(!ctx.UMS47_bankValid(k,fresh));
+            assert.equal(ctx.UMS47_bankLoad(k,fresh),null);
+            assert(!ctx.UMS47_bankMatches(k,fresh));
+        }
+        ctx.DataTableSetBank(true,slot,original);
+        ctx.UMS_SaveInt(k,1);
+        assert(!ctx.UMS47_bankValid(k,null));
+        ctx.libA55E0401_gv_ums_reverting=false;
+        assert.equal(opened.length,n+1);
+        ctx.UMSX_FreeRecovery();
+        assert.equal(ctx.uxRecoveryCount,0);
+        assert.equal(table.size,0);
+        // A successful checkpoint also releases its unused recovery handle.
+        staging.clear();
+        ctx.libA55E0401_gv_ums_backup=true;
+        ctx.UMS47_bankSave(k,original);
+        ctx.libA55E0401_gv_ums_backup=false;
+        ctx.libA55E0401_gv_ums_sec="slot";
+        ctx.UMS47_bankSave(k,null);
+        assert.equal(ctx.UMS47_bankLoad(k,original),null);
+        assert.equal(ctx.UMS47_bankRetained(k),original);
+        ctx.UMSX_FreeRecovery();
+        assert.equal(ctx.UMS47_bankRetained(k),null);
+        assert.equal(ctx.uxRecoveryCount,0);
+        assert.equal(table.size,0);
+    }
+    assert.equal(errors.length,previousErrors);
+}
+console.log("PASS named bank rollback preserves exact handles, with 100 rollbacks and 100 successful cleanups per scratch mode");

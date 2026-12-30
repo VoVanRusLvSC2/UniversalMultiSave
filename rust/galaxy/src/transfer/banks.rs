@@ -9,12 +9,81 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct Profile {
     declarations: usize,
     origins: BTreeSet<usize>,
-    reads: bool,
-    writes: bool,
+    effects: Effects,
     removed: bool,
     alias_removal: bool,
     indirect: bool,
     ambiguous: bool,
+}
+
+// Count only direct uses of this exact field. Dynamic selectors, repeated sites
+// and aliases make this a measure of code, never a list of profile contents.
+#[derive(Default)]
+struct Effects {
+    reads: bool,
+    writes: bool,
+    literal_reads: usize,
+    literal_writes: usize,
+    dynamic_reads: usize,
+    dynamic_writes: usize,
+    saves: usize,
+    section_removals: usize,
+    key_removals: usize,
+}
+
+enum Access {
+    Read,
+    Set,
+    Remove,
+}
+
+impl Effects {
+    fn keyed(&mut self, tail: Words<'_>, access: Access) {
+        // The delimiter table already bounded the outer call. A comma inside
+        // a nested expression cannot turn either selector into a literal.
+        let literal = match tail {
+            [",", section, ",", key, rest @ ..] => {
+                let quoted = |s: &str| s.starts_with('"') && s.ends_with('"');
+                quoted(section)
+                    && quoted(key)
+                    && if matches!(access, Access::Set) {
+                        matches!(rest, [",", _, ..])
+                    } else {
+                        rest.is_empty()
+                    }
+            }
+            _ => false,
+        };
+        let write = !matches!(access, Access::Read);
+        self.writes |= write;
+        self.reads |= !write;
+        self.key_removals += usize::from(matches!(access, Access::Remove));
+        let count = match (write, literal) {
+            (false, true) => &mut self.literal_reads,
+            (false, false) => &mut self.dynamic_reads,
+            (true, true) => &mut self.literal_writes,
+            (true, false) => &mut self.dynamic_writes,
+        };
+        *count += 1;
+    }
+
+    fn summary(&self) -> String {
+        if self.literal_reads
+            + self.literal_writes
+            + self.dynamic_reads
+            + self.dynamic_writes
+            + self.saves
+            + self.section_removals
+            == 0
+        {
+            return String::new();
+        }
+        format!(
+            " Direct key access sites with literal section and key (reads {}, writes {}), other selectors (reads {}, writes {}). Direct calls to BankKeyRemove ({}), BankSectionRemove ({}) and BankSave ({}).",
+            self.literal_reads, self.literal_writes, self.dynamic_reads, self.dynamic_writes,
+            self.key_removals, self.section_removals, self.saves
+        )
+    }
 }
 
 impl Profile {
@@ -38,10 +107,10 @@ impl Profile {
         } else {
             detail.push("Project manifest only");
         }
-        if self.reads {
+        if self.effects.reads {
             detail.push("profile reads");
         }
-        if self.writes {
+        if self.effects.writes {
             detail.push("profile writes");
         }
         if self.removed {
@@ -59,8 +128,9 @@ impl Profile {
             detail.push("unresolved or multiple origins");
         }
         format!(
-            "Partial\tbank\t{path}\t{}. External profile contents remain live.",
-            detail.join(", ")
+            "Partial\tbank\t{path}\t{}.{} External profile contents remain live.",
+            detail.join(", "),
+            self.effects.summary()
         )
     }
 
@@ -117,8 +187,8 @@ impl Profile {
             if tail.starts_with(&["=", "null", ";"]) {
                 continue;
             }
-            if tail.starts_with(&["=", "BankLastCreated", "(", ")", ";"]) {
-                let Some(id) = origin(&w[..i], index, names) else {
+            if tail.starts_with(&["="]) {
+                let Some(id) = origin(&w[..i], tail, index, names) else {
                     self.ambiguous = true;
                     continue;
                 };
@@ -132,26 +202,32 @@ impl Profile {
                 self.indirect = true;
                 continue;
             }
+            let effects = &mut self.effects;
+            let args = &w[j..pairs[i - 1]];
             match w[i - 2] {
                 "BankRemove" => self.removed = true,
-                "BankSave"
-                | "BankKeyRemove"
-                | "BankSectionRemove"
-                | "BankOptionSet"
-                | "BankValueSetFromFlag"
+                "BankSave" => {
+                    effects.saves += 1;
+                    effects.writes = true;
+                }
+                "BankSectionRemove" => {
+                    effects.section_removals += 1;
+                    effects.writes = true;
+                }
+                "BankOptionSet" => effects.writes = true,
+                "BankKeyRemove" => effects.keyed(args, Access::Remove),
+                "BankValueSetFromFlag"
                 | "BankValueSetFromInt"
                 | "BankValueSetFromFixed"
                 | "BankValueSetFromString"
-                | "BankValueSetFromText" => self.writes = true,
-                "BankVerify"
-                | "BankKeyExists"
-                | "BankSectionExists"
-                | "BankData"
+                | "BankValueSetFromText" => effects.keyed(args, Access::Set),
+                "BankVerify" | "BankSectionExists" | "BankData" => effects.reads = true,
+                "BankKeyExists"
                 | "BankValueGetAsFlag"
                 | "BankValueGetAsInt"
                 | "BankValueGetAsFixed"
                 | "BankValueGetAsString"
-                | "BankValueGetAsText" => self.reads = true,
+                | "BankValueGetAsText" => effects.keyed(args, Access::Read),
                 "BankWait" | "BankPlayer" | "BankName" => (),
                 _ => self.indirect = true,
             }
@@ -161,11 +237,26 @@ impl Profile {
 
 // Only adjacent statements with an inert subscript can borrow the last bank.
 // A call in the subscript or an intervening statement could change the cursor.
-fn origin(prefix: Words<'_>, index: Option<Words<'_>>, names: &[String]) -> Option<usize> {
-    let [before @ .., "BankLoad", "(", literal, ",", player, ")", ";"] = prefix else {
-        return None;
+fn origin(
+    prefix: Words<'_>,
+    tail: Words<'_>,
+    index: Option<Words<'_>>,
+    names: &[String],
+) -> Option<usize> {
+    let (literal, player) = match tail {
+        ["=", "BankLoad", "(", literal, ",", player, ")", ";", ..] => (literal, player),
+        ["=", "BankLastCreated", "(", ")", ";", ..] => {
+            let [before @ .., "BankLoad", "(", literal, ",", player, ")", ";"] = prefix else {
+                return None;
+            };
+            if !matches!(before.last(), None | Some(&("{" | "}" | ";"))) {
+                return None;
+            }
+            (literal, player)
+        }
+        _ => return None,
     };
-    if !matches!(before.last(), None | Some(&("{" | "}" | ";"))) || index != Some(&[*player][..]) {
+    if index != Some(&[*player][..]) {
         return None;
     }
     let name = literal.strip_prefix('"')?.strip_suffix('"')?;
@@ -356,6 +447,52 @@ mod tests {
         );
         assert!(restore.contains("UMS47_bankMatches(k,profile[i0])"));
     }
+    #[test]
+    fn direct_return_requires_a_single_manifest_name_and_the_same_inert_player() {
+        let direct = r#"players[i].stats = BankLoad("Expected", i);"#;
+        assert_eq!(profile(DECL, direct, LOAD).ordinal(), Some(2));
+        for other in [
+            r#"players[i].stats = BankLoad("Missing", i);"#,
+            r#"players[i].stats = BankLoad("Other", i);"#,
+            r#"players[i].stats = BankLoad("Expected", j);"#,
+            r#"players[Next()].stats = BankLoad("Expected", Next());"#,
+            r#"players[i].stats = BankLoad(name, i);"#,
+            r#"players[i].stats = Wrap(BankLoad("Expected", i));"#,
+            "BankRemove(alias);",
+            "Take(players[i]);",
+        ] {
+            assert_eq!(profile(DECL, direct, other).ordinal(), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn direct_sites_distinguish_dynamic_selectors_without_reporting_names_or_values() {
+        let source = r#"
+            BankValueGetAsString(players[a(1,2)].stats, "Sec,tion", "Private");
+            BankKeyExists(players[i].stats, "Sec,tion", keyFor(i, j));
+            BankValueGetAsInt(players[i].stats, section, "Private");
+            BankValueSetFromInt(players[i].stats, "Sec,tion", "Private", add(1, 2));
+            BankValueSetFromText(players[i].stats, "Sec,tion", "Prefix" + suffix, value);
+            BankKeyRemove(players[i].stats, "Sec,tion", "Private");
+            BankSectionRemove(players[i].stats, section);
+            BankSave(players[i].stats);
+            BankSave(players[i].other);
+            // BankSave(players[i].stats);
+        "#;
+        let p = profile(DECL, LOAD, source);
+        assert_eq!(p.ordinal(), Some(2));
+        let note = p.verdict("p");
+        assert!(note.starts_with("Partial\tbank\tp\t"));
+        assert!(note.contains("literal section and key (reads 1, writes 2)"));
+        assert!(note.contains("other selectors (reads 2, writes 1)"));
+        assert!(note.contains("BankKeyRemove (1), BankSectionRemove (1) and BankSave (1)"));
+        for private in [
+            "Expected", "Private", "Sec,tion", "Prefix", "keyFor", "suffix",
+        ] {
+            assert!(!note.contains(private));
+        }
+    }
+
     #[test]
     fn typed_fallback_cannot_serialize_a_provider_credential() {
         for phase in [Phase::Save, Phase::Restore] {
