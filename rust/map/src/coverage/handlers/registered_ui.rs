@@ -40,7 +40,16 @@ pub(super) fn profiles(
     paths.sort_unstable();
     paths.dedup();
     let mut profiles = HashMap::new();
-    for p in factories.resolve(paths, origins, &input.private.subscriptions.bindings) {
+    let bindings = &input.private.subscriptions.bindings;
+    let mut resolved = factories.resolve(paths, origins, bindings);
+    for (path, origin) in &input.private.cell_origins {
+        if !factories.scalar.contains_key(path) || resolved.iter().any(|r| &r.path == path) {
+            continue;
+        }
+        let local = HashMap::from([(declaration(path), origin.clone())]);
+        resolved.extend(factories.resolve(vec![path.clone()], &local, bindings));
+    }
+    for p in resolved {
         notes.extend(p.report);
         notes.push(format!(
             "RegisteredControl49\tControl\t{}\t{}\t{}\t{}",

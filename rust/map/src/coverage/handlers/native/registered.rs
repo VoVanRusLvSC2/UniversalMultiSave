@@ -601,6 +601,70 @@ void InitMap(){
     }
 
     #[test]
+    fn suspended_panel_rebuilds_only_published_slots_and_isolates_their_defaults() {
+        let code = r#"int gv_window;
+int[4] gv_art;
+int gv_late;
+void Open(playergroup seats) {
+    DialogCreate(1,1,c_anchorCenter,0,0,true);
+    gv_window = DialogLastCreated();
+    DialogSetVisible(gv_window,seats,true);
+    libNtve_gf_CreateDialogItemImage(DialogLastCreated(),5,6,c_anchorTop,0,0,StringToText(""),"one.dds",c_triggerImageTypeNormal,false,Color(100,100,100),c_triggerBlendModeNormal);
+    gv_art[1]=DialogControlLastCreated();
+    DialogControlFadeTransparency(DialogControlLastCreated(),PlayerGroupAll(),2.0,100.0);
+    libNtve_gf_CreateDialogItemImage(DialogLastCreated(),5,6,c_anchorTop,0,0,StringToText(""),"two.dds",c_triggerImageTypeNormal,false,Color(100,100,100),c_triggerBlendModeNormal);
+    gv_art[2]=DialogControlLastCreated();
+    libNtve_gf_SetDialogItemDesaturated(DialogControlLastCreated(),true,PlayerGroupAll());
+    libNtve_gf_SetDialogItemDesaturationColor(DialogControlLastCreated(),Color(0,0,10),PlayerGroupAll());
+    DialogControlFadeTransparency(DialogControlLastCreated(),PlayerGroupAll(),0.0,100.0);
+    DialogControlFadeTransparency(DialogControlLastCreated(),PlayerGroupAll(),0.3,50.0);
+    DialogControlCreate(gv_window,c_triggerControlTypeLabel);
+    Wait(1.0,c_timeGame);
+    DialogControlFadeTransparency(gv_art[1],PlayerGroupAll(),0.1,50.0);
+    DialogDestroy(gv_window);
+}
+void Later() {
+    Wait(0.1,c_timeGame);
+    libNtve_gf_CreateDialogItemImage(gv_window,8,6,c_anchorTop,0,0,StringToText(""),"late.dds",c_triggerImageTypeNormal,false,Color(100,100,100),c_triggerBlendModeNormal);
+    gv_late=DialogControlLastCreated();
+}"#;
+        with_dialog_analysis(|tree, ast| {
+            let mut rows = |source: String| {
+                tree.private_dialogs(&[String::new(), source], &["Widgets.galaxy".into()], ast)
+                    .unwrap()
+                    .map(|r| r.panels.registered)
+                    .unwrap_or_default()
+            };
+            let plan = rows(code.into());
+            assert!(plan.cell_origins["gv_art[1]"].2.is_empty());
+            assert!(plan.cell_origins["gv_art[2]"]
+                .2
+                .iter()
+                .any(|op| op.ends_with("DesaturationColor")));
+            let recipe = &plan.factories.code;
+            let (_, (_, parent)) = recipe.iter().find(|r| r.0 == "gv_window").unwrap();
+            assert!(!parent.contains("Wait(") && !parent.contains("DialogDestroy"));
+            assert!(!parent.contains("late.dds") && !parent.contains("seats"));
+            assert!(parent.contains("one.dds") && parent.contains("two.dds"));
+            assert!(recipe.iter().any(|(name, (owner, s))| name == "gv_late"
+                && owner == "gv_window"
+                && s.contains("late.dds")));
+            for bad in [
+                code.replace("gv_art[2]", "gv_art[1]"),
+                code.replace("gv_art[2]", "gv_art[Next()]"),
+                code.replace(
+                    "DialogDestroy(gv_window);",
+                    "if (Ready()) { DialogDestroy(gv_window); }",
+                ),
+                code.replace("Wait(1.0,", "Escape(gv_art[1]); Wait(1.0,"),
+                code.replace("Wait(1.0,", "DialogDestroy(gv_window); Wait(1.0,"),
+            ] {
+                assert!(rows(bad).cell_origins.is_empty());
+            }
+        });
+    }
+
+    #[test]
     fn sparse_button_factory_does_not_repeat_game_conditions() {
         let code = r#"int gv_window;
 int[9] gv_choices;

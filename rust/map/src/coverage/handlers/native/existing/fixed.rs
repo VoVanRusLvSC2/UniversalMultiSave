@@ -98,6 +98,7 @@ impl Existing {
         module: &Module,
         ast: &Analysis<'_>,
         builders: &mut Builders,
+        projected: &mut super::super::projected::Projected,
         dialogs: &Dialogs,
         schedule: &Schedule,
     ) -> Result<(), String> {
@@ -153,6 +154,33 @@ impl Existing {
                     self.handles.insert(field.path.clone(), "Dialog");
                 }
                 fixed.insert(field.path.clone(), window);
+            }
+        }
+        for field in &schedule.fields {
+            if field.kind != "Control" {
+                continue;
+            }
+            let Some(parent) = projected.persistent_parent(&field.path) else {
+                continue;
+            };
+            let [(axis, width)] = field.axes.as_slice() else {
+                continue;
+            };
+            if axis != "i0" {
+                continue;
+            }
+            let Ok(size) = width.parse() else {
+                continue;
+            };
+            if let Some(kinds) = facts.children(
+                &field.path,
+                size,
+                parent,
+                &fixed,
+                &module.linking.imports,
+                &module.triggers,
+            ) {
+                projected.bind_persistent(&field.path, kinds)?;
             }
         }
         self.fixed = fixed;

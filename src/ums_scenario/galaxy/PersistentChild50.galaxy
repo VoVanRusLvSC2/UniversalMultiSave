@@ -1,0 +1,25 @@
+// Empty cells are part of the schema. Never apply a saved row to an
+// unexpected child, even if a different slot has the same native type.
+bool UMSF50_PersistentChild(string key,int id,int parent,int kind,int phase) {
+    bool occupied=kind>=0;
+    int presence=1;
+    string err="UMS.Block";
+    if (phase==2) { err="UMS.VerifyError"; }
+    if (occupied) { presence=2; }
+    if ((!occupied && id!=c_invalidDialogControlId) ||
+        (occupied && (id<=0 || parent<=0 || DialogControlGetDialog(id)!=parent ||
+        DialogControlGetType(id)!=kind || !UMSX_StandardControl(id)))) {
+        DataTableSetString(true,err,"Startup child or owner mismatch "+key);
+        return false;
+    }
+    if (phase==0) {
+        UMS_SaveInt(key+"Child",presence);
+        return true;
+    }
+    if (UMS_LoadInt(key+"Child")!=presence || (!occupied && UMS_LoadInt(key+"Seats48")!=0)) {
+        DataTableSetString(true,err,"Startup child occupancy mismatch "+key);
+        return false;
+    }
+    if (!occupied) { return true; }
+    return UMSF49_SeatRecord(key,id,parent,kind,phase==1,kind+2);
+}

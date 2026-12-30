@@ -52,6 +52,7 @@ fn registration(name: &str, value: &Value) -> Result<Startup, Failure> {
 }
 
 pub(super) struct Sources<'a> {
+    pub closed: HashMap<String, (u32, String)>,
     pub inventory: &'a Inventory,
     pub journal: &'a Journal,
     pub imported: &'a Imported,
@@ -68,6 +69,7 @@ impl Sources<'_> {
         let journal = self.journal;
         let rows = &inv.startup;
         let mut events = Subscriptions {
+            closed: self.closed.clone(),
             factories: serde_json::from_value(inv.factories.clone()).map_err(bad)?,
             clocks: self.clocks.clone().into_iter().collect(),
             destroyed: inv.lifetime.retired_triggers.clone(),

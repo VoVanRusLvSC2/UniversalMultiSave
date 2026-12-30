@@ -12,6 +12,8 @@ use phases::stream;
 mod dialogs;
 #[path = "support/library.rs"]
 mod library;
+#[path = "support/persistent.rs"]
+mod persistent;
 
 /// Compare full helper bodies. Whitespace and comments can change when a
 /// script is packed, but branch order, literals and call targets must agree.
@@ -233,6 +235,7 @@ fn main() -> io::Result<()> {
             .map(str::to_owned)
             .collect::<Vec<_>>();
         let words = stream(script.trim_start_matches('\u{feff}'))?;
+        persistent::verify(&words, &rows)?;
         let root = folder.canonicalize()?;
         let mut includes = Vec::new();
         if rows

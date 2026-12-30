@@ -1,5 +1,6 @@
 use super::super::Names;
 use super::*;
+mod children;
 mod publisher;
 use serde_json::json;
 use ums_galaxy::{
@@ -100,6 +101,78 @@ fn ambiguous_lifetimes_and_escapes_remain_partial() {
     assert!(prove(SOURCE, |t| t["widgets"]["unboundChildren"] =
         json!([["panels[]", "child"]]))
     .is_none());
+}
+
+#[test]
+fn mask_axes_are_bound_to_the_getter_not_to_the_number_of_writers() {
+    let incorrect = prove(SOURCE, |tree| {
+        tree["widgets"]["assignmentAxes"][0][1] = json!(["3"]);
+        tree["widgets"]["assignmentAxes"][1][1] = json!(["1"]);
+    });
+    assert!(incorrect.is_none());
+    assert!(prove(&SOURCE.replace("panels[3]", "panels[i]"), |_| {}).is_none());
+}
+
+#[test]
+fn background_set_before_publication_preserves_the_creation_cursor() {
+    let check = |method: &str| {
+        let s = SOURCE.replace(
+            "    panels[1] =",
+            &format!("    {method}(DialogLastCreated(),\"panel.dds\"); panels[1] ="),
+        );
+        prove(&s, |t| {
+            let syntax = Syntax::parse(&s).unwrap();
+            let setter = syntax.calls(method).next().unwrap();
+            let publish = s[s.find("panels[1]").unwrap()..]
+                .find("DialogLastCreated(")
+                .unwrap()
+                + s.find("panels[1]").unwrap();
+            t["widgets"]["assignmentAxes"][0][2] = json!(publish);
+            t["calls"].as_array_mut().unwrap().extend([
+                json!([setter.start, setter.end, 1, method, 2]),
+                json!([publish, publish + 19, 1, "DialogLastCreated", 0]),
+            ]);
+        })
+        .is_some()
+    };
+    assert!(check("DialogSetImage"));
+    assert!(!check("DialogSetPositionRelative"));
+    assert!(!check("UnknownUse"));
+}
+
+#[test]
+fn async_launch_does_not_hide_a_second_suspension_or_interrupt_publication() {
+    let check = |prefix: &str, during: &str| {
+        let s = SOURCE
+            .replace(
+                "    DialogCreate(12",
+                &format!("    {prefix} DialogCreate(12"),
+            )
+            .replace("    panels[1] =", &format!("    {during} panels[1] ="));
+        prove(&s, |t| {
+            let syntax = Syntax::parse(&s).unwrap();
+            for call in syntax.calls("TriggerExecute") {
+                t["calls"].as_array_mut().unwrap().push(json!([
+                    call.start,
+                    call.end,
+                    1,
+                    call.name,
+                    call.spans.len()
+                ]));
+            }
+        })
+        .is_some()
+    };
+    let detached = "TriggerExecute(other, true, ((false)));";
+    assert!(check(detached, ""));
+    assert!(!check("TriggerExecute(other, false, true);", ""));
+    assert!(!check("TriggerExecute(other, true, flag);", ""));
+    assert!(!check("TriggerExecute(other, false);", ""));
+    assert!(!check(
+        &format!("{detached} TriggerExecute(other, true, true);"),
+        ""
+    ));
+    assert!(!check("", detached));
 }
 
 #[test]

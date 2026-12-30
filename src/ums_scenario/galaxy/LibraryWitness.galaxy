@@ -1,0 +1,9 @@
+    // Verify the live public handle independently of the field registry.
+    if (uwOwner[i]==@owner && (uwMap[@owner]==null || @source!=uwMap[@owner] || uwTrigger[i]!=uwMap[@owner] || TriggerGetFunction(@source)!="UMSW_LibraryEntry@owner")) {
+        if (save) { DataTableSetString(true,"UMS.Block","External worker changed @source "+key); }
+        else {
+            DataTableSetString(true,"UMS.VerifyError","External worker changed @source "+key);
+            uwOwner[i]=0;
+        }
+        return;
+    }

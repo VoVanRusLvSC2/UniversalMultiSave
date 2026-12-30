@@ -1,0 +1,258 @@
+//! Permanent windows give their children a stable address across sessions.
+//! A single array may mix labels, buttons and sliders. Join *each* getter
+//! to its own creator and literal cell, never infer a kind from a sibling.
+use super::{declaration, offset, root, rows, Index, Names, Value, Window};
+use std::collections::{BTreeMap, HashSet};
+
+type Slots = BTreeMap<usize, &'static str>;
+
+const BUTTON: &str = "c_triggerControlTypeButton";
+const SLIDER: &str = "c_triggerControlTypeSlider";
+
+impl Index<'_> {
+    fn child_site(&self, parent: usize, getter: usize, imports: &Names) -> Option<&'static str> {
+        let call = self.calls.get(&getter)?;
+        if call[3] != "DialogControlLastCreated" || call[4] != 0 || parent >= getter {
+            return None;
+        }
+        let function = self.functions.get(offset(&call[2])?)?;
+        self.init_prefix(function, parent, getter, imports)?;
+        let (&start, maker) = self.calls.range(parent..getter).rev().find(|(_, r)| {
+            r[3] == "DialogControlCreate"
+                || r[3]
+                    .as_str()
+                    .is_some_and(|n| n.starts_with("libNtve_gf_CreateDialogItem"))
+        })?;
+        let i = self.position(start)?;
+        if maker[2] != call[2]
+            || !["(", "DialogLastCreated", "(", ")", ","]
+                .into_iter()
+                .enumerate()
+                .all(|(j, t)| self.at(i + 1 + j) == t)
+        {
+            return None;
+        }
+        let kind = match (maker[3].as_str()?, maker[4].as_u64()?) {
+            ("libNtve_gf_CreateDialogItemButton", 9) => BUTTON,
+            ("libNtve_gf_CreateDialogItemLabel", 10) => "c_triggerControlTypeLabel",
+            ("libNtve_gf_CreateDialogItemImage", 12) => "c_triggerControlTypeImage",
+            ("DialogControlCreate", 2) if self.at(i + 6) == SLIDER && self.at(i + 7) == ")" => {
+                SLIDER
+            }
+            _ => return None,
+        };
+        // LastCreated is an implicit cursor. Every nested call and every
+        // intervening setter must preserve it. Opaque wrappers fail closed.
+        let mut range = 0u8;
+        for (_, site) in self.calls.range((start + 1)..getter) {
+            let name = site[3].as_str()?;
+            if self.functions.iter().any(|f| f[2] == name) {
+                return None;
+            }
+            match name {
+                "DialogLastCreated"
+                | "DialogControlLastCreated"
+                | "StringExternal"
+                | "StringToText"
+                | "TextTimeFormat"
+                | "Color"
+                | "ColorWithAlpha"
+                | "PlayerGroupAll"
+                | "DialogControlSetVisible"
+                | "DialogControlSetEnabled"
+                | "DialogControlSetPosition"
+                | "DialogControlSetSize" => {}
+                "libNtve_gf_SetDialogItemMinimumValue" => range |= 1,
+                "libNtve_gf_SetDialogItemMaximumValue" => range |= 2,
+                "libNtve_gf_SetDialogItemCurrentValue" => range |= 4,
+                _ => return None,
+            }
+        }
+        (kind != SLIDER || range == 7).then_some(kind)
+    }
+
+    fn child_listener(
+        &self,
+        base: &str,
+        slots: &Slots,
+        callback: &str,
+        triggers: &Value,
+    ) -> Option<()> {
+        let mut handles = rows(triggers, "fixed").filter(|row| row[1] == callback);
+        let handle = handles.next()?[0].as_str()?;
+        let prefix=format!("Supported\ttrigger\t{handle}\tSingle startup binding {callback}, TriggerAddEventDialogControl.");
+        if handles.next().is_some()
+            || rows(triggers, "report")
+                .filter(|s| s.as_str().is_some_and(|v| v.starts_with(&prefix)))
+                .count()
+                != 1
+        {
+            return None;
+        }
+        let mut comparisons = rows(self.widgets, "indexedClicks").filter(|r| r[0] == callback);
+        let target = comparisons.next()?[1].as_str()?;
+        let slot = target
+            .strip_prefix(base)?
+            .strip_prefix('[')?
+            .strip_suffix(']')?
+            .parse::<usize>()
+            .ok()?;
+        let event = match *slots.get(&slot)? {
+            BUTTON => "c_triggerControlEventTypeClick",
+            SLIDER => "c_triggerControlEventTypeValueChanged",
+            _ => return None,
+        };
+        if comparisons.next().is_some() {
+            return None;
+        }
+        let sites = self
+            .calls
+            .iter()
+            .filter(|(_, r)| r[3] == "TriggerAddEventDialogControl" && r[4] == 4);
+        let mut matches = 0;
+        for (&pos, _) in sites {
+            let i = self.position(pos)?;
+            if self.at(i + 2) == handle {
+                if ![
+                    "(",
+                    handle,
+                    ",",
+                    "c_playerAny",
+                    ",",
+                    "c_invalidDialogControlId",
+                    ",",
+                    event,
+                    ")",
+                ]
+                .into_iter()
+                .enumerate()
+                .all(|(j, t)| self.at(i + 1 + j) == t)
+                {
+                    return None;
+                }
+                matches += 1;
+            }
+        }
+        (matches == 1).then_some(())
+    }
+
+    pub(in super::super) fn children(
+        &self,
+        path: &str,
+        width: usize,
+        parent: &str,
+        fixed: &BTreeMap<String, Window>,
+        imports: &Names,
+        triggers: &Value,
+    ) -> Option<Slots> {
+        let base = path.strip_suffix("[i0]")?;
+        if width == 0
+            || width > 256
+            || base.contains('[')
+            || imports.contains(root(path))
+            || imports.contains("DialogControlLastCreated")
+        {
+            return None;
+        }
+        let parent_line = if let Some((name, index)) = parent.split_once('[') {
+            let slot = index.strip_suffix(']')?.parse().ok()?;
+            *fixed.get(&format!("{name}[i0]"))?.slots.get(&vec![slot])?
+        } else {
+            *fixed.get(parent)?.slots.get(&vec![])?
+        };
+        let family = declaration(path);
+        let w = self.widgets;
+        if ["invalidWrites", "destroyed"]
+            .iter()
+            .any(|k| rows(w, k).any(|s| s == &family))
+            || ["widgetRetirements", "unprovenGetters"]
+                .iter()
+                .any(|k| rows(w, k).any(|r| r[0] == family))
+        {
+            return None;
+        }
+        let mut effects = rows(w, "controlEffects").filter(|r| r[0] == family);
+        let rec = effects.next()?;
+        if effects.next().is_some()
+            || !rec[4].as_array()?.is_empty()
+            || !rec[5].as_array()?.is_empty()
+            || rec[2].as_array()?.iter().any(|s| {
+                !matches!(
+                    s.as_str().unwrap_or_default(),
+                    "DialogControlSetEnabled"
+                        | "DialogControlSetVisible"
+                        | "DialogControlSetPosition"
+                        | "DialogControlSetSize"
+                        | "libNtve_gf_SetDialogItemCurrentValue"
+                        | "libNtve_gf_SetDialogItemText"
+                )
+            })
+        {
+            return None;
+        }
+        let mut parents = HashSet::new();
+        let mut owners = 0;
+        for r in rows(w, "widgetOwners").filter(|r| r[0] == family) {
+            if r[1] != "Control" {
+                return None;
+            }
+            parents.insert(r[2].as_str()?.strip_prefix('#')?.parse::<usize>().ok()?);
+            owners += 1;
+        }
+        let &origin = parents.iter().next()?;
+        if parents.len() != 1
+            || self.terms[self.position(origin)?].line != parent_line
+            || self.calls.get(&origin)?[3] != "DialogCreate"
+            || self
+                .calls
+                .iter()
+                .filter(|(p, r)| {
+                    r[3] == "DialogCreate"
+                        && self
+                            .position(**p)
+                            .is_some_and(|i| self.terms[i].line == parent_line)
+                })
+                .count()
+                != 1
+        {
+            return None;
+        }
+        let mut slots = Slots::new();
+        let mut getters = HashSet::new();
+        for r in rows(w, "assignmentAxes").filter(|r| r[0] == family) {
+            let [index] = r[1].as_array()?.as_slice() else {
+                return None;
+            };
+            let index = index.as_str()?.parse::<usize>().ok()?;
+            let getter = offset(&r[2])?;
+            let kind = self.child_site(origin, getter, imports)?;
+            if index >= width || slots.insert(index, kind).is_some() || !getters.insert(getter) {
+                return None;
+            }
+        }
+        if slots.len() != owners {
+            return None;
+        }
+        for &idx in self.writes.get(&family)? {
+            let rhs = self.terms.get(idx + 1)?;
+            if getters.remove(&rhs.start) {
+                if self.at(idx + 4) != ";" {
+                    return None;
+                }
+            } else if rhs.text != "c_invalidDialogControlId"
+                || self.at(idx + 2) != ";"
+                || !self.functions.iter().any(|f| {
+                    f[2] == "InitGlobals"
+                        && offset(&f[0]).is_some_and(|a| a < rhs.start)
+                        && offset(&f[1]).is_some_and(|a| a > rhs.start)
+                })
+            {
+                return None;
+            }
+        }
+        for f in rec[3].as_array()? {
+            self.child_listener(base, &slots, f.as_str()?, triggers)?;
+        }
+        getters.is_empty().then_some(slots)
+    }
+}

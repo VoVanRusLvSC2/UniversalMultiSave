@@ -27,6 +27,41 @@ pub enum Target {
 }
 pub type Candidates = BTreeMap<String, Target>;
 pub type Caller = (u32, String);
+
+/// Keep effect targets alongside a published continuation. A frame by itself
+/// cannot prove that a later callback or a destroyed dialog can be replayed.
+fn dependencies(body: &str) -> Result<Vec<String>, String> {
+    let syntax = ums_galaxy::calls::Syntax::parse(body)?;
+    let mut effects = std::collections::BTreeSet::new();
+    for call in syntax.calls("") {
+        let name = call.name.strip_prefix("UMSX_").unwrap_or(call.name);
+        let effect = match name {
+            "TriggerExecute" | "TriggerStop" | "TriggerEnable" => "dispatch",
+            "DialogDestroy" | "DialogControlDestroy" => "lifetime",
+            "DialogControlSetVisible"
+            | "DialogControlSetEnabled"
+            | "libNtve_gf_SetDialogItemText"
+            | "libNtve_gf_SetDialogItemColor"
+            | "libNtve_gf_SetDialogItemAcceptMouse" => "interface",
+            "TimerGetElapsed" | "TimerGetRemaining" => "clock",
+            _ => continue,
+        };
+        let Some((a, b)) = call.spans.first() else {
+            continue;
+        };
+        let args = &syntax.items[call.index + 2..call.after - 1];
+        let mut target = String::new();
+        for token in args.iter().take_while(|t| t.start < *b) {
+            if token.start < *a || token.kind == ums_galaxy::Kind::String {
+                target = "<computed>".into();
+                break;
+            }
+            target.push_str(token.text);
+        }
+        effects.insert(format!("{effect}: {name}({target})"));
+    }
+    Ok(effects.into_iter().collect())
+}
 type Use = (usize, usize);
 #[derive(Default)]
 pub struct Plan {
@@ -239,6 +274,13 @@ impl Compiler<'_> {
                     retained.insert(t.text.to_owned());
                 }
             }
+            let effects = dependencies(&row.2).map_err(Failure::InvalidPlan)?;
+            if !effects.is_empty() {
+                output.notes.push(format!(
+                    "LibraryEffects\ttrigger\t{handle}\t{}",
+                    effects.join(", ")
+                ));
+            }
             let (_, _, _, starts, stops) = match &plan {
                 Target::Registered(bound) => {
                     bound.emit(&mut output, &handle, next, row.3);
@@ -291,6 +333,24 @@ impl Compiler<'_> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reported_effects_preserve_distinct_targets_and_ignore_trivia() {
+        let body = r#"
+        // TriggerExecute(wrong,true,false);
+        TriggerExecute(right,true,false);
+        TriggerExecute(right,true,false);
+        UMSX_DialogDestroy(panel[index]);
+        libNtve_gf_SetDialogItemText(view.label,IntToText(n),PlayerGroupAll());
+        "#;
+        assert_eq!(
+            super::dependencies(body).unwrap(),
+            [
+                "dispatch: TriggerExecute(right)",
+                "interface: libNtve_gf_SetDialogItemText(view.label)",
+                "lifetime: DialogDestroy(panel[index])"
+            ]
+        );
+    }
     use super::*;
     use ums_recovery::query::{Cache, Policy, Session};
     #[test]

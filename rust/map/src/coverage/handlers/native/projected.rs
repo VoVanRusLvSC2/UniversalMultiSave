@@ -2,6 +2,8 @@
 //! router. A surviving-only link can check its owner but cannot allocate.
 #[path = "panel_proofs.rs"]
 mod panel_proofs;
+#[path = "persistent_controls.rs"]
+mod persistent_controls;
 use super::{strings, surface, Output};
 use crate::coverage::handlers::live_properties;
 use serde_json::Value;
@@ -20,6 +22,7 @@ use ums_galaxy::transfer::{
 pub(super) struct Projected {
     controls: BTreeMap<String, (Owner, surface::Control)>,
     windows: BTreeMap<String, surface::Dialog>,
+    persistent: BTreeMap<String, String>,
     dependencies: Vec<(String, Vec<String>)>,
     presets: Vec<Vec<String>>,
     modules: Vec<String>,
@@ -378,6 +381,9 @@ impl Projected {
                 let mut out = control.capture(plan, row, &row.key_line)?;
                 out.code = owner.guard(row, &out.code);
                 out.checks.extend(owner.preflight(row, &row.key_line)?);
+                if let Some(selector) = self.persistent.get(&row.path) {
+                    Self::require_child(row, &owner.parent, selector, &mut out);
+                }
                 Ok(out)
             }
             Phase::Prepare => {

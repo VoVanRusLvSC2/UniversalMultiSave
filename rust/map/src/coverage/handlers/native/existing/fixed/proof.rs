@@ -3,7 +3,17 @@
 use super::super::super::live_windows::destination;
 use super::{declaration, Window};
 use serde_json::Value;
+// Diagnostics are opt-in. The same failed join must always leave the
+// original fallback in place, even when running a batch audit.
+macro_rules! trace {
+    ($($arg:tt)*) => {
+        if std::env::var_os("UMS_WINDOW_PROOF_TRACE").is_some() {
+            eprintln!("startup-window: {}", format_args!($($arg)*));
+        }
+    };
+}
 mod borrows;
+mod children;
 mod publisher;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use ums_galaxy::{
@@ -36,6 +46,7 @@ fn simple_setup(name: &str) -> bool {
     matches!(
         name,
         "DialogLastCreated"
+            | "DialogSetImage"
             | "DialogSetImageVisible"
             | "DialogSetVisible"
             | "DialogSetFullscreen"
@@ -46,6 +57,7 @@ fn simple_setup(name: &str) -> bool {
             | "PlayerGroupSingle"
             | "DialogControlLastCreated"
             | "DialogControlSetVisible"
+            | "DialogControlSetFullDialog"
             | "DialogControlSetSize"
             | "DialogControlSetPosition"
             | "DialogControlCreate"
@@ -164,6 +176,30 @@ impl<'a> Index<'a> {
         self.terms.binary_search_by_key(&pos, |t| t.start).ok()
     }
 
+    // The occupancy mask is a contract with the packed map, not simply a
+    // count of publications. Tie every axis of a possibly nested record to
+    // the actual left-hand side at this exact getter position.
+    fn literal_destination(&self, getter: usize, axes: &[usize]) -> Option<()> {
+        let mut i = self.position(getter)?.checked_sub(1)?;
+        if self.at(i) != "=" {
+            return None;
+        }
+        for &expected in axes.iter().rev() {
+            while i >= 2 && self.at(i - 2) == "." {
+                i -= 2;
+            }
+            if i < 3
+                || self.at(i - 1) != "]"
+                || self.at(i - 3) != "["
+                || self.at(i - 2).parse::<usize>().ok()? != expected
+            {
+                return None;
+            }
+            i -= 3;
+        }
+        Some(())
+    }
+
     // Reject a second registration, explicit run, copied trigger, shadowed
     // callback or bypass of the normal map-initializer path.
     fn init_handler(&self, handler: &str, imports: &Names) -> Option<()> {
@@ -258,12 +294,19 @@ impl<'a> Index<'a> {
             .rev()
             .find(|(pos, _)| owners.contains(*pos))?;
         let name = ctor[3].as_str()?;
-        self.direct_factory(name, imports)?;
+        self.direct_factory(name, imports).or_else(|| {
+            trace!("{handler}: unproved constructor {name} at {origin}");
+            None
+        })?;
         if name == "DialogCreate" && ctor[4] != 6 {
             return None;
         }
         if self.init.contains_key(handler) {
-            self.init_prefix(function, origin, getter, imports)?;
+            self.init_prefix(function, origin, getter, imports)
+                .or_else(|| {
+                    trace!("{handler}: conditional or suspended prefix before {getter}");
+                    None
+                })?;
         } else {
             // The assignment may be inside the factory instead of immediately
             // after it. In that case prove both frames, including cursor uses
@@ -278,6 +321,7 @@ impl<'a> Index<'a> {
         for (_, nested) in self.calls.range(origin + 1..getter) {
             let name = nested[3].as_str()?;
             if !simple_setup(name) || imports.contains(name) {
+                trace!("{handler}: interposed call {name} before {getter}");
                 return None;
             }
         }
@@ -291,16 +335,27 @@ impl<'a> Index<'a> {
         end: usize,
         imports: &Names,
     ) -> Option<()> {
-        self.init_handler(function[2].as_str()?, imports)?;
+        self.init_handler(function[2].as_str()?, imports)
+            .or_else(|| {
+                trace!("{}: ambiguous registration", function[2]);
+                None
+            })?;
         let start = offset(&function[0])?;
         if !(start < origin && origin < end && end < offset(&function[1])?) {
             return None;
         }
         // A Wait inside a helper can split initialization just as a direct
         // one can. Only calls before this boundary matter to availability.
-        for (_, earlier) in self.calls.range(start..end) {
+        for (&pos, earlier) in self.calls.range(start..end) {
             let name = earlier[3].as_str()?;
-            if self.suspended.contains(name) || imports.contains(name) {
+            if imports.contains(name) {
+                trace!("{}: imported action {name}", function[2]);
+                return None;
+            }
+            if self.suspended.contains(name)
+                && !(pos < origin && self.detached_action(pos, earlier))
+            {
+                trace!("{}: potential yield in {name} at {pos}", function[2]);
                 return None;
             }
         }
@@ -348,9 +403,55 @@ impl<'a> Index<'a> {
         Some(())
     }
 
+    // A non-waiting trigger launch before allocation doesn't suspend this
+    // initializer. Use the same argument positions and literal-false rule as
+    // the frame compiler. Keep this site-specific: neither another launch in
+    // this function nor a call interposed before publication is exempt.
+    fn detached_action(&self, pos: usize, call: &Value) -> bool {
+        let Some(
+            name @ ("TriggerExecute"
+            | "TransmissionSendForPlayer"
+            | "TransmissionSendForPlayerSelect"
+            | "libNtve_gf_TriggerExecuteByName"),
+        ) = call[3].as_str()
+        else {
+            return false;
+        };
+        if self.functions.iter().any(|f| f[2] == name) {
+            return false;
+        }
+        let Some(end) = offset(&call[1]) else {
+            return false;
+        };
+        let Some(first) = self.position(pos) else {
+            return false;
+        };
+        let stop = self.terms.partition_point(|t| t.start < end);
+        if first + 2 >= stop
+            || self.at(first) != name
+            || self.at(first + 1) != "("
+            || self.at(stop - 1) != ")"
+            || self.terms[stop - 1].end != end
+            || self.at(stop) != ";"
+        {
+            return false;
+        }
+        // Token offsets are Unicode scalars, not byte offsets. Only lex the
+        // small call fragment again, including its nested arguments.
+        let action = self.terms[first..stop]
+            .iter()
+            .map(|t| t.text)
+            .collect::<Vec<_>>()
+            .join(" ");
+        Effects::catalog()
+            .wait_calls(&action)
+            .is_ok_and(|waits| waits.is_empty())
+    }
+
     pub(super) fn prove(&self, path: &str, sizes: &[usize], imports: &Names) -> Option<Window> {
         let family = declaration(path);
         let w = self.widgets;
+        trace!("{path}: testing {sizes:?}");
         if imports.contains(root(path))
             || imports.contains("DialogLastCreated")
             || ["invalidWrites", "destroyed"]
@@ -360,16 +461,24 @@ impl<'a> Index<'a> {
                 .iter()
                 .any(|k| rows(w, k).any(|r| r[0] == family))
         {
+            trace!("{path}: unresolved origin, retirement or external reference");
             return None;
         }
         let mut effects = rows(w, "windowEffects").filter(|r| r[0] == family);
-        let record = effects.next()?;
+        let record = effects.next().or_else(|| {
+            trace!("{path}: missing window effects");
+            None
+        })?;
         let escapes = record[4].as_array()?;
         if !escapes.is_empty() {
             if escapes.iter().any(|e| e != "BinaryExpression") {
+                trace!("{path}: unresolved effects {}", record[4]);
                 return None;
             }
-            self.borrowed_only(&family, imports)?;
+            self.borrowed_only(&family, imports).or_else(|| {
+                trace!("{path}: unproved parent borrow");
+                None
+            })?;
         }
         if effects.next().is_some()
             || record[2].as_array()?.iter().any(|n| {
@@ -412,6 +521,12 @@ impl<'a> Index<'a> {
             || sites.len() != owner_rows.len()
             || sites.len() > 64
         {
+            trace!(
+                "{path}: effects {}, sites {}, creators {}",
+                record[1],
+                sites.len(),
+                owner_rows.len()
+            );
             return None;
         }
         let owners = owner_rows
@@ -438,24 +553,47 @@ impl<'a> Index<'a> {
             {
                 return None;
             }
-            let origin = self.site(at, &owners, imports)?;
+            self.literal_destination(at, &axes).or_else(|| {
+                trace!("{path}: assignment offset {at} does not match axes {axes:?}");
+                None
+            })?;
+            let origin = self.site(at, &owners, imports).or_else(|| {
+                trace!("{path}: unresolved publication at {at}");
+                None
+            })?;
             if let Some(previous) = slots.insert(axes, origin) {
                 if previous != origin {
+                    trace!("{path}: conflicting constructors {previous} and {origin}");
                     return None;
                 }
             }
             used.insert(origin);
         }
         if owners != used || used.len() != slots.len() {
+            trace!(
+                "{path}: inconsistent publications, {} owners, {} slots",
+                owners.len(),
+                slots.len()
+            );
             return None;
         }
-        for &origin in &owners {
+        // A proven one-create wrapper also replaces LastCreated. Stop at
+        // the next proved invocation in this same family, just as for a
+        // native constructor. An unrelated helper is not a boundary.
+        let mut ordered = owners.into_iter().collect::<Vec<_>>();
+        ordered.sort_unstable();
+        for (i, &origin) in ordered.iter().enumerate() {
             let function = self.functions.get(offset(&self.calls[&origin][2])?)?;
             let end = offset(&function[1])?;
             if origin >= end {
                 return None;
             }
-            self.cursor(origin, end, &assignments, imports)?;
+            let end = ordered.get(i + 1).copied().unwrap_or(end).min(end);
+            self.cursor(origin, end, &assignments, imports)
+                .or_else(|| {
+                    trace!("{path}: escaping cursor after {origin}");
+                    None
+                })?;
         }
         for index in self.writes.get(&family)? {
             let rhs = self.terms.get(index + 1)?;
@@ -471,15 +609,18 @@ impl<'a> Index<'a> {
                         && offset(&f[1]).is_some_and(|p| rhs.start < p)
                 }))
             {
+                trace!("{path}: extra write of {} at line {}", rhs.text, rhs.line);
                 return None;
             }
         }
         if !assignments.is_empty() {
+            trace!("{path}: missing writes {assignments:?}");
             return None;
         }
         for origin in slots.values_mut() {
             *origin = self.terms[self.position(*origin)?].line;
         }
+        trace!("{path}: verified {slots:?}");
         Some(Window { slots })
     }
 }

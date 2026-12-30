@@ -751,6 +751,12 @@ impl Compiler<'_> {
         let empty_ui =
             empty_ui::compile(&inventory, &declarations, &scope.include, external_widgets)?;
         let compiled = triggers::Sources {
+            closed: crate::library::startup::confirmed(
+                &output.runtime,
+                &imported.bound,
+                &inventory.domains,
+                &values,
+            ),
             inventory: &inventory,
             journal: &observers,
             imported: &imported.startup,

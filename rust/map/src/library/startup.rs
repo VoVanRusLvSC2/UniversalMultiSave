@@ -17,12 +17,15 @@ use ums_galaxy::{
 };
 use ums_recovery::{analysis::Analysis, library_projection::Library, Failure};
 
-pub(crate) type Manifest = BTreeMap<String, Vec<String>>;
+mod closed;
+pub(crate) use closed::confirmed;
+pub(crate) type Manifest = BTreeMap<String, (Vec<String>, Option<closed::Proof>)>;
 
 #[derive(Clone)]
 pub struct Bound {
     pub(super) body: String,
     pub(crate) clicks: Vec<String>,
+    pub(crate) proof: Option<closed::Proof>,
     callback: String,
     registrations: Vec<String>,
 }
@@ -234,6 +237,7 @@ impl Project<'_> {
             return Err("unresolved helper, event reader or wait".into());
         }
         Ok(Bound {
+            proof: closed::analyze(&self.provider, &self.facts, callback, events),
             clicks: if events.iter().any(|e| e == "TriggerAddEventDialogControl") {
                 click_cells(&checks, &self.provider, &self.facts)?
             } else {
@@ -353,7 +357,7 @@ pub(crate) fn attach(
     let mut setup = String::new();
     let mut refresh = String::new();
     for (name, owner) in &runtime.owners {
-        let Some(cells) = bindings.get(name) else {
+        let Some((cells, _)) = bindings.get(name) else {
             continue;
         };
         let prefix = format!("LibraryBinding\ttrigger\t{name}\towner {owner},");
@@ -386,6 +390,7 @@ pub(crate) fn attach(
         }
         *callback = entry;
         setup.push_str(&format!("    UMSW_Adopt{owner}();\n"));
+        refresh.push_str(&closed::witness(name, *owner));
         if runtime.frames.script.contains("void UMSW_Track(") {
             for (index, cell) in cells.iter().enumerate() {
                 refresh.push_str(
@@ -611,7 +616,10 @@ void Cancel(){TriggerStop(libM_gt_Job);}
             &mut code,
             &mut runtime,
             &mut handlers,
-            &Manifest::from([("libM_gt_Job".to_string(), vec!["menu[0]".to_string()])]),
+            &Manifest::from([(
+                "libM_gt_Job".to_string(),
+                (vec!["menu[0]".to_string()], None),
+            )]),
         )
         .unwrap();
         assert_eq!(handlers[0].1, "UMSW_LibraryEntry2");

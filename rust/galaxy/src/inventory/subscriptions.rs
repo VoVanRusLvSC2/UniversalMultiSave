@@ -76,6 +76,9 @@ pub struct Subscriptions {
     pub shared: Names,
     pub circles: Names,
     pub loops: Routes,
+    /// External owners whose effect dependencies and emitted continuation
+    /// were checked against this exact frame and callback.
+    pub closed: HashMap<String, (u32, String)>,
     pub waits: Routes,
     pub modes: Routes,
     pub observed: HashMap<String, Vec<Observed>>,
@@ -287,6 +290,18 @@ impl Subscriptions {
             return verdict(path,"Partial","Runtime circle registrations, flags and counters replayed. Event delivery order across callbacks requires engine verification");
         }
         if let Some(owner) = self.loops.get(path) {
+            if let Some((id, callback)) = self.closed.get(path) {
+                if *id != 0
+                    && *owner == id.to_string()
+                    && start.callback == *callback
+                    && start.events == ["TriggerAddEventUnitClick"]
+                    && !self.shared.contains(path)
+                    && !self.destroyed.contains(path)
+                    && !self.observed.contains_key(path)
+                {
+                    return verdict(path,"Supported",&format!("External click frame {owner}: startup binding, flags, counters, effect inputs and continuation checked. Text tag fade is estimated"));
+                }
+            }
             let reason=format!("Private frame {owner} captures the wait and locals. External UI and actions dispatched to other callbacks require independent checks");
             return verdict(path, "Partial", &reason);
         }
@@ -313,6 +328,34 @@ impl Subscriptions {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn closure_receipt_is_specific_to_its_owner_callback_and_registration() {
+        let mut registry = Subscriptions::default();
+        let mut event = Startup {
+            callback: "Entry".into(),
+            events: vec!["TriggerAddEventUnitClick".into()],
+            ..Default::default()
+        };
+        registry.loops.insert("hook".into(), "7".into());
+        let inspect = |s: &Subscriptions, e: &Startup| {
+            s.startup("hook", e, &UnitSlots::default())
+                .unwrap()
+                .notes
+                .iter()
+                .any(|r| r.starts_with("Supported\ttrigger\thook\t"))
+        };
+        assert!(!inspect(&registry, &event));
+        registry.closed.insert("hook".into(), (7, "Entry".into()));
+        assert!(inspect(&registry, &event));
+        registry.loops.insert("hook".into(), "8".into());
+        assert!(!inspect(&registry, &event));
+        registry.loops.insert("hook".into(), "7".into());
+        event.callback = "Other".into();
+        assert!(!inspect(&registry, &event));
+        event.callback = "Entry".into();
+        event.events.push("TriggerAddEventUnitClick".into());
+        assert!(!inspect(&registry, &event));
+    }
     fn slot() -> Field {
         Field {
             path: "team[i].member[j]".into(),

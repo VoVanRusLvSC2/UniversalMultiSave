@@ -246,9 +246,10 @@ impl Imports {
             }
             if project {
                 for (handle, candidate) in registry.bound {
-                    result
-                        .bound
-                        .insert(handle.clone(), candidate.clicks.clone());
+                    result.bound.insert(
+                        handle.clone(),
+                        (candidate.clicks.clone(), candidate.proof.clone()),
+                    );
                     result
                         .candidates
                         .insert(handle, crate::library::lower::Target::Registered(candidate));

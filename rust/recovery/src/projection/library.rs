@@ -10,6 +10,7 @@ use ums_galaxy::{
 
 pub type Call = (usize, usize, isize, String, usize);
 pub type Body = (String, String, String);
+pub type Routine = (String, (usize, usize), (usize, usize));
 
 /// Recover data referenced only by a continuation or one of its non-yielding
 /// callees. The host need not mention a provider's intermediate decision flags.
@@ -86,6 +87,9 @@ pub struct Library {
     pub host_registrations: Vec<Call>,
     pub control_writes: HashSet<usize>,
     pub int_arrays: HashSet<String>,
+    /// Globals and call boundaries remain tied to this exact include closure.
+    pub globals: BTreeMap<String, (String, usize)>,
+    pub procedures: Vec<Routine>,
     pub opaque: HashSet<String>,
     /// Calls in these functions execute before the map's startup handoff.
     pub initializing: HashSet<String>,
@@ -180,6 +184,17 @@ impl Analysis<'_> {
             creation.push((h.to_owned(), owner));
         }
         let requested: HashSet<_> = selected.values().collect();
+        let globals = tree["state"]["globals"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|row| {
+                Some((
+                    row[0].as_str()?.to_owned(),
+                    (row[1].as_str()?.to_owned(), row[2].as_array()?.len()),
+                ))
+            })
+            .collect();
         let int_arrays = tree["state"]["globals"]
             .as_array()
             .into_iter()
@@ -206,10 +221,14 @@ impl Analysis<'_> {
             .collect::<HashSet<_>>();
         let names = functions.iter().map(String::as_str).collect::<HashSet<_>>();
         let mut edges = vec![];
+        let mut procedures = vec![];
         for f in effects
             .functions(library, Some(syntax))
             .map_err(Failure::InvalidPlan)?
         {
+            if f.kind == "void" {
+                procedures.push((f.name.clone(), f.arguments, f.body));
+            }
             let unresolved = f.calls.iter().any(|(callee, _)| {
                 !names.contains(callee.as_str())
                     && (!natives.contains(callee) || local.contains(callee))
@@ -248,6 +267,8 @@ impl Analysis<'_> {
                 .map(|row| row.0)
                 .collect(),
             int_arrays,
+            globals,
+            procedures,
             opaque: ums_galaxy::effects::suspending(&edges),
             natives,
         }))

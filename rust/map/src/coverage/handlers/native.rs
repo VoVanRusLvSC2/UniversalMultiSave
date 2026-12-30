@@ -247,8 +247,14 @@ impl Module {
         let (mut schedule, mut ownership) = self.schedule(&ui)?;
         let branches = ui.builders.bind_branches(self, &mut schedule)?;
         let dialogs = dialog_proofs::Dialogs::collect(self, ast, &ui, &schedule)?;
-        ui.existing
-            .bind_startup(self, ast, &mut ui.builders, &dialogs, &schedule)?;
+        ui.existing.bind_startup(
+            self,
+            ast,
+            &mut ui.builders,
+            &mut ui.projected,
+            &dialogs,
+            &schedule,
+        )?;
         let inv = &self.inventory;
         let mut clocks = Clocks::from_inventory(inv).map_err(|e| format!("{e:?}"))?;
         let plan = &mut clocks.plan;

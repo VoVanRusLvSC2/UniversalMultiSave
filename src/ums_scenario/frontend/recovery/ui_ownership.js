@@ -201,7 +201,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     // names reserved but cannot serve as evidence for a safe call.
     const privateCallbacks=new Map(lazy.map(([callback,handle])=>[handle,callback]));
     const defs=new Map(), hiddenCalls=new Set(), localNames=new Set(), scalarGlobals=new Set();
-    const customWrites=[], duplicateGlobals=new Set(), declaredGlobals=new Set();
+    const customWrites=[], duplicateGlobals=new Set(), declaredGlobals=new Set(), controlArrays=new Set();
     const scan=[file];
     while (scan.length) {
         const node=scan.pop();
@@ -214,10 +214,12 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                 if (declaredGlobals.has(id)) duplicateGlobals.add(id);
                 declaredGlobals.add(id);
                 if (tag(node)==="VariableDeclaration" && spell(node.type)==="int") scalarGlobals.add(id);
+                if (tag(node)==="VariableDeclaration" && tag(node.type)==="ArrayType" &&
+                    !node.initializer && spell(node.type.elementType)==="int") controlArrays.add(id);
             }
         }
         if (tag(node)==="BinaryExpression" && tag(node.operatorToken)==="EqualsToken" &&
-            tag(node.left)==="Identifier" && tag(node.right)==="CallExpression" &&
+            ["Identifier","ElementAccessExpression"].includes(tag(node.left)) && tag(node.right)==="CallExpression" &&
             (uiCreators.has(call(node.right)) || ["DialogLastCreated","DialogControlLastCreated"].includes(call(node.right))))
             customWrites.push(node);
         if (tag(node)!=="FunctionDeclaration" || !node.body) continue;
@@ -235,13 +237,16 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         const name=call(node);
         return !!name && !hiddenCalls.has(name) && !defs.has(name) && umsUIArities.get(name)===node.arguments.length;
     }
-    // A handwritten scalar can own the same native handle as an editor
+    // A handwritten scalar or array can own the same native handles as an editor
     // global. Resolve declarations before recording uses, including earlier
     // callbacks. A local collision makes the entire spelling ambiguous.
     const extraGlobals=new Set();
     for (const assignment of customWrites) {
-        const name=spell(assignment.left);
-        if (scalarGlobals.has(name) && !duplicateGlobals.has(name) && !localNames.has(name) &&
+        const left=assignment.left;
+        const indexed=tag(left)==="ElementAccessExpression";
+        if(indexed && tag(left.expression)!=="Identifier") continue;
+        const name=spell(indexed ? left.expression : left);
+        if ((indexed ? controlArrays : scalarGlobals).has(name) && !duplicateGlobals.has(name) && !localNames.has(name) &&
             !defs.has(name) && sdkUI(assignment.right)) extraGlobals.add(name);
     }
     const stable=new Map();
@@ -1738,8 +1743,8 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     }
     const borrowedOnly=[...borrowed].filter(id=>
         !rejected.has(id) && !directFields.has(id) && !invalidWrites.has(id));
-    const delayedChildren=[], explicitChildren=[], sparseButtons=[];
-    const delayedParents=umsDelayedParents(file,{children:delayedChildren,explicitChildren,sparseButtons,localNames,tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs});
+    const delayedChildren=[], explicitChildren=[], sparseButtons=[], suspendedPanels=[];
+    const delayedParents=umsDelayedParents(file,{children:delayedChildren,explicitChildren,sparseButtons,suspendedPanels,localNames,tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs});
     // A selected ID or a relative anchor can survive recreation only if
     // every consumer has its own recovery route. Keep these out of the
     // unconditional constructor inventory until the typed pass checks it.
@@ -1846,7 +1851,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         const rows=umsPanelRows(file,create,assignment,{tag,spell,call,path,defs,hiddenCalls,sdkUI,shadowedConstants,accepted,localNames});
         if(rows) panelRows.push(rows);
     }
-    return {sparseButtons,workerEffects,panelRows,loopPublications,cursorFailures,factoryOrigins,flowControls,stockParts,stockSlots,retainedLabels,selectionEffects,closedNamed:effects49.closedNamed(preset),broadcasts,callerOwners:dynamicCallback?[]:callerOwners,registeredEdits,registeredLists,selectionChanged:clicks.selectionChanged,gridAnchors,panelRoots,panelShells,panelSites,parameterOwners,fixedWindows,eagerChildren,projectedRosters,boundedRosters,atomicWindows,borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,priorPositions:effects49.priorPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners,fixedWindows),fixedBorrows:effects49.fixedBorrows,fixedHides:effects49.fixedHides,clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,subscriptionCounts:[...clicks.subscriptions],excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,slotEffects:effects49.slotEffects,slotWrites:effects49.slotWrites(),stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,layoutGroups,layoutRuns,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,exclusiveSeats:exclusiveSeats.pairs,dispatchControls,waitBorrows,linkedControls,relativeControls,namedAnchors,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,dialogPublications,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {suspendedPanels,sparseButtons,workerEffects,panelRows,loopPublications,cursorFailures,factoryOrigins,flowControls,stockParts,stockSlots,retainedLabels,selectionEffects,closedNamed:effects49.closedNamed(preset),broadcasts,callerOwners:dynamicCallback?[]:callerOwners,registeredEdits,registeredLists,selectionChanged:clicks.selectionChanged,gridAnchors,panelRoots,panelShells,panelSites,parameterOwners,fixedWindows,eagerChildren,projectedRosters,boundedRosters,atomicWindows,borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,priorPositions:effects49.priorPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners,fixedWindows),fixedBorrows:effects49.fixedBorrows,fixedHides:effects49.fixedHides,clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,subscriptionCounts:[...clicks.subscriptions],excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,slotEffects:effects49.slotEffects,slotWrites:effects49.slotWrites(),stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,layoutGroups,layoutRuns,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,exclusiveSeats:exclusiveSeats.pairs,dispatchControls,waitBorrows,linkedControls,relativeControls,namedAnchors,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,dialogPublications,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         fixedLinks,seatMeters,constructors,directWidgets,placements,helperControls,unprovenGetters,pendingControlSlots,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,sentinelReads,unusedActions:[...unusedActions],literalSlots,opaqueRetirement,widgetRetirements,localRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};

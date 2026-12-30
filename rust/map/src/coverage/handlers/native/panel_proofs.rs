@@ -283,19 +283,24 @@ impl Projected {
         body: &Program,
     ) -> Result<(), String> {
         for (path, (_, control)) in &self.controls {
-            if !matches!(&control.panel, Some((_, Panel::Native))) {
+            let persistent = self.persistent.contains_key(path);
+            if !persistent && !matches!(&control.panel, Some((_, Panel::Native))) {
                 continue;
             }
             let mut fields = pipeline.schedule.fields.iter().filter(|f| f.path == *path);
-            if !fields
-                .next()
-                .is_some_and(|f| f.kind == "Control" && f.axes.is_empty())
+            let Some(field) = fields.next() else {
+                return Err(format!("Missing startup control {path}"));
+            };
+            if field.kind != "Control"
+                || field.axes.len() != usize::from(persistent)
                 || fields.next().is_some()
             {
                 return Err(format!("Missing or ambiguous panel {path}"));
             }
             for phase in [Phase::Save, Phase::Prepare] {
-                let row = pipeline.plan.row(path, "Control", vec![], phase)?;
+                let row = pipeline
+                    .plan
+                    .row(path, "Control", field.axes.clone(), phase)?;
                 let out = self.step(pipeline.plan, &row, pipeline.setup.index_controls)?;
                 if !body.confirms(pipeline, &row, &out)?
                     || (row.save() && !body.unique_guards(&out))

@@ -1,6 +1,6 @@
 // A named sibling after a suspension identifies the intended panel. A yield
 // alone is never evidence. Stop at branches, unknown effects and owner writes.
-function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs,children,explicitChildren,sparseButtons,localNames}) {
+function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs,children,explicitChildren,sparseButtons,suspendedPanels,localNames}) {
     const result=[];
     if (hiddenCalls.has("Wait") || defs.has("Wait")) return result;
     const direct=n=>tag(n)==="ExpressionStatement" ? n.expression : null;
@@ -112,6 +112,83 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
             tag(value)!=="NumericLiteral") return [null,""];
         return [direct(list[index+1]),spell(fade)+"; "];
     }
+    // A window can be destroyed by the very handler that is waiting. Its
+    // constructor must stop before dispatch, timers, sounds and animation.
+    // The epoch registry, not the current value of the map variable, owns
+    // the old handle. Child claims remain separate per literal array slot.
+    function suspended(fn,list,start,owner) {
+        const get=i=>direct(list[i]);
+        let last=list.length-1;
+        if(tag(list[last])==="ReturnStatement") last--;
+        const destroy=get(last);
+        if(call(destroy)!=="DialogDestroy" || destroy.arguments.length!==1 ||
+           spell(destroy.arguments[0])!==owner || !global(destroy.arguments[0]) ||
+           hiddenCalls.has("DialogDestroy") || defs.has("DialogDestroy") ||
+           !get(start).arguments.every(constant)) return;
+        const seats=n=>call(n)==="PlayerGroupAll" && !n.arguments.length &&
+            !defs.has("PlayerGroupAll") && !hiddenCalls.has("PlayerGroupAll");
+        const targets=[], prefix=[spell(get(start)),spell(get(start+1))];
+        let i=start+2, base="";
+        while(i<last) {
+            const e=get(i),name=call(e);
+            if(name!=="DialogSetImageVisible" && name!=="DialogSetVisible") break;
+            if(!sdkUI(e) || spell(e.arguments[0])!==owner || !constant(e.arguments.at(-1))) return;
+            if(name==="DialogSetImageVisible") prefix.push(spell(e));
+            // The authored group may be local. Actual per-seat visibility
+            // is restored from the saved surface, never recomputed here.
+            else if(!seats(e.arguments[1]) && tag(e.arguments[1])!=="Identifier") return;
+            i++;
+        }
+        while(i<last && call(get(i))==="libNtve_gf_CreateDialogItemImage") {
+            const make=get(i), bind=get(i+1);
+            if(!sdkUI(make) || call(make.arguments[0])!=="DialogLastCreated" ||
+               !sdkUI(make.arguments[0]) || !make.arguments.slice(1).every(constant) ||
+               !assigns(bind) || !cell(bind.left) || call(bind.right)!=="DialogControlLastCreated" ||
+               !sdkUI(bind.right)) return;
+            if(!base) base=spell(bind.left.expression);
+            if(base!==spell(bind.left.expression)) return;
+            const code=[call(make)+"("+[owner,...make.arguments.slice(1).map(spell)].join(", ")+")",spell(bind)];
+            const writes=[];
+            i+=2;
+            while(i<last) {
+                const e=get(i), op=call(e);
+                if(!["DialogControlFadeTransparency","libNtve_gf_SetDialogItemDesaturated",
+                     "libNtve_gf_SetDialogItemDesaturationColor"].includes(op)) break;
+                const args=e.arguments;
+                if(!sdkUI(e) || call(args[0])!=="DialogControlLastCreated" ||
+                   !sdkUI(args[0])) return;
+                if(op==="DialogControlFadeTransparency") {
+                    if(!seats(args[1]) || !args.slice(2).every(constant)) return;
+                } else {
+                    if(!seats(args[2]) || !constant(args[1])) return;
+                    code.push(spell(e));
+                    writes.push(op);
+                }
+                i++;
+            }
+            targets.push([cell(bind.left),bind.right.expression.pos,code.join("; ")+";",writes]);
+            prefix.push(...code);
+        }
+        if(!targets.length || !list.slice(i,last).some(s=>call(direct(s))==="Wait")) return;
+        // Per-cell defaults are valid only when named references cannot
+        // change those properties later or export a handle to another owner.
+        if(!umsEveryNode(file,n=>{
+            if(tag(n)!=="Identifier" || spell(n)!==base) return true;
+            const p=n.parent;
+            if(tag(p)==="VariableDeclaration" && p.name===n && !p.initializer) return true;
+            if(tag(p)!=="ElementAccessExpression" || p.expression!==n) return false;
+            const use=p.parent;
+            if(assigns(use) && use.left===p && spell(use.right)==="c_invalidDialogControlId") {
+                let f=use;
+                while(f && tag(f)!=="FunctionDeclaration") f=f.parent;
+                return f && spell(f.name)==="InitGlobals" && !declared.has("c_invalidDialogControlId");
+            }
+            return (assigns(use) && use.left===p && call(use.right)==="DialogControlLastCreated" &&
+                targets.some(t=>t[1]===use.right.expression.pos)) ||
+                (call(use)==="DialogControlFadeTransparency" && sdkUI(use) && use.arguments[0]===p);
+        })) return;
+        suspendedPanels.push([owner,spell(fn.name),prefix.join("; ")+";",targets]);
+    }
     for (const fn of file.statements) {
         if (tag(fn)!=="FunctionDeclaration" || !fn.body) continue;
         const list=fn.body.statements;
@@ -142,6 +219,7 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
                     call(next.right)!=="DialogLastCreated" ||
                     !sdkUI(next.right)) continue;
                 key=spell(next.left);
+                suspended(fn,list,i,key);
                 bind=next.right.pos;
                 waited=false;
                 sibling=false;

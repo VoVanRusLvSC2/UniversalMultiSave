@@ -3,6 +3,7 @@
 use super::widget_types::{handles, list_prefixes};
 use super::{input, Analysis, Failure, Scalar, Value};
 use crate::projection::name;
+mod suspended;
 use ums_galaxy::{
     inventory::{
         factories::{Body, Factories, Recipe},
@@ -39,6 +40,7 @@ pub struct Private {
     pub deferred: std::collections::BTreeSet<String>,
     pub repairs: Vec<Loop>,
     pub sparse_buttons: Names,
+    pub cell_origins: suspended::Cells,
     pub fields: Routes,
     pub indexed: Names,
     pub delayed: Vec<(String, String)>,
@@ -217,6 +219,7 @@ impl Analysis<'_> {
         let mut result = b.bind(&scope, &mut project)?;
         let mut subscriptions = super::widget_rows::Subscriptions::read(w, others)?;
         let mut sparse_buttons = Names::new();
+        let mut cell_origins = suspended::Cells::default();
         let mut deferred = std::collections::BTreeSet::new();
         let mut delayed = vec![];
         let mut children = vec![];
@@ -229,6 +232,25 @@ impl Analysis<'_> {
                 repairs: result.repairs.iter().map(|r| r.0.clone()).collect(),
                 ..Default::default()
             };
+            if let Some(rows) = w.get("suspendedPanels") {
+                let panels: Vec<suspended::Panel> = from!(rows);
+                if !panels.is_empty() {
+                    let proof = suspended::Proof {
+                        scope: &scope,
+                        syntax,
+                        subscriptions: &subscriptions,
+                        retirements: from!(w["widgetRetirements"]),
+                        explicit: from!(w["explicitChildren"]),
+                    };
+                    for panel in panels {
+                        if let Some(group) = proof.bind(panel, &result.recipes, &mut project)? {
+                            result.recipes.extend(group.recipes);
+                            late.delayed.extend(group.later);
+                            cell_origins.extend(group.cells);
+                        }
+                    }
+                }
+            }
             if let Some(detached) = plan.get("detachedRows") {
                 late.detached = from!(detached);
             }
@@ -455,6 +477,7 @@ impl Analysis<'_> {
             indexed,
             repairs: result.repairs,
             sparse_buttons,
+            cell_origins,
             delayed,
         })
     }
