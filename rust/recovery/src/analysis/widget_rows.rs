@@ -89,7 +89,7 @@ fn events(w: &Value) -> Result<Events, Failure> {
         Ok(c)
     };
     Ok(Events {
-        pointers: subscriptions::wildcards(
+        pointers: subscriptions::registered_wildcards(
             decode(&w["subscriptionCounts"])?,
             decode(&w["pointerListeners"])?,
         )

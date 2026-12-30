@@ -154,6 +154,12 @@ impl Build for Native<'_> {
             ast.verify_doodad_actions(compiled.code.trim_start_matches('\u{feff}'), &rows)
                 .map_err(super::failed)?;
         }
+        ums_galaxy::clicks::packed::verify_active(
+            &words,
+            &rows,
+            compiled.locals.values().map(String::as_str),
+        )
+        .map_err(invalid)?;
         ums_galaxy::vision::packed::transaction_with_includes(
             &words,
             &rows,

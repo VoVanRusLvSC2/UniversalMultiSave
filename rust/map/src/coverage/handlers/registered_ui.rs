@@ -27,7 +27,14 @@ pub(super) fn profiles(
 ) -> Result<HashMap<String, (String, u32)>, Failure> {
     let triggers: Vec<(String, String)> =
         serde_json::from_value(input.triggers["fixed"].clone()).map_err(invalid)?;
-    factories.owners = Owners::from_triggers(&triggers.into_iter().collect::<Routes>());
+    factories.owners = Owners::from_triggers(&triggers.into_iter().collect::<Routes>())
+        .with_player_bindings(
+            input.triggers["report"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(serde_json::Value::as_str),
+        );
     factories.emit = true;
     factories.sampling = true;
     let mut paths: Vec<_> = factories

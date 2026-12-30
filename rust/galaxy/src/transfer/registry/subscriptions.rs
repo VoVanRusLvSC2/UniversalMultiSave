@@ -41,6 +41,73 @@ pub fn wildcards(totals: Vec<(String, usize)>, listeners: Vec<(String, String)>)
         .collect()
 }
 
+/// Retain the selector order. Two distinct ordinals may map to different
+/// engine players on load, so a set comparison cannot prove equivalence.
+pub(crate) fn active_binding(event: &str) -> Option<String> {
+    let parts = event.strip_prefix("Click@")?.split(',');
+    let mut seen = std::collections::BTreeSet::new();
+    let mut selectors = vec![];
+    for value in parts {
+        let n = value.parse::<i32>().ok()?;
+        if n <= 0 || n.to_string() != value || !seen.insert(n) {
+            return None;
+        }
+        selectors.push(format!(
+            "TriggerAddEventDialogControl,PlayerGroupActive(),{n}"
+        ));
+    }
+    Some(selectors.join(";"))
+}
+
+pub fn registered_wildcards(
+    totals: Vec<(String, usize)>,
+    listeners: Vec<(String, String)>,
+) -> Routes {
+    let mut tagged: HashMap<String, Vec<(usize, String)>> = HashMap::new();
+    let mut listeners_per_owner = Counts::new();
+    for (owner, event) in &listeners {
+        *listeners_per_owner.entry(owner.clone()).or_default() += 1;
+        let Some((pos, value)) = event
+            .strip_prefix("ActiveClick:")
+            .and_then(|v| v.split_once(':'))
+        else {
+            continue;
+        };
+        if let Ok(pos) = pos.parse::<usize>() {
+            if !value.contains(',') {
+                tagged
+                    .entry(owner.clone())
+                    .or_default()
+                    .push((pos, value.into()));
+            }
+        }
+    }
+    let mut result = wildcards(totals.clone(), listeners);
+    for (owner, mut entries) in tagged {
+        let mut counts = totals.iter().filter(|(who, _)| who == &owner);
+        if listeners_per_owner[&owner] != entries.len()
+            || counts.next().map(|(_, n)| *n) != Some(entries.len())
+            || counts.next().is_some()
+        {
+            continue;
+        }
+        entries.sort();
+        if entries.windows(2).any(|p| p[0].0 == p[1].0) {
+            continue;
+        }
+        let seats = entries
+            .into_iter()
+            .map(|(_, value)| value)
+            .collect::<Vec<_>>()
+            .join(",");
+        let event = format!("Click@{seats}");
+        if active_binding(&event).is_some() {
+            result.insert(owner, event);
+        }
+    }
+    result
+}
+
 #[derive(Default)]
 pub struct Events {
     pub pointers: Arc<Routes>,
@@ -164,7 +231,7 @@ impl Events {
 
 /// Reverse index keeps ambiguous callbacks separate from missing ones.
 #[derive(Default)]
-pub struct Owners(Routes);
+pub struct Owners(Routes, Routes);
 impl Owners {
     pub fn from_triggers(triggers: &Routes) -> Self {
         let mut unique = Routes::new();
@@ -174,7 +241,24 @@ impl Owners {
                 .and_modify(|id| id.clear())
                 .or_insert_with(|| id.clone());
         }
-        Self(unique)
+        Self(unique, Routes::new())
+    }
+    pub fn with_player_bindings<'a>(mut self, notes: impl IntoIterator<Item = &'a str>) -> Self {
+        for row in notes {
+            let Some(data) = row.strip_prefix("PlayerBinding\t") else {
+                continue;
+            };
+            let fields = data.split('\t').collect::<Vec<_>>();
+            if let [owner, callback, selectors] = fields.as_slice() {
+                if self.owner(callback) == Some(*owner) {
+                    self.1
+                        .entry((*owner).into())
+                        .and_modify(|s| s.clear())
+                        .or_insert_with(|| (*selectors).into());
+                }
+            }
+        }
+        self
     }
     pub(crate) fn owner(&self, f: &str) -> Option<&str> {
         self.0.get(f).map(String::as_str).filter(|s| !s.is_empty())
@@ -216,6 +300,11 @@ impl Binding {
                     }
                     let id = owners.owner(f)?;
                     let event = listeners.get(id)?;
+                    if event.starts_with("Click@")
+                        && (kind != "Button" || owners.1.get(id)? != &active_binding(event)?)
+                    {
+                        return None;
+                    }
                     simple &= event == "Click" && *direction == "Forward";
                     routes.push((
                         format!("Control\t{path}\t{id}\t{f}\t{target}\t{count}"),
@@ -379,6 +468,44 @@ impl super::Registry {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ordinal_click_requires_all_subscriptions_and_exact_startup_order() {
+        let total = vec![("t".into(), 2)];
+        let event = |pos, seat| ("t".into(), format!("ActiveClick:{pos}:{seat}"));
+        let proof = |a, b| registered_wildcards(total.clone(), vec![a, b]);
+        assert!(proof(event(1, 1), event(2, 1)).is_empty());
+        assert!(proof(event(1, 1), event(1, 2)).is_empty());
+        assert!(proof(event(1, 1), ("t".into(), "Click".into())).is_empty());
+        assert!(registered_wildcards(total.clone(), vec![event(4, 1)]).is_empty());
+        let events = Events {
+            pointers: proof(event(20, 2), event(10, 1)).into(),
+            indexed: vec![("F".into(), "items[i]".into())],
+            ..Default::default()
+        };
+        let trigger = Routes::from([("t".into(), "F".into())]);
+        let proof = events
+            .pointer("items[]", &Names::from(["F".into()]))
+            .unwrap();
+        let startup = |ids: &str| {
+            let row = format!("PlayerBinding\tt\tF\t{}", active_binding(ids).unwrap());
+            Owners::from_triggers(&trigger).with_player_bindings([row.as_str()])
+        };
+        assert!(proof
+            .resolve(
+                "items[i0]",
+                &Owners::from_triggers(&trigger),
+                true,
+                "Button"
+            )
+            .is_none());
+        assert!(proof
+            .resolve("items[i0]", &startup("Click@2,1"), true, "Button")
+            .is_none());
+        assert!(proof
+            .resolve("items[i0]", &startup("Click@1,2"), true, "Button")
+            .unwrap()[0]
+            .ends_with("Click@1,2\tForward"));
+    }
     #[test]
     fn mixed_subscription_and_duplicate_event_are_not_wildcards() {
         let totals = vec![("t".into(), 2)];

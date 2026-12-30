@@ -63,6 +63,22 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
         return [...candidates].filter(([,sites])=>sites.length===1)
             .map(([name,sites])=>[name,spell(defs.get(name).parameters[0].name),...sites[0]]);
     }
+    function nextToCreation(n,owner) {
+        const row=n.parent, list=row?.parent?.statements;
+        if(!list || tag(row)!=="ExpressionStatement" || row.expression!==n) return false;
+        for(let i=list.indexOf(row)-1;i>=0;i--) {
+            const prev=list[i];
+            if(tag(prev)!=="ExpressionStatement") return false;
+            const e=prev.expression;
+            if(call(e)==="TriggerAddEventDialogControl" && e.arguments.length===4 &&
+               spell(e.arguments[0])===owner) continue;
+            return tag(e)==="BinaryExpression" && spell(e.operatorToken)==="=" &&
+                tag(e.left)==="Identifier" && spell(e.left)===owner &&
+                call(e.right)==="TriggerCreate" && builtin("TriggerCreate") &&
+                e.right.arguments.length===1 && tag(e.right.arguments[0])==="StringLiteral";
+        }
+        return false;
+    }
     function observe(n) {
         if (call(n)==="TriggerAddEventDialogControl") {
             const [owner,seat,target,event]=n.arguments;
@@ -80,6 +96,18 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
                 if(spell(event)==="c_triggerControlEventTypeSelectionChanged") selectionChanged.push(spell(owner));
                 if(spell(event)==="c_triggerControlEventTypeChecked") checked.push(spell(owner));
             }
+            // Preserve a wildcard control subscription scoped to an active
+            // player ordinal. Startup and packed checks independently verify
+            // the complete ordered roster and the captured player values.
+            if(n.arguments.length===4 && tag(owner)==="Identifier" && !localNames.has(spell(owner)) &&
+               builtin(call(n)) && call(seat)==="PlayerGroupPlayer" && builtin(call(seat)) &&
+               seat.arguments.length===2 && call(seat.arguments[0])==="PlayerGroupActive" &&
+               !seat.arguments[0].arguments.length && builtin("PlayerGroupActive") &&
+               tag(seat.arguments[1])==="NumericLiteral" && /^[1-9][0-9]*$/.test(spell(seat.arguments[1])) &&
+               [target,event].every(a=>tag(a)==="Identifier" && builtin(spell(a))) &&
+               spell(target)==="c_invalidDialogControlId" && spell(event)==="c_triggerControlEventTypeClick" &&
+               nextToCreation(n,spell(owner)))
+                pointer.push([spell(owner),"ActiveClick:"+n.pos+":"+spell(seat.arguments[1])]);
         }
         if(call(n)!=="EventDialogControl" || !builtin(call(n)) || n.arguments.length) return;
         const test=n.parent;
