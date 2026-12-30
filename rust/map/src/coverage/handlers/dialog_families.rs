@@ -191,6 +191,28 @@ fn control(child: &str, row: &Value) -> Result<Control, Failure> {
     })
 }
 
+// A literal-image fallback and the registry can see the same assignment.
+// Give it to the registry only when the complete scalar transfer and its
+// constructor agree on the parent. Keep the candidate in the field inventory.
+fn scalar_children<'a>(
+    parents: &Routes,
+    factories: impl Iterator<Item = (&'a str, &'a str)>,
+) -> Result<Names, Failure> {
+    let mut owned = Names::new();
+    for (child, owner) in factories {
+        let Some(other) = parents.get(child) else {
+            continue;
+        };
+        if owner.is_empty() || owner != other {
+            return Err(Failure::InvalidPlan(format!(
+                "Conflicting constructors for {child}: {owner} and {other}"
+            )));
+        }
+        owned.insert(child.to_owned());
+    }
+    Ok(owned)
+}
+
 pub(super) fn compile(
     ast: &mut Analysis<'_>,
     project: &mut Analysis<'_>,
@@ -273,6 +295,17 @@ pub(super) fn compile(
             profile,
         });
     }
+    // scalar_ui::compile has already validated a one-to-one projection
+    // of factory declarations into complete, ordered transfer steps.
+    let registered_children = scalar_children(
+        &layout.parents,
+        input
+            .private
+            .factories
+            .code
+            .iter()
+            .map(|(child, (owner, _))| (child.as_str(), owner.as_str())),
+    )?;
     let links = layout.parents.clone();
     let policy = children::Inputs {
         factories: input
@@ -285,7 +318,7 @@ pub(super) fn compile(
         guards: input.private.layers.1.clone(),
         builders: layout.builders.clone(),
         parents: layout.parents,
-        specialized: input.stock.clone(),
+        specialized: input.stock.union(&registered_children).cloned().collect(),
         shared: blocked.clone(),
         workers: workers(input.receipts),
         images,
@@ -456,7 +489,7 @@ pub(super) fn compile(
         )?;
     }
     for (child, row) in children {
-        if input.worker_images.contains_key(child) {
+        if input.worker_images.contains_key(child) || registered_children.contains(child) {
             continue;
         }
         if !policy.children.contains(child) {
@@ -574,4 +607,20 @@ pub(super) fn compile(
         json!({"live":live,"indexed":indexed,"scalar":scalar,"sharedSteps":shared_steps,"captionSteps":caption_steps,"delayed":delayed,"selectors":selectors,"captions":captions,"registered":registered,"recipes":recipes,"steps":steps,"checks":checks,"readback":readback,"stages":stages,"shared":shared_notes,"helpers":helpers,"private":private,"flags":direct,"modules":policy.lines,"report":notes,"deferred":deferred}),
         controls,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_a_matching_registered_factory_supersedes_a_child_fallback() {
+        let parents = Routes::from([
+            ("icon".into(), "top".into()),
+            ("other".into(), "side".into()),
+        ]);
+        let registered = [("top", ""), ("icon", "top"), ("extra", "panel")];
+        let owners = scalar_children(&parents, registered.into_iter()).unwrap();
+        assert_eq!(owners, Names::from(["icon".into()]));
+        assert!(scalar_children(&parents, [("icon", "side")].into_iter()).is_err());
+    }
 }
