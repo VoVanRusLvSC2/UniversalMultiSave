@@ -116,9 +116,6 @@ def expand_waits(
     helpers = helper_graph(code, local_code)
     code, extra = editor_entries(root, code, len(names) + 1, helpers, shape_inputs)
     workers = {}
-    specialized = set()
-    guarded = 0
-    skipped = 0
     source = code + "\n" + local_code
     if markers:
         markers=tuple(field for field in markers if field not in local_code)
@@ -153,15 +150,10 @@ def expand_waits(
         bound_worker,
         control_locals=control_locals, live_controls=live_controls, project_bindings=project_bindings,
     )
-    from .compiler.custom import lazy_callbacks
-    private = lazy_callbacks(source, custom) if custom else {}
-    closed = []
-    if worker_triggers is not None and "TriggerCreate" in source:
-        from .frontend.recovery_ast import index
-        closed = [tuple(row) for row in index(source).get("closedLazy", ())]
-    routes, unsafe, unstable, notes = core.frame_routes(
-        project_bindings, entries, custom, private,
-        {owner: w[0] for owner, w in workers.items()}, closed,
+    from .frontend.recovery_ast import tree_analysis
+    routes, unsafe, unstable, notes, private = core.frame_routes(
+        tree_analysis(), source, project_bindings, entries, custom,
+        {owner: w[0] for owner, w in workers.items()}, worker_triggers is not None,
     )
     if worker_triggers is not None:
         worker_triggers.update(routes)
@@ -172,61 +164,20 @@ def expand_waits(
         helpers = helper_graph(code, "\n".join((local_files or {}).values()))
     effects = current_effects()
     identifiers = {"gt_" + (node.findtext("Identifier") or "") for node in order}
-    from .frontend.recovery_ast import tree_analysis
-    jobs, library_waits = effects.editor_jobs(
-        code, names, identifiers, helpers, cinema, tree_analysis()
-    )
 
     def compile_editor(name, body, owner):
         plans = screens if screen_callbacks is not None and eligible_include(local_code, body) else None
         return bound_worker(name, body, owner, code, cinema, screen_plans=plans)
 
-    # Resolve references against the original tree and publish all edits together.
-    handlers = core.EditorHandlers(snapshot(root), names) if jobs else None
-    patches = []
-    for job in jobs:
-        name, owner = job.name, job.owner
-        previous_entries = recursion.entries.copy()
-        try:
-            compiled, targets, notes = job.build(
-                code, effects, helpers, lambda body: recursion.expand(body, helpers), compile_editor
-            )
-        except (ValueError, RecursionError) as exc:
-            recursion.entries = previous_entries
-            count, n, edit, notes = job.fallback(str(exc), lambda body: handlers.guard(name, body))
-            skipped += count
-            unsafe.append(name)
-            if edit:
-                patches.append(edit)
-            guarded += n
-            report.extend(notes)
-            continue
-        worker, num, counts = compiled
-        uid, worker, invoke, edit = job.publish(worker)
-        handlers.publish(name, uid, invoke)
-        patches.append(edit)
-        specialized.update(targets)
-        workers[owner] = (name, worker, num, counts)
-        report.extend(notes)
-    if handlers is not None:
-        apply(root, handlers.patches())
-    # Declaration order defines owners, but patches use source offsets.
-    patches.sort(key=lambda patch: patch[0])
-    from .analysis.residual import helper_waits
-    for status, n, helper, reason in helper_waits(
-        code, patches, specialized.union(recursion.entries), (local_files or {}).values()
-    ):
-        report.append(f"{status}\t{n}\t{helper} ({reason})")
-        if status == "NativeWait":
-            skipped += n
-    if patches:
-        code = core.callback_patch(code, patches)
-    for handle, n in library_waits:
-        unsafe.append(handle)
-        skipped += n
-        report.append(f"LibraryWait\t{n}\t{handle} (outside map triggers)")
-    for target, entry in recursion.entries.items():
-        report.append(f"RecursiveEntry\t{entry[0]}\t{target}")
+    code, edits, compiled, blocked, guarded, skipped, notes = core.compile_editor(
+        tree_analysis(), effects, helpers, code, names, identifiers, cinema,
+        list((local_files or {}).values()), lambda: snapshot(root), recursion, compile_editor,
+    )
+    apply(root, edits)
+    for owner, name, worker, count, widths in compiled:
+        workers[owner] = (name, worker, count, dict(widths))
+    unsafe.extend(blocked)
+    report.extend(notes)
     install, callbacks = extra_entries(
         workers, extra + list(recursion.entries.values()), report
     )

@@ -10,31 +10,55 @@ use ums_galaxy::frames::{
     scroll::Claims,
 };
 
-type Routes = (Closed, Vec<String>, Names, Vec<String>);
+type Routes = (
+    Closed,
+    Vec<String>,
+    Names,
+    Vec<String>,
+    HashMap<String, String>,
+);
 #[pyfunction]
-#[pyo3(signature=(registry,entries,resolved,private,workers,closed))]
+fn private_callbacks(
+    py: Python<'_>,
+    tree: &crate::queries::analysis::RecoveryAnalysis,
+    source: &str,
+    exported: Names,
+) -> PyResult<HashMap<String, String>> {
+    tree.with(py, move |a| {
+        Ok(a.lazy_routes(source, &exported, false)?.private)
+    })
+}
+
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+#[pyo3(signature=(tree,source,registry,entries,resolved,workers,closed))]
 fn frame_routes(
+    py: Python<'_>,
+    tree: &crate::queries::analysis::RecoveryAnalysis,
+    source: &str,
     registry: Option<&CallbackIndex>,
     entries: Vec<Request>,
     resolved: Bindings,
-    private: HashMap<String, String>,
     workers: HashMap<u32, String>,
-    closed: Vec<(String, String)>,
-) -> Routes {
+    closed: bool,
+) -> PyResult<Routes> {
+    let exported = resolved.keys().cloned().collect();
+    let lazy = tree.with(py, move |a| a.lazy_routes(source, &exported, closed))?;
     let result = publish::callbacks(
         registry.map(|r| &r.0),
         &entries,
         &resolved,
-        &private,
+        &lazy.private,
         &workers,
-        closed,
+        lazy.closed,
     );
-    (
+    Ok((
         result.closed,
         result.unsafe_handles,
         result.unstable,
         result.notes,
-    )
+        lazy.private,
+    ))
 }
 
 type Evidence = (Vec<Scroll>, Sites, Vec<String>);
@@ -76,6 +100,7 @@ fn finish_frames(
 }
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(private_callbacks, module)?)?;
     module.add_function(wrap_pyfunction!(frame_routes, module)?)?;
     module.add_function(wrap_pyfunction!(frame_evidence, module)?)?;
     module.add_function(wrap_pyfunction!(independent_clock, module)?)?;

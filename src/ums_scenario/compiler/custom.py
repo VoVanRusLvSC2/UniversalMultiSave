@@ -15,11 +15,8 @@ LAZY = Path("@generated-lazy-callbacks")
 
 def lazy_callbacks(code, exported):
     """Recognize private, once-created, eventless async actions from Recovery registrations."""
-    from ..frontend.recovery_ast import index
-    tree = index(code)
-    if tree["errors"]:
-        return {}
-    return {name:handle for name,handle in tree["lazy"] if name in exported}
+    from ..frontend.recovery_ast import tree_analysis
+    return core.private_callbacks(tree_analysis(), code, set(exported))
 
 
 def action_body(fn, unguarded=False, preamble=None, constants=None):

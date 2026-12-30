@@ -4,7 +4,7 @@ use pyo3::prelude::*;
 use ums_galaxy::effects::{self, Range, Site, Summary};
 
 use crate::queries::analysis::RecoveryAnalysis;
-use ums_galaxy::frames::{accounting, editor, recursive::inventory};
+use ums_galaxy::frames::{accounting, recursive::inventory};
 
 type Output = (
     String,
@@ -60,34 +60,6 @@ impl Effects {
             graph.ordered,
             graph.blocked,
             readers,
-        ))
-    }
-    fn editor_jobs(
-        &self,
-        source: &str,
-        names: Vec<String>,
-        identifiers: std::collections::HashSet<String>,
-        helpers: &crate::inline::HelperIndex,
-        film: bool,
-        tree: &Bound<'_, RecoveryAnalysis>,
-    ) -> PyResult<(Vec<crate::editor::EditorJob>, editor::Libraries)> {
-        let py = tree.py();
-        let candidates = py
-            .allow_threads(|| {
-                editor::Candidates::scan(&self.0, source, &names, identifiers, &helpers.0)
-            })
-            .map_err(PyValueError::new_err)?;
-        let spans = if candidates.needs_tree() {
-            tree.get().with(py, |a| a.editor_preambles(source))?
-        } else {
-            vec![]
-        };
-        let (items, libraries) = py
-            .allow_threads(|| candidates.jobs(film, spans))
-            .map_err(PyValueError::new_err)?;
-        Ok((
-            items.into_iter().map(crate::editor::EditorJob).collect(),
-            libraries,
         ))
     }
     fn validate_suspensions(&self, actions: &str, film: bool) -> PyResult<()> {

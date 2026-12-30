@@ -89,7 +89,7 @@ fn bindings(tree: &Value) -> Result<(HashMap<String, String>, Constants), Failur
 }
 
 impl Analysis<'_> {
-    fn callback_tree(&mut self, source: &str) -> Result<Value, Failure> {
+    pub(super) fn callback_tree(&mut self, source: &str) -> Result<Value, Failure> {
         decode(
             &self
                 .worker

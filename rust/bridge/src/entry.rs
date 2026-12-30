@@ -55,20 +55,18 @@ fn dispatch_entry(worker: &str, owner: u32, parts: Prologue) -> PyResult<String>
 fn lower_timer_waits(body: &str, source: &str) -> PyResult<(String, usize)> {
     ums_galaxy::frames::timers::lower(body, source).map_err(PyValueError::new_err)
 }
-use ums_galaxy::frames::residual::{self, Finding, Site};
 #[pyfunction]
 fn residual_waits(
-    functions: Vec<String>,
-    sites: Vec<Site>,
-    references: HashSet<String>,
-    incomplete: bool,
+    py: Python<'_>,
+    ast: &crate::queries::analysis::RecoveryAnalysis,
+    source: &str,
+    includes: Vec<String>,
     patches: Vec<(usize, usize)>,
     converted: HashSet<String>,
-) -> PyResult<Vec<Finding>> {
-    residual::residual(
-        &functions, &sites, references, incomplete, &patches, &converted,
-    )
-    .map_err(PyValueError::new_err)
+) -> PyResult<Vec<ums_galaxy::frames::residual::Finding>> {
+    ast.with(py, move |a| {
+        a.residual_waits(source, &includes, &patches, &converted)
+    })
 }
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<EventCatalog>()?;

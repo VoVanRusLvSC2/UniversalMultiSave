@@ -88,7 +88,7 @@ required = (
     "finish_fields", "bind_lifecycle", "field_counts", "TransferSetup", "field_labels", "rename_fields",
     "FIELD_DEFAULTS",
     "live_after_wait", "empty_handle", "statement_tree", "canonical_statements", "FRAME_CAPACITY", "FRAME_OWNERS", "SCROLL_CHECKS", "frame_runtime", "frame_windows", "fixed_sequence_key", "frame_fades", "frame_vacancy",
-    "frame_ui", "independent_screen", "finish_frames", "frame_routes", "frame_evidence", "independent_clock",
+    "frame_ui", "independent_screen", "finish_frames", "frame_routes", "private_callbacks", "compile_editor", "frame_evidence", "independent_clock",
     "frame_scroll", "frame_any", "loop_end", "pin_bounds",
     "WizardJob", "RecentProjects", "wizard_slots", "wizard_selection",
     "FIELD_TYPES", "FIELD_LIVE", "FIELD_LIMITS", "FIELD_UI", "widget_bindings", "guard_dialogs", "retention_plan", "retain_handles", "scenario_coverage", "scenario_tree", "conversion_ledger", "observe_export",
