@@ -133,6 +133,26 @@ pub(super) fn verify_with_layouts(
             == 1
     };
     let mut visited = HashSet::new();
+    if let Some(records) = children.and_then(|c| c.get("captionSteps")) {
+        let rows: Vec<[String; 5]> = serde_json::from_value(records.clone())?;
+        for [path, save, check, prepare, readback] in rows {
+            if !visited.insert(path.clone()) {
+                return Err(invalid(format!("Duplicate caption {path}")));
+            }
+            for (phase, body) in [
+                (names[1], save),
+                (names[3], check),
+                (names[6], prepare),
+                (names[7], readback),
+            ] {
+                if !matches_once(phase, &stream(&linked(&body)?)?) {
+                    return Err(invalid(format!(
+                        "Caption transfer differs in {phase} for {path}"
+                    )));
+                }
+            }
+        }
+    }
     for (kind, layout) in [("XML", layouts), ("child", children)] {
         let Some(layout) = layout else {
             continue;

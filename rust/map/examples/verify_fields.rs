@@ -606,6 +606,7 @@ fn main() -> io::Result<()> {
         line.starts_with("ChildPresence48\t")
             || line.starts_with("ChildRebind\t")
             || line.starts_with("DelayedClick49\t")
+            || line.starts_with("ActiveCaption50\t")
             || line.starts_with("WindowPreset\t")
     };
     let mut actual_claims = notes

@@ -34,6 +34,44 @@ pub(super) fn verify(data: &Value, script: &str) -> io::Result<()> {
             }
         }
     }
+    let seats: HashSet<_> = plan["captionSteps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|r| {
+            r[0].as_str()
+                .ok_or_else(|| invalid("Invalid shared caption"))
+        })
+        .collect::<io::Result<_>>()?;
+    let labels: HashSet<_> = plan["captions"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(p, _)| p.as_str())
+        .collect();
+    if seats != labels {
+        return Err(invalid("Shared constructor and seat transfers differ"));
+    }
+    for (path, recipe) in plan["captions"].as_object().into_iter().flatten() {
+        let body = linked(
+            recipe[2]
+                .as_str()
+                .ok_or_else(|| invalid("Invalid shared constructor"))?,
+        )?;
+        let expected = stream(&body)?;
+        if expected.is_empty()
+            || words
+                .windows(expected.len())
+                .filter(|w| *w == expected)
+                .take(2)
+                .count()
+                != 1
+        {
+            return Err(invalid(format!(
+                "Missing or duplicate shared constructor {path}"
+            )));
+        }
+    }
     let mut defs = HashMap::new();
     for (i, pair) in words.windows(3).enumerate() {
         if pair[0] == "void"
@@ -134,4 +172,10 @@ fn rejects_stale_delayed_target_or_repeated_dispatch() {
     verify(&data, code).unwrap();
     assert!(verify(&data, &code.replace("current", "old")).is_err());
     assert!(verify(&data, &code.repeat(2)).is_err());
+}
+
+#[test]
+fn rejects_constructor_without_seat_transfers() {
+    let data = serde_json::json!({"fieldInventory":{"dialogBuilders":{"helpers":[],"private":[],"modules":[],"captions":{"label[i0]":["parent","anchor","int Build(){return 1;}"]},"captionSteps":[]}}});
+    assert!(verify(&data, "int Build(){return 1;}").is_err());
 }

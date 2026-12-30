@@ -237,6 +237,7 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
     .plan(&fields);
     notes.extend(policy.notes);
     let mut captions = BTreeMap::new();
+    let mut caption_steps = vec![];
     let mut overrides = BTreeMap::new();
     for family in super::dialog_bindings::captions(
         &input,
@@ -251,6 +252,35 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
     )? {
         notes.extend(family.report);
         for (path, r) in family.labels {
+            use ums_galaxy::transfer::shared::{Factory, Pass, Shared, Stock};
+            let caption = Shared {
+                factory: Some(Factory {
+                    dependency: r.guard.clone(),
+                    ..Factory::default()
+                }),
+                owner: true,
+                stock: Stock::Caption { active: true },
+                ..Shared::default()
+            };
+            let width = input
+                .controls
+                .iter()
+                .find(|f| f.path == path)
+                .and_then(|f| f.axes.first())
+                .and_then(|(_, n)| n.parse().ok())
+                .ok_or_else(|| Failure::InvalidPlan(format!("Missing seat count for {path}")))?;
+            let emit = |pass| {
+                caption
+                    .emit(&path, "Control", Some(width), pass, false)
+                    .map_err(Failure::InvalidPlan)
+            };
+            caption_steps.push(json!([
+                path,
+                emit(Pass::Save)?,
+                emit(Pass::Check)?,
+                emit(Pass::Prepare)?,
+                emit(Pass::Readback)?
+            ]));
             captions.insert(
                 path,
                 json!([family.parent, family.anchor, r.body, r.guard, r.function]),
@@ -379,6 +409,6 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
     let private = policy.private.into_iter().collect::<BTreeSet<_>>();
     let direct = policy.direct.into_iter().collect::<BTreeMap<_, _>>();
     Ok(
-        json!({"delayed":delayed,"selectors":selectors,"captions":captions,"registered":registered,"recipes":recipes,"steps":steps,"checks":checks,"readback":readback,"stages":stages,"shared":shared_notes,"helpers":helpers,"private":private,"flags":direct,"modules":policy.lines,"report":notes,"deferred":deferred}),
+        json!({"captionSteps":caption_steps,"delayed":delayed,"selectors":selectors,"captions":captions,"registered":registered,"recipes":recipes,"steps":steps,"checks":checks,"readback":readback,"stages":stages,"shared":shared_notes,"helpers":helpers,"private":private,"flags":direct,"modules":policy.lines,"report":notes,"deferred":deferred}),
     )
 }
