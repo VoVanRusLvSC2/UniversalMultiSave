@@ -2,6 +2,8 @@
 
 The first run (R2945, commit `9f51d20e`) rebuilt all twelve private inputs with the native callback projection. Each output archive matched its R2928 baseline byte for byte. The second run (R2951, commit `07bbc029`) repeated four builds after moving editor dispatch and recursive child compilation into Rust. The four rows marked **yes** identify that subset. R2953 (commit `b12426ca`) subsequently repeated all twelve builds with the native callback mirror pass. Every archive matched R2928 byte for byte. The field inventory matched by status, type and identity including multiplicity. This covers 1,423 editor dispatches and 407 click routes. There were no Blocked or Unsupported entries. Three external entries remain skipped.
 
+R2960 (commit `7675e0f6`) repeated the twelve builds after native frame assembly, typed receipts and bulk library call rewriting. All twelve archive hashes matched R2945 on disk. The field inventory matched R2928, including repeated entries.
+
 | Map | Supported | Partial | ExternalSkipped | Workers | Wait sites | R2951 retest |
 | --- | ---: | ---: | ---: | ---: | ---: | :---: |
 | Ultimate Boss Battles | 1,366 | 57 | 0 | 384 | 1,322 | pending |
@@ -21,7 +23,7 @@ The first run (R2945, commit `9f51d20e`) rebuilt all twelve private inputs with 
 ## What was checked
 
 - [Batch preparation](../tools/batch_recovery.py) ran with two jobs and an AST cache. The full run used the R2928 manifest as its baseline. Reports and archives were checked against their SHA-256 receipts.
-- The multiset of status, type and field name matched the baseline on every tested map, including the three external skips and 22 persistent markers. Neither run had a Blocked or Unsupported row. The 260 Partial fields remain open.
+- The multiset of status, type and field name matched the baseline on every tested map, including the three external skips and 22 persistent markers. No run had a Blocked or Unsupported row. The 260 Partial fields remain open.
 - [Archive verification](../tools/check_compiled.py) checked the packed scripts. The [parking verifier](../rust/galaxy/src/frames/parking.rs) checks emitted wait sites against worker dispatch. Site counts do not measure simultaneous suspended instances.
 - The runs used the Expanded host with the native extension. These checks cover source conversion and packing. They do not establish standalone Rust wizard parity, editor compilation, offline gameplay, network synchronization or correct gameplay after loading.
 
@@ -31,9 +33,11 @@ The [frame runtime](../rust/map/src/gui/runtime.rs) accepts committed workers, p
 
 The [Rust integration test](../rust/map/src/gui/workers.rs) compiles an editor startup and a nested action into two runnable workers without a Python host. It checks that a reserved owner rejects the batch. The [screen test](../src/tests/test-screen-slot50.py) inserts a duplicate worker in the final callbacks and checks that compilation rejects it without publishing the pending screen binding. These tests run separately from the packed map comparisons above.
 
-The Expanded host still supplies the editor document, analysis settings and worker receipts. It also writes the resulting editor changes and reports. The native runtime is one stage of the migration to a standalone compiler.
+The Expanded host still supplies the editor document and analysis settings. It also writes the resulting editor changes and reports. The native runtime is one stage of the migration to a standalone compiler.
 
-The [worker receipts](../rust/map/src/gui/receipts.rs) travel with the compiled family until final dispatch. Each receipt must match the final owner, handle and ordered slot widths. The [library pass](../rust/map/src/library/lower.rs) gathers starts and stops from each original caller tree, then commits edits for complete families together. The native tests and integration suites cover these changes separately from R2953.
+The [worker receipts](../rust/map/src/gui/receipts.rs) travel with the compiled family until final dispatch. Each receipt must match the final owner, handle and ordered slot widths. The [library pass](../rust/map/src/library/lower.rs) gathers starts and stops from each original caller tree, then commits edits for complete families together. R2960 covers both passes.
+
+Later changes keep editor, startup and recursive worker bodies in Rust until [final assembly](../rust/map/src/gui/assembly.rs). The host reads startup counts and routing identifiers. The bridge transfers each batch once. The dispatcher checks the entire module before returning library owners. The [library tests](../src/tests/test-library-loops47.py) check that a failed dispatch preserves the previous owner. These later changes are outside the R2960 comparison.
 
 ## Reproduction
 

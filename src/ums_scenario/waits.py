@@ -159,7 +159,7 @@ def expand_waits(
             code=code, local=local_code, names=set(names), receipts=receipts,
             slots={}, steps={}, screens={}, declarations=[], guarded=bool(guarded), callbacks=[],
             claims=(scroll_labels or {}) if wait_control_sites is not None else None,
-            extra=extra, bodies=bodies, effects=effects, catalog=event_catalog, source=scope(source),
+            startup=extra, bodies=bodies, effects=effects, catalog=event_catalog, source=scope(source),
             lazy=set(mirrors.get(LAZY, (None, {}))[1]) | set(private),
             bindings=list(custom.items()), timed=options["timed"],
             libraries={h: plan.candidate for h, plan in (library_loops or {}).items()},

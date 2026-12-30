@@ -103,7 +103,11 @@ fn frame_runtime(
             field!($name).extract()?
         };
     }
-    let mut extra: Vec<ums_map::gui::workers::Worker> = item!("extra");
+    let startup: Option<PyRefMut<'_, crate::gui::Startup>> = item!("startup");
+    let mut extra = match startup {
+        Some(mut group) => group.take()?,
+        None => Vec::new(),
+    };
     let bodies: Vec<PyRefMut<'_, crate::receipts::Bodies>> = item!("bodies");
     for mut group in bodies {
         let (main, children) = group.take()?;

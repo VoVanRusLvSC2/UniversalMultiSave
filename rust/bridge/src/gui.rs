@@ -127,7 +127,29 @@ fn verify_editor_dispatch(py: Python<'_>, source: &str, xml: &str) -> PyResult<(
 use gui::workers::{Inputs, Worker};
 use pyo3::types::PyDict;
 
-type ExtraPlan = (String, Vec<gui::transaction::Patch>, Vec<Worker>);
+/// Startup code remains native. Only the reservation size is needed before
+/// the local callback compiler assigns the next owner.
+#[pyclass(module = "_ums_native")]
+pub(crate) struct Startup(Option<Vec<Worker>>);
+
+impl Startup {
+    pub(crate) fn take(&mut self) -> PyResult<Vec<Worker>> {
+        self.0
+            .take()
+            .ok_or_else(|| PyValueError::new_err("Startup workers already consumed"))
+    }
+}
+#[pymethods]
+impl Startup {
+    fn __len__(&self) -> PyResult<usize> {
+        self.0
+            .as_ref()
+            .map(Vec::len)
+            .ok_or_else(|| PyValueError::new_err("Startup workers already consumed"))
+    }
+}
+
+type ExtraPlan = (String, Vec<gui::transaction::Patch>, Startup);
 
 #[pyfunction]
 fn compile_extras(
@@ -158,7 +180,7 @@ fn compile_extras(
     let (source, edits, workers) = ast.with(args.py(), move |a| {
         gui::document::extras::compile(a, input, &xml, code, owner)
     })?;
-    Ok((source, edits.patches(), workers))
+    Ok((source, edits.patches(), Startup(Some(workers))))
 }
 type ExtraWorkers = (
     Vec<ums_galaxy::schema::Worker>,
