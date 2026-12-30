@@ -1,0 +1,26 @@
+// An immutable stock child may point to a button in a different window.
+// Verify stable key and mapped live reference after the layout queue drains.
+bool UMSF51_Anchor(string key,int id,int anchor,string target,int phase) {
+    int seats=UMS_LoadInt(key+"Seats48");
+    int p=1;
+    int q;
+    string k;
+    bool valid=id>0 && anchor>0 && anchor!=id && DialogControlGetType(anchor)==c_triggerControlTypeButton;
+    while (valid && p<c_maxPlayers) {
+        if ((seats&(1<<p))!=0) {
+            k=key+"u"+IntToString(p);
+            if (UMS_LoadInt(k+"full")!=1 || UMS_LoadString(k+"rel")!=target) { valid=false; }
+            if (phase==2 && valid) {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                    if (DialogControlGetRelativeControl(id,q)!=anchor) { valid=false; }
+                }
+            }
+        }
+        p+=1;
+    }
+    if (valid) { return true; }
+    if (phase==1) { DataTableSetString(true,"UMS.Block","Broken saved child anchor "+key); }
+    else { DataTableSetString(true,"UMS.VerifyError","Child anchor mismatch "+key); }
+    return false;
+}

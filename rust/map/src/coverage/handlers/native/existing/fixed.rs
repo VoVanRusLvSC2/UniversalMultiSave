@@ -247,6 +247,123 @@ impl Existing {
                 }
             }
         }
+        // Loop publications can depend on previously established static
+        // anchor families. Resolve only after all literal cells are known.
+        for field in &schedule.fields {
+            let path = &field.path;
+            let [(axis, n)] = field.axes.as_slice() else {
+                continue;
+            };
+            if axis != "i0"
+                || field.kind != "Control"
+                || schedule.branches.contains_key(path)
+                || module.linking.sparse.contains(path)
+                || module.empty_ui["external"].get(declaration(path)).is_some()
+                || !(self.kind(path) == Some("Control") || projected.loop_candidate(path))
+            {
+                continue;
+            }
+            let Ok(size) = n.parse() else {
+                continue;
+            };
+            let imports = &module.linking.imports;
+            let Some(recipe) = facts.loop_family(path, size, &fixed, imports, &module.triggers)
+            else {
+                continue;
+            };
+            let parent = &recipe.parent;
+            if recipe.named {
+                let Some(handler) = module.inventory.dialogs["live"]["startup"]["fixed"]
+                    .as_array()
+                    .and_then(|v| v.iter().find(|r| r[0] == *parent))
+                    .and_then(|r| r[1][0].as_str())
+                else {
+                    continue;
+                };
+                if !projected.fixed_loop_owner(parent)
+                    || !facts.initializes_before(handler, &recipe.handler, imports)
+                {
+                    continue;
+                }
+            }
+            if let Some((target, delta)) = &recipe.anchor {
+                let Some(anchor) = schedule
+                    .fields
+                    .iter()
+                    .find(|f| f.kind == "Control" && f.path == *target)
+                else {
+                    continue;
+                };
+                let [(i, n)] = anchor.axes.as_slice() else {
+                    continue;
+                };
+                let Ok(width) = n.parse::<usize>() else {
+                    continue;
+                };
+                if i != "i0"
+                    || schedule.branches.contains_key(target)
+                    || module.linking.sparse.contains(target)
+                    || recipe
+                        .slots
+                        .keys()
+                        .any(|k| k.checked_add(*delta).is_none_or(|x| x >= width))
+                {
+                    continue;
+                }
+                if projected.confirmed_anchor(target, parent) {
+                    let Some(kinds) =
+                        facts.children(target, width, parent, &fixed, imports, &module.triggers)
+                    else {
+                        continue;
+                    };
+                    if recipe
+                        .slots
+                        .keys()
+                        .any(|k| kinds.get(&(k + delta)) != Some(&"c_triggerControlTypeButton"))
+                    {
+                        continue;
+                    }
+                } else {
+                    let xml = &module.linking.xml_owners;
+                    let Some(frames) = xml.controls.get(target).and_then(|c| c.frames.as_ref())
+                    else {
+                        continue;
+                    };
+                    let Some(handler) = tree["widgets"]["stockSlots"]
+                        .as_array()
+                        .and_then(|v| {
+                            v.iter().find(|r| {
+                                Some(r[0].as_str().unwrap_or("")) == target.strip_suffix("[i0]")
+                            })
+                        })
+                        .and_then(|r| r[4].as_str())
+                    else {
+                        continue;
+                    };
+                    let prefix = format!(
+                        "LayoutSlots50\tControl\t{target}\t{width}\tc_triggerControlTypeButton\t"
+                    );
+                    if !xml.approvals.contains_key(target)
+                        || !facts.initializes_before(handler, &recipe.handler, imports)
+                        || !xml.notes.iter().any(|line| line.starts_with(&prefix))
+                        || recipe.slots.keys().any(|k| {
+                            let cell = [(k + delta).to_string()];
+                            let mut matches = frames.iter().filter(|v| v.axes == cell);
+                            !matches
+                                .next()
+                                .is_some_and(|v| v.kind == "c_triggerControlTypeButton")
+                                || matches.next().is_some()
+                        })
+                    {
+                        continue;
+                    }
+                }
+            }
+            if !projected.install_loop(path, parent, recipe.slots, recipe.anchor)? {
+                continue;
+            }
+            self.handles.remove(path);
+        }
         // A startup variable can be reused while both actual windows remain alive.
         // The child's native parent is the stable link, not the last assignment.
         for field in &schedule.fields {

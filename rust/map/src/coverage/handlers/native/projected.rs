@@ -25,6 +25,7 @@ pub(super) struct Projected {
     windows: BTreeMap<String, surface::Dialog>,
     retained: BTreeMap<String, super::existing::Window>,
     persistent: BTreeMap<String, String>,
+    links: BTreeMap<String, (String, usize)>,
     dependencies: Vec<(String, Vec<String>)>,
     presets: Vec<Vec<String>>,
     modules: Vec<String>,
@@ -393,6 +394,9 @@ impl Projected {
                 out.checks.extend(owner.preflight(row, &row.key_line)?);
                 if let Some(selector) = self.persistent.get(&row.path) {
                     Self::require_child(row, &owner.parent, selector, &mut out);
+                    if let Some((target, delta)) = self.links.get(&row.path) {
+                        Self::require_anchor(row, selector, target, *delta, &mut out);
+                    }
                 }
                 Ok(out)
             }

@@ -35,6 +35,81 @@ void Update() {
 "#;
 
 #[test]
+fn loop_published_controls_require_an_unconditional_bounded_cursor() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+    let api = crate::coverage::frontend(&root).unwrap();
+    let cache = Cache::default();
+    let mut vm = Session::new(api.bundle("worker").unwrap(), false);
+    let ast = Analysis {
+        frontend: &api,
+        worker: &mut vm,
+        cache: &cache,
+        policy: Policy::Memory,
+    };
+    let inspect = |source: &str| {
+        let tree = ast.project_tree(source).unwrap();
+        let init = json!([["startup", "Spawn"]]);
+        let imports = Names::new();
+        let index = proof::Index::new(source, &tree, &init)?;
+        let window = index.prove("menu", &[], &imports)?;
+        let parents = BTreeMap::from([("menu".into(), window)]);
+        let recipe = index.loop_family("widgets[i0]", 5, &parents, &imports, &json!({}))?;
+        Some((recipe.parent, recipe.slots))
+    };
+    let source = r#"
+trigger startup;
+int menu;
+int[5] widgets;
+void InitGlobals() {
+    int i;
+    menu = c_invalidDialogId;
+    for (i=0;i<5;i+=1) { widgets[i] = c_invalidDialogControlId; }
+}
+bool Spawn(bool testConds, bool runActions) {
+    if (!runActions) {return true;}
+    DialogCreate(12,7,c_anchorCenter,0,0,false);
+    menu = DialogLastCreated();
+    IntLoopBegin(1,3);
+    for (; !IntLoopDone(); IntLoopStep()) {
+        libNtve_gf_CreateDialogItemImage(DialogLastCreated(), 20, 50, c_anchorCenter, 0, 0, StringExternal("a"), "icon.dds", c_triggerImageTypeNormal, false, Color(1,1,1), c_triggerBlendModeNormal);
+        widgets[IntLoopCurrentDeprecated()] = DialogControlLastCreated();
+    }
+    IntLoopEnd();
+    return true;
+}
+void Register() {
+    startup = TriggerCreate("Spawn");
+    TriggerAddEventMapInit(startup);
+}
+void Update() {DialogControlSetVisible(widgets[1],PlayerGroupAll(),true);}
+"#;
+    let (parent, slots) = inspect(source).unwrap();
+    assert_eq!(parent, "menu");
+    assert_eq!(slots.keys().copied().collect::<Vec<_>>(), [1, 2, 3]);
+    for (find, change) in [
+        ("IntLoopBegin(1,3)", "IntLoopBegin(1,5)"),
+        (
+            "IntLoopBegin(1,3)",
+            "Wait(1.0, c_timeGame); IntLoopBegin(1,3)",
+        ),
+        ("IntLoopCurrentDeprecated()", "IntLoopCurrentDeprecated()+1"),
+        ("IntLoopEnd();", ""),
+        (
+            "widgets[IntLoop",
+            "if (testConds) {continue;} widgets[IntLoop",
+        ),
+        ("void Update() {", "void Update() {widgets[2] = 0;"),
+        ("void Update() {", "void Update() {Unknown(widgets[1]);"),
+        (
+            "void Update() {",
+            "void Update() {DialogControlDestroy(widgets[2]);",
+        ),
+    ] {
+        assert!(inspect(&source.replace(find, change)).is_none(), "{change}");
+    }
+}
+
+#[test]
 fn mixed_cells_require_one_permanent_owner_and_literal_destinations() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
     let api = crate::coverage::frontend(&root).unwrap();

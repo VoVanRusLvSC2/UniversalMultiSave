@@ -4,6 +4,106 @@ use super::{surface, BTreeMap, Output, Projected, Row};
 use ums_galaxy::keys::binding_key;
 
 impl Projected {
+    pub(in super::super) fn fixed_loop_owner(&self, parent: &str) -> bool {
+        self.windows
+            .get(parent)
+            .is_some_and(|v| v.fixed && v.fixed_cell.is_none() && v.atomic.is_none())
+    }
+
+    pub(in super::super) fn confirmed_anchor(&self, path: &str, parent: &str) -> bool {
+        self.persistent.contains_key(path)
+            && self
+                .controls
+                .get(path)
+                .is_some_and(|(o, _)| o.parent == parent)
+    }
+
+    pub(in super::super) fn loop_candidate(&self, path: &str) -> bool {
+        !self.persistent.contains_key(path)
+            && self.controls.get(path).is_some_and(|(o, c)| {
+                !o.profile
+                    && !o.displaced
+                    && c.panel.is_none()
+                    && (o.kind.is_none() || o.kind.as_deref() == Some("c_triggerControlTypeImage"))
+            })
+    }
+
+    pub(in super::super) fn install_loop(
+        &mut self,
+        path: &str,
+        parent: &str,
+        kinds: BTreeMap<usize, &'static str>,
+        anchor: Option<(String, usize)>,
+    ) -> Result<bool, String> {
+        if self.kind(path).is_none() {
+            self.adopt_aligned(path, parent, kinds)?;
+        } else if self.persistent_parent(path) == Some(parent) {
+            self.bind_persistent(path, kinds)?;
+        } else {
+            // Replace the raw, recreate-on-demand route only when a stronger
+            // immutable occupancy contract proves every slot and its anchor.
+            let Some((owner, _)) = self.controls.get_mut(path) else {
+                return Ok(false);
+            };
+            let Some(kind) = owner.kind.as_deref() else {
+                return Ok(false);
+            };
+            if owner.parent != parent
+                || owner.profile
+                || owner.displaced
+                || anchor.is_none()
+                || kinds.values().any(|k| *k != kind)
+            {
+                return Ok(false);
+            }
+            let partial=format!("Partial\tControl\t{path}\tRecreate {kind} under {parent}. Only observed properties are replayed. Event bindings require separate verification.");
+            let raw = format!("LiveControl48\tControl\t{path}\t{parent}\t{kind}");
+            let stock = format!("StockPosition\tControl\t{path}");
+            let gap=format!("GraphGap49\tControl\t{path}\tUnproven effects ['DialogControlSetPositionRelative']");
+            if !self.notes.contains(&partial) || !self.notes.contains(&raw) {
+                return Ok(false);
+            }
+            self.notes
+                .retain(|v| *v != partial && *v != raw && *v != stock && *v != gap);
+            owner.kind = None;
+            self.install_persistent(path, parent, kinds)?;
+        }
+        if let Some((target, delta)) = anchor {
+            self.notes.push(format!(
+                "PersistentAnchor51\tControl\t{path}\t{target}\t{delta}"
+            ));
+            if self.links.is_empty() {
+                self.modules.push(
+                    include_str!(
+                        "../../../../../../src/ums_scenario/galaxy/PersistentAnchor51.galaxy"
+                    )
+                    .into(),
+                );
+            }
+            self.links.insert(path.into(), (target, delta));
+        }
+        Ok(true)
+    }
+
+    pub(super) fn require_anchor(
+        row: &Row,
+        selector: &str,
+        target: &str,
+        delta: usize,
+        out: &mut Output,
+    ) {
+        let id = &row.field;
+        let width = &row.axes[0].1;
+        let key = binding_key(target, "Control");
+        let anchor = target.replace("[i0]", &format!("[i0+{delta}]"));
+        // Avoid indexing the parent at all for known empty slots.
+        for (phase, dest) in [(1, &mut out.checks), (2, &mut out.readback)] {
+            dest.extend([format!("    i0=0; while (i0<{width}) {{"),row.key_line.clone(),
+                format!(r#"        if ({selector}(i0)>=0) {{ if (!UMSF51_Anchor(k,{id},{anchor},"{key}"+"_"+IntToString(i0+{delta}),{phase})) {{ return false; }} }}"#),
+                "    i0+=1; }".into()]);
+        }
+    }
+
     // Both families must already exist at startup. No installer or factory
     // can run here: this late binding only adds owner and property checks.
     pub(in super::super) fn adopt_aligned(

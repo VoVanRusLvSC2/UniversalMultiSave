@@ -11,7 +11,12 @@ const CLICK: &str = "c_triggerControlEventTypeClick";
 const SELECT: &str = "c_triggerControlEventTypeSelectionChanged";
 
 impl Index<'_> {
-    fn stock_listener(&self, callback: &str, expected: &str, triggers: &Value) -> Option<()> {
+    pub(super) fn stock_listener(
+        &self,
+        callback: &str,
+        expected: &str,
+        triggers: &Value,
+    ) -> Option<()> {
         let mut handles = rows(triggers, "fixed").filter(|row| row[1] == callback);
         let handle = handles.next()?[0].as_str()?;
         if handles.next().is_some() {

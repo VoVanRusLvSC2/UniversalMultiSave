@@ -12,7 +12,12 @@ pub(super) const LIST: &str = "c_triggerControlTypeListBox";
 pub(super) const PULLDOWN: &str = "c_triggerControlTypePulldown";
 
 impl Index<'_> {
-    fn child_site(&self, parent: usize, getter: usize, imports: &Names) -> Option<&'static str> {
+    pub(super) fn child_site(
+        &self,
+        parent: usize,
+        getter: usize,
+        imports: &Names,
+    ) -> Option<&'static str> {
         let call = self.calls.get(&getter)?;
         if call[3] != "DialogControlLastCreated" || call[4] != 0 || parent >= getter {
             return None;

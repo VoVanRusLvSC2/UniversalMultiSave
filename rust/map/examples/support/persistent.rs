@@ -39,6 +39,7 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
     let mut static_slots = BTreeMap::new();
     let mut static_verdicts = HashSet::new();
     let mut witnesses = BTreeMap::new();
+    let mut anchors = BTreeMap::new();
     let mut supported = HashSet::new();
     for row in rows {
         let cols = row.split('\t').collect::<Vec<_>>();
@@ -57,6 +58,17 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
             {
                 if !static_verdicts.insert(*path) {
                     return Err(invalid("Duplicate static verdict"));
+                }
+            }
+            ["PersistentAnchor51", "Control", path, target, delta] => {
+                let delta = delta
+                    .parse::<usize>()
+                    .map_err(|_| invalid("Invalid anchor offset"))?;
+                if !target.contains("[i0]")
+                    || target == path
+                    || anchors.insert(*path, (*target, delta)).is_some()
+                {
+                    return Err(invalid("Invalid or duplicate persistent anchor"));
                 }
             }
             ["PersistentChild50", "Control", path, parent, slots] => {
@@ -87,6 +99,18 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
     }
     if static_slots.is_empty() && words.contains(&"UMSF50_StaticChild") {
         return Err(invalid("Unreported static child"));
+    }
+    if anchors.keys().any(|k| !witnesses.contains_key(k))
+        || words.iter().filter(|w| **w == "UMSF51_Anchor").count()
+            != 2 * anchors.len() + usize::from(!anchors.is_empty())
+    {
+        return Err(invalid("Unpaired persistent anchor"));
+    }
+    if !anchors.is_empty() {
+        once(
+            words,
+            include_str!("../../../../src/ums_scenario/galaxy/PersistentAnchor51.galaxy"),
+        )?;
     }
     if witnesses.is_empty() && static_slots.is_empty() {
         return Ok(());
@@ -210,6 +234,18 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
         body.push_str("return -1;}");
         once(words, &body)?;
         let k = format!(r#"k="{key}"+"_"+IntToString(i0);"#);
+        if let Some((target, delta)) = anchors.get(path) {
+            let base = binding_key(target, "Control");
+            let dest = target.replace("[i0]", &format!("[i0+{delta}]"));
+            for phase in [1, 2] {
+                once(
+                    &stages[functions[phase]],
+                    &format!(
+                        r#"{k} if ({selector}(i0)>=0) {{ if (!UMSF51_Anchor(k,{path},{dest},"{base}"+"_"+IntToString(i0+{delta}),{phase})) {{ return false; }} }}"#
+                    ),
+                )?;
+            }
+        }
         for (phase, stage) in functions[..3].iter().enumerate() {
             let fail = if phase == 0 {
                 "return;"
@@ -260,6 +296,31 @@ fn occupancy_must_survive_packing_in_all_three_phases() {
     check(&code, &rows).unwrap();
     assert!(check(&code, &rows[..1]).is_err());
     assert!(check(&code, &[]).is_err());
+    let mut anchored = rows.clone();
+    anchored.push(format!(
+        "PersistentAnchor51\tControl\t{path}\tbuttons[i0]\t2"
+    ));
+    let target = binding_key("buttons[i0]", "Control");
+    let mut linked = include_str!("../../../../src/ums_scenario/galaxy/PersistentAnchor51.galaxy")
+        .to_owned()
+        + &code;
+    for (phase, stage) in [(1, "UMS_AutoCheckFields"), (2, "UMSX_Prepare")] {
+        let prefix = format!("bool {stage}() {{");
+        linked=linked.replace(&prefix,&format!(r#"{prefix}
+          {key} if(UMSF50_Kind{id}(i0)>=0) {{ if(!UMSF51_Anchor(k,{path},buttons[i0+2],"{target}"+"_"+IntToString(i0+2),{phase})) {{ return false; }} }}"#));
+    }
+    check(&linked, &anchored).unwrap();
+    assert!(check(&linked, &rows).is_err());
+    assert!(check(
+        &linked.replacen("buttons[i0+2]", "buttons[i0+1]", 1),
+        &anchored
+    )
+    .is_err());
+    assert!(check(
+        &linked.replace("DialogControlGetRelativeControl", "other"),
+        &anchored
+    )
+    .is_err());
     for bad in [
         code.replace("index==2", "index==1"),
         code.replace("i0),1)", "i0),0)"),

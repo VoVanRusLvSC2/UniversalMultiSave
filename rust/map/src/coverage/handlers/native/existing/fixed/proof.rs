@@ -15,6 +15,7 @@ macro_rules! trace {
 mod borrows;
 mod children;
 mod consumers;
+mod loop_cells;
 mod publisher;
 mod relative;
 mod shared_parent;
