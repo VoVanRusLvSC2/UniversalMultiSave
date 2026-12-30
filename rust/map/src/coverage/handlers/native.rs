@@ -367,7 +367,9 @@ impl Module {
         plan.visual_paths.extend(strings(&self.media["actors"])?);
         plan.visual_paths
             .extend(strings(&self.media["conditional"])?);
-        let table_visuals = self.output.code.contains("void UMSV47_DataTableSetActor(");
+        // A library may own the only table writer. Use the same evidence that
+        // installed its hooks, regardless of which source received them.
+        let table_visuals = self.media["actorTable"].as_bool().unwrap_or(false);
         let cinema = self.cinema.is_some();
         let mut router = Router {
             cinema,
@@ -420,6 +422,9 @@ impl Module {
         if router.visuals {
             // Older journals omitted vacant slots. A missing key now fails preflight.
             schema.add("actor-record-v2", &[]);
+            if table_visuals {
+                schema.add("actor-table-v2", &[]);
+            }
         }
         for signature in &provider.signatures {
             schema.add("provider-window-52", &[Value::Text(signature.clone())]);

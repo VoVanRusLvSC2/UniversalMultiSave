@@ -25,6 +25,8 @@ pub struct Update {
     pub runtime: String,
     pub proven: Names,
     pub conditional: Names,
+    /// Set only when an actual table write caused ActorTable to be installed.
+    pub table_journal: bool,
 }
 
 /// Whitespace around a call does not determine ownership. String literals
@@ -128,7 +130,8 @@ pub fn rewrite(
         return Ok(None);
     }
     let mut hooks = galaxy!("ActorOwners").to_owned();
-    if proven.remove("@table") {
+    let table_journal = proven.remove("@table");
+    if table_journal {
         hooks.push('\n');
         hooks += galaxy!("ActorTable");
     }
@@ -139,6 +142,7 @@ pub fn rewrite(
         runtime: patch(&generated.source, generated.edits)?,
         proven,
         conditional,
+        table_journal,
     }))
 }
 
@@ -295,6 +299,42 @@ mod tests {
         ] {
             assert!(!batch.conflicts(src), "{src}");
         }
+    }
+
+    #[test]
+    fn library_journal_follows_the_proven_write_even_when_no_actor_fields_remain() {
+        let include = "include \"TriggerLibs/NativeLib\"\nvoid F(){DataTableSetActor(true,key,a);}";
+        let evidence = |source: &str| Evidence {
+            positions: Positions::new(source),
+            origins: Vec::new(),
+            hooks: Vec::new(),
+            invalid: Names::new(),
+        };
+        let mut library = evidence(include);
+        library.origins.push(Origin {
+            key: "@table".into(),
+            write: (
+                include.find("DataTableSetActor").unwrap(),
+                "DataTableSetActor".into(),
+            ),
+            covered: true,
+            host: None,
+        });
+        let result = rewrite(
+            include.into(),
+            String::new(),
+            Names::from(["@table".into()]),
+            library,
+            evidence(""),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(result.proven.is_empty() && result.conditional.is_empty());
+        assert!(result.table_journal);
+        assert!(result.source.contains("void UMSV47_DataTableSetActor("));
+        assert!(result
+            .source
+            .contains("UMSV47_DataTableSetActor(true,key,a)"));
     }
 
     #[test]

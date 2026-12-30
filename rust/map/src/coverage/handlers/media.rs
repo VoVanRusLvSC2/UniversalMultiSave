@@ -25,6 +25,7 @@ pub(super) struct Sources<'a> {
 
 #[derive(Default)]
 pub(super) struct Owners {
+    table_journal: bool,
     proven: Names,
     conditional: Names,
     repaint: Names,
@@ -63,7 +64,8 @@ impl Sources<'_> {
         }
         // A live library journal has priority over the map provider. Repaint
         // exclusions are resolved in Recovery against the actual lowered code.
-        if owners.proven.is_empty()
+        if !owners.table_journal
+            && owners.proven.is_empty()
             && owners.conditional.is_empty()
             && (self.original.contains("libNtve_gf_ActorLastCreated")
                 || self.original.contains("ActorFromDoodad"))
@@ -101,6 +103,7 @@ impl Sources<'_> {
 
 impl Owners {
     fn install(&mut self, runtime: &mut String, update: Update) -> String {
+        self.table_journal |= update.table_journal;
         self.proven.extend(update.proven);
         self.conditional.extend(update.conditional);
         *runtime = update.runtime;
@@ -231,7 +234,7 @@ impl Owners {
         let steps = super::values::steps(rows, &plan, &router).map_err(Failure::InvalidPlan)?;
         let sorted = |names: Names| names.into_iter().collect::<std::collections::BTreeSet<_>>();
         Ok(
-            json!({"types":types,"steps":steps,"transferred":sorted(self.transferred),"repaint":sorted(repaint),"absent":sorted(plan.absent),"absentNotes":absent_notes,"actors":sorted(self.proven),"conditional":sorted(self.conditional),"deferred":deferred}),
+            json!({"types":types,"steps":steps,"transferred":sorted(self.transferred),"repaint":sorted(repaint),"absent":sorted(plan.absent),"absentNotes":absent_notes,"actorTable":self.table_journal,"actors":sorted(self.proven),"conditional":sorted(self.conditional),"deferred":deferred}),
         )
     }
 }
