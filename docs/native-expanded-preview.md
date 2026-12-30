@@ -2,6 +2,51 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3387
+
+The native CLI and wizard at `5344c9b9` built 12 maps. All 12 passed the static startup check. The comparison paired 9,287 fields with R3383 and found 18 newly supported fields, zero missing fields, zero downgrades and zero new Partial fields. No field was marked Blocked, Unsupported or Unstable.
+
+| Map | Partial R3383 | Partial R3387 | Resolved |
+|---|---:|---:|---:|
+| Ultimate Boss Battles | 53 | 44 | 9 |
+| Ice Baneling Escape 2 | 20 | 19 | 1 |
+| Zombie Fallen | 17 | 17 | 0 |
+| StarCraft Fortress | 0 | 0 | 0 |
+| KSP 3 | 20 | 20 | 0 |
+| Mercs | 25 | 25 | 0 |
+| Star Party | 61 | 55 | 6 |
+| Roleplaying | 5 | 5 | 0 |
+| Mining Station | 0 | 0 | 0 |
+| Unitazophobia | 26 | 24 | 2 |
+| Zombie World | 0 | 0 | 0 |
+| Probes vs Zealot 2 | 22 | 22 | 0 |
+| **Total** | **249** | **231** | **18** |
+
+On the 11 maps with reports in R3370, 241 Partial became 212. Escape adds 19 fields to the outstanding total. The 231 remaining cases include 90 controls, 60 dialogs, 22 sounds, 15 actors, 15 triggers and 29 other fields.
+
+### What changed
+
+- A startup dialog can retain its original factory and child bindings while checking which cells should exist in every session. Capture checks the occupancy mask under the same bank key as the live bit. Load also checks the restored cell. A mismatched mask, slot or phase fails verification.
+- Persistent controls can use different supported types in different array slots. The compiler requires an identified parent, a proven assignment and an applicable property and event path. It records a distinct schema tag for the new child codec.
+- A window used across a wait can keep a reconstruction recipe when Recovery can follow its constructor, references and teardown. This covers the countdown and turn notification in Star Party. Each family accounts for a dialog, an image and a shadow array.
+- The external click worker in Escape now has an execution witness that checks its callback identity and event context. Other workers with unresolved effects remain visible in the report.
+
+### Reproducing the audit
+
+Run the following checks on the original input and a separately built playable copy. Use the same CLI and Recovery bundle for the handler export and the build. Redirect standard output as UTF-8.
+
+```powershell
+ums-map.exe --compile-handlers Original.SC2Map > handlers.json
+cargo run --locked --release -p ums-map --example verify_native_fields -- handlers.json report.tsv
+cargo run --locked --release -p ums-map --example verify_handlers -- handlers.json Original_UMS.SC2Map packer/sc2-mcp-archive.exe report.tsv
+```
+
+The reference-host `verify_fields` comparison rejected native reports because they use different typed, timestamp and actor records. It remains unchanged. The native checker matches declared paths, handle refinements, array dimensions, typed and presentation transfers, timestamp owners and generated player slots. The packed-script checker independently checks the linked phases, including the occupancy guard and readback. A declaration match alone cannot establish gameplay correctness.
+
+At `8e2c189f`, the native field audit matched all 9,294 declarations. Of these, 29 have separate ownership or exclusion records. The 22 generated player projections bring the verdict comparison to 9,287 fields. The packed audit checked 1,840 workers, 9,395 wait sites and 94 placed listeners. Cached timer and empty UI replay checks passed for all twelve inputs. Removing UMS on disposable copies recovered all 2,047 source components. Hash comparisons confirmed that the original inputs were unchanged.
+
+The selected Rust suites passed 794 tests. Formatting, workspace checking and scoped Clippy passed. SC2 Editor compilation, in-game reloads and Battle.net remain untested in this batch.
+
 ## Native Windows batch R3383
 
 The Windows wizard and CLI built from `4c9371f1` produced 12 packed maps. All 12 passed the static startup check. The same 8,705 field identities on the 11 comparable maps went from 241 to 229 Partial. Six dialogs, four controls and two revealer arrays gained support. The comparison found no missing field, downgrade or newly partial field on those maps.
