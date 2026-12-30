@@ -1,0 +1,20 @@
+// A missing optional layer must be inserted in draw order. Only rebuild a
+// complete, closed roster. Anonymous ids come from constructor markers.
+bool UMSF51_ClearLayer(int parent,string key,int id,bool hidden) {
+    string tag="UMS.ordered."+key;
+    if (hidden) {
+        if (!DataTableValueExists(true,tag)) { return false; }
+        id=DataTableGetInt(true,tag);
+    }
+    if (id>0) {
+        if (DialogControlGetDialog(id)!=parent) {
+            DataTableSetString(true,"UMS.VerifyError","Foreign layer "+key);
+            return false;
+        }
+        if (!hidden) { UMS_RegisterControl(key,0); }
+        UMSL47_ForgetControl(id);
+        DialogControlDestroy(id);
+    }
+    DataTableSetInt(true,tag,c_invalidDialogControlId);
+    return true;
+}

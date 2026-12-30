@@ -143,6 +143,12 @@ fn origins(
 }
 
 impl Existing {
+    pub(super) fn take_ordinary_control(&mut self, path: &str) -> bool {
+        if self.kind(path) != Some("Control") || self.static_children.contains_key(path) {
+            return false;
+        }
+        self.handles.remove(path).is_some()
+    }
     pub(super) fn collect(m: &Module, routes: &super::ui::Routes) -> Result<Self, String> {
         let hints = &m.inventory.handles.hints;
         let roots: Names = hints

@@ -3,10 +3,12 @@ bool UMSF50_Ordered@key(int umsOrderedPass) {
     int umsOrderedCount=0;
     bool umsOrderedLive;
     string umsOrderedKey;
+    // @choice_decl
     umsOrderedIndex=0;
     while (umsOrderedIndex<@width) {
         umsOrderedKey=@address;
         umsOrderedLive=@owner>0;
+        // @choice_seen
         if (umsOrderedPass==0) {
             UMS_SaveInt(umsOrderedKey+"Order50",@count);
         }
@@ -26,6 +28,7 @@ bool UMSF50_Ordered@key(int umsOrderedPass) {
             if (@width>1 && umsOrderedIndex==0) { return false; }
             umsOrderedCount+=1;
         }
+        // @choice_reset
         @children
         if (umsOrderedPass==2 && !umsOrderedLive && @owner>0) {
             UMS_RegisterDialog(umsOrderedKey,0);

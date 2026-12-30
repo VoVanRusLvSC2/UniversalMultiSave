@@ -1,5 +1,6 @@
 use super::*;
 use serde_json::json;
+mod choice;
 
 const SRC: &str = r#"
 trigger open;

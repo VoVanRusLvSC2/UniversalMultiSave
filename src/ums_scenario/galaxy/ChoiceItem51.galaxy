@@ -1,0 +1,19 @@
+umsChoiceParent=umsOrderedLive;
+        if (umsOrderedPass==0) {
+            umsOrderedLive=umsChoiceParent && @field>0;
+            if (umsOrderedLive) {
+                UMS_SaveInt(@key+"Choice51",2);
+                UMSF50_ListCapture(@key,@field,c_triggerControlTypePulldown);
+            }
+            else { UMS_SaveInt(@key+"Choice51",1); }
+        }
+        else {
+            umsOrderedLive=umsChoiceParent && UMS_LoadInt(@key+"Raw48")==c_triggerControlTypePulldown+2;
+            if ((umsOrderedLive && UMS_LoadInt(@key+"Choice51")!=2) ||
+                (!umsOrderedLive && UMS_LoadInt(@key+"Choice51")!=1)) {
+                DataTableSetString(true,"UMS.Block","Inconsistent list branch "+@key);
+                return false;
+            }
+        }
+        @call
+        umsOrderedLive=umsChoiceParent;

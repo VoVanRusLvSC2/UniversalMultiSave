@@ -3,6 +3,7 @@
 //! must never silently become an anonymous item.
 use super::{declaration, BTreeMap, Layout, Member, Syntax, Value};
 use ums_galaxy::{transfer::Names, Token};
+mod choice;
 
 pub(super) fn kind(method: &str) -> Option<&'static str> {
     match method {
@@ -194,7 +195,19 @@ pub(super) fn recover(
         if width < 2 {
             return None;
         }
-        bound(t, prefix, counter, width - 1)?;
+        if bound(t, prefix, counter, width - 1).is_none() {
+            if !t
+                .get(getter + 4..finish)?
+                .iter()
+                .take_while(|v| v.text != "DialogCreate")
+                .any(|v| v.text == "DialogControlCreate")
+            {
+                return None;
+            }
+            let prev = prefix.iter().rposition(|v| v.text == "DialogCreate")? + begin;
+            bound(t, t.get(begin..prev)?, counter, width - 1)?;
+            choice::prior(t, tree, prev, start, counter, imports)?;
+        }
     }
     let depth = prefix.iter().fold(0i32, |d, x| {
         d + match x.text {
@@ -213,6 +226,20 @@ pub(super) fn recover(
         .filter(|&p| p > getter)
         .min()?;
     let tail = t.get(getter + 4..end)?;
+    if tail.iter().any(|t| t.text == "DialogControlCreate") {
+        return choice::recover(
+            t,
+            tree,
+            path,
+            width,
+            axis.as_deref()?,
+            getter + 4,
+            end,
+            origin,
+            expected,
+            imports,
+        );
+    }
     if tail.iter().any(|x| {
         matches!(
             x.text,
@@ -296,6 +323,7 @@ pub(super) fn recover(
                 kind: native,
                 path: None,
                 repeated: i >= repeated_at,
+                alternate: false,
             });
         } else if name == "DialogLastCreated" {
             kind(t.get(i.checked_sub(2)?)?.text)?;

@@ -1,0 +1,4 @@
+if (umsOrderedPass==2 && umsOrderedLive && umsChoiceHadOwner &&
+            ((@field>0)!=(UMS_LoadInt(@key+"Raw48")==c_triggerControlTypePulldown+2))) {
+            @reset
+        }

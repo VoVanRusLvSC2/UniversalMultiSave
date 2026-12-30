@@ -39,6 +39,9 @@ struct Member {
     kind: &'static str,
     path: Option<String>,
     repeated: bool,
+    // Both branches publish the same stable key. The second constructor is
+    // checked in the lowered code, but only one child is ever materialized.
+    alternate: bool,
 }
 
 fn address(path: &str, role: &str, axis: &str) -> String {
@@ -56,6 +59,7 @@ impl Projected {
         module: &Module,
         ast: &Analysis<'_>,
         schedule: &Schedule,
+        existing: &mut super::super::existing::Existing,
     ) -> Result<Ordered, String> {
         let mut result = Ordered(vec![]);
         if self.windows.is_empty()
@@ -172,6 +176,20 @@ impl Projected {
                 continue;
             }
             layout.markers = markers;
+            if let Some(list) = layout.choice() {
+                if module.linking.sparse.contains(list)
+                    || schedule.branches.contains_key(list)
+                    || self.controls.contains_key(list)
+                    || !schedule
+                        .fields
+                        .iter()
+                        .any(|f| f.kind == "Control" && f.path == list && f.axes == field.axes)
+                    || !existing.take_ordinary_control(list)
+                {
+                    continue;
+                }
+                self.adopt_choice(list, path);
+            }
             let expected = format!("Partial\tDialog\t{path}\tExisting window");
             let index = self
                 .notes
@@ -183,9 +201,47 @@ impl Projected {
         }
         Ok(result)
     }
+
+    fn adopt_choice(&mut self, list: &str, parent: &str) {
+        let kind = "c_triggerControlTypePulldown";
+        let owner = super::Owner {
+            parent: parent.into(),
+            kind: Some(kind.into()),
+            profile: true,
+            edge: Some(address(parent, "Dialog", "i0")),
+            ..Default::default()
+        };
+        let control = super::surface::Control {
+            position: Some(super::surface::Position {
+                native: kind.into(),
+                owner: parent.into(),
+                profile: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        self.controls.insert(list.into(), (owner, control));
+        self.dependencies.push((list.into(), vec![parent.into()]));
+        self.modules.push(template!("RegisteredList50").into());
+        self.modules.push(template!("ChoiceLayers51").into());
+        self.notes.extend([
+            format!("Supported\tControl\t{list}\tConditional stock list. Checked owner, selection, ordered row mirror and per-player properties."),
+            format!("LiveOwnerCheck\tControl\t{list}\t{parent}"),
+            format!("LiveControl48\tControl\t{list}\t{parent}\t{kind}"),
+            format!("StockPosition\tControl\t{list}"),
+            format!("ChoiceLayers51\tControl\t{list}\t{parent}")
+        ]);
+    }
 }
 
 impl Layout {
+    fn choice(&self) -> Option<&str> {
+        self.children
+            .iter()
+            .find(|m| m.kind == "Pulldown")?
+            .path
+            .as_deref()
+    }
     fn key(&self) -> String {
         binding_key(&self.owner, "Dialog")
     }
@@ -221,8 +277,43 @@ impl Layout {
         }
         let mut children = self.children.iter().enumerate();
         let mut marks = vec![];
+        let mut list_calls = None;
         let owner = address(&self.owner, "Dialog", self.axis.as_deref().unwrap_or(""));
         for c in frames.calls("").filter(|c| c.index > get.index) {
+            if let Some(flags) = list_calls.as_mut() {
+                if c.name == "DialogCreate"
+                    || c.name.contains("CreateDialogItem")
+                    || c.name.contains("DialogControlCreate")
+                {
+                    if *flags != 15 {
+                        return None;
+                    }
+                    list_calls = None;
+                } else {
+                    let bit = match c.name {
+                        "UMSX_DialogControlSetSize" => 1,
+                        "UMSX_DialogControlSetPosition" => 2,
+                        "UMSX_AddItem" => 4,
+                        "DialogControlSelectItem" => 8,
+                        "DialogControlAddItem"
+                        | "DialogControlSetSize"
+                        | "DialogControlSetPosition" => return None,
+                        _ => 0,
+                    };
+                    if bit != 0 {
+                        if *flags & bit != 0
+                            || !tokens
+                                .get(c.index + 2..c.index + 6)?
+                                .iter()
+                                .map(|t| t.text)
+                                .eq(["DialogControlLastCreated", "(", ")", ","])
+                        {
+                            return None;
+                        }
+                        *flags |= bit;
+                    }
+                }
+            }
             if c.name == "DialogCreate" {
                 return children.next().is_none().then_some(marks);
             }
@@ -230,8 +321,16 @@ impl Layout {
                 continue;
             }
             let (index, member) = children.next()?;
-            if !c.name.starts_with("UMSX_")
-                || proof::kind(c.name.strip_prefix("UMSX_")?)? != member.kind
+            let native = c.name.strip_prefix("UMSX_")?;
+            let matched = if member.kind == "Pulldown" {
+                list_calls = Some(0_u8);
+                native == "DialogControlCreate"
+                    && c.spans.len() == 2
+                    && tokens.get(c.index + 6)?.text == "c_triggerControlTypePulldown"
+            } else {
+                proof::kind(native)? == member.kind
+            };
+            if !matched
                 || tokens.get(c.after)?.text != ";"
                 || tokens[c.index - 1].text != ";" && tokens[c.index - 1].text != "{"
                 || !tokens
@@ -271,13 +370,14 @@ impl Layout {
     fn code(&self) -> String {
         let owner = self.owner.replace("[i0]", "[umsOrderedIndex]");
         let mut lines = vec![];
+        let mut reset = vec![];
         let repeats = self.repeat.as_ref().map_or(0, |x| x.1);
         for pass in 0..=repeats {
             for (i, c) in self
                 .children
                 .iter()
                 .enumerate()
-                .filter(|(_, c)| c.repeated == (pass != 0))
+                .filter(|(_, c)| !c.alternate && c.repeated == (pass != 0))
             {
                 let index = if c.repeated {
                     pass.to_string()
@@ -299,10 +399,49 @@ impl Layout {
                 } else {
                     String::new()
                 };
-                lines.push(format!("if (!UMSF50_OrderedChild(umsOrderedPass,{owner},umsOrderedLive,{key},{field},c_triggerControlType{},{})) {{ return false; }} {assign}",c.kind,c.path.is_none()));
+                if self.choice().is_some() {
+                    let clear = if c.path.is_some() {
+                        format!("{field}=c_invalidDialogControlId;")
+                    } else {
+                        String::new()
+                    };
+                    reset.push(format!("if (!UMSF51_ClearLayer({owner},{key},{field},{})) {{ return false; }} {clear}",c.path.is_none()));
+                }
+                let call=format!("if (!UMSF50_OrderedChild(umsOrderedPass,{owner},umsOrderedLive,{key},{field},c_triggerControlType{},{})) {{ return false; }} {assign}",c.kind,c.path.is_none());
+                if c.kind == "Pulldown" {
+                    lines.push(
+                        template!("ChoiceItem51")
+                            .replace("@field", &field)
+                            .replace("@key", &key)
+                            .replace("@call", &call),
+                    );
+                } else {
+                    lines.push(call);
+                }
             }
         }
+        let (choice, decl) = if let Some(path) = self.choice() {
+            (
+                template!("ChoiceReset51")
+                    .replace("@field", &path.replace("[i0]", "[umsOrderedIndex]"))
+                    .replace("@key", &address(path, "Control", "umsOrderedIndex"))
+                    .replace("@reset", &reset.join("\n            ")),
+                "bool umsChoiceParent; bool umsChoiceHadOwner;",
+            )
+        } else {
+            (String::new(), "")
+        };
         template!("OrderedPanel50")
+            .replace("// @choice_decl", decl)
+            .replace(
+                "// @choice_seen",
+                if self.choice().is_some() {
+                    "umsChoiceHadOwner=umsOrderedLive;"
+                } else {
+                    ""
+                },
+            )
+            .replace("// @choice_reset", &choice)
             .replace("@width", &self.width.to_string())
             .replace("@count", &lines.len().to_string())
             .replace("@key", &self.key())
@@ -351,7 +490,7 @@ impl Ordered {
                 "OrderedWindow50\tDialog\t{}\t{}\t{}",
                 layout.owner,
                 layout.width,
-                layout.children.len()
+                layout.children.iter().filter(|m| !m.alternate).count()
             ));
         }
         edits.sort_unstable_by_key(|e| e.0);
