@@ -247,6 +247,7 @@ fn main() -> io::Result<()> {
             r.starts_with("VisionOwned50\t")
                 || r.starts_with("VisionRetired50\t")
                 || r.starts_with("PlacementField51\t")
+                || r.starts_with("TintField52\t")
         }) {
             for entry in data["includes"]
                 .as_array()

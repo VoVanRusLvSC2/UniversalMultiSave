@@ -7,6 +7,9 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+mod tints;
+pub use tints::{tint_code, Code as TintCode};
+
 type Ids = BTreeSet<i32>;
 
 const TAG: &str = "PlacementField51\tdoodad\t";
@@ -168,7 +171,8 @@ pub fn collect<'a>(
 ) -> BTreeMap<String, String> {
     let mut result = BTreeMap::new();
     let defaults = baseline(report);
-    if defaults.is_empty() {
+    let tint = report.lines().any(|r| r.starts_with("DoodadTint50\t"));
+    if defaults.is_empty() && !tint {
         return result;
     }
     let sources = sources.collect::<Vec<_>>().join("\n");
@@ -187,6 +191,12 @@ pub fn collect<'a>(
             || !width.parse::<usize>().is_ok_and(|n| n > 0)
         {
             continue;
+        }
+        if tint {
+            if let Some(receipt) = view.tint(&field.path, width, &[]) {
+                result.insert(field.path.clone(), receipt);
+                continue;
+            }
         }
         if let Some((ids, actions)) = view.height(&field.path, &[]) {
             if ids.is_subset(&defaults) {
@@ -225,7 +235,21 @@ pub fn verify<'a>(
                 .map(|p| p.0)
         })
         .collect();
-    let receipts: Vec<_> = rows.iter().filter(|r| r.starts_with(TAG)).collect();
+    let receipts: Vec<_> = rows
+        .iter()
+        .filter(|r| r.starts_with(TAG) || r.starts_with(tints::TAG))
+        .collect();
+    let tints = receipts
+        .iter()
+        .filter(|s| s.starts_with(tints::TAG))
+        .count();
+    let helpers = words
+        .windows(2)
+        .filter(|p| p[0].starts_with("UMSF52_Tint") && p[1] == "(")
+        .count();
+    if helpers != 4 * tints {
+        return Err("Missing or orphaned tint checks".into());
+    }
     if paths.is_empty() && receipts.is_empty() {
         return Ok(());
     }
@@ -239,12 +263,15 @@ pub fn verify<'a>(
     }
     let view = View::new(&all)?;
     let defaults = baseline(&rows.join("\n"));
+    let mut has_height = false;
+    let tint = rows.iter().any(|r| r.starts_with("DoodadTint50\t"));
     for row in receipts {
         let cols = row.split('\t').collect::<Vec<_>>();
-        let [_, _, path, width, _, _] = cols.as_slice() else {
+        let [_, _, path, width, ..] = cols.as_slice() else {
             return Err("Invalid placement receipt".into());
         };
-        if !seen.insert(*path)
+        if cols.len() != 6 + usize::from(row.starts_with(tints::TAG))
+            || !seen.insert(*path)
             || !paths.contains(*path)
             || !width.parse::<usize>().is_ok_and(|n| n > 0)
         {
@@ -271,12 +298,21 @@ pub fn verify<'a>(
                 r#"if (!UMS47_doodadValid(k)) { DataTableSetString(true,"UMS.Block","Invalid doodad reference "+k); return false; }"#,
             ),
         )?;
-        let (ids, actions) = view
-            .height(path, &[save, load])
-            .ok_or_else(|| format!("Untracked placed object use {path}"))?;
-        if !ids.is_subset(&defaults) || describe(path, width, &ids, actions) != *row {
-            return Err(format!("Inconsistent placement field {path}"));
-        }
+        let ids = if let Some(code) = tint_code(row)? {
+            if !tint {
+                return Err("Missing tint journal".into());
+            }
+            tints::verify(&view, words, row, code, path, width, [save, load])?
+        } else {
+            has_height = true;
+            let (ids, actions) = view
+                .height(path, &[save, load])
+                .ok_or_else(|| format!("Untracked placed object use {path}"))?;
+            if !ids.is_subset(&defaults) || describe(path, width, &ids, actions) != *row {
+                return Err(format!("Inconsistent placement field {path}"));
+            }
+            ids
+        };
         for id in ids {
             let code = format!("DoodadFromId({id})");
             let lookup = tokens(&code)?;
@@ -300,7 +336,9 @@ pub fn verify<'a>(
             once(words, &format!("UMSD47_One({id},save);"))?;
         }
     }
-    once(words, galaxy!("DoodadHeightCheck51"))?;
+    if has_height {
+        once(words, galaxy!("DoodadHeightCheck51"))?;
+    }
     once(words, "UMSD47_IO(true);")?;
     once(words, "UMSD47_IO(false);")?;
     Ok(())

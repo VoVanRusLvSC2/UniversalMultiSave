@@ -14,7 +14,25 @@ fn roundtrip_and_validate_before_messaging_the_first_actor() {
         ..Journal::default()
     };
     let (capture, restore) = journal.emit();
-    let script = format!("{capture}\n{restore}");
+    // Use one existing journal key and the actual nullable field template.
+    let prefix = capture
+        .split("\"UMS.DD47.")
+        .nth(1)
+        .unwrap()
+        .split('.')
+        .next()
+        .unwrap();
+    let path = "lamps[i0].site";
+    let receipt = format!("TintField52\tdoodad\t{path}\t2\t8\t1\t{prefix}");
+    let checks = ums_galaxy::presentation::doodads::fields::tint_code(&receipt)
+        .unwrap()
+        .unwrap();
+    let key = ums_galaxy::keys::binding_key(path, "doodad");
+    let references=include_str!("../../../src/ums_scenario/galaxy/DoodadReference.galaxy")
+        .replace("@encode","    if (value==DoodadFromId(5)) { return 1; }\n    if (value==DoodadFromId(8)) { return 2; }")
+        .replace("@decode","    if (key==1) { return DoodadFromId(5); }\n    if (key==2) { return DoodadFromId(8); }")
+        .replace("@last","2");
+    let script = format!("{capture}\n{restore}\n{references}\n{}", checks.body);
     // Only the declaration syntax differs in this closed set of templates.
     let mut body = String::new();
     for line in script.lines() {
@@ -34,7 +52,9 @@ fn roundtrip_and_validate_before_messaging_the_first_actor() {
         body.push_str(&line);
         body.push('\n');
     }
-    let test = include_str!("placement_roundtrip.js").replace("/* JOURNAL */", &body);
+    let test = include_str!("placement_roundtrip.js")
+        .replace("/* JOURNAL */", &body)
+        .replace("@TINT_KEY", &key);
     let engine = Runtime::new().unwrap();
     let context = Context::full(&engine).unwrap();
     context.with(|ctx| ctx.eval::<(), _>(test).catch(&ctx).unwrap());

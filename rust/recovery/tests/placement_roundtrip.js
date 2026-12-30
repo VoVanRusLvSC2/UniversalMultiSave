@@ -70,3 +70,48 @@ for(const [key,value] of [...bank]){
     expect(!messages.length && errors.length===1 && errors[0][0]==="UMS.VerifyError","truncated "+key);
     bank.set(key,value);
 }
+
+// A valid identity alone is insufficient. The slot may be null or refer
+// to the constructor's own placement, with both tint components present.
+const lamps=[{site:null},{site:8}];
+const slot=i=>"@TINT_KEY_"+i;
+const tintField=UMSF52_Tint@TINT_KEY;
+const j=UMSD47_Key(8);
+for(let n=0;n<100;n++){
+    bank.clear();
+    live.clear();
+    errors.length=0;
+    messages.length=0;
+    const c=n%2?"red":"black", h=n%2?2:0;
+    expect(!tintField(0),"non-null field without a live tint");
+    UMSD47_Tint(8,c,h);
+    for(let i=0;i<2;i++) UMS47_doodadSave(slot(i),lamps[i].site);
+    UMSD47_IO(true);
+    expect(tintField(0) && tintField(1),"capture/preflight");
+    for(const k of ["B"+j+"T","C"+j+"C","F"+j+"H"]){
+        const prior=bank.get(k);
+        bank.delete(k);
+        expect(!tintField(1),"missing component "+k);
+        bank.set(k,prior);
+    }
+    UMS47_doodadSave(slot(1),5);
+    expect(!tintField(1),"unrelated but valid placement");
+    UMS47_doodadSave(slot(1),8);
+    missing=8;
+    expect(!tintField(1),"missing placed actor");
+    missing=null;
+    lamps[0].site=8;
+    lamps[1].site=null;
+    live.clear();
+    messages.length=0;
+    for(let i=0;i<2;i++) lamps[i].site=UMS47_doodadLoad(slot(i),lamps[i].site);
+    expect(!tintField(2),"missing restored journal");
+    UMSD47_IO(false);
+    expect(tintField(2) && !errors.length && lamps[0].site===null && lamps[1].site===8 &&
+           messages.length===1 && messages[0][1]==="Color "+c+" "+h,"restored tint and empty reference");
+    live.set(j+"H",h+1);
+    expect(!tintField(2),"wrong HDR");
+    live.set(j+"H",h);
+    live.set(j+"C","other");
+    expect(!tintField(2),"wrong color");
+}
