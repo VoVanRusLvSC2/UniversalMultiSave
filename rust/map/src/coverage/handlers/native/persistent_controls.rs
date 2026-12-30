@@ -3,6 +3,82 @@
 use super::{surface, BTreeMap, Output, Projected, Row};
 use ums_galaxy::keys::binding_key;
 
+// WindowEdge49 counts only controls that may need a new native handle.
+// Promoting an anchored child keeps the scheduling dependency and the
+// LiveOwnerCheck, but must retire its old reconstruction instruction too.
+// Validate the whole roster before mutating it. A singleton would also
+// require replacing the root's allocator, so keep its original route.
+fn retire_factory(notes: &mut Vec<String>, path: &str, parent: &str) -> bool {
+    let edge_prefix = format!("WindowEdge49\tControl\t{path}\t");
+    let mut edges = notes
+        .iter()
+        .enumerate()
+        .filter_map(|(i, line)| line.strip_prefix(&edge_prefix).map(|pair| (i, pair)));
+    let Some((at, pair)) = edges.next() else {
+        return false;
+    };
+    let Some((root, expr)) = pair.split_once('\t') else {
+        return false;
+    };
+    if edges.next().is_some() || root.is_empty() || parent != expr {
+        return false;
+    }
+    let prefix = format!("WindowRoot49\tDialog\t{root}\t");
+    let mut roots = notes
+        .iter()
+        .enumerate()
+        .filter_map(|(i, line)| line.strip_prefix(&prefix).map(|count| (i, count)));
+    let Some((header, count)) = roots.next() else {
+        return false;
+    };
+    let siblings = notes
+        .iter()
+        .filter(|line| {
+            let mut fields = line.split('\t');
+            fields.next() == Some("WindowEdge49")
+                && fields.next() == Some("Control")
+                && fields.nth(1) == Some(root)
+        })
+        .count();
+    if roots.next().is_some() || siblings <= 1 || count != siblings.to_string() {
+        return false;
+    }
+    notes[header] = format!("{prefix}{}", siblings - 1);
+    notes.remove(at);
+    true
+}
+
+#[test]
+fn replacing_a_factory_preserves_owner_and_sibling_and_declines_bad_rosters() {
+    let edge = "WindowEdge49\tControl\ticons[i0]\tpanels[i0]\tpanels[2]";
+    let sibling = "WindowEdge49\tControl\theader\tpanels[i0]\tpanels[3]";
+    let root = "WindowRoot49\tDialog\tpanels[i0]\t2";
+    let live = "LiveOwnerCheck\tControl\ticons[i0]\tpanels[2]";
+    let mut valid = [edge, live, root, sibling].map(str::to_owned).to_vec();
+    for invalid in [
+        vec![edge, edge, root],
+        vec![edge, root],
+        vec![sibling, root, edge, root],
+        vec![edge, "WindowRoot49\tDialog\tpanels[i0]\t1"],
+        vec![sibling, root],
+    ] {
+        let mut rows = invalid
+            .iter()
+            .copied()
+            .map(String::from)
+            .collect::<Vec<_>>();
+        let before = rows.clone();
+        assert!(!retire_factory(&mut rows, "icons[i0]", "panels[2]"));
+        assert_eq!(before, rows);
+    }
+    assert!(!retire_factory(&mut valid, "icons[i0]", "panels[3]"));
+    assert!(retire_factory(&mut valid, "icons[i0]", "panels[2]"));
+    assert_eq!(
+        valid,
+        [live, "WindowRoot49\tDialog\tpanels[i0]\t1", sibling]
+    );
+}
+
 impl Projected {
     pub(in super::super) fn fixed_loop_owner(&self, parent: &str) -> bool {
         self.windows
@@ -63,9 +139,13 @@ impl Projected {
             if !self.notes.contains(&partial) || !self.notes.contains(&raw) {
                 return Ok(false);
             }
+            if owner.edge.is_some() && !retire_factory(&mut self.notes, path, parent) {
+                return Ok(false);
+            }
             self.notes
                 .retain(|v| *v != partial && *v != raw && *v != stock && *v != gap);
             owner.kind = None;
+            owner.edge = None;
             self.install_persistent(path, parent, kinds)?;
         }
         if let Some((target, delta)) = anchor {
