@@ -303,9 +303,7 @@ impl Builders {
         report: &mut Vec<String>,
     ) -> Result<(), String> {
         for body in &self.modules {
-            if !lines.iter().any(|s| s.trim() == body.trim()) {
-                lines.push((*body).into());
-            }
+            super::install_helper(lines, body);
         }
         report.extend_from_slice(&self.notes);
         Ok(())

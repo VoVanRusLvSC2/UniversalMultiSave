@@ -242,11 +242,7 @@ impl Images {
         if self.cells.is_empty() {
             return Ok(());
         }
-        let mut add = |code: &str| {
-            if !lines.iter().any(|line| line.trim() == code.trim()) {
-                lines.push(code.into());
-            }
-        };
+        let mut add = |code: &str| super::install_helper(lines, code);
         if !self.windows.is_empty() {
             add(template!("WindowGraph49"));
             add(template!("PrivateWindow49"));

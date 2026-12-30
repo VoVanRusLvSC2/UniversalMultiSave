@@ -286,9 +286,7 @@ impl Shared {
             checks.push(self.steps[path].check.clone());
         }
         for body in &self.modules {
-            if !lines.iter().any(|s| s.trim() == body.trim()) {
-                lines.push(body.clone());
-            }
+            super::install_helper(lines, body);
         }
         lines.extend_from_slice(&self.helpers);
         report.extend_from_slice(&self.notes);

@@ -281,9 +281,7 @@ impl Pairs {
         .into_iter()
         .chain(self.modules.iter().map(String::as_str))
         {
-            if !lines.iter().any(|l| l.trim() == text.trim()) {
-                lines.push(text.to_owned());
-            }
+            super::install_helper(lines, text);
         }
         checks.extend_from_slice(&self.checks);
         report.extend_from_slice(&self.notes);

@@ -21,11 +21,13 @@ impl StaticChild {
                 ))
             };
         }
-        lines.extend([
-            template!("GraphControl49").to_owned(),
-            template!("StockPosition").to_owned(),
-            template!("StaticChild50").to_owned(),
-        ]);
+        for helper in [
+            template!("GraphControl49"),
+            template!("StockPosition"),
+            template!("StaticChild50"),
+        ] {
+            super::super::super::install_helper(lines, helper);
+        }
     }
 
     fn call(&self, row: &Row, phase: u8) -> String {
@@ -55,5 +57,21 @@ impl StaticChild {
         ));
         out.report.push(format!("Supported\tControl\t{}\tPermanent startup child. Distinct parent instance, type, subscriptions, geometry and mapped properties checked.",row.path));
         Ok(())
+    }
+}
+
+#[test]
+fn shared_control_helpers_have_one_definition_before_their_consumers() {
+    let mut helpers = Vec::new();
+    StaticChild::install(&mut helpers);
+    let expected = helpers.clone();
+    assert_eq!(expected.len(), 3);
+    // Installed earlier by another family with different surrounding whitespace.
+    let mut linked = vec![format!("\n{}\n", expected[0]), expected[1].clone()];
+    StaticChild::install(&mut linked);
+    StaticChild::install(&mut linked);
+    assert_eq!(linked.len(), 3);
+    for (got, want) in linked.iter().zip(&expected) {
+        assert_eq!(got.trim(), want.trim());
     }
 }

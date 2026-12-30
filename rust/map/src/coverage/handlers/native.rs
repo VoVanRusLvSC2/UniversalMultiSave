@@ -30,6 +30,15 @@ use ums_galaxy::{
 };
 use ums_recovery::analysis::{library_observers::Sources, Analysis};
 
+/// Keep the first installation point so that shared declarations always
+/// precede their consumers. Different modules defining the same symbol still
+/// reach the normal duplicate-definition check.
+fn install_helper(lines: &mut Vec<String>, helper: &str) {
+    if !lines.iter().any(|line| line.trim() == helper.trim()) {
+        lines.push(helper.to_owned());
+    }
+}
+
 mod absent;
 mod builders;
 mod clicks;
