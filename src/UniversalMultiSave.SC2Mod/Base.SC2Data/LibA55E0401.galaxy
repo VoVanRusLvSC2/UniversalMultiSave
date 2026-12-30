@@ -2277,7 +2277,7 @@ void UMSX_InitialLayout(int id,int w,int h,int anchor,int dx,int dy,bool colored
 bool UMSX_StandardControl(int id) {
     int t=DialogControlGetType(id);
     if (DataTableValueExists(true,"UMS.xml."+IntToString(id))) { return false; }
-    return t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeImage || t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown || t==c_triggerControlTypeEditBox || t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar || t==c_triggerControlTypeCheckBox;
+    return t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeImage || t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown || t==c_triggerControlTypeEditBox || t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar || t==c_triggerControlTypeCheckBox || t==c_triggerControlTypeUnitModel;
 }
 // Native controls can be saved before the first explicit placement.
 void UMSX_RawGeometry(int id) {

@@ -451,6 +451,7 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
                     kind,
                     "c_triggerControlTypeLabel"
                         | "c_triggerControlTypeImage"
+                        | "c_triggerControlTypeUnitModel"
                         | "c_triggerControlTypeSlider"
                         | "c_triggerControlTypeCheckBox"
                         | "c_triggerControlTypeEditBox"

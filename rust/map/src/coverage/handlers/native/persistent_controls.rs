@@ -244,6 +244,17 @@ impl Projected {
     }
 
     pub(in super::super) fn sign_owners(&self, schema: &mut ums_galaxy::field_schema::Schema) {
+        for roster in self
+            .notes
+            .iter()
+            .filter_map(|line| line.strip_prefix("PersistentChild50\tControl\t"))
+            .filter(|r| r.contains("=c_triggerControlTypeUnitModel"))
+        {
+            schema.add(
+                "unit-model-v1",
+                &[ums_galaxy::field_schema::Value::Text(roster.into())],
+            );
+        }
         for line in self
             .notes
             .iter()

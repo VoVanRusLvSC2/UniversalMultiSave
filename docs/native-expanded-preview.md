@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3413
+
+The Rust startup proof now follows a native unit-model control from its creator to a literal array slot in a permanent window. It requires both the camera and the unit link to be set for all seats before publication. It rejects ambiguous cursor consumers, unverified listeners, unknown calls and destructive writes. Native models use the stock geometry and flag path. XML controls remain excluded. The loader requires both string payloads and compares the mapped setter journals after replay. This verifies the selected unit and camera. The engine's rendered pose remains unverified.
+
+Ultimate Boss Battles changed from 25 to 24 Partial. The character preview now has a checked owner and type for the occupied slot and an explicit empty slot. Its `Bindings19` changed from `e4152d54c53bb50e` to `331f1cd4bf60c468`. Use a new checkpoint on the rebuilt map. The other 11 signatures were unchanged from R3411.
+
+All 12 packages passed startup, handler and field checks, empty UI replay and clock replay. The comparison matched all 9,291 fields, with 143 to 142 Partial and zero missing fields, downgrades, new Partial, Blocked, Unsupported or Unstable results. Escape retained 14 Partial and zero blocked handlers. The remaining UI fields comprise 41 controls and 42 dialogs.
+
+From `src`, run `node tests/test-unit-model55.mjs` with an optional exported Galaxy script containing the model selector. The Boss export matched the simulated helpers and passed 100 rollbacks covering fresh handles, changed seats, empty links, corrupt property masks, missing strings and wrong owners. The indexed parent replay also passed 100 iterations. All 937 Rust tests and 10 UI test scripts passed. No native game or Battle.net run was performed.
+
 ## Native Windows batch R3411
 
 A script could stop a sound and save before its asynchronous waiter cleared the slot. The Recovery observer now routes native single and bulk stops through the scene registry. It retires handles before waking waiters. The 12 exported map scripts contain 141 routed single-stop calls, excluding definitions. The only direct single-stop calls left in each script are the wrapper itself and the runtime cleanup.

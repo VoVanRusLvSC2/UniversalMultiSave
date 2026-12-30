@@ -137,6 +137,48 @@ fn mixed_cells_require_one_permanent_owner_and_literal_destinations() {
             (3, "c_triggerControlTypeLabel")
         ]))
     );
+    let models = START
+        .replace(
+            "    return true;\n}",
+            r#"    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeUnitModel);
+    libNtve_gf_SetDialogItemCamera(DialogControlLastCreated(),"camera",PlayerGroupAll());
+    libNtve_gf_SetDialogItemUnitLink(DialogControlLastCreated(),kinds[1],PlayerGroupAll());
+    widgets[2]=DialogControlLastCreated();
+    return true;
+}"#,
+        )
+        .replace("int menu;", "int menu; string[5] kinds;")
+        .replace(
+            "void Update() {",
+            r#"void Update() {
+        libNtve_gf_SetDialogItemCamera(widgets[2],"other",PlayerGroupSingle(2));
+        libNtve_gf_SetDialogItemUnitLink(widgets[2],kinds[3],PlayerGroupSingle(1));"#,
+        );
+    assert_eq!(
+        inspect(&models).unwrap()[&2],
+        "c_triggerControlTypeUnitModel"
+    );
+    for (from, to) in [
+        ("kinds[1],PlayerGroupAll()", "kinds[1],PlayerGroupSingle(1)"),
+        (
+            "Camera(DialogControlLastCreated()",
+            "UnitLink(DialogControlLastCreated()",
+        ),
+        ("kinds[1],PlayerGroupAll()", "GetUnit(),PlayerGroupAll()"),
+        ("Camera(widgets[2]", "Camera(widgets[1]"),
+        ("widgets[2]=", "widgets[3]="),
+        (
+            "widgets[2]=DialogControlLastCreated();",
+            "widgets[2]=DialogControlLastCreated(); Escape(DialogControlLastCreated());",
+        ),
+        ("void Update() {", "void Update() { Unknown(widgets[2]);"),
+        (
+            "void Update() {",
+            "void Update() { DialogControlDestroy(widgets[2]);",
+        ),
+    ] {
+        assert!(inspect(&models.replace(from, to)).is_none(), "{to}");
+    }
     let lists = START.replace(
         "    return true;\n}",
         r#"    DialogControlCreate(DialogLastCreated(),c_triggerControlTypePulldown);

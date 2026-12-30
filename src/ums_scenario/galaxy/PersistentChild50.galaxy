@@ -2,7 +2,9 @@
 // unexpected child, even if a different slot has the same native type.
 bool UMSF50_PersistentChild(string key,int id,int parent,int kind,int phase) {
     int p=1;
+    int q;
     string seat;
+    string model;
     bool occupied=kind>=0;
     int presence=1;
     string err="UMS.Block";
@@ -27,6 +29,36 @@ bool UMSF50_PersistentChild(string key,int id,int parent,int kind,int phase) {
     }
     if (!occupied) { return true; }
     if (kind==c_triggerControlTypeEditBox) { return UMSF49_SharedEdit(key,id,phase==1); }
+    // The constructor guarantee covers both setters on every occupied seat.
+    // A valid mask with just one of the strings would preserve a future value.
+    if (kind==c_triggerControlTypeUnitModel) {
+        while (p<c_maxPlayers) {
+            if ((UMS_LoadInt(key+"Seats48")&(1<<p))!=0) {
+                seat=key+"u"+IntToString(p);
+                if ((UMS_LoadInt(seat+"Prop")&(65536|4194304))!=(65536|4194304)) {
+                    DataTableSetString(true,err,"Missing model camera or unit link "+seat);
+                    return false;
+                }
+                if (phase==2) {
+                    q=UMS_GetMappedPlayer(p);
+                    if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                        model="UMS.ui."+IntToString(id)+"."+IntToString(q)+"Prop";
+                        if (!DataTableValueExists(true,model+"65536") ||
+                            DataTableGetString(true,model+"65536")!=UMS_LoadString(seat+"Prop65536")) {
+                            DataTableSetString(true,err,"Model camera mismatch "+seat);
+                            return false;
+                        }
+                        if (!DataTableValueExists(true,model+"4194304") ||
+                            DataTableGetString(true,model+"4194304")!=UMS_LoadString(seat+"Prop4194304")) {
+                            DataTableSetString(true,err,"Model unit link mismatch "+seat);
+                            return false;
+                        }
+                    }
+                }
+            }
+            p+=1;
+        }
+    }
     if (kind==c_triggerControlTypeSlider) {
         while (p<c_maxPlayers) {
             if ((UMS_LoadInt(key+"Seats48")&(1<<p))!=0) {

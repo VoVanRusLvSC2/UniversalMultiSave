@@ -7,11 +7,97 @@ use std::collections::{BTreeMap, HashSet};
 pub(super) type Slots = BTreeMap<usize, &'static str>;
 
 pub(super) const BUTTON: &str = "c_triggerControlTypeButton";
+pub(super) const UNIT_MODEL: &str = "c_triggerControlTypeUnitModel";
 const SLIDER: &str = "c_triggerControlTypeSlider";
 pub(super) const LIST: &str = "c_triggerControlTypeListBox";
 pub(super) const PULLDOWN: &str = "c_triggerControlTypePulldown";
 
 impl Index<'_> {
+    // A unit model inherits both properties until the author supplies them.
+    // Require two unconditional all-seat writes to this exact creator before
+    // publication. Later per-player updates are checked by stock_uses.
+    fn model_initializers(&self, maker: usize, getter: usize, imports: &Names) -> Option<()> {
+        let mut at = self.position(maker)? + 8;
+        if self.at(at) != ";" {
+            return None;
+        }
+        let mut seen = 0;
+        for _ in 0..2 {
+            at += 1;
+            let name = self.at(at);
+            seen |= match name {
+                "libNtve_gf_SetDialogItemCamera" => 1,
+                "libNtve_gf_SetDialogItemUnitLink" => 2,
+                _ => return None,
+            };
+            let site = self.calls.get(&self.terms.get(at)?.start)?;
+            if site[3] != name
+                || site[4] != 3
+                || imports.contains(name)
+                || !self.exact_terms(at + 1, &["(", "DialogControlLastCreated", "(", ")", ","])
+            {
+                return None;
+            }
+            at += 6;
+            // Do not accept expressions with a hidden cursor change or yield.
+            let value = self.terms.get(at)?;
+            if !matches!(
+                value.kind,
+                ums_galaxy::Kind::Name | ums_galaxy::Kind::String
+            ) {
+                return None;
+            }
+            at += 1;
+            while self.at(at) == "["
+                && self.at(at + 1).parse::<usize>().is_ok()
+                && self.at(at + 2) == "]"
+            {
+                at += 3;
+            }
+            if !self.exact_terms(at, &[",", "PlayerGroupAll", "(", ")", ")", ";"]) {
+                return None;
+            }
+            at += 5;
+        }
+        let end = self.position(getter)?;
+        // Only a literal array slot may receive this cursor.
+        (seen == 3
+            && at + 6 == end
+            && self.at(at + 2) == "["
+            && self.at(at + 4) == "]"
+            && self.at(at + 5) == "=")
+            .then_some(())?;
+        // LastCreated remains an alias after publication. A second consumer
+        // may lay out this model, but must not export or retire the cursor.
+        let owner = &self.calls.get(&getter)?[2];
+        for (&pos, call) in self.calls.range(getter + 1..) {
+            if call[2] != *owner {
+                break;
+            }
+            if call[3] != "DialogControlLastCreated" {
+                continue;
+            }
+            let cursor = self.position(pos)?;
+            if cursor < 2
+                || self.at(cursor - 1) != "("
+                || !self.exact_terms(cursor + 1, &["(", ")", ","])
+            {
+                return None;
+            }
+            let setter = self.calls.get(&self.terms[cursor - 2].start)?;
+            let method = setter[3].as_str()?;
+            if !matches!(
+                (method, setter[4].as_u64()?),
+                ("DialogControlSetSize", 4) | ("DialogControlSetPosition", 5)
+            ) || imports.contains(method)
+                || self.functions.iter().any(|f| f[2] == method)
+            {
+                return None;
+            }
+        }
+        Some(())
+    }
+
     pub(super) fn child_site(
         &self,
         parent: usize,
@@ -79,6 +165,10 @@ impl Index<'_> {
             ("libNtve_gf_CreateDialogItemLabel", 10) => "c_triggerControlTypeLabel",
             ("libNtve_gf_CreateDialogItemImage", 12) => "c_triggerControlTypeImage",
             ("DialogControlCreate", 2) if self.at(i + 7) == ")" => match self.at(i + 6) {
+                UNIT_MODEL => {
+                    self.model_initializers(start, getter, imports)?;
+                    UNIT_MODEL
+                }
                 SLIDER => SLIDER,
                 LIST => LIST,
                 PULLDOWN => PULLDOWN,
@@ -107,6 +197,8 @@ impl Index<'_> {
                 | "DialogControlSetEnabled"
                 | "DialogControlSetPosition"
                 | "DialogControlSetSize" => {}
+                "libNtve_gf_SetDialogItemCamera" | "libNtve_gf_SetDialogItemUnitLink"
+                    if kind == UNIT_MODEL => {}
                 "libNtve_gf_SetDialogItemImage"
                 | "libNtve_gf_SetDialogItemImage2"
                 | "libNtve_gf_SetDialogItemImageType"
@@ -316,7 +408,9 @@ impl Index<'_> {
         }
         if let Some(rec) = rec.filter(|r| {
             r[4].as_array().is_some_and(Vec::is_empty)
-                && !slots.values().any(|&v| matches!(v, LIST | PULLDOWN))
+                && !slots
+                    .values()
+                    .any(|&v| matches!(v, LIST | PULLDOWN | UNIT_MODEL))
         }) {
             if rec[2].as_array()?.iter().any(|s| {
                 !matches!(

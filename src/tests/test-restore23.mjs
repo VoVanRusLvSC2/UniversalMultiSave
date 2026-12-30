@@ -218,7 +218,7 @@ console.log('PASS post-save buff removed, caster restored, structure combat pass
 const lists={};api.uxUnknown=0;
 const list=(id,p)=>lists[id+'.'+p]??=[];
 Object.assign(api,{
- c_triggerControlTypeSlider:8,c_triggerControlTypeProgressBar:9,c_triggerControlTypeCheckBox:6,
+ c_triggerControlTypeSlider:8,c_triggerControlTypeProgressBar:9,c_triggerControlTypeCheckBox:6,c_triggerControlTypeUnitModel:10,
  c_triggerControlTypeImage:5,c_triggerControlTypeButton:1,c_triggerControlTypeLabel:2,c_triggerControlTypeListBox:3,c_triggerControlTypePulldown:4,
  c_playerTypeUser:1,c_playerStatusActive:1,PlayerType:()=>1,PlayerStatus:()=>1,PlayerGroupSingle:q=>[q],
  UMS_GetMappedPlayer:p=>3-p,DialogControlGetType:()=>3,

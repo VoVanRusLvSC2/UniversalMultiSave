@@ -2,7 +2,7 @@
 //! Recheck every direct use against the type of the exact destination. In
 //! particular a wildcard listener may compare buttons and lists in one OR.
 use super::{
-    children::{Slots, BUTTON, LIST, PULLDOWN},
+    children::{Slots, BUTTON, LIST, PULLDOWN, UNIT_MODEL},
     offset, rows, Index, Names, Value,
 };
 use std::collections::BTreeSet;
@@ -76,7 +76,7 @@ impl Index<'_> {
             .then_some(())
     }
 
-    fn exact_terms(&self, from: usize, words: &[&str]) -> bool {
+    pub(super) fn exact_terms(&self, from: usize, words: &[&str]) -> bool {
         words
             .iter()
             .enumerate()
@@ -220,6 +220,9 @@ impl Index<'_> {
                 ("DialogControlGetSelectedItem", 2)
                 | ("DialogControlAddItem" | "DialogControlSelectItem", 3) => {
                     matches!(kind, LIST | PULLDOWN)
+                }
+                ("libNtve_gf_SetDialogItemCamera" | "libNtve_gf_SetDialogItemUnitLink", 3) => {
+                    kind == UNIT_MODEL
                 }
                 ("libNtve_gf_SetDialogItemText", 3) => {
                     matches!(kind, BUTTON | "c_triggerControlTypeLabel")
