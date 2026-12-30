@@ -292,8 +292,7 @@ impl Existing {
                 None
             };
             let Some(kinds) = facts.wrapped_controls(
-                path,
-                width,
+                (path, width),
                 parent,
                 &fixed,
                 named,

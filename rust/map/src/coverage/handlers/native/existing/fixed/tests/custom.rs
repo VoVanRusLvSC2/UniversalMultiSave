@@ -127,8 +127,7 @@ fn alias_and_cursor_are_bound_per_site_and_listener() {
         };
         let fixed = BTreeMap::from([("gv_windows[i0]".to_string(), parent)]);
         ix.wrapped_controls(
-            path,
-            if path.ends_with("[i0]") { 7 } else { 1 },
+            (path, if path.ends_with("[i0]") { 7 } else { 1 }),
             "gv_windows[1]",
             &fixed,
             None,

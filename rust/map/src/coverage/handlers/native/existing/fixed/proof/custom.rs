@@ -391,8 +391,7 @@ impl Index<'_> {
 
     pub(in super::super) fn wrapped_controls(
         &self,
-        path: &str,
-        width: usize,
+        (path, width): (&str, usize),
         parent: &str,
         fixed: &BTreeMap<String, Window>,
         named: Option<&str>,
