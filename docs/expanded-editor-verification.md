@@ -199,6 +199,20 @@ These are cumulative standalone compiler comparisons against independently packa
 
 The combined comparisons covered 1,836 workers, 9,388 wait sites, 30 region functions and 25 replay helpers including 19 dispatch tables. Each trigger transfer is one field plan with separate refresh, save and restore phases. A matching plan may still have the same limitations as the packaged reference. The stricter default-handle verifier also checked Escape and Roleplaying against the AST evidence for vacant handles and sentinel readers.
 
+## Empty controls and dialogs
+
+The standalone compiler selects empty UI slots from Recovery evidence and the same declaration policy used by the packager. It preserves dimensions when lowering an empty handle to an integer. A verified external owner takes precedence over a local default. The artifact records complete save and restore loops, including any preflight statements, in `emptyUI`. The packed verifier indexes bank keys within each phase, then checks the surrounding statements and loop bounds.
+
+For changes confined to the storage emitter, replay a previously compiled inventory against the independent report and game copy.
+
+```powershell
+cargo run --locked --release -p ums-map --example replay_empty_ui -- handlers.json report.tsv map_UMS.SC2Map sc2-mcp-archive.exe
+```
+
+Replay is read-only. It reuses declarations and AST evidence and runs the same field and packed-script checks for empty UI slots. Regenerate the inventory whenever the map, providers, compiler settings, AST analysis or ownership rules change. An older artifact with library diagnostics and no external ownership table must be rebuilt. A replay with zero eligible fields gives no evidence about live controls.
+
+R3086 matched nine empty slots in Zombie Fallen, three in KSP and eighteen in Roleplaying. R3055 separately packaged all twelve maps at `e9332f95` with 8,993 Supported, 260 Partial, three ExternalSkipped, zero Blocked and zero Unsupported. All twelve packages matched R2945 byte for byte. R3081 repeated the package comparison for Escape after the region changes and also matched. No gameplay claims follow from these comparisons.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

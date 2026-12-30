@@ -1,0 +1,172 @@
+use super::{invalid, io, Value};
+pub(super) fn stream(code: &str) -> io::Result<Vec<&str>> {
+    ums_galaxy::tokens(code)
+        .map(|t| {
+            t.map(|t| t.text)
+                .map_err(|e| invalid(format!("Invalid Galaxy at {}", e.0)))
+        })
+        .collect()
+}
+
+pub(super) fn verify_phases(
+    plans: &[&Value],
+    empty_ui: &[Value],
+    reference: &str,
+) -> io::Result<()> {
+    use std::collections::{HashMap, HashSet};
+    let names = [
+        "UMS_AutoRefresh",
+        "UMS_AutoSave",
+        "UMS_AutoRestore",
+        "UMS_AutoCheckFields",
+    ];
+    let words = stream(reference)?;
+    let mut phases = HashMap::new();
+    let mut bodies = HashMap::new();
+    for (i, w) in words.iter().enumerate() {
+        if !names.contains(w) || words.get(i + 1) != Some(&"(") {
+            continue;
+        }
+        let Some(close) = words[i + 2..]
+            .iter()
+            .position(|v| *v == ")")
+            .map(|n| i + n + 2)
+        else {
+            continue;
+        };
+        if words.get(close + 1) != Some(&"{") {
+            continue;
+        }
+        let mut depth = 1usize;
+        let mut sites: HashMap<&str, Vec<usize>> = HashMap::new();
+        for j in close + 2..words.len() {
+            match words[j] {
+                "{" => depth += 1,
+                "}" => {
+                    depth -= 1;
+                    if depth == 0 {
+                        bodies.insert(*w, (close + 2, &words[close + 2..j]));
+                        break;
+                    }
+                }
+                "k" if words.get(j + 1) == Some(&"=") && j + 2 < words.len() => {
+                    sites.entry(words[j + 2]).or_default().push(j)
+                }
+                _ => {}
+            }
+        }
+        if depth != 0 || phases.insert(*w, sites).is_some() {
+            return Err(invalid(format!("Duplicate or incomplete phase {w}")));
+        }
+    }
+    // A field may be nested inside more than one loop. Locate its bank
+    // key first, then compare the complete surrounding loop in this phase.
+    let matches_once = |phase: &str, code: &[&str]| {
+        let Some(&(start, body)) = bodies.get(phase) else {
+            return false;
+        };
+        let Some(offset) = code.windows(3).position(|w| w[..2] == ["k", "="]) else {
+            return !code.is_empty()
+                && body
+                    .windows(code.len())
+                    .filter(|w| *w == code)
+                    .take(2)
+                    .count()
+                    == 1;
+        };
+        phases[phase]
+            .get(code[offset + 2])
+            .into_iter()
+            .flatten()
+            .filter_map(|pos| pos.checked_sub(offset))
+            .filter(|&pos| {
+                pos >= start
+                    && body
+                        .get(pos - start..)
+                        .is_some_and(|tail| tail.starts_with(code))
+            })
+            .take(2)
+            .count()
+            == 1
+    };
+    let mut fields = HashSet::new();
+    for row in empty_ui {
+        let path = row[0]
+            .as_str()
+            .ok_or_else(|| invalid("Invalid empty UI path"))?;
+        if !fields.insert(path) {
+            return Err(invalid(format!("Duplicate empty UI transfer {path}")));
+        }
+        let steps: [(String, String); 2] = serde_json::from_value(row[2].clone())?;
+        for (phase, (statement, check)) in names[1..3].iter().zip(steps) {
+            if !matches_once(phase, &stream(&statement)?) {
+                return Err(invalid(format!(
+                    "Empty UI transfer differs in {phase} for {path}"
+                )));
+            }
+            if !check.is_empty() && !matches_once(names[3], &stream(&check)?) {
+                return Err(invalid(format!("Empty UI preflight differs for {path}")));
+            }
+        }
+    }
+    for plan in plans {
+        let rows = plan["steps"]
+            .as_array()
+            .ok_or_else(|| invalid("Missing field steps"))?;
+        if let Some(guards) = plan.get("callbackChecks") {
+            for guard in serde_json::from_value::<Vec<String>>(guards.clone())? {
+                let code = stream(&guard)?;
+                if !matches_once(names[3], &code) {
+                    return Err(invalid(format!(
+                        "Missing or duplicate callback check {guard}"
+                    )));
+                }
+            }
+        }
+        for row in rows {
+            let field = row[0]
+                .as_str()
+                .ok_or_else(|| invalid("Invalid trigger path"))?;
+            let steps = row[2]
+                .as_array()
+                .filter(|v| v.len() == 3)
+                .ok_or_else(|| invalid(format!("Missing trigger phases for {field}")))?;
+            if !fields.insert(field) {
+                return Err(invalid(format!("Duplicate trigger {field}")));
+            }
+            for (phase, step) in names.iter().zip(steps) {
+                let (key, body, checks): (String, String, Vec<String>) =
+                    serde_json::from_value(step.clone())?;
+                if *phase == names[0] && plan["staticRefs"].get(field).is_some() {
+                    let key = stream(&key)?;
+                    if !body.is_empty()
+                        || !checks.is_empty()
+                        || key.len() < 3
+                        || phases.get(phase).is_some_and(|p| p.contains_key(key[2]))
+                    {
+                        return Err(invalid(format!(
+                            "Unexpected refresh of callback alias {field}"
+                        )));
+                    }
+                    continue;
+                }
+                let mut chunks = vec![(*phase, format!("{key}\n{body}"))];
+                if !checks.is_empty() {
+                    chunks.push((names[3], checks.join("\n")));
+                }
+                for (name, code) in chunks {
+                    let target = stream(&code)?;
+                    if target.len() < 5 || target[..2] != ["k", "="] {
+                        return Err(invalid(format!("Invalid trigger transfer {name} {field}")));
+                    }
+                    if !matches_once(name, &target) {
+                        return Err(invalid(format!(
+                            "Expected one transfer in {name} for {field}"
+                        )));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}

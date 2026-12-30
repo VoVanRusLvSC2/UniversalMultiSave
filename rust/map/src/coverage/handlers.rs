@@ -27,6 +27,7 @@ pub struct Module {
     pub presentation: presentation::Plan,
     pub inventory: inventory::Inventory,
     pub triggers: Value,
+    pub empty_ui: Value,
     pub area_aliases: Value,
     pub camera_sites: usize,
     pub replay: ums_galaxy::transfer::listeners::Output,
@@ -81,7 +82,7 @@ impl Module {
         },
         "presentation": self.presentation.artifact(),
         "fieldInventory":self.inventory.artifact(),
-        "triggerPlan":self.triggers,"areaAliases":self.area_aliases,
+        "emptyUI":self.empty_ui,"triggerPlan":self.triggers,"areaAliases":self.area_aliases,
         "namedInputs":self.observers.named_inputs,"keyInputs":self.observers.key_inputs,"unitInputs":self.observers.unit_inputs,
         "regionOwnership":{
             "vision":self.vision.artifact(),"cameraSites":self.camera_sites,
@@ -121,6 +122,7 @@ impl Module {
 }
 
 mod areas;
+pub mod empty_ui;
 mod imports;
 mod inventory;
 mod observers;
@@ -256,13 +258,23 @@ impl Compiler<'_> {
             &references.regions.ids,
             &state.plan.local,
         )?;
-        for (path, kind) in imported.widgets {
+        let external_widgets = imported
+            .widgets
+            .into_iter()
+            .filter(|(path, _)| {
+                !state
+                    .plan
+                    .local
+                    .contains(ums_galaxy::inventory::domains::root(path))
+            })
+            .collect::<ums_galaxy::transfer::Routes>();
+        for (path, kind) in &external_widgets {
             match kind.as_str() {
                 "Control" => {
-                    state.hints.insert(path, "Control");
+                    state.hints.insert(path.clone(), "Control");
                 }
                 "Dialog" => {
-                    state.hints.insert(path, "Dialog");
+                    state.hints.insert(path.clone(), "Dialog");
                 }
                 _ => {
                     return Err(Failure::InvalidPlan(format!(
@@ -519,6 +531,7 @@ impl Compiler<'_> {
             &imported.clocks,
             &output.runtime.owners,
         )?;
+        let empty_ui = empty_ui::compile(&inventory, &pins, &scope.include, external_widgets)?;
         let compiled = triggers::Sources {
             inventory: &inventory,
             journal: &observers,
@@ -547,6 +560,7 @@ impl Compiler<'_> {
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
+            empty_ui,
             triggers: compiled.artifact,
             area_aliases,
             inventory,

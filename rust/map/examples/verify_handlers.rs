@@ -7,14 +7,7 @@ fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
 }
 
-fn stream(code: &str) -> io::Result<Vec<&str>> {
-    ums_galaxy::tokens(code)
-        .map(|t| {
-            t.map(|t| t.text)
-                .map_err(|e| invalid(format!("Invalid Galaxy at {}", e.0)))
-        })
-        .collect()
-}
+use phases::stream;
 
 /// Compare full helper bodies. Whitespace and comments can change when a
 /// script is packed, but branch order, literals and call targets must agree.
@@ -68,125 +61,14 @@ fn check_replay(regions: &Value, reference: &str) -> io::Result<usize> {
 
 /// Index the actual key writes once per phase. A whole-map substring check
 /// would accept an instruction moved from save to restore or left in a comment.
+#[cfg(test)]
 fn transfers(plan: &Value, reference: &str) -> io::Result<()> {
-    use std::collections::{HashMap, HashSet};
-    let names = [
-        "UMS_AutoRefresh",
-        "UMS_AutoSave",
-        "UMS_AutoRestore",
-        "UMS_AutoCheckFields",
-    ];
-    let rows = plan["steps"]
-        .as_array()
-        .ok_or_else(|| invalid("Missing trigger steps"))?;
-    if rows.is_empty() {
-        return Ok(());
-    }
-    let words = stream(reference)?;
-    let mut phases = HashMap::new();
-    let mut preflight = &words[..0];
-    for (i, w) in words.iter().enumerate() {
-        if !names.contains(w) || words.get(i + 1) != Some(&"(") {
-            continue;
-        }
-        let Some(close) = words[i + 2..]
-            .iter()
-            .position(|v| *v == ")")
-            .map(|n| i + n + 2)
-        else {
-            continue;
-        };
-        if words.get(close + 1) != Some(&"{") {
-            continue;
-        }
-        let mut depth = 1usize;
-        let mut sites: HashMap<&str, Vec<usize>> = HashMap::new();
-        for j in close + 2..words.len() {
-            match words[j] {
-                "{" => depth += 1,
-                "}" => {
-                    depth -= 1;
-                    if depth == 0 {
-                        if *w == names[3] {
-                            preflight = &words[close + 2..j];
-                        }
-                        break;
-                    }
-                }
-                "k" if words.get(j + 1) == Some(&"=") && j + 2 < words.len() => {
-                    sites.entry(words[j + 2]).or_default().push(j)
-                }
-                _ => {}
-            }
-        }
-        if depth != 0 || phases.insert(*w, sites).is_some() {
-            return Err(invalid(format!("Duplicate or incomplete phase {w}")));
-        }
-    }
-    if let Some(guards) = plan.get("callbackChecks") {
-        for guard in serde_json::from_value::<Vec<String>>(guards.clone())? {
-            let code = stream(&guard)?;
-            if code.is_empty() || preflight.windows(code.len()).filter(|w| *w == code).count() != 1
-            {
-                return Err(invalid(format!(
-                    "Missing or duplicate callback check {guard}"
-                )));
-            }
-        }
-    }
-    let mut fields = HashSet::new();
-    for row in rows {
-        let field = row[0]
-            .as_str()
-            .ok_or_else(|| invalid("Invalid trigger path"))?;
-        let steps = row[2]
-            .as_array()
-            .filter(|v| v.len() == 3)
-            .ok_or_else(|| invalid(format!("Missing trigger phases for {field}")))?;
-        if !fields.insert(field) {
-            return Err(invalid(format!("Duplicate trigger {field}")));
-        }
-        for (phase, step) in names.iter().zip(steps) {
-            let (key, body, checks): (String, String, Vec<String>) =
-                serde_json::from_value(step.clone())?;
-            if *phase == names[0] && plan["staticRefs"].get(field).is_some() {
-                let key = stream(&key)?;
-                if !body.is_empty()
-                    || !checks.is_empty()
-                    || key.len() < 3
-                    || phases.get(phase).is_some_and(|p| p.contains_key(key[2]))
-                {
-                    return Err(invalid(format!(
-                        "Unexpected refresh of callback alias {field}"
-                    )));
-                }
-                continue;
-            }
-            let mut chunks = vec![(*phase, format!("{key}\n{body}"))];
-            if !checks.is_empty() {
-                chunks.push((names[3], checks.join("\n")));
-            }
-            for (name, code) in chunks {
-                let target = stream(&code)?;
-                if target.len() < 5 || target[..2] != ["k", "="] {
-                    return Err(invalid(format!("Invalid trigger transfer {name} {field}")));
-                }
-                let sites = phases.get(name).and_then(|index| index.get(target[2]));
-                let matches = sites
-                    .into_iter()
-                    .flatten()
-                    .filter(|&&pos| words[pos..].starts_with(&target))
-                    .count();
-                if matches != 1 {
-                    return Err(invalid(format!(
-                        "Expected one trigger transfer {name} {field}, found {matches}"
-                    )));
-                }
-            }
-        }
-    }
-    Ok(())
+    verify_phases(&[plan], &[], reference)
 }
+
+#[path = "support/phases.rs"]
+mod phases;
+use phases::verify_phases;
 
 fn main() -> io::Result<()> {
     let [artifact, reference, adapter]: [PathBuf; 3] = env::args_os()
@@ -243,8 +125,13 @@ fn main() -> io::Result<()> {
         }
         return Err(invalid("Wait sites differ"));
     }
-    transfers(&data["areaAliases"], script.trim_start_matches('\u{feff}'))?;
-    transfers(&data["triggerPlan"], script.trim_start_matches('\u{feff}'))?;
+    verify_phases(
+        &[&data["areaAliases"], &data["triggerPlan"]],
+        data["emptyUI"]["steps"]
+            .as_array()
+            .ok_or_else(|| invalid("Missing empty UI transfers"))?,
+        script.trim_start_matches('\u{feff}'),
+    )?;
     let replay = check_replay(
         &data["regionOwnership"],
         script.trim_start_matches('\u{feff}'),
@@ -260,6 +147,28 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn empty_ui_checks_match_the_entire_loop_and_the_correct_phase() {
+        let steps = serde_json::json!([[
+            "button[i]",
+            [["i", "3"]],
+            [
+                ["i=0;while(i<3){ save(i);i+=1; }", "check();"],
+                ["restore();", ""]
+            ]
+        ]]);
+        let rows = steps.as_array().unwrap();
+        let source="void UMS_AutoSave(){ i=0;while(i<3){save(i);i+=1;} } void UMS_AutoRestore(){ restore(); } bool UMS_AutoCheckFields(){ check(); }";
+        super::verify_phases(&[], rows, source).unwrap();
+        for bad in [
+            source.replace("<3", "<2"),
+            source.replace("check();", ""),
+            source.replace("restore();", "restore();restore();"),
+        ] {
+            assert!(super::verify_phases(&[], rows, &bad).is_err());
+        }
+    }
+
     #[test]
     fn transfer_check_rejects_cross_phase_moves_and_duplicates() {
         let step = serde_json::json!(["k=7;", "run(t);", []]);
