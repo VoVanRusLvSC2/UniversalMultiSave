@@ -69,7 +69,29 @@ pub type LocalSources = (Vec<(PathBuf, String)>, Vec<String>);
 /// Check the actual embedded runtime and its reachable local scripts together.
 /// Inspecting the pre-embed adapter would miss stale packaged libraries.
 pub fn verify_ums_links(folder: &Path) -> io::Result<()> {
+    verify_embedded(folder, "")
+}
+
+/// Graph proofs need the real subscription wrapper, which is only installed
+/// by embed::install. Use the same entry script that will be packed and keep
+/// the proof inside the unpublished build transaction.
+pub(crate) fn verify_embedded(folder: &Path, report: &str) -> io::Result<()> {
     let (files, _) = local(folder)?;
+    let report = report.trim_start_matches('\u{feff}');
+    if report
+        .lines()
+        .any(|r| r.starts_with("StartupPresence50\t") || r.starts_with("ChoiceLayers51\t"))
+    {
+        let (_, script) = files
+            .first()
+            .ok_or_else(|| invalid("Missing MapScript.galaxy"))?;
+        let rows = report.lines().map(String::from).collect::<Vec<_>>();
+        let words = tokens(script)
+            .map(|t| t.map(|t| t.text).map_err(|e| invalid(e.to_string())))
+            .collect::<io::Result<Vec<_>>>()?;
+        ums_galaxy::transfer::registry::packed::owners::verify_graph(&words, &rows, true)
+            .map_err(invalid)?;
+    }
     ums_galaxy::linker::verify_helpers(
         files
             .iter()
@@ -131,6 +153,16 @@ pub fn local(folder: &Path) -> io::Result<LocalSources> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn embedded_choice_receipt_must_be_backed_by_the_entry_script() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("MapScript.galaxy"), "void InitMap() {}").unwrap();
+        verify_ums_links(root.path()).unwrap();
+        let receipt = "\u{feff}ChoiceLayers51\tControl\titems[i0]\tmenu[i0]\r\n";
+        let error = verify_embedded(root.path(), receipt).unwrap_err();
+        assert!(error.to_string().contains("conditional list"), "{error}");
+    }
+
     #[test]
     fn stable_names() {
         assert_eq!(default_id("myMap_2"), "myMap_2");
