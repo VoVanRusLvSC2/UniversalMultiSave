@@ -1,4 +1,4 @@
-        if (umsrTarget!=null || PingGetPosition(@field)==null || UMS_LoadPoint("@key")==null ||
+        if ((@free && umsrTarget!=null) || PingGetPosition(@field)==null || UMS_LoadPoint("@key")==null ||
             PointGetX(PingGetPosition(@field))!=PointGetX(UMS_LoadPoint("@key")) ||
             PointGetY(PingGetPosition(@field))!=PointGetY(UMS_LoadPoint("@key")) ||
             PingGetDepth(@field)!=UMS_LoadReal("@keyD") ||

@@ -13,6 +13,26 @@ pub(in crate::coverage::handlers) struct Pointers {
 }
 
 impl Pointers {
+    // Legacy marker banks have no serial, history or remaining-time payload.
+    // Keep unrelated maps on their existing schema.
+    pub(super) fn array_signature(&self) -> Option<String> {
+        self.report
+            .iter()
+            .any(|r| r.starts_with("MarkerArray50\t"))
+            .then(|| {
+                self.report
+                    .iter()
+                    .filter(|r| {
+                        r.starts_with("MarkerArray50\t")
+                            || r.starts_with("MarkerClock50\t")
+                            || r.starts_with("MarkerSeries50\t")
+                    })
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+    }
+
     pub(super) fn owns(&self, path: &str) -> bool {
         self.fields.contains(path)
     }
@@ -61,11 +81,21 @@ impl Module {
             .iter()
             .map(|(_, body)| body.clone())
             .collect::<Vec<_>>();
-        let patch = ast.marker_clocks(origin, units, &libraries, &names, 0)?;
+        let mut patch = ast.marker_clocks(origin, units, &libraries, &names, 0)?;
+        markers::arrays::track(origin, &libraries, &plan.fields, &mut patch)
+            .map_err(Failure::InvalidPlan)?;
+        let mut checked = plan.checked;
+        let mut finite = plan.finite;
+        for (field, _) in &patch.clocks {
+            if markers::arrays::cell(field).is_some() {
+                checked.insert(field.clone());
+                finite.insert(field.clone());
+            }
+        }
         [self.output.code, *runtime] = patch.units;
         let clocks = patch.clocks.into_iter().collect::<markers::Clocks>();
-        let (mut module, fields) = markers::emit(plan.fields, &clocks, &plan.checked, &plan.finite)
-            .map_err(Failure::InvalidPlan)?;
+        let (mut module, fields) =
+            markers::emit(plan.fields, &clocks, &checked, &finite).map_err(Failure::InvalidPlan)?;
         module += &markers::preflight(fields.clone(), &clocks);
         // A direct array may use a computed cursor only if every slot has a
         // factory. Sparse record members require literal uses covered by the
@@ -113,6 +143,11 @@ fn ownership(
             "PersistentMarker\tPing\t{p}\tManaged objective pointer"
         ));
         if let Some(c) = evidence.clocks.get(p) {
+            if let Some((root, 0)) = markers::arrays::cell(p) {
+                if let Some(receipt) = markers::arrays::receipt(evidence.workers, root) {
+                    report.push(format!("MarkerArray50\tPing\t{root}\t{receipt}"));
+                }
+            }
             if let Some(model) = &c.model {
                 report.push(format!("MarkerSeries50\tPing\t{p}\t{model}"));
             }

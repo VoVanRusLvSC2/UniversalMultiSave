@@ -1,5 +1,5 @@
-// Only a scalar marker with a proved free-position recipe can use this
-// journal. Saved ordinals and chronological indices are separate domains.
+// The scalar worker recipe requires free markers. Array entries may follow
+// a mapped unit. Saved ordinals and chronological indices are separate domains.
 void UMSM50_Retire@key() {
     int pos=umsm50Count@key;
     string index;
@@ -45,13 +45,13 @@ bool UMSM50_History@key(bool save) {
             if (left<0.0) { return false; }
             if (left>0.0) {
                 id=DataTableGetInt(true,cell);
-                if (id<=0 || PingGetUnit(id)!=null) { return false; }
+                if (id<=0 || @free && PingGetUnit(id)!=null) { return false; }
                 active+=1;
                 k="@keyOld"+IntToString(active);
                 UMS_SaveInt(k+"Serial",sequence);
                 UMS_SaveReal(k+"Remaining",left);
                 UMS_SaveBool(k+"Live",true);
-                UMS_SaveBool(k+"Attached",false);
+                UMS_SaveBool(k+"Attached",PingGetUnit(id)!=null);
                 UMS_PingState(k,id,true);
             }
         }
@@ -59,12 +59,14 @@ bool UMSM50_History@key(bool save) {
             k="@keyOld"+IntToString(pos);
             left=UMS_LoadReal(k+"Remaining");
             sequence=UMS_LoadInt(k+"Serial");
+            if (UMS_LoadBool(k+"Attached")!=(UMS_LoadUnit(k)!=null)) { return false; }
             id=PingCreate(PlayerGroupAll(),@model,UMS_LoadPoint(k),UMS_LoadColor(k),left);
             if (id<=0) { return false; }
             UMSM50_Add@key(sequence,id,left);
             UMS_PingState(k,id,false);
             PingSetDuration(id,left);
-            if (PingGetDuration(id)!=left || PingIsVisible(id)!=UMS_LoadBool(k) || PingGetUnit(id)!=null ||
+            if (PingGetDuration(id)!=left || PingIsVisible(id)!=UMS_LoadBool(k) || PingGetUnit(id)!=UMS_LoadUnit(k) ||
+                (@free && PingGetUnit(id)!=null) ||
                 PingGetPosition(id)==null || PointGetX(PingGetPosition(id))!=PointGetX(UMS_LoadPoint(k)) ||
                 PointGetY(PingGetPosition(id))!=PointGetY(UMS_LoadPoint(k)) || PingGetDepth(id)!=UMS_LoadReal(k+"D") ||
                 PingGetScale(id)!=UMS_LoadReal(k+"S") || PingGetRotation(id)!=UMS_LoadReal(k+"R") ||

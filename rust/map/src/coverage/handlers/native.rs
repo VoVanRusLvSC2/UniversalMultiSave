@@ -477,6 +477,9 @@ impl Module {
         for note in &branches {
             schema.add("branch-order49", &[Value::Text(note.clone())]);
         }
+        if let Some(signature) = self.linking.markers.array_signature() {
+            schema.add("timed-marker-array-v1", &[Value::Text(signature)]);
+        }
         for name in &self.references.banks {
             schema.add("bank", &[Value::Text(name.clone())]);
         }

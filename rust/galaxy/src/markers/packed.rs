@@ -48,6 +48,7 @@ impl Inventory {
         let mut out = Self::default();
         let mut models = HashMap::new();
         let mut required = Names::new();
+        let mut arrays = Names::new();
         let mut seen = Names::new();
         for row in rows {
             let mut parts = row.split('\t');
@@ -108,6 +109,9 @@ impl Inventory {
                     if claim.starts_with("Checked permanent marker ") {
                         out.checked.insert(declaration(name));
                     }
+                    if claim.starts_with("Checked timed marker array.") {
+                        arrays.insert(declaration(name));
+                    }
                     if claim.starts_with("Checked marker generations.") {
                         required.insert(name.into());
                     }
@@ -120,6 +124,14 @@ impl Inventory {
                 .ok_or("Missing marker clock")?
                 .model = Some(m.into());
             required.remove(field);
+        }
+        for family in arrays {
+            let mut cells = seen.iter().filter(|s| declaration(s) == family).peekable();
+            if cells.peek().is_none()
+                || cells.any(|s| !out.clocks.get(s).is_some_and(|c| c.model.is_some()))
+            {
+                return Err("Missing array marker history".into());
+            }
         }
         if !required.is_empty()
             || out.clocks.keys().any(|k| !seen.contains(k))
@@ -200,7 +212,18 @@ pub fn verify(w: Words, rows: &[String], packed: bool) -> Check<()> {
     } = inventory;
     let count = |prefix: &str| w.iter().filter(|s| s.starts_with(prefix)).count();
     if count("UMSP50_Arm") != 3 * clocks.len()
-        || count("UMSM50_Resolve") != 2 * clocks.values().filter(|c| c.model.is_some()).count()
+        || count("UMSM50_Resolve")
+            != clocks
+                .iter()
+                .filter(|(_, c)| c.model.is_some())
+                .map(|(field, _)| {
+                    if super::arrays::cell(field).is_some() {
+                        1
+                    } else {
+                        2
+                    }
+                })
+                .sum::<usize>()
     {
         return Err("Unreported marker history or clock".into());
     }
@@ -211,10 +234,18 @@ pub fn verify(w: Words, rows: &[String], packed: bool) -> Check<()> {
     if packed {
         preflight(w, fields.clone(), &clocks)?;
     }
+    super::arrays::verify(w, &clocks, rows)?;
     for (field, c) in &clocks {
         let n = c.id;
         let publication = if c.model.is_some() {
-            history(w, &ends, field, c)?;
+            if super::arrays::cell(field).is_some() {
+                for template in ["MarkerSeries50", "MarkerSeriesIO50", "MarkerSeriesCheck50"] {
+                    once(w, &c.template(template, field)?, field)?;
+                }
+                once(w, &format!("if(!UMSM50_Valid{}())", key(field)), field)?;
+            } else {
+                history(w, &ends, field, c)?;
+            }
             format!("return UMSP50_Arm{n}(id,span);")
         } else {
             format!("{field}=UMSP50_Arm{n}(PingLastCreated(),{});", c.span)

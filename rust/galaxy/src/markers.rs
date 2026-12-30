@@ -1,5 +1,6 @@
 //! Ordered marker factories, chronology and checkpoint validation.
 //! Never reuse a previous LastCreated cursor when creation fails.
+pub mod arrays;
 pub mod edits;
 pub mod owners;
 pub mod packed;
@@ -35,6 +36,14 @@ impl Clock {
                 ("id", &self.id.to_string()),
                 ("model", self.model.as_deref().unwrap_or("")),
                 ("span", &self.span),
+                (
+                    "free",
+                    if arrays::cell(field).is_some() {
+                        "false"
+                    } else {
+                        "true"
+                    },
+                ),
                 ("key", &key(field)),
             ],
         )
@@ -191,7 +200,18 @@ pub fn emit(
         if checked.contains(&field) {
             let mut check = render(
                 galaxy!("CheckFreeMarker"),
-                &[("field", &field), ("key", &id)],
+                &[
+                    ("field", &field),
+                    ("key", &id),
+                    (
+                        "free",
+                        if clocks.contains_key(&field) && arrays::cell(&field).is_some() {
+                            "false"
+                        } else {
+                            "true"
+                        },
+                    ),
+                ],
             );
             if finite.contains(&field) {
                 check = check.replace("Persistent marker mismatch", "Timed marker mismatch");

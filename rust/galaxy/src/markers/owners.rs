@@ -302,7 +302,13 @@ impl Inputs<'_> {
                 && self
                     .code
                     .contains(&format!("\"Timed marker mismatch {}\"", key(&family)));
-            let message = if timed {
+            let message = if independent
+                && complete(&tree, &family, &f.slots)
+                && super::arrays::verified(&tree, base(&family), &f.slots, self)
+            {
+                out.verified.insert(family.clone());
+                "Checked timed marker array. All publications, displaced generations, remaining game time, attachment and position readback."
+            } else if timed {
                 match self.clocks.get(&family) {
                     Some(clock)
                         if independent && history(clock, &family, self.workers, self.code) =>
