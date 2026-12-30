@@ -140,17 +140,63 @@ impl Request {
         let input = extracted.path().join("input.SC2Map");
         archive::stage(&self.source, &input, adapter)?;
         worker.progress("Reading Galaxy, libraries and layout files")?;
-        let report = coverage::standalone(
+        let mut report = coverage::standalone(
             &input,
             &self.install.join("ums_scenario"),
             &self.install,
             self.mods.clone(),
             true,
         )?;
+        let original = crate::sources::local(&input)?.0;
+        worker.progress("Compiling scenario handlers")?;
+        let compile = || {
+            let project = Project::plan(
+                &self.source,
+                Options {
+                    id: self.id.trim().into(),
+                    players: super::slots(&self.slots)?,
+                    mods: self.mods.clone(),
+                    ..Default::default()
+                },
+            )?;
+            coverage::handlers::compile_staged(
+                &project,
+                &input,
+                adapter,
+                &self.install.join("ums_scenario"),
+                &self.install,
+            )
+        };
+        // Analysis stays available when a map is readable but not editable.
+        let status = match compile() {
+            Ok(module) => {
+                let frames = &module.output.runtime.frames;
+                let notes = module
+                    .output
+                    .notes
+                    .iter()
+                    .chain(&frames.notes)
+                    .collect::<Vec<_>>();
+                let blocked = notes
+                    .iter()
+                    .filter(|row| row.starts_with("Blocked\t"))
+                    .count();
+                report["handlerCompilation"] = serde_json::json!({"workers":frames.workers.len(),"waitSites":module.wait_sites,"blocked":blocked,"notes":notes});
+                format!(
+                    "{} workers, {} wait sites, {blocked} blockers",
+                    frames.workers.len(),
+                    module.wait_sites
+                )
+            }
+            Err(e) => {
+                report["handlerCompilation"] = serde_json::json!({"error":e.to_string()});
+                "Handler compilation failed. See the report.".to_string()
+            }
+        };
         worker.progress("Writing analysis and syntax trees")?;
-        let (functions, calls, waits, risks) = tree::summary(&report)?;
+        let (functions, calls, _, _) = tree::summary(&report)?;
         let path = temp.path().join("tree.html");
-        tree::write(&input, &report, &path)?;
+        tree::write_snapshot(&input, original, &report, &path)?;
         let mut json = std::io::BufWriter::new(std::fs::File::create_new(
             temp.path().join("analysis.json"),
         )?);
@@ -159,6 +205,9 @@ impl Request {
         drop(json);
         worker.progress(PUBLISH)?;
         let _ = temp.keep();
-        Ok(ResultFile{path,summary:format!("Source analysis: {functions} functions, {calls} calls, {waits} may wait, {risks} risks")})
+        Ok(ResultFile {
+            path,
+            summary: format!("{functions} functions, {calls} calls. {status}"),
+        })
     }
 }

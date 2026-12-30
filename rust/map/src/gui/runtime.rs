@@ -34,6 +34,8 @@ pub struct Runtime {
 }
 
 pub struct Published {
+    /// Final dispatch inventory includes extra startup and library workers.
+    pub workers: Vec<(u32, String, u32)>,
     pub script: String,
     pub notes: Vec<String>,
     pub screen: Option<String>,
@@ -136,6 +138,12 @@ impl Runtime {
         }
         self.references()?;
         self.input.scroll = !self.checks.is_empty();
+        let workers = self
+            .input
+            .workers
+            .iter()
+            .map(|w| (w.0, w.1.clone(), w.3))
+            .collect();
         let (mut script, entries, windows) = ast.runtime(self.input, self.plans, self.overlays)?;
         Validator::default().check(ast, &script)?;
         notes.extend(windows);
@@ -156,6 +164,7 @@ impl Runtime {
                 .map_err(Failure::InvalidPlan)?;
         }
         Ok(Published {
+            workers,
             script,
             notes,
             screen,

@@ -7,13 +7,30 @@ h1{font-size:19px;color:#58d6b2}input,button,select{display:block;width:100%;tex
 button:hover,button.active{background:#285047}summary,button{cursor:pointer}details{margin-left:12px}summary{padding:5px;color:#58d6b2}
 pre{font:13px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}mark{color:white;background:#29544b}
 small{color:#a7adbb}#notice{color:#f17474}
-</style><main><section><h1>Galaxy · Trigger tree</h1><select id="file" aria-label="Source file"></select><div id="notice"></div><small id="stats"></small>
+</style><main><section><h1>Galaxy · Trigger tree</h1><div id="compilation"></div><select id="file" aria-label="Source file"></select><div id="notice"></div><small id="stats"></small>
 <input id="q" placeholder="Find handler, event or call"><div id="list"></div></section>
 <section><h1 id="title"></h1><div id="events"></div><div id="tree"></div></section>
 <section><h1 id="where">Source</h1><div id="type"></div><div id="flow"></div><div id="warnings"></div><pre id="code"></pre></section></main>
 <script type="application/json" id="payload">PAYLOAD</script>
 <script>
 const files=JSON.parse(document.getElementById('payload').textContent);
+const result=files[0]?.handlers;
+if(result){
+    const overview=document.getElementById('compilation');
+    const title=document.createElement('p');
+    title.textContent=result.error ? 'Handler compilation failed' :
+        result.workers+' workers · '+result.waitSites+' wait sites · '+result.blocked+' blockers';
+    overview.appendChild(title);
+    if(result.error || result.notes?.length){
+        const details=document.createElement('details');
+        const label=document.createElement('summary');
+        label.textContent='Compiler details';
+        const content=document.createElement('pre');
+        content.textContent=result.error || result.notes.join('\n');
+        details.append(label,content);
+        overview.appendChild(details);
+    }
+}
 const select=document.getElementById('file');
 files.forEach((f,i)=>select.add(new Option(f.file,i)));
 select.onchange=()=>render(files[select.selectedIndex]);

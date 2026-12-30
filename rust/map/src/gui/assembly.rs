@@ -101,6 +101,7 @@ impl Assembly<'_> {
         {
             return Ok(ResultSet {
                 frames: Published {
+                    workers: Vec::new(),
                     script: String::new(),
                     screen: None,
                     sites: Default::default(),

@@ -9,6 +9,7 @@ use ums_map::project::{Options, Project};
 
 const USAGE:&str="ums-map --prepare <editable.SC2Map> --basic [--runtime <UniversalMultiSave.SC2Mod>] [--id <id>]\n\
 ums-map --coverage <editable.SC2Map> [--audit-all [--tree <new.html>]] [--compiler-data <trusted ums_scenario>] [--dependency <folder>]...\n\
+ums-map --compile-handlers <editable.SC2Map> [--compiler-data <trusted ums_scenario>] [--dependency <folder>]...\n\
 ums-map --check-startup <expanded.SC2Map>\n\
 ums-map --repack <UMS component directory>\n\
 ums-map --remove <game.SC2Map> [--backup <recovery.zip>]\n\
@@ -18,6 +19,7 @@ Basic builds add world checkpoints only. Use the wizard for expanded scenario su
 #[derive(PartialEq, Eq)]
 enum Operation {
     Coverage,
+    Handlers,
     CheckStartup,
     Prepare,
     Repack,
@@ -40,9 +42,11 @@ fn run() -> io::Result<()> {
     while let Some(flag) = args.next() {
         match flag.to_str() {
             Some(
-                op @ ("--remove" | "--prepare" | "--repack" | "--coverage" | "--check-startup"),
+                op @ ("--remove" | "--prepare" | "--repack" | "--compile-handlers" | "--coverage"
+                | "--check-startup"),
             ) if action.is_none() => {
                 let mode = match op {
+                    "--compile-handlers" => Operation::Handlers,
                     "--coverage" => Operation::Coverage,
                     "--check-startup" => Operation::CheckStartup,
                     "--remove" => Operation::Remove,
@@ -90,7 +94,9 @@ fn run() -> io::Result<()> {
     if (tree.is_some() && !audit)
         || basic != (mode == Operation::Prepare)
         || (!basic && (id.is_some() || runtime.is_some()))
-        || ((audit || data.is_some() || !dependencies.is_empty()) && mode != Operation::Coverage)
+        || (audit && mode != Operation::Coverage)
+        || ((data.is_some() || !dependencies.is_empty())
+            && !matches!(mode, Operation::Coverage | Operation::Handlers))
         || (backup.is_some() && mode != Operation::Remove)
     {
         return Err(invalid());
@@ -98,6 +104,27 @@ fn run() -> io::Result<()> {
     let exe = env::current_exe()?;
     let adapter =
         adapter.unwrap_or_else(|| exe.with_file_name("packer").join("sc2-mcp-archive.exe"));
+    if mode == Operation::Handlers {
+        let data = data.unwrap_or_else(|| exe.with_file_name("ums_scenario"));
+        let project = Project::plan(
+            &source,
+            Options {
+                mods: dependencies,
+                ..Default::default()
+            },
+        )?;
+        let base = exe.parent().ok_or_else(invalid)?.to_owned();
+        return std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn(move || {
+                let module =
+                    ums_map::coverage::handlers::compile(&project, &adapter, &data, &base)?;
+                serde_json::to_writer(std::io::stdout().lock(), &module.artifact())?;
+                Ok(())
+            })?
+            .join()
+            .map_err(|_| io::Error::other("Handler compiler failed"))?;
+    }
     if mode == Operation::Coverage {
         let data = data.unwrap_or_else(|| exe.with_file_name("ums_scenario"));
         let base = exe.parent().ok_or_else(invalid)?;

@@ -11,7 +11,7 @@ if ($dest.StartsWith("$src\", [StringComparison]::OrdinalIgnoreCase)) {
 }
 Push-Location $root
 try {
-    cargo build --locked --release -p ums-map --bin ums-wizard
+    cargo build --locked --release -p ums-map --bin ums-wizard --bin ums-map
     if ($LASTEXITCODE) { throw 'Rust build failed.' }
     $metadata = cargo metadata --format-version 1 --no-deps --locked
     if ($LASTEXITCODE) { throw 'Cargo metadata failed.' }
@@ -23,7 +23,7 @@ try {
     Copy-Item -LiteralPath "$src/packer", "$src/UniversalMultiSave.SC2Mod" -Destination $dest -Recurse
     Copy-Item -LiteralPath "$src/ums_scenario/frontend/recovery" -Destination $frontend -Recurse
     Copy-Item -Path "$src/ums_scenario/catalog/*.json" -Destination $catalog
-    Copy-Item -LiteralPath "$target/release/ums-wizard.exe" -Destination $dest
+    Copy-Item -LiteralPath "$target/release/ums-wizard.exe", "$target/release/ums-map.exe" -Destination $dest
 } finally {
     Pop-Location
 }

@@ -5,12 +5,25 @@ use crate::{calls::Syntax, Kind, Token};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn verify(source: &str) -> Result<usize, String> {
+    Ok(inventory(source)?.sites)
+}
+
+#[derive(Default, Debug, Eq, PartialEq)]
+pub struct Inventory {
+    pub sites: usize,
+    pub owners: BTreeMap<u32, (String, usize)>,
+}
+
+/// Compare dispatch targets as well as counts. Generated library and startup
+/// entry names must remain distinct even though both park via uwMap[owner].
+pub fn inventory(source: &str) -> Result<Inventory, String> {
     if !source.contains("UMSW_Park") && !source.contains("uwLimit") {
-        return Ok(0);
+        return Ok(Inventory::default());
     }
     let syntax = Syntax::parse(source)?;
     let ts = &syntax.items;
     let mut bindings = BTreeMap::new();
+    let mut targets = BTreeMap::new();
     let mut limits = BTreeMap::new();
     let mut runs = BTreeMap::new();
     let words = |slice: &[Token<'_>]| slice.iter().map(|t| t.text).collect::<String>();
@@ -63,12 +76,18 @@ pub fn verify(source: &str) -> Result<usize, String> {
             {
                 format!("uwMap[{owner}]")
             } else if w[5].kind == Kind::Name && end == i + 6 {
-                value
+                value.clone()
             } else {
                 return Err(format!("unexpected wait binding {owner}: {value}"));
             };
             if bindings.get(&owner).is_some_and(|old| old != &target) {
                 return Err(format!("conflicting wait binding {owner}"));
+            }
+            if targets
+                .insert(owner, value.clone())
+                .is_some_and(|prev| prev != value)
+            {
+                return Err(format!("conflicting wait entry {owner}"));
             }
             bindings.insert(owner, target);
         }
@@ -121,7 +140,19 @@ pub fn verify(source: &str) -> Result<usize, String> {
     if runs.keys().ne(limits.keys()) {
         return Err("unregistered wait worker".into());
     }
-    Ok(seen.len())
+    let owners = limits
+        .into_iter()
+        .map(|(key, count)| {
+            (
+                key,
+                (targets.remove(&key).expect("binding verified"), count),
+            )
+        })
+        .collect();
+    Ok(Inventory {
+        sites: seen.len(),
+        owners,
+    })
 }
 
 #[cfg(test)]
@@ -137,6 +168,9 @@ mod tests {
     #[test]
     fn rejects_a_wrong_handler_even_if_the_pc_is_correct() {
         assert_eq!(verify(SRC).unwrap(), 2);
+        let other = SRC.replace("gt_Callback", "gt_Other");
+        assert_eq!(verify(&other).unwrap(), 2);
+        assert_ne!(inventory(&other).unwrap(), inventory(SRC).unwrap());
         for bad in ["audience", "gt_Another", "TriggerGetCurrent()", "uwMap[3]"] {
             assert!(
                 verify(&SRC.replace("uwDelay,gt_Callback", &format!("uwDelay,{bad}"))).is_err()
@@ -151,6 +185,12 @@ mod tests {
             .replace("=gt_Callback;", r#"=TriggerCreate("UMSW_Entry4");"#)
             .replace("uwDelay,gt_Callback", "uwDelay,TriggerGetCurrent()");
         assert_eq!(verify(&input).unwrap(), 2);
+        let library = input.replace("UMSW_Entry4", "UMSW_LibraryEntry4");
+        assert_ne!(inventory(&input).unwrap(), inventory(&library).unwrap());
+        assert!(verify(
+            &(input.clone() + r#"void Rebind(){uwMap[4]=TriggerCreate("UMSW_LibraryEntry4");}"#)
+        )
+        .is_err());
         assert!(verify(&input.replace("UMSW_Entry4", "UMSW_Entry3")).is_err());
     }
 }

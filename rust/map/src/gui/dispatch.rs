@@ -461,6 +461,38 @@ bool gt_Pay_Func(bool testConds, bool runActions) {
     }
 
     #[test]
+    fn private_parent_requires_a_unique_provider_and_an_owned_dialog_recipe() {
+        with_sessions(|mut tree, mut ast, _, _, _| {
+            let code = r#"// 🌌
+int gv_Window;
+void Build() {
+    DialogCreate(640, 480, c_anchorCenter, 0, 0, false);
+    gv_Window = DialogLastCreated();
+    DialogSetVisible(DialogLastCreated(), PlayerGroupAll(), true);
+}
+void Release() { DialogDestroy(gv_Window); }"#;
+            let paths = ["UI.galaxy".to_string()];
+            let (_, body) = tree
+                .private_dialogs(&[String::new(), code.into()], &paths)
+                .unwrap()
+                .unwrap();
+            assert!(body.contains("UMSL47_DialogDestroy(gv_Window)"));
+            let recipe = ast.parent(body, "gv_Window").unwrap();
+            assert!(recipe[0].is_array() && recipe[1].is_string());
+            for other in [
+                "void ReleaseOther(){DialogDestroy(x);}",
+                "void Observe(){Read(gv_Window);}",
+                "void DialogDestroy(int id){}",
+            ] {
+                assert!(tree
+                    .private_dialogs(&[other.into(), code.into()], &paths)
+                    .unwrap()
+                    .is_none());
+            }
+        });
+    }
+
+    #[test]
     fn native_expanded_module_publishes_one_reward_after_wait() {
         use crate::gui::expanded::{Compiler, Project};
         with_sessions(|mut tree, mut ast, effects, events, _| {

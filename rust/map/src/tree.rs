@@ -52,11 +52,21 @@ pub fn summary(report: &Value) -> io::Result<(usize, usize, usize, usize)> {
 }
 
 pub fn write(root: &Path, report: &Value, output: &Path) -> io::Result<()> {
+    write_snapshot(root, sources::local(root)?.0, report, output)
+}
+
+/// The wizard preserves the exact sources seen by the audit before the
+/// handler compiler writes startup hooks into the disposable staging copy.
+pub(crate) fn write_snapshot(
+    root: &Path,
+    files: Vec<(std::path::PathBuf, String)>,
+    report: &Value,
+    output: &Path,
+) -> io::Result<()> {
     let (head, foot) = PAGE.split_once("PAYLOAD").expect("viewer data slot");
     let trees = report["syntaxTrees"]
         .as_object()
         .ok_or_else(|| invalid("Tree output requires full audit"))?;
-    let (files, _) = sources::local(root)?;
     if files.is_empty() || trees.len() != files.len() {
         return Err(invalid("Galaxy source inventory changed"));
     }
@@ -78,6 +88,12 @@ pub fn write(root: &Path, report: &Value, output: &Path) -> io::Result<()> {
             serde_json::to_writer(ScriptData(&mut out), &text)?;
             out.write_all(br#","tree":"#)?;
             serde_json::to_writer(ScriptData(&mut out), tree)?;
+            if index == 0 {
+                if let Some(summary) = report.get("handlerCompilation") {
+                    out.write_all(br#","handlers":"#)?;
+                    serde_json::to_writer(ScriptData(&mut out), summary)?;
+                }
+            }
             out.write_all(b"}")?;
         }
         write!(out, "]{foot}")?;
@@ -102,7 +118,7 @@ mod tests {
         let bad = json!({"syntaxTrees":{"other":{}}});
         assert!(write(root, &bad, &output).is_err());
         assert!(!output.exists());
-        let report = json!({"syntaxTrees":{"MapScript.galaxy":{"errors":["</SCRIPT>"]}}});
+        let report = json!({"syntaxTrees":{"MapScript.galaxy":{"errors":["</SCRIPT>"]}},"handlerCompilation":{"error":"</script>"}});
         write(root, &report, &output).unwrap();
         let page = fs::read_to_string(&output).unwrap();
         let payload = page
@@ -115,6 +131,7 @@ mod tests {
         assert!(!payload.contains('<'));
         let docs: Value = serde_json::from_str(payload).unwrap();
         assert_eq!(docs[0]["text"], text);
+        assert_eq!(docs[0]["handlers"]["error"], "</script>");
         assert_eq!(docs[0]["tree"]["errors"][0], "</SCRIPT>");
         assert!(write(root, &report, &output).is_err());
         assert_eq!(fs::read_to_string(&output).unwrap(), page);

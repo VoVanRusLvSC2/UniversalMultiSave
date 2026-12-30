@@ -1,12 +1,12 @@
 """Connect the host tree cache and committed worker slots to native UI analysis."""
-from ..frontend.recovery_ast import index
+from ..frontend.recovery_ast import tree_analysis
 from ..native import core
 
 
 class FrameControls:
     @staticmethod
     def from_sources(sources):
-        return core.FrameControls.collect(list(sources), index)
+        return core.FrameControls.collect(list(sources), tree_analysis())
 
 
 class FrameBindings(dict):

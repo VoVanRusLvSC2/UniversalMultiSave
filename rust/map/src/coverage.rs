@@ -1,6 +1,7 @@
 //! Read-only scenario inventory. All Galaxy and layout inputs are map data.
 //! Only the compiler installation may supply the Recovery language tools.
 pub mod conversion;
+pub mod handlers;
 mod linked;
 use crate::{
     components::{invalid, relative},
@@ -60,6 +61,16 @@ fn author<'s>(path: &str, text: &'s str) -> &'s str {
     text
 }
 
+fn engine(library: &Library) -> Effects {
+    let waits = NATIVE_WAITS
+        .split_whitespace()
+        .chain(LIBRARY_WAITS.split_whitespace())
+        .map(String::from)
+        .chain(library.waits.iter().cloned())
+        .collect();
+    Effects::new(waits)
+}
+
 pub struct Compiler<'a> {
     syntax: Session,
     worker: Session,
@@ -92,7 +103,7 @@ impl<'a> Compiler<'a> {
 
     /// The standalone path derives wait effects from exactly the same files
     /// that will be used to resolve external declarations in the report.
-    pub fn inspect(&mut self, root: &Path, inputs: &Sources) -> io::Result<Value> {
+    fn library(&mut self, inputs: &Sources) -> io::Result<Library> {
         let files = self
             .syntax
             .dependency_files(
@@ -104,14 +115,11 @@ impl<'a> Compiler<'a> {
                     .map(|(_, path, text)| (path.clone(), text.clone())),
             )
             .map_err(failed)?;
-        let lib = Library::collect(&Effects::catalog(), files).map_err(invalid)?;
-        let waits = NATIVE_WAITS
-            .split_whitespace()
-            .chain(LIBRARY_WAITS.split_whitespace())
-            .map(String::from)
-            .chain(lib.waits.iter().cloned())
-            .collect();
-        self.report(root, inputs, &Effects::new(waits), &lib.waits)
+        Library::collect(&Effects::catalog(), files).map_err(invalid)
+    }
+    pub fn inspect(&mut self, root: &Path, inputs: &Sources) -> io::Result<Value> {
+        let lib = self.library(inputs)?;
+        self.report(root, inputs, &engine(&lib), &lib.waits)
     }
 
     pub fn report(

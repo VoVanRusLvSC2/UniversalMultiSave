@@ -1,0 +1,296 @@
+//! Native input-to-handler compilation. Only the private staging directory
+//! receives startup edits. No checkpoint package is published at this stage.
+use super::{engine, failed, frontend, Compiler};
+use crate::{
+    anchors, archive,
+    components::invalid,
+    dependencies,
+    gui::{entry, expanded, inputs},
+    project::Project,
+};
+use serde_json::{json, Value};
+use std::{fs, io, path::Path};
+use ums_galaxy::{
+    effects::{dependencies::Library, LIBRARY_WAITS},
+    frames::entry::Catalog,
+};
+use ums_recovery::{
+    analysis::{readers::Definition, Analysis},
+    query::Policy,
+    Failure,
+};
+
+pub struct Module {
+    pub wait_sites: usize,
+    pub entry: entry::Entry,
+    pub clocks: std::collections::BTreeMap<String, Vec<String>>,
+    pub cinema: Option<String>,
+    pub includes: Vec<(String, String)>,
+    pub output: expanded::Output,
+}
+
+impl Module {
+    /// Keep include order and worker identity in the interchange artifact.
+    /// This is compiler output, not a playable map or a state-coverage claim.
+    pub fn artifact(&self) -> Value {
+        let out = &self.output;
+        let receipts = out
+            .receipts
+            .iter()
+            .map(|r| {
+                json!({
+                    "owner":r.owner,"handle":r.handle,"widths":r.widths
+                })
+            })
+            .collect::<Vec<_>>();
+        let notes = out
+            .notes
+            .iter()
+            .chain(&out.runtime.frames.notes)
+            .collect::<Vec<_>>();
+        json!({"stage":"expanded-handlers","map":self.entry.id,"slots":self.entry.slots,
+            "triggers":out.xml,"source":out.code,"includes":self.includes,
+            "libraryClocks":self.clocks,"libraryOwners":out.runtime.owners,"cinema":self.cinema,"runtime":out.runtime.frames.script,"workers":out.runtime.frames.workers,"waitSites":self.wait_sites,"receipts":receipts,"notes":notes,
+            "routes":out.routes,"controlSites":out.runtime.frames.sites,
+            "screenCallback":out.runtime.frames.screen})
+    }
+}
+
+mod imports;
+
+impl Compiler<'_> {
+    fn handlers(
+        &mut self,
+        project: &Project,
+        folder: &Path,
+        library: Library,
+        events: &Catalog,
+        adapter: &Path,
+        roots: &[std::path::PathBuf],
+    ) -> Result<Module, Failure> {
+        let effects = engine(&library);
+        let mut tree = Analysis {
+            frontend: self.tools,
+            worker: &mut self.syntax,
+            cache: &self.cache,
+            policy: Policy::Memory,
+        };
+        let mut ast = Analysis {
+            frontend: self.tools,
+            worker: &mut self.worker,
+            cache: &self.cache,
+            policy: Policy::Memory,
+        };
+        let entry = entry::prepare(
+            &ast,
+            &effects,
+            folder,
+            Some((&project.id, &project.title)),
+            project.players.as_deref(),
+        )?;
+        let inputs = inputs::collect(&ast, &effects, folder, &entry.document, &entry.source)?;
+        let mut bodies = vec![inputs.published];
+        let mut paths = Vec::new();
+        for (path, body) in inputs.locals {
+            paths.push(path);
+            bodies.push(body);
+        }
+        let registry = tree.frame_controls(&bodies)?;
+        for (index, replacement) in inputs.changes {
+            *bodies
+                .get_mut(index)
+                .ok_or_else(|| Failure::InvalidPlan("Unknown retained source".into()))? =
+                replacement;
+        }
+        if let Some((file, body)) = tree.private_dialogs(&bodies, &paths)? {
+            bodies[file] = body;
+        }
+        let (retained, source) =
+            crate::retention::paired(&ast, &entry.document, &bodies.remove(0))?;
+        let document = retained.xml.as_deref().unwrap_or(&entry.document);
+        let films = crate::gui::document::cinema::prepare(
+            document,
+            &source,
+            Some(&entry.id),
+            &bodies,
+            true,
+        )
+        .map_err(Failure::InvalidPlan)?;
+        let xml = films.edits.apply(document).map_err(Failure::InvalidPlan)?;
+        let mut film = films.active;
+        if !film && !library.cinema.is_empty() {
+            let joined = format!("{source}\n{}", bodies.join("\n"));
+            let syntax = tree.worker.syntax(tree.cache, tree.policy, &joined)?;
+            film = ums_galaxy::effects::dependencies::reachable(
+                &effects,
+                &joined,
+                syntax,
+                &library.cinema,
+            )
+            .map_err(Failure::InvalidPlan)?;
+        }
+        let cinema = film.then(|| ums_galaxy::frames::cinema::module(films.campaign > 0));
+        let code = films.code;
+        let imported =
+            imports::Imports::resolve(&mut ast, &effects, adapter, folder, roots, &code)?;
+        let (timed, cleanup) = ast.visual_factories(&code, &imported.delays, &bodies)?;
+        if let Some((index, updated, _)) = cleanup {
+            bodies[index] = updated;
+        }
+        let mut includes: Vec<_> = paths.into_iter().zip(bodies).collect();
+        let options = expanded::Options {
+            libraries: imported.candidates,
+            timed,
+            helpers: library.helpers,
+            dependencies: library
+                .definitions
+                .into_iter()
+                .map(|(name, kind, args, body, ..)| Definition {
+                    name,
+                    declaration: args.contains("region").then_some((kind, args, body)),
+                })
+                .collect(),
+            waits: LIBRARY_WAITS
+                .split_whitespace()
+                .map(str::to_owned)
+                .chain(library.waits)
+                .collect(),
+            registry: Some(&registry),
+            claims: Some(inputs.labels),
+            regions: anchors::placed_regions(folder).ids,
+            closed: true,
+            film,
+            screens: true,
+            ..Default::default()
+        };
+        let compiler = expanded::Compiler {
+            effects: &effects,
+            events,
+            options,
+        };
+        let input = expanded::Project {
+            xml,
+            code,
+            files: includes.clone(),
+            local: String::new(),
+        };
+        let mut output = compiler.compile(&mut tree, &mut ast, input)?;
+        output.notes.extend(imported.notes);
+        for (i, text) in &output.files {
+            includes
+                .get_mut(*i)
+                .ok_or_else(|| Failure::InvalidPlan("Missing compiled include".into()))?
+                .1 = text.clone();
+        }
+        let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
+            .map_err(Failure::InvalidPlan)?;
+        Ok(Module {
+            wait_sites,
+            entry,
+            clocks: imported.clocks,
+            cinema,
+            includes,
+            output,
+        })
+    }
+}
+
+/// Keep disk writes confined to a fresh staging copy even for raw component
+/// projects. The script-only adapter may create a new include and GUI root.
+pub fn compile(project: &Project, adapter: &Path, data: &Path, base: &Path) -> io::Result<Module> {
+    let temp = tempfile::tempdir()?;
+    let folder = temp.path().join("input.SC2Map");
+    archive::stage(&project.source, &folder, adapter)?;
+    compile_staged(project, &folder, adapter, data, base)
+}
+
+/// The wizard has already extracted a private copy for its source report.
+pub(crate) fn compile_staged(
+    project: &Project,
+    folder: &Path,
+    adapter: &Path,
+    data: &Path,
+    base: &Path,
+) -> io::Result<Module> {
+    let tools = frontend(data)?;
+    let events = Catalog::from_json(&fs::read_to_string(data.join("catalog/signatures.json"))?)
+        .map_err(invalid)?;
+    let inputs = dependencies::load(
+        base,
+        std::env::var_os("UMS_GALAXY_SOURCES").as_deref(),
+        project.mods.clone(),
+    )?;
+    let mut compiler = Compiler::new(&tools)?;
+    let library = compiler.library(&inputs)?;
+    compiler
+        .handlers(project, folder, library, &events, adapter, &inputs.0)
+        .map_err(failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn compile_component_map_without_publishing_or_editing_author_sources() {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join("Campaign.SC2Map");
+        fs::create_dir(&folder).unwrap();
+        let xml = r#"<TriggerData><Root><Item Type="Trigger" Id="A"/></Root>
+            <Element Type="Trigger" Id="A"><Identifier>Pay</Identifier>
+            <Action Type="FunctionCall" Id="W"/></Element>
+            <Element Type="FunctionCall" Id="W"><FunctionDef Library="Ntve" Id="00000242"/></Element></TriggerData>"#;
+        let script = r#"include "TriggerLibs/NativeLib"
+trigger gt_Pay;
+bool gt_Pay_Func(bool testConds, bool runActions) {
+    if (!runActions) {return true;}
+    Wait(1.0, c_timeGame);
+    Reward();
+    return true;
+}
+void InitMap() {
+    gt_Pay = TriggerCreate("gt_Pay_Func");
+}
+"#;
+        for (path, text) in [
+            ("MapInfo", ""),
+            ("ComponentList.SC2Components", "<Components/>"),
+            ("DocumentInfo", "<DocInfo/>"),
+            ("Triggers", xml),
+            ("MapScript.galaxy", script),
+        ] {
+            fs::write(folder.join(path), text).unwrap();
+        }
+        let project = Project::plan(
+            &folder,
+            crate::project::Options {
+                players: Some(vec![1]),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let snapshot = || {
+            crate::components::index(&folder)
+                .unwrap()
+                .into_iter()
+                .map(|(key, path)| (key, crate::components::digest(&path).unwrap()))
+                .collect::<std::collections::BTreeMap<_, _>>()
+        };
+        let before = snapshot();
+        let module = compile(&project, Path::new("unused"), &root, temp.path()).unwrap();
+        assert_eq!(module.wait_sites, 1);
+        assert_eq!(module.output.runtime.frames.workers.len(), 1);
+        assert_eq!(
+            module
+                .output
+                .runtime
+                .frames
+                .script
+                .matches("Reward();")
+                .count(),
+            1
+        );
+        assert_eq!(before, snapshot());
+        assert!(!project.target.exists());
+    }
+}

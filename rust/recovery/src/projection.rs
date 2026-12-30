@@ -1,5 +1,7 @@
 //! Syntax facts consumed by native compilation and the read-only CLI.
 mod callbacks;
+mod controls;
+mod dialogs;
 pub mod dynamic_plan;
 pub(crate) mod helpers;
 pub mod library;
