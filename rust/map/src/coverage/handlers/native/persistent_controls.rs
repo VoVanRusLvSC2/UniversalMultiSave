@@ -75,6 +75,12 @@ impl Projected {
                     .into(),
             ]);
         }
+        if proof.anchored() && !self.retained.values().any(|w| w.anchored()) {
+            self.modules.push(
+                include_str!("../../../../../../src/ums_scenario/galaxy/StartupRelative50.galaxy")
+                    .into(),
+            );
+        }
         self.retained.insert(path, proof);
         Ok(())
     }

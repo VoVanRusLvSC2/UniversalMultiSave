@@ -29,20 +29,44 @@ pub(super) fn masks(rows: &[String]) -> io::Result<HashMap<&str, &str>> {
     Ok(masks)
 }
 
+#[cfg(test)]
 pub(super) fn require(steps: &mut [String; 3], path: &str, mask: &str) -> io::Result<()> {
+    linked_window(steps, path, mask, &[])
+}
+
+pub(super) fn linked_window(
+    steps: &mut [String; 3],
+    path: &str,
+    mask: &str,
+    rows: &[String],
+) -> io::Result<()> {
     let live = format!(r#"UMS_SaveBool(k+"Live",{path}>0);"#);
     let readback = format!("!UMSF49_VerifyWindow(k,{path})");
     if steps[0].matches(&live).count() != 1 || steps[2].matches(&readback).count() != 1 {
         return Err(invalid(format!("Missing projected transfer for {path}")));
     }
+    let prefix = format!("StartupRelative50\tDialog\t{path}\t");
+    let mut anchors = rows.iter().filter_map(|row| row.strip_prefix(&prefix));
+    let (capture, verify) = if let Some(parent) = anchors.next() {
+        if parent == path || mask != "true" || anchors.next().is_some() {
+            return Err(invalid(format!("Invalid projected relation for {path}")));
+        }
+        let key = ums_galaxy::keys::binding_key(parent, "Dialog");
+        (
+            format!(r#" if (!UMSF50_Relative(k,{path},"{key}",{parent},0)) {{ return; }}"#),
+            format!(r#"UMSF50_Relative(k,{path},"{key}",{parent},2)"#),
+        )
+    } else {
+        (
+            String::new(),
+            format!("UMSF49_FixedCell(k,{path},{mask},false)"),
+        )
+    };
     steps[0] = steps[0].replace(
         &live,
-        &format!("if (!UMSF50_StartupPresence(k,{path},{mask})) {{ return; }} {live}"),
+        &format!("if (!UMSF50_StartupPresence(k,{path},{mask})) {{ return; }} {live}{capture}"),
     );
-    steps[2] = steps[2].replace(
-        &readback,
-        &format!("{readback} || !UMSF49_FixedCell(k,{path},{mask},false)"),
-    );
+    steps[2] = steps[2].replace(&readback, &format!("{readback} || !{verify}"));
     Ok(())
 }
 

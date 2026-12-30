@@ -2,6 +2,7 @@ use super::super::Names;
 use super::*;
 mod children;
 mod publisher;
+mod relative;
 use serde_json::json;
 use ums_galaxy::{
     calls::Syntax,
@@ -38,6 +39,7 @@ fn graph_root_keeps_its_child_edges_and_lookup_when_occupancy_is_proven() {
     let original = emit(&projected, Phase::Prepare);
     assert!(original.code.contains("UMSF49_ResolveWindow"));
     let window = || Window {
+        anchor: None,
         slots: BTreeMap::from([(vec![2], 42)]),
     };
     projected.bind_window(path.into(), window()).unwrap();
@@ -290,6 +292,7 @@ fn fixed_builder_still_calls_the_factory_only_for_a_missing_live_dialog() {
         fixed: BTreeMap::from([(
             panel.into(),
             Window {
+                anchor: None,
                 slots: BTreeMap::from([(vec![], 25)]),
             },
         )]),

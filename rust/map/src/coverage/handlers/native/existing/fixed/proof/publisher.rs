@@ -58,6 +58,9 @@ impl Index<'_> {
         let mut count = 0;
         for (&pos, call) in self.calls.range(start..end) {
             let name = call[3].as_str()?;
+            if self.anchor_site == Some(pos) || self.final_refresh(factory, pos, imports) {
+                continue;
+            }
             if imports.contains(name) || self.suspended.contains(name) {
                 return None;
             }
@@ -114,7 +117,9 @@ impl Index<'_> {
             .or_else(|| self.decorated(factory, getter, imports))?;
         let mut sites = self.calls.iter().filter(|(_, call)| call[3] == name);
         let (&invoke, call) = sites.next()?;
-        if sites.next().is_some() || self.suspended.contains(name) {
+        // On the relative path decorated() has checked the complete call
+        // graph including the sole allowed non-blocking final refresh.
+        if sites.next().is_some() || (self.suspended.contains(name) && self.anchor_site.is_none()) {
             return None;
         }
 

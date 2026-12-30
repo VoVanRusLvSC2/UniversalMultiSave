@@ -16,6 +16,7 @@ mod borrows;
 mod children;
 mod consumers;
 mod publisher;
+mod relative;
 mod stock;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use ums_galaxy::{
@@ -35,6 +36,9 @@ pub(super) struct Index<'a> {
     writes: HashMap<String, Vec<usize>>,
     suspended: Names,
     retained: bool,
+    // A single, pre-validated setter at the publication boundary. All other
+    // cursor consumers still have to pass the normal lifetime proof.
+    anchor_site: Option<usize>,
 }
 
 fn rows<'a>(w: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
@@ -170,6 +174,7 @@ impl<'a> Index<'a> {
             writes,
             suspended,
             retained: !hides.is_empty(),
+            anchor_site: None,
         })
     }
 
@@ -356,7 +361,16 @@ impl<'a> Index<'a> {
                 trace!("{}: imported action {name}", function[2]);
                 return None;
             }
+            // Only the already inspected publishing frame may end in a
+            // detached refresh. Suspended predecessors remain a hard stop.
             if self.suspended.contains(name)
+                && !(pos == origin
+                    && self
+                        .anchor_site
+                        .and_then(|site| self.calls.get(&site))
+                        .and_then(|site| offset(&site[2]))
+                        .and_then(|owner| self.functions.get(owner))
+                        .is_some_and(|factory| factory[2] == name))
                 && !(pos < origin && self.detached_action(pos, earlier))
             {
                 trace!("{}: potential yield in {name} at {pos}", function[2]);
@@ -476,7 +490,10 @@ impl<'a> Index<'a> {
         let escapes = record[4].as_array()?;
         for effect in escapes {
             let method = effect.as_str()?;
-            let proved = if method == "BinaryExpression" {
+            let proved = if method == "DialogSetPositionRelative" && self.anchor_site.is_some() {
+                // The only allowed use as a child has already been resolved.
+                Some(())
+            } else if method == "BinaryExpression" {
                 self.borrowed_only(&family, imports)
             } else {
                 self.prove_consumer(&family, method, imports)
@@ -628,6 +645,9 @@ impl<'a> Index<'a> {
             *origin = self.terms[self.position(*origin)?].line;
         }
         trace!("{path}: verified {slots:?}");
-        Some(Window { slots })
+        Some(Window {
+            slots,
+            anchor: None,
+        })
     }
 }

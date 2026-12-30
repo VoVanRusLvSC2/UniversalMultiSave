@@ -54,6 +54,18 @@ impl Index<'_> {
                 return None;
             }
             let (method, slot) = self.argument(i)?;
+            if self.anchor_site.is_some()
+                && matches!(method, "DialogSetPosition" | "DialogSetFullscreen")
+            {
+                return None;
+            }
+            if slot == 0
+                && method == "DialogSetPositionRelative"
+                && i >= 2
+                && self.anchor_site == Some(self.terms[i - 2].start)
+            {
+                continue;
+            }
             if !checked.insert((method, slot)) {
                 continue;
             }

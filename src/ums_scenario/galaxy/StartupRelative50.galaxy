@@ -1,0 +1,23 @@
+// The relation is immutable. No engine ID is portable across sessions.
+// Check it at capture, before any restore mutation and again after layout.
+bool UMSF50_Relative(string key,int id,string anchorKey,int parent,int phase) {
+    string error="UMS.Block";
+    string row;
+    bool valid=id>0 && parent>0 && id!=parent && key!=anchorKey;
+    if (phase==2) { error="UMS.VerifyError"; }
+    if (valid) { valid=!DialogIsFullscreen(id) && DialogGetRelativeDialog(id)==parent; }
+    if (valid && phase!=0) {
+        valid=UMS_LoadBool(key+"Live") && UMS_LoadBool(anchorKey+"Live") &&
+            UMSF49_WindowRecord(key) && UMSF49_WindowRecord(anchorKey) &&
+            libA55E0401_gf_GuiGet("layoutdialog_"+key)=="0 relative "+anchorKey;
+    }
+    if (valid && phase==2) {
+        row=libA55E0401_gf_GuiGet("dialog_"+key);
+        valid=DialogGetAnchor(id)==StringToInt(StringWord(row,5)) &&
+            DialogGetOffsetX(id)==StringToInt(StringWord(row,6)) &&
+            DialogGetOffsetY(id)==StringToInt(StringWord(row,7)) &&
+            DialogGetRelativeAnchor(id)==StringToInt(StringWord(row,10));
+    }
+    if (!valid) { DataTableSetString(true,error,"Relative startup window mismatch "+key); }
+    return valid;
+}

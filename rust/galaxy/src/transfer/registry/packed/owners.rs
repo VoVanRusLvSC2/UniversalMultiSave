@@ -34,6 +34,7 @@ pub struct Inventory {
     factories: HashMap<String, Vec<String>>,
     eager: Names,
     persistent: HashMap<String, String>,
+    relative: Routes,
     startup: bool,
     readback: bool,
     slots: Vec<Native>,
@@ -98,6 +99,27 @@ impl Inventory {
                 continue;
             };
             match tag {
+                "StartupRelative50" => {
+                    let Some((child, parent)) = tail
+                        .strip_prefix("Dialog\t")
+                        .and_then(|r| r.split_once('\t'))
+                    else {
+                        return Err("Malformed relative startup layout".into());
+                    };
+                    if child == parent
+                        || child.contains('[')
+                        || parent.contains(['[', '\t'])
+                        || inventory
+                            .relative
+                            .insert(child.into(), parent.into())
+                            .is_some()
+                    {
+                        return Err(format!(
+                            "Invalid or repeated relative startup window {child}"
+                        ));
+                    }
+                    continue;
+                }
                 "StartupPresence50" => {
                     let fields = tail.split('\t').collect::<Vec<_>>();
                     let ["Dialog", path, mask] = fields.as_slice() else {
@@ -273,6 +295,15 @@ impl Inventory {
             })
         {
             return Err("Persistent window inventory mismatch".into());
+        }
+        for (child, parent) in &inventory.relative {
+            if !inventory.roots.contains_key(child)
+                || inventory.relative.contains_key(parent)
+                || inventory.persistent.get(child).map(String::as_str) != Some("true")
+                || inventory.persistent.get(parent).map(String::as_str) != Some("true")
+            {
+                return Err(format!("Unproved startup anchor {child} -> {parent}"));
+            }
         }
         inventory.count = inventory.claims.len();
         inventory.active = inventory.count > 0 || !inventory.eager.is_empty() || inventory.startup;

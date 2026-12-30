@@ -364,7 +364,7 @@ pub(super) fn verify_with_layouts(
         let mut masks = projected::masks(receipts)?;
         for (path, mut steps, checks) in rows {
             if let Some(mask) = masks.remove(path.as_str()) {
-                projected::require(&mut steps, &path, mask)?;
+                projected::linked_window(&mut steps, &path, mask, receipts)?;
             }
             if !expected.remove(path.as_str()) {
                 return Err(invalid(format!("Unexpected window {path}")));

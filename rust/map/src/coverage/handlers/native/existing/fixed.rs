@@ -17,9 +17,22 @@ pub(in super::super) struct Window {
     // Assignment sites are a sparse set of literal cells. The bank still
     // captures every row, including empty cells outside that set.
     slots: BTreeMap<Vec<usize>, usize>,
+    anchor: Option<String>,
 }
 
 impl Window {
+    pub(in super::super) fn anchored(&self) -> bool {
+        self.anchor.is_some()
+    }
+
+    fn relative(&self, id: &str, phase: u8) -> Option<String> {
+        let parent = self.anchor.as_ref()?;
+        let key = ums_galaxy::keys::binding_key(parent, "Dialog");
+        Some(format!(
+            r#"UMSF50_Relative(k,{id},"{key}",{parent},{phase})"#
+        ))
+    }
+
     fn occupied(&self, row: &Row) -> String {
         if row.axes.is_empty() {
             return "true".into();
@@ -49,9 +62,17 @@ impl Window {
             &format!("if (!UMSF50_StartupPresence(k,{id},{expected})) {{ return; }} "),
         );
         out.checks.extend(row.begin());
-        out.checks.extend(row.finish(&format!(
-            "if (!UMSF49_FixedCell(k,{id},{expected},true)) {{ return false; }}"
-        ))?);
+        let check = self
+            .relative(id, 1)
+            .unwrap_or_else(|| format!("UMSF49_FixedCell(k,{id},{expected},true)"));
+        out.checks
+            .extend(row.finish(&format!("if (!{check}) {{ return false; }}"))?);
+        if let Some(parent) = &self.anchor {
+            let capture = self.relative(id, 0).unwrap();
+            out.code += &format!(" if (!{capture}) {{ return; }}");
+            out.report
+                .push(format!("StartupRelative50\tDialog\t{}\t{parent}", row.path));
+        }
         let sites = self
             .slots
             .values()
@@ -71,7 +92,10 @@ impl Window {
     pub(in super::super) fn restore(&self, row: &Row) -> String {
         let id = &row.field;
         let expected = self.occupied(row);
-        format!("if (!UMSF49_VerifyWindow(k,{id}) || !UMSF49_FixedCell(k,{id},{expected},false)) {{ return; }}")
+        let check = self
+            .relative(id, 2)
+            .unwrap_or_else(|| format!("UMSF49_FixedCell(k,{id},{expected},false)"));
+        format!("if (!UMSF49_VerifyWindow(k,{id}) || !{check}) {{ return; }}")
     }
 
     // Keep the original conditional factory for a missing instance. The
@@ -135,11 +159,12 @@ impl Existing {
         let Ok(tree) = ast.project_tree(source) else {
             return Ok(());
         };
-        let Some(facts) = proof::Index::new(source, &tree, &module.triggers["initializers"]) else {
+        let Some(mut facts) = proof::Index::new(source, &tree, &module.triggers["initializers"])
+        else {
             return Ok(());
         };
         let mut fixed = BTreeMap::new();
-        for field in fields {
+        for field in &fields {
             let Some(sizes) = field
                 .axes
                 .iter()
@@ -157,6 +182,18 @@ impl Existing {
                     self.handles.insert(field.path.clone(), "Dialog");
                 }
                 fixed.insert(field.path.clone(), window);
+            }
+        }
+        // Resolve anchors after direct roots regardless of declaration order.
+        // This path uses the projected graph's own live child registrations.
+        for field in fields {
+            if field.axes.is_empty()
+                && projected.pending_window(&field.path)
+                && !fixed.contains_key(&field.path)
+            {
+                if let Some(window) = facts.relative(&field.path, &fixed, &module.linking.imports) {
+                    fixed.insert(field.path.clone(), window);
+                }
             }
         }
         for field in &schedule.fields {

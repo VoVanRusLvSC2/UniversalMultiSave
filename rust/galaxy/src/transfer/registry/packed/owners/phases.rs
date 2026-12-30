@@ -104,7 +104,7 @@ impl Script<'_> {
         at: usize,
         current: Option<usize>,
         pending: &mut HashSet<String>,
-        persistent: &HashMap<String, String>,
+        inventory: &Inventory,
     ) -> Result<(), String> {
         let restoring = phase == RESTORE;
         let error = if restoring {
@@ -120,8 +120,14 @@ impl Script<'_> {
         }
         let start = self.check_key(index, &parent, phase)?;
         if restoring {
-            if let Some(mask) = persistent.get(&parent) {
-                let guard=format!("if(!UMSF49_VerifyWindow(k,{parent})||!UMSF49_FixedCell(k,{parent},{mask},false)){{return;}}");
+            if let Some(mask) = inventory.persistent.get(&parent) {
+                let check = if let Some(anchor) = inventory.relative.get(&parent) {
+                    let address = key(anchor, "Dialog");
+                    format!("UMSF50_Relative(k,{parent},{address},{anchor},2)")
+                } else {
+                    format!("UMSF49_FixedCell(k,{parent},{mask},false)")
+                };
+                let guard = format!("if(!UMSF49_VerifyWindow(k,{parent})||!{check}){{return;}}");
                 if !self.words[start..].starts_with(&super::lex(&guard)?) {
                     return Err(format!("Changed persistent readback guard for {parent}"));
                 }
@@ -197,13 +203,13 @@ impl Inventory {
                 }
                 if phase == RESTORE {
                     if token == "UMSF49_VerifyWindow" {
-                        script.window(phase, j, current, &mut readback, &self.persistent)?;
+                        script.window(phase, j, current, &mut readback, self)?;
                     }
                     continue;
                 }
                 if phase == RESET {
                     if token == "UMSF49_ResolveWindow" {
-                        script.window(phase, j, current, &mut pending, &self.persistent)?;
+                        script.window(phase, j, current, &mut pending, self)?;
                     }
                     if let Some(children) = self.factories.get(token) {
                         if !words[j + 1..].starts_with(&["(", ")", ";"]) {

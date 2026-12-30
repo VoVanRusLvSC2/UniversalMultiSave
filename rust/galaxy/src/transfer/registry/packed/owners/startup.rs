@@ -343,6 +343,28 @@ pub fn verify(words: Words, rows: &[String], mut roots: Names, packed: bool) -> 
     }
     let mut projected = super::retained_roots(rows)?;
     let persistent = rows_of::<3>(rows, "StartupPresence50")?;
+    let mut anchors = HashMap::new();
+    for [kind, child, parent] in rows_of::<3>(rows, "StartupRelative50")? {
+        if kind != "Dialog"
+            || !projected.contains(child)
+            || child == parent
+            || !persistent.contains(&["Dialog", parent, "true"])
+            || !persistent.contains(&["Dialog", child, "true"])
+            || anchors.insert(child, parent).is_some()
+        {
+            return Err(format!("Unverified startup anchor for {child}"));
+        }
+    }
+    if !anchors.is_empty() {
+        let source = galaxy!("StartupRelative50");
+        let packed = source.replace(
+            "DataTableSetString(true,error,",
+            "DataTableSetString(true,UMSX_TableKey(error),",
+        );
+        script.template("UMSF50_Relative", &[source, &packed], 1 + anchors.len() * 3)?;
+    } else if words.contains(&"UMSF50_Relative") {
+        return Err("Unreported relative startup guard".into());
+    }
     if !persistent.is_empty() {
         let save = script.phase(SAVE)?;
         let check = script.phase(CHECK)?;
@@ -365,11 +387,36 @@ pub fn verify(words: Words, rows: &[String], mut roots: Names, packed: bool) -> 
                 &format!("k={key};if(!UMSF50_StartupPresence(k,{path},{mask})){{return;}}"),
                 path,
             )?;
-            once(
-                &check,
-                &format!("k={key};if(!UMSF49_FixedCell(k,{path},{mask},true)){{return false;}}"),
-                path,
-            )?;
+            if let Some(parent) = anchors.get(path) {
+                let addr = super::key(parent, "Dialog");
+                once(
+                    &script.phase(RESTORE)?,
+                    &format!("k={key};if(!UMSF49_VerifyWindow(k,{path})||!UMSF50_Relative(k,{path},{addr},{parent},2)){{return;}}"),
+                    path,
+                )?;
+                once(
+                    &save,
+                    &format!(
+                        r#"k={key};if(!UMSF50_StartupPresence(k,{path},true)){{return;}}UMS_SaveBool(k+"Live",{path}>0);if(!UMSF50_Relative(k,{path},{addr},{parent},0)){{return;}}"#
+                    ),
+                    path,
+                )?;
+                once(
+                    &check,
+                    &format!(
+                        "k={key};if(!UMSF50_Relative(k,{path},{addr},{parent},1)){{return false;}}"
+                    ),
+                    path,
+                )?;
+            } else {
+                once(
+                    &check,
+                    &format!(
+                        "k={key};if(!UMSF49_FixedCell(k,{path},{mask},true)){{return false;}}"
+                    ),
+                    path,
+                )?;
+            }
         }
     }
     if !projected.is_empty() {
@@ -378,7 +425,11 @@ pub fn verify(words: Words, rows: &[String], mut roots: Names, packed: bool) -> 
     if records.is_empty() && families.is_empty() && persistent.is_empty() {
         return Ok(());
     }
-    script.surfaces(fixed.len(), cells.len(), atomic.len() + persistent.len())?;
+    script.surfaces(
+        fixed.len(),
+        cells.len(),
+        atomic.len() + persistent.len() - anchors.len(),
+    )?;
     if !records.is_empty() {
         script.fixed(&records, &eager, &cells)?;
     }
