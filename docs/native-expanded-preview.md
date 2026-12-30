@@ -2,6 +2,49 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3400b
+
+Map compiler `c28f7760`, packed verification `2e2912ef`. R3399b and R3400b used the same twelve inputs. The comparison covers **9,291 fields**. A field can represent an entire array, so the number of occupied slots is reported separately.
+
+| Map | Partial R3399b | Partial R3400b | Resolved |
+|---|---:|---:|---:|
+| Ultimate Boss Battles | 38 | 32 | 6 |
+| Ice Baneling Escape 2 | 17 | 17 | 0 |
+| Zombie Fallen | 13 | 13 | 0 |
+| StarCraft Fortress | 0 | 0 | 0 |
+| KSP 3 | 17 | 14 | 3 |
+| Mercs | 21 | 20 | 1 |
+| Star Party | 37 | 34 | 3 |
+| Roleplaying | 5 | 5 | 0 |
+| Mining Station | 0 | 0 | 0 |
+| Unitazophobia | 22 | 22 | 0 |
+| Zombie World | 0 | 0 | 0 |
+| Probes vs Zealot 2 | 22 | 20 | 2 |
+| **Total** | **192** | **177** | **15** |
+
+The original eleven-map set now has 160 Partial fields, down from 241 in R3370. Escape adds 17 fields with partial coverage and has zero unresolved library waits. The remaining 177 fields include 65 controls, 50 dialogs, 22 sounds, 15 actors, eight bank references, five doodads, five triggers, four cutscenes, two regions and one string.
+
+### Coverage changes
+
+- Four startup control arrays in Boss have 18 occupied slots. The compiler tracks the original owner, bound selection image, event subscriptions and empty indices. A promoted image drops its obsolete recreation route while retaining its owner check. Two more arrays cover 12 timed markers, including unit attachments, replaced markers and remaining lifetimes.
+- Three trigger fields in Star Party have independent receivers or disjoint unit filters. The compiler verifies their subscription and replay requirements.
+- Three KSP 3 fields remain empty in both the original program and the generated wait workers. The bank records a sentinel and checks it before and after restore. Four active cutscene fields still lack a readable playback cursor.
+- One Mercs array covers 15 placed doodads with height overrides. Two Probes vs Zealot 2 windows retain their original player visibility across loop exits.
+
+### Limits and compatibility
+
+The actor journal now checks identity, ordered commands and reused slots, including table writers in libraries. Sound checks distinguish expiration from a bad audience or binding. Recovery retains unnamed bank handles in memory until a transaction ends. Profile contents remain live. Estimated actor lifetimes and playback positions, unproven region effects and unresolved external widget lifetimes remain Partial.
+
+UMS12 uses separate schema signatures for changed records, including actor journals, constrained profile references and timed marker arrays. Affected maps require fresh checkpoints. The build leaves existing banks on disk.
+
+### Evidence
+
+All twelve game copies passed startup analysis, independent packed checks, clock and empty-control replay, and reverse conversion. The audit verified 1,840 workers, 9,395 wait sites, 94 placed listeners and 2,047 original components. No fields disappeared, regressed or became newly Partial. There were zero Blocked, Unsupported, Unstable or LibraryWait records. The verifier rejected four deliberate changes to a copy of the Boss script covering the save owner, preparation owner, anchor target and restored array index.
+
+The test run passed 876 Rust unit and verifier tests, six integration tests and syntax checks for 116 Galaxy helpers. Simulations exercised marker replacement, the region cache, actor reuse and emergency bank rollback. The marker and region tests each replayed 100 loads.
+
+These results cover static checks and simulations. This batch did not include SC2 gameplay or Battle.net sessions.
+
 ## Native Windows batch R3399b
 
 The Windows build at `41bc92e1` produced all twelve game copies with **192 Partial fields**. A direct field comparison with R3370 found 66 resolved fields across the eleven maps that previously built. No fields disappeared, regressed or became newly Partial. Escape now builds and adds 17 Partial fields. Its four external wait blockers remain cleared.
