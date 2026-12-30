@@ -2,6 +2,40 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3401
+
+The Rust compiler at `01d24dcd` built all 12 maps. The comparison with R3400b matched 9,291 fields, with nine moves from Partial to Supported. There were no missing fields, downgrades, new Partial entries, unsupported fields, unstable fields or blocked builds.
+
+| Map | Partial R3400b | Partial R3401 | Resolved |
+|---|---:|---:|---:|
+| Ultimate Boss Battles | 32 | 27 | 5 |
+| Ice Baneling Escape 2 | 17 | 17 | 0 |
+| Zombie Fallen | 13 | 13 | 0 |
+| StarCraft Fortress | 0 | 0 | 0 |
+| KSP 3 | 14 | 13 | 1 |
+| Mercs | 20 | 18 | 2 |
+| Star Party | 34 | 33 | 1 |
+| Roleplaying | 5 | 5 | 0 |
+| Mining Station | 0 | 0 | 0 |
+| Unitazophobia | 22 | 22 | 0 |
+| Zombie World | 0 | 0 | 0 |
+| Probes vs Zealot 2 | 20 | 20 | 0 |
+| **Total** | **177** | **168** | **9** |
+
+### What changed
+
+- Startup controls with a proven constructor and stable owner can use the existing slot verifier. In Boss the five fields cover 13 slots across the achievements slider, equipment panel, filter boxes, search box and talent borders.
+- The journal orders typed builders from multiple families and distinguishes fields with identical leaf names in different structures. It covers the KSP 3 heroic dialog and the Mercs exit and outro windows. The separate KSP 3 window with a child created after a wait stays Partial.
+- Star Party has one more verified control array with two slots. Its multiple creation sites belong to a suspended worker.
+
+### Verification and limits
+
+The independent checker initially rejected KSP 3 because it counted the shared dispatcher twice. With `6084a324` the original packed KSP 3 and Mercs scripts passed a repeat check. Each family's records are still checked separately. Across all 12 maps the checker found 1,840 workers, 9,395 wait sites, 94 placed listeners and zero unresolved library waits. Input files matched their originals. Removing UMS reproduced 2,047 components.
+
+The Rust suites passed 886 library and example tests. A separate QuickJS test ran the generated Galaxy against a simulated engine through 100 divergent rollbacks, including empty and fresh histories and corrupt records. The checks cover packing, static startup and simulations. They do not measure gameplay or Battle.net behavior.
+
+The original eleven maps have 151 Partial fields. Escape contributes another 17. The remaining fields comprise 59 controls, 47 dialogs, 22 sounds, 15 actors, eight bank references, five doodads, five triggers, four cutscenes, two regions and one string.
+
 ## Native Windows batch R3400b
 
 Map compiler `c28f7760`, packed verification `2e2912ef`. R3399b and R3400b used the same twelve inputs. The comparison covers **9,291 fields**. A field can represent an entire array, so the number of occupied slots is reported separately.
