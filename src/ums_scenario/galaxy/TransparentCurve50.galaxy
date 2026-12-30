@@ -6,7 +6,7 @@ bool UMSF50_Opacity(string key,int id,int kind,string path,int phase) {
     int seat=1;
     int player;
     int roster;
-    int marker;
+    int opacityMarker;
     string row;
     string stamp;
     bool live;
@@ -16,14 +16,14 @@ bool UMSF50_Opacity(string key,int id,int kind,string path,int phase) {
     fixed left;
     fixed current;
     if (phase==0) {
-        marker=1;
-        if (id>0) { marker=kind+2; }
-        UMS_SaveInt(key+"Curve50",marker);
+        opacityMarker=1;
+        if (id>0) { opacityMarker=kind+2; }
+        UMS_SaveInt(key+"Curve50",opacityMarker);
         return true;
     }
-    marker=UMS_LoadInt(key+"Curve50");
+    opacityMarker=UMS_LoadInt(key+"Curve50");
     live=UMS_LoadBool(key+"Live");
-    valid=(!live && marker==1 && libA55E0401_gf_GuiGet("B"+key+"Live")=="0") || (live && marker==kind+2);
+    valid=(!live && opacityMarker==1 && libA55E0401_gf_GuiGet("B"+key+"Live")=="0") || (live && opacityMarker==kind+2);
     if (phase==2) {
         valid=valid && live==(id>0);
         if (live && valid) {
