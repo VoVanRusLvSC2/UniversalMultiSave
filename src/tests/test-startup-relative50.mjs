@@ -10,7 +10,12 @@ const helper=(file, name)=>{
     const text=read("ums_scenario/galaxy/"+file+".galaxy");
     const start=text.indexOf("bool "+name+"("), end=text.indexOf("\n}",start);
     assert.ok(start>=0 && end>start);
-    const code=text.slice(start,end+2);
+    let code=text.slice(start,end+2);
+    // Dynamic table keys are instrumented in the linked script. An error
+    // routed through the journal would be lost during emergency recovery.
+    if(packed && name==="UMSF50_Relative"){
+        code=code.replace("DataTableSetString(true,error,", "DataTableSetString(true,UMSX_TableKey(error),");
+    }
     if(packed) assert.ok(packed.includes(code), "Missing or rewritten "+name);
     return code.replace(/^bool /,"function ")
         .replace(/(?<=[(,])(string|int) /g,"")
@@ -23,8 +28,9 @@ const ctx={
     libA55E0401_gv_ums_src:1, libA55E0401_gv_ums_sec:2,
     libA55E0401_gf_GuiGet:k=>bank.get(k)??"",
     UMSX_BankKeyExists:(_,__,k)=>bank.has(k),
+    StringLength:s=>s.length,DataTableValueExists:()=>assert.fail("journaled a UMS key"),
     UMS_LoadBool:k=>bank.get(k)===true,
-    StringWord:(s,n)=>s.split(" ")[n-1]??"", StringLength:s=>s.length,
+    StringWord:(s,n)=>s.split(" ")[n-1]??"",
     StringFind:(s,c)=>s.indexOf(c)+1,StringSub:(s,a,b)=>s.slice(a-1,b),
     IntToString:String,StringToInt:Number,
     DialogIsFullscreen:()=>false, DialogGetRelativeDialog:()=>window.parent,
@@ -32,6 +38,14 @@ const ctx={
     DialogGetOffsetX:()=>window.x,DialogGetOffsetY:()=>window.y,
     DataTableSetString:(_,k)=>{error=k;},
 };
+if(packed){
+    const session=read("mod/tracked/Session.galaxy");
+    const start=session.indexOf("string UMSX_TableKey(");
+    const code=session.slice(start,session.indexOf("\n}",start)+2);
+    assert.ok(start>=0 && code && packed.includes(code));
+    vm.runInNewContext(code.replace("string UMSX_TableKey(string name)","function UMSX_TableKey(name)")
+        .replace("string indexKey;", "let indexKey;"),ctx);
+}
 vm.runInNewContext([helper("WindowGraph49","UMSF49_WindowRecord"),
     helper("StartupRelative50","UMSF50_Relative")].join("\n"),ctx);
 for (let cycle=0;cycle<100;cycle++) {
