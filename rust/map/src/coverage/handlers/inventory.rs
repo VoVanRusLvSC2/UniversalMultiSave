@@ -25,6 +25,7 @@ pub struct Inventory {
     pub member_goals: Value,
     pub dispatch: std::collections::HashMap<String, Vec<String>>,
     pub tables: Value,
+    pub user_data: Value,
     pub factories: Value,
     pub startup: Value,
     pub windows: ums_recovery::analysis::windows::Windows,
@@ -66,7 +67,7 @@ impl Inventory {
             "singleUse":sorted(life.single_use.iter()),
             "objectives":sorted(life.objectives.iter()),
             "memberObjectives":self.member_goals,
-            "tables":self.tables,"factories":self.factories,"startup":self.startup,
+            "userData":self.user_data,"tables":self.tables,"factories":self.factories,"startup":self.startup,
         })
     }
 }
@@ -74,6 +75,7 @@ impl Inventory {
 pub(super) struct Inputs<'a> {
     pub dormant: ums_galaxy::inventory::widget_sites::lifetime::Handles,
     pub original: &'a str,
+    pub folder: &'a std::path::Path,
     pub fields: &'a [storage::Field],
     pub state: &'a State,
     pub actions: &'a Names,
@@ -214,9 +216,25 @@ impl Inputs<'_> {
             lifetime,
             checked_boards,
             member_goals,
+            user_data: user_data(ast, self.original, self.folder)?,
             tables: ast.tables(self.original.into())?,
             factories,
             startup,
         })
     }
+}
+
+fn user_data(ast: &mut Analysis, source: &str, folder: &std::path::Path) -> Result<Value, Failure> {
+    use ums_galaxy::transfer::{modules::Helpers, user_fields::calls};
+    let (fields, mut report) = crate::user_fields::select(ast, source, Some(folder))?;
+    let helpers = Helpers {
+        user: fields.clone(),
+        ..Default::default()
+    }
+    .emit();
+    report.extend(helpers.report);
+    Ok(
+        json!({"fields": fields, "report": report, "helpers": helpers.lines,
+        "save": calls(&fields,0), "check": calls(&fields,1), "restore": calls(&fields,2)}),
+    )
 }

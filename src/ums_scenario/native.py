@@ -73,7 +73,6 @@ required = (
     "verify_region_listeners", "verify_region_replay", "verify_region_observers", "expand_region_claims",
     "discover_listeners", "discover_batches", "circle_inputs", "instrument_circles", "rectangle_edits", "event_tables", "local_listener", "union_listener", "union_record", "region_bindings",
     "region_journal", "region_replay", "observe_regions", "copy_statement", "CATALOG_WRITERS", "catalog_writes", "catalog_overlaps", "catalog_prime",
-    "user_writers", "user_selectors_for_map",
     "user_routine", "user_calls", "USER_CODECS",
     "METER_ART", "control_operations", "sample_bits", "meter_contract", "METER_RANGE", "METER_SETUP", "METER_ALLOWED",
     "startup_grids", "verify_widget_fades", "widget_fades",

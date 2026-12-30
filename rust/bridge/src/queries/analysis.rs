@@ -514,6 +514,17 @@ impl RecoveryAnalysis {
     fn factories(&self, py: Python<'_>, source: String, clocks: Vec<String>) -> PyResult<String> {
         self.json(py, |a| a.factories(source, clocks))
     }
+    #[pyo3(signature=(source,folder=None))]
+    fn user_fields(
+        &self,
+        py: Python<'_>,
+        source: String,
+        folder: Option<PathBuf>,
+    ) -> PyResult<ums_map::user_fields::Selection> {
+        self.with(py, |ast| {
+            ums_map::user_fields::select(ast, &source, folder.as_deref())
+        })
+    }
     fn tables(&self, py: Python<'_>, source: String) -> PyResult<String> {
         self.json(py, |ast| ast.tables(source))
     }

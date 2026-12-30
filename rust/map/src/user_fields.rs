@@ -8,6 +8,28 @@ use std::io;
 use std::path::Path;
 use ums_galaxy::transfer::user_selectors::Manifest;
 
+pub type Selection = (Vec<ums_galaxy::transfer::user_fields::Field>, Vec<String>);
+
+pub fn select(
+    ast: &mut ums_recovery::analysis::Analysis,
+    source: &str,
+    folder: Option<&Path>,
+) -> Result<Selection, ums_recovery::Failure> {
+    if !["UserDataSet", "UserDataLoad", "UserDataReset"]
+        .iter()
+        .any(|prefix| source.contains(prefix))
+    {
+        return Ok(Default::default());
+    }
+    let (manifest, mut notes) = folder
+        .map(catalog)
+        .transpose()
+        .map_err(|e| ums_recovery::Failure::InvalidPlan(e.to_string()))?
+        .unwrap_or_default();
+    let fields = ast.user_fields(source, &manifest, &mut notes)?;
+    Ok((fields, notes))
+}
+
 fn value<'a>(node: Node<'a, '_>, key: &str) -> Option<&'a str> {
     node.attribute(key).filter(|s| !s.is_empty()).or_else(|| {
         node.children()

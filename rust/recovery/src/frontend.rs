@@ -208,6 +208,9 @@ impl Frontend {
             .filter(|(name, spec)| spec.is_array() && !name.starts_with("lib"))
             .map(|(name, _)| name.as_str())
     }
+    pub(crate) fn symbols(&self) -> &Value {
+        &self.symbols
+    }
     pub fn signatures(&self) -> String {
         literal(&self.symbols)
     }

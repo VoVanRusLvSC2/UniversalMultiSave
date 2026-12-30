@@ -42,6 +42,7 @@ mod runtime;
 mod scope;
 mod selectors;
 mod tables;
+mod user_fields;
 pub mod windows;
 pub use runtime::PublishedUi;
 pub mod sight;

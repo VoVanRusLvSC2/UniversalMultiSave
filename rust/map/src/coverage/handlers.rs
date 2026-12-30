@@ -510,6 +510,7 @@ impl Compiler<'_> {
         .map_err(Failure::InvalidPlan)?;
         presentation.finish(&mut ast, &mut output, &references)?;
         let mut inventory = inventory::Inputs {
+            folder,
             dormant,
             original: &combined,
             fields: &fields,
@@ -811,6 +812,7 @@ bool gt_Immediate_Func(bool testConds, bool runActions) {
 void InitMap() {
     gt_Immediate=TriggerCreate("gt_Immediate_Func");
     BankLoad("LocalSave",1);
+    UserDataSetInt("Shop","Item","Price",0,7);
     DoodadFromId(6);
     gt_Pay = TriggerCreate("gt_Pay_Func");
     TriggerAddEventUnitSelected(gt_Pay,UnitRefFromUnit(UnitFromId(2)),c_playerAny,true);
@@ -876,6 +878,14 @@ void InitMap() {
             .iter()
             .any(|(path, kind, _)| path == "gv_abcdefghijklmnop[i0]" && kind == "int"));
         let artifact = module.artifact();
+        let user = &artifact["fieldInventory"]["userData"];
+        assert_eq!(
+            user["fields"],
+            serde_json::json!([[r#""Shop""#, r#""Price""#, "Int", "Int"]])
+        );
+        for key in ["save", "check", "restore"] {
+            assert_eq!(user[key].as_array().unwrap().len(), 1);
+        }
         let refs = &artifact["references"];
         assert_eq!(refs["banks"], serde_json::json!(["LocalSave"]));
         assert_eq!(refs["doodads"], serde_json::json!([5]));
