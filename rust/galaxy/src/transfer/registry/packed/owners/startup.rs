@@ -188,7 +188,14 @@ impl<'a> Script<'a> {
             .rows
             .iter()
             .filter_map(|s| s.split_once('\t').map(|r| r.0))
-            .filter(|s| matches!(*s, "ArtHistory49" | "FamilyHistory50" | "PairHistory50"))
+            // A standalone artwork dispatcher conflicts with a family
+            // dispatcher. All typed family records share one implementation
+            // whose complete roster is independently checked by journals.
+            .filter_map(|s| match s {
+                "ArtHistory49" => Some("standalone"),
+                "FamilyHistory50" | "PairHistory50" | "ArtFamily50" => Some("family"),
+                _ => None,
+            })
             .collect();
         if histories.len() > 1 {
             return Err("Conflicting window history modes".into());
