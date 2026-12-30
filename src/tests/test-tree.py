@@ -166,3 +166,42 @@ assert sum(r[1]=="<catalog>" for r in sdk["semantic"]["references"])==3
 liberty = "void f(){libLbty_InitLib();}"
 assert parse_tree(liberty,True)["semantic"]["unresolved"]
 assert not parse_tree('include "TriggerLibs/LibertyLib"\n'+liberty,True)["semantic"]["unresolved"]
+
+# A broken mirror must not publish the preceding valid edit or a local include.
+from pathlib import Path
+root = ET.Element("TriggerData")
+def callback_node(key, text):
+    node = ET.SubElement(root, "Element", Type="CustomScript", Id=key)
+    elem = ET.SubElement(node, "ScriptCode")
+    elem.text = text
+    return elem
+
+a = callback_node("a", "bool First(bool c,bool r){ /* ☼ */ return true; }")
+b = callback_node("b", "bool Second(bool c,bool r){return false;}")
+original = (a.text, b.text)
+export = "// 😀\n" + a.text.replace("/* ☼ */", "") + "\n" + b.text
+entries = [("one", "First", 1), ("two", "Second", 2)]
+local = {Path("helper.galaxy"): "void Old(){}"}
+draft, mirrors = editable_callbacks(root, export, local, entries)
+assert len(mirrors) == 2
+draft[Path("helper.galaxy")] = "void New(){}"
+draft[Path("Triggers/a.galaxy")] = a.text.replace("true", "false")
+bound = {"First": [(21, "one")], "Second": [(22, "two")]}
+for broken in ["", b.text.replace("bool c", "int c"), b.text + "\n" + b.text]:
+    draft[Path("Triggers/b.galaxy")] = broken
+    try:
+        sync_callbacks(export, local, draft, mirrors, bound)
+        raise AssertionError("invalid mirror survived")
+    except ValueError as exc:
+        assert "converted callback" in str(exc), exc
+    assert (a.text, b.text) == original and local[Path("helper.galaxy")] == "void Old(){}"
+draft[Path("Triggers/b.galaxy")] = b.text
+updated = sync_callbacks(export, local, draft, mirrors, bound)
+assert updated.count("return false;") == 2 and "☼" in updated and "☼" in a.text
+assert local[Path("helper.galaxy")] == "void New(){}"
+try:
+    editable_callbacks(root, export + "\n" + original[1], {}, entries)
+    raise AssertionError("duplicate export survived")
+except ValueError as exc:
+    assert "ambiguous exported callback" in str(exc), exc
+print("PASS native XML callback ownership, Unicode offsets and atomic rejection of broken mirrors")

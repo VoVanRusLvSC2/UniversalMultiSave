@@ -42,6 +42,7 @@ required = (
     "observer_sites", "observer_route", "route_libraries", "observer_report", "observer_audit",
     "library_references", "library_paths", "library_component", "library_types", "library_widgets", "library_retirements",
     "DynamicObserver", "CallbackIndex", "compile_local", "callback_patch",
+    "select_mirrors", "sync_mirrors", "mirror_guards", "install_lazy",
     "film_document", "film_module", "film_instrument", "campaign_sites", "film_waits",
     "callback_actions", "callback_prototypes", "idle_statements", "worker_extents", "bank_locals",
     "compile_frame", "emit_overlays", "pin_unit", "FrameControls",

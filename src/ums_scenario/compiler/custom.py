@@ -3,8 +3,7 @@
 from pathlib import Path
 from textwrap import dedent
 
-from ..analysis.call_graph import current_effects, functions
-from ..parser.lexer import tokens
+from ..analysis.call_graph import current_effects
 from ..native import core
 from ..source import block
 
@@ -63,117 +62,83 @@ def bind_local_entries(
 
 
 def editable_callbacks(root, code, files, entries):
-    """Match complete GUI custom definitions to their exported token streams."""
+    """Keep the editor's XML indentation outside the Galaxy source ranges."""
+    from ..frontend.recovery_ast import tree_analysis
+
     writable = dict(files or {})
     mirrors = {}
     if not entries:
         return writable, mirrors
-    wanted = {name for _, name, _ in entries}
-    exported = {fn.name: fn for fn in functions(code) if fn.name in wanted}
-    if not exported:
-        return writable, mirrors
-
-    def signature(fn):
-        return [t.text for t in tokens(fn.arguments + "\n" + fn.body)]
-
+    nodes = {}
     for node in root.findall("Element[@Type='CustomScript']"):
         elem = node.find("ScriptCode")
-        if (
-            elem is None
-            or not elem.text
-            or not any(name in elem.text for name in exported)
-        ):
+        if elem is None or not elem.text:
             continue
         path = Path("Triggers") / (node.get("Id", "") + ".galaxy")
-        if path in writable:
-            continue
-        try:
-            targets = [fn for fn in functions(elem.text) if fn.name in wanted]
-        except ValueError:
-            continue  # Fragments spanning multiple XML nodes cannot be edited independently.
-        if targets and all(
-            fn.name in exported and signature(fn) == signature(exported[fn.name])
-            for fn in targets
-        ):
-            # The editor strips a fixed prefix from every line based on the
-            # closing XML indentation. Edit unindented text, then pad all lines
-            # together so newly inserted declarations keep their first tokens.
-            writable[path] = dedent(elem.text).strip("\r\n")
-            mirrors[path] = (elem, {fn.name: exported[fn.name] for fn in targets})
-    unique = {n for n in exported if sum(callback == n for _,callback,_ in entries) == 1}
-    mirrored = {n for _, group in mirrors.values() for n in group}
-    targets = {n:exported[n] for n in lazy_callbacks(code,exported) if n in unique - mirrored}
-    if targets:
-        writable[LAZY] = "\n".join(code[fn.start:fn.body_end+1] for fn in targets.values())
+        if path not in writable:
+            nodes.setdefault(path, elem)
+    paths = list(nodes)
+    selected, lazy = core.select_mirrors(
+        tree_analysis(), code, [node.text for node in nodes.values()], entries,
+    )
+    for i, targets in selected:
+        path = paths[i]
+        elem = nodes[path]
+        writable[path] = dedent(elem.text).strip("\r\n")
+        mirrors[path] = (elem, targets)
+    if lazy:
+        writable[LAZY], targets = lazy
         mirrors[LAZY] = (None, targets)
     return writable, mirrors
 
 
 def sync_callbacks(code, files, writable, mirrors, converted):
-    """Apply identical worker delegations to editor XML and the runnable export."""
-    changes = []
+    """Validate all runnable edits before publishing any editor or file changes."""
+    from ..frontend.recovery_ast import tree_analysis
+
+    active = [(path, elem, targets) for path, (elem, targets) in mirrors.items()
+              if converted.keys() & targets.keys()]
+    if active:
+        code = core.sync_mirrors(tree_analysis(), code,
+                                 [(writable[path], targets) for path, _, targets in active], converted)
+    for path, elem, _ in active:
+        if elem is not None:
+            elem.text = block(writable[path])
     for path, text in writable.items():
         if path not in mirrors:
             files[path] = text
-            continue
-        elem, targets = mirrors[path]
-        if not converted.keys() & targets.keys():
-            continue
-        if elem is not None:
-            elem.text = block(text)
-        for fn in functions(text):
-            if fn.name not in converted or fn.name not in targets:
-                continue
-            original = targets[fn.name]
-            changes.append((original.start, original.start, prototypes(converted[fn.name],fn.body)))
-            changes.append((original.body_start, original.body_end, fn.body))
-    return core.callback_patch(code, changes) if changes else code
+    return code
 
 
 action_locals = core.action_locals
 
 
 def gate_callbacks(root, code, files, handles):
-    """Stop ordinary script event entries during a hold, including non-waiting callbacks."""
+    """Publish native pause guards to the matching XML nodes or local files."""
+    from ..frontend.recovery_ast import tree_analysis
+
     if not handles:
         return code, []
-    source = "\n".join([code, *files.values()])
-    bindings = core.CallbackIndex(source)
+    bindings = core.CallbackIndex("\n".join([code, *files.values()]))
     candidates = bindings.candidates(set(handles))
     if not candidates:
         return code, []
     writable, mirrors = editable_callbacks(root, code, files, candidates)
-    names = {n for _, n, _ in candidates}
-    changes = []
-    report = []
-    for path, text in writable.items():
-        edits = []
-        for fn in functions(text):
-            if fn.name not in names or fn.kind != "bool":
-                continue
-            wrapper = bindings.guard(fn.name, fn.arguments, fn.body)
-            if wrapper is None:
-                continue
-            edits.append((fn.start, fn.body_start, wrapper))
-            if path in mirrors:
-                original = mirrors[path][1][fn.name]
-                changes.append((original.start, original.body_start, wrapper))
-            report.append(f"ScriptPauseGuard\t1\t{path.as_posix()} {fn.name}")
-        if not edits:
-            continue
-        text = core.callback_patch(text, edits)
-        if path in mirrors:
-            elem = mirrors[path][0]
-            if elem is not None:
-                elem.text = block(text)
-        else:
+    paths = list(writable)
+    code, updates, report = core.mirror_guards(
+        tree_analysis(), code,
+        [(p.as_posix(), writable[p], mirrors[p][1] if p in mirrors else None) for p in paths],
+        {name for _, name, _ in candidates}, bindings,
+    )
+    for i, text in updates:
+        path = paths[i]
+        if path not in mirrors:
             files[path] = text
-    return (core.callback_patch(code, changes) if changes else code), report
+        elif (elem := mirrors[path][0]) is not None:
+            elem.text = block(text)
+    return code, report
 
 
 def install_lazy(install, mirrors, custom, private=()):
-    lines = list(install)
-    for name in sorted(set(mirrors.get(LAZY, (None, {}))[1]) | set(private)):
-        for _, handle in custom.get(name, ()):
-            lines.append(f'    if ({handle}==null) {{ {handle}=TriggerCreate("{name}"); }}')
-    return lines
+    names = set(mirrors.get(LAZY, (None, {}))[1]) | set(private)
+    return core.install_lazy(list(install), names, custom)

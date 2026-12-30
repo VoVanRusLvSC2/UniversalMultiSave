@@ -9,7 +9,7 @@ use ums_galaxy::{
 
 type Pair = (String, String);
 
-fn pairs(tree: &Value, key: &str) -> Result<Vec<Pair>, Failure> {
+pub(super) fn pairs(tree: &Value, key: &str) -> Result<Vec<Pair>, Failure> {
     rows(tree, key)?
         .iter()
         .map(|row| Ok((name(&row[0])?, name(&row[1])?)))
