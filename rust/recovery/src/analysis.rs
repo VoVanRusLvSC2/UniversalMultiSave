@@ -464,6 +464,50 @@ mod tests {
         assert_eq!(first.fields, repeat.fields);
     }
     #[test]
+    fn region_batch_ordinals_claim_all_listeners_once() {
+        let api = frontend();
+        let cache = Cache::default();
+        let mut session = Session::new(api.bundle("worker").unwrap(), false);
+        let mut reader = Analysis {
+            frontend: &api,
+            worker: &mut session,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let code = include_str!("../../../src/tests/fixtures/region-batch49.galaxy");
+        let fields = [
+            ("gv_stage.first", "bool"),
+            ("gv_stage.pad", "region"),
+            ("gt_Left", "trigger"),
+            ("gt_Right", "trigger"),
+        ]
+        .map(|(key, kind)| (key.to_string(), kind.to_string(), vec![]));
+        let sources = vec![String::new(), code.to_owned()];
+        let mut plan = reader
+            .project_regions(
+                &sources,
+                &[],
+                &[],
+                &Default::default(),
+                &ums_galaxy::effects::Effects::catalog(),
+                Default::default(),
+            )
+            .unwrap();
+        plan.bind(&mut reader, &sources, &fields).unwrap();
+        assert_eq!(plan.batches.batches.len(), 1);
+        assert_eq!(plan.batches.batches[0].handlers.len(), 2);
+        assert_eq!(
+            plan.startup
+                .iter()
+                .filter(|(k, _)| k == "gv_stage.pad")
+                .count(),
+            1
+        );
+        assert_eq!(plan.batches.records[0].0, 1);
+        assert!(plan.listeners.local.is_empty());
+    }
+
+    #[test]
     fn startup_ordinals_include_cross_file_initializers_and_reject_extra_writers() {
         let api = frontend();
         let cache = Cache::default();
@@ -479,7 +523,14 @@ mod tests {
         let mut sources = vec![includes.to_owned(), format!("void InitMap{init}")];
         let mut project = |texts: &[String]| {
             reader
-                .project_regions(texts, &[], &[], &Default::default(), vec![])
+                .project_regions(
+                    texts,
+                    &[],
+                    &[],
+                    &Default::default(),
+                    &ums_galaxy::effects::Effects::catalog(),
+                    Default::default(),
+                )
                 .unwrap()
         };
         let result = project(&sources);

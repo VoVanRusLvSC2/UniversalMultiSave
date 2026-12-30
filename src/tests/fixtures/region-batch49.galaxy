@@ -1,0 +1,21 @@
+struct Stage { bool first; region pad; };
+Stage gv_stage;
+trigger gt_Left;
+trigger gt_Right;
+bool Left(bool a,bool b){return true;}
+bool Right(bool a,bool b){return true;}
+void InitGlobals(){gv_stage.first=true;}
+void InitMap(){
+ InitGlobals();
+ gt_Left=TriggerCreate("Left");
+ gt_Right=TriggerCreate("Right");
+}
+void SetUp() {
+    if ((gv_stage.first == true)) {
+        gv_stage.pad = RegionRect(-1.0,2.0,3.0,4.0);
+        RegionAddRegion(gv_stage.pad, RegionCircle(Point(2.0,3.0),4.0));
+        TriggerAddEventUnitRegion(gt_Left,null,gv_stage.pad,true);
+        TriggerAddEventUnitRegion(gt_Right,null,gv_stage.pad,false);
+        gv_stage.first = false;
+    }
+}

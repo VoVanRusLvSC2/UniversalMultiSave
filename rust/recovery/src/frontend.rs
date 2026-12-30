@@ -129,6 +129,20 @@ pub struct Frontend {
 }
 
 impl Frontend {
+    pub(crate) fn sdk_functions(
+        &self,
+    ) -> Result<std::collections::HashSet<String>, crate::Failure> {
+        let records = self
+            .records
+            .as_object()
+            .ok_or_else(|| crate::Failure::Query("Missing SDK declarations".into()))?;
+        Ok(records
+            .iter()
+            .filter(|(_, r)| r["sdk"].as_array().is_some_and(|s| !s.is_empty()))
+            .map(|(key, _)| key.clone())
+            .collect())
+    }
+
     pub(crate) fn cursor_actions(&self) -> Result<Vec<(String, usize)>, crate::Failure> {
         let catalog = Catalog::new(&self.symbols["core"], &self.records, &WRAPPERS);
         serde_json::from_value(

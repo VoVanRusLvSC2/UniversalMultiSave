@@ -39,6 +39,10 @@ impl Effects {
                 .collect(),
         )
     }
+    pub fn wait_names(&self) -> &HashSet<String> {
+        &self.waits
+    }
+
     pub fn new(names: Vec<String>) -> Self {
         Self {
             waits: names.into_iter().collect(),

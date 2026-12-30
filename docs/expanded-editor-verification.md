@@ -115,6 +115,8 @@ The full R3006 native run matched 9,286 distinct per-map paths, 1,836 workers an
 
 R3002 exposed a signature regression on Unitazophobia. The field inventory matched, but a library layout route reached the UMS12 schema as a tuple where Recovery had supplied a list. Only three lines in MapScript differed, all carrying the Bindings19 fingerprint. The nested array test failed before the bridge correction and passed afterwards. The R3011 rebuild at `4fa379b0` matched the entire R2945 Unitazophobia archive byte for byte. No validation checks were disabled. This comparison did not load a player bank in SC2.
 
+R3012 matched all 906 wait sites for Star Party but failed the stronger region function comparison. Five startup origins were present. Another 34 regions belonged to three registration batches. R3015 resolves both groups in order and includes 39 startup keys. All six wait-region functions matched the R2981 packed reference token for token, including forward and inverse ID lookups. The batch inventory contains seven handler bindings. This check covers region keys, not live event delivery after loading.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

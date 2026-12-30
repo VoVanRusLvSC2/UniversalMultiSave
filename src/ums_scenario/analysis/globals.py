@@ -184,7 +184,6 @@ def _storage_parts(items):
 def scan_scripts(root, exported, files, folder=None, dependencies=()):
     """Only bind reachable includes and GUI blocks present in the runnable export."""
     from .data_classes import guard_widgets
-    from ..frontend.recovery_ast import index
     sources = [exported, *files.values()]
     paths = ["MapScript.galaxy", *files]
     from .identities import identities
@@ -194,61 +193,14 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     from ..editor_transaction import snapshot
     ast = _analysis()
     core.script_scope(result, sources, ast)
-    shape_definitions = None
-    def shape_functions():
-        nonlocal shape_definitions
-        if shape_definitions is None:
-            from .call_graph import functions
-            shape_definitions = tuple(fn for text in sources for fn in functions(text))
-        return shape_definitions
-
-    shape_readers=None
-    def known_readers():
-        nonlocal shape_readers
-        if shape_readers is None:
-            from .region_readers import map_readers
-            shape_readers = set(map_readers(shape_functions()))
-        return shape_readers
-
-    def proven_readers(needs):
-        return not needs or known_readers().issuperset(needs)
-
-    from .region_readers import scope_sources
-    core.region_origins(
-        result, sources, paths, ast, proven_readers,
-        lambda: scope_sources(shape_functions()),
+    from .call_graph import current_effects
+    from .region_readers import DEPENDENCY_FUNCTIONS
+    region_report, readers = core.region_origins(
+        result, sources, paths, ast, current_effects(), DEPENDENCY_FUNCTIONS.get(),
     )
-    region_report = len(result.warnings)
     region_candidates = {i for i, src in enumerate(sources)
                          if "TriggerAddEventUnitRegion" in src and
                          ("RegionRect" in src or "RegionCircle" in src)}
-    if any("RegionRect" in src or "RegionCircle" in src for src in sources):
-        # The editor wrapper can put InitMap and the startup assignments in
-        # different translation units. Resolve ownership over the reachable
-        # closure, including callers, shadowing and writes in other files.
-        closure=index("\n".join(sources))
-        anchors=() if closure["errors"] else closure.get("startupRegions",())
-        if not closure["errors"] and closure.get("shapeFamilies"):
-            from .region_readers import closed_families
-            result.shape_families = closed_families(closure["shapeFamilies"], shape_functions(), known_readers())
-        if not closure["errors"] and closure.get("shapeArguments"):
-            from .region_readers import forwarded_shapes
-            shared = result.include_names - result.private_include_names
-            for alias, form, writer, origins in forwarded_shapes(closure, shared, known_readers()):
-                result.private_shapes.update(dict.fromkeys((*origins, alias), form))
-                result.shape_inputs[alias] = "localcircle" if form == "RegionCircle" else "localrect"
-                result.warnings.append(f"ShapeArgument50\tregion\t{alias}\t{form}\t{writer}\t{','.join(origins)}")
-        result.startup_regions=tuple(sorted((key,recipe) for key,recipe,_ in anchors
-            if key not in result.private_shapes
-            and not any(s in key for s in ("UMSW_","uwRegionCursor","uwRecentRegionKey"))))
-        result.mutable_geometry={key for key,_,isolated in anchors if not isolated}
-        # Use the same caller universe as the owner proof. Looking only in the
-        # entry file loses imported workers and misses writes in sibling files.
-        if anchors:
-            result.region_arguments = tuple(
-                (slot, factory, tuple(targets))
-                for slot, factory, targets in closure.get("regionArguments", ())
-            )
     if any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):
         guard_widgets(exported, files, result)
     if "c_invalidDialog" in exported or any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):
@@ -294,7 +246,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         discover_batches(result, sources, region_candidates, paths, region_report)
     if any("TriggerAddEventUnitRegion" in src for src in sources):
         from ..compiler.region_observers import discover
-        discover(result, sources, proven_readers)
+        discover(result, sources, readers)
     for key in (*result.anonymous_widgets, *result.borrowed_controls):
         result.hints[key] = "Control"
     for field in result.direct_claims:

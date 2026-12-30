@@ -1,5 +1,5 @@
 """Use one ordered registration plan for foreground calls and rollback."""
-from ..frontend.recovery_ast import _analysis, index
+from ..frontend.recovery_ast import _analysis
 from ..native import core
 
 EVENT = "TriggerAddEventUnitRegion"
@@ -13,12 +13,7 @@ def journal(number, entries, callbacks=None):
 
 
 def discover(state, sources, readers):
-    """Bridge the cached syntax tree to the native listener ownership pass."""
-    def shapes(source):
-        tree = index(source)
-        return () if tree["errors"] else list(map(tuple, tree.get("privateShapes", ())))
-
-    core.discover_listeners(state, sources, shapes, readers, _analysis())
+    core.discover_listeners(state, sources, readers, _analysis())
 
 
 def observe(runtime, libraries, scripts):

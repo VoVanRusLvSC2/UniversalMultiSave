@@ -16,7 +16,7 @@ use ums_galaxy::{
     frames::entry::Catalog,
 };
 use ums_recovery::{
-    analysis::{readers::Definition, Analysis},
+    analysis::{region_origins::Graph, Analysis},
     query::Policy,
     Failure,
 };
@@ -68,9 +68,12 @@ impl Module {
             "regions":refs.regions.ids, "labels":refs.regions.labels, "moving":refs.moving
         },
         "regionOwnership":{
+            "eventBatches":self.regions.batches.batches.iter().map(|b|(&b.guard,&b.ops,&b.handlers)).collect::<Vec<_>>(),
+            "registrations":self.regions.batches.records,
+            "local":self.regions.listeners.local, "unions":self.regions.listeners.unions,
             "placed":self.regions.placed,"computed":self.regions.computed,"scope":self.regions.scope,
             "private":self.regions.private,"rectangles":self.regions.rectangles,
-            "forwarded":self.regions.forwarded,"startup":self.regions.startup,
+            "families":self.regions.families,"forwarded":self.regions.forwarded,"startup":self.regions.startup,
             "moving":self.regions.moving,"arguments":self.regions.arguments
         },
         "privatePanels":{
@@ -146,27 +149,19 @@ impl Compiler<'_> {
         }
         let references = Manifest::collect(&mut ast, &bodies, Some(folder))?;
         let scope = ast.script_scope(&bodies)?;
-        let dependencies: Vec<_> = library
-            .definitions
-            .into_iter()
-            .map(|(name, kind, args, body, ..)| Definition {
-                name,
-                declaration: args.contains("region").then_some((kind, args, body)),
-            })
-            .collect();
-        let mut readers = dependencies.clone();
-        if bodies.iter().any(|s| s.contains("Region")) {
-            let mut helpers =
-                tree.helper_graph(&effects, &bodies[0], &bodies[1..].join("\n"), vec![])?;
-            readers.append(&mut helpers.readers);
+        let mut graph = Graph::default();
+        for (name, kind, args, body, _, calls, waits, ..) in library.definitions {
+            graph.add(&name, &kind, &args, &body, &calls, !waits.is_empty());
         }
+        let dependencies = graph.definitions.clone();
         let shared = scope.include.difference(&scope.private).cloned().collect();
-        let regions = ast.project_regions(
+        let mut regions = ast.project_regions(
             &bodies,
             &references.regions.ids,
             &references.regions.labels,
             &shared,
-            readers,
+            &effects,
+            graph,
         )?;
         let aliases = scope
             .aliases
@@ -234,6 +229,7 @@ impl Compiler<'_> {
             .collect::<Vec<_>>();
         projected.append(&mut state.plan.storage.fields);
         state.plan.storage.fields = projected;
+        regions.bind(&mut ast, &bodies, &state.plan.storage.fields)?;
         let mut controls = std::collections::HashMap::<_, std::collections::HashSet<_>>::new();
         let (anonymous, panels) = if let Some(item) = change {
             bodies[item.index] = item.body;

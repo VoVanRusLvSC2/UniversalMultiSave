@@ -1,16 +1,10 @@
 """Repeated listeners must refer to the same constructed shape in AST order."""
 from ums_scenario.frontend.recovery_ast import region_batches
 
-source = """void SetUp() {
-    if ((gv_stage.first == true)) {
-        gv_stage.pad = RegionRect(-1.0,2.0,3.0,4.0);
-        RegionAddRegion(gv_stage.pad, RegionCircle(Point(2.0,3.0),4.0));
-        TriggerAddEventUnitRegion(gt_Left,null,gv_stage.pad,true);
-        TriggerAddEventUnitRegion(gt_Right,null,gv_stage.pad,false);
-        gv_stage.first = false;
-    }
-}
-"""
+from pathlib import Path
+batch_source=(Path(__file__).parent / "fixtures/region-batch49.galaxy").read_text(encoding="utf-8")
+source=batch_source[batch_source.index("void SetUp()"):]
+
 ops = [
     ["create","gv_stage.pad","rect","-1.0","2.0","3.0","4.0"],
     ["union","gv_stage.pad","circle","2.0","3.0","4.0"],
@@ -40,19 +34,8 @@ for main,files,name in [(source,{},"MapScript.galaxy"),("",{Path("zones.galaxy")
 from ums_scenario.analysis.globals import scan_scripts
 from xml.etree import ElementTree
 from ums_scenario.fields import generate
-source="""struct Stage { bool first; region pad; };
-Stage gv_stage;
-trigger gt_Left;
-trigger gt_Right;
-bool Left(bool a,bool b){return true;}
-bool Right(bool a,bool b){return true;}
-void InitGlobals(){gv_stage.first=true;}
-void InitMap(){
- InitGlobals();
- gt_Left=TriggerCreate("Left");
- gt_Right=TriggerCreate("Right");
-}
-"""+source
+source=batch_source
+
 state=scan_scripts(ElementTree.fromstring("<TriggerData><Root/></TriggerData>"),"",{Path("zones.galaxy"):source})
 assert len(state.region_batches)==1
 
