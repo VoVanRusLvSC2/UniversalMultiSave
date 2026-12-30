@@ -1376,3 +1376,49 @@ assert worker.count("DialogControlFadeTransparency(uwSequenceItem50,")==2,worker
 assert "uwSequenceItem50=uwData" not in worker
 assert "DialogControlFadeTransparency(DialogControlLastCreated()," not in worker
 print("PASS post-wait control references follow freshly created items on live and resumed paths")
+
+from ums_scenario.frontend.recovery_ast import _analysis
+worker=_analysis()
+cleanup="""// 🔆 тело
+include "TriggerLibs/NativeLib"
+actor pending;
+trigger h;
+bool Drop_TriggerFunc(bool testConds,bool runActions){
+    actor item = pending;
+    Wait(1.0,c_timeGame);
+    ActorSend(item,"Destroy Immediate");
+    return true;
+}
+void Drop(actor a) {
+    pending = a;
+    h=TriggerCreate("Drop_TriggerFunc");
+    TriggerExecute(h,false,false);
+}
+void Create(){
+    libNtve_gf_CreateModelAtPoint("foo", Location());
+    Drop(libNtve_gf_ActorLastCreated());
+}"""
+model="""actor Spawn(point pos, fixed duration){
+    string msg;
+    msg="";
+    libNtve_gf_CreateModelWithPointFacing("foo",pos,0);
+    msg="SetScale 1";
+    ActorSend(libNtve_gf_ActorLastCreated(),msg);
+    Delay(libNtve_gf_ActorLastCreated(),duration);
+    return libNtve_gf_ActorLastCreated();
+}"""
+timed,update=worker.visual_factories(model,{"Delay"},[cleanup])
+
+assert timed == {"Spawn": (["point", "fixed"], 1)}
+assert update is not None
+file, transformed, retired = update
+assert (file, retired) == (0, ["pending"])
+assert transformed.count('UMSW47_ModelAtPoint("foo", Location())') == 1
+assert transformed.count('UMSW47_CleanupOwner(pending)') == 1
+assert transformed.startswith('// 🔆 тело\ninclude "TriggerLibs/NativeLib"')
+assert worker.visual_factories(model, set(), [transformed]) == ({}, None)
+assert worker.visual_factories("void Read(){Use(pending);}", set(), [cleanup]) == ({}, None)
+assert worker.visual_factories("", set(), [cleanup, "void Read(){Use(pending);}"]) == ({}, None)
+assert worker.visual_factories("", set(), [cleanup, cleanup]) == ({}, None)
+assert worker.visual_factories("", set(), [cleanup.replace("include ", "// include ")]) == ({}, None)
+print("PASS native actor cleanup and duration bindings preserve Unicode ranges and reject escaped parameters")

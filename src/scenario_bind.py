@@ -293,21 +293,19 @@ def expand(
                     break
         code, events, event_report = bind_events(root, code)
         from ums_scenario.compiler.regions import placed_regions
-        from ums_scenario.compiler.models import cleanup_factories
-        cleanup_factories(locals_, scripts)
-        from ums_scenario.compiler.lifetimes import timed_factories
+        from ums_scenario.compiler.models import visual_factories
+        timed = visual_factories(original, locals_, scripts)
         from ums_scenario.analysis.frame_controls import FrameControls
         frame_controls = FrameControls.from_sources(frame_sources)
-        with timed_factories(original, scripts.timed_effects):
-            code, runtime, wait_report = expand_waits(
-                root, code, cinema, local_files=locals_, regions=placed_regions(source), screen_callbacks=scripts.screen_callbacks,
-                doodads=scripts.identities.get("doodad",()), worker_triggers=scripts.worker_triggers,
-                startup_regions=scripts.startup_regions, markers=markers, staged_bindings=scripts.staged_bindings,
-                library_loops=scripts.library_loops, control_locals=scripts.control_locals,
-                frame_controls=frame_controls, wait_control_sites=scripts.wait_control_sites,
-                scroll_labels=scripts.scroll_labels,
-                shape_inputs=scripts.shape_inputs
-            )
+        code, runtime, wait_report = expand_waits(
+            root, code, cinema, local_files=locals_, regions=placed_regions(source), screen_callbacks=scripts.screen_callbacks,
+            doodads=scripts.identities.get("doodad",()), worker_triggers=scripts.worker_triggers,
+            startup_regions=scripts.startup_regions, markers=markers, staged_bindings=scripts.staged_bindings,
+            library_loops=scripts.library_loops, control_locals=scripts.control_locals,
+            frame_controls=frame_controls, wait_control_sites=scripts.wait_control_sites,
+            scroll_labels=scripts.scroll_labels,
+            shape_inputs=scripts.shape_inputs, timed=timed
+        )
         code, script_guards = gate_callbacks(root, code, locals_, scripts.handles)
         wait_report += "".join(entry + "\n" for entry in script_guards)
         has_workers = bool(runtime)

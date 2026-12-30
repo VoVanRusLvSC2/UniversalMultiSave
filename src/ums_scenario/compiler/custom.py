@@ -37,7 +37,6 @@ def bind_local_entries(
         return {}, []
     from ..frontend.recovery_ast import _analysis, tree_analysis
     from .entry import event_catalog
-    from .lifetimes import timed_models
     from .pending_ui import scope
     from .worker import publish_family
 
@@ -46,7 +45,7 @@ def bind_local_entries(
         project_bindings = core.CallbackIndex(source)
     if options is None:
         options = dict(floor=first + len(entries), registry=None, shapes={}, markers=set(),
-                       timed_markers=set(), timed=timed_models(), allow_doodads=True)
+                       timed_markers=set(), timed={}, allow_doodads=True)
     if evidence is None:
         evidence = dict(staging={}, staged_bindings=None, overlays={}, inferred_slots=None,
                         screen_plans=None, allow_doodads=True)

@@ -125,6 +125,16 @@ impl RecoveryAnalysis {
             patch.install,
         ))
     }
+    fn visual_factories(
+        &self,
+        py: Python<'_>,
+        original: &str,
+        delays: std::collections::BTreeSet<String>,
+        files: Vec<String>,
+    ) -> PyResult<ums_recovery::analysis::factories::Factories> {
+        self.with(py, move |a| a.visual_factories(original, &delays, &files))
+    }
+
     fn marker_inventory(
         &self,
         py: Python<'_>,

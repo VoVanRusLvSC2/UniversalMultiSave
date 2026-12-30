@@ -3,16 +3,15 @@ from ..analysis.call_graph import current_effects
 from ..frontend.recovery_ast import _analysis, tree_analysis
 from ..native import core
 from .entry import event_catalog
-from .lifetimes import timed_models
 from .pending_ui import scope
 
 
-def lower(workers, code, source, first, candidates, report):
+def lower(workers, code, source, first, candidates, report, *, timed=None):
     plans = {handle: plan.candidate for handle, plan in candidates.items()}
     edits, rows, owners, declarations, install, callbacks, notes = core.lower_libraries(
         tree_analysis(), _analysis(), current_effects(), event_catalog, scope(source),
         code, [(owner, item[1]) for owner, item in workers.items()],
-        first, plans, timed_models(),
+        first, plans, timed or {},
     )
     accepted = dict(owners)
     for handle, plan in candidates.items():

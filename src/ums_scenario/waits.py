@@ -36,16 +36,14 @@ def guard_waits(root, node, body):
     return source, count
 
 
-def editor_entries(root, code, helpers, shape_inputs):
+def editor_entries(root, code, helpers, shape_inputs, timed):
     """Project the GUI once. Only apply XML edits after all workers are compiled."""
     from .frontend.recovery_ast import _analysis
     from .compiler.entry import event_catalog
-    from .compiler.lifetimes import timed_models
-
 
     code, edits, workers = core.compile_extras(
         _analysis(), current_effects(), event_catalog, helpers, code,
-        dict(xml=snapshot(root), shapes=shape_inputs or {}, timed=timed_models()),
+        dict(xml=snapshot(root), shapes=shape_inputs or {}, timed=timed or {}),
     )
     apply(root, edits)
     return code, workers
@@ -69,11 +67,10 @@ def expand_waits(
     doodads=(), worker_triggers=None, startup_regions=(),
     markers=(), staged_bindings=None, library_loops=None,
     control_locals=None, frame_controls=None, wait_control_sites=None,
-    shape_inputs=None, scroll_labels=None, screen_callbacks=None,
+    shape_inputs=None, scroll_labels=None, screen_callbacks=None, timed=None,
 ):
     """Replace supported trigger actions only in the generated components copy."""
     from .compiler.entry import event_catalog
-    from .compiler.lifetimes import timed_models
     from .compiler.pending_ui import scope
     from .compiler.worker import publish_stages
     from .frontend.recovery_ast import _analysis, tree_analysis
@@ -86,7 +83,7 @@ def expand_waits(
         local_code = "\n".join(local_files.values())
     pin_fields(root, code)
     helpers = helper_graph(code, local_code)
-    code, startup = editor_entries(root, code, helpers, shape_inputs)
+    code, startup = editor_entries(root, code, helpers, shape_inputs, timed)
     workers = {}
     source = code + "\n" + local_code
     if markers:
@@ -100,7 +97,7 @@ def expand_waits(
             persistent_arrays(code,scalar=True,strict="readback",finite=timed_markers)
     paths = list(local_files or {})
     options = dict(registry=frame_controls, shapes=shape_inputs or {}, startup=startup, film=cinema,
-                   markers=set(markers), timed_markers=timed_markers, timed=timed_models(),
+                   markers=set(markers), timed_markers=timed_markers, timed=timed or {},
                    allow_doodads=bool(doodads))
     # Rust pairs each edit with the original include or ScriptCode ordinal.
     (code, family, changed, edited, patches, routes, unsafe, observed, report) = core.local_dispatch(

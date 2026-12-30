@@ -11,11 +11,10 @@ def wait_worker(
     name, body, owner, code="", film=False, *, readers=None, shape_inputs=None,
     markers=(), timed_markers=(), staging=None, staged_bindings=None, control_locals=(),
     control_slots=None, overlays=None, frame_controls=None, inferred_slots=None,
-    screen_plans=None, children=None, allow_doodads=True,
+    screen_plans=None, children=None, allow_doodads=True, timed=None,
 ):
     """Publish bindings only after the native compiler validates the handler."""
     from .entry import event_catalog
-    from .lifetimes import timed_models
     from .pending_ui import scope
 
     flat, sites, batch = core.compile_frame(
@@ -25,7 +24,7 @@ def wait_worker(
             bind=control_slots is not None, staging=staging is not None, film=bool(film),
             markers=set(markers), timed_markers=set(timed_markers),
             screens=screen_plans is not None, overlays=overlays is not None,
-            timed=timed_models(), allow_doodads=allow_doodads,
+            timed=timed or {}, allow_doodads=allow_doodads,
             children=None if children is None else (*children, allow_doodads),
         )
     )

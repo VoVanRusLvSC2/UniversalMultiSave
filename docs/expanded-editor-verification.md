@@ -33,6 +33,8 @@ R2960 (commit `7675e0f6`) repeated the twelve builds after native frame assembly
 
 The [native editor test](../rust/map/src/gui/dispatch.rs) takes an XML trigger and a Galaxy function with a delayed reward through Recovery discovery, worker compilation, XML editing, frame assembly and final dispatcher verification without loading Python. It rejects premature publication and checks that only the worker contains the reward call. This is a static check of generated code. It does not execute the reward in StarCraft II.
 
+R2970 (commit `ba994ccf`) rebuilt all twelve maps with native trigger identity checks and source-bound editor jobs. The archive digests and field inventories matched the baseline. This run predates the subsequent local callback, observer and visual factory migrations.
+
 ## Local callback ownership
 
 [The native source inventory](../rust/map/src/gui/dispatch/sources.rs) associates a registered function with an include, an editable XML block or a generated eventless action. Recovery checks XML against the runnable export before selecting a block. One ordered set of bindings supplies recursive child names, reserved slots and lazy installation through final assembly. An environment with different source text or a different slot range is rejected before compilation.
