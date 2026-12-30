@@ -1,5 +1,7 @@
 //! Bind the AST-backed transfers to their exact storage projections. Registered
 //! steps already own their loops, key generation, and per-cell preflight.
+mod surfaces;
+
 use super::{strings, Field, Hooks, Module, Names, Order, Output, Router, Setup, World};
 use std::collections::HashMap;
 use ums_galaxy::{
@@ -18,6 +20,7 @@ pub(super) struct Registered {
     modules: Vec<String>,
     frame_members: bool,
     shells: Vec<String>,
+    pub(super) surface_schema: ums_galaxy::field_schema::Schema,
     isolated: bool,
     observed: bool,
     reset: bool,
@@ -388,8 +391,9 @@ impl Registered {
             helper!("PanelSeats50");
         }
         if !self.shells.is_empty() {
-            self.modules
-                .extend(strings(&d["scalar"]["retained"]["surfaces"])?);
+            let code = strings(&d["scalar"]["retained"]["surfaces"])?;
+            self.surface_schema = surfaces::signature(&self.shells, &code)?;
+            self.modules.extend(code);
         }
         Ok(())
     }

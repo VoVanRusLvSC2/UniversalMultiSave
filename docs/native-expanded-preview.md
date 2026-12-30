@@ -2,6 +2,12 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Registered panel compatibility check R3409
+
+The R3408 per-table preflight rejected missing row metadata. The outer `Bindings19` signature could still match an older map with the same public fields. The Rust host now includes the ordered panel modules and their window identities in the binding signature. This lets the loader reject an incompatible bank before restoring those fields.
+
+Two packages were rebuilt. Star Party changed from `2689a678d1328ac5` to `6998875985f569d7`. The exported Galaxy was identical apart from this signature. Mining Station kept `24411476672de0ae` and its script and report were identical. Both passed the startup and handler checks. The comparison preserved all 1,538 fields and all 29 existing Partial results. The Star Party table simulation repeated 100 restores and rejected 20 corrupt records. These checks cover packaging and simulated execution.
+
 ## Native Windows batch R3408
 
 The first pass exposed two gaps. A Galaxy type name was used as a parameter in a generated helper, and a delayed table had no control graph or saved window slot in the independent audit. The expanded template test now checks both table variants with the Recovery grammar. The audit derives the column updates from the packed script and checks the window, each column and its setter profile.
