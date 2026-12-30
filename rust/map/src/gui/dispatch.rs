@@ -461,6 +461,45 @@ bool gt_Pay_Func(bool testConds, bool runActions) {
     }
 
     #[test]
+    fn anonymous_children_keep_order_and_require_exclusive_ownership() {
+        with_sessions(|mut tree, _, _, _, _| {
+            let code = r#"// 🌌
+int[3] gv_window;
+void Open(int i,bool show) {
+    DialogCreate(1,1,c_anchorCenter,0,0,true);
+    gv_window[i]=DialogLastCreated();
+    if (show) {
+        libNtve_gf_CreateDialogItemButton(DialogLastCreated(),30,10,c_anchorCenter,0,0,StringToText(""),StringToText(""),"");
+        libNtve_gf_CreateDialogItemButton(DialogLastCreated(),30,10,c_anchorCenter,0,0,StringToText(""),StringToText(""),"");
+    }
+}
+void Drop(int i) { DialogDestroy(gv_window[i]); }
+"#;
+            let paths = ["HUD.galaxy".to_string()];
+            let (_, body, slots) = tree
+                .private_dialogs(&[String::new(), code.into()], &paths)
+                .unwrap()
+                .unwrap();
+            assert_eq!(slots.anonymous.len(), 2);
+            assert_eq!(slots.recipes.len(), 3);
+            for (i, (field, (parent, _, _))) in slots.anonymous.iter().enumerate() {
+                assert!(field.ends_with(&format!("_{i}[]")));
+                assert_eq!(parent, "gv_window[]");
+                assert!(body.contains(&format!(
+                    "{}[i]=UMSL47_RegisterControl(",
+                    field.trim_end_matches("[]")
+                )));
+            }
+            assert!(body.contains("gv_window[i]=UMSL47_DialogLastCreated()"));
+            let other = "void Steal(){Read(gv_window[1]);}";
+            assert!(tree
+                .private_dialogs(&[other.into(), code.into()], &paths)
+                .unwrap()
+                .is_none());
+        });
+    }
+
+    #[test]
     fn private_parent_requires_a_unique_provider_and_an_owned_dialog_recipe() {
         with_sessions(|mut tree, mut ast, _, _, _| {
             let code = r#"// 🌌
@@ -472,7 +511,7 @@ void Build() {
 }
 void Release() { DialogDestroy(gv_Window); }"#;
             let paths = ["UI.galaxy".to_string()];
-            let (_, body) = tree
+            let (_, body, _) = tree
                 .private_dialogs(&[String::new(), code.into()], &paths)
                 .unwrap()
                 .unwrap();

@@ -21,6 +21,7 @@ use ums_recovery::{
 };
 
 pub struct Module {
+    pub anonymous: ums_galaxy::inventory::widget_sites::slots::Plan,
     pub profile_aliases: Vec<String>,
     pub clock_ages: crate::library::widgets::ByName,
     pub library_state: Vec<String>,
@@ -56,7 +57,11 @@ impl Module {
             .chain(&out.runtime.frames.notes)
             .collect::<Vec<_>>();
         let plan = &self.state.plan;
-        json!({"profileAliases":self.profile_aliases,"clockAges":self.clock_ages,"libraryState":self.library_state,"editorStorage":{
+        json!({"anonymousControls":{
+            "owners": self.anonymous.anonymous,"recipes":self.anonymous.recipes,
+            "effects":self.anonymous.effects,"images":self.anonymous.images,
+            "transfers":self.anonymous.transfers
+        },"profileAliases":self.profile_aliases,"clockAges":self.clock_ages,"libraryState":self.library_state,"editorStorage":{
             "revision":self.revision,"pins":self.pins,"fields":self.fields
         },"scriptStorage":{
             "scope":"map-custom-scripts-and-local-includes",
@@ -134,8 +139,8 @@ impl Compiler<'_> {
             .map(|(i, (path, body))| {
                 let updated = change
                     .as_ref()
-                    .filter(|(index, _)| *index == i + 1)
-                    .map_or(body, |(_, text)| text);
+                    .filter(|(index, _, _)| *index == i + 1)
+                    .map_or(body, |(_, text, _)| text);
                 (path, updated.clone())
             })
             .collect();
@@ -187,9 +192,22 @@ impl Compiler<'_> {
             .collect::<Vec<_>>();
         projected.append(&mut state.plan.storage.fields);
         state.plan.storage.fields = projected;
-        if let Some((file, body)) = change {
+        let mut controls = std::collections::HashMap::<_, std::collections::HashSet<_>>::new();
+        let anonymous = if let Some((file, body, slots)) = change {
             bodies[file] = body;
-        }
+            for (name, _) in &slots.anonymous {
+                state.hints.insert(name.clone(), "Control");
+            }
+            for (callback, local) in &slots.transfers {
+                controls
+                    .entry(callback.clone())
+                    .or_default()
+                    .insert(local.clone());
+            }
+            slots
+        } else {
+            Default::default()
+        };
         let (retained, source) =
             crate::retention::paired(&ast, &entry.document, &bodies.remove(0))?;
         let document = retained.xml.as_deref().unwrap_or(&entry.document);
@@ -264,6 +282,7 @@ impl Compiler<'_> {
                 .chain(library.waits)
                 .collect(),
             records_checked: true,
+            controls,
             registry: Some(&registry),
             claims: Some(inputs.labels),
             regions: anchors::placed_regions(folder).ids,
@@ -300,6 +319,7 @@ impl Compiler<'_> {
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
+            anonymous,
             profile_aliases,
             clock_ages: imported.ages,
             library_state: imported.diagnostics,

@@ -105,6 +105,10 @@ R2991 (commit `07f60f4f`) reproduced all twelve R2945 archive digests and the sa
 
 The field comparison used R2994 for eight originals, R2998 for Ice Baneling Escape 2, Unitazophobia and KSP 3, and R2999 for Zombie World against the R2981 reports. Eleven inventories matched. Star Party had 1,367 matching paths and 30 missing anonymous control paths. This was an incremental compiler comparison across builds. Skipped provider entries and external bank references were checked separately from candidate fields. Ice Baneling Escape 2 matched 584 paths and 93 library diagnostics, including two deferred widget lifetimes. No in-game restore was measured.
 
+R2995 (commit `caf9375d`) reproduced all twelve R2945 game archives after moving editor bindings into Rust. It predates the external widget projection.
+
+R3001 compiled Star Party with indexed anonymous control registration. All 25 generated paths, owners and constructor names matched the reference in declaration order. The independently packed archive agreed on 304 workers and 906 wait sites. The field verifier matched 1,392 paths. One delayed label and four variant images were still absent. The native artifact records control ownership, constructors, effects and local transfers for subsequent lowering. These comparisons do not change the full-build Partial count.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

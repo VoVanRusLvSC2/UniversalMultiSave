@@ -2,6 +2,7 @@
 //! Only rewrite a single include that owns every destructive call. The
 //! worker pass still has to prove each parent constructor independently.
 use super::{name, number, rows, Analysis, Failure, Value};
+use ums_galaxy::inventory::widget_sites::slots;
 use ums_galaxy::inventory::widget_sites::{rewrite::Rewrite, Assignments, Sites, Syntax};
 
 const DESTROY: [&str; 4] = [
@@ -50,11 +51,11 @@ fn owned(tree: &Value) -> Result<Option<(Syntax, Sites)>, Failure> {
             .map(name)
             .collect::<Result<_, _>>()?;
         for site in rows(facts, "registrations")? {
-            if site[1] == "Dialog" {
-                syntax
-                    .registrations
-                    .push((name(&site[0])?, "Dialog".into(), number(&site[2])?));
-            }
+            // Named siblings must participate too. Omitting them would
+            // incorrectly certify a mixed family as anonymous-only.
+            syntax
+                .registrations
+                .push((name(&site[0])?, name(&site[1])?, number(&site[2])?));
         }
         for item in rows(facts, "directWidgets")? {
             syntax.invalid.insert(name(&item[0])?);
@@ -63,12 +64,59 @@ fn owned(tree: &Value) -> Result<Option<(Syntax, Sites)>, Failure> {
     Ok(Some((syntax, calls)))
 }
 
+fn candidates(facts: &Value) -> Result<slots::Candidates, Failure> {
+    let mut result = slots::Candidates::default();
+    let plans = rows(facts, "anonymousPlans")?;
+    if plans.is_empty() {
+        return Ok(result);
+    }
+    let invalid = |e: serde_json::Error| Failure::Query(e.to_string());
+    result.recipes = serde_json::from_value(facts["recipes"].clone()).map_err(invalid)?;
+    result.unbound = rows(facts, "unboundChildren")?
+        .iter()
+        .map(|r| name(&r[0]))
+        .collect::<Result<_, _>>()?;
+    for family in plans {
+        let list = |n: usize| {
+            family[n]
+                .as_array()
+                .ok_or_else(|| Failure::Query("Invalid anonymous family".into()))
+        };
+        let mut sites = vec![];
+        for child in list(4)? {
+            sites.push(slots::Child {
+                creator: name(&child[0])?,
+                args: serde_json::from_value(child[1].clone()).map_err(invalid)?,
+                start: number(&child[2])?,
+                end: number(&child[3])?,
+                stop: number(&child[4])?,
+                mode: name(&child[5])?,
+                proof: serde_json::from_value(child[6].clone()).map_err(invalid)?,
+            });
+        }
+        let mut transfers = vec![];
+        for pair in list(5)? {
+            transfers.push((name(&pair[0])?, name(&pair[1])?));
+        }
+        result.families.push(slots::Family {
+            owner: name(&family[0])?,
+            index: name(&family[1])?,
+            decl: number(&family[2])?,
+            size: name(&family[3])?,
+            sites,
+            transfers,
+            private: serde_json::from_value(family[6].clone()).map_err(invalid)?,
+        });
+    }
+    Ok(result)
+}
+
 impl Analysis<'_> {
     pub fn private_dialogs(
         &mut self,
         sources: &[String],
         paths: &[String],
-    ) -> Result<Option<(usize, String)>, Failure> {
+    ) -> Result<Option<(usize, String, slots::Plan)>, Failure> {
         if sources.len() != paths.len() + 1 {
             return Err(Failure::InvalidPlan("Mismatched UI source list".into()));
         }
@@ -83,23 +131,25 @@ impl Analysis<'_> {
                 continue;
             }
             let raw = self.worker.tree(self.cache, self.policy, s.clone())?;
-            let Some((syntax, calls)) = owned(&crate::parse::decode(&raw)?)? else {
+            let tree = crate::parse::decode(&raw)?;
+            let Some((syntax, calls)) = owned(&tree)? else {
                 return Ok(None);
             };
             if !calls.is_empty() {
                 if i == 0 || selected.is_some() {
                     return Ok(None);
                 }
-                selected = Some((i, syntax, calls));
+                selected = Some((i, syntax, calls, candidates(&tree["widgets"])?));
             }
         }
-        let Some((i, syntax, calls)) = selected else {
+        let Some((i, syntax, calls, candidates)) = selected else {
             return Ok(None);
         };
         let mut sites = Sites::new();
         let mut fields = std::collections::HashSet::new();
-        for (field, _, at) in &syntax.registrations {
-            if field.contains(['[', '?', '.'])
+        for (field, kind, at) in &syntax.registrations {
+            if kind != "Dialog"
+                || field.contains(['[', '?', '.'])
                 || syntax.invalid.contains(field)
                 || sources
                     .iter()
@@ -113,6 +163,46 @@ impl Analysis<'_> {
                 fields.insert(field.clone());
             }
         }
+        // The parent and every generated child are one transaction. Only
+        // publish indexed families for which the parent getter is owned.
+        let mut indexed = slots::Plan::default();
+        if !candidates.families.is_empty() {
+            let others: Vec<_> = sources
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| *j != i)
+                .map(|(_, s)| s.clone())
+                .collect();
+            let observed = syntax.observe(&Default::default());
+            let names = observed.fields.into_iter().map(|(key, _)| key).collect();
+            indexed = candidates
+                .plan(&syntax, &sources[i], &others, &observed.direct, &names)
+                .map_err(Failure::InvalidPlan)?;
+            let parents: std::collections::HashSet<_> = indexed
+                .anonymous
+                .iter()
+                .map(|(_, (owner, _, _))| owner)
+                .collect();
+            for (field, _, at) in &syntax.registrations {
+                if parents.contains(field) {
+                    let getter = syntax.getters.get(at).ok_or_else(|| {
+                        Failure::InvalidPlan(format!("Missing parent getter for {field}"))
+                    })?;
+                    sites.insert(*at, getter.clone());
+                }
+            }
+            // Avoid emitting a claim for a sibling that was not registered.
+            let keep: std::collections::HashSet<_> = indexed
+                .recipes
+                .iter()
+                .filter(|(key, _, _, _, _, _)| parents.contains(key))
+                .map(|r| r.4)
+                .collect();
+            indexed.suffixes.retain(|at, _| keep.contains(at));
+            indexed.recipes.retain(|(key, parent, _, _, _, _)| {
+                parents.contains(key) || parents.contains(parent)
+            });
+        }
         if sites.is_empty() {
             return Ok(None);
         }
@@ -120,6 +210,8 @@ impl Analysis<'_> {
             .stamps(&fields, &Default::default())
             .map_err(Failure::InvalidPlan)?;
         let plan = Rewrite {
+            edits: std::mem::take(&mut indexed.edits),
+            suffixes: std::mem::take(&mut indexed.suffixes),
             calls,
             assignments: Assignments {
                 sites,
@@ -131,6 +223,6 @@ impl Analysis<'_> {
         let (body, _) = plan
             .render(&syntax, &sources[i], &paths[i - 1])
             .map_err(Failure::InvalidPlan)?;
-        Ok(Some((i, body)))
+        Ok(Some((i, body, indexed)))
     }
 }
