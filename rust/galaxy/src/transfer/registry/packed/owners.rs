@@ -10,6 +10,7 @@ use crate::{
 };
 use std::collections::{HashMap, HashSet};
 pub mod branches;
+mod choices;
 mod displaced;
 #[cfg(test)]
 mod persistent_tests;
@@ -30,6 +31,7 @@ pub struct Inventory {
     pub count: usize,
     pub active: bool,
     edges: HashMap<String, Pair>,
+    choices: Routes,
     claims: HashMap<String, Pair>,
     factories: HashMap<String, Vec<String>>,
     eager: Names,
@@ -198,6 +200,7 @@ impl Inventory {
                     }
                 }
                 ("LiveControl48", ["Control", child, parent, native]) => {
+                    let choice = choices::claimed(rows, child, parent, native);
                     let allowed = matches!(
                         *native,
                         "c_triggerControlTypeButton"
@@ -205,7 +208,13 @@ impl Inventory {
                             | "c_triggerControlTypeCheckBox"
                             | "c_triggerControlTypeImage"
                     ) || mixed.contains(*child)
-                        || valid_meter(rows, child, parent, native);
+                        || valid_meter(rows, child, parent, native)
+                        || choice;
+                    if choice {
+                        inventory
+                            .choices
+                            .insert(child.to_string(), parent.to_string());
+                    }
                     if !allowed
                         || inventory
                             .raw
@@ -368,6 +377,7 @@ impl Inventory {
     ) -> Result<Self, String> {
         let mixed = cells::verify(words, rows)?;
         let inventory = Self::parse(rows, proven, &mixed)?;
+        choices::verify(words, rows, &inventory)?;
         if inventory.active
             || inventory.readback
             || !inventory.slots.is_empty()

@@ -166,7 +166,10 @@ impl Build for Native<'_> {
             compiled.locals.values().map(String::as_str),
         )
         .map_err(invalid)?;
-        if rows.iter().any(|r| r.starts_with("StartupPresence50\t")) {
+        if rows
+            .iter()
+            .any(|r| r.starts_with("StartupPresence50\t") || r.starts_with("ChoiceLayers51\t"))
+        {
             ums_galaxy::transfer::registry::packed::owners::verify_graph(&words, &rows, true)
                 .map_err(invalid)?;
         }

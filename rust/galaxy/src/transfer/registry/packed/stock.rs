@@ -249,7 +249,10 @@ impl Plan {
             let stock = desc.starts_with("Stock decoration with separate window");
             let checkbox = desc.starts_with("Stock checkbox with ordered");
             if status == "Supported"
-                && (stock || checkbox || desc.starts_with("Projected stock control"))
+                && (stock
+                    || checkbox
+                    || desc.starts_with("Projected stock control")
+                    || desc.starts_with("Conditional stock list."))
                 || status == "Partial" && (stock || checkbox) && cursor.contains(child)
             {
                 available.insert(child);
@@ -273,6 +276,21 @@ impl Plan {
         }
         let mut projected = Names::new();
         let mut guards = Names::new();
+        // Ordered lists have branch receipts instead of a single unconditional
+        // constructor. Require their normal property checks in BOTH phases.
+        for row in records(rows, "ChoiceLayers51") {
+            let [role, child, parent] = columns(&row, "ChoiceLayers51")?;
+            let k = key(child, role);
+            if role != "Control"
+                || !available.remove(child)
+                || !guards.insert(k.clone())
+                || !is_control(raw, &k, child, parent, "c_triggerControlTypePulldown")
+            {
+                return Err(format!("Unproven conditional stock list {child}"));
+            }
+            projected.insert(k);
+            self.require_graph = true;
+        }
         for row in records(rows, "GraphControl49") {
             let [role, child, parent, kind, maker, writes, events] =
                 columns(&row, "GraphControl49")?;

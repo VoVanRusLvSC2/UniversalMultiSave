@@ -154,6 +154,11 @@ impl Inventory {
             if let Some((root, expr)) = self.edges.get(child) {
                 return format!(",true,{}", address(&key(root, "Dialog"), expr, true));
             }
+            // The conditional owner is a whole ordered roster. Its preflight
+            // refers to the same parent cell, including the loop index.
+            if self.choices.get(child).map(String::as_str) == Some(parent) {
+                return format!(",true,{}", address(&key(parent, "Dialog"), parent, true));
+            }
             if self.split.get(child).map(String::as_str) == Some(parent) {
                 return format!(",true,{}", key(parent, "Dialog"));
             }
@@ -460,6 +465,25 @@ pub fn verify_cursor(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn list_parent_key_keeps_the_axis_only_for_the_recorded_preflight() {
+        let mut inventory = super::Inventory::default();
+        inventory
+            .choices
+            .insert("list[i0]".into(), "menu[i0]".into());
+        let base = super::key("menu[i0]", "Dialog");
+        let suffix = inventory.suffix("list[i0]", "menu[i0]", true);
+        assert_eq!(suffix, format!(r#",true,{base}+"_"+IntToString(i0)"#));
+        assert_eq!(
+            inventory.suffix("list[i0]", "other[i0]", true),
+            ",true,\"\""
+        );
+        assert_eq!(
+            inventory.suffix("list[i0]", "menu[i0]", false),
+            ",false,\"\""
+        );
+    }
+
     use super::*;
     #[test]
     fn invalidate_address_on_all_key_writes() {
