@@ -10,6 +10,8 @@ fn invalid(message: impl Into<String>) -> io::Error {
 use phases::stream;
 #[path = "support/active.rs"]
 mod active;
+#[path = "support/camera.rs"]
+mod camera;
 #[path = "support/dialogs.rs"]
 mod dialogs;
 #[path = "support/library.rs"]
@@ -246,6 +248,7 @@ fn main() -> io::Result<()> {
             ums_galaxy::transfer::registry::packed::clicks::check(&words, &rows)
                 .map_err(invalid)?;
         }
+        camera::verify(&data, &words, &rows)?;
         persistent::verify(&words, &rows)?;
         library::grid_handlers(&data, &words, &rows)?;
         ordered::verify(&words, &rows)?;
