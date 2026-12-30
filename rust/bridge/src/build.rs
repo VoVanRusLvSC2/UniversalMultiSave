@@ -329,40 +329,109 @@ fn write_scenario(
 }
 
 type ScenarioFiles = (PathBuf, PathBuf, String, Vec<u8>);
-type AuditInputs = (
-    ums_recovery::analysis::library_observers::Sources,
-    std::collections::HashSet<String>,
+use std::collections::{HashMap, HashSet};
+use ums_map::publication::completion::{Expanded, Program};
+use ums_recovery::analysis::library_observers::Sources;
+type AuditInputs = (Sources, HashSet<String>, bool);
+type ExpandedInputs = (
+    ums_galaxy::transfer::lifecycle::Hooks,
+    Vec<ums_galaxy::frames::panels::Local>,
+    String,
+    HashMap<String, String>,
+    String,
+    String,
+    String,
+    String,
+    String,
     bool,
     bool,
 );
+type EditorInputs = (String, HashSet<String>, Vec<(String, String)>, bool);
+type ScriptInputs = (String, String, String, Option<bool>);
 
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
-fn publish_linked(
+fn complete_scenario(
     py: Python<'_>,
     ast: &crate::queries::analysis::RecoveryAnalysis,
     effects: &crate::effects::Effects,
     files: ScenarioFiles,
-    xml: &str,
+    xml: String,
     code: String,
-    review: String,
-    locals: ums_recovery::analysis::library_observers::Sources,
+    scripts: ScriptInputs,
+    editor: EditorInputs,
+    reports: (String, String),
+    locals: Sources,
     audit: AuditInputs,
+    expanded: Option<ExpandedInputs>,
 ) -> PyResult<()> {
+    use pyo3::exceptions::PyValueError;
     let (source, target, id, slots) = files;
-    let (originals, helpers, expanded, strict) = audit;
-    let input = ums_recovery::analysis::finish::Input {
+    let (adapter, workers, events, cinema) = scripts;
+    let (load, required, external, films) = editor;
+    let (bank_review, review) = reports;
+    let (originals, helpers, strict) = audit;
+    let expanded = if let Some((
+        hooks,
+        panels,
+        request,
+        modes,
+        repaint,
+        visual_report,
+        event_report,
+        wait_report,
+        clocks,
+        has_workers,
+        camera,
+    )) = expanded
+    {
+        let (facts, required) =
+            serde_json::from_str(&request).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let phase = ums_galaxy::transfer::lifecycle::handlers(
+            &clocks,
+            !events.is_empty(),
+            has_workers,
+            camera,
+            &wait_report,
+        )
+        .map_err(PyValueError::new_err)?;
+        Some(Expanded {
+            phase,
+            hooks,
+            panels,
+            facts,
+            required,
+            modes,
+            repaint,
+            visual_report,
+            event_report,
+            wait_report,
+        })
+    } else {
+        None
+    };
+    let program = Program {
+        xml,
         code,
+        load,
+        adapter,
+        workers,
+        events,
+        cinema,
+        films,
+        required,
+        external,
         review,
+        bank_review,
         locals,
         originals,
         helpers,
-        expanded,
         strict,
+        expanded,
     };
-    let compiled = ast.with(py, move |a| a.finish(&effects.0, input))?;
+    let (xml, compiled) = ast.with(py, |a| program.complete(a, &effects.0, &id))?;
     py.allow_threads(|| {
-        ums_map::publication::publish_linked(&source, &target, &id, &slots, xml, &compiled)
+        ums_map::publication::publish_linked(&source, &target, &id, &slots, &xml, &compiled)
     })
     .map_err(error)
 }
@@ -402,7 +471,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("NATIVE_WAITS", ums_galaxy::effects::NATIVE_WAITS)?;
     module.add_function(wrap_pyfunction!(expose_script, module)?)?;
     module.add_function(wrap_pyfunction!(bank_document, module)?)?;
-    module.add_function(wrap_pyfunction!(publish_linked, module)?)?;
+    module.add_function(wrap_pyfunction!(complete_scenario, module)?)?;
     module.add_function(wrap_pyfunction!(write_scenario, module)?)?;
     module.add_function(wrap_pyfunction!(prepare_map, module)?)?;
     module.add_function(wrap_pyfunction!(author_folder, module)?)?;

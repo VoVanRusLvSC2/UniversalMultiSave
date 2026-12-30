@@ -1,4 +1,7 @@
 """Check both linked exports together, including same-ID nested libraries."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
 
 from ums_scenario.analysis.call_graph import current_effects
@@ -57,3 +60,23 @@ for bad in (xml, XML.replace('Id="L"/>', 'Id="L"/><Action Id="L"/>'), XML.replac
         continue
     raise AssertionError("Invalid GUI linkage accepted")
 print("PASS native scenario export, GUI scope, reachability, startup order and library fallback")
+
+# A missing subscription must fail before touching an existing playable copy.
+with TemporaryDirectory() as work:
+    source, target = Path(work) / "Input.SC2Map", Path(work) / "Output.SC2Map"
+    target.write_bytes(b"previous")
+    request = json.dumps((([], [], ["7"], []), [("UnitDies", "gt_Death", "7", "", False)]))
+    try:
+        core.complete_scenario(
+            _analysis(), current_effects(), (source, target, "World_7", [1]), XML, SOURCE,
+            ("void UMS_BindScenario() {}", "", "", None), ("L", set(), [], False),
+            ("", ""), [], ([], set(), False),
+            ({}, [], request, {}, "", "", "", "", "", False, False),
+        )
+    except ValueError as exc:
+        assert "Missing generated subscription gt_Death UnitDies on placed unit 7" in str(exc), exc
+    else:
+        raise AssertionError("Missing listener accepted")
+    assert target.read_bytes() == b"previous"
+    assert not target.with_suffix(".tsv").exists()
+print("PASS missing placed listener rejected before scenario publication")

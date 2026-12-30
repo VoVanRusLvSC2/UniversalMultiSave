@@ -18,16 +18,15 @@ from ums_scenario.analysis.globals import scan_scripts
 from ums_scenario.analysis.records import pin_fields
 from ums_scenario.compiler.custom import gate_callbacks
 from ums_scenario.compiler.frames import CAPACITY
-from ums_scenario.events import ai_workers, bind_attack_clocks, bind_events
+from ums_scenario.events import bind_attack_clocks, bind_events
 from ums_scenario.fields import generate, named_variables, window_templates
 from ums_scenario.films import CINEMA, film_source, instrument, local_films, prepare_films
 from ums_scenario.presentation import (
-    gate_events,
     observe_actions,
     observed_calls,
     visual_bindings,
 )
-from ums_scenario.rewind import objective_pings, rewind_handlers, rewrite_conditions
+from ums_scenario.rewind import objective_pings
 from ums_scenario.source import (
     TYPES,
     arguments,
@@ -421,53 +420,25 @@ def expand(
             review += f"MarkerClock50\tPing\t{path}\t{number}\t{span}\n"
         review += clock_report
         review += library_report
-        early, late, hooks = core.handler_phase(
-            clocks, bool(events), has_workers, bool(scripts.camera_sites), wait_report
-        )
-        runtime = early + runtime
-        adapter = late + adapter
-        for phase, calls in hooks.items():
-            getattr(lifecycle, phase).extend(calls)
-        review += event_report
-        review += ''.join(row for row in wait_rows if not row.startswith(binding_prefix))
-        from ums_scenario.compiler.local_panels import rebind
-        runtime = rebind(runtime,scripts.local_panels)
-        runtime, adapter, ai_calls = ai_workers(runtime, adapter)
-        if ai_calls:
-            review += f"AIWorkerCalls\t{ai_calls}\tObserved startup and rate settings\n"
-        code, conditions = rewrite_conditions(root, code)
-        review += f"PlacedConditions\t{conditions}\tRebound unit references\n"
-        code, gates = gate_events(root, code)
-        review += visual_report + f"PauseGuards\t{gates}\tMap event entry points\n"
-        adapter = repaint + "\n" + adapter
-        adapter, rewind_report = rewind_handlers(
-            before_workers + "\n" + runtime, adapter, lifecycle, event_plan,
-            scripts.required_listeners, scripts.session_modes
-        )
-        review += rewind_report
-        # Apply the lifecycle template only to the generated portion of the adapter.
-        adapter = lifecycle.render(adapter)
-        from ums_scenario.frontend.recovery_ast import verify_worker
-        verify_worker(adapter)
+        import json
+        request = json.dumps((event_plan, list(scripts.required_listeners)), separators=(",", ":"))
+        panels = [(str(owner), local, child) for owner, local, child, *_ in scripts.local_panels or ()]
+        finish = (vars(lifecycle), panels, request, scripts.session_modes or {},
+                  repaint, visual_report, event_report, wait_report, clocks, has_workers, bool(scripts.camera_sites))
+    else:
+        finish = None
     trigger, load = startup.trigger, startup.action
     if trigger not in root or load not in trigger:
         raise ValueError("The UMS startup action was detached during GUI conversion.")
-    from ums_scenario.compiler.dynamic import WATCH_ID
     required = scripts.scripts if scripts and scripts.rows else ()
-    inspect = "CustomWait\t" in review or bool(locals_ and "Blocked\t" in review)
-    code, xml, counts = core.export_scenario(
-        _analysis(), current_effects(), snapshot(root), code,
-        (map_id, adapter, runtime, events, bool(films) if cinema else None),
-        (load.get("Id", ""), {key for key in required if key is not None},
-         inspect, WATCH_ID, list(external_libs.items()), expanded, bool(films)),
-    )
     from ums_scenario.analysis.dependencies import library_helpers
-
-    core.publish_linked(
+    core.complete_scenario(
         _analysis(), current_effects(), (source, target, map_id, list(slots)),
-        xml, code, bank_review + review + counts,
-        [(path.as_posix(), text) for path, text in locals_.items()],
-        (list(audit_sources.items()), set(library_helpers()), expanded, strict),
+        snapshot(root), code, (adapter, runtime, events, bool(films) if cinema else None),
+        (load.get("Id", ""), {key for key in required if key is not None},
+         list(external_libs.items()), bool(films)),
+        (bank_review, review), [(path.as_posix(), text) for path, text in locals_.items()],
+        (list(audit_sources.items()), set(library_helpers()), strict), finish,
     )
     print(target, target.with_suffix(".tsv"), sep="\n")
 

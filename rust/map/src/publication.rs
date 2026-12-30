@@ -1,5 +1,6 @@
 //! Publish the compiled scenario in a private component tree. Both the
 //! standalone and expanded paths use the same bank inventory and strings.
+pub mod completion;
 use crate::components::{invalid, key};
 use crate::{archive, bank_names, xml};
 use std::collections::{BTreeMap, BTreeSet};

@@ -273,6 +273,10 @@ The cache separates compiler binaries by digest. A query also depends on the loa
 
 In R3114, two separate processes compiled the Station handler inventory in 13.96 seconds with an empty directory and 2.32 seconds on the next run. Both outputs matched the uncached R3111 artifact byte for byte. These timings cover handler compilation on one machine.
 
+## Native completion check
+
+R3123 rebuilt Station and KSP from the staged native completion pipeline. The two packed archives matched R2945 byte for byte. Station retained zero Partial entries and KSP retained 20. Both had zero Blocked and Unsupported entries. The export regression test also rejects a missing placed-unit listener before opening the destination. These checks cover packaging and handler wiring. Gameplay and the remaining ten maps were outside this run.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.
