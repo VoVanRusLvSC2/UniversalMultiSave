@@ -27,7 +27,8 @@ pub fn verify_helpers<'s>(
     for (file, (path, code)) in sources.into_iter().enumerate() {
         let tree = Syntax::parse(code).map_err(|e| format!("{path}: {e}"))?;
         files.push(path);
-        for site in tree.calls("UMS").filter(|c| reserved(c.name)) {
+        let generated = tree.calls("UMS").filter(|c| reserved(c.name));
+        for site in generated.chain(tree.calls("libA55E0401_")) {
             let item = table.entry(site.name).or_default();
             let arity = site.spans.len();
             if tree.items.get(site.after).is_some_and(|t| t.text == "{") {
@@ -90,6 +91,7 @@ mod tests {
             .unwrap_err()
             .contains("expects 1"));
         assert!(check(lib, lib).unwrap_err().contains("duplicate body"));
+        assert!(check("void F(){libA55E0401_gf_GuiGet(k);}", "").is_err());
         check("void F(){UMSUser_Callback();}", "").unwrap();
     }
 }
