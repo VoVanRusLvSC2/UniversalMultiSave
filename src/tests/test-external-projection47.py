@@ -147,7 +147,8 @@ void InitPanel() {
     consumer = 'include "LibTest"\nvoid InitMap(){ libTest_gv_Mixed.lv_permissions = ""; }'
     state = scan_scripts(ET.Element("TriggerData"), consumer, {}, folder, [folder])
     assert state.rows == [(panel, "Control", [])], (state.rows, state.warnings)
-    assert panel in state.stock_members
+    # UMS12 fingerprints nested lists and tuples differently.
+    assert state.stock_members[panel] == hooks[panel], state.stock_members[panel]
     for extra in ('// DialogControlDestroyAll(42);',
                   'string caption="DialogControlDestroyAll";',
                   'native void DialogControlDestroyAll(int id);'):

@@ -1,6 +1,6 @@
 //! Project the editor and Recovery data for installed dependency libraries.
 use crate::queries::analysis::RecoveryAnalysis;
-use pyo3::types::{PyDict, PyTuple};
+use pyo3::types::{PyDict, PyList, PyTuple};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use std::path::PathBuf;
 use ums_map::library::{
@@ -212,7 +212,21 @@ fn library_plan<'py>(
     })?;
     let plan = resolved.plan;
     let result = PyDict::new(py);
-    result.set_item("recipes", recipes)?;
+    // UMS12 fingerprints the original Recovery arrays as lists. PyO3's
+    // automatic tuple conversion would invalidate compatible checkpoints.
+    let layouts = PyDict::new(py);
+    for (field, rows) in recipes {
+        let routes = PyList::empty(py);
+        for (indices, kind, layout) in rows {
+            let route = PyList::empty(py);
+            route.append(indices)?;
+            route.append(kind)?;
+            route.append(layout)?;
+            routes.append(route)?;
+        }
+        layouts.set_item(field, routes)?;
+    }
+    result.set_item("recipes", layouts)?;
     result.set_item("clock_sites", clocks)?;
     result.set_item("targets", export_targets(py, resolved.targets)?)?;
     result.set_item("regions", resolved.regions)?;
