@@ -11,6 +11,7 @@ use std::{
     sync::LazyLock,
 };
 pub mod hooks;
+mod portrait_tail;
 pub mod sequence;
 
 pub fn sequence_candidate(actions: &str) -> bool {
@@ -140,7 +141,7 @@ pub fn portrait(text: &str, names: &[String], decl: &str) -> Result<(String, Str
         out.push('\n');
         out.push_str(&render("scroll", &[("name", name)]));
     }
-    Ok((source.into(), out))
+    portrait_tail::pin(source, names, out)
 }
 
 fn retire(key: &str, claim: &str) -> String {

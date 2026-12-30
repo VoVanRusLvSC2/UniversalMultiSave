@@ -1,0 +1,34 @@
+// Called only after the ordinary session, type and generation guard.
+// A close can leave a stale control ID in the record. The expanded map
+// hides its old window rather than destroying it. Never reparent the old
+// control or accept one belonging to a different player's live window.
+bool UMSF52_ExistingOwner(string key,int id,int expected,string slot,int kind,int phase) {
+    string error="UMS.Block";
+    int parent;
+    string tag;
+    int player=1;
+    if (id<=0) { return true; }
+    if (phase==2) { error="UMS.VerifyError"; }
+    parent=DialogControlGetDialog(id);
+    if (parent>0 && DialogControlGetType(id)==kind && !DataTableValueExists(true,"UMS.ui.retired."+IntToString(parent))) {
+        tag="UMS.existing.dialog."+IntToString(parent);
+        if (DataTableValueExists(true,tag) && DataTableGetString(true,tag)!=slot) {
+            DataTableSetString(true,error,"Different window slot for "+key);
+            return false;
+        }
+        if (parent==expected) { return true; }
+        // Unpublished or superseded windows are acceptable only while
+        // detached and hidden from every player. The ordinary check also
+        // compares the saved parent key on preflight and restoration.
+        while (player<c_maxPlayers) {
+            if (DialogIsVisible(parent,player)) {
+                DataTableSetString(true,error,"Visible previous window for "+key);
+                return false;
+            }
+            player+=1;
+        }
+        return true;
+    }
+    DataTableSetString(true,error,"Wrong control or window for "+key);
+    return false;
+}

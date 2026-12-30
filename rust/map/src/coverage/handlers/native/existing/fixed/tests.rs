@@ -291,6 +291,7 @@ fn fixed_builder_still_calls_the_factory_only_for_a_missing_live_dialog() {
         grid: Default::default(),
         active: BTreeMap::new(),
         static_children: BTreeMap::new(),
+        checked_children: BTreeMap::new(),
         builders: Names::from([panel.into()]),
         handles: BTreeMap::from([(panel.into(), "Dialog")]),
         fixed: BTreeMap::from([(
@@ -335,6 +336,7 @@ fn occupancy_survives_all_transfer_phases_without_duplicate_factories() {
         grid: Default::default(),
         active: BTreeMap::new(),
         static_children: BTreeMap::new(),
+        checked_children: BTreeMap::new(),
         builders: Names::new(),
         handles: BTreeMap::from([(path.into(), "Dialog")]),
         fixed: BTreeMap::from([(path.into(), prove(SOURCE, |_| {}).unwrap())]),

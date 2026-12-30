@@ -3,6 +3,7 @@
 //! startup lifetime and verify its surface after the world is applied.
 use super::{surface, Analysis, Module, Output, Schedule};
 mod fixed;
+mod owners;
 pub(super) use fixed::Window;
 use std::collections::BTreeMap;
 use ums_galaxy::{
@@ -15,6 +16,7 @@ use ums_galaxy::{
 #[derive(Default)]
 pub(super) struct Existing {
     active: BTreeMap<String, fixed::Active>,
+    checked_children: BTreeMap<String, owners::Child>,
     handles: BTreeMap<String, &'static str>,
     fixed: BTreeMap<String, fixed::Window>,
     grid: BTreeMap<String, fixed::GridCell>,
@@ -188,6 +190,7 @@ impl Existing {
                 }
             }
         }
+        out.project_owners(m);
         Ok(out)
     }
     pub(super) fn kind(&self, path: &str) -> Option<&str> {
@@ -215,6 +218,13 @@ impl Existing {
             return Ok(());
         }
         lines.push(VALIDATE.into());
+        if self
+            .checked_children
+            .keys()
+            .any(|p| self.checked_child(p).is_some())
+        {
+            lines.push(owners::GUARD.into());
+        }
         if !self.static_children.is_empty() {
             fixed::StaticChild::install(lines);
         }
@@ -279,14 +289,17 @@ impl Existing {
                 } else {
                     out = surface::Dialog::default().emit(plan, row)?;
                 }
-                out.code.insert_str(
-                    0,
-                    &format!("if (!UMSF50_Existing(k,{v},{control},0)) {{ return; }} "),
-                );
                 out.checks.extend(row.begin());
                 out.checks.extend(row.finish(&format!(
                     "if (!UMSF50_Existing(k,{v},{control},1)) {{ return false; }}"
                 ))?);
+                if let Some(child) = self.checked_child(&row.path) {
+                    child.bind(row, &mut out)?;
+                }
+                out.code.insert_str(
+                    0,
+                    &format!("if (!UMSF50_Existing(k,{v},{control},0)) {{ return; }} "),
+                );
                 let note = if control {
                     "Existing control"
                 } else {
@@ -306,6 +319,9 @@ impl Existing {
             Phase::Prepare => {
                 if control {
                     out = surface::Control::default().prepare(plan, row);
+                    if let Some(child) = self.checked_child(&row.path) {
+                        child.bind(row, &mut out)?;
+                    }
                 }
                 out.code.insert_str(
                     0,
