@@ -462,7 +462,7 @@ bool gt_Pay_Func(bool testConds, bool runActions) {
 
     #[test]
     fn anonymous_children_keep_order_and_require_exclusive_ownership() {
-        with_sessions(|mut tree, _, _, _, _| {
+        with_sessions(|mut tree, mut ast, _, _, _| {
             let code = r#"// 🌌
 int[3] gv_window;
 void Open(int i,bool show) {
@@ -476,8 +476,8 @@ void Open(int i,bool show) {
 void Drop(int i) { DialogDestroy(gv_window[i]); }
 "#;
             let paths = ["HUD.galaxy".to_string()];
-            let (_, body, slots) = tree
-                .private_dialogs(&[String::new(), code.into()], &paths)
+            let ums_recovery::DialogProjection { body, slots, .. } = tree
+                .private_dialogs(&[String::new(), code.into()], &paths, &mut ast)
                 .unwrap()
                 .unwrap();
             assert_eq!(slots.anonymous.len(), 2);
@@ -493,9 +493,45 @@ void Drop(int i) { DialogDestroy(gv_window[i]); }
             assert!(body.contains("gv_window[i]=UMSL47_DialogLastCreated()"));
             let other = "void Steal(){Read(gv_window[1]);}";
             assert!(tree
-                .private_dialogs(&[other.into(), code.into()], &paths)
+                .private_dialogs(&[other.into(), code.into()], &paths, &mut ast)
                 .unwrap()
                 .is_none());
+        });
+    }
+
+    #[test]
+    fn retained_panels_claim_every_child_and_reject_external_listeners() {
+        with_sessions(|mut tree, mut ast, _, _, _| {
+            let paths = ["UI.galaxy".to_string()];
+            let variants = include_str!("../../../../src/tests/fixtures/variant-panels50.galaxy");
+            let member = variants.replace("gv_panel", "gv_ui.lv_panel").replace(
+                "int gv_ui.lv_panel;",
+                "struct UI { int lv_panel; }; UI gv_ui;",
+            );
+            for (source, count) in [
+                (
+                    include_str!("../../../../src/tests/fixtures/delayed-label50.galaxy"),
+                    1,
+                ),
+                (variants, 2),
+                (member.as_str(), 2),
+            ] {
+                let plan = tree
+                    .private_dialogs(&[String::new(), source.into()], &paths, &mut ast)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(plan.panels.families.len(), count + 1);
+                assert_eq!(plan.panels.labels.len() + plan.panels.variants.len(), 1);
+                assert_eq!(plan.panels.families[0].3.len(), count);
+                for child in &plan.panels.families[0].3 {
+                    assert!(plan.body.contains(&format!("{child}=UMSL47_Claim")));
+                }
+                let listener = "void Listen(){TriggerAddEventDialogControl(t,1,1);}";
+                let other = tree
+                    .private_dialogs(&[listener.into(), source.into()], &paths, &mut ast)
+                    .unwrap();
+                assert!(other.is_none_or(|plan| plan.panels.families.is_empty()));
+            }
         });
     }
 
@@ -511,8 +547,8 @@ void Build() {
 }
 void Release() { DialogDestroy(gv_Window); }"#;
             let paths = ["UI.galaxy".to_string()];
-            let (_, body, _) = tree
-                .private_dialogs(&[String::new(), code.into()], &paths)
+            let ums_recovery::DialogProjection { body, .. } = tree
+                .private_dialogs(&[String::new(), code.into()], &paths, &mut ast)
                 .unwrap()
                 .unwrap();
             assert!(body.contains("UMSL47_DialogDestroy(gv_Window)"));
@@ -524,7 +560,7 @@ void Release() { DialogDestroy(gv_Window); }"#;
                 "void DialogDestroy(int id){}",
             ] {
                 assert!(tree
-                    .private_dialogs(&[other.into(), code.into()], &paths)
+                    .private_dialogs(&[other.into(), code.into()], &paths, &mut ast)
                     .unwrap()
                     .is_none());
             }

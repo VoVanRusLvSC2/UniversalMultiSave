@@ -367,6 +367,28 @@ fn publish_linked(
     .map_err(error)
 }
 
+use ums_recovery::analysis::panels::{Label, Panels, Recipe, Variant};
+type PanelProjection = (String, Vec<Recipe>, Vec<Label>, Vec<Variant>);
+#[pyfunction]
+fn retained_panels(
+    py: Python<'_>,
+    ast: &crate::queries::analysis::RecoveryAnalysis,
+    source: String,
+    others: Vec<String>,
+    facts: Option<String>,
+) -> PyResult<PanelProjection> {
+    ast.with(py, move |a| {
+        let mut out = Panels::default();
+        let body = if let Some(data) = facts {
+            let facts = serde_json::from_str(&data)
+                .map_err(|e| ums_recovery::Failure::Query(e.to_string()))?;
+            a.retain_variants(&source, &facts, &others, &mut out)?
+        } else {
+            a.retain_labels(&source, &others, &mut out)?
+        };
+        Ok((body, out.families, out.labels, out.variants))
+    })
+}
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(startup_actions, module)?)?;
     module.add_function(wrap_pyfunction!(load_site, module)?)?;
@@ -375,6 +397,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(compiler_entry, module)?)?;
     module.add_function(wrap_pyfunction!(gui_startup, module)?)?;
     module.add_function(wrap_pyfunction!(preload_actions, module)?)?;
+    module.add_function(wrap_pyfunction!(retained_panels, module)?)?;
     module.add("LIBRARY_WAITS", ums_galaxy::effects::LIBRARY_WAITS)?;
     module.add("NATIVE_WAITS", ums_galaxy::effects::NATIVE_WAITS)?;
     module.add_function(wrap_pyfunction!(expose_script, module)?)?;

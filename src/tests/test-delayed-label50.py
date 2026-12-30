@@ -11,32 +11,7 @@ from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.waits import expand_waits
 from ums_scenario.verification.widget_factory import verify_frame_controls
 
-source = """// non-BMP 🚀
-int gv_panel;
-trigger gt_Show;
-bool gt_Show_Func(bool testConds, bool runActions) {
-    int lv_left=5;
-    int lv_i;
-    // Actions
-    if (!runActions) {return true;}
-    DialogCreate(80,60,c_anchorTop,0,0,true);
-    gv_panel = DialogLastCreated();
-    DialogSetImageVisible(DialogLastCreated(),false);
-    DialogSetVisible(DialogLastCreated(),PlayerGroupAll(),true);
-    libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),80,60,c_anchorTop,0,0,IntToText(lv_left),ColorWithAlpha(0,0,0,0),false,2.0);
-    libNtve_gf_SetDialogItemStyle(DialogControlLastCreated(),"Style",PlayerGroupAll());
-    for (lv_i=0;lv_i<5;lv_i+=1) {
-        libNtve_gf_SetDialogItemText(DialogControlLastCreated(),IntToText(lv_left),PlayerGroupAll());
-        lv_left -= 1;
-        Wait(1.0,c_timeGame);
-    }
-    DialogControlFadeTransparency(DialogControlLastCreated(),PlayerGroupAll(),0.8,100.0);
-    Wait(1.0,c_timeGame);
-    return true;
-}
-void Start(){gt_Show=TriggerCreate("gt_Show_Func");}
-void End(){DialogDestroy(gv_panel);}
-"""
+source = (Path(__file__).parent / "fixtures/delayed-label50.galaxy").read_text(encoding="utf-8")
 files = {Path("labels.galaxy"): source}
 state = ScriptState()
 observe_widgets("", files, state)

@@ -4,33 +4,7 @@ from ums_scenario.analysis.globals import ScriptState
 from ums_scenario.analysis.widget_lifetime import observe_widgets
 from ums_scenario.waits import expand_waits
 
-source = """// non-BMP 🚀
-int gv_panel;
-int gv_choice;
-trigger gt_Show;
-bool gt_Show_Func(bool testConds, bool runActions) {
-    // Actions
-    if (!runActions) {return true;}
-    DialogCreate(80,60,c_anchorTop,0,0,true);
-    gv_panel = DialogLastCreated();
-    DialogSetImageVisible(DialogLastCreated(),false);
-    DialogSetVisible(DialogLastCreated(),PlayerGroupAll(),true);
-    if (gv_choice==1) {
-        libNtve_gf_CreateDialogItemImage(DialogLastCreated(),80,60,c_anchorTop,0,0,StringToText(""),"one.dds",c_triggerImageTypeNormal,false,Color(100,100,100),c_triggerBlendModeNormal);
-    }
-    else if (gv_choice==2) {
-        libNtve_gf_CreateDialogItemImage(DialogLastCreated(),60,60,c_anchorTop,0,0,StringToText(""),"two.dds",c_triggerImageTypeNormal,false,Color(100,100,100),c_triggerBlendModeNormal);
-    }
-    Wait(5.0,c_timeGame);
-    DialogSetPosition(DialogLastCreated(),c_anchorTop,10,20);
-    DialogControlSetSize(DialogControlLastCreated(),PlayerGroupAll(),40,40);
-    Wait(1.0,c_timeGame);
-    Wait(7.0,c_timeGame);
-    return true;
-}
-void Start(){gt_Show=TriggerCreate("gt_Show_Func");}
-void Close(){DialogDestroy(gv_panel);}
-"""
+source = (Path(__file__).parent / "fixtures/variant-panels50.galaxy").read_text(encoding="utf-8")
 files = {Path("panels.galaxy"): source}
 state = ScriptState()
 observe_widgets("", files, state)

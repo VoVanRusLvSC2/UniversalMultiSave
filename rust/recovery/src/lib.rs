@@ -6,7 +6,9 @@ pub mod catalog;
 pub mod frontend;
 mod parse;
 mod projection;
-pub use projection::{dynamic_plan, library as library_projection, mirrors};
+pub use projection::{
+    dialogs::DialogProjection, dynamic_plan, library as library_projection, mirrors,
+};
 pub mod query;
 use rquickjs::{function::Args, CatchResultExt, CaughtError, Context, Function, Runtime, Value};
 use std::time::{Duration, Instant};

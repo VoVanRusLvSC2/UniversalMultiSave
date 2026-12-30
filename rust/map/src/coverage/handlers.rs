@@ -21,6 +21,7 @@ use ums_recovery::{
 };
 
 pub struct Module {
+    pub panels: ums_recovery::analysis::panels::Panels,
     pub anonymous: ums_galaxy::inventory::widget_sites::slots::Plan,
     pub profile_aliases: Vec<String>,
     pub clock_ages: crate::library::widgets::ByName,
@@ -57,7 +58,7 @@ impl Module {
             .chain(&out.runtime.frames.notes)
             .collect::<Vec<_>>();
         let plan = &self.state.plan;
-        json!({"anonymousControls":{
+        json!({"privatePanels":{"families":self.panels.families,"labels":self.panels.labels,"variants":self.panels.variants},"anonymousControls":{
             "owners": self.anonymous.anonymous,"recipes":self.anonymous.recipes,
             "effects":self.anonymous.effects,"images":self.anonymous.images,
             "transfers":self.anonymous.transfers
@@ -131,7 +132,7 @@ impl Compiler<'_> {
             .into_iter()
             .map(|(name, (kind, dims))| (name, kind, dims))
             .collect();
-        let change = tree.private_dialogs(&bodies, &paths)?;
+        let change = tree.private_dialogs(&bodies, &paths, &mut ast)?;
         let mut files: Vec<_> = paths
             .iter()
             .zip(&bodies[1..])
@@ -139,8 +140,8 @@ impl Compiler<'_> {
             .map(|(i, (path, body))| {
                 let updated = change
                     .as_ref()
-                    .filter(|(index, _, _)| *index == i + 1)
-                    .map_or(body, |(_, text, _)| text);
+                    .filter(|item| item.index == i + 1)
+                    .map_or(body, |item| &item.body);
                 (path, updated.clone())
             })
             .collect();
@@ -193,8 +194,26 @@ impl Compiler<'_> {
         projected.append(&mut state.plan.storage.fields);
         state.plan.storage.fields = projected;
         let mut controls = std::collections::HashMap::<_, std::collections::HashSet<_>>::new();
-        let anonymous = if let Some((file, body, slots)) = change {
-            bodies[file] = body;
+        let (anonymous, panels) = if let Some(item) = change {
+            bodies[item.index] = item.body;
+            let slots = item.slots;
+            for (field, parent, _, _) in &item.panels.families {
+                state.hints.insert(
+                    field.clone(),
+                    if parent.is_empty() {
+                        "Dialog"
+                    } else {
+                        "Control"
+                    },
+                );
+            }
+            for (callback, local, _, _, _) in &item.panels.labels {
+                controls
+                    .entry(callback.clone())
+                    .or_default()
+                    .insert(local.clone());
+            }
+
             for (name, _) in &slots.anonymous {
                 state.hints.insert(name.clone(), "Control");
             }
@@ -204,7 +223,7 @@ impl Compiler<'_> {
                     .or_default()
                     .insert(local.clone());
             }
-            slots
+            (slots, item.panels)
         } else {
             Default::default()
         };
@@ -319,6 +338,7 @@ impl Compiler<'_> {
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
+            panels,
             anonymous,
             profile_aliases,
             clock_ages: imported.ages,

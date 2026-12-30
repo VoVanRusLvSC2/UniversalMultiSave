@@ -1,7 +1,7 @@
 //! Syntax facts consumed by native compilation and the read-only CLI.
 mod callbacks;
 mod controls;
-mod dialogs;
+pub(crate) mod dialogs;
 pub mod dynamic_plan;
 pub(crate) mod helpers;
 pub mod library;
@@ -15,19 +15,19 @@ use crate::{
 use serde_json::Value;
 use ums_galaxy::{effects::Recovery, observers};
 
-fn number(value: &Value) -> Result<usize, Failure> {
+pub(crate) fn number(value: &Value) -> Result<usize, Failure> {
     value
         .as_u64()
         .and_then(|n| usize::try_from(n).ok())
         .ok_or_else(|| Failure::Query("Invalid Recovery offset or owner".into()))
 }
-fn name(value: &Value) -> Result<String, Failure> {
+pub(crate) fn name(value: &Value) -> Result<String, Failure> {
     value
         .as_str()
         .map(String::from)
         .ok_or_else(|| Failure::Query("Missing Recovery symbol".into()))
 }
-fn rows<'a>(tree: &'a Value, key: &str) -> Result<&'a [Value], Failure> {
+pub(crate) fn rows<'a>(tree: &'a Value, key: &str) -> Result<&'a [Value], Failure> {
     tree[key]
         .as_array()
         .map(Vec::as_slice)

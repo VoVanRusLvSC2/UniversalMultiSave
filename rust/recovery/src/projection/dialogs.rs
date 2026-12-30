@@ -2,6 +2,7 @@
 //! Only rewrite a single include that owns every destructive call. The
 //! worker pass still has to prove each parent constructor independently.
 use super::{name, number, rows, Analysis, Failure, Value};
+use crate::analysis::panels::Panels;
 use ums_galaxy::inventory::widget_sites::slots;
 use ums_galaxy::inventory::widget_sites::{rewrite::Rewrite, Assignments, Sites, Syntax};
 
@@ -35,7 +36,8 @@ fn owned(tree: &Value) -> Result<Option<(Syntax, Sites)>, Failure> {
                 return Ok(None);
             }
             calls.insert(number(&call[0])?, symbol.into());
-        } else if symbol == "DialogLastCreated" && call[4] == 0 {
+        } else if matches!(symbol, "DialogLastCreated" | "DialogControlLastCreated") && call[4] == 0
+        {
             let at = number(&call[0])?;
             syntax.getters.insert(at, symbol.into());
             syntax.ends.insert(at, number(&call[1])?);
@@ -111,12 +113,19 @@ fn candidates(facts: &Value) -> Result<slots::Candidates, Failure> {
     Ok(result)
 }
 
+pub struct DialogProjection {
+    pub index: usize,
+    pub body: String,
+    pub slots: slots::Plan,
+    pub panels: Panels,
+}
 impl Analysis<'_> {
     pub fn private_dialogs(
         &mut self,
         sources: &[String],
         paths: &[String],
-    ) -> Result<Option<(usize, String, slots::Plan)>, Failure> {
+        semantic: &mut Analysis<'_>,
+    ) -> Result<Option<DialogProjection>, Failure> {
         if sources.len() != paths.len() + 1 {
             return Err(Failure::InvalidPlan("Mismatched UI source list".into()));
         }
@@ -139,17 +148,52 @@ impl Analysis<'_> {
                 if i == 0 || selected.is_some() {
                     return Ok(None);
                 }
-                selected = Some((i, syntax, calls, candidates(&tree["widgets"])?));
+                selected = Some((i, syntax, calls, tree));
             }
         }
-        let Some((i, syntax, calls, candidates)) = selected else {
+        let Some((i, mut syntax, mut calls, mut tree)) = selected else {
             return Ok(None);
         };
+        let others: Vec<_> = sources
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i)
+            .map(|(_, s)| s.clone())
+            .collect();
+
+        let mut panels = Panels::default();
+        let mut source = sources[i].clone();
+        if !others
+            .iter()
+            .any(|s| s.contains("TriggerAddEventDialogControl"))
+        {
+            source = semantic.retain_labels(&source, &others, &mut panels)?;
+            source = semantic.retain_variants(&source, &tree["widgets"], &others, &mut panels)?;
+        }
+        // Added declarations shift every call span, including unrelated arrays.
+        if !panels.families.is_empty() {
+            tree = crate::parse::decode(&self.worker.tree(
+                self.cache,
+                self.policy,
+                source.clone(),
+            )?)?;
+            (syntax, calls) = owned(&tree)?.ok_or_else(|| {
+                Failure::InvalidPlan("Lost panel ownership after projection".into())
+            })?;
+        }
+        let candidates = candidates(&tree["widgets"])?;
         let mut sites = Sites::new();
         let mut fields = std::collections::HashSet::new();
         for (field, kind, at) in &syntax.registrations {
-            if kind != "Dialog"
-                || field.contains(['[', '?', '.'])
+            // A record member is safe only when the panel pass proved
+            // this exact path, including sibling writes and root escapes.
+            let proven = panels.families.iter().any(|r| {
+                &r.0 == field
+                    && ((kind == "Dialog" && r.1.is_empty())
+                        || (kind == "Control" && !r.1.is_empty()))
+            });
+            if (!proven && (kind != "Dialog" || field.contains('.')))
+                || field.contains(['[', '?'])
                 || syntax.invalid.contains(field)
                 || sources
                     .iter()
@@ -165,18 +209,17 @@ impl Analysis<'_> {
         }
         // The parent and every generated child are one transaction. Only
         // publish indexed families for which the parent getter is owned.
+        if panels.families.iter().any(|r| !fields.contains(&r.0)) {
+            return Err(Failure::InvalidPlan(
+                "Incomplete private panel claims".into(),
+            ));
+        }
         let mut indexed = slots::Plan::default();
         if !candidates.families.is_empty() {
-            let others: Vec<_> = sources
-                .iter()
-                .enumerate()
-                .filter(|(j, _)| *j != i)
-                .map(|(_, s)| s.clone())
-                .collect();
             let observed = syntax.observe(&Default::default());
             let names = observed.fields.into_iter().map(|(key, _)| key).collect();
             indexed = candidates
-                .plan(&syntax, &sources[i], &others, &observed.direct, &names)
+                .plan(&syntax, &source, &others, &observed.direct, &names)
                 .map_err(Failure::InvalidPlan)?;
             let parents: std::collections::HashSet<_> = indexed
                 .anonymous
@@ -221,8 +264,13 @@ impl Analysis<'_> {
             ..Default::default()
         };
         let (body, _) = plan
-            .render(&syntax, &sources[i], &paths[i - 1])
+            .render(&syntax, &source, &paths[i - 1])
             .map_err(Failure::InvalidPlan)?;
-        Ok(Some((i, body, indexed)))
+        Ok(Some(DialogProjection {
+            index: i,
+            body,
+            slots: indexed,
+            panels,
+        }))
     }
 }
