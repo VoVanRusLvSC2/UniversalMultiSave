@@ -4,16 +4,119 @@
 use super::{document::handlers::Handlers, transaction::Transaction};
 use ums_galaxy::{
     frames::{
-        allocation::Counts,
         editor::{Job, Libraries},
         gui::Edit,
+        publish::independent_screen,
+        recursive::{HelpersIndex, Owners},
         registrations::{patch, Names},
     },
     inline::Sites,
 };
-use ums_recovery::{analysis::Analysis, Failure};
+use ums_recovery::{
+    analysis::{
+        compile::{Children, Features, Frame, ResultFrame, Source},
+        Analysis,
+    },
+    Failure,
+};
 
-pub type Worker = (usize, String, String, usize, Counts);
+pub type Worker = (u32, String, Option<String>, ResultFrame);
+
+/// The map body and the pre-rewrite project have different symbol scopes.
+/// A recursive child sees the original project, including local libraries.
+pub struct Environment<'a> {
+    pub frame: Frame<'a>,
+    pub features: Features,
+    pub original: &'a Source,
+    pub local: &'a str,
+    pub helpers: &'a HelpersIndex,
+    pub floor: u32,
+    pub allow_doodads: bool,
+}
+
+struct Attempt {
+    children: Vec<(u32, String, String, ResultFrame)>,
+    main: ResultFrame,
+    chain: Sites,
+    notes: Vec<String>,
+}
+
+impl Environment<'_> {
+    fn build(
+        &self,
+        ast: &mut Analysis<'_>,
+        job: &mut Job,
+        owners: &Owners,
+    ) -> Result<Attempt, Failure> {
+        let effects = self.frame.effects;
+        let code = &self.frame.source.code;
+        job.check(effects, self.helpers)
+            .map_err(Failure::InvalidPlan)?;
+        let (body, chain, children) = if job.nested {
+            let frame = Frame {
+                body: &job.body,
+                source: self.original,
+                owner: self.floor,
+                ..self.frame.clone()
+            };
+            let features = Features {
+                screen_plans: false,
+                ..self.features.clone()
+            };
+            ast.children(
+                frame,
+                features,
+                Children {
+                    helpers: self.helpers,
+                    owners: owners.clone(),
+                    partition: false,
+                    allow_doodads: self.allow_doodads,
+                },
+            )?
+        } else {
+            (job.body.clone(), vec![], vec![])
+        };
+        let plan = job
+            .prepare(effects, code, &body)
+            .map_err(Failure::InvalidPlan)?;
+        let frame = Frame {
+            name: &job.name,
+            owner: job.owner as u32,
+            body: &plan.actions,
+            ..self.frame.clone()
+        };
+        let mut features = self.features.clone();
+        features.screen_plans &= independent_screen(self.local, &plan.actions);
+        let main = ast.invocation(frame, features)?;
+        let worker = &main.worker;
+        let width = |key: &str| {
+            worker
+                .sizes
+                .iter()
+                .find(|(k, _)| k == key)
+                .map_or(0, |(_, n)| *n)
+        };
+        if !self.allow_doodads && width("doodad") > 0 {
+            return Err(Failure::InvalidPlan("unresolved placed doodad".into()));
+        }
+        let notes = job
+            .audit(
+                code,
+                plan,
+                &worker.script,
+                worker.count,
+                width("actor"),
+                &chain,
+            )
+            .map_err(Failure::InvalidPlan)?;
+        Ok(Attempt {
+            main,
+            children,
+            chain,
+            notes,
+        })
+    }
+}
 
 #[derive(Default)]
 pub struct Published {
@@ -50,29 +153,58 @@ impl Batch {
             .ok_or_else(|| "Missing editor document for trigger publication".into())
     }
 
-    pub fn accept(
+    pub fn compile(
         &mut self,
-        job: Job,
-        script: &str,
-        count: usize,
-        widths: Counts,
-        chain: Sites,
-        notes: Vec<String>,
-    ) -> Result<(), String> {
-        let accepted = job.accept(script)?;
-        self.handlers()?
-            .publish(&job.name, &accepted.uid, &accepted.invoke)?;
-        self.patches.push(accepted.edit);
-        self.converted
-            .extend(chain.into_iter().map(|(name, _)| name));
-        self.output
-            .workers
-            .push((job.owner, job.name, accepted.worker, count, widths));
-        self.output.notes.extend(notes);
+        ast: &mut Analysis<'_>,
+        env: Environment<'_>,
+        jobs: Vec<Job>,
+        recursive: &mut Vec<(String, u32)>,
+    ) -> Result<(), Failure> {
+        let mut owners: Owners = recursive.iter().cloned().collect();
+        for mut job in jobs {
+            let attempt = match env.build(ast, &mut job, &owners) {
+                Ok(value) => value,
+                // VM failures invalidate the analysis. Only a rejected plan can fall back.
+                Err(Failure::InvalidPlan(reason)) => {
+                    self.reject(job, &reason).map_err(Failure::InvalidPlan)?;
+                    continue;
+                }
+                Err(other) => return Err(other),
+            };
+            let Attempt {
+                children,
+                mut main,
+                chain,
+                notes,
+            } = attempt;
+            let accepted = job
+                .accept(&main.worker.script)
+                .map_err(Failure::InvalidPlan)?;
+            self.handlers()
+                .and_then(|h| h.publish(&job.name, &accepted.uid, &accepted.invoke))
+                .map_err(Failure::InvalidPlan)?;
+            // No child owner or UI evidence is visible until the parent has
+            // passed its site audit and both dispatch edits are available.
+            for (slot, name, prologue, child) in children {
+                owners.insert(name.clone(), slot);
+                recursive.push((name.clone(), slot));
+                self.output
+                    .workers
+                    .push((slot, name, Some(prologue), child));
+            }
+            main.worker.script = accepted.worker;
+            self.patches.push(accepted.edit);
+            self.converted
+                .extend(chain.into_iter().map(|(name, _)| name));
+            self.output
+                .workers
+                .push((job.owner as u32, job.name, None, main));
+            self.output.notes.extend(notes);
+        }
         Ok(())
     }
 
-    pub fn reject(&mut self, job: Job, reason: &str) -> Result<(), String> {
+    fn reject(&mut self, job: Job, reason: &str) -> Result<(), String> {
         let (body, guarded) = if job.body.contains("LoadUMS(") {
             (String::new(), 0)
         } else {
@@ -92,7 +224,7 @@ impl Batch {
         ast: &mut Analysis<'_>,
         source: &str,
         includes: &[String],
-        recursive: Vec<(String, usize)>,
+        recursive: Vec<(String, u32)>,
         libraries: Libraries,
     ) -> Result<(String, Transaction, Published), Failure> {
         self.patches.sort_by_key(|e| (e.0, e.1));

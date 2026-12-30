@@ -41,10 +41,9 @@ flatten_calls = core.flatten_calls
 def guard_waits(root, node, body):
     """Apply a single guard using the same ownership checks as a full build."""
     index = [item for item in root if isinstance(item.tag, str)].index(node)
-    handlers = core.EditorHandlers(snapshot(root), [], index)
-    result = handlers.guard("", body)
-    apply(root, handlers.patches())
-    return result
+    source, count, edits = core.guard_handler(snapshot(root), index, body)
+    apply(root, edits)
+    return source, count
 
 
 def editor_entries(root, code, next_owner, helpers, shape_inputs):
@@ -85,7 +84,11 @@ def expand_waits(
     """Replace supported trigger actions only in the generated components copy."""
     from .analysis.frame_controls import FrameBindings
     from .analysis.globals import StagedBindings
-    from .compiler.screen_wait import eligible_include
+    from .compiler.entry import event_catalog
+    from .compiler.lifetimes import timed_models
+    from .compiler.pending_ui import scope
+    from .compiler.worker import publish_batch
+    from .frontend.recovery_ast import _analysis, tree_analysis
 
     overlays = {}
     staging = {}
@@ -150,7 +153,6 @@ def expand_waits(
         bound_worker,
         control_locals=control_locals, live_controls=live_controls, project_bindings=project_bindings,
     )
-    from .frontend.recovery_ast import tree_analysis
     routes, unsafe, unstable, notes, private = core.frame_routes(
         tree_analysis(), source, project_bindings, entries, custom,
         {owner: w[0] for owner, w in workers.items()}, worker_triggers is not None,
@@ -165,17 +167,25 @@ def expand_waits(
     effects = current_effects()
     identifiers = {"gt_" + (node.findtext("Identifier") or "") for node in order}
 
-    def compile_editor(name, body, owner):
-        plans = screens if screen_callbacks is not None and eligible_include(local_code, body) else None
-        return bound_worker(name, body, owner, code, cinema, screen_plans=plans)
-
     code, edits, compiled, blocked, guarded, skipped, notes = core.compile_editor(
-        tree_analysis(), effects, helpers, code, names, identifiers, cinema,
-        list((local_files or {}).values()), lambda: snapshot(root), recursion, compile_editor,
+        tree_analysis(), _analysis(), effects, helpers, event_catalog, scope(code), scope(source),
+        dict(names=names, identifiers=identifiers, film=cinema, local=local_code,
+             includes=list((local_files or {}).values()), document=lambda: snapshot(root),
+             recursive=[(name, row[0]) for name, row in recursion.entries.items()],
+             floor=recursion.floor, registry=frame_controls, shapes=shape_inputs or {},
+             markers=set(markers), timed_markers=timed_markers, timed=timed_models(),
+             screens=screen_callbacks is not None, allow_doodads=bool(doodads)),
+    )
+    published = publish_batch(
+        compiled, staging=staging, staged_bindings=trial_bindings, overlays=overlays,
+        inferred_slots=inferred_slots, screen_plans=screens, allow_doodads=bool(doodads),
     )
     apply(root, edits)
-    for owner, name, worker, count, widths in compiled:
-        workers[owner] = (name, worker, count, dict(widths))
+    for owner, name, prefix, worker, count, widths in published:
+        if prefix is None:
+            workers[owner] = (name, worker, count, widths)
+        else:
+            recursion.entries[name] = (owner, name, prefix + worker, count, widths, "")
     unsafe.extend(blocked)
     report.extend(notes)
     install, callbacks = extra_entries(

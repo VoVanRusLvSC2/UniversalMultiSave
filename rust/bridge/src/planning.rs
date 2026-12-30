@@ -19,7 +19,7 @@ use ums_recovery::analysis::compile::{
 };
 
 #[pyclass(frozen, module = "_ums_native")]
-struct FrameSource(Source);
+pub(crate) struct FrameSource(pub(crate) Source);
 #[pymethods]
 impl FrameSource {
     #[new]
@@ -71,7 +71,7 @@ fn delayed_marker(
     ast.with(py, |a| a.delayed_marker(actions, &markers, &timed))
 }
 
-type Finished = (
+pub(crate) type Finished = (
     String,
     usize,
     Counts,
@@ -166,7 +166,7 @@ fn compile_frame(
     ))
 }
 
-fn finished(compiled: ResultFrame) -> Finished {
+pub(crate) fn finished(compiled: ResultFrame) -> Finished {
     let out = compiled.worker;
     (
         out.script,

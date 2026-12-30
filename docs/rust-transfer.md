@@ -66,7 +66,9 @@ The host passes the source directory to the [entry transaction](../rust/map/src/
 | [Map trigger dispatch](../rust/map/src/gui/document/handlers.rs) | The planner resolves trigger identities and shared calls against the initial editor snapshot. Successful workers replace action references. A guarded wait keeps its branch annotation. |
 | [XML transaction](../rust/map/src/gui/transaction.rs) | Edits address original element ordinals, excluding comments. The native writer can splice XML directly. The [transitional host](../src/ums_scenario/editor_transaction.py) applies the same edits to retained editor nodes. |
 
-[Expanded orchestration](../src/ums_scenario/waits.py) still coordinates recursion, control bindings, worker publication and diagnostics in Python. The standalone preview requires these passes before it can build Expanded maps.
+The [native editor pass](../rust/map/src/gui/dispatch.rs) compiles each map trigger and its recursive children using the original project for helper resolution and the rewritten map for the parent. It stages the whole family until the site audit succeeds. A rejected family cannot reserve a child ID or contribute a control binding. The [remaining wait audit](../rust/recovery/src/projection/waits.rs) follows calls in included files, string references and global initializers before Galaxy patches are applied.
+
+[Expanded orchestration](../src/ums_scenario/waits.py) still coordinates local callback compilation, transfer of worker evidence into map-wide UI state, runtime assembly and diagnostics in Python. The standalone preview requires these passes before it can build Expanded maps.
 
 ## Editor identities across exports
 

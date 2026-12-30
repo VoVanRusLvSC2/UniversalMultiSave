@@ -1,6 +1,5 @@
 """Only committed continuations can justify a UI binding or a report row."""
 from pathlib import Path
-from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 from ums_scenario import waits
@@ -8,7 +7,7 @@ from ums_scenario.analysis.globals import StagedBindings
 from ums_scenario.compiler.custom import bind_local_entries
 
 
-def build(bindings):
+def build(bindings, extra=""):
     root = ET.fromstring("""<TriggerData><Root><Item Type="Trigger" Id="00000001"/>
         </Root><Element Type="Trigger" Id="00000001"><Action Id="A"/></Element></TriggerData>""")
     return waits.expand_waits(root, """trigger gt_One;
@@ -16,10 +15,11 @@ bool gt_One_Func(bool testConds, bool runActions) {
     // Actions
     if (!runActions) {return true;}
     Wait(1.0, c_timeGame);
+    /* injected */
     Print("UMSW_Call(uwSlot, uwDelay=SoundLengthSync( UMSW_LineTime(uwSlot,");
     return true;
 }
-""", staged_bindings=bindings)
+""".replace("/* injected */", extra), staged_bindings=bindings)
 
 
 state = StagedBindings()
@@ -28,21 +28,11 @@ assert "ResumableWait\t1\tgt_One" in report and "Blocked" not in report, report
 assert "ChildContinuation" not in report and "EstimatedAudio" not in report
 assert state == {1: ("gt_One", ())} and "UMSW_Run1" in worker
 
-# The worker may have written slot evidence before the site count is checked.
-# Fail that later check and ensure no stale UI proof leaks into field planning.
-compile_worker = waits.wait_worker
-
-
-def damaged(*args, **kwargs):
-    worker, count, sizes = compile_worker(*args, **kwargs)
-    kwargs["staged_bindings"].record(1, ["widget"], [("widget", "cell")])
-    return worker, count + 1, sizes
-
-
+# A real extra join makes the emitted worker disagree with its declared
+# site count. The native audit must discard it before publishing any evidence.
 state = StagedBindings()
 state[10] = ("existing", ())
-with patch.object(waits, "wait_worker", damaged):
-    _, _, report = build(state)
+_, _, report = build(state, "UMSW_Call(uwSlot, 2);")
 assert "unmatched waits" in report and "ResumableWait" not in report
 assert state == {10: ("existing", ())} and not state.frames and not state.staged_images
 

@@ -16,7 +16,7 @@ def wait_worker(
     """Publish bindings only after the native compiler validates the handler."""
     from .entry import event_catalog
     from .lifetimes import timed_models
-    from .pending_ui import StageCase, scope
+    from .pending_ui import scope
 
     flat, sites, batch = core.compile_frame(
         _analysis(), current_effects(), event_catalog, name, scope(code), body, dict(
@@ -29,6 +29,27 @@ def wait_worker(
             children=None if children is None else (*children, allow_doodads),
         )
     )
+    if children is None:
+        batch = [(slot, target, None, data) for slot, target, _, data in batch]
+    published = publish_batch(
+        batch, staging=staging, staged_bindings=staged_bindings, control_slots=control_slots,
+        overlays=overlays, inferred_slots=inferred_slots, screen_plans=screen_plans,
+        allow_doodads=allow_doodads,
+    )
+    if children is None:
+        (_, _, _, script, count, widths), = published
+        return script, count, widths
+    return flat, sites, {
+        name: (slot, name, prefix + script, count, widths, "")
+        for slot, name, prefix, script, count, widths in published
+    }
+
+
+def publish_batch(batch, *, staging, staged_bindings, overlays, inferred_slots,
+                  screen_plans, allow_doodads, control_slots=None):
+    """A missing prologue marks the parent. An empty prologue is still a child."""
+    from .pending_ui import StageCase
+
     # Resolve every recipe before publishing any child to map-wide state.
     pending = {}
     ready = []
@@ -44,10 +65,10 @@ def wait_worker(
 
     if pending:
         overlays.update(pending)
-    staged = {}
+    published = []
     for slot, target, prologue, worker, count, widths, fields, evidence in ready:
         targets, profile_label, cases, explicit, inferred, steps, screen = evidence
-        handle = target if children is None else f"uwMap[{slot}]"
+        handle = target if prologue is None else f"uwMap[{slot}]"
         if screen:
             screen_plans[slot] = screen
         if staging is not None:
@@ -69,7 +90,5 @@ def wait_worker(
             inferred_slots[slot] = inferred
             if hasattr(inferred_slots, "record_steps"):
                 inferred_slots.record_steps(slot, steps)
-        if children is None:
-            return worker, count, widths
-        staged[target] = (slot, target, prologue + worker, count, widths, "")
-    return flat, sites, staged
+        published.append((slot, target, prologue, worker, count, widths))
+    return published

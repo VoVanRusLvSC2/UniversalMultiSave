@@ -104,29 +104,19 @@ fn detached_actions(
     py.allow_threads(|| gui::actions::detached(library, &roots, &definitions))
 }
 
-#[pyclass]
-struct EditorHandlers(gui::document::handlers::Handlers);
-
-#[pymethods]
-impl EditorHandlers {
-    #[new]
-    #[pyo3(signature=(xml,names,single=None))]
-    fn new(py: Python<'_>, xml: &str, names: Vec<String>, single: Option<usize>) -> PyResult<Self> {
-        py.allow_threads(|| gui::document::handlers::Handlers::new(xml, &names, single))
-            .map(Self)
-            .map_err(PyValueError::new_err)
-    }
-    fn guard(&mut self, name: &str, body: &str) -> PyResult<(String, usize)> {
-        self.0.guard(name, body).map_err(PyValueError::new_err)
-    }
-    fn publish(&mut self, name: &str, uid: &str, invoke: &str) -> PyResult<()> {
-        self.0
-            .publish(name, uid, invoke)
-            .map_err(PyValueError::new_err)
-    }
-    fn patches(&mut self) -> Vec<gui::transaction::Patch> {
-        self.0.finish().patches()
-    }
+#[pyfunction]
+fn guard_handler(
+    py: Python<'_>,
+    xml: &str,
+    index: usize,
+    body: &str,
+) -> PyResult<(String, usize, Vec<gui::transaction::Patch>)> {
+    py.allow_threads(|| {
+        let mut plan = gui::document::handlers::Handlers::new(xml, &[], Some(index))?;
+        let (source, count) = plan.guard("", body)?;
+        Ok::<_, String>((source, count, plan.finish().patches()))
+    })
+    .map_err(PyValueError::new_err)
 }
 
 #[pyfunction]
@@ -185,7 +175,7 @@ fn extra_entry(
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(trigger_names, module)?)?;
-    module.add_class::<EditorHandlers>()?;
+    module.add_function(wrap_pyfunction!(guard_handler, module)?)?;
     module.add_function(wrap_pyfunction!(verify_editor_dispatch, module)?)?;
     module.add_function(wrap_pyfunction!(detached_actions, module)?)?;
     module.add_function(wrap_pyfunction!(compile_extras, module)?)?;
