@@ -22,6 +22,9 @@ use ums_galaxy::{
 
 #[derive(Default)]
 pub struct Private {
+    pub frame_windows: ums_galaxy::frames::window::members::Windows,
+    pub frame_workers:
+        std::collections::HashMap<String, ums_galaxy::transfer::registry::subscriptions::Origin>,
     pub slots: crate::projection::panel_slots::Slots,
     pub subscriptions: super::widget_rows::Subscriptions,
     pub siblings: Vec<Vec<String>>,
@@ -132,7 +135,9 @@ impl Analysis<'_> {
             ..Default::default()
         };
         let borrowed = syntax.borrow(&mut preview, others, &mut Default::default(), true);
-        let worker_origins = super::widget_rows::worker_profiles(w, &borrowed, others)?;
+        let mut frame_workers = Default::default();
+        let worker_origins =
+            super::widget_rows::worker_profiles(w, &borrowed, others, &mut frame_workers)?;
         let workers = worker_origins.keys().cloned().collect();
         types.unsafe_names.retain(|p| !borrowed.contains(p));
         let mut anchors = std::collections::BTreeMap::new();
@@ -492,6 +497,8 @@ impl Analysis<'_> {
         );
         let hosts = super::panels::relative_hosts(w, others, &links, &mut subscriptions.windows)?;
         Ok(Private {
+            frame_windows: ums_galaxy::frames::window::members::Windows::from_syntax(syntax),
+            frame_workers,
             slots: Default::default(),
             direct: Names::new(),
             members,

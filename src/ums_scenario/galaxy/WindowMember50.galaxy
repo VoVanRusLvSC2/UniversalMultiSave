@@ -1,0 +1,82 @@
+// A local dialog belongs to a suspended invocation. A live child must
+// witness the same invocation, not merely a recycled dialog/control ID.
+int UMSL50_FramePanel(int site) {
+    int id=UMSL47_Epoch("UMS49.window.live."+IntToString(site));
+    string tag=IntToString(id);
+    if (id<=0 || UMSL47_Epoch("UMS49.window.site."+tag)!=site
+        || UMSL47_Epoch("UMS49.window.birth."+tag)!=UMSL47_Epoch("UMS47.DG."+tag)
+        || !UMSL47_DialogLive(id)) { return 0; }
+    return id;
+}
+
+bool UMSL50_FrameOwned(string key,int id,int site) {
+    int panel=UMSL50_FramePanel(site);
+    return panel>0 && UMSL48_OwnsChild(key,id,panel) && UMSL47_ChildLive(id,panel);
+}
+
+int UMSL50_FrameTransfer(string key,int id,int site,int bit,int kind,int sample,bool save) {
+    bool live=UMSL50_FrameOwned(key,id,site);
+    if (save) {
+        if ((live && (bit==0 || DialogControlGetType(id)!=kind || !UMSX_StandardControl(id)))
+            || (!live && id>0 && UMSL47_Owns(key,true,id) && UMSL47_ImageLive(id))) {
+            DataTableSetString(true,"UMS.Block","Invalid local window child "+key);
+            return id;
+        }
+        UMS_SaveBool(key+"WasZero49",id==0);
+        if (!live) {
+            UMS_SaveInt(key+"Slot47",1);
+            UMS_SaveBool(key+"UILive",false);
+            return id;
+        }
+        UMS_SaveInt(key+"Slot47",2);
+        if (sample!=0 && !UMSF49_SampleLive(key,id,kind,sample)) { return id; }
+        UMSX_StockPosition47(id);
+        UMSL47_Widget(key,id,true,true);
+        return id;
+    }
+    // The local window hook rebuilds the entire saved layer sequence first.
+    // A transfer cannot create a missing child or destroy another owner.
+    if (UMS_LoadInt(key+"Slot47")==1 && !live) {
+        if (UMS_LoadBool(key+"WasZero49")) { return 0; }
+        return c_invalidDialogControlId;
+    }
+    if (!live || bit==0 || UMS_LoadInt(key+"Slot47")!=2 || DialogControlGetType(id)!=kind) {
+        DataTableSetString(true,"UMS.VerifyError","Local window child mismatch "+key);
+        return id;
+    }
+    UMSL47_Widget(key,id,true,false);
+    return id;
+}
+
+bool UMSL50_FrameRecord(string key,int id,int site,string cell,int bit,int kind,int sample,bool before) {
+    int i=1;
+    int n=UMS_LoadInt("UW18Count");
+    int slot=UMS_LoadInt(key+"Slot47");
+    bool live=UMS_LoadBool(key+"UILive");
+    bool found=false;
+    bool expected=false;
+    string frame;
+    if (n<0 || UMS_LoadInt("UWSeal")!=n+1) { return false; }
+    while (i<=n) {
+        frame="UW18_"+IntToString(i)+"_";
+        if (UMS_LoadInt(frame+"owner")==site) {
+            if (found) { return false; }
+            found=true;
+            expected=(UMS_LoadInt(frame+cell+"children")&bit)!=0;
+        }
+        i+=1;
+    }
+    if ((slot!=1 && slot!=2) || live!=(slot==2) || live!=expected ||
+        !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+key+"UILive") ||
+        !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+key+"WasZero49")) { return false; }
+    if (!live) { return before || (id<=0 && (id==0)==UMS_LoadBool(key+"WasZero49")); }
+    if (UMS_LoadBool(key+"WasZero49") || UMS_LoadInt(key+"Seats48")==0 || UMS_LoadInt(key+"Raw48")==1 ||
+        !UMSL49_ControlRecord(key,"")) { return false; }
+    if (before) { return UMSF49_Registered(key,0,0,kind,true)
+        && (sample==0 || UMSF49_SampleRecord(key,0,kind,sample,true)); }
+    if (!UMSL50_FrameOwned(key,id,site) ||
+        !UMSF49_Registered(key,id,UMSL50_FramePanel(site),kind,false) ||
+        (sample!=0 && !UMSF49_SampleRecord(key,id,kind,sample,false))) { return false; }
+    UMSX_CheckStock47(key,id);
+    return DataTableGetString(true,"UMS.VerifyError")=="";
+}

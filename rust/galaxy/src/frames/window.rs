@@ -9,6 +9,8 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+pub mod members;
+
 static PARTS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| sections(galaxy!("WindowChild49")));
 
 #[derive(Default)]
@@ -173,6 +175,21 @@ impl Window {
             plans
                 .notes
                 .push(format!("WindowRecipe49\t{owner}\t{cell}\t{n}"));
+            // The bit order must match emit(). Anonymous decorations never
+            // own a field or consume a bit in the active frame's roster.
+            let mut bit = 1u32;
+            for child in recipe["children"].as_array().ok_or_else(invalid)? {
+                if child.get("opacity").is_some() {
+                    continue;
+                }
+                let field = text(&child["field"])?;
+                let kind = text(&child["kind"])?;
+                let key = text(&child["key"])?;
+                plans.notes.push(format!(
+                    "WindowMember50\t{owner}\t{cell}\t{local}\t{field}\t{kind}\t{bit}\t{key}"
+                ));
+                bit <<= 1;
+            }
         }
         body.insert_str(pos, &tag);
         plans.notes.push(format!(

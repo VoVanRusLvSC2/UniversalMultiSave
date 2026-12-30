@@ -116,6 +116,7 @@ pub fn families(rows: &[String], covered: &Names, role: Role) -> Names {
 
 #[derive(Default)]
 struct Coverage {
+    frame_fields: Names,
     records: HashMap<(Role, String), Activity>,
     panels: Vec<(String, Vec<String>)>,
     claims: Names,
@@ -153,6 +154,12 @@ impl Coverage {
                 continue;
             };
             match key {
+                "FrameField50" if role == Role::Control => {
+                    if value.split('\t').count() != 5 || !table.frame_fields.insert(path.to_owned())
+                    {
+                        return Err(format!("Invalid frame control contract for {path}"));
+                    }
+                }
                 "DirectClaim48" | "BorrowedSlot48" if role == Role::Control => {
                     table.claims.insert(path.into());
                 }
@@ -201,6 +208,15 @@ pub fn finalize(
         }
     }
     let mut updates = vec![];
+    for field in &facts.frame_fields {
+        let slot = pending
+            .remove(&(Role::Control, field.clone()))
+            .ok_or_else(|| format!("Missing frame control {field}"))?;
+        if !facts.claims.contains(field) || profiles.contains_key(field) {
+            return Err(format!("Invalid frame control ownership for {field}"));
+        }
+        updates.push((slot,format!("Supported\tControl\t{field}\tLocal window member. Frame mask, generation, seat properties and placement checked. Fade interpolation approximate.")));
+    }
     for (root, children) in &facts.panels {
         for field in std::iter::once(root).chain(children) {
             let slot = pending

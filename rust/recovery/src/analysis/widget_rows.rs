@@ -111,6 +111,7 @@ pub(super) fn worker_profiles(
     w: &Value,
     borrowed: &Names,
     others: &[String],
+    frame_candidates: &mut HashMap<String, Origin>,
 ) -> Result<HashMap<String, Origin>, Failure> {
     if borrowed.is_empty() {
         return Ok(HashMap::new());
@@ -150,6 +151,13 @@ pub(super) fn worker_profiles(
             None,
         )
         .into_iter()
+        .inspect(|c| {
+            // Some suspended controls need a typed sample in addition to
+            // the journal. Only the frame transfer below can provide it.
+            if c.binding.is_none() {
+                frame_candidates.insert(c.name.clone(), c.origin.clone());
+            }
+        })
         .filter(|c| c.private_worker())
         .map(|c| (c.name, c.origin))
         .collect())

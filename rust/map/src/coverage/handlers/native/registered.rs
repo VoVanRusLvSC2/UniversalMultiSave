@@ -326,7 +326,8 @@ impl Registered {
         if called.contains("UMSL48_OwnedReadback") {
             helper!("OwnedReadback48");
         }
-        if called.contains("UMSX_StockPosition47") {
+        let frame = called.contains("UMSL50_FrameTransfer");
+        if called.contains("UMSX_StockPosition47") || frame {
             helper!("StockPosition");
         }
         if called.contains("UMSL48_HasOffsets") {
@@ -347,14 +348,18 @@ impl Registered {
         if called.contains("UMSF50_RelativeHost") {
             helper!("RelativeHost50");
         }
-        if called.contains("UMSF49_SampleRecord") {
+        if called.contains("UMSF49_SampleRecord") || frame {
             helper!("StockSample49");
         }
         if called.contains("UMSF50_ListCapture") {
             helper!("RegisteredList50");
         }
-        if called.contains("UMSF49_Registered") {
+        if called.contains("UMSF49_Registered") || frame {
             helper!("GraphControl49");
+        }
+        if frame {
+            helper!("WidgetPreflight");
+            helper!("WindowMember50");
         }
         if called.contains("UMSP49_Transfer") {
             // The GUI constructor pass may already own the implementation,

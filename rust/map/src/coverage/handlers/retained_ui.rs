@@ -113,7 +113,28 @@ pub(super) fn compile(
             kind: kind.clone(),
             axes: axes.clone(),
         };
-        steps.push(emitter.emit(&field, &mut notes, None, |_| Widget::default())?);
+        let key = declaration(path);
+        let frame = if kind == "Control"
+            && (evidence.direct.contains(&key) || evidence.borrowed.contains(&key))
+            && !isolated.contains_key(path)
+            && !projection.fallback.contains_key(path)
+            && !p.subscriptions.bindings.contains_key(&key)
+        {
+            let origins = if evidence.borrowed.contains(&key) {
+                &p.frame_workers
+            } else {
+                &p.subscriptions.origins
+            };
+            origins
+                .get(&key)
+                .and_then(|origin| p.frame_windows.resolve(path, axes, origin))
+        } else {
+            None
+        };
+        steps.push(emitter.emit(&field, &mut notes, None, |_| Widget {
+            frame: frame.clone(),
+            ..Default::default()
+        })?);
     }
     Ok(
         json!({"steps":steps,"report":notes,"checks":plan.preflight,"verification":plan.verify,"links":plan.links,"surfaces":surfaces.code,"signatures":surfaces.signatures,"isolated":isolated}),

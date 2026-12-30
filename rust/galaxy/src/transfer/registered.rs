@@ -121,6 +121,7 @@ pub enum Creator {
 
 #[derive(Default)]
 pub struct Widget {
+    pub frame: Option<crate::frames::window::members::Member>,
     pub parent: String,
     pub global: bool,
     pub creator: Option<Creator>,
@@ -226,6 +227,40 @@ impl Target {
                     stmt = s.guard(&stmt, v, save);
                 }
                 if let Self::Observed(w) = self {
+                    if let Some(frame) = &w.frame {
+                        if !control || w.creator.is_some() || slot.is_none() {
+                            return Err(format!("Invalid local window transfer for {path}"));
+                        }
+                        let site = frame.site;
+                        let native = &frame.kind;
+                        let sample = frame.sample;
+                        let cell = format!("int{}", frame.slot);
+                        if save {
+                            let verify = |before: bool| {
+                                let id = if before { "0" } else { v.as_str() };
+                                frame.dispatch(|bit|format!("if (!UMSL50_FrameRecord(k,{id},{site},\"{cell}\",{bit},{native},{sample},{before})) {{ return false; }}"))
+                            };
+                            scoped(&mut out.checks, row, "    ", [key.into(), verify(true)]);
+                            scoped(&mut out.readback, row, "    ", [key.into(), verify(false)]);
+                            let address = key.trim().trim_start_matches("k=").trim_end_matches(';');
+                            scoped(&mut out.links,row,"    ",[format!("if (UMSL50_FrameOwned({address},{v},{site})) {{ UMSX_Key({address},0,{v}); }} else {{ UMSX_Key({address},0,0); }}")]);
+                            let bits = frame
+                                .bits
+                                .iter()
+                                .map(|(field, bit)| format!("{field}={bit}"))
+                                .collect::<Vec<_>>()
+                                .join(",");
+                            out.report.push(format!(
+                                "FrameField50\tControl\t{path}\t{site}\t{cell}\t{native}\t{sample}\t{bits}"
+                            ));
+                        }
+                        let assign = if save { String::new() } else { format!("{v}=") };
+                        stmt = frame.dispatch(|bit| {
+                            format!(
+                                "{assign}UMSL50_FrameTransfer(k,{v},{site},{bit},{native},{sample},{save});"
+                            )
+                        });
+                    }
                     if let Some(creator) = &w.creator {
                         let replay = slot.is_some_and(|s| !s.replay_parent.is_empty());
                         stmt = w.render(row, key, creator, replay, stmt, &mut out)?;

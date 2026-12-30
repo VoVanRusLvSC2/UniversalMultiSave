@@ -384,7 +384,7 @@ impl Compiler<'_> {
         state.plan.storage.fields = projected;
         regions.bind(&mut ast, &bodies, &state.plan.storage.fields)?;
         let mut controls = std::collections::HashMap::<_, std::collections::HashSet<_>>::new();
-        let (anonymous, panels) = if let Some(item) = change {
+        let (anonymous, mut panels) = if let Some(item) = change {
             bodies[item.index] = item.body;
             let slots = item.slots;
             for (field, kind) in &item.panels.registered.fields {
@@ -555,6 +555,10 @@ impl Compiler<'_> {
             local: String::new(),
         };
         let mut output = compiler.compile(&mut tree, &mut ast, input)?;
+        panels
+            .registered
+            .frame_windows
+            .bind(&output.runtime.frames.notes);
         output
             .notes
             .extend(crate::library::bindings::published_reports(
