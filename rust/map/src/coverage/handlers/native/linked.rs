@@ -18,6 +18,7 @@ pub(super) fn verify(
     let words = ums_galaxy::tokens(compiled.code.trim_start_matches('\u{feff}'))
         .map(|t| t.map(|t| t.text).map_err(|e| invalid(e.to_string())))
         .collect::<io::Result<Vec<_>>>()?;
+    ums_galaxy::transfer::registry::packed::speed::verify(&words, &rows).map_err(invalid)?;
     if verify_placements {
         ast.verify_doodad_actions(compiled.code.trim_start_matches('\u{feff}'), &rows)
             .map_err(super::super::failed)?;

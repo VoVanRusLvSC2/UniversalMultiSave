@@ -251,6 +251,7 @@ fn main() -> io::Result<()> {
         camera::verify(&data, &words, &rows)?;
         persistent::verify(&words, &rows)?;
         library::grid_handlers(&data, &words, &rows)?;
+        ums_galaxy::transfer::registry::packed::speed::verify(&words, &rows).map_err(invalid)?;
         ordered::verify(&words, &rows)?;
         if rows.iter().any(|row| row.starts_with("StagedWindow53\t"))
             || words.contains(&"UMSF53_StagedWindow")

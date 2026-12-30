@@ -43,6 +43,7 @@ pub mod shared_hosts;
 pub mod shared_projection;
 pub mod shared_retirement;
 pub mod shared_routes;
+pub mod speed;
 pub mod staged;
 pub mod startup;
 pub mod startup_controls;

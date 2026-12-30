@@ -1,0 +1,47 @@
+// XSpeed is part of UMSX_SavePresentation. The adjacent lock code also
+// tells the presentation pass to leave this transaction to the adapter.
+int UMS54_SpeedLock() {
+    if (GameIsSpeedLocked()) { return 2; }
+    return 1;
+}
+
+void UMS54_SaveSpeed() {
+    UMS_SaveInt("XSpeedMin54",GameGetSpeedValueMinimum());
+    UMS_SaveInt("XSpeedLock54",UMS54_SpeedLock());
+}
+
+bool UMS54_ValidSpeed() {
+    int value;
+    int minimum;
+    int mode;
+    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"IXSpeed") ||
+        !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"IXSpeedMin54") ||
+        !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"IXSpeedLock54")) { return false; }
+    value=UMS_LoadInt("XSpeed");
+    minimum=UMS_LoadInt("XSpeedMin54");
+    mode=UMS_LoadInt("XSpeedLock54");
+    return (mode==1 || mode==2) && minimum>=c_gameSpeedSlower && minimum<=value && value<=c_gameSpeedFaster;
+}
+
+void UMS54_RestoreSpeed() {
+    int value=UMS_LoadInt("XSpeed");
+    int minimum=UMS_LoadInt("XSpeedMin54");
+    int mode=UMS_LoadInt("XSpeedLock54");
+    if (!UMS54_ValidSpeed()) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid game speed record");
+        return;
+    }
+    // A later difficulty selection can lock the controls and raise the
+    // floor. Drop the lock only while changing the numeric settings.
+    if (minimum!=GameGetSpeedValueMinimum() || value!=GameGetSpeedValue()) {
+        if (GameIsSpeedLocked()) { GameSetSpeedLocked(false); }
+        if (minimum!=GameGetSpeedValueMinimum()) { GameSetSpeedValueMinimum(minimum); }
+        if (value!=GameGetSpeedValue()) { GameSetSpeedValue(value); }
+    }
+    if (mode!=UMS54_SpeedLock()) { GameSetSpeedLocked(mode==2); }
+    if (value!=GameGetSpeedValue() || minimum!=GameGetSpeedValueMinimum() || mode!=UMS54_SpeedLock()) {
+        DataTableSetString(true,"UMS.VerifyError","Game speed (value/minimum/lock) expected "+
+            IntToString(value)+"/"+IntToString(minimum)+"/"+IntToString(mode)+" observed "+
+            IntToString(GameGetSpeedValue())+"/"+IntToString(GameGetSpeedValueMinimum())+"/"+IntToString(UMS54_SpeedLock()));
+    }
+}

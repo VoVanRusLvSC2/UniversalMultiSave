@@ -163,6 +163,16 @@ fn strings(value: &serde_json::Value) -> Result<Vec<String>, String> {
 }
 
 impl Module {
+    /// Borrow each pass's current scripts, including edits to resumed workers.
+    fn effect_sources(&self) -> impl Iterator<Item = &str> {
+        [
+            self.output.code.as_str(),
+            self.output.runtime.frames.script.as_str(),
+        ]
+        .into_iter()
+        .chain(self.includes.iter().map(|(_, code)| code.as_str()))
+    }
+
     fn program(
         self,
         adapter: String,
@@ -256,12 +266,7 @@ impl Module {
         let placements = ums_galaxy::presentation::doodads::fields::collect(
             &schedule.fields,
             &self.presentation.placement_report,
-            [
-                self.output.code.as_str(),
-                self.output.runtime.frames.script.as_str(),
-            ]
-            .into_iter()
-            .chain(self.includes.iter().map(|(_, code)| code.as_str())),
+            self.effect_sources(),
         );
         let mut tint_helpers = Vec::new();
         for field in placements.keys() {
@@ -377,6 +382,13 @@ impl Module {
         let mut checks = strings(&self.triggers["callbackChecks"])?;
         let mut hooks = Hooks::new();
         let mut schema = Schema::default();
+        let speed = ums_galaxy::transfer::speed::plan(
+            self.effect_sources(),
+            &mut schema,
+            &mut checks,
+            &mut hooks,
+            &mut report,
+        )?;
         ui.clicks.sign_delayed(&mut schema);
         if router.visuals {
             // Older journals omitted vacant slots. A missing key now fails preflight.
@@ -554,12 +566,7 @@ impl Module {
         let profiles = ums_galaxy::transfer::banks::inspect(
             &schedule.fields,
             &self.references.banks,
-            [
-                self.output.code.as_str(),
-                self.output.runtime.frames.script.as_str(),
-            ]
-            .into_iter()
-            .chain(self.includes.iter().map(|(_, code)| code.as_str())),
+            self.effect_sources(),
         )?;
         let receipts = receipts::Receipts::new(
             plan,
@@ -736,6 +743,7 @@ impl Module {
         let generated = helpers.emit();
         let mut lines = startup.output.lines.clone();
         lines.extend(generated.lines);
+        lines.extend(speed);
         if !plan.clock_ages.is_empty() || !plan.provider_clocks.is_empty() {
             lines.push(ums_galaxy::transfer::PROVIDER_TIME.into());
         }

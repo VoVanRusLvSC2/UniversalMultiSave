@@ -24,6 +24,7 @@ pub mod private;
 pub mod selections;
 pub mod selectors;
 pub mod shared;
+pub mod speed;
 pub mod staged;
 pub mod stock;
 pub mod workers;

@@ -17418,7 +17418,7 @@
                         uxValue[i]=UMS_LoadString(key+"V");
                         i+=1;
                     }
-                    if (speed&gt;=GameGetSpeedValueMinimum() &amp;&amp; speed&lt;=c_gameSpeedFaster &amp;&amp; speed!=GameGetSpeedValue()) { GameSetSpeedValue(speed); }
+                    if (speed&gt;=GameGetSpeedValueMinimum() &amp;&amp; speed&lt;=c_gameSpeedFaster &amp;&amp; speed!=GameGetSpeedValue() &amp;&amp; UMS_LoadInt("XSpeedLock54")==0) { GameSetSpeedValue(speed); }
                     return uxN;
                 }
                 // Resolve a token only in the validated range.
