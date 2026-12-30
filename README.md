@@ -28,7 +28,7 @@ Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts
 ## Project architecture
 
 The diagram follows the development branch. Downloadable 0.49 builds predate
-the Rust migration. The expanded compiler still uses Python and QuickJS. The standalone Rust CLI and [native Windows wizard preview](docs/rust-transfer.md#native-windows-preview) handle source coverage, basic builds, repacking and recovery.
+the Rust migration. The expanded compiler still uses Python and QuickJS. The standalone Rust CLI and [native Windows wizard preview](docs/rust-transfer.md#native-windows-preview) handle source coverage, [handler compilation](docs/expanded-editor-verification.md#standalone-handler-compilation), basic builds, repacking and recovery.
 Rust runs during map preparation. The game runs Galaxy.
 
 ```mermaid
@@ -49,6 +49,9 @@ flowchart TD
     Preload --> Build
     Src --> VM["Rust QuickJS host and isolated worker"]
     VM --> AST["Recovery AST and symbol resolution"]
+    AST --> Handlers["Rust handler compilation from staged map"]
+    Handlers --> VerifyHandlers["Owner, entry and wait-site verification"]
+    VerifyHandlers --> NativeReport["Wizard tree and CLI handler artifact"]
     VM --> Cache["Query cache keyed by engine, rules and input"]
     AST --> Positions["Rust source positions and declaration checks"]
     Positions --> Calls

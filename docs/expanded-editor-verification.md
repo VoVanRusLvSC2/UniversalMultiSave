@@ -59,6 +59,42 @@ The [Expanded compiler](../rust/map/src/gui/expanded.rs) accepts the editor XML,
 
 R2976 exposed a regression in commit `957997d9`. The timing analysis received the concatenated program as the primary source as well as each include. The escape check then mistook a cleanup parameter in its own file for an external read. On Star Party this caused one blocked callback, one unsupported actor and one extra partial trigger. The fix keeps sources separate for ownership checks and joins them only for the timing query. The [integration test](../src/tests/test-state47.py) covers constructors in includes, escaped references and the script-only layout.
 
+R2978 (commit `a2d334a9`) rebuilt Star Party, Mining Station and Zombie World. All three archives matched R2945 byte for byte. R2981 (commit `d1673f28`) verified all twelve archives against R2945 and compared the full field inventory against R2928. The result was 8,993 supported fields, 260 partial fields, three skipped external entries and no blocked or unsupported entries.
+
+## Standalone handler compilation
+
+Build the [native preview](rust-transfer.md#native-windows-preview). The following example uses PowerShell 7.4 or newer for byte-preserving stdout redirection. Keep the output private because it contains the map's scripts and editable XML.
+
+```powershell
+.\native-preview\ums-map.exe --compile-handlers C:\Maps\Original.SC2Map > handlers.json
+cargo run --locked --release -p ums-map --example verify_handlers -- handlers.json C:\Maps\Original_UMS.SC2Map .\native-preview\packer\sc2-mcp-archive.exe
+```
+
+[The native compiler](../rust/map/src/coverage/handlers.rs) stages the original, resolves its includes and compiles handler bodies in Rust using the bundled Recovery frontend. The JSON contains the rewritten source, triggers, local files, generated runtime, handler inventory, library clocks and diagnostics. Check the notes for deferred or blocked actions even when the command succeeds.
+
+[The verifier](../rust/map/examples/verify_handlers.rs) reads the independently packaged map and parses the emitted Galaxy in both versions. It compares each worker ID, dispatch target and number of wait sites. It checks every parking call for a unique in-range continuation and a matching owner. Equal tables do not establish equivalent worker bodies or correct restoration of the whole world. The native CLI emits an intermediate module. Full Expanded map publication still uses the Python host for state discovery, adapter selection and final linking.
+
+### Native handler comparison
+
+R2989 compiled all twelve original archives through the standalone executable. Each output was checked with `verify_handlers` against the corresponding R2981 game archive. The verifier matched all 1,836 worker IDs, dispatch targets and wait limits, covering 9,388 distinct wait sites. No native handler report contained a `Blocked`, `Unsupported` or `CustomRisk` row. The field counts above belong to the full build only.
+
+| Map | Workers | Verified wait sites |
+| --- | ---: | ---: |
+| Ultimate Boss Battles | 384 | 1,322 |
+| Ice Baneling Escape 2 | 161 | 404 |
+| Zombie Fallen | 26 | 43 |
+| StarCraft Fortress | 27 | 854 |
+| KSP 3 | 72 | 299 |
+| Mercs | 219 | 698 |
+| Star Party | 304 | 906 |
+| Roleplaying | 422 | 4,126 |
+| Mining Station | 37 | 108 |
+| Unitazophobia | 75 | 396 |
+| Zombie World | 73 | 129 |
+| Probes vs Zealot 2 | 36 | 103 |
+
+The Windows preview ran its packaged analysis on Mining Station and Zombie World. Their HTML and JSON reports included the worker and wait counts above. These checks used private maps and local dependencies. They did not run StarCraft II or exercise save and load during gameplay.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

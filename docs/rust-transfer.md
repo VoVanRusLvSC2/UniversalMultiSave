@@ -11,9 +11,9 @@ Build the [Win32 wizard](../rust/map/src/bin/ums-wizard/desktop.rs) from the rep
 .\native-preview\ums-wizard.exe
 ```
 
-Drop an editable map onto the window and choose **Analyze map** to inspect the source tree. **Build world checkpoints** prepares a basic copy and requires explicit confirmation. For scripted interfaces and trigger continuations, use the expanded compiler, which still needs the Python host. The preview also supports repacking and recovery from a matching backup.
+Drop an editable map onto the window and choose **Analyze map** to inspect the source tree and [compile its handlers](expanded-editor-verification.md#standalone-handler-compilation). The report shows the worker count, wait sites and blockers. When compilation fails, the original source tree and the failure reason remain available. **Build world checkpoints** prepares a basic copy and requires explicit confirmation. For scripted interfaces and trigger continuations, use the expanded compiler, which still needs the Python host. The preview also supports repacking and recovery from a matching backup.
 
-To check the packaged analyzer without displaying a window, run the following command on a test map. It writes analysis files and updates recent projects under the current user's local app data. Exit code zero requires both JSON and HTML output.
+To check the packaged analyzer without displaying a window, run the following command on a test map. It writes analysis files and updates recent projects under the current user's local app data. Exit code zero requires both JSON and HTML output. Inspect `handlerCompilation.error` in the analysis JSON separately for compilation failures.
 
 ```powershell
 $process = Start-Process .\native-preview\ums-wizard.exe -ArgumentList '--smoke', '"C:\Maps\Example Map.SC2Map"' -WindowStyle Hidden -Wait -PassThru
