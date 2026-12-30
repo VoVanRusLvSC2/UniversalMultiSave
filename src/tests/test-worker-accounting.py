@@ -45,8 +45,8 @@ trial.publish(state, {1: ("final",), 2: ("another",)})
 assert state[1] == ("final", ()) and 2 not in state
 assert not state.frames and not state.staged_images
 
-# A helper reservation belongs to the whole registration family. Rejection
-# of the second registration also rolls back the first worker's estimates.
+# A rejected nested helper cannot publish either registration. A separate
+# native test injects a failure at the second registration inside the batch.
 source = """trigger a;
 trigger b;
 bool Handle(bool check, bool run) {
@@ -61,27 +61,15 @@ void Register() {
 """
 
 
-class Recursion:
-    def __init__(self):
-        self.entries = {"existing": 1}
-
-    def expand(self, body, helpers):
-        self.entries["Delay"] = 2
-        return body, []
-
-
-def attempt(handle, *args, **kwargs):
-    if handle == "b":
-        raise ValueError("second registration")
-    return "worker", 1, {"actor": 1}
-
-
-recursion = Recursion()
+source += "void Delay(){timer t; t=TimerCreate(); Wait(1,c_timeGame); TimerPause(t,true);}"
+recursive = {"existing": 1}
 workers = {}
+files = {Path("Example.galaxy"): source}
 bound, log = bind_local_entries(
-    {Path("Example.galaxy"): source}, [("a", "Handle", 1), ("b", "Handle", 2)],
-    {"Delay": True}, workers, 8, source, False, recursion, attempt,
+    files, [("a", "Handle", 1), ("b", "Handle", 2)],
+    waits.helper_graph(source), workers, 8, source, False, recursive=recursive,
 )
-assert not bound and not workers and recursion.entries == {"existing": 1}
-assert len(log) == 1 and "second registration" in log[0], log
+assert not bound and not workers and recursive == {"existing": 1}
+assert next(iter(files.values())) == source
+assert len(log) == 1 and "live timer local" in log[0], log
 print("PASS worker accounting, rejected registrations and staged UI bindings")

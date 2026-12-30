@@ -3,7 +3,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from ums_scenario.compiler.custom import gate_callbacks, bind_local_entries
-from ums_scenario.waits import wait_worker
+from ums_scenario.waits import helper_graph
 
 program = '''// 🟩
 trigger listener;
@@ -51,7 +51,7 @@ def bind(source):
     workers = {}
     bindings, log = bind_local_entries(
         files, [("listener","OnReward",1),("another","OnReward",2)],
-        {}, workers, 8, source, False, None, wait_worker,
+        helper_graph(""), workers, 8, source, False,
     )
     return bindings, log, workers, next(iter(files.values()))
 
@@ -77,6 +77,6 @@ for site in ('trigger local = TriggerCreate("OnReward");', 'record.member = Trig
     for requests in (registrations, registrations[::-1]):
         files = {Path("Example.galaxy"): mixed}
         buffer = {}
-        selected, _ = bind_local_entries(files, requests, {}, buffer, 1, mixed, False, None, wait_worker)
+        selected, _ = bind_local_entries(files, requests, helper_graph(""), buffer, 1, mixed, False)
         assert not selected and not buffer and next(iter(files.values())) == mixed
 print("PASS a local or member trigger keeps every registration of the same callback unmodified")

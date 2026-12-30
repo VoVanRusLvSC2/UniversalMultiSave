@@ -33,7 +33,7 @@ def helper_graph(code, local_code=""):
     )
 
 
-# RecursiveEntries allocates synthetic trigger IDs only on a deferred edge.
+# Synthetic trigger IDs are allocated only on deferred edges.
 MAX_EXPANDED_BYTES = core.MAX_EXPANDED_BYTES
 flatten_calls = core.flatten_calls
 
@@ -87,7 +87,7 @@ def expand_waits(
     from .compiler.entry import event_catalog
     from .compiler.lifetimes import timed_models
     from .compiler.pending_ui import scope
-    from .compiler.worker import publish_batch
+    from .compiler.worker import publish_family
     from .frontend.recovery_ast import _analysis, tree_analysis
 
     overlays = {}
@@ -96,14 +96,6 @@ def expand_waits(
     inferred_slots = FrameBindings()
     timed_markers = set()
     screens = {}
-
-    def bound_worker(*args, **kwargs):
-        return wait_worker(
-            *args, readers=helpers.region_readers, shape_inputs=shape_inputs,
-            markers=markers, timed_markers=timed_markers, staging=staging,
-            overlays=overlays, staged_bindings=trial_bindings, frame_controls=frame_controls,
-            inferred_slots=inferred_slots, allow_doodads=bool(doodads), **kwargs,
-        )
 
     if local_files is not None:
         local_code = "\n".join(local_files.values())
@@ -131,27 +123,19 @@ def expand_waits(
             persistent_arrays(code,scalar=True,strict="readback",finite=timed_markers)
     entries = list(custom_entries(source, helpers))
     writable, mirrors = editable_callbacks(root, code, local_files, entries)
-    from .compiler.recursive import RecursiveEntries
-
-    recursion = RecursiveEntries(
-        len(names) + len(extra) + len(entries) + 1,
-        source,
-        cinema,
-        bound_worker,
-    )
+    first = len(names) + len(extra) + 1
+    recursive = {}
+    options = dict(floor=first + len(entries), registry=frame_controls, shapes=shape_inputs or {},
+                   markers=set(markers), timed_markers=timed_markers, timed=timed_models(),
+                   allow_doodads=bool(doodads))
+    evidence = dict(staging=staging, staged_bindings=trial_bindings, overlays=overlays,
+                    inferred_slots=inferred_slots, screen_plans=screens, allow_doodads=bool(doodads))
     live_controls = {}
     project_bindings = core.CallbackIndex(source) if entries else None
     custom, report = bind_local_entries(
-        writable,
-        entries,
-        helpers,
-        workers,
-        len(names) + len(extra) + 1,
-        source,
-        cinema,
-        recursion,
-        bound_worker,
-        control_locals=control_locals, live_controls=live_controls, project_bindings=project_bindings,
+        writable, entries, helpers, workers, first, source, cinema, recursive=recursive,
+        options=options, evidence=evidence, control_locals=control_locals,
+        live_controls=live_controls, project_bindings=project_bindings,
     )
     routes, unsafe, unstable, notes, private = core.frame_routes(
         tree_analysis(), source, project_bindings, entries, custom,
@@ -169,27 +153,17 @@ def expand_waits(
 
     code, edits, compiled, blocked, guarded, skipped, notes = core.compile_editor(
         tree_analysis(), _analysis(), effects, helpers, event_catalog, scope(code), scope(source),
-        dict(names=names, identifiers=identifiers, film=cinema, local=local_code,
+        dict(options, names=names, identifiers=identifiers, film=cinema, local=local_code,
              includes=list((local_files or {}).values()), document=lambda: snapshot(root),
-             recursive=[(name, row[0]) for name, row in recursion.entries.items()],
-             floor=recursion.floor, registry=frame_controls, shapes=shape_inputs or {},
-             markers=set(markers), timed_markers=timed_markers, timed=timed_models(),
-             screens=screen_callbacks is not None, allow_doodads=bool(doodads)),
+             recursive=[(name, row[0]) for name, row in recursive.items()],
+             screens=screen_callbacks is not None),
     )
-    published = publish_batch(
-        compiled, staging=staging, staged_bindings=trial_bindings, overlays=overlays,
-        inferred_slots=inferred_slots, screen_plans=screens, allow_doodads=bool(doodads),
-    )
+    publish_family(compiled, workers, recursive, evidence)
     apply(root, edits)
-    for owner, name, prefix, worker, count, widths in published:
-        if prefix is None:
-            workers[owner] = (name, worker, count, widths)
-        else:
-            recursion.entries[name] = (owner, name, prefix + worker, count, widths, "")
     unsafe.extend(blocked)
     report.extend(notes)
     install, callbacks = extra_entries(
-        workers, extra + list(recursion.entries.values()), report
+        workers, extra + list(recursive.values()), report
     )
     declarations = []
     if library_loops:

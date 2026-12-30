@@ -52,7 +52,7 @@ print('PASS Recovery AST and conservative loop array overwrites')
 import xml.etree.ElementTree as ET
 from ums_scenario.compiler.custom import (editable_callbacks, bind_local_entries,
     install_lazy, sync_callbacks, lazy_callbacks)
-from ums_scenario.waits import wait_worker
+from ums_scenario.waits import helper_graph, wait_worker
 
 lazy = """
 trigger pending = null;
@@ -79,7 +79,7 @@ bool onBlink(bool testConds, bool runActions) {
 entries = list(custom_entries(lazy, {"onBlink"}))
 files, mirrors = editable_callbacks(ET.Element("TriggerData"), lazy, {}, entries)
 workers = {}
-bound, report = bind_local_entries(files,entries,{},workers,17,lazy,False,None,wait_worker)
+bound, report = bind_local_entries(files,entries,helper_graph(""),workers,17,lazy,False)
 assert bound == {"onBlink":[(17,"pending")]}, report
 assert workers[17][2] == 3 and workers[17][3]["int"] == 3
 assert "return UMSW_Run17();" in sync_callbacks(lazy,{},files,mirrors,bound)

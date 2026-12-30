@@ -1,6 +1,7 @@
 //! Publish editor workers and fallback guards as one paired Galaxy/XML pass.
 //! Keep source offsets in declaration order until all workers are audited.
 //! A rejected handler must not contribute helper coverage or dispatch IDs.
+pub mod local;
 use super::{document::handlers::Handlers, transaction::Transaction};
 use ums_galaxy::{
     frames::{
@@ -42,19 +43,16 @@ struct Attempt {
 }
 
 impl Environment<'_> {
-    fn build(
+    fn expand(
         &self,
         ast: &mut Analysis<'_>,
-        job: &mut Job,
+        body: &str,
+        nested: bool,
         owners: &Owners,
-    ) -> Result<Attempt, Failure> {
-        let effects = self.frame.effects;
-        let code = &self.frame.source.code;
-        job.check(effects, self.helpers)
-            .map_err(Failure::InvalidPlan)?;
-        let (body, chain, children) = if job.nested {
+    ) -> Result<ums_recovery::analysis::compile::Batch, Failure> {
+        if nested {
             let frame = Frame {
-                body: &job.body,
+                body,
                 source: self.original,
                 owner: self.floor,
                 ..self.frame.clone()
@@ -72,10 +70,23 @@ impl Environment<'_> {
                     partition: false,
                     allow_doodads: self.allow_doodads,
                 },
-            )?
+            )
         } else {
-            (job.body.clone(), vec![], vec![])
-        };
+            Ok((body.to_owned(), vec![], vec![]))
+        }
+    }
+
+    fn build(
+        &self,
+        ast: &mut Analysis<'_>,
+        job: &mut Job,
+        owners: &Owners,
+    ) -> Result<Attempt, Failure> {
+        let effects = self.frame.effects;
+        let code = &self.frame.source.code;
+        job.check(effects, self.helpers)
+            .map_err(Failure::InvalidPlan)?;
+        let (body, chain, children) = self.expand(ast, &job.body, job.nested, owners)?;
         let plan = job
             .prepare(effects, code, &body)
             .map_err(Failure::InvalidPlan)?;

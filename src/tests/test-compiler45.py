@@ -3,7 +3,7 @@ from pathlib import Path
 from ums_scenario.frontend.recovery_ast import index
 from ums_scenario.compiler.custom import bind_local_entries, lazy_callbacks, install_lazy
 from ums_scenario.compiler.entry import event_values, is_player_response
-from ums_scenario.waits import wait_worker
+from ums_scenario.waits import helper_graph, wait_worker
 from ums_scenario.analysis.call_graph import custom_entries
 
 # The only use after creation must be the immediate asynchronous dispatch.
@@ -44,7 +44,7 @@ def compile_files(source):
     files = {Path("actions.galaxy"): source}
     entries = list(custom_entries(source, {"Work", "OnEvent"}))
     workers = {}
-    bound, log = bind_local_entries(files,entries,{},workers,17,source,False,None,wait_worker)
+    bound, log = bind_local_entries(files,entries,helper_graph(""),workers,17,source,False)
     return bound, workers, log, next(iter(files.values()))
 
 

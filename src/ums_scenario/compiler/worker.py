@@ -92,3 +92,17 @@ def publish_batch(batch, *, staging, staged_bindings, overlays, inferred_slots,
                 inferred_slots.record_steps(slot, steps)
         published.append((slot, target, prologue, worker, count, widths))
     return published
+
+
+def publish_family(compiled, workers, recursive, evidence, live_controls=None):
+    """Expose the committed registration and editor batches to the remaining host passes."""
+    explicit = []
+    published = publish_batch(compiled, control_slots=explicit, **evidence)
+    for owner, name, prefix, worker, count, widths in published:
+        if prefix is None:
+            workers[owner] = (name, worker, count, widths)
+        else:
+            recursive[name] = (owner, name, prefix + worker, count, widths, "")
+    if live_controls is not None:
+        for owner, _, cell in explicit:
+            live_controls.setdefault(cell, set()).add(owner)

@@ -11,15 +11,81 @@ use crate::{
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
 use ums_galaxy::frames::editor::Candidates;
 use ums_map::gui::{
-    dispatch::{Batch, Environment},
+    dispatch::{
+        local::{Binding, Project},
+        Batch, Environment, Worker,
+    },
     transaction::Patch,
 };
 use ums_recovery::analysis::compile::{Features, Frame};
 
+macro_rules! field {
+    ($args:ident,$name:literal) => {
+        $args
+            .get_item($name)?
+            .ok_or_else(|| PyValueError::new_err(concat!("Missing editor input ", $name)))?
+            .extract()?
+    };
+}
+
+type Output = (u32, String, Option<String>, Finished);
+fn export(workers: Vec<Worker>) -> Vec<Output> {
+    workers
+        .into_iter()
+        .map(|(slot, name, pre, worker)| (slot, name, pre, finished(worker)))
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn environment<'a>(
+    args: &Bound<'_, PyDict>,
+    effects: &'a Effects,
+    helpers: &'a HelperIndex,
+    events: &'a EventCatalog,
+    source: &'a FrameSource,
+    original: &'a FrameSource,
+    registry: Option<&'a FrameControls>,
+    local: &'a str,
+) -> PyResult<Environment<'a>> {
+    let frame = Frame {
+        owner: 0,
+        name: "",
+        body: "",
+        source: &source.0,
+        effects: &effects.0,
+        catalog: &events.0,
+        registry: registry.map(|s| &s.0),
+        readers: Some(helpers.3.clone()),
+        shapes: field!(args, "shapes"),
+        controls: Default::default(),
+        bind: false,
+        staging: true,
+        film: field!(args, "film"),
+        timed: field!(args, "timed"),
+    };
+    let features = Features {
+        markers: field!(args, "markers"),
+        timed: field!(args, "timed_markers"),
+        screen_plans: field!(args, "screens"),
+        overlays: true,
+    };
+    let env = Environment {
+        frame,
+        features,
+        original: &original.0,
+        local,
+        helpers: &helpers.0,
+        floor: field!(args, "floor"),
+        allow_doodads: field!(args, "allow_doodads"),
+    };
+
+    Ok(env)
+}
+
 type ResultSet = (
     String,
     Vec<Patch>,
-    Vec<(u32, String, Option<String>, Finished)>,
+    Vec<Output>,
     Vec<String>,
     usize,
     usize,
@@ -38,18 +104,11 @@ pub fn compile_editor(
     original: &FrameSource,
     args: &Bound<'_, PyDict>,
 ) -> PyResult<ResultSet> {
-    macro_rules! field {
-        ($name:literal) => {
-            args.get_item($name)?
-                .ok_or_else(|| PyValueError::new_err(concat!("Missing editor input ", $name)))?
-                .extract()?
-        };
-    }
     let py = args.py();
     let code = &source.0.code;
-    let names: Vec<String> = field!("names");
-    let identifiers = field!("identifiers");
-    let film = field!("film");
+    let names: Vec<String> = field!(args, "names");
+    let identifiers = field!(args, "identifiers");
+    let film = field!(args, "film");
     let candidates = py
         .allow_threads(|| Candidates::scan(&effects.0, code, &names, identifiers, &helpers.0))
         .map_err(PyValueError::new_err)?;
@@ -61,8 +120,8 @@ pub fn compile_editor(
     let (jobs, libraries) = py
         .allow_threads(|| candidates.jobs(film, spans))
         .map_err(PyValueError::new_err)?;
-    let mut recursive = field!("recursive");
-    let includes: Vec<String> = field!("includes");
+    let mut recursive = field!(args, "recursive");
+    let includes: Vec<String> = field!(args, "includes");
     let batch = if jobs.is_empty() {
         Batch::new(None, &names).map_err(PyValueError::new_err)?
     } else {
@@ -75,50 +134,25 @@ pub fn compile_editor(
             .allow_threads(|| Batch::new(Some(&xml), &names))
             .map_err(PyValueError::new_err)?;
         drop(xml);
-        let registry: Option<PyRef<'_, FrameControls>> = field!("registry");
-        let frame = Frame {
-            owner: 0,
-            name: "",
-            body: "",
-            source: &source.0,
-            effects: &effects.0,
-            catalog: &events.0,
-            registry: registry.as_ref().map(|s| &s.0),
-            readers: Some(helpers.3.clone()),
-            shapes: field!("shapes"),
-            controls: Default::default(),
-            bind: false,
-            staging: true,
-            film,
-            timed: field!("timed"),
-        };
-        let features = Features {
-            markers: field!("markers"),
-            timed: field!("timed_markers"),
-            screen_plans: field!("screens"),
-            overlays: true,
-        };
-        let local: String = field!("local");
-        let env = Environment {
-            frame,
-            features,
-            original: &original.0,
-            local: &local,
-            helpers: &helpers.0,
-            floor: field!("floor"),
-            allow_doodads: field!("allow_doodads"),
-        };
+        let registry: Option<PyRef<'_, FrameControls>> = field!(args, "registry");
+        let local: String = field!(args, "local");
+        let env = environment(
+            args,
+            effects,
+            helpers,
+            events,
+            source,
+            original,
+            registry.as_deref(),
+            &local,
+        )?;
         ast.with(py, |a| batch.compile(a, env, jobs, &mut recursive))?;
         batch
     };
     let (source, edits, out) = tree.with(py, move |a| {
         batch.finish(a, code, &includes, recursive, libraries)
     })?;
-    let workers = out
-        .workers
-        .into_iter()
-        .map(|(slot, name, pre, worker)| (slot, name, pre, finished(worker)))
-        .collect();
+    let workers = export(out.workers);
     Ok((
         source,
         edits.patches(),
@@ -128,4 +162,55 @@ pub fn compile_editor(
         out.skipped,
         out.notes,
     ))
+}
+
+type LocalResult = (Vec<Binding>, Vec<Output>, Vec<(usize, String)>, Vec<String>);
+
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+pub fn compile_local(
+    tree: &RecoveryAnalysis,
+    ast: &RecoveryAnalysis,
+    effects: &Effects,
+    helpers: &HelperIndex,
+    events: &EventCatalog,
+    source: &FrameSource,
+    index: &crate::registrations::CallbackIndex,
+    args: &Bound<'_, PyDict>,
+) -> PyResult<LocalResult> {
+    let py = args.py();
+    let files: Vec<(String, bool)> = field!(args, "files");
+    let paths: Vec<String> = field!(args, "paths");
+    let entries = field!(args, "entries");
+    let first = field!(args, "first");
+    let controls = field!(args, "controls");
+    let registry: Option<PyRef<'_, FrameControls>> = field!(args, "registry");
+    let env = environment(
+        args,
+        effects,
+        helpers,
+        events,
+        source,
+        source,
+        registry.as_deref(),
+        "",
+    )?;
+    let callbacks = tree.with(py, |a| {
+        a.local_callbacks(
+            &effects.0,
+            files.clone(),
+            entries,
+            &source.0.code,
+            helpers.1.iter().cloned().collect(),
+        )
+    })?;
+    let project = Project {
+        callbacks: &callbacks,
+        index: &index.0,
+        paths: &paths,
+        files: &files,
+        controls: &controls,
+    };
+    let out = ast.with(py, |a| project.compile(a, env, first))?;
+    Ok((out.bindings, export(out.workers), out.updates, out.notes))
 }

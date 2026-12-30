@@ -1,6 +1,5 @@
 """Compile explicit map-owned TriggerCreate callbacks from editable local files."""
 
-from collections import defaultdict
 from pathlib import Path
 from textwrap import dedent
 
@@ -31,69 +30,36 @@ def prototypes(bindings, dispatch=""):
 
 
 def bind_local_entries(
-    files, entries, helpers, workers, first, source, cinema, recursion, compile_worker, control_locals=None, live_controls=None, project_bindings=None
+    files, entries, helpers, workers, first, source, cinema, *, recursive=None,
+    options=None, evidence=None, control_locals=None, live_controls=None, project_bindings=None,
 ):
-    """Assign a separate resumable worker to each stable registration of a callback."""
+    """Compile each local callback once for all of its stable registrations."""
     if not files or not entries:
         return {}, []
     from ..frontend.recovery_ast import _analysis, tree_analysis
-    from .entry import dispatch_entry
+    from .entry import event_catalog
+    from .lifetimes import timed_models
+    from .pending_ui import scope
+    from .worker import publish_family
 
-    effects = current_effects()
     paths = list(files)
-    sources = [(text, path == LAZY) for path, text in files.items()]
-    callbacks = core.LocalCallbacks(tree_analysis(), effects, sources, entries, source, set(helpers))
-    patches = defaultdict(list)
-    result = {}
-    reports = []
     if project_bindings is None:
         project_bindings = core.CallbackIndex(source)
-    analysis = _analysis()
-    for i, (name, handles, file, line, private) in enumerate(callbacks.targets()):
-        path = paths[file]
-        previous = recursion.entries.copy() if recursion else None
-        estimates = []
-        try:
-            body, entry, nested, edits = callbacks.prepare(
-                analysis, effects, project_bindings, i, first
-            )
-            if nested:
-                body, _ = recursion.expand(body, helpers)
-            pending = {}
-            control_slots = []
-            for owner, handle in enumerate(handles, first):
-                typed = (control_locals or {}).get(name)
-                opts = {"control_locals": typed, "control_slots": control_slots} if typed else {}
-                worker, count, fields = compile_worker(handle, body, owner, source, cinema, **opts)
-                if entry:
-                    worker = dispatch_entry(worker,owner,entry)
-                if len(worker.encode("utf8")) > core.MAX_WORKER_BYTES:
-                    raise ValueError("callback worker exceeds 256 KiB")
-                if fields.get("actor"):
-                    estimates.append(f"EstimatedActor\t{fields['actor']}\t{name} factory only, animation phase unavailable")
-                pending[owner] = (handle, worker, count, fields)
-        except (ValueError, RecursionError) as exc:
-            if recursion:
-                recursion.entries = previous
-            reports.append(f"CustomRisk\t{line}\t{path.as_posix()} {name} ({exc})")
-            continue
-        reports.extend(estimates)
-        if private:
-            reports.append(f"PrivateCallback\t{first}\t{name}")
-        for owner, variable, cell in control_slots:
-            if live_controls is not None:
-                live_controls.setdefault(cell, set()).add(owner)
-            reports.append(f"WaitControl48\t{owner}\t{name}\t{variable}\t{cell}")
-        workers.update(pending)
-        bindings = list(enumerate(handles, first))
-        result[name] = bindings
-        patches[path].extend(edits)
-        reports.append(
-            f"CustomWait\t{count}\t{path.as_posix()}:{line} {name} via {', '.join(handles)}"
-        )
-        first += len(handles)
-    files.update({path: core.callback_patch(files[path], edits) for path, edits in patches.items()})
-    return result, reports
+    if options is None:
+        options = dict(floor=first + len(entries), registry=None, shapes={}, markers=set(),
+                       timed_markers=set(), timed=timed_models(), allow_doodads=True)
+    if evidence is None:
+        evidence = dict(staging={}, staged_bindings=None, overlays={}, inferred_slots=None,
+                        screen_plans=None, allow_doodads=True)
+    pairs, compiled, updates, notes = core.compile_local(
+        tree_analysis(), _analysis(), current_effects(), helpers, event_catalog, scope(source),
+        project_bindings, dict(options, film=cinema, screens=False, first=first,
+            files=[(files[path], path == LAZY) for path in paths],
+            paths=[path.as_posix() for path in paths], entries=entries, controls=control_locals or {}),
+    )
+    publish_family(compiled, workers, recursive if recursive is not None else {}, evidence, live_controls)
+    files.update({paths[i]: text for i, text in updates})
+    return dict(pairs), notes
 
 
 def editable_callbacks(root, code, files, entries):

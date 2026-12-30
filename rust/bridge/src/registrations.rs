@@ -1,12 +1,9 @@
-use crate::{effects::Effects, queries::analysis::RecoveryAnalysis};
 use pyo3::{exceptions::PyValueError, prelude::*};
-use ums_galaxy::frames::registrations::local;
 use ums_galaxy::frames::{
     dynamic,
     gui::Edit,
     registrations::{self, Names},
 };
-use ums_recovery::analysis::callbacks::Callbacks;
 
 #[pyclass(frozen)]
 struct DynamicObserver(dynamic::Observer);
@@ -61,49 +58,6 @@ impl CallbackIndex {
     }
 }
 
-type Target = (String, Vec<String>, usize, usize, bool);
-
-#[pyclass(frozen)]
-struct LocalCallbacks(Callbacks);
-
-#[pymethods]
-impl LocalCallbacks {
-    #[new]
-    fn new(
-        py: Python<'_>,
-        tree: &RecoveryAnalysis,
-        effects: &Effects,
-        files: Vec<(String, bool)>,
-        entries: Vec<local::Request>,
-        source: &str,
-        helpers: Names,
-    ) -> PyResult<Self> {
-        tree.with(py, move |a| {
-            a.local_callbacks(&effects.0, files, entries, source, helpers)
-                .map(Self)
-        })
-    }
-    fn targets(&self) -> Vec<Target> {
-        self.0
-            .targets
-            .iter()
-            .map(|f| (f.name.clone(), f.handles.clone(), f.file, f.line, f.private))
-            .collect()
-    }
-    fn prepare(
-        &self,
-        py: Python<'_>,
-        ast: &RecoveryAnalysis,
-        effects: &Effects,
-        registry: &CallbackIndex,
-        id: usize,
-        first: usize,
-    ) -> PyResult<local::Edits> {
-        ast.with(py, |a| {
-            self.0.prepare(a, &effects.0, &registry.0, id, first)
-        })
-    }
-}
 #[pyfunction]
 fn callback_patch(source: &str, edits: Vec<Edit>) -> PyResult<String> {
     registrations::patch(source, edits).map_err(PyValueError::new_err)
@@ -111,7 +65,6 @@ fn callback_patch(source: &str, edits: Vec<Edit>) -> PyResult<String> {
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<CallbackIndex>()?;
     module.add_class::<DynamicObserver>()?;
-    module.add_class::<LocalCallbacks>()?;
     module.add_function(wrap_pyfunction!(callback_patch, module)?)?;
     Ok(())
 }

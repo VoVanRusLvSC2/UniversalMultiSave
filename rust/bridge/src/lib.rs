@@ -301,6 +301,7 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(decode_entry, module)?)?;
     module.add_class::<effects::Effects>()?;
     module.add_function(wrap_pyfunction!(editor::compile_editor, module)?)?;
+    module.add_function(wrap_pyfunction!(editor::compile_local, module)?)?;
     module.add_function(wrap_pyfunction!(effects::custom_entries, module)?)?;
     module.add_function(wrap_pyfunction!(effects::suspending, module)?)?;
     module.add_function(wrap_pyfunction!(statements, module)?)?;
