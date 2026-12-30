@@ -27,6 +27,7 @@ pub(super) fn verify(index: &Bodies, rows: &[String]) -> Check<usize> {
             return Err(format!("Missing wait control binding {cell}"));
         }
     }
+    borrowed(index, rows)?;
     for row in rows_of::<5>(rows, "ScrollFrame50")? {
         scroll(index, rows, &entries, row)?
     }
@@ -34,6 +35,20 @@ pub(super) fn verify(index: &Bodies, rows: &[String]) -> Check<usize> {
         label(index, rows, &entries, row)?
     }
     Ok(entries.len())
+}
+
+// A borrowed member also lives in the parked worker. Require its original
+// mailbox and a real store after a park in that body.
+fn borrowed(index: &Bodies, rows: &[String]) -> Check<()> {
+    for [owner, cell, local, mailbox] in crate::transfer::registry::coverage::frame_borrows(rows)? {
+        let body = index.worker(owner)?;
+        if count(body, &format!("{local}={mailbox};"))? != 1
+            || parked(body, owner, &format!("{cell}[uwSlot]={local};"))?.is_empty()
+        {
+            return Err(format!("Unbound window worker {owner}.{local}"));
+        }
+    }
+    Ok(())
 }
 
 fn calls_on(body: &[&str], name: &str, local: &str) -> usize {
@@ -238,4 +253,36 @@ pub(super) fn variants(index: &Bodies, rows: &[String]) -> Check<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{endpoints, lex};
+    use super::*;
+    #[test]
+    fn borrowed_frame_requires_a_matching_store_after_park() {
+        let source = "bool UMSW_Run8(){ a=mail; UMSW_Park(8,1,d,t); uwDatacontrol2[uwSlot]=a; }";
+        let rows = vec![
+            "WaitControl48\t8\tmove\ta\tuwDatacontrol2".into(),
+            "FrameField50\tControl\tp[i0]\t7\tint1\tc_triggerControlTypeImage\t0\tp[0]=1".into(),
+            "BorrowedSlot48\tControl\tp[i0]\tclaim".into(),
+            "FrameBorrow50\tControl\tp[i0]\t1\tmove:a:mail".into(),
+        ];
+
+        let valid = |text: &str, rows: &[String]| {
+            let words = lex(text).unwrap();
+            let ends = endpoints(&words).unwrap();
+            borrowed(&Bodies::new(&words, &ends), rows).is_ok()
+        };
+        assert!(valid(source, &rows));
+        assert!(!valid(source, &rows[1..]));
+        assert!(!valid(source, &rows[..3]));
+        for bad in [
+            source.replace("a=mail", "a=other"),
+            source.replace("Park(8", "Park(9"),
+            source.replace("control2", "control1"),
+        ] {
+            assert!(!valid(&bad, &rows));
+        }
+    }
 }

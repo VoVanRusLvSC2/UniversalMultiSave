@@ -131,6 +131,19 @@ pub(super) fn compile(
         } else {
             None
         };
+        let frame = if frame.is_some() && evidence.borrowed.contains(&key) {
+            let record = p.frame_windows.borrow_record(path, |cb, local| {
+                p.locals.get(cb).is_some_and(|ids| ids.contains(local))
+            });
+            if let Some(record) = record {
+                notes.push(record);
+                frame
+            } else {
+                None
+            }
+        } else {
+            frame
+        };
         steps.push(emitter.emit(&field, &mut notes, None, |_| Widget {
             frame: frame.clone(),
             ..Default::default()

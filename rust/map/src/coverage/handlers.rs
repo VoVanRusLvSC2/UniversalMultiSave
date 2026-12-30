@@ -558,7 +558,7 @@ impl Compiler<'_> {
         panels
             .registered
             .frame_windows
-            .bind(&output.runtime.frames.notes);
+            .bind_with_workers(&output.runtime.frames.notes, &output.notes);
         output
             .notes
             .extend(crate::library::bindings::published_reports(

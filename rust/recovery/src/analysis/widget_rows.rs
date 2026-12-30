@@ -105,6 +105,80 @@ fn events(w: &Value) -> Result<Events, Failure> {
         reverse: decode(&w["reverseClicks"])?,
     })
 }
+// A worker may animate several literal children of one suspended window.
+// Recover only the type of each individual source publication here. The
+// window compiler must still match every cell, key, owner and worker slot.
+// These additions cannot authorize an ordinary loop reconstruction.
+fn frame_types(
+    w: &Value,
+    workers: &ums_galaxy::transfer::registry::cursor::Workers,
+    selected: &[usize],
+    registry: &mut Registry,
+) -> Result<Names, Failure> {
+    let mut frame_only = Names::new();
+    if w.get("factoryOrigins").is_none() {
+        return Ok(frame_only);
+    }
+    let mut origins = HashMap::new();
+    for row in rows(w, "factoryOrigins")? {
+        let site = number(&row[0])?;
+        origins
+            .entry(site)
+            .and_modify(|v| *v = None)
+            .or_insert(Some(&row[1]));
+    }
+    let mut counts = HashMap::new();
+    for (field, _) in &workers.records {
+        *counts.entry(field).or_insert(0usize) += 1;
+    }
+    for &i in selected {
+        let (field, makers) = &workers.records[i];
+        let [maker] = makers.as_slice() else { continue };
+        let Some(kind @ ("Image" | "Label")) = maker.strip_prefix("libNtve_gf_CreateDialogItem")
+        else {
+            continue;
+        };
+        let Some(entry) = registry.controls.get_mut(field) else {
+            continue;
+        };
+        let Some(host) = entry.sites.values().next() else {
+            continue;
+        };
+        let n = entry.sites.len();
+        if n < 2
+            || counts[field] != 1
+            || !field.ends_with("[]")
+            || entry.unknown_write
+            || entry.destroyed
+            || !entry.retirements.is_empty()
+            || !entry.anchors.is_empty()
+            || !entry.native.is_empty()
+            || entry.registrations.len() != n
+            || entry.registrations.iter().collect::<BTreeSet<_>>().len() != n
+            || host.is_empty()
+            || host == "?"
+            || entry.sites.values().any(|owner| owner != host)
+        {
+            continue;
+        }
+        let native = format!("c_triggerControlType{kind}");
+        if !entry.sites.keys().all(|site| {
+            origins.get(site).copied().flatten().is_some_and(|origin| {
+                origin["factory"] == *maker
+                    && origin["inferred"] == native
+                    && origin["declared"] == ""
+            })
+        }) {
+            continue;
+        }
+        for &site in entry.sites.keys() {
+            entry.native.insert(site, Names::from([native.clone()]));
+        }
+        frame_only.insert(field.clone());
+    }
+    Ok(frame_only)
+}
+
 /// A callback is only eligible if its constructor, local and every alias
 /// belong to this include. Worker imports do not change the main registry.
 pub(super) fn worker_profiles(
@@ -129,7 +203,8 @@ pub(super) fn worker_profiles(
     };
     let (selected, types) = workers.select(&data.sites);
     data.native.extend(types);
-    let registry = data.compile().map_err(Failure::InvalidPlan)?;
+    let mut registry = data.compile().map_err(Failure::InvalidPlan)?;
+    let frame_only = frame_types(w, &workers, &selected, &mut registry)?;
     let mut summaries = vec![];
     for idx in selected {
         let r = &records[idx];
@@ -158,7 +233,7 @@ pub(super) fn worker_profiles(
                 frame_candidates.insert(c.name.clone(), c.origin.clone());
             }
         })
-        .filter(|c| c.private_worker())
+        .filter(|c| !frame_only.contains(&c.name) && c.private_worker())
         .map(|c| (c.name, c.origin))
         .collect())
 }
@@ -505,6 +580,56 @@ fn family(r: &Value) -> Result<Family, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn borrowed_images_are_typed_only_with_all_local_origins() {
+        use serde_json::json;
+        use ums_galaxy::transfer::registry::cursor::Workers;
+        let field = "gv_images[]";
+        let maker = "libNtve_gf_CreateDialogItemImage";
+        let workers = Workers {
+            records: vec![(field.into(), vec![maker.into()])],
+            borrowed: Names::from([field.into()]),
+            ..Default::default()
+        };
+        let build = |peer: &str| {
+            Inventory {
+                sites: vec![
+                    (field.into(), "Control".into(), "owner".into()),
+                    (field.into(), "Control".into(), peer.into()),
+                ],
+                registrations: vec![
+                    (field.into(), "Control".into(), 11),
+                    (field.into(), "Control".into(), 17),
+                ],
+                ..Default::default()
+            }
+            .compile()
+            .unwrap()
+        };
+        let image = json!({"factory":maker,"inferred":"c_triggerControlTypeImage","declared":""});
+        let facts = json!({"factoryOrigins":[[0,image],[1,image]]});
+        let mut registry = build("owner");
+        assert!(frame_types(&facts, &workers, &[0], &mut registry)
+            .unwrap()
+            .contains(field));
+        assert_eq!(registry.controls[field].gap(true), "");
+        assert!(frame_types(&facts, &workers, &[0], &mut build("peer"))
+            .unwrap()
+            .is_empty());
+        for origins in [
+            json!([[0, image]]),
+            json!([[0, image], [0, image], [1, image]]),
+            json!([[0,image],[1,{"factory":maker,"inferred":"c_triggerControlTypeLabel","declared":""}]]),
+        ] {
+            let w = json!({"factoryOrigins":origins});
+            let mut registry = build("owner");
+            assert!(frame_types(&w, &workers, &[0], &mut registry)
+                .unwrap()
+                .is_empty());
+            assert!(registry.controls[field].native.is_empty());
+        }
+    }
+
     #[test]
     fn texture_sequences_keep_order_and_empty_entries() {
         let row = serde_json::json!(["panel","prefix",1,3,[{"name":"img","column":null,"kind":"Image","args":["x",{"values":["b",""]}]}]]);

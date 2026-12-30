@@ -32,6 +32,8 @@ fn compare(mut native: Vec<String>, report: &str) -> io::Result<()> {
                 category,
                 "DirectClaim48"
                     | "BorrowedSlot48"
+                    | "FrameField50"
+                    | "FrameBorrow50"
                     | "RelativeHost50"
                     | "WidgetFactory"
                     | "WidgetPreflight"

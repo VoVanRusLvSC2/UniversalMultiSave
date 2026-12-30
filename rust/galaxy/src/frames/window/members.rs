@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, HashMap};
 pub struct Windows {
     sources: HashMap<String, (String, Names)>,
     bound: HashMap<String, Member>,
+    borrowers: HashMap<String, Vec<(String, String, String)>>,
 }
 
 #[derive(Clone, Debug)]
@@ -74,15 +75,63 @@ impl Windows {
                 rejected.insert(f.clone());
             }
         }
-        sources.retain(|f, _| !rejected.contains(f));
+        let mut borrowers = HashMap::<_, Vec<_>>::new();
+        for ((callback, local), fields, private) in &syntax.borrowed {
+            // A shared argument can also be fed from an unrelated family.
+            // That needs a joint reconstruction proof before it can qualify.
+            let ([field], [_, mailbox, name]) = (fields.as_slice(), private.as_slice()) else {
+                rejected.extend(fields.iter().cloned());
+                continue;
+            };
+            let pairs = borrowers.entry(field.clone()).or_default();
+            if callback != name
+                || !syntax.borrowed_only.contains(field)
+                || pairs
+                    .iter()
+                    .any(|(cb, id, _)| cb == callback && id == local)
+            {
+                rejected.insert(field.clone());
+            }
+            pairs.push((callback.clone(), local.clone(), mailbox.clone()));
+        }
+        sources.retain(|f, _| {
+            !rejected.contains(f)
+                && (!syntax.borrowed_only.contains(f) || borrowers.contains_key(f))
+        });
         Self {
             sources,
+            borrowers,
             ..Default::default()
         }
     }
 
     pub fn bind(&mut self, notes: &[String]) {
+        self.bind_with_workers(notes, &[]);
+    }
+
+    pub fn bind_with_workers(&mut self, notes: &[String], local: &[String]) {
         self.bound.clear();
+        // Local callbacks and projected workers are published separately.
+        // Every borrowed field needs a unique control codec for each reader.
+        let mut waits = HashMap::new();
+        for row in notes.iter().chain(local) {
+            let Some(data) = row.strip_prefix("WaitControl48\t") else {
+                continue;
+            };
+            let parts = data.split('\t').collect::<Vec<_>>();
+            let [owner, callback, variable, slot] = parts.as_slice() else {
+                continue;
+            };
+            if owner.parse::<u32>().is_ok_and(|n| n > 0)
+                && slot
+                    .strip_prefix("uwDatacontrol")
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .is_some_and(|n| n > 0)
+            {
+                *waits.entry((*callback, *variable)).or_insert(0usize) += 1;
+            }
+        }
+
         let mut rejected = Names::new();
         for line in notes {
             let Some(data) = line.strip_prefix("WindowMember50\t") else {
@@ -129,8 +178,37 @@ impl Windows {
                 rejected.insert(f);
             }
         }
-        self.bound
-            .retain(|f, m| !rejected.contains(f) && self.sources[f].1.len() == m.bits.len());
+        self.bound.retain(|f, m| {
+            !rejected.contains(f)
+                && self.sources[f].1.len() == m.bits.len()
+                && self.borrowers.get(f).is_none_or(|pairs| {
+                    pairs
+                        .iter()
+                        .all(|(cb, local, _)| waits.get(&(cb.as_str(), local.as_str())) == Some(&1))
+                })
+        });
+    }
+
+    pub fn borrow_record(
+        &self,
+        path: &str,
+        accepted: impl Fn(&str, &str) -> bool,
+    ) -> Option<String> {
+        let key = declaration(path);
+        self.bound.get(&key)?;
+        let pairs = self.borrowers.get(&key)?;
+        if !pairs.iter().all(|(cb, id, _)| accepted(cb, id)) {
+            return None;
+        }
+        let descriptors = pairs
+            .iter()
+            .map(|(cb, local, mailbox)| format!("{cb}:{local}:{mailbox}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        Some(format!(
+            "FrameBorrow50\tControl\t{path}\t{}\t{descriptors}",
+            pairs.len()
+        ))
     }
 
     pub fn resolve(
@@ -234,6 +312,41 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    #[test]
+    fn every_borrower_requires_a_unique_lowered_control_slot() {
+        let mut syntax = source();
+        syntax.borrowed_only.insert("gv_badges[]".into());
+        for reader in ["move", "hide"] {
+            syntax.borrowed.push((
+                (reader.into(), "arg".into()),
+                vec!["gv_badges[]".into()],
+                vec!["call".into(), format!("mail_{reader}"), reader.into()],
+            ));
+        }
+        let mut plan = Windows::from_syntax(&syntax);
+        let mut notes = rows();
+        notes.push("WaitControl48\t12\tmove\targ\tuwDatacontrol1".into());
+        let local = "WaitControl48\t13\thide\targ\tuwDatacontrol2".to_owned();
+        for worker in [
+            vec![],
+            vec![local.clone(), local.clone()],
+            vec![local.replace("arg", "other")],
+            vec![local.replace("control", "int")],
+        ] {
+            plan.bind_with_workers(&notes, &worker);
+            assert!(plan.bound.is_empty());
+        }
+        plan.bind_with_workers(&notes, &[local]);
+        assert_eq!(plan.bound["gv_badges[]"].bits.len(), 2);
+        assert!(plan
+            .borrow_record("gv_badges[i0]", |cb, _| cb == "move")
+            .is_none());
+        assert_eq!(
+            plan.borrow_record("gv_badges[i0]", |_, _| true).unwrap(),
+            "FrameBorrow50\tControl\tgv_badges[i0]\t2\tmove:arg:mail_move,hide:arg:mail_hide"
+        );
     }
 
     #[test]

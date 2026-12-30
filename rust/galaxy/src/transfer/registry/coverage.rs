@@ -188,6 +188,75 @@ impl Coverage {
     }
 }
 
+// A borrowed member must have a unique continuation for each source
+// callback. Check the same manifest before classification and after linking.
+pub(crate) fn frame_borrows(rows: &[String]) -> Result<Vec<[&str; 4]>, String> {
+    use std::collections::HashSet;
+    let paths = |tag: &str| {
+        rows.iter()
+            .filter_map(|s| s.strip_prefix(tag)?.split_once('\t').map(|r| r.0))
+            .collect::<HashSet<_>>()
+    };
+    let mut pending = paths("FrameField50\tControl\t");
+    let borrowed = paths("BorrowedSlot48\tControl\t");
+    pending.retain(|p| borrowed.contains(p));
+    let mut workers = HashMap::new();
+    for row in rows
+        .iter()
+        .filter_map(|r| r.strip_prefix("WaitControl48\t"))
+    {
+        let parts = row.split('\t').collect::<Vec<_>>();
+        let &[owner, callback, local, cell] = parts.as_slice() else {
+            return Err("Malformed wait control".into());
+        };
+        workers
+            .entry((callback, local))
+            .and_modify(|v| *v = None)
+            .or_insert(Some((owner, cell)));
+    }
+    let mut result = vec![];
+    let mut seen = HashSet::new();
+    for row in rows
+        .iter()
+        .filter_map(|r| r.strip_prefix("FrameBorrow50\t"))
+    {
+        let parts = row.split('\t').collect::<Vec<_>>();
+        let &["Control", path, number, csv] = parts.as_slice() else {
+            return Err("Malformed borrowed member".into());
+        };
+        let bad = || format!("Invalid borrowed window member {path}");
+        if !pending.remove(path) || number.parse::<usize>() != Ok(csv.split(',').count()) {
+            return Err(bad());
+        }
+        for item in csv.split(',') {
+            let triple = item.split(':').collect::<Vec<_>>();
+            let &[callback, local, mailbox] = triple.as_slice() else {
+                return Err(bad());
+            };
+            let Some((owner, cell)) = workers.remove(&(callback, local)).flatten() else {
+                return Err(bad());
+            };
+            if callback.is_empty()
+                || local.is_empty()
+                || mailbox.is_empty()
+                || !owner.parse::<u32>().is_ok_and(|n| n > 0)
+                || !cell
+                    .strip_prefix("uwDatacontrol")
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .is_some_and(|n| n > 0)
+                || !seen.insert((owner, cell))
+            {
+                return Err(bad());
+            }
+            result.push([owner, cell, local, mailbox]);
+        }
+    }
+    if !pending.is_empty() {
+        return Err("Missing borrowed window worker record".into());
+    }
+    Ok(result)
+}
+
 /// Slots refer to this immutable report only. Check row identity before
 /// generating edits so an earlier pass cannot promote a different field.
 pub fn finalize(
@@ -197,6 +266,7 @@ pub fn finalize(
     windows: &Windows,
 ) -> Result<Updates, String> {
     let facts = Coverage::read(rows)?;
+    frame_borrows(rows)?;
     let mut pending = BTreeMap::new();
     for (i, kind, path) in slots {
         let role = Role::parse(kind).ok_or("invalid registered UI role")?;
@@ -352,6 +422,32 @@ pub fn relative_checks(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn borrowed_frame_needs_every_worker_before_classification() {
+        let mut rows = vec![
+            "Partial\tControl\tp[i0]\tRegistered".to_owned(),
+            "FrameField50\tControl\tp[i0]\t7\tint1\tc_triggerControlTypeImage\t0\tp[0]=1".into(),
+            "BorrowedSlot48\tControl\tp[i0]\tclaim".into(),
+            "WaitControl48\t8\tmove\ta\tuwDatacontrol2".into(),
+            "FrameBorrow50\tControl\tp[i0]\t2\tmove:a:first,fade:b:second".into(),
+        ];
+        let valid = |rows: &[String]| {
+            finalize(
+                rows,
+                &[(0, "Control".into(), "p[i0]".into())],
+                &Controls::new(),
+                &Windows::new(),
+            )
+            .is_ok()
+        };
+        assert!(!valid(&rows[..4]));
+        assert!(!valid(&rows));
+        rows.push("WaitControl48\t9\tfade\tb\tuwDatacontrol1".into());
+        assert!(valid(&rows));
+        rows.push(rows[5].clone());
+        assert!(!valid(&rows));
+    }
+
     fn proof() -> Controls {
         Controls::from([(
             "a[2]".into(),
