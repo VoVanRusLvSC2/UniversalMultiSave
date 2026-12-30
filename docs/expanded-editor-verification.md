@@ -359,6 +359,12 @@ All 12 handler compilations passed both comparisons against independent R3055 re
 
 Two mixed rectangles in Star Party retain Partial status. Their geometry checks do not prove restoration of external effects on camera bounds, playable area, terrain and visibility. These comparisons do not measure gameplay or a reduction in the overall Partial count.
 
+## Visibility checks (R3175)
+
+Run `verify_fields handlers.json report.tsv` to compare grid order, source recipes, timed and table hooks, and camera observer counts. Pass the same independent report as the fourth argument to `verify_handlers handlers.json packed.SC2Map adapter.exe report.tsv` to check the packaged vision transaction, including preflight, capture, commit and readback. Omitting the report skips this additional transaction check.
+
+All 12 R3172 artifacts passed against R3055. The comparison covered 14 revealer fields and 132 camera sites across seven maps with camera bounds changes. The test checks generated code. It cannot confirm what each player actually sees after loading.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

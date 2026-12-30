@@ -134,12 +134,14 @@ fn rejects_stale_and_duplicate_listeners() {
 }
 
 fn main() -> io::Result<()> {
-    let [artifact, reference, adapter]: [PathBuf; 3] = env::args_os()
+    let mut args = env::args_os()
         .skip(1)
         .map(PathBuf::from)
-        .collect::<Vec<_>>()
+        .collect::<Vec<_>>();
+    let report = if args.len() == 4 { args.pop() } else { None };
+    let [artifact, reference, adapter]: [PathBuf; 3] = args
         .try_into()
-        .map_err(|_| invalid("Expected handlers.json packed.SC2Map adapter.exe"))?;
+        .map_err(|_| invalid("Expected handlers.json packed.SC2Map adapter.exe [report.tsv]"))?;
     let data: Value = serde_json::from_slice(&fs::read(artifact)?)?;
     if data["stage"] != "expanded-handlers" {
         return Err(invalid("Expected an Expanded handler artifact"));
@@ -167,6 +169,14 @@ fn main() -> io::Result<()> {
     let folder = stage.path().join("reference.SC2Map");
     ums_map::archive::stage(&reference, &folder, &adapter)?;
     let script = fs::read_to_string(folder.join("MapScript.galaxy"))?;
+    if let Some(path) = report {
+        let rows = fs::read_to_string(path)?
+            .lines()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        let words = stream(script.trim_start_matches('\u{feff}'))?;
+        ums_galaxy::vision::packed::transaction(&words, &rows).map_err(invalid)?;
+    }
     let expected = parking::inventory(script.trim_start_matches('\u{feff}')).map_err(invalid)?;
     for key in actual
         .region_codecs

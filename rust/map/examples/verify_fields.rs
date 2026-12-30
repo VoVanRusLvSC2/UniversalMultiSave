@@ -3,6 +3,8 @@
 //! the runtime codec, its status or the success of a subsequent restore.
 #[path = "support/clocks.rs"]
 mod clocks;
+#[path = "support/sight.rs"]
+mod sight;
 use serde_json::Value;
 use std::{collections::BTreeSet, env, fs, io, path::PathBuf};
 use ums_galaxy::storage::Field;
@@ -597,6 +599,7 @@ fn main() -> io::Result<()> {
     triggers(&data, &report)?;
     area_aliases(&data, &report)?;
     area_transfers(&data, &report)?;
+    sight::verify(&data, &report)?;
     sentinels(&data, &report)?;
     let expected = paths(&report);
     // External bank handles are diagnostics, never portable field values.
