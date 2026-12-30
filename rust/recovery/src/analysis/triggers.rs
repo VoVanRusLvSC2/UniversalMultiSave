@@ -106,7 +106,7 @@ pub struct Startup {
     pub names: Vec<String>,
     pub variable_units: bool,
     pub timers: Vec<String>,
-    pub listeners: Vec<Value>,
+    pub listeners: Vec<ums_galaxy::events::rewind::Listener>,
     pub units: Vec<i64>,
     pub unused: Vec<String>,
     pub linked_unused: BTreeSet<String>,

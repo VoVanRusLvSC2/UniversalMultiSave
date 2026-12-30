@@ -350,12 +350,9 @@ def expand(
         from ums_scenario.compiler.circles import instrument as instrument_circles
         runtime = instrument_circles(original, runtime, scripts, clock_keys, locals_.values())
     if expanded:
-        from ums_scenario.rewind import rewind_facts
-        event_plan = rewind_facts(before_workers + "\n" + runtime, scripts.point_ids)
-        _, retired, _, listeners = event_plan
-        verified_units = set(map(str,scripts.unit_ids))
-        scripts.placed_listeners = tuple(row for row in listeners
-                                         if row[2] in verified_units and row[1] not in retired)
+        event_plan, scripts.placed_listeners = _analysis().placed_plan(
+            before_workers + "\n" + runtime, list(scripts.point_ids), set(map(str, scripts.unit_ids))
+        )
     from ums_scenario.compiler.displaced import Handoffs
     if expanded:
         from ums_scenario.compiler.marker_clocks import observe as observe_marker_clocks
@@ -420,11 +417,13 @@ def expand(
             review += f"MarkerClock50\tPing\t{path}\t{number}\t{span}\n"
         review += clock_report
         review += library_report
-        import json
-        request = json.dumps((event_plan, list(scripts.required_listeners)), separators=(",", ":"))
-        panels = [(str(owner), local, child) for owner, local, child, *_ in scripts.local_panels or ()]
-        finish = (vars(lifecycle), panels, request, scripts.session_modes or {},
-                  repaint, visual_report, event_report, wait_report, clocks, has_workers, bool(scripts.camera_sites))
+        finish = dict(
+            hooks=vars(lifecycle), facts=event_plan, required=scripts.required_listeners,
+            panels=[(str(owner), local, child) for owner, local, child, *_ in scripts.local_panels or ()],
+            modes=scripts.session_modes or {}, repaint=repaint, visual_report=visual_report,
+            event_report=event_report, wait_report=wait_report, clocks=clocks,
+            has_workers=has_workers, camera=bool(scripts.camera_sites),
+        )
     else:
         finish = None
     trigger, load = startup.trigger, startup.action

@@ -312,7 +312,7 @@ def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), regio
                "bounds": region_events, "filters": timer_filters}
     result = json.loads(_analysis().startup(
         source, list(clock_keys), list(timer_fields),
-        (list(region_ids), list(point_ids), list(region_names), list(unit_ids), json.dumps(placed_listeners)),
+        (list(region_ids), list(point_ids), list(region_names), list(unit_ids), list(map(tuple, placed_listeners))),
         (list(unused_actions), list(linked), list(screen_callbacks)),
         tuple(value is not None for value in outputs.values()),
         (variable_units, library_startup, session_modes is not None, dynamic_circles, replacement_owners),

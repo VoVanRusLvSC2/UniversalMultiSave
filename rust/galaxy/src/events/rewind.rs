@@ -7,6 +7,18 @@ use std::sync::LazyLock;
 static PARTS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| sections(galaxy!("Rewind")));
 pub type Listener = (String, String, String, String, bool);
 pub type Facts = (Vec<String>, Vec<String>, Vec<String>, Vec<Listener>);
+/// Only stable placed-unit handles can be rebound after a world replacement.
+/// Preserve source order and multiplicity for the trigger identity proof.
+pub fn placed(facts: &Facts, units: &HashSet<String>) -> Vec<Listener> {
+    let retired: HashSet<_> = facts.1.iter().collect();
+    facts
+        .3
+        .iter()
+        .filter(|row| units.contains(&row.2) && !retired.contains(&row.1))
+        .cloned()
+        .collect()
+}
+
 #[derive(Default, Debug)]
 pub struct Patch {
     pub code: String,
@@ -168,4 +180,25 @@ mod tests {
             .unwrap_err()
             .contains("Missing generated subscription"));
     }
+}
+
+#[test]
+fn placed_rejects_retired_and_unverified_owners_without_collapsing_duplicates() {
+    let first: Listener = ("A".into(), "live".into(), "7".into(), String::new(), false);
+    let mut second: Listener = first.clone();
+    second.0 = "B".into();
+    let mut stale = second.clone();
+    stale.1 = "dead".into();
+    let mut missing = second.clone();
+    missing.2 = "8".into();
+    let facts = (
+        vec![],
+        vec!["dead".into()],
+        vec!["7".into(), "8".into()],
+        vec![first.clone(), stale, second.clone(), missing, first.clone()],
+    );
+    assert_eq!(
+        placed(&facts, &HashSet::from(["7".into()])),
+        vec![first.clone(), second, first]
+    );
 }

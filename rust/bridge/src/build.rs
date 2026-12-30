@@ -333,19 +333,22 @@ use std::collections::{HashMap, HashSet};
 use ums_map::publication::completion::{Expanded, Program};
 use ums_recovery::analysis::library_observers::Sources;
 type AuditInputs = (Sources, HashSet<String>, bool);
-type ExpandedInputs = (
-    ums_galaxy::transfer::lifecycle::Hooks,
-    Vec<ums_galaxy::frames::panels::Local>,
-    String,
-    HashMap<String, String>,
-    String,
-    String,
-    String,
-    String,
-    String,
-    bool,
-    bool,
-);
+#[derive(FromPyObject)]
+#[pyo3(from_item_all)]
+struct ExpandedInputs {
+    hooks: ums_galaxy::transfer::lifecycle::Hooks,
+    panels: Vec<ums_galaxy::frames::panels::Local>,
+    facts: ums_galaxy::events::rewind::Facts,
+    required: Vec<ums_galaxy::events::rewind::Listener>,
+    modes: HashMap<String, String>,
+    repaint: String,
+    visual_report: String,
+    event_report: String,
+    wait_report: String,
+    clocks: String,
+    has_workers: bool,
+    camera: bool,
+}
 type EditorInputs = (String, HashSet<String>, Vec<(String, String)>, bool);
 type ScriptInputs = (String, String, String, Option<bool>);
 
@@ -371,10 +374,11 @@ fn complete_scenario(
     let (load, required, external, films) = editor;
     let (bank_review, review) = reports;
     let (originals, helpers, strict) = audit;
-    let expanded = if let Some((
+    let expanded = if let Some(ExpandedInputs {
         hooks,
         panels,
-        request,
+        facts,
+        required,
         modes,
         repaint,
         visual_report,
@@ -383,10 +387,8 @@ fn complete_scenario(
         clocks,
         has_workers,
         camera,
-    )) = expanded
+    }) = expanded
     {
-        let (facts, required) =
-            serde_json::from_str(&request).map_err(|e| PyValueError::new_err(e.to_string()))?;
         let phase = ums_galaxy::transfer::lifecycle::handlers(
             &clocks,
             !events.is_empty(),

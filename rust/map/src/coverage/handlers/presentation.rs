@@ -60,23 +60,8 @@ impl Plan {
             &source,
             refs.points.iter().copied().map(i64::from).collect(),
         )?;
-        let verified = refs
-            .units
-            .iter()
-            .map(i32::to_string)
-            .collect::<std::collections::HashSet<_>>();
-        let retired = self
-            .facts
-            .1
-            .iter()
-            .collect::<std::collections::HashSet<_>>();
-        self.placed = self
-            .facts
-            .3
-            .iter()
-            .filter(|row| verified.contains(&row.2) && !retired.contains(&row.1))
-            .cloned()
-            .collect();
+        let verified = refs.units.iter().map(i32::to_string).collect();
+        self.placed = ums_galaxy::events::rewind::placed(&self.facts, &verified);
         let (code, count, patch) =
             document::conditions(&out.xml, &out.code).map_err(Failure::InvalidPlan)?;
         out.stage(patch)?;

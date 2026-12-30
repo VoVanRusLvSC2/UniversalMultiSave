@@ -277,6 +277,12 @@ In R3114, two separate processes compiled the Station handler inventory in 13.96
 
 R3123 rebuilt Station and KSP from the staged native completion pipeline. The two packed archives matched R2945 byte for byte. Station retained zero Partial entries and KSP retained 20. Both had zero Blocked and Unsupported entries. The export regression test also rejects a missing placed-unit listener before opening the destination. These checks cover packaging and handler wiring. Gameplay and the remaining ten maps were outside this run.
 
+## Placed listener checks
+
+R3126 replayed the shared Rust ownership filter against the original event facts and unit manifests in twelve existing handler artifacts (R3111 with the R3118 Fallen and Unitazo and R3119 Escape updates). All 94 retained subscriptions matched in source order, including multiplicity. The independent R2981 reports matched 9,286 fields. The packed scripts matched 1,836 worker entries and 9,388 wait sites. Listener matching checks the artifact against its input facts. It does not measure event delivery in SC2.
+
+R3127 also rebuilt Station with the typed startup and completion inputs. Its archive matched R2945 byte for byte. Run the new negative checks with `cargo test -p ums-map --example verify_handlers` and the matching bridge with `python src/tests/test-placed-events47.py` from an environment with `src` on PYTHONPATH.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

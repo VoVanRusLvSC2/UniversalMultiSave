@@ -126,6 +126,11 @@ print("PASS confirmed event arities still require stable filters and exact owner
 plan=rewind_facts(closed)
 events=plan[-1]
 assert len(events)==2
+from ums_scenario.frontend.recovery_ast import _analysis
+typed, subset = _analysis().placed_plan(closed, [], {events[0][2]})
+assert typed[3] == list(map(tuple, events))
+assert subset == [tuple(row) for row in events if row[2] == events[0][2]]
+assert not _analysis().placed_plan(closed + "void Stop(){TriggerDestroy(gt_watch);}", [], {"42", "55"})[1]
 assert not permanent_triggers(closed,placed_listeners=events[:1])
 assert not permanent_triggers(closed.replace("2.5","2.7"),placed_listeners=events)
 assert not permanent_triggers(closed.replace("2.5","Radius()"),placed_listeners=events)

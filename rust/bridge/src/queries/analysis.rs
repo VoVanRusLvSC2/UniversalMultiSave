@@ -23,7 +23,13 @@ pub(crate) struct RecoveryAnalysis {
     folder: Option<Files>,
 }
 
-type Placed = (Vec<i64>, Vec<i64>, Vec<String>, Vec<i64>, String);
+type Placed = (
+    Vec<i64>,
+    Vec<i64>,
+    Vec<String>,
+    Vec<i64>,
+    Vec<ums_galaxy::events::rewind::Listener>,
+);
 type Screens = (Vec<String>, Vec<String>, Vec<String>);
 type Observed = (bool, bool, bool, bool, bool);
 type Options = (bool, bool, bool, bool, bool);
@@ -120,6 +126,23 @@ impl RecoveryAnalysis {
     ) -> PyResult<(String, Claims)> {
         self.with(py, |a| a.scroll_publications(source, &libraries, tracked))
     }
+    fn placed_plan(
+        &self,
+        py: Python<'_>,
+        source: &str,
+        points: Vec<i64>,
+        units: std::collections::HashSet<String>,
+    ) -> PyResult<(
+        ums_galaxy::events::rewind::Facts,
+        Vec<ums_galaxy::events::rewind::Listener>,
+    )> {
+        self.with(py, |a| {
+            let facts = a.rewind_facts(source, points)?;
+            let placed = ums_galaxy::events::rewind::placed(&facts, &units);
+            Ok((facts, placed))
+        })
+    }
+
     fn rewind_facts(&self, py: Python<'_>, source: &str, points: Vec<i64>) -> PyResult<String> {
         self.json(py, |a| {
             a.rewind_facts(source, points)
@@ -560,7 +583,7 @@ impl RecoveryAnalysis {
         observe: Observed,
         options: Options,
     ) -> PyResult<String> {
-        let (regions, points, names, units, raw) = placed;
+        let (regions, points, names, units, listeners) = placed;
         let (unused, linked, screens) = ui;
         let (observe_timers, observe_ranges, observe_players, observe_bounds, filters) = observe;
         let (variable_units, library, modes, dynamic_circles, replacement_owners) = options;
@@ -571,7 +594,7 @@ impl RecoveryAnalysis {
             points,
             names,
             units,
-            listeners: serde_json::from_str(&raw).map_err(decode_error)?,
+            listeners,
             unused,
             linked_unused: linked.into_iter().collect(),
             screens,

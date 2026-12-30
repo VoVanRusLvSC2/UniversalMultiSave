@@ -230,7 +230,7 @@ impl Inputs<'_> {
                 units: ids(&self.refs.units),
                 variable_units: true,
                 timers: sorted(domains.timers.iter().cloned()),
-                listeners: self.placed.iter().map(|r| json!(r)).collect(),
+                listeners: self.placed.to_vec(),
                 screens: self.screens,
                 unused: sorted(self.dormant.unused.iter().cloned()),
                 linked_unused,

@@ -70,6 +70,34 @@ fn transfers(plan: &Value, reference: &str) -> io::Result<()> {
 mod phases;
 use phases::verify_phases;
 
+fn check_listeners(data: &Value) -> io::Result<usize> {
+    use ums_galaxy::events::rewind::{placed, Facts, Listener};
+    let units: Vec<i32> = serde_json::from_value(data["references"]["units"].clone())?;
+    let presentation = &data["presentation"];
+    let facts: Facts = serde_json::from_value(presentation["originalEvents"].clone())?;
+    let saved: Vec<Listener> = serde_json::from_value(presentation["placedListeners"].clone())?;
+    let verified = units.iter().map(i32::to_string).collect();
+    if placed(&facts, &verified) != saved {
+        return Err(invalid(
+            "Placed listener inventory differs from original event order or ownership",
+        ));
+    }
+    Ok(saved.len())
+}
+
+#[test]
+fn rejects_stale_and_duplicate_listeners() {
+    let row = serde_json::json!(["UnitDied", "watch", "7", "", false]);
+    let mut data = serde_json::json!({"references":{"units":[7]},
+        "presentation":{"originalEvents":[[],[],["7"],[row]],"placedListeners":[row]}});
+    assert_eq!(check_listeners(&data).unwrap(), 1);
+    data["presentation"]["placedListeners"] = serde_json::json!([row, row]);
+    assert!(check_listeners(&data).is_err());
+    data["presentation"]["placedListeners"] = serde_json::json!([row]);
+    data["presentation"]["originalEvents"][1] = serde_json::json!(["watch"]);
+    assert!(check_listeners(&data).is_err());
+}
+
 fn main() -> io::Result<()> {
     let [artifact, reference, adapter]: [PathBuf; 3] = env::args_os()
         .skip(1)
@@ -81,6 +109,7 @@ fn main() -> io::Result<()> {
     if data["stage"] != "expanded-handlers" {
         return Err(invalid("Expected an Expanded handler artifact"));
     }
+    let listeners = check_listeners(&data)?;
     let actual = parking::inventory(
         data["runtime"]
             .as_str()
@@ -143,7 +172,7 @@ fn main() -> io::Result<()> {
         script.trim_start_matches('\u{feff}'),
     )?;
     println!(
-        "{} workers, {} verified wait sites, {} region functions, {replay} replay helpers",
+        "{} workers, {} verified wait sites, {} region functions, {replay} replay helpers, {listeners} placed listeners",
         workers.len(),
         actual.sites,
         actual.region_codecs.len()
