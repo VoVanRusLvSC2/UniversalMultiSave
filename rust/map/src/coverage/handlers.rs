@@ -21,6 +21,7 @@ use ums_recovery::{
 };
 
 pub struct Module {
+    pub state: crate::gui::storage::State,
     pub wait_sites: usize,
     pub entry: entry::Entry,
     pub clocks: std::collections::BTreeMap<String, Vec<String>>,
@@ -48,7 +49,13 @@ impl Module {
             .iter()
             .chain(&out.runtime.frames.notes)
             .collect::<Vec<_>>();
-        json!({"stage":"expanded-handlers","map":self.entry.id,"slots":self.entry.slots,
+        let plan = &self.state.plan;
+        json!({"scriptStorage":{
+            "scope":"map-custom-scripts-and-local-includes",
+            "fields":plan.storage.fields,"handles":self.state.hints,
+            "sizes":plan.storage.external_sizes,"bankDiagnostics":plan.banks,
+            "warnings":plan.warnings
+        },"stage":"expanded-handlers","map":self.entry.id,"slots":self.entry.slots,
             "triggers":out.xml,"source":out.code,"includes":self.includes,
             "libraryClocks":self.clocks,"libraryOwners":out.runtime.owners,"cinema":self.cinema,"runtime":out.runtime.frames.script,"workers":out.runtime.frames.workers,"waitSites":self.wait_sites,"receipts":receipts,"notes":notes,
             "routes":out.routes,"controlSites":out.runtime.frames.sites,
@@ -102,7 +109,37 @@ impl Compiler<'_> {
                 .ok_or_else(|| Failure::InvalidPlan("Unknown retained source".into()))? =
                 replacement;
         }
-        if let Some((file, body)) = tree.private_dialogs(&bodies, &paths)? {
+        let aliases = ast
+            .script_scope(&bodies)?
+            .aliases
+            .into_iter()
+            .map(|(name, (kind, dims))| (name, kind, dims))
+            .collect();
+        let change = tree.private_dialogs(&bodies, &paths)?;
+        let mut files: Vec<_> = paths
+            .iter()
+            .zip(&bodies[1..])
+            .enumerate()
+            .map(|(i, (path, body))| {
+                let updated = change
+                    .as_ref()
+                    .filter(|(index, _)| *index == i + 1)
+                    .map_or(body, |(_, text)| text);
+                (path, updated.clone())
+            })
+            .collect();
+        files.sort_by_key(|(path, _)| *path);
+        let published = files.into_iter().map(|(_, body)| body).collect();
+        let state = crate::gui::storage::collect(
+            &ast,
+            &entry.document,
+            &bodies[0],
+            published,
+            Default::default(),
+            aliases,
+            &bodies,
+        )?;
+        if let Some((file, body)) = change {
             bodies[file] = body;
         }
         let (retained, source) =
@@ -185,6 +222,7 @@ impl Compiler<'_> {
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
+            state,
             wait_sites,
             entry,
             clocks: imported.clocks,
@@ -236,10 +274,12 @@ mod tests {
         let folder = temp.path().join("Campaign.SC2Map");
         fs::create_dir(&folder).unwrap();
         let xml = r#"<TriggerData><Root><Item Type="Trigger" Id="A"/></Root>
+            <Element Type="CustomScript" Id="B"><ScriptCode>int[3] progress; int stale;</ScriptCode></Element>
             <Element Type="Trigger" Id="A"><Identifier>Pay</Identifier>
             <Action Type="FunctionCall" Id="W"/></Element>
             <Element Type="FunctionCall" Id="W"><FunctionDef Library="Ntve" Id="00000242"/></Element></TriggerData>"#;
         let script = r#"include "TriggerLibs/NativeLib"
+int[3] progress;
 trigger gt_Pay;
 bool gt_Pay_Func(bool testConds, bool runActions) {
     if (!runActions) {return true;}
@@ -279,6 +319,10 @@ void InitMap() {
         let before = snapshot();
         let module = compile(&project, Path::new("unused"), &root, temp.path()).unwrap();
         assert_eq!(module.wait_sites, 1);
+        let artifact = module.artifact();
+        let fields = artifact["scriptStorage"]["fields"].as_array().unwrap();
+        assert_eq!(fields.len(), 1);
+        assert_eq!(fields[0][0], "progress[i0]");
         assert_eq!(module.output.runtime.frames.workers.len(), 1);
         assert_eq!(
             module

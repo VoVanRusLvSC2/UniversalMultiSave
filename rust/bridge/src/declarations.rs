@@ -70,6 +70,7 @@ type ExternalRows = (
     Vec<inventory::Variable>,
 );
 type Collected = (
+    std::collections::BTreeMap<String, &'static str>,
     ScriptRows,
     HashSet<String>,
     HashSet<String>,
@@ -83,7 +84,7 @@ fn script_project(
     py: Python<'_>,
     ast: &RecoveryAnalysis,
     xml: &str,
-    export: &str,
+    sources: Vec<String>,
     includes: Vec<String>,
     external: ExternalRows,
     aliases: Vec<inventory::Alias>,
@@ -94,12 +95,17 @@ fn script_project(
         records,
         variables,
     };
-    let plan = ast.with(py, move |a| {
-        ums_map::gui::storage::collect(a, xml, export, includes, inputs, aliases)
+    let export = sources
+        .first()
+        .ok_or_else(|| PyValueError::new_err("Missing map script"))?;
+    let state = ast.with(py, |a| {
+        ums_map::gui::storage::collect(a, xml, export, includes, inputs, aliases, &sources)
     })?;
+    let plan = state.plan;
     let data = plan.storage;
     let rows = (data.fields, data.roots, data.handles, data.external_sizes);
     Ok((
+        state.hints,
         rows,
         plan.local,
         plan.unused,

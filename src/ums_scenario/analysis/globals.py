@@ -275,8 +275,8 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         )
         from ..compiler.region_aliases import prove
         prove(result, sources)
-    rows, local, unused, active, banks, diagnostics = core.script_project(
-        ast, snapshot(root), exported, includes, _storage_parts(external), result._aliases())
+    hints, rows, local, unused, active, banks, diagnostics = core.script_project(
+        ast, snapshot(root), sources, includes, _storage_parts(external), result._aliases())
     result.warnings.extend(banks)
     result.warnings.extend(dependencies_log)
     result.warnings.extend(diagnostics)
@@ -289,10 +289,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         else:
             result.stock_members.pop(row[0], None)
     result._apply_storage(rows)
-    if result.roots:
-        # Pass actual roots rather than synthesizing a shadow GUI namespace.
-        hints, _, _ = core.handle_hints(sources, result.roots)
-        result.hints.update(hints)
+    result.hints.update(hints)
     # The stamped LastCreated expression now returns an int. Preserve the
     # semantic handle type proven before instrumentation for every consumer.
     if region_candidates:

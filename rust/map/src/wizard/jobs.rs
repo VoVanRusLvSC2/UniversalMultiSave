@@ -181,6 +181,13 @@ impl Request {
                     .iter()
                     .filter(|row| row.starts_with("Blocked\t"))
                     .count();
+                report["scriptStorage"] = serde_json::json!({
+                    "scope":"map-custom-scripts-and-local-includes",
+                    "fields":module.state.plan.storage.fields.len(),
+                    "handleHints":module.state.hints.len(),
+                    "warnings":module.state.plan.warnings,
+                    "bankDiagnostics":module.state.plan.banks
+                });
                 report["handlerCompilation"] = serde_json::json!({"workers":frames.workers.len(),"waitSites":module.wait_sites,"blocked":blocked,"notes":notes});
                 format!(
                     "{} workers, {} wait sites, {blocked} blockers",

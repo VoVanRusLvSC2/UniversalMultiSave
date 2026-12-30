@@ -41,6 +41,13 @@ fn blocks(xml: &str) -> Result<(Vec<String>, Vec<Script>), Failure> {
     Ok((ids, scripts))
 }
 
+pub struct State {
+    pub plan: Plan,
+    pub hints: std::collections::BTreeMap<String, &'static str>,
+}
+
+/// Storage sees rewritten declarations in publication order. Handle inference
+/// needs the original calls in execution order, before wrappers erase types.
 pub fn collect(
     ast: &Analysis<'_>,
     xml: &str,
@@ -48,11 +55,24 @@ pub fn collect(
     bodies: Vec<String>,
     external: Declarations,
     aliases: Vec<Alias>,
-) -> Result<Plan, Failure> {
+    originals: &[String],
+) -> Result<State, Failure> {
     let (libraries, scripts) = blocks(xml)?;
     let includes = ast.storage_sources(bodies)?;
-    project::collect(export, &includes, &libraries, &scripts, external, aliases)
-        .map_err(Failure::InvalidPlan)
+    let plan = project::collect(export, &includes, &libraries, &scripts, external, aliases)
+        .map_err(Failure::InvalidPlan)?;
+    let mut facts = ums_galaxy::handles::Evidence::default();
+    if !plan.storage.roots.is_empty() {
+        for source in originals {
+            facts
+                .collect(source, Some(&plan.storage.roots))
+                .map_err(Failure::InvalidPlan)?;
+        }
+    }
+    Ok(State {
+        plan,
+        hints: facts.hints,
+    })
 }
 
 #[cfg(test)]

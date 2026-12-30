@@ -72,6 +72,8 @@ cargo run --locked --release -p ums-map --example verify_handlers -- handlers.js
 
 [The native compiler](../rust/map/src/coverage/handlers.rs) stages the original, resolves its includes and compiles handler bodies in Rust using the bundled Recovery frontend. The JSON contains the rewritten source, triggers, local files, generated runtime, handler inventory, library clocks and diagnostics. Check the notes for deferred or blocked actions even when the command succeeds.
 
+The `scriptStorage` section lists candidate fields, array dimensions, inferred handle types and bank diagnostics for enabled custom scripts present in the export and map-local includes. Ordinary editor variables and external mod declarations are outside this section. An empty list can be valid on a GUI-only map. The wizard reports the counts in its analysis JSON. The [shared storage pass](../rust/map/src/gui/storage.rs) resolves declarations in publication order and infers handles from calls before wrapper insertion. These entries describe storage requirements. Only the complete build and restore checks establish checkpoint coverage.
+
 [The verifier](../rust/map/examples/verify_handlers.rs) reads the independently packaged map and parses the emitted Galaxy in both versions. It compares each worker ID, dispatch target and number of wait sites. It checks every parking call for a unique in-range continuation and a matching owner. Equal tables do not establish equivalent worker bodies or correct restoration of the whole world. The native CLI emits an intermediate module. Full Expanded map publication still uses the Python host for state discovery, adapter selection and final linking.
 
 ### Native handler comparison
