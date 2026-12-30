@@ -1,4 +1,5 @@
 //! Syntax facts consumed by native compilation and the read-only CLI.
+mod callbacks;
 use crate::{
     analysis::Analysis,
     query::{Cache, Policy, Session},

@@ -4,7 +4,7 @@ from collections import defaultdict
 from pathlib import Path
 from textwrap import dedent
 
-from ..analysis.call_graph import current_effects, functions, syntax
+from ..analysis.call_graph import current_effects, functions
 from ..parser.lexer import tokens
 from ..native import core
 from ..source import block
@@ -39,21 +39,13 @@ def bind_local_entries(
     """Assign a separate resumable worker to each stable registration of a callback."""
     if not files or not entries:
         return {}, []
-    from ..frontend.recovery_ast import _analysis, index
+    from ..frontend.recovery_ast import _analysis, tree_analysis
     from .entry import dispatch_entry
 
     effects = current_effects()
     paths = list(files)
-    sources = []
-    for path, text in files.items():
-        tree = index(text)
-        preambles = [] if tree["errors"] else [tuple(row) for row in tree["preambles"]]
-        sources.append((text, syntax(text), preambles, path == LAZY))
-    project = index(source)
-    constants = {key: int(value) for key, value in project["intConstants"]
-                 if value.isdecimal() and len(value) <= 9} if not project["errors"] else {}
-    lazy = {} if project["errors"] else dict(project["lazy"])
-    callbacks = core.LocalCallbacks(effects, sources, entries, lazy, constants, set(helpers))
+    sources = [(text, path == LAZY) for path, text in files.items()]
+    callbacks = core.LocalCallbacks(tree_analysis(), effects, sources, entries, source, set(helpers))
     patches = defaultdict(list)
     result = {}
     reports = []

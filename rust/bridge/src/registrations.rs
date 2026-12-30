@@ -1,7 +1,6 @@
 use crate::{effects::Effects, queries::analysis::RecoveryAnalysis};
 use pyo3::{exceptions::PyValueError, prelude::*};
-use std::collections::HashMap;
-use ums_galaxy::frames::{barriers::Constants, registrations::local};
+use ums_galaxy::frames::registrations::local;
 use ums_galaxy::frames::{
     dynamic,
     gui::Edit,
@@ -72,23 +71,18 @@ impl LocalCallbacks {
     #[new]
     fn new(
         py: Python<'_>,
+        tree: &RecoveryAnalysis,
         effects: &Effects,
-        files: Vec<local::Source>,
+        files: Vec<(String, bool)>,
         entries: Vec<local::Request>,
-        lazy: HashMap<String, String>,
-        constants: Constants,
+        source: &str,
         helpers: Names,
     ) -> PyResult<Self> {
-        let targets = py
-            .allow_threads(|| local::collect(&effects.0, files, entries, lazy))
-            .map_err(PyValueError::new_err)?;
-        Ok(Self(Callbacks {
-            targets,
-            constants,
-            helpers,
-        }))
+        tree.with(py, move |a| {
+            a.local_callbacks(&effects.0, files, entries, source, helpers)
+                .map(Self)
+        })
     }
-
     fn targets(&self) -> Vec<Target> {
         self.0
             .targets

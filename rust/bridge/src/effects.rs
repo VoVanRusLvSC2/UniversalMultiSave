@@ -1,7 +1,7 @@
-//! Translate Recovery tuples at the boundary. Source slicing stays with the host.
+//! Keep syntax projections in the project session, separate from worker analysis.
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use ums_galaxy::effects::{self, Range, Recovery, Site, Summary};
+use ums_galaxy::effects::{self, Range, Site, Summary};
 
 use crate::queries::analysis::RecoveryAnalysis;
 use ums_galaxy::frames::{accounting, editor, recursive::inventory};
@@ -30,18 +30,20 @@ impl Effects {
     fn helper_graph(
         &self,
         ast: &RecoveryAnalysis,
-        map: (String, Option<Recovery>),
-        includes: (String, Option<Recovery>),
+        tree: &RecoveryAnalysis,
+        sources: (String, String),
         dimensions: &Bound<'_, PyAny>,
         libraries: Vec<inventory::Named>,
         dependencies: &Bound<'_, PyAny>,
     ) -> PyResult<crate::inline::HelperIndex> {
         let py = dependencies.py();
-        let candidates = py
-            .allow_threads(|| {
-                inventory::Candidates::collect(&self.0, (&map.0, map.1), (&includes.0, includes.1))
-            })
-            .map_err(PyValueError::new_err)?;
+        let candidates = tree.with(py, |a| {
+            let (map, includes) = (&sources.0, &sources.1);
+            let primary = a.worker.syntax(a.cache, a.policy, map)?;
+            let local = a.worker.syntax(a.cache, a.policy, includes)?;
+            inventory::Candidates::collect(&self.0, (map, primary), (includes, local))
+                .map_err(ums_recovery::Failure::InvalidPlan)
+        })?;
         let globals = if candidates.needs_dimensions() {
             dimensions.call0()?.extract()?
         } else {
@@ -67,16 +69,16 @@ impl Effects {
         identifiers: std::collections::HashSet<String>,
         helpers: &crate::inline::HelperIndex,
         film: bool,
-        preambles: &Bound<'_, PyAny>,
+        tree: &Bound<'_, RecoveryAnalysis>,
     ) -> PyResult<(Vec<crate::editor::EditorJob>, editor::Libraries)> {
-        let py = preambles.py();
+        let py = tree.py();
         let candidates = py
             .allow_threads(|| {
                 editor::Candidates::scan(&self.0, source, &names, identifiers, &helpers.0)
             })
             .map_err(PyValueError::new_err)?;
         let spans = if candidates.needs_tree() {
-            preambles.call0()?.extract()?
+            tree.get().with(py, |a| a.editor_preambles(source))?
         } else {
             vec![]
         };
@@ -121,12 +123,18 @@ impl Effects {
         self.0.wait_calls(source).map_err(PyValueError::new_err)
     }
 
-    #[pyo3(signature=(source, recovery=None))]
-    fn functions(&self, source: &str, recovery: Option<Recovery>) -> PyResult<Vec<Output>> {
-        let results = self
-            .0
-            .functions(source, recovery)
-            .map_err(PyValueError::new_err)?;
+    fn functions(
+        &self,
+        py: Python<'_>,
+        tree: &RecoveryAnalysis,
+        source: &str,
+    ) -> PyResult<Vec<Output>> {
+        let results = tree.with(py, |a| {
+            let syntax = a.worker.syntax(a.cache, a.policy, source)?;
+            self.0
+                .functions(source, syntax)
+                .map_err(ums_recovery::Failure::InvalidPlan)
+        })?;
         Ok(results
             .into_iter()
             .map(|f| {
@@ -153,11 +161,11 @@ pub fn suspending(definitions: Vec<Summary>) -> std::collections::HashSet<String
 use ums_galaxy::triggers::Registration;
 
 #[pyfunction]
-#[pyo3(signature=(source, suspenders, recovery=None))]
 pub fn custom_entries(
+    py: Python<'_>,
+    tree: &RecoveryAnalysis,
     source: &str,
     suspenders: std::collections::HashSet<String>,
-    recovery: Option<Vec<Registration>>,
 ) -> PyResult<Vec<Registration>> {
-    ums_galaxy::triggers::entries(source, &suspenders, recovery).map_err(PyValueError::new_err)
+    tree.with(py, move |a| a.callback_entries(source, &suspenders))
 }

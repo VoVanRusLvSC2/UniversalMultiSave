@@ -1,4 +1,4 @@
-"""Index functions from tokens and propagate suspension effects through calls."""
+"""Index functions from Recovery and propagate suspension effects through calls."""
 
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -40,25 +40,13 @@ class Function:
     body_end: int
 
 
-def syntax(source):
-    from ..frontend.recovery_ast import index
-    if "{" not in source:
-        return None
-    tree = index(source)
-    if tree["errors"]:
-        return None
-    return (
-        [(pos, name) for pos, _, name in tree["functions"]],
-        [(pos, owner, name) for pos, _, owner, name, _ in tree["calls"]],
-    )
-
-
 def functions(source):
     """Use Recovery declaration and call nodes, mapping offsets back to original tokens."""
     if "{" not in source:
         return
+    from ..frontend.recovery_ast import tree_analysis
     engine = current_effects()
-    for name, kind, args, body, line, start, sites, waits in engine.functions(source, syntax(source)):
+    for name, kind, args, body, line, start, sites, waits in engine.functions(tree_analysis(), source):
         yield Function(name, kind, source[slice(*args)], source[slice(*body)], line,
                        sites, waits, start, body[0], body[1])
 
@@ -76,11 +64,6 @@ def describe(sources):
 
 def custom_entries(source, helpers):
     """Report custom trigger subscriptions whose callbacks can suspend outside GUI workers."""
-    from ..frontend.recovery_ast import index
-    tree = index(source)
+    from ..frontend.recovery_ast import tree_analysis
     candidates = set(helpers).union(LIBRARY_WAITS, DEPENDENCY_WAITS.get())
-    registrations = None
-    if not tree["errors"]:
-        registrations = [(node["handle"], node["callback"], node["line"])
-                         for node in tree["triggers"] if node["callback"]]
-    yield from core.custom_entries(source, candidates, registrations)
+    yield from core.custom_entries(tree_analysis(), source, candidates)

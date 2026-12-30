@@ -2,7 +2,7 @@
 
 import xml.etree.ElementTree as ET
 
-from .analysis.call_graph import current_effects, custom_entries, functions, syntax
+from .analysis.call_graph import current_effects, custom_entries, functions
 from .analysis.dependencies import library_helpers
 from .compiler.worker import wait_worker
 from .native import core
@@ -25,9 +25,9 @@ from .source import block, gui_actions, gui_order, trigger_nodes
 def helper_graph(code, local_code=""):
     """Find map helpers that may suspend, including callers without a direct Wait."""
     from .analysis.region_readers import DEPENDENCY_FUNCTIONS
-    from .frontend.recovery_ast import _analysis
+    from .frontend.recovery_ast import _analysis, tree_analysis
     return current_effects().helper_graph(
-        _analysis(), (code, syntax(code)), (local_code, syntax(local_code)),
+        _analysis(), tree_analysis(), (code, local_code),
         lambda: dimensions(code + "\n" + local_code),
         list(library_helpers().items()), DEPENDENCY_FUNCTIONS.get(),
     )
@@ -152,16 +152,6 @@ def extra_entries(workers, entries, report):
     return install, callbacks
 
 
-def editor_preambles(code):
-    """Only request Recovery ranges when an editor action label is missing."""
-    from .frontend.recovery_ast import index
-    tree = index(code)
-    if tree["errors"]:
-        return []
-    return [(tree["functions"][owner][2], start, cond, guard, end)
-            for start, cond, guard, end, owner in tree["preambles"]]
-
-
 def expand_waits(
     root, code, cinema=False,
     local_code="", local_files=None, regions=(),
@@ -261,8 +251,9 @@ def expand_waits(
         helpers = helper_graph(code, "\n".join((local_files or {}).values()))
     effects = current_effects()
     identifiers = {"gt_" + (node.findtext("Identifier") or "") for node in order}
+    from .frontend.recovery_ast import tree_analysis
     jobs, library_waits = effects.editor_jobs(
-        code, names, identifiers, helpers, cinema, lambda: editor_preambles(code)
+        code, names, identifiers, helpers, cinema, tree_analysis()
     )
 
     def compile_editor(name, body, owner):
