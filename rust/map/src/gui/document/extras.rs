@@ -14,7 +14,7 @@ use ums_recovery::{analysis::Analysis, Failure};
 fn has(node: Node<'_, '_>, tag: &str) -> bool {
     children(node).any(|n| n.has_tag_name(tag))
 }
-fn owned(node: Node<'_, '_>, owner: &str) -> bool {
+pub(super) fn owned(node: Node<'_, '_>, owner: &str) -> bool {
     node.attribute("Library")
         .is_none_or(|s| s.is_empty() || s == owner)
 }
@@ -32,27 +32,23 @@ fn references(node: Node<'_, '_>, tag: &str, owner: &str) -> Vec<String> {
         })
         .collect()
 }
-fn calls(scope: &Scope<'_, '_>, owner: &str) -> Calls {
-    Calls::new(
-        scope
-            .calls
-            .iter()
-            .map(|&i| {
-                let node = scope.nodes[i];
-                let natives = children(node)
-                    .filter(|n| {
-                        n.has_tag_name("FunctionDef") && n.attribute("Library") == Some("Ntve")
-                    })
-                    .map(|n| identity(n).1)
-                    .collect();
-                let refs = children(node)
-                    .filter(|n| n.attribute("Type") == Some("FunctionCall") && owned(*n, owner))
-                    .map(|n| identity(n).1)
-                    .collect();
-                (identity(node).1, !active(node), natives, refs)
-            })
-            .collect(),
-    )
+pub(super) fn call_rows(scope: &Scope<'_, '_>, owner: &str) -> Vec<crate::gui::actions::Call> {
+    scope
+        .calls
+        .iter()
+        .map(|&i| {
+            let node = scope.nodes[i];
+            let natives = children(node)
+                .filter(|n| n.has_tag_name("FunctionDef") && n.attribute("Library") == Some("Ntve"))
+                .map(|n| identity(n).1)
+                .collect();
+            let refs = children(node)
+                .filter(|n| n.attribute("Type") == Some("FunctionCall") && owned(*n, owner))
+                .map(|n| identity(n).1)
+                .collect();
+            (identity(node).1, !active(node), natives, refs)
+        })
+        .collect()
 }
 
 #[derive(Default)]
@@ -88,7 +84,7 @@ fn project(root: Node<'_, '_>) -> Result<(Editor, Addresses), String> {
             ));
         }
         editor.libraries.push(Library {
-            calls: calls(&scope, &id),
+            calls: Calls::new(call_rows(&scope, &id)),
             id,
             triggers,
         });
@@ -108,7 +104,7 @@ fn project(root: Node<'_, '_>) -> Result<(Editor, Addresses), String> {
         ));
     }
     if !editor.actions.is_empty() {
-        editor.calls = calls(&scope, &id);
+        editor.calls = Calls::new(call_rows(&scope, &id));
         editor.ids = scope.used;
     }
     Ok((editor, addresses))

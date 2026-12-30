@@ -1,6 +1,6 @@
 """Compile resumable call frames and wait continuations."""
 
-import xml.etree.ElementTree as ET
+from .editor_transaction import apply, snapshot
 
 from .analysis.call_graph import current_effects, custom_entries, functions
 from .analysis.dependencies import library_helpers
@@ -19,7 +19,7 @@ from .compiler.custom import (
 from .compiler.dynamic import instrument_dynamic
 from .compiler.custom import install_lazy
 from .compiler.frames import MAX_OWNERS, frame_io
-from .source import block, gui_order, trigger_nodes
+from .source import gui_order
 
 
 def helper_graph(code, local_code=""):
@@ -38,46 +38,13 @@ MAX_EXPANDED_BYTES = core.MAX_EXPANDED_BYTES
 flatten_calls = core.flatten_calls
 
 
-def _call_ids(node, owner):
-    return [ref.get("Id", "") for ref in node
-            if ref.get("Type") == "FunctionCall" and ref.get("Library", "") in ("", owner)]
-
-
-def _call_rows(root):
-    calls = root.findall("Element[@Type='FunctionCall']")
-    owner = root.get("Id", "")
-    return calls, [
-        (e.get("Id", ""), e.find("Disabled") is not None,
-         [d.get("Id", "") for d in e.findall("FunctionDef[@Library='Ntve']")],
-         _call_ids(e, owner))
-        for e in calls
-    ]
-
-
-def _guard_graph(root):
-    calls, rows = _call_rows(root)
-    owner = root.get("Id", "")
-    uses = [
-        ref.get("Id", "") for definition in root.findall("Element")
-        for ref in definition.iter() if ref is not definition
-        and ref.get("Type") == "FunctionCall" and ref.get("Library", "") in ("", owner)
-    ]
-    return calls, core.GuiCalls(rows, uses)
-
-
-def guard_waits(root, node, body, snapshot=None):
-    """Apply guards to unshared editor calls only after the script and XML agree."""
-    calls, graph = snapshot or _guard_graph(root)
-    body, edits = graph.guarded(_call_ids(node, root.get("Id", "")), body)
-    for index, statement in edits:
-        action = calls[index]
-        branch = action.find("SubFunctionType")
-        action[:] = []
-        ET.SubElement(action, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123")
-        if branch is not None:
-            action.append(branch)
-        ET.SubElement(action, "ScriptCode").text = block(statement)
-    return body, len(edits)
+def guard_waits(root, node, body):
+    """Apply a single guard using the same ownership checks as a full build."""
+    index = [item for item in root if isinstance(item.tag, str)].index(node)
+    handlers = core.EditorHandlers(snapshot(root), [], index)
+    result = handlers.guard("", body)
+    apply(root, handlers.patches())
+    return result
 
 
 def editor_entries(root, code, next_owner, helpers, shape_inputs):
@@ -86,7 +53,6 @@ def editor_entries(root, code, next_owner, helpers, shape_inputs):
     from .compiler.entry import event_catalog
     from .compiler.lifetimes import timed_models
 
-    from .editor_transaction import apply, snapshot
 
     code, edits, workers = core.compile_extras(
         _analysis(), current_effects(), event_catalog, helpers, code, next_owner,
@@ -147,7 +113,6 @@ def expand_waits(
         )
     if len(names) > MAX_OWNERS:
         raise ValueError(f"Expanded supports {MAX_OWNERS} map triggers.")
-    nodes = trigger_nodes(names, root)
     helpers = helper_graph(code, local_code)
     code, extra = editor_entries(root, code, len(names) + 1, helpers, shape_inputs)
     workers = {}
@@ -216,20 +181,11 @@ def expand_waits(
         plans = screens if screen_callbacks is not None and eligible_include(local_code, body) else None
         return bound_worker(name, body, owner, code, cinema, screen_plans=plans)
 
-    # Each successful guard changes a private definition. Shared definitions
-    # are read-only, so all fallback handlers can use the same graph.
-    snapshot = None
-    def guard(node, body):
-        nonlocal snapshot
-        if snapshot is None:
-            snapshot = _guard_graph(root)
-        return guard_waits(root, node, body, snapshot)
-
+    # Resolve references against the original tree and publish all edits together.
+    handlers = core.EditorHandlers(snapshot(root), names) if jobs else None
     patches = []
-    present = {e.get("Id") for e in root.findall("Element")}
     for job in jobs:
         name, owner = job.name, job.owner
-        node = nodes[name]
         previous_entries = recursion.entries.copy()
         try:
             compiled, targets, notes = job.build(
@@ -237,7 +193,7 @@ def expand_waits(
             )
         except (ValueError, RecursionError) as exc:
             recursion.entries = previous_entries
-            count, n, edit, notes = job.fallback(str(exc), lambda body: guard(node, body))
+            count, n, edit, notes = job.fallback(str(exc), lambda body: handlers.guard(name, body))
             skipped += count
             unsafe.append(name)
             if edit:
@@ -247,20 +203,13 @@ def expand_waits(
             continue
         worker, num, counts = compiled
         uid, worker, invoke, edit = job.publish(worker)
-        if uid in present:
-            raise ValueError("Wait action ID collision.")
-        for act in node.findall("Action"):
-            node.remove(act)
-        ET.SubElement(node, "Action", Type="FunctionCall", Id=uid)
-        call = ET.SubElement(root, "Element", Type="FunctionCall", Id=uid)
-        ET.SubElement(
-            call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123"
-        )
-        ET.SubElement(call, "ScriptCode").text = block(invoke)
+        handlers.publish(name, uid, invoke)
         patches.append(edit)
         specialized.update(targets)
         workers[owner] = (name, worker, num, counts)
         report.extend(notes)
+    if handlers is not None:
+        apply(root, handlers.patches())
     # Declaration order defines owners, but patches use source offsets.
     patches.sort(key=lambda patch: patch[0])
     from .analysis.residual import helper_waits

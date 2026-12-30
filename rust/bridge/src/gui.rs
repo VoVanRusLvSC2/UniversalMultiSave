@@ -92,7 +92,7 @@ use ums_galaxy::frames::gui as workers;
 fn trigger_names(code: &str) -> PyResult<Vec<String>> {
     ums_galaxy::frames::handlers::names(code).map_err(PyValueError::new_err)
 }
-use gui::actions::{Call, Definition, Edge};
+use gui::actions::{Definition, Edge};
 
 #[pyfunction]
 fn detached_actions(
@@ -104,17 +104,28 @@ fn detached_actions(
     py.allow_threads(|| gui::actions::detached(library, &roots, &definitions))
 }
 
-#[pyclass(frozen)]
-struct GuiCalls(gui::guards::Guards);
+#[pyclass]
+struct EditorHandlers(gui::document::handlers::Handlers);
 
 #[pymethods]
-impl GuiCalls {
+impl EditorHandlers {
     #[new]
-    fn new(rows: Vec<Call>, uses: Vec<String>) -> Self {
-        Self(gui::guards::Guards::new(rows, uses))
+    #[pyo3(signature=(xml,names,single=None))]
+    fn new(py: Python<'_>, xml: &str, names: Vec<String>, single: Option<usize>) -> PyResult<Self> {
+        py.allow_threads(|| gui::document::handlers::Handlers::new(xml, &names, single))
+            .map(Self)
+            .map_err(PyValueError::new_err)
     }
-    fn guarded(&self, roots: Vec<String>, body: &str) -> PyResult<gui::guards::Edits> {
-        self.0.apply(&roots, body).map_err(PyValueError::new_err)
+    fn guard(&mut self, name: &str, body: &str) -> PyResult<(String, usize)> {
+        self.0.guard(name, body).map_err(PyValueError::new_err)
+    }
+    fn publish(&mut self, name: &str, uid: &str, invoke: &str) -> PyResult<()> {
+        self.0
+            .publish(name, uid, invoke)
+            .map_err(PyValueError::new_err)
+    }
+    fn patches(&mut self) -> Vec<gui::transaction::Patch> {
+        self.0.finish().patches()
     }
 }
 
@@ -174,7 +185,7 @@ fn extra_entry(
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(trigger_names, module)?)?;
-    module.add_class::<GuiCalls>()?;
+    module.add_class::<EditorHandlers>()?;
     module.add_function(wrap_pyfunction!(verify_editor_dispatch, module)?)?;
     module.add_function(wrap_pyfunction!(detached_actions, module)?)?;
     module.add_function(wrap_pyfunction!(compile_extras, module)?)?;

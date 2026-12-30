@@ -55,6 +55,19 @@ A query key covers the bundle, function and typed arguments. The on-disk namespa
 
 Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exercise syntax and linking without the Python host. The full map builder still uses Python to orchestrate analysis, field generation and verification. The Rust test loads the vendored SDK from the repository.
 
+## Expanded editor pipeline
+
+The host passes the source directory to the [entry transaction](../rust/map/src/gui/entry.rs). It matches the executable startup with the editable action, resolves human slots and returns the position of the load action **after** inserting bank preloads. Installation runs only in the private staging directory.
+
+| Pass | Input and output |
+| --- | --- |
+| [Callback projection](../rust/recovery/src/projection/callbacks.rs) | The project session reads Recovery trees in source order. It retains nullable handles, local constants, function owners and scalar offsets. Invalid syntax cannot authorize a private callback rewrite. |
+| [Library and action workers](../rust/map/src/gui/document/extras.rs) | Library scopes resolve independently. The planner compiles Galaxy before detaching startup delays and computes reachability with the removed edges excluded. A shared wait keeps its parameters. |
+| [Map trigger dispatch](../rust/map/src/gui/document/handlers.rs) | The planner resolves trigger identities and shared calls against the initial editor snapshot. Successful workers replace action references. A guarded wait keeps its branch annotation. |
+| [XML transaction](../rust/map/src/gui/transaction.rs) | Edits address original element ordinals, excluding comments. The native writer can splice XML directly. The [transitional host](../src/ums_scenario/editor_transaction.py) applies the same edits to retained editor nodes. |
+
+[Expanded orchestration](../src/ums_scenario/waits.py) still coordinates recursion, control bindings, worker publication and diagnostics in Python. The standalone preview requires these passes before it can build Expanded maps.
+
 ## Editor identities across exports
 
 The record pass uses the same Recovery declaration query as storage expansion. It matches each XML variable with its declaring structure, type and dimensions. For example, an XML maximum of 4 corresponds to an array of 5 cells. When a reference export is present, the root and member layout must agree before the working copy receives an identifier. Duplicate IDs and ambiguous names retain their original definitions.

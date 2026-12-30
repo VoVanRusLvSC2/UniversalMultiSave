@@ -4,6 +4,7 @@
 pub mod cinema;
 pub mod export;
 pub mod extras;
+pub mod handlers;
 use super::{
     placed, presentation as edit,
     transaction::{children, Transaction},
