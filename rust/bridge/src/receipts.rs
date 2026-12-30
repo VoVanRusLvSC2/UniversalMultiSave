@@ -73,3 +73,34 @@ pub(crate) fn export(workers: Vec<Worker>, allow: bool) -> PyResult<Output> {
     let out = Family::collect(workers, allow).map_err(PyValueError::new_err)?;
     Ok((out.primary, out.recursive, Receipts(out.receipts)))
 }
+
+/// Keep large Galaxy bodies native between compilation and assembly. Export
+/// only the owner/name pairs needed to route nested calls in the meantime.
+#[pyclass(module = "_ums_native")]
+pub(crate) struct Bodies(Option<(Vec<Row>, Vec<Row>)>);
+pub(crate) type Compiled = (Bodies, Receipts);
+impl Bodies {
+    fn rows(&self) -> PyResult<&(Vec<Row>, Vec<Row>)> {
+        self.0
+            .as_ref()
+            .ok_or_else(|| PyValueError::new_err("Frame bodies already consumed"))
+    }
+}
+#[pymethods]
+impl Bodies {
+    fn handles(&self) -> PyResult<Vec<(u32, String)>> {
+        Ok(self.rows()?.0.iter().map(|r| (r.0, r.1.clone())).collect())
+    }
+    fn children(&self) -> PyResult<Vec<(String, u32)>> {
+        Ok(self.rows()?.1.iter().map(|r| (r.1.clone(), r.0)).collect())
+    }
+    pub(crate) fn take(&mut self) -> PyResult<(Vec<Row>, Vec<Row>)> {
+        self.0
+            .take()
+            .ok_or_else(|| PyValueError::new_err("Frame bodies already consumed"))
+    }
+}
+pub(crate) fn compiled(workers: Vec<Worker>, allow: bool) -> PyResult<Compiled> {
+    let (main, children, receipts) = export(workers, allow)?;
+    Ok((Bodies(Some((main, children))), receipts))
+}

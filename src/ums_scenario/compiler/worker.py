@@ -86,15 +86,17 @@ def publish_details(receipts, *, staging, staged_bindings, overlays, inferred_sl
 
 def publish_family(compiled, workers, recursive, evidence, live_controls=None):
     """Keep receipts native until the full dispatcher has passed verification."""
-    primary, children, receipts = compiled
+    bodies, receipts = compiled
     if "receipts" in evidence:
         evidence["receipts"].append(receipts)
-    else:
-        explicit = []
-        publish_details(receipts, control_slots=explicit, **evidence)
-        if live_controls is not None:
-            for owner, _, cell in explicit:
-                live_controls.setdefault(cell, set()).add(owner)
+        evidence["bodies"].append(bodies)
+        return
+    primary, children = bodies.take()
+    explicit = []
+    publish_details(receipts, control_slots=explicit, **evidence)
+    if live_controls is not None:
+        for owner, _, cell in explicit:
+            live_controls.setdefault(cell, set()).add(owner)
     for owner, name, worker, count, widths in primary:
         workers[owner] = (name, worker, count, dict(widths))
     for owner, name, worker, count, widths in children:

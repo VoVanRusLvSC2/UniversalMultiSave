@@ -87,7 +87,7 @@ type PublishedFrame = (
 fn frame_runtime(
     py: Python<'_>,
     ast: &RecoveryAnalysis,
-    workers: Vec<Worker>,
+    mut workers: Vec<Worker>,
     fields: &Bound<'_, pyo3::types::PyDict>,
 ) -> PyResult<PublishedFrame> {
     use ums_map::gui::runtime::{Dispatch, Runtime};
@@ -103,7 +103,13 @@ fn frame_runtime(
             field!($name).extract()?
         };
     }
-    let extra: Vec<ums_map::gui::workers::Worker> = item!("extra");
+    let mut extra: Vec<ums_map::gui::workers::Worker> = item!("extra");
+    let bodies: Vec<PyRefMut<'_, crate::receipts::Bodies>> = item!("bodies");
+    for mut group in bodies {
+        let (main, children) = group.take()?;
+        ums_map::gui::assembly::append_workers(&mut workers, &mut extra, main, children)
+            .map_err(PyValueError::new_err)?;
+    }
     let regions = if extra
         .iter()
         .any(|w| w.4.iter().any(|(name, _)| name == "region"))

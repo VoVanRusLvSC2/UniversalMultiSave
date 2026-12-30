@@ -162,7 +162,9 @@ routes = {"known": ("Existing", None)}
 
 def duplicate_worker(ast, workers, fields):
     assert fields["finalize"] and any(slot[4] for group in fields["receipts"] for slot in group.slots())
-    extra = f"bool UMSW_Run{workers[0][0]}() {{ return true; }}"
+    assert not workers
+    owner = fields["bodies"][0].handles()[0][0]
+    extra = f"bool UMSW_Run{owner}() {{ return true; }}"
     return original_runtime(ast, workers, dict(fields, callbacks=[*fields["callbacks"], extra]))
 
 
@@ -171,7 +173,17 @@ def bad_receipt(mode):
         if mode == "duplicates":
             return original_runtime(ast, workers, dict(fields, receipts=fields["receipts"] * 2))
         if mode == "missing":
-            return original_runtime(ast, [], fields)
+            return original_runtime(ast, [], dict(fields, bodies=[]))
+        group, = fields["bodies"]
+        workers, children = group.take()
+        assert not children
+        try:
+            group.take()
+        except ValueError as exc:
+            assert "already consumed" in str(exc)
+        else:
+            raise AssertionError("frame bodies consumed twice")
+        fields = dict(fields, bodies=[])
         owner, handle, body, steps, widths = workers[0]
         if mode == "handle":
             handle += "_other"

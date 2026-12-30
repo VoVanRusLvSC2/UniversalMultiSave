@@ -7,7 +7,7 @@ use crate::{
     inline::HelperIndex,
     planning::FrameSource,
     queries::analysis::RecoveryAnalysis,
-    receipts::{export, Output},
+    receipts::{compiled, Compiled},
 };
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
 use ums_galaxy::frames::editor::Candidates;
@@ -78,7 +78,7 @@ fn environment<'a>(
 type ResultSet = (
     String,
     Vec<Patch>,
-    Output,
+    Compiled,
     Vec<String>,
     usize,
     usize,
@@ -145,7 +145,7 @@ pub fn compile_editor(
     let (source, edits, out) = tree.with(py, move |a| {
         batch.finish(a, code, &includes, recursive, libraries)
     })?;
-    let workers = export(out.workers, field!(args, "allow_doodads"))?;
+    let workers = compiled(out.workers, field!(args, "allow_doodads"))?;
     Ok((
         source,
         edits.patches(),
@@ -157,7 +157,7 @@ pub fn compile_editor(
     ))
 }
 
-type LocalResult = (Vec<Binding>, Output, Vec<(usize, String)>, Vec<String>);
+type LocalResult = (Vec<Binding>, Compiled, Vec<(usize, String)>, Vec<String>);
 
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
@@ -207,7 +207,7 @@ pub fn compile_local(
     let out = ast.with(py, |a| project.compile(a, env, first))?;
     Ok((
         out.bindings,
-        export(out.workers, field!(args, "allow_doodads"))?,
+        compiled(out.workers, field!(args, "allow_doodads"))?,
         out.updates,
         out.notes,
     ))

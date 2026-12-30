@@ -87,6 +87,7 @@ def expand_waits(
     from .frontend.recovery_ast import _analysis, tree_analysis
 
     receipts = []
+    bodies = []
     timed_markers = set()
 
     if local_files is not None:
@@ -120,7 +121,7 @@ def expand_waits(
     options = dict(floor=first + len(entries), registry=frame_controls, shapes=shape_inputs or {},
                    markers=set(markers), timed_markers=timed_markers, timed=timed_models(),
                    allow_doodads=bool(doodads))
-    evidence = dict(receipts=receipts)
+    evidence = dict(receipts=receipts, bodies=bodies)
     project_bindings = core.CallbackIndex(source) if entries else None
     custom, report = bind_local_entries(
         writable, entries, helpers, workers, first, source, cinema, recursive=recursive,
@@ -129,7 +130,7 @@ def expand_waits(
     )
     routes, unsafe, unstable, notes, private = core.frame_routes(
         tree_analysis(), source, project_bindings, entries, custom,
-        {owner: w[0] for owner, w in workers.items()}, worker_triggers is not None,
+        dict(pair for group in bodies for pair in group.handles()), worker_triggers is not None,
     )
     report.extend(notes)
     code = sync_callbacks(code, local_files, writable, mirrors, custom)
@@ -143,7 +144,7 @@ def expand_waits(
         tree_analysis(), _analysis(), effects, helpers, event_catalog, scope(code), scope(source),
         dict(options, names=names, identifiers=identifiers, film=cinema, local=local_code,
              includes=list((local_files or {}).values()), document=lambda: snapshot(root),
-             recursive=[(name, row[0]) for name, row in recursive.items()],
+             recursive=[row for group in bodies for row in group.children()],
              screens=screen_callbacks is not None),
     )
     publish_family(compiled, workers, recursive, evidence)
@@ -151,10 +152,6 @@ def expand_waits(
     unsafe.extend(blocked)
     report.extend(notes)
     # Keep extra owners, rewrites and the dispatcher in one native transaction.
-    additional = extra + [
-        (owner, name, body, steps, list(widths.items()), args)
-        for owner, name, body, steps, widths, args in recursive.values()
-    ]
     runtime, screen, control_sites, owners = emit_frames(
         workers, skipped, unsafe, observed=observed, regions=regions,
         doodads=doodads, startup_regions=startup_regions, window_report=report,
@@ -162,7 +159,7 @@ def expand_waits(
             code=code, local=local_code, names=set(names), receipts=receipts,
             slots={}, steps={}, screens={}, declarations=[], guarded=bool(guarded), callbacks=[],
             claims=(scroll_labels or {}) if wait_control_sites is not None else None,
-            extra=additional, effects=effects, catalog=event_catalog, source=scope(source),
+            extra=extra, bodies=bodies, effects=effects, catalog=event_catalog, source=scope(source),
             lazy=set(mirrors.get(LAZY, (None, {}))[1]) | set(private),
             bindings=list(custom.items()), timed=options["timed"],
             libraries={h: plan.candidate for h, plan in (library_loops or {}).items()},

@@ -11,6 +11,27 @@ use std::collections::BTreeSet;
 use ums_galaxy::frames::publish;
 use ums_recovery::{analysis::Analysis, mirrors, Failure};
 
+/// Preserve declaration order within each family. Startup workers precede
+/// recursive callbacks, whose empty argument list still needs a wrapper.
+pub fn append_workers(
+    primary: &mut Vec<ums_galaxy::schema::Worker>,
+    extra: &mut Vec<workers::Worker>,
+    main: Vec<super::receipts::Row>,
+    children: Vec<super::receipts::Row>,
+) -> Result<(), String> {
+    for (owner, name, body, steps, widths) in main {
+        primary.push(runtime::schema_worker(owner, name, body, steps, widths)?);
+    }
+    extra.extend(
+        children
+            .into_iter()
+            .map(|(owner, name, body, steps, widths)| {
+                (owner, name, body, steps, widths, Some(String::new()))
+            }),
+    );
+    Ok(())
+}
+
 pub struct Assembly<'a> {
     pub runtime: Runtime,
     pub dispatch: Dispatch,
@@ -106,5 +127,33 @@ impl Assembly<'_> {
         notes.append(&mut frames.notes);
         frames.notes = notes;
         Ok(ResultSet { frames, owners })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn families_preserve_schema_order_and_recursive_wrappers() {
+        let mut main = Vec::new();
+        let mut extra = vec![(3, "startup".into(), String::new(), 1, vec![], None)];
+        for (owner, child) in [(7, 9), (2, 10)] {
+            let row = |id| {
+                (
+                    id,
+                    format!("w{id}"),
+                    format!("body{id}"),
+                    3,
+                    vec![("int".into(), 2)],
+                )
+            };
+            append_workers(&mut main, &mut extra, vec![row(owner)], vec![row(child)]).unwrap();
+        }
+        assert_eq!(main.iter().map(|w| w.0).collect::<Vec<_>>(), [7, 2]);
+        assert_eq!(extra.iter().map(|w| w.0).collect::<Vec<_>>(), [3, 9, 10]);
+        assert_eq!(extra[1].5.as_deref(), Some(""));
+        assert_eq!(extra[2].2, "body10");
+        assert_eq!(main[0].4[0].1, 2);
     }
 }
