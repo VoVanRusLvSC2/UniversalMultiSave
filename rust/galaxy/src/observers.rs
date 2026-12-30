@@ -13,7 +13,7 @@ use std::sync::LazyLock;
 pub mod catalog;
 
 pub const API: &str = "A55E0401";
-pub const SCRIPT_ONLY: &[&str] = &["SoundAttachUnit"];
+pub const SCRIPT_ONLY: &[&str] = &["SoundAttachUnit", "SoundStop", "SoundStopAllTriggerSounds"];
 pub fn targets() -> impl Iterator<Item = &'static str> {
     catalog::GUI
         .iter()

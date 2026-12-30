@@ -233,6 +233,40 @@ pub(super) fn publish(
 mod tests {
     use super::*;
     #[test]
+    fn sound_stops_preserve_arguments_and_skip_user_definitions() {
+        use ums_recovery::query::{Cache, Policy, Session};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let api = crate::coverage::frontend(&root).unwrap();
+        let cache = Cache::default();
+        let mut vm = Session::new(api.bundle("worker").unwrap(), false);
+        let mut ast = Analysis {
+            frontend: &api,
+            worker: &mut vm,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let original = r#"void End() {
+    // SoundStop(null, false)
+    string example = "SoundStopAllTriggerSounds(false)";
+    SoundStop /* retire */ (GetVoice(), ShouldFade());
+    SoundStopAllTriggerSounds(false);
+}"#;
+        let observed = ast.observed_calls(original).unwrap();
+        assert_eq!(
+            observed,
+            original
+                .replace("SoundStop /*", "UMSX_SoundStop /*")
+                .replace(
+                    "    SoundStopAllTriggerSounds(",
+                    "    UMSX_SoundStopAllTriggerSounds("
+                )
+        );
+        assert_eq!(ast.observed_calls(&observed).unwrap(), observed);
+        let shadow = "void SoundStop(sound v,bool fade){} void End(sound a){ SoundStop(a,true); }";
+        assert_eq!(ast.observed_calls(shadow).unwrap(), shadow);
+    }
+
+    #[test]
     fn replay_needs_live_union_evidence_and_scalar_trigger_identity() {
         let mut regions = Regions::default();
         regions.listeners.unions.push((

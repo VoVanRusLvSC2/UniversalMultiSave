@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3411
+
+A script could stop a sound and save before its asynchronous waiter cleared the slot. The Recovery observer now routes native single and bulk stops through the scene registry. It retires handles before waking waiters. The 12 exported map scripts contain 141 routed single-stop calls, excluding definitions. The only direct single-stop calls left in each script are the wrapper itself and the runtime cleanup.
+
+UMS12 now compares a source listener mask with the sparse membership flags before player remapping. While the scene clock is held, it also compares the restored elapsed time with the saved journal. Make new saves on rebuilt copies of Ultimate Boss Battles, Mercs, Star Party, Roleplaying and Unitazophobia. Their `Bindings19` signatures changed. The other seven signatures stayed the same.
+
+All 12 builds passed startup, handler and field checks, empty UI replay and clock replay. The comparison with R3410 matched all 9,291 fields. Partial stayed at 143 with zero missing fields, downgrades, new Partial, Blocked, Unsupported or Unstable results. Escape retained 14 Partial and zero blocked handlers.
+
+From `src`, run `node tests/test-audio47.mjs` with an optional exported Galaxy script containing sound fields. All five matching packages passed template comparison and simulation. The tests cover 100 stop and reuse cycles, 128-slot replay, removed listener flags, departing players, pause and spatial fallback. The Rust suite passed 937 tests. The 22 sound fields remain Partial because the actual engine playhead and fading tails are unverified. These checks do not include SC2 or Battle.net gameplay.
+
 ## Native Windows batch R3410
 
 The Rust compiler at `cb29fc23` resolves a persistent button array whose literal slots belong to different startup windows. It checks each constructor, direct use and click registration. The generated owner selector returns an invalid dialog for vacant cells. Only proven occupied slots can be read by the scenario. The binding signature includes the sorted slot-to-window mapping.

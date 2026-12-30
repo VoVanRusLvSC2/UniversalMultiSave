@@ -4,6 +4,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 
+// Compare against the delivered code before running the trusted templates.
+// Never execute a map's arbitrary script inside the test process.
+const normalize=s=>s.replaceAll("\r\n","\n").trim();
+const packed=process.argv[2] ? normalize(fs.readFileSync(process.argv[2],"utf8")) : null;
 const src=trackedSource;
 let last;
 const bank=new Map();
@@ -29,11 +33,12 @@ for(const [type,def] of [["Unit",null],["Point",null],["Real",0],["SoundLink",nu
   a["UMS_Save"+type]=(k,v)=>bank.set(k,v);
   a["UMS_Load"+type]=k=>bank.get(k)??def;
 }
-for(const name of ["SceneNow","SoundPause","SoundSetVolume","SoundSetOffset","SoundSetPosition","SoundAttachUnit","HoldScene","RecordSound","SoundPlayOnUnit","SoundPlayOnUnitForPlayer","SoundPlayAtPoint","SoundPlayAtPointForPlayer","SoundSlot","ReplayedSound","SoundPlayForPlayer","SoundPlay","SceneIO"]){
+for(const name of ["SceneNow","SoundStop","SoundStopAllTriggerSounds","SoundDone","SoundPause","SoundSetVolume","SoundSetOffset","SoundSetPosition","SoundAttachUnit","HoldScene","RecordSound","SoundPlayOnUnit","SoundPlayOnUnitForPlayer","SoundPlayAtPoint","SoundPlayAtPointForPlayer","SoundSlot","ReplayedSound","SoundPlayForPlayer","SoundPlay","SceneIO"]){
   const body=src.match(new RegExp("^\\w+ UMSX_"+name+"\\(([^)]*)\\) \\{[^]*?^\\}","m"));
   assert(body,name);
+  if(packed) assert.equal(packed.split(normalize(body[0])).length,2,"Missing or duplicate packed "+name);
   const js=body[0].replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,p)=>"function "+n+"("+p.replace(/\w+ (\w+)/g,"$1")+")")
-    .replace(/^(\s*)(int|playergroup|string|bool|point|fixed|unit) /gm,"$1let ");
+    .replace(/^(\s*)(int|playergroup|string|bool|point|fixed|unit|sound) /gm,"$1let ");
   vm.runInNewContext(js,a);
 }
 bank.set("Audio25",1);
@@ -183,6 +188,7 @@ console.log("PASS checkpoint hold excludes elapsed IO, preserves authored pause 
 
 // Run the extra native-adapter checks against the real compacting SceneIO.
 const replay=fs.readFileSync(new URL("../ums_scenario/galaxy/SoundReplay50.galaxy",import.meta.url),"utf8");
+if(packed) assert.equal(packed.split(normalize(replay)).length,2,"Missing or duplicate sound verification");
 vm.runInNewContext(replay
   .replace(/^(?:bool|int) (UMSF50_\w+)\(([^)]*)\)/gm,(_,name,args)=>
     "function "+name+"("+args.replace(/\w+ (\w+)/g,"$1")+")")
@@ -192,6 +198,7 @@ Object.assign(a,{
   SoundLinkId:s=>s.id,SoundLinkAsset:s=>s.asset,
   UMS_LoadString:k=>bank.get(k)?.id??"",UMS_LoadInt:k=>bank.get(k)?.asset??loadInt(k),
   libA55E0401_gf_GuiGet:k=>{
+    if(k.startsWith("I")) return String(bank.get(k.slice(1))??"");
     assert.ok(k.startsWith("B"));
     const v=bank.get(k.slice(1));
     return v===true?"1":v??"";
@@ -212,11 +219,17 @@ for(const [key,slot] of Object.entries({empty:0,expired:-1,first:2,alias:2,secon
   bank.set(key,slot);
   assert.equal(a.UMSF50_SoundAudience(key),key!=="invalid");
 }
-for(const bad of ["0","-1","01","yes"]) {
+for(const bad of ["","0","-1","01","yes"]) {
   bank.set("Fx25_1a1",bad);
   assert.equal(a.UMSF50_SoundAudience("first"),false);
 }
 bank.set("Fx25_1a1",true);
+for(const bad of ["", "06", 2, 4, 7]){
+  bank.set("Fx25_1audience55",bad);
+  assert.equal(a.UMSF50_SoundAudience("alias"),false);
+}
+bank.set("Fx25_1audience55",6);
+assert.equal(a.UMSF50_SoundAudience("alias"),true);
 a.UMSX_SceneIO(false);
 const state=a.UMSF50_SoundState;
 assert.equal(state("empty",null),0);
@@ -251,3 +264,71 @@ assert.equal(state("second",a.uxSound[1]),-1);
 a.uxReplayedSound[1]=null;
 assert.equal(state("first",null),1);
 console.log("PASS sound audience preflight, sparse replay aliases, remap, seek, spatial readback and expired references");
+
+// Stop during the old waiter's lifetime, then immediately reuse the slot.
+// The old waiter must not retire the replacement when it wakes up.
+let stoppedAll=0;
+a.SoundStopAllTriggerSounds=() => stoppedAll++;
+a.uxSound.fill(null);
+a.uxSceneFrozen=true;
+a.uxSceneStamp=99;
+a.UMS_GetMappedPlayer=p=>p;
+a.c_soundOffsetEnd=1;
+a.UMSX_SoundPlay({id:"old",asset:1},[1],1,0);
+for(let n=0;n<100;n++){
+  const prior=last;
+  a.SoundWait=(value)=>{
+    assert.equal(value,prior);
+    a.UMSX_SoundStop(value,n%2===0);
+    assert.equal(a.uxSound[0],null);
+    assert.equal(value.stopped,true);
+    bank.clear(); bank.set("Audio25",1);
+    a.UMSX_SceneIO(true);
+    assert(!bank.has("Fx25_0"));
+    a.UMSX_SoundPlay({id:"next",asset:3},[1,2],66,2);
+  };
+  assert(a.UMSX_SoundDone(false,true));
+  assert.equal(a.uxSound[0],last);
+  assert.notEqual(last,prior);
+  a.UMSX_SoundStop(prior,false);
+  assert.equal(a.uxSound[0],last);
+  a.UMSX_SceneIO(true);
+  bank.set("voice",1);
+  a.UMSX_SceneIO(false);
+  assert.equal(state("voice",last),0);
+  a.uxSoundStart[0]+=1;
+  assert.equal(state("voice",last),-1);
+  a.uxSoundStart[0]-=1;
+}
+a.UMSX_SoundPlay({id:"another",asset:1},[1],3,0);
+a.UMSX_SoundStopAllTriggerSounds(true);
+assert.equal(stoppedAll,1);
+assert(a.uxSound.every(s=>s===null));
+a.UMSX_SoundStop(null,false);
+a.UMSX_SoundSetVolume(null,0);
+a.UMSX_SoundPause(null,true);
+console.log("PASS immediate retirement, old waiter, live clock, 100 slot reuses and stop-all");
+
+// Validate the full source roster even for a seat which left the next game.
+a.c_maxPlayers=16;
+a.UMS_GetMappedPlayer=p=>p===15 ? 0 : 15-p;
+for(const roster of [[],[15],[1,8,15],Array.from({length:15},(_,i)=>i+1)]){
+  a.uxSound.fill(null);
+  bank.clear();
+  bank.set("Audio25",1);
+  a.UMSX_SoundPlay({id:"roster",asset:1},roster,1,0);
+  a.UMSX_SceneIO(true);
+  bank.set("voice",1);
+  assert.equal(bank.get("Fx25_0audience55"),roster.reduce((mask,p)=>mask+2**p,0));
+  assert.equal(a.UMSF50_SoundAudience("voice"),true);
+  const flag="Fx25_0a15";
+  if(roster.includes(15)) bank.delete(flag);
+  else bank.set(flag,true);
+  assert.equal(a.UMSF50_SoundAudience("voice"),false);
+  if(roster.includes(15)) bank.set(flag,true);
+  else bank.delete(flag);
+  a.UMSX_SceneIO(false);
+  assert.equal(state("voice",last),0);
+  assert.deepEqual(last.pg,roster.map(a.UMS_GetMappedPlayer).filter(Boolean));
+}
+console.log("PASS empty, sparse, full and departed listener rosters before remapping");

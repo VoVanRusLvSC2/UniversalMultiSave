@@ -3,6 +3,7 @@
 bool UMSF50_SoundAudience(string key) {
     int saved=UMS_LoadInt(key);
     int p=1;
+    int audienceMask=0;
     string prefix;
     string flag;
     if (saved<1) { return saved==0 || saved==-1; }
@@ -11,9 +12,12 @@ bool UMSF50_SoundAudience(string key) {
     while (p<c_maxPlayers) {
         flag=libA55E0401_gf_GuiGet(prefix+IntToString(p));
         if (flag!="" && flag!="1") { return false; }
+        if (flag=="1") { audienceMask=audienceMask | (1<<p); }
         p+=1;
     }
-    return true;
+    // A deleted membership flag decodes like an absent listener. Validate
+    // the entire source roster before applying any player remapping.
+    return libA55E0401_gf_GuiGet("IFx25_"+IntToString(saved-1)+"audience55")==IntToString(audienceMask);
 }
 
 // The original one-based slot indexes the replay table. Look up the live
@@ -50,7 +54,10 @@ int UMSF50_SoundState(string key,sound value) {
     if (uxSoundFromEnd[i]) {
         if (uxSoundEndOffset[i]!=UMS_LoadReal(fx+"offset")) { return -1; }
     }
-    else if (uxSoundPaused[i] && uxSoundStart[i]!=UMS_LoadReal(fx+"t")) { return -1; }
+    else if (uxSoundPaused[i]) {
+        if (uxSoundStart[i]!=UMS_LoadReal(fx+"t")) { return -1; }
+    }
+    else if (uxSceneFrozen && UMSX_SceneNow()-uxSoundStart[i]!=UMS_LoadReal(fx+"t")) { return -1; }
     if (UMS_LoadBool(fx+"at")) {
         if (uxSoundHeight[i]!=UMS_LoadReal(fx+"h") || uxSoundPoint[i]==null) { return -1; }
         if (uxSoundHost[i]!=null) {

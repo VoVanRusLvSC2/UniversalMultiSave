@@ -150,6 +150,22 @@ bool UMSX_SoundDone(bool testConds,bool runActions) {
     }
     return true;
 }
+// Retire the captured handle before native stop can wake its waiter.
+// A fading tail has no live script commands left to replay.
+void UMSX_SoundStop(sound value,bool fade) {
+    int i=0;
+    if (value==null) { return; }
+    while (i<uxSoundCapacity) {
+        if (uxSound[i]==value) { uxSound[i]=null; break; }
+        i+=1;
+    }
+    SoundStop(value,fade);
+}
+void UMSX_SoundStopAllTriggerSounds(bool fade) {
+    int i=0;
+    while (i<uxSoundCapacity) { uxSound[i]=null; i+=1; }
+    SoundStopAllTriggerSounds(fade);
+}
 // Store the last spatial attachment and fallback position.
 point[uxSoundCapacity] uxSoundPoint;
 fixed[uxSoundCapacity] uxSoundHeight;
@@ -166,6 +182,7 @@ fixed UMSX_SceneNow() {
 
 void UMSX_SoundSetVolume(sound value,fixed volume) {
     int i=UMSX_SoundSlot(value)-1;
+    if (value==null) { return; }
     SoundSetVolume(value,volume);
     if (i>=0) { uxSoundVolume[i]=volume; }
 }
@@ -307,6 +324,7 @@ void UMSX_HoldScene(bool pause) {
 }
 // Store audience membership with the sound, never with a process-local handle.
 void UMSX_SceneIO(bool save) {
+    int audienceMask;
     unit host;
     int i=0;
     int p;
@@ -359,11 +377,16 @@ void UMSX_SceneIO(bool save) {
             else { UMS_SaveReal(k+"t",UMSX_SceneNow()-uxSoundStart[i]); }
             UMS_SaveInt(k+"p",uxSpeaker[i]);
             UMS_SaveBool(k+"paused",uxSoundPaused[i]);
+            audienceMask=0;
             p=1;
             while (p<c_maxPlayers) {
-                if (PlayerGroupHasPlayer(uxListeners[i],p)) { UMS_SaveBool(k+"a"+IntToString(p),true); }
+                if (PlayerGroupHasPlayer(uxListeners[i],p)) {
+                    UMS_SaveBool(k+"a"+IntToString(p),true);
+                    audienceMask=audienceMask | (1<<p);
+                }
                 p+=1;
             }
+            UMS_SaveInt(k+"audience55",audienceMask);
         }
         else if (!save && UMS_LoadBool(k)) {
             pg=PlayerGroupEmpty();
@@ -438,7 +461,7 @@ void UMSX_SoundPause(sound value,bool pause) {
         uxSoundStart[i]=UMSX_SceneNow()-uxSoundStart[i];
         uxSoundPaused[i]=pause;
     }
-    SoundPause(value,pause || uxHeld);
+    if (value!=null) { SoundPause(value,pause || uxHeld); }
 }
 
 // Save the target of an unfinished camera move in addition to the current view.

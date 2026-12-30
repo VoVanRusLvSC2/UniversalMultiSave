@@ -672,6 +672,9 @@ impl Module {
             }
         }
         let has = |kind: &str| schedule.fields.iter().any(|f| f.kind == kind);
+        if absent.playback {
+            schema.add("sound-audience-v1", &[]);
+        }
         for note in &startup.output.notes {
             schema.add("startup-array", &[Value::Text(note.clone())]);
         }
