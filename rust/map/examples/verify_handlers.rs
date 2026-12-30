@@ -12,6 +12,8 @@ use phases::stream;
 mod dialogs;
 #[path = "support/library.rs"]
 mod library;
+#[path = "support/ordered.rs"]
+mod ordered;
 #[path = "support/persistent.rs"]
 mod persistent;
 
@@ -238,6 +240,7 @@ fn main() -> io::Result<()> {
             .collect::<Vec<_>>();
         let words = stream(script.trim_start_matches('\u{feff}'))?;
         persistent::verify(&words, &rows)?;
+        ordered::verify(&words, &rows)?;
         let root = folder.canonicalize()?;
         let mut includes = Vec::new();
         if rows
