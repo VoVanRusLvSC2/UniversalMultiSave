@@ -8,7 +8,7 @@ use super::{
 };
 use ums_galaxy::{
     frames::{
-        editor::{Job, Libraries},
+        editor::{Candidates, Job, Libraries},
         gui::Edit,
         publish::independent_screen,
         recursive::{HelpersIndex, Owners},
@@ -141,24 +141,59 @@ pub struct Published {
     pub notes: Vec<String>,
 }
 
-pub struct Batch {
+/// Plan, lower and publish against the same source. Keeping the pending jobs
+/// here prevents callers from publishing a half-compiled family.
+pub struct Batch<'a> {
+    source: &'a str,
+    owners: &'a MapOwners,
+    jobs: Vec<Job>,
+    libraries: Libraries,
+    recursive: Vec<(String, u32)>,
     handlers: Option<Handlers>,
     patches: Vec<Edit>,
     converted: Names,
     output: Published,
 }
 
-impl Batch {
-    pub fn new(xml: Option<&str>, owners: &MapOwners) -> Result<Self, String> {
-        let handlers = xml
-            .map(|text| Handlers::checked(text, owners))
-            .transpose()?;
+impl<'a> Batch<'a> {
+    pub fn discover(
+        tree: &mut Analysis<'_>,
+        source: &'a str,
+        owners: &'a MapOwners,
+        effects: &ums_galaxy::effects::Effects,
+        helpers: &HelpersIndex,
+        film: bool,
+        recursive: Vec<(String, u32)>,
+    ) -> Result<Self, Failure> {
+        let candidates = Candidates::scan(
+            effects,
+            source,
+            &owners.names,
+            owners.identifiers(),
+            helpers,
+        )
+        .map_err(Failure::InvalidPlan)?;
+        let spans = if candidates.needs_tree() {
+            tree.editor_preambles(source)?
+        } else {
+            vec![]
+        };
+        let (jobs, libraries) = candidates.jobs(film, spans).map_err(Failure::InvalidPlan)?;
         Ok(Self {
-            handlers,
+            source,
+            owners,
+            jobs,
+            libraries,
+            recursive,
+            handlers: None,
             patches: vec![],
             converted: Names::new(),
             output: Published::default(),
         })
+    }
+
+    pub fn needs_document(&self) -> bool {
+        !self.jobs.is_empty()
     }
 
     fn handlers(&mut self) -> Result<&mut Handlers, String> {
@@ -168,14 +203,19 @@ impl Batch {
     }
 
     pub fn compile(
-        &mut self,
+        mut self,
         ast: &mut Analysis<'_>,
         env: Environment<'_>,
-        jobs: Vec<Job>,
-        recursive: &mut Vec<(String, u32)>,
-    ) -> Result<(), Failure> {
-        let mut owners: Owners = recursive.iter().cloned().collect();
-        for mut job in jobs {
+        xml: &str,
+    ) -> Result<Self, Failure> {
+        if self.handlers.is_some() || env.frame.source.code != self.source {
+            return Err(Failure::InvalidPlan(
+                "Stale or repeated editor compilation".into(),
+            ));
+        }
+        self.handlers = Some(Handlers::checked(xml, self.owners).map_err(Failure::InvalidPlan)?);
+        let mut owners: Owners = self.recursive.iter().cloned().collect();
+        for mut job in std::mem::take(&mut self.jobs) {
             let attempt = match env.build(ast, &mut job, &owners) {
                 Ok(value) => value,
                 // VM failures invalidate the analysis. Only a rejected plan can fall back.
@@ -201,7 +241,7 @@ impl Batch {
             // passed its site audit and both dispatch edits are available.
             for (slot, name, prologue, child) in children {
                 owners.insert(name.clone(), slot);
-                recursive.push((name.clone(), slot));
+                self.recursive.push((name.clone(), slot));
                 self.output
                     .workers
                     .push((slot, name, Some(prologue), child));
@@ -215,7 +255,7 @@ impl Batch {
                 .push((job.owner as u32, job.name, None, main));
             self.output.notes.extend(notes);
         }
-        Ok(())
+        Ok(self)
     }
 
     fn reject(&mut self, job: Job, reason: &str) -> Result<(), String> {
@@ -236,11 +276,14 @@ impl Batch {
     pub fn finish(
         mut self,
         ast: &mut Analysis<'_>,
-        source: &str,
         includes: &[String],
-        recursive: Vec<(String, u32)>,
-        libraries: Libraries,
     ) -> Result<(String, Transaction, Published), Failure> {
+        if self.needs_document() {
+            return Err(Failure::InvalidPlan("Uncompiled editor jobs".into()));
+        }
+        let source = self.source;
+        let recursive = self.recursive;
+        let libraries = self.libraries;
         self.patches.sort_by_key(|e| (e.0, e.1));
         let ranges = self.patches.iter().map(|e| (e.0, e.1)).collect::<Vec<_>>();
         self.converted
@@ -267,5 +310,169 @@ impl Batch {
         }
         let edits = self.handlers.map(|mut h| h.finish()).unwrap_or_default();
         Ok((code, edits, self.output))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gui::{document::extras, workers::Inputs};
+    use ums_galaxy::{effects::Effects, frames::entry::Catalog};
+    use ums_recovery::query::{Cache, Policy, Session};
+
+    #[test]
+    fn native_editor_compiles_a_delayed_reward_and_rejects_unfinished_jobs() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let api = crate::coverage::frontend(&root).unwrap();
+        let cache = Cache::default();
+        let mut project = Session::new(api.bundle("project").unwrap(), false);
+        let mut tree = Analysis {
+            frontend: &api,
+            worker: &mut project,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let mut worker = Session::new(api.bundle("worker").unwrap(), false);
+        let mut ast = Analysis {
+            frontend: &api,
+            worker: &mut worker,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let effects = Effects::catalog();
+        let catalog = Catalog::from_json(
+            &std::fs::read_to_string(root.join("catalog/signatures.json")).unwrap(),
+        )
+        .unwrap();
+        let helpers = HelpersIndex::new(Default::default(), Default::default(), Default::default());
+        let readers = Default::default();
+        let inputs = Inputs {
+            effects: &effects,
+            catalog: &catalog,
+            helpers: &helpers,
+            readers: &readers,
+            shapes: Default::default(),
+            timed: Default::default(),
+        };
+        let xml = r#"<TriggerData><Root><Item Type="Trigger" Id="A"/></Root>
+            <Element Type="Trigger" Id="A"><Identifier>Pay</Identifier>
+            <Action Type="FunctionCall" Id="W"/></Element>
+            <Element Type="FunctionCall" Id="W"><FunctionDef Library="Ntve" Id="00000242"/></Element></TriggerData>"#;
+        let code = r#"trigger gt_Pay;
+bool gt_Pay_Func(bool testConds, bool runActions) {
+    if (!runActions) {return true;}
+    Wait(1.0, c_timeGame);
+    Reward();
+    return true;
+}"#;
+        let (source, edits, startup, owners) =
+            extras::compile(&mut ast, inputs, xml, code.into()).unwrap();
+        let xml = edits.apply(xml).unwrap();
+        assert!(startup.is_empty());
+        let source = Source::new(source);
+        let discover = |tree: &mut Analysis<'_>| {
+            Batch::discover(
+                tree,
+                &source.code,
+                &owners,
+                &effects,
+                &helpers,
+                false,
+                vec![],
+            )
+            .unwrap()
+        };
+        assert!(
+            matches!(discover(&mut tree).finish(&mut tree,&[]), Err(Failure::InvalidPlan(reason)) if reason=="Uncompiled editor jobs")
+        );
+        let env = Environment {
+            frame: Frame {
+                owner: 0,
+                name: "",
+                body: "",
+                source: &source,
+                effects: &effects,
+                catalog: &catalog,
+                registry: None,
+                readers: None,
+                shapes: Default::default(),
+                controls: Default::default(),
+                bind: false,
+                staging: true,
+                film: false,
+                timed: Default::default(),
+            },
+            features: Features::default(),
+            original: &source,
+            local: "",
+            helpers: &helpers,
+            floor: owners.first_free(),
+            allow_doodads: true,
+        };
+        let batch = discover(&mut tree).compile(&mut ast, env, &xml).unwrap();
+        let (code, edits, out) = batch.finish(&mut tree, &[]).unwrap();
+        assert_eq!(out.workers.len(), 1, "{:?}", out.notes);
+        assert!(out.blocked.is_empty());
+        assert_eq!(out.skipped, 0);
+        let (owner, name, _, result) = &out.workers[0];
+        assert_eq!((*owner, name.as_str()), (1, "gt_Pay"));
+        assert_eq!(result.worker.count, 1);
+        assert_eq!(result.worker.script.matches("Reward();").count(), 1);
+        assert!(!code.contains("Reward();"));
+        assert!(edits.apply(&xml).unwrap().contains("UMSW_"));
+
+        use crate::gui::{
+            assembly::{append_workers, Assembly},
+            receipts::Family,
+            runtime::{Dispatch, Runtime},
+        };
+        let family = Family::collect(out.workers, true).unwrap();
+        let mut extra = startup;
+        let mut input = ums_galaxy::frames::Input::default();
+        append_workers(
+            &mut input.workers,
+            &mut extra,
+            family.primary,
+            family.recursive,
+        )
+        .unwrap();
+        let assembly = Assembly {
+            runtime: Runtime {
+                input,
+                plans: Default::default(),
+                overlays: Default::default(),
+                regions: None,
+                checks: vec![],
+            },
+            dispatch: Dispatch {
+                code,
+                local: String::new(),
+                evidence: ums_galaxy::frames::publish::Inputs {
+                    names: owners.names.into_iter().collect(),
+                    claims: None,
+                    slots: Default::default(),
+                    steps: Default::default(),
+                    regions: 0,
+                },
+                screens: Default::default(),
+                declarations: vec![],
+                guarded: out.guarded > 0,
+                callbacks: vec![],
+            },
+            receipts: family.receipts,
+            extra,
+            lazy: Default::default(),
+            bindings: vec![],
+            compiler: crate::library::lower::Compiler {
+                source: &source,
+                effects: &effects,
+                events: &catalog,
+                timed: Default::default(),
+            },
+            candidates: Default::default(),
+        };
+        let script = assembly.finish(&mut ast).unwrap().frames.script;
+        assert!(script.contains("bool UMSW_Run1("));
+        assert_eq!(script.matches("Reward();").count(), 1);
     }
 }

@@ -27,6 +27,12 @@ R2960 (commit `7675e0f6`) repeated the twelve builds after native frame assembly
 - [Archive verification](../tools/check_compiled.py) checked the packed scripts. The [parking verifier](../rust/galaxy/src/frames/parking.rs) checks emitted wait sites against worker dispatch. Site counts do not measure simultaneous suspended instances.
 - The runs used the Expanded host with the native extension. These checks cover source conversion and packing. They do not establish standalone Rust wizard parity, editor compilation, offline gameplay, network synchronization or correct gameplay after loading.
 
+## Editor trigger identity
+
+[Startup projection](../rust/map/src/gui/document/extras.rs) reads the original Galaxy declarations and the active XML trigger order together. The native compiler reserves their owner range before allocating any library starts. [Handler binding](../rust/map/src/gui/document/handlers.rs) checks the ordered XML IDs and identifiers again before applying edits. An inserted metadata node does not invalidate this pairing. A replacement trigger with the same count does.
+
+The [native editor test](../rust/map/src/gui/dispatch.rs) takes an XML trigger and a Galaxy function with a delayed reward through Recovery discovery, worker compilation, XML editing, frame assembly and final dispatcher verification without loading Python. It rejects premature publication and checks that only the worker contains the reward call. This is a static check of generated code. It does not execute the reward in StarCraft II.
+
 ## Native frame assembly
 
 The [frame runtime](../rust/map/src/gui/runtime.rs) accepts committed workers, pending UI recipes and editor declarations. It assigns startup and recursive helpers to the same owner namespace, resolves region and doodad references, checks the generated module in Recovery and verifies the assembled dispatch table. The caller receives screen callbacks and control evidence only after these checks succeed.

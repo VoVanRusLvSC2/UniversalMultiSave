@@ -10,7 +10,6 @@ use crate::{
     receipts::{compiled, Compiled},
 };
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
-use ums_galaxy::frames::editor::Candidates;
 use ums_map::gui::{
     dispatch::{
         local::{Binding, Project},
@@ -102,39 +101,17 @@ pub fn compile_editor(
     let startup: PyRef<'_, crate::gui::Startup> = field!(args, "startup");
     let owners = &startup.owners;
     let film = field!(args, "film");
-    let candidates = py
-        .allow_threads(|| {
-            Candidates::scan(
-                &effects.0,
-                code,
-                &owners.names,
-                owners.identifiers(),
-                &helpers.0,
-            )
-        })
-        .map_err(PyValueError::new_err)?;
-    let spans = if candidates.needs_tree() {
-        tree.with(py, |a| a.editor_preambles(code))?
-    } else {
-        vec![]
-    };
-    let (jobs, libraries) = py
-        .allow_threads(|| candidates.jobs(film, spans))
-        .map_err(PyValueError::new_err)?;
-    let mut recursive = field!(args, "recursive");
+    let recursive = field!(args, "recursive");
+    let batch = tree.with(py, |a| {
+        Batch::discover(a, code, owners, &effects.0, &helpers.0, film, recursive)
+    })?;
     let includes: Vec<String> = field!(args, "includes");
-    let batch = if jobs.is_empty() {
-        Batch::new(None, owners).map_err(PyValueError::new_err)?
-    } else {
+    let batch = if batch.needs_document() {
         let xml: String = args
             .get_item("document")?
             .ok_or_else(|| PyValueError::new_err("Missing GUI document"))?
             .call0()?
             .extract()?;
-        let mut batch = py
-            .allow_threads(|| Batch::new(Some(&xml), owners))
-            .map_err(PyValueError::new_err)?;
-        drop(xml);
         let registry: Option<PyRef<'_, FrameControls>> = field!(args, "registry");
         let local: String = field!(args, "local");
         let env = environment(
@@ -147,12 +124,11 @@ pub fn compile_editor(
             registry.as_deref(),
             &local,
         )?;
-        ast.with(py, |a| batch.compile(a, env, jobs, &mut recursive))?;
+        ast.with(py, |a| batch.compile(a, env, &xml))?
+    } else {
         batch
     };
-    let (source, edits, out) = tree.with(py, move |a| {
-        batch.finish(a, code, &includes, recursive, libraries)
-    })?;
+    let (source, edits, out) = tree.with(py, move |a| batch.finish(a, &includes))?;
     let workers = compiled(out.workers, field!(args, "allow_doodads"))?;
     Ok((
         source,
