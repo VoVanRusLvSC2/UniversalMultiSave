@@ -41,6 +41,7 @@ pub struct Plan<'a> {
     files: Vec<(String, bool)>,
     origins: Vec<Origin>,
     first: usize,
+    floor: u32,
 }
 
 pub struct Compiled<'a> {
@@ -53,9 +54,16 @@ pub struct Published {
     pub includes: Vec<(usize, String)>,
     pub scripts: Vec<(usize, String)>,
     pub workers: Vec<Worker>,
+    pub routes: Callbacks,
+    pub links: Links,
+}
+
+/// Carry registration identity unchanged from the local compiler through
+/// recursive editor planning and final lazy callback installation.
+pub struct Links {
     pub bindings: Vec<Binding>,
     pub lazy: BTreeSet<String>,
-    pub routes: Callbacks,
+    pub recursive: Vec<(String, u32)>,
     pub floor: u32,
 }
 
@@ -109,7 +117,12 @@ impl Files {
     ) -> Result<Plan<'a>, Failure> {
         waits.extend(helpers.iter().cloned());
         let entries = tree.callback_entries(source, &waits)?;
+        let floor = first
+            .checked_add(entries.len())
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or_else(|| Failure::InvalidPlan("Callback owner range overflow".into()))?;
         let mut plan = Plan {
+            floor,
             source,
             code,
             entries,
@@ -174,19 +187,20 @@ impl<'a> Plan<'a> {
             .push((text, matches!(origin, Origin::Generated(_))));
         self.origins.push(origin);
     }
-    fn floor(&self) -> Result<u32, Failure> {
-        self.first
-            .checked_add(self.entries.len())
-            .and_then(|n| u32::try_from(n).ok())
-            .ok_or_else(|| Failure::InvalidPlan("Callback owner range overflow".into()))
+    pub fn floor(&self) -> u32 {
+        self.floor
     }
     pub fn compile(
         self,
         ast: &mut Analysis<'_>,
-        mut env: Environment<'_>,
+        env: Environment<'_>,
         controls: &HashMap<String, Names>,
     ) -> Result<Compiled<'a>, Failure> {
-        env.floor = self.floor()?;
+        if env.floor != self.floor || env.frame.source.code != self.source {
+            return Err(Failure::InvalidPlan(
+                "Stale local callback environment".into(),
+            ));
+        }
         let out = if let (Some(callbacks), Some(index)) = (&self.callbacks, &self.index) {
             let project = Project {
                 callbacks,
@@ -206,7 +220,7 @@ impl<'a> Plan<'a> {
 impl Compiled<'_> {
     pub fn publish(self, tree: &mut Analysis<'_>, closed: bool) -> Result<Published, Failure> {
         let Self { plan, out } = self;
-        let floor = plan.floor()?;
+        let floor = plan.floor;
         let resolved = out.bindings.iter().cloned().collect::<publish::Bindings>();
         let exported = resolved.keys().cloned().collect();
         let routes = tree.lazy_routes(plan.source, &exported, closed)?;
@@ -264,15 +278,24 @@ impl Compiled<'_> {
         } else {
             tree.sync_mirrors(plan.code, &blocks, &resolved)?
         };
+        let recursive = out
+            .workers
+            .iter()
+            .filter(|w| w.2.is_some())
+            .map(|w| (w.1.clone(), w.0))
+            .collect();
         Ok(Published {
             code,
             includes,
             scripts,
             workers: out.workers,
-            bindings: out.bindings,
-            lazy,
             routes: result,
-            floor,
+            links: Links {
+                bindings: out.bindings,
+                lazy,
+                recursive,
+                floor,
+            },
         })
     }
 }

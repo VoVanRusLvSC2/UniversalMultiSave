@@ -224,7 +224,6 @@ mod phases;
 mod planning;
 mod positions;
 mod presentation;
-mod publish;
 mod queries;
 mod receipts;
 mod records;
@@ -283,7 +282,6 @@ fn _ums_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     handoff::register(module)?;
     cinema::register(module)?;
     script_scope::register(module)?;
-    publish::register(module)?;
     registrations::register(module)?;
     gui::register(module)?;
     records::register(module)?;

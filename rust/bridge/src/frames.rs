@@ -104,12 +104,13 @@ fn frame_runtime(
         };
     }
     let startup: Option<PyRefMut<'_, crate::gui::Startup>> = item!("startup");
-    let (mut extra, names) = match startup {
+    let (mut extra, names, links) = match startup {
         Some(mut group) => (
             group.take()?,
             Some(group.owners.names.iter().cloned().collect()),
+            group.links.take(),
         ),
-        None => (Vec::new(), None),
+        None => (Vec::new(), None, None),
     };
     let bodies: Vec<PyRefMut<'_, crate::receipts::Bodies>> = item!("bodies");
     for mut group in bodies {
@@ -183,13 +184,14 @@ fn frame_runtime(
         let effects: PyRef<'_, crate::effects::Effects> = item!("effects");
         let catalog: PyRef<'_, crate::entry::EventCatalog> = item!("catalog");
         let source: PyRef<'_, crate::planning::FrameSource> = item!("source");
+        let links = links.ok_or_else(|| PyValueError::new_err("Missing local callback links"))?;
         let assembly = ums_map::gui::assembly::Assembly {
             runtime,
             dispatch,
             receipts,
             extra,
-            lazy: item!("lazy"),
-            bindings: item!("bindings"),
+            lazy: links.lazy,
+            bindings: links.bindings,
             candidates: item!("libraries"),
             compiler: ums_map::library::lower::Compiler {
                 source: &source.0,

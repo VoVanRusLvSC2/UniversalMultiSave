@@ -86,7 +86,20 @@ fn mirror_guards(
 fn install_lazy(lines: Vec<String>, names: Names, bindings: Bindings) -> Vec<String> {
     mirrors::install(lines, names.into_iter().collect(), &bindings)
 }
+#[pyfunction]
+fn private_callbacks(
+    py: Python<'_>,
+    tree: &crate::queries::analysis::RecoveryAnalysis,
+    source: &str,
+    exported: Names,
+) -> PyResult<std::collections::HashMap<String, String>> {
+    tree.with(py, move |a| {
+        Ok(a.lazy_routes(source, &exported, false)?.private)
+    })
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(private_callbacks, module)?)?;
     module.add_function(wrap_pyfunction!(select_mirrors, module)?)?;
     module.add_function(wrap_pyfunction!(sync_mirrors, module)?)?;
     module.add_function(wrap_pyfunction!(mirror_guards, module)?)?;

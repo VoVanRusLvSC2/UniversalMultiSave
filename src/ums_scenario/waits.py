@@ -108,8 +108,7 @@ def expand_waits(
                    markers=set(markers), timed_markers=timed_markers, timed=timed_models(),
                    allow_doodads=bool(doodads))
     # Rust pairs each edit with the original include or ScriptCode ordinal.
-    (code, bindings, family, changed, edited, routes, unsafe, unstable,
-     report, lazy, floor) = core.local_dispatch(
+    (code, family, changed, edited, routes, unsafe, unstable, report) = core.local_dispatch(
         tree_analysis(), _analysis(), current_effects(), helpers, event_catalog, scope(source), code,
         dict(options, screens=False, waits=LIBRARY_WAITS | DEPENDENCY_WAITS.get(),
              includes=[(path.as_posix(), local_files[path]) for path in paths],
@@ -130,9 +129,8 @@ def expand_waits(
 
     code, edits, compiled, blocked, guarded, skipped, notes = core.compile_editor(
         tree_analysis(), _analysis(), effects, helpers, event_catalog, scope(code), scope(source),
-        dict(options, floor=floor, local=local_code,
+        dict(options, local=local_code,
              includes=list((local_files or {}).values()), document=lambda: snapshot(root),
-             recursive=[row for group in bodies for row in group.children()],
              screens=screen_callbacks is not None),
     )
     bodies.append(compiled[0])
@@ -149,7 +147,7 @@ def expand_waits(
             slots={}, steps={}, screens={}, declarations=[], guarded=bool(guarded), callbacks=[],
             claims=(scroll_labels or {}) if wait_control_sites is not None else None,
             startup=startup, bodies=bodies, effects=effects, catalog=event_catalog, source=scope(source),
-            lazy=lazy, bindings=bindings, timed=options["timed"],
+            timed=options["timed"],
             libraries={h: plan.candidate for h, plan in (library_loops or {}).items()},
         ),
     )

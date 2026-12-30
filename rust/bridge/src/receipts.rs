@@ -91,9 +91,6 @@ impl Bodies {
     fn handles(&self) -> PyResult<Vec<(u32, String)>> {
         Ok(self.rows()?.0.iter().map(|r| (r.0, r.1.clone())).collect())
     }
-    fn children(&self) -> PyResult<Vec<(String, u32)>> {
-        Ok(self.rows()?.1.iter().map(|r| (r.1.clone(), r.0)).collect())
-    }
     pub(crate) fn take(&mut self) -> PyResult<(Vec<Row>, Vec<Row>)> {
         self.0
             .take()

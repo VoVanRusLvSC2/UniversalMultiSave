@@ -321,20 +321,19 @@ mod tests {
     use ums_galaxy::{effects::Effects, frames::entry::Catalog};
     use ums_recovery::query::{Cache, Policy, Session};
 
-    #[test]
-    fn native_editor_compiles_a_delayed_reward_and_rejects_unfinished_jobs() {
+    fn with_sessions(run: impl FnOnce(Analysis<'_>, Analysis<'_>, Effects, Catalog, HelpersIndex)) {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
         let api = crate::coverage::frontend(&root).unwrap();
         let cache = Cache::default();
         let mut project = Session::new(api.bundle("project").unwrap(), false);
-        let mut tree = Analysis {
+        let tree = Analysis {
             frontend: &api,
             worker: &mut project,
             cache: &cache,
             policy: Policy::Memory,
         };
         let mut worker = Session::new(api.bundle("worker").unwrap(), false);
-        let mut ast = Analysis {
+        let ast = Analysis {
             frontend: &api,
             worker: &mut worker,
             cache: &cache,
@@ -346,54 +345,24 @@ mod tests {
         )
         .unwrap();
         let helpers = HelpersIndex::new(Default::default(), Default::default(), Default::default());
-        let readers = Default::default();
-        let inputs = Inputs {
-            effects: &effects,
-            catalog: &catalog,
-            helpers: &helpers,
-            readers: &readers,
-            shapes: Default::default(),
-            timed: Default::default(),
-        };
-        let xml = r#"<TriggerData><Root><Item Type="Trigger" Id="A"/></Root>
-            <Element Type="Trigger" Id="A"><Identifier>Pay</Identifier>
-            <Action Type="FunctionCall" Id="W"/></Element>
-            <Element Type="FunctionCall" Id="W"><FunctionDef Library="Ntve" Id="00000242"/></Element></TriggerData>"#;
-        let code = r#"trigger gt_Pay;
-bool gt_Pay_Func(bool testConds, bool runActions) {
-    if (!runActions) {return true;}
-    Wait(1.0, c_timeGame);
-    Reward();
-    return true;
-}"#;
-        let (source, edits, startup, owners) =
-            extras::compile(&mut ast, inputs, xml, code.into()).unwrap();
-        let xml = edits.apply(xml).unwrap();
-        assert!(startup.is_empty());
-        let source = Source::new(source);
-        let discover = |tree: &mut Analysis<'_>| {
-            Batch::discover(
-                tree,
-                &source.code,
-                &owners,
-                &effects,
-                &helpers,
-                false,
-                vec![],
-            )
-            .unwrap()
-        };
-        assert!(
-            matches!(discover(&mut tree).finish(&mut tree,&[]), Err(Failure::InvalidPlan(reason)) if reason=="Uncompiled editor jobs")
-        );
-        let env = Environment {
+        run(tree, ast, effects, catalog, helpers);
+    }
+
+    fn environment<'a>(
+        source: &'a Source,
+        effects: &'a Effects,
+        catalog: &'a Catalog,
+        helpers: &'a HelpersIndex,
+        floor: u32,
+    ) -> Environment<'a> {
+        Environment {
             frame: Frame {
                 owner: 0,
                 name: "",
                 body: "",
-                source: &source,
-                effects: &effects,
-                catalog: &catalog,
+                source: source,
+                effects: effects,
+                catalog: catalog,
                 registry: None,
                 readers: None,
                 shapes: Default::default(),
@@ -404,76 +373,187 @@ bool gt_Pay_Func(bool testConds, bool runActions) {
                 timed: Default::default(),
             },
             features: Features::default(),
-            original: &source,
+            original: source,
             local: "",
-            helpers: &helpers,
-            floor: owners.first_free(),
+            helpers: helpers,
+            floor,
             allow_doodads: true,
-        };
-        let batch = discover(&mut tree).compile(&mut ast, env, &xml).unwrap();
-        let (code, edits, out) = batch.finish(&mut tree, &[]).unwrap();
-        assert_eq!(out.workers.len(), 1, "{:?}", out.notes);
-        assert!(out.blocked.is_empty());
-        assert_eq!(out.skipped, 0);
-        let (owner, name, _, result) = &out.workers[0];
-        assert_eq!((*owner, name.as_str()), (1, "gt_Pay"));
-        assert_eq!(result.worker.count, 1);
-        assert_eq!(result.worker.script.matches("Reward();").count(), 1);
-        assert!(!code.contains("Reward();"));
-        assert!(edits.apply(&xml).unwrap().contains("UMSW_"));
+        }
+    }
 
-        use crate::gui::{
-            assembly::{append_workers, Assembly},
-            receipts::Family,
-            runtime::{Dispatch, Runtime},
-        };
-        let family = Family::collect(out.workers, true).unwrap();
-        let mut extra = startup;
-        let mut input = ums_galaxy::frames::Input::default();
-        append_workers(
-            &mut input.workers,
-            &mut extra,
-            family.primary,
-            family.recursive,
-        )
-        .unwrap();
-        let assembly = Assembly {
-            runtime: Runtime {
-                input,
-                plans: Default::default(),
-                overlays: Default::default(),
-                regions: None,
-                checks: vec![],
-            },
-            dispatch: Dispatch {
-                code,
-                local: String::new(),
-                evidence: ums_galaxy::frames::publish::Inputs {
-                    names: owners.names.into_iter().collect(),
-                    claims: None,
-                    slots: Default::default(),
-                    steps: Default::default(),
-                    regions: 0,
-                },
-                screens: Default::default(),
-                declarations: vec![],
-                guarded: out.guarded > 0,
-                callbacks: vec![],
-            },
-            receipts: family.receipts,
-            extra,
-            lazy: Default::default(),
-            bindings: vec![],
-            compiler: crate::library::lower::Compiler {
-                source: &source,
+    #[test]
+    fn local_registration_rejects_stale_source_or_slot_range() {
+        with_sessions(|mut tree, mut ast, effects, catalog, helpers| {
+            let code = r#"trigger h = null;
+bool Pay(bool testConds,bool runActions){
+    if (!runActions) {return true;}
+    Wait(1.0,c_timeGame);
+    Grant(3);
+    return true;
+}
+void Register(){h=TriggerCreate("Pay");}"#;
+            let source = Source::new(code.into());
+            let other = Source::new(code.replace("Grant(3)", "Grant(4)"));
+            let discover = |tree: &mut Analysis<'_>| {
+                sources::Files {
+                    includes: vec![],
+                    scripts: vec![
+                        ("A".into(), "void Other() {}".into()),
+                        ("B".into(), code.into()),
+                    ],
+                }
+                .discover(
+                    tree,
+                    &source.code,
+                    code,
+                    &effects,
+                    Names::from(["Pay".into()]),
+                    Names::new(),
+                    7,
+                )
+                .unwrap()
+            };
+            let controls = Default::default();
+            for (file, floor) in [(&other, 8), (&source, 7)] {
+                let env = environment(file, &effects, &catalog, &helpers, floor);
+                assert!(
+                    matches!(discover(&mut tree).compile(&mut ast,env,&controls),Err(Failure::InvalidPlan(reason)) if reason=="Stale local callback environment")
+                );
+            }
+            let plan = discover(&mut tree);
+            assert_eq!(plan.floor(), 8);
+            let env = environment(&source, &effects, &catalog, &helpers, plan.floor());
+            let out = plan
+                .compile(&mut ast, env, &controls)
+                .unwrap()
+                .publish(&mut tree, true)
+                .unwrap();
+            assert_eq!(
+                out.links.bindings,
+                [("Pay".into(), vec![(7, "h".into())])],
+                "{:?}",
+                out.routes.notes
+            );
+            assert_eq!(out.scripts.len(), 1);
+            assert_eq!(out.scripts[0].0, 1);
+            assert!(out.scripts[0].1.contains("UMSW_Run7();"));
+            assert!(out.code.contains("UMSW_Run7();"));
+            assert_eq!(
+                out.workers[0].3.worker.script.matches("Grant(3);").count(),
+                1
+            );
+        });
+    }
+
+    #[test]
+    fn native_editor_compiles_a_delayed_reward_and_rejects_unfinished_jobs() {
+        with_sessions(|mut tree, mut ast, effects, catalog, helpers| {
+            let readers = Default::default();
+            let inputs = Inputs {
                 effects: &effects,
-                events: &catalog,
+                catalog: &catalog,
+                helpers: &helpers,
+                readers: &readers,
+                shapes: Default::default(),
                 timed: Default::default(),
-            },
-            candidates: Default::default(),
-        };
-        let script = assembly.finish(&mut ast).unwrap().frames.script;
-        assert!(script.contains("bool UMSW_Run1("));
-        assert_eq!(script.matches("Reward();").count(), 1);
+            };
+            let xml = r#"<TriggerData><Root><Item Type="Trigger" Id="A"/></Root>
+            <Element Type="Trigger" Id="A"><Identifier>Pay</Identifier>
+            <Action Type="FunctionCall" Id="W"/></Element>
+            <Element Type="FunctionCall" Id="W"><FunctionDef Library="Ntve" Id="00000242"/></Element></TriggerData>"#;
+            let code = r#"trigger gt_Pay;
+bool gt_Pay_Func(bool testConds, bool runActions) {
+    if (!runActions) {return true;}
+    Wait(1.0, c_timeGame);
+    Reward();
+    return true;
+}"#;
+            let (source, edits, startup, owners) =
+                extras::compile(&mut ast, inputs, xml, code.into()).unwrap();
+            let xml = edits.apply(xml).unwrap();
+            assert!(startup.is_empty());
+            let source = Source::new(source);
+            let discover = |tree: &mut Analysis<'_>| {
+                Batch::discover(
+                    tree,
+                    &source.code,
+                    &owners,
+                    &effects,
+                    &helpers,
+                    false,
+                    vec![],
+                )
+                .unwrap()
+            };
+            assert!(
+                matches!(discover(&mut tree).finish(&mut tree,&[]), Err(Failure::InvalidPlan(reason)) if reason=="Uncompiled editor jobs")
+            );
+            let env = environment(&source, &effects, &catalog, &helpers, owners.first_free());
+            let batch = discover(&mut tree).compile(&mut ast, env, &xml).unwrap();
+            let (code, edits, out) = batch.finish(&mut tree, &[]).unwrap();
+            assert_eq!(out.workers.len(), 1, "{:?}", out.notes);
+            assert!(out.blocked.is_empty());
+            assert_eq!(out.skipped, 0);
+            let (owner, name, _, result) = &out.workers[0];
+            assert_eq!((*owner, name.as_str()), (1, "gt_Pay"));
+            assert_eq!(result.worker.count, 1);
+            assert_eq!(result.worker.script.matches("Reward();").count(), 1);
+            assert!(!code.contains("Reward();"));
+            assert!(edits.apply(&xml).unwrap().contains("UMSW_"));
+
+            use crate::gui::{
+                assembly::{append_workers, Assembly},
+                receipts::Family,
+                runtime::{Dispatch, Runtime},
+            };
+            let family = Family::collect(out.workers, true).unwrap();
+            let mut extra = startup;
+            let mut input = ums_galaxy::frames::Input::default();
+            append_workers(
+                &mut input.workers,
+                &mut extra,
+                family.primary,
+                family.recursive,
+            )
+            .unwrap();
+            let assembly = Assembly {
+                runtime: Runtime {
+                    input,
+                    plans: Default::default(),
+                    overlays: Default::default(),
+                    regions: None,
+                    checks: vec![],
+                },
+                dispatch: Dispatch {
+                    code,
+                    local: String::new(),
+                    evidence: ums_galaxy::frames::publish::Inputs {
+                        names: owners.names.into_iter().collect(),
+                        claims: None,
+                        slots: Default::default(),
+                        steps: Default::default(),
+                        regions: 0,
+                    },
+                    screens: Default::default(),
+                    declarations: vec![],
+                    guarded: out.guarded > 0,
+                    callbacks: vec![],
+                },
+                receipts: family.receipts,
+                extra,
+                lazy: Default::default(),
+                bindings: vec![],
+                compiler: crate::library::lower::Compiler {
+                    source: &source,
+                    effects: &effects,
+                    events: &catalog,
+                    timed: Default::default(),
+                },
+                candidates: Default::default(),
+            };
+            let script = assembly.finish(&mut ast).unwrap().frames.script;
+            assert!(script.contains("bool UMSW_Run1("));
+            assert_eq!(script.matches("Reward();").count(), 1);
+        });
     }
 }

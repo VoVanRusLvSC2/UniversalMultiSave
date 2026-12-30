@@ -33,6 +33,12 @@ R2960 (commit `7675e0f6`) repeated the twelve builds after native frame assembly
 
 The [native editor test](../rust/map/src/gui/dispatch.rs) takes an XML trigger and a Galaxy function with a delayed reward through Recovery discovery, worker compilation, XML editing, frame assembly and final dispatcher verification without loading Python. It rejects premature publication and checks that only the worker contains the reward call. This is a static check of generated code. It does not execute the reward in StarCraft II.
 
+## Local callback ownership
+
+[The native source inventory](../rust/map/src/gui/dispatch/sources.rs) associates a registered function with an include, an editable XML block or a generated eventless action. Recovery checks XML against the runnable export before selecting a block. One ordered set of bindings supplies recursive child names, reserved slots and lazy installation through final assembly. An environment with different source text or a different slot range is rejected before compilation.
+
+[Registration tests](../src/tests/test-registration50.py) exercise the three origins through Expanded. The compiler distinguishes a global empty initializer from later handle replacement, and preserves the standard action gate on a private callback. The host still supplies the include and XML text, applies accepted edits, coordinates dynamic instrumentation and supplies snapshot metadata.
+
 ## Native frame assembly
 
 The [frame runtime](../rust/map/src/gui/runtime.rs) accepts committed workers, pending UI recipes and editor declarations. It assigns startup and recursive helpers to the same owner namespace, resolves region and doodad references, checks the generated module in Recovery and verifies the assembled dispatch table. The caller receives screen callbacks and control evidence only after these checks succeed.

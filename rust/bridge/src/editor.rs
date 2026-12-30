@@ -38,6 +38,7 @@ fn environment<'a>(
     original: &'a FrameSource,
     registry: Option<&'a FrameControls>,
     local: &'a str,
+    floor: u32,
 ) -> PyResult<Environment<'a>> {
     let frame = Frame {
         owner: 0,
@@ -67,11 +68,7 @@ fn environment<'a>(
         original: &original.0,
         local,
         helpers: &helpers.0,
-        floor: args
-            .get_item("floor")?
-            .map(|v| v.extract())
-            .transpose()?
-            .unwrap_or_default(),
+        floor,
         allow_doodads: field!(args, "allow_doodads"),
     };
 
@@ -105,7 +102,11 @@ pub fn compile_editor(
     let startup: PyRef<'_, crate::gui::Startup> = field!(args, "startup");
     let owners = &startup.owners;
     let film = field!(args, "film");
-    let recursive = field!(args, "recursive");
+    let links = startup
+        .links
+        .as_ref()
+        .ok_or_else(|| PyValueError::new_err("Local callback plan missing"))?;
+    let recursive = links.recursive.clone();
     let batch = tree.with(py, |a| {
         Batch::discover(a, code, owners, &effects.0, &helpers.0, film, recursive)
     })?;
@@ -127,6 +128,7 @@ pub fn compile_editor(
             original,
             registry.as_deref(),
             &local,
+            links.floor,
         )?;
         ast.with(py, |a| batch.compile(a, env, &xml))?
     } else {
@@ -175,6 +177,7 @@ pub fn compile_local(
         source,
         registry.as_deref(),
         "",
+        field!(args, "floor"),
     )?;
     let callbacks = tree.with(py, |a| {
         a.local_callbacks(
@@ -204,7 +207,6 @@ pub fn compile_local(
 type Changes = Vec<(usize, String)>;
 type LocalDispatch = (
     String,
-    Vec<Binding>,
     Option<Compiled>,
     Changes,
     Changes,
@@ -212,8 +214,6 @@ type LocalDispatch = (
     Vec<String>,
     ums_galaxy::frames::registrations::Names,
     Vec<String>,
-    std::collections::BTreeSet<String>,
-    u32,
 );
 
 #[pyfunction]
@@ -233,22 +233,15 @@ pub fn local_dispatch(
         includes: field!(args, "includes"),
         scripts: field!(args, "scripts"),
     };
-    let startup: PyRef<'_, crate::gui::Startup> = field!(args, "startup");
+    let mut startup: PyRefMut<'_, crate::gui::Startup> = field!(args, "startup");
+    if startup.links.is_some() {
+        return Err(PyValueError::new_err("Local callbacks already compiled"));
+    }
     let first = startup.first_free()?;
     let waits = field!(args, "waits");
     let controls = field!(args, "controls");
     let closed = field!(args, "closed");
     let registry: Option<PyRef<'_, FrameControls>> = field!(args, "registry");
-    let env = environment(
-        args,
-        effects,
-        helpers,
-        events,
-        source,
-        source,
-        registry.as_deref(),
-        "",
-    )?;
     let plan = tree.with(py, |a| {
         files.discover(
             a,
@@ -260,6 +253,17 @@ pub fn local_dispatch(
             first,
         )
     })?;
+    let env = environment(
+        args,
+        effects,
+        helpers,
+        events,
+        source,
+        source,
+        registry.as_deref(),
+        "",
+        plan.floor(),
+    )?;
     let result = ast.with(py, |a| plan.compile(a, env, &controls))?;
     let out = tree.with(py, |a| result.publish(a, closed))?;
     let workers = if out.workers.is_empty() {
@@ -267,9 +271,9 @@ pub fn local_dispatch(
     } else {
         Some(compiled(out.workers, field!(args, "allow_doodads"))?)
     };
+    startup.links = Some(out.links);
     Ok((
         out.code,
-        out.bindings,
         workers,
         out.includes,
         out.scripts,
@@ -277,7 +281,5 @@ pub fn local_dispatch(
         out.routes.unsafe_handles,
         out.routes.unstable,
         out.routes.notes,
-        out.lazy,
-        out.floor,
     ))
 }

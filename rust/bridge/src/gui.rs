@@ -132,6 +132,7 @@ use pyo3::types::PyDict;
 #[pyclass(module = "_ums_native")]
 pub(crate) struct Startup {
     workers: Option<Vec<Worker>>,
+    pub(crate) links: Option<gui::dispatch::sources::Links>,
     pub(crate) owners: gui::document::handlers::Owners,
 }
 
@@ -184,6 +185,7 @@ fn compile_extras(
         edits.patches(),
         Startup {
             workers: Some(workers),
+            links: None,
             owners,
         },
     ))
