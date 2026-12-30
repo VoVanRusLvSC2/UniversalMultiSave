@@ -4,12 +4,13 @@ if (!UMSX_ObserveProvider($timer,$period,$clock)) {
     DataTableSetString(true,"UMS.Block","Unexpected provider clock "+k);
     return;
 }
-UMSX_HoldTimer($timer);
+if (UMSX_TimerGetDuration($timer)>0.0) { UMSX_HoldTimer($timer); }
 UMS_SaveBool(k+"Idle",false);
 UMS_SaveReal(k+"Elapsed50",UMSX_TimerGetElapsed($timer));
 // @validate
 UMS_LoadInt(k)==1 && UMS_LoadBool(k+"Check47") && libA55E0401_gf_GuiGet("F"+k+"Elapsed50")!="" &&
-((UMS_LoadBool(k+"Idle") && !UMS_LoadBool(k+"Known") && UMS_LoadReal(k+"Duration47")==0.0 && UMS_LoadReal(k+"Elapsed50")==0.0) ||
+((UMS_LoadBool(k+"Idle") && !UMS_LoadBool(k+"Known") && libA55E0401_gf_GuiGet("B"+k+"IdlePause")!="" &&
+  UMS_LoadReal(k+"Duration47")==0.0 && UMS_LoadReal(k+"Elapsed50")==0.0) ||
  (!UMS_LoadBool(k+"Idle") && UMS_LoadBool(k+"Known") && !UMS_LoadBool(k+"Loop") &&
   UMS_LoadInt(k+"Clock")==$clock && UMS_LoadReal(k+"Period")==$period && UMS_LoadReal(k+"Duration47")==$period &&
   UMS_LoadReal(k+"Left47")>=0.0 && UMS_LoadReal(k+"Left47")<=$period && UMS_LoadReal(k+"Elapsed50")==$period-UMS_LoadReal(k+"Left47")))
@@ -30,8 +31,10 @@ if ($timer==null || UMSX_TimerGetElapsed($timer)!=UMS_LoadReal(k+"Elapsed50")) {
     return;
 }
 if (UMS_LoadBool(k+"Idle")) {
+    // A freeze treats every zero-length timer as paused. Only IdlePause
+    // records the actual engine flag on a never-started handle.
     if (UMSX_TimerGetDuration($timer)!=0.0 || UMSX_TimerGetRemaining($timer)!=0.0 ||
-        UMSX_TimerIsPaused($timer)!=UMS_LoadBool(k+"Paused47")) {
+        UMSX_TimerIsPaused($timer)!=UMS_LoadBool(k+"IdlePause")) {
         DataTableSetString(true,"UMS.VerifyError","Provider idle mismatch "+k);
         return;
     }
