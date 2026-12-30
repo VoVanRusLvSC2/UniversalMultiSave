@@ -8,6 +8,8 @@ fn invalid(message: impl Into<String>) -> io::Error {
 }
 
 use phases::stream;
+#[path = "support/active.rs"]
+mod active;
 #[path = "support/dialogs.rs"]
 mod dialogs;
 #[path = "support/library.rs"]
@@ -239,6 +241,7 @@ fn main() -> io::Result<()> {
             .map(str::to_owned)
             .collect::<Vec<_>>();
         let words = stream(script.trim_start_matches('\u{feff}'))?;
+        active::verify(script.trim_start_matches('\u{feff}'), &words, &rows)?;
         persistent::verify(&words, &rows)?;
         ordered::verify(&words, &rows)?;
         let root = folder.canonicalize()?;
