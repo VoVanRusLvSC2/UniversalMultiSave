@@ -294,6 +294,10 @@ impl Analysis<'_> {
             indexed = candidates
                 .plan(&syntax, &source, &others, &observed.direct, &names)
                 .map_err(Failure::InvalidPlan)?;
+            if !indexed.recipes.is_empty() {
+                panels.registered.subscriptions =
+                    crate::analysis::widget_rows::Indexed::read(&tree["widgets"], &others)?;
+            }
             // The slot planner has already excluded ambiguous families and
             // external aliases. Named children use the same post-assignment
             // stamp as anonymous ones, after the indexed target is written.

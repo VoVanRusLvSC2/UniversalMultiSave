@@ -441,6 +441,25 @@ if ($LASTEXITCODE) { throw "Field comparison failed" }
 if ($LASTEXITCODE) { throw "Archive comparison failed" }
 ```
 
+## Indexed UI transfers (R3246 / R3248)
+
+The standalone compiler joins include-local AST constructors to bank fields
+by declaration, parent and array layout. Each family shares one generation
+and sibling repair policy. Subscription proofs require the owning trigger
+and callback. The verifier compares emitted field loops to the corresponding
+functions in the packed reference, after linking observer calls.
+
+Star Party supplied 33 indexed fields across three windows, including 25
+anonymous controls. All 457 private UI report rows matched. The comparison
+covers capture, preflight, preparation, readback and, for controls, refresh,
+key rebinding and fade dispatch. One dynamic caption still lacks a complete
+property proof. Mutating a readback call in a scratch artifact caused the
+archive verifier to reject the affected field in UMSX_Prepare.
+
+Across 12 original maps the standalone runs matched 9,286 fields, 1,836
+workers and 9,388 wait sites against R3055. These comparisons do not measure
+gameplay or establish end-to-end standalone Expanded packaging.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

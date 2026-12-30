@@ -61,6 +61,36 @@ impl Fades {
         self.grids.contains(path).then(String::new)
     }
 
+    /// One dispatch arm, shared by standalone and combined widget plans.
+    pub fn fragment(&self, path: &str, axes: &[(String, String)]) -> Option<(String, String)> {
+        let mut guard = self.guard(path, axes)?;
+        if !guard.is_empty() {
+            guard.insert_str(0, " && ");
+        }
+        let mut fields = Vec::new();
+        let mut indent = "    ".to_string();
+        for (index, size) in axes {
+            fields.push(format!("{indent}{index}=0; while ({index}<{size}) {{"));
+            indent.push_str("    ");
+        }
+        let body = galaxy!("WidgetFadeSlot")
+            .replace("@field", path)
+            .replace("@guard", &guard);
+        fields.extend(
+            body.trim_end()
+                .lines()
+                .map(|line| format!("{indent}{line}")),
+        );
+        for (index, _) in axes.iter().rev() {
+            fields.push(format!("{indent}{index}+=1;"));
+            indent.truncate(indent.len() - 4);
+            fields.push(format!("{indent}}}"));
+        }
+        Some((
+            fields.join("\n"),
+            format!("WidgetFadeHold\tControl\t{path}\tRebind after preparation"),
+        ))
+    }
     pub fn emit(&self, rows: &Fields) -> Result<Option<(String, Vec<String>)>, String> {
         let mut width = 0;
         let mut fields = Vec::new();
@@ -69,34 +99,11 @@ impl Fades {
             if kind != "Control" {
                 continue;
             }
-            let Some(mut guard) = self.guard(path, axes) else {
-                continue;
-            };
-            if !guard.is_empty() {
-                guard.insert_str(0, " && ");
+            if let Some((code, note)) = self.fragment(path, axes) {
+                width = width.max(axes.len());
+                fields.push(code);
+                report.push(note);
             }
-            width = width.max(axes.len());
-            let mut indent = "    ".to_string();
-            for (index, size) in axes {
-                fields.push(format!("{indent}{index}=0; while ({index}<{size}) {{"));
-                indent.push_str("    ");
-            }
-            let body = galaxy!("WidgetFadeSlot")
-                .replace("@field", path)
-                .replace("@guard", &guard);
-            fields.extend(
-                body.trim_end()
-                    .lines()
-                    .map(|line| format!("{indent}{line}")),
-            );
-            for (index, _) in axes.iter().rev() {
-                fields.push(format!("{indent}{index}+=1;"));
-                indent.truncate(indent.len() - 4);
-                fields.push(format!("{indent}}}"));
-            }
-            report.push(format!(
-                "WidgetFadeHold\tControl\t{path}\tRebind after preparation"
-            ));
         }
         if report.is_empty() {
             return Ok(None);

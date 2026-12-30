@@ -19,6 +19,7 @@ use ums_galaxy::{
 };
 
 pub(super) struct Inputs<'a> {
+    pub indexed: &'a ums_galaxy::inventory::widget_sites::slots::Plan,
     pub private: &'a ums_recovery::analysis::private_widgets::Private,
     pub labels: &'a ums_galaxy::frames::scroll::Claims,
     pub projection: &'a Value,
@@ -196,6 +197,7 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
         kind: f.kind.clone(),
         axes: f.axes.clone(),
     }));
+    let indexed = super::indexed_ui::compile(&input, &fields)?;
     let mut parents = Routes::new();
     for (child, row) in children {
         parents.insert(child.clone(), text(&row[0])?);
@@ -464,6 +466,6 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
     let private = policy.private.into_iter().collect::<BTreeSet<_>>();
     let direct = policy.direct.into_iter().collect::<BTreeMap<_, _>>();
     Ok(
-        json!({"sharedSteps":shared_steps,"captionSteps":caption_steps,"delayed":delayed,"selectors":selectors,"captions":captions,"registered":registered,"recipes":recipes,"steps":steps,"checks":checks,"readback":readback,"stages":stages,"shared":shared_notes,"helpers":helpers,"private":private,"flags":direct,"modules":policy.lines,"report":notes,"deferred":deferred}),
+        json!({"indexed":indexed,"sharedSteps":shared_steps,"captionSteps":caption_steps,"delayed":delayed,"selectors":selectors,"captions":captions,"registered":registered,"recipes":recipes,"steps":steps,"checks":checks,"readback":readback,"stages":stages,"shared":shared_notes,"helpers":helpers,"private":private,"flags":direct,"modules":policy.lines,"report":notes,"deferred":deferred}),
     )
 }

@@ -50,7 +50,7 @@ pub mod private_widgets;
 pub mod sight;
 pub mod triggers;
 mod visual;
-mod widget_rows;
+pub(crate) mod widget_rows;
 mod widget_types;
 pub mod worker;
 

@@ -62,6 +62,7 @@ pub(super) fn verify_with_layouts(
         "UMS_AutoCapture",
         "UMS_AutoPrepareFields",
         "UMSX_Prepare",
+        "UMSF48_WidgetFades",
     ];
     let words = stream(reference)?;
     let mut phases = HashMap::new();
@@ -133,6 +134,61 @@ pub(super) fn verify_with_layouts(
             == 1
     };
     let mut visited = HashSet::new();
+    if let Some(indexed) = children
+        .and_then(|c| c.get("indexed"))
+        .filter(|v| !v.is_null())
+    {
+        let report: Vec<String> = serde_json::from_value(indexed["report"].clone())?;
+        let mut roles = HashMap::new();
+        for row in &report {
+            if let Some(record) = row.strip_prefix("IndexedWidget48\t") {
+                let mut columns = record.split('\t');
+                let path = columns.next().unwrap_or_default();
+                let parent = columns
+                    .next()
+                    .ok_or_else(|| invalid("Missing indexed parent"))?;
+                if roles.insert(path, parent != "-").is_some() {
+                    return Err(invalid(format!("Duplicate indexed recipe {path}")));
+                }
+            }
+        }
+        let steps: Vec<[String; 8]> = serde_json::from_value(indexed["steps"].clone())?;
+        for [path, save, prepare, refresh, check, readback, links, fade] in steps {
+            if !visited.insert(path.clone()) {
+                return Err(invalid(format!("Duplicate indexed field {path}")));
+            }
+            let control = roles
+                .remove(path.as_str())
+                .ok_or_else(|| invalid(format!("Missing indexed recipe {path}")))?;
+            for (phase, body, required) in [
+                (names[1], save, true),
+                (names[6], prepare, true),
+                (names[0], refresh, control),
+                (names[3], check, true),
+                (names[7], readback, true),
+                (names[1], links, control),
+                (names[8], fade, control),
+            ] {
+                if required == body.is_empty() {
+                    return Err(invalid(format!(
+                        "Unexpected indexed phase payload in {phase} for {path}"
+                    )));
+                }
+                if !required {
+                    continue;
+                }
+                if !matches_once(phase, &stream(&linked(&body)?)?) {
+                    return Err(invalid(format!(
+                        "Indexed UI differs in {phase} for {path}: {}",
+                        body.lines().nth(1).unwrap_or_default()
+                    )));
+                }
+            }
+        }
+        if !roles.is_empty() {
+            return Err(invalid("Missing indexed transfers"));
+        }
+    }
     if let Some(rows) = children.and_then(|c| c.get("sharedSteps")) {
         for row in rows
             .as_array()

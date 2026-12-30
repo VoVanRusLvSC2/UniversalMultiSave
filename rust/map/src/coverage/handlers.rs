@@ -189,6 +189,7 @@ mod dialog_bindings;
 mod dialog_families;
 pub mod empty_ui;
 mod imports;
+mod indexed_ui;
 mod inventory;
 mod layouts;
 mod media;
@@ -410,8 +411,15 @@ impl Compiler<'_> {
                     .insert(local.clone());
             }
 
-            for (name, _) in &slots.anonymous {
-                state.hints.insert(name.clone(), "Control");
+            for (name, parent, ..) in &slots.recipes {
+                state
+                    .hints
+                    .entry(name.clone())
+                    .or_insert(if parent.is_empty() {
+                        "Dialog"
+                    } else {
+                        "Control"
+                    });
             }
             for (callback, local) in &slots.transfers {
                 controls
@@ -722,6 +730,7 @@ impl Compiler<'_> {
         inventory.dialogs = dialog_families::compile(
             &mut ast,
             dialog_families::Inputs {
+                indexed: &anonymous,
                 private: &panels.registered,
                 projection: &inventory.dialogs,
                 labels: &inputs.labels,

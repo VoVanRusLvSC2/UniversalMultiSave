@@ -6,13 +6,40 @@ use std::{collections::BTreeMap, io};
 use ums_galaxy::inventory::widget_sites::builders::Loop;
 
 fn compare(mut native: Vec<String>, report: &str) -> io::Result<()> {
+    let paths: std::collections::HashSet<_> = report
+        .lines()
+        .filter_map(|s| s.strip_prefix("IndexedWidget48\t")?.split('\t').next())
+        .collect();
     let mut expected: Vec<_> = report
         .lines()
         .filter(|row| {
+            let mut columns = row.split('\t');
+            let category = columns.next().unwrap_or_default();
+            if matches!(
+                category,
+                "WidgetFactory"
+                    | "WidgetPreflight"
+                    | "WidgetFadeHold"
+                    | "OwnedPosition"
+                    | "RegisteredPointer49"
+                    | "RegisteredWindow49"
+                    | "RegisteredControl49"
+                    | "RegisteredSample50"
+                    | "IndexedImageCheck49"
+                    | "RegisteredChecked49"
+                    | "RegisteredClick49"
+                    | "RegisteredSelection50"
+                    | "ListLayout50"
+                    | "ListWriters50"
+                    | "RegisteredRows50"
+            ) {
+                return columns.nth(1).is_some_and(|p| paths.contains(p));
+            }
             matches!(
                 row.split('\t').next(),
                 Some(
                     "IndexedWidget48"
+                        | "AnonymousWidget48"
                         | "BorrowedControl48"
                         | "BorrowedReplay49"
                         | "ScalarWidgetFactory"
@@ -60,26 +87,11 @@ pub(super) fn verify(data: &Value, report: &str) -> io::Result<()> {
         }
         key
     };
-    let recipes: Vec<ums_galaxy::inventory::widget_sites::slots::Constructor> =
-        serde_json::from_value(data["anonymousControls"]["recipes"].clone())?;
-    for (field, parent, args, _, _, maker) in recipes {
-        let field = array_path(field);
-        let parent = if parent.is_empty() {
-            "-".to_owned()
-        } else {
-            array_path(parent)
-        };
-        let mut inputs = args
-            .into_iter()
-            .filter(|s| s.starts_with('@'))
-            .collect::<Vec<_>>()
-            .join(",");
-        if inputs.is_empty() {
-            inputs.push('-');
-        }
-        native.push(format!(
-            "IndexedWidget48\t{field}\t{parent}\t{maker}\t{inputs}"
-        ));
+    let indexed = &data["fieldInventory"]["dialogBuilders"]["indexed"];
+    if !indexed.is_null() {
+        native.extend(serde_json::from_value::<Vec<String>>(
+            indexed["report"].clone(),
+        )?);
     }
     let borrowed: Vec<String> = serde_json::from_value(raw["borrowed"].clone())?;
     for field in borrowed {

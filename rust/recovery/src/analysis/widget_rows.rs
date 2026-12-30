@@ -18,7 +18,7 @@ use ums_galaxy::{
         projection::Effects,
         registry::{
             layout::{Anchor, Broadcast, Window},
-            subscriptions::{self, Events, Origin, Summary},
+            subscriptions::{self, Binding, Events, Origin, Summary},
             Inventory, Registry,
         },
         Names,
@@ -154,15 +154,25 @@ pub(super) fn worker_profiles(
         .map(|c| c.name)
         .collect())
 }
+#[derive(Default)]
+pub struct Indexed {
+    pub origins: HashMap<String, Origin>,
+    pub bindings: HashMap<String, Binding>,
+    pub windows: BTreeMap<String, String>,
+}
 pub(super) struct Evidence {
     registry: Registry,
     effects: HashMap<String, Effects>,
     origins: HashMap<String, Origin>,
+    bindings: HashMap<String, Binding>,
     pointers: Names,
     windows: Names,
 }
 impl Evidence {
     pub fn read(w: &Value) -> Result<Self, Failure> {
+        Self::scoped(w, "")
+    }
+    fn scoped(w: &Value, outside: &str) -> Result<Self, Failure> {
         let registry = inventory(w)?.compile().map_err(Failure::InvalidPlan)?;
         let events = events(w)?;
         let mut effects = HashMap::new();
@@ -195,8 +205,16 @@ impl Evidence {
         }
         let mut origins = HashMap::new();
         let mut pointers = Names::new();
-        for c in registry.claims(summaries, &events, &HashMap::new(), "", Some(&Names::new())) {
-            if c.binding.is_some() {
+        let mut bindings = HashMap::new();
+        for c in registry.claims(
+            summaries,
+            &events,
+            &HashMap::new(),
+            outside,
+            Some(&Names::new()),
+        ) {
+            if let Some(binding) = c.binding {
+                bindings.insert(c.name.clone(), binding);
                 pointers.insert(c.name.clone());
             }
             origins.insert(c.name, c.origin);
@@ -205,6 +223,7 @@ impl Evidence {
             registry,
             effects,
             origins,
+            bindings,
             pointers,
             windows: panels::available(w, &[])?.into_keys().collect(),
         })
@@ -402,5 +421,17 @@ mod tests {
         let mut bad = row;
         bad[4][0]["args"][1]["values"][1] = Value::Null;
         assert!(family(&bad).is_err());
+    }
+}
+
+impl Indexed {
+    pub fn read(w: &Value, others: &[String]) -> Result<Self, Failure> {
+        // Outside references can invalidate an otherwise local event proof.
+        let evidence = Evidence::scoped(w, &others.join("\n"))?;
+        Ok(Self {
+            origins: evidence.origins,
+            bindings: evidence.bindings,
+            windows: panels::available(w, others)?,
+        })
     }
 }

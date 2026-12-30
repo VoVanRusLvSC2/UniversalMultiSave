@@ -20,6 +20,7 @@ use ums_galaxy::{
 
 #[derive(Default)]
 pub struct Private {
+    pub subscriptions: super::widget_rows::Indexed,
     pub factories: Factories,
     pub borrowed: std::collections::BTreeSet<String>,
     pub locals: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
@@ -297,6 +298,7 @@ impl Analysis<'_> {
         )
         .map_err(Failure::InvalidPlan)?;
         Ok(Private {
+            subscriptions: Default::default(),
             factories,
             borrowed: Default::default(),
             locals: Default::default(),
