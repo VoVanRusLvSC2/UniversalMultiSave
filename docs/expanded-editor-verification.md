@@ -171,6 +171,12 @@ R3045 and R3047 together checked the twelve reference maps before adding the tri
 
 R3063 restored the missing target set and matched 408 trigger receipts and 584 field paths on Escape. All 404 wait sites and nine replay helpers matched the separately packaged map. Zombie Fallen also matched on the repeat run. The two corrected receipts restore parity with the existing compiler. They do not reduce its outstanding Partial count.
 
+## Placed region aliases
+
+The compiler rechecks immutable region references against the linked library and map sources. An alias needs an exact match between the canonical target list, the assignments that the AST can prove, and the set of available placements. The ordinal alone is insufficient because another valid ordinal can address the wrong region. The save path also writes an independent origin witness. Preflight checks both values before restore.
+
+R3074 matched the 30-target alias on Ice Baneling Escape 2. The report verifier checks the path, target order and transfer inventory. The packed verifier checks the save, preflight and restore statements. The separate codec simulation exercised null, two placements, fresh objects and tampered ordinals over 100 cycles. This evidence does not establish in-game visibility or event delivery order.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

@@ -174,6 +174,36 @@ impl Analysis<'_> {
         Ok(verified(names, &table, placed, &triggers))
     }
 
+    /// Re-evaluate the whole linked program. A new writer or a changed
+    /// ordinal order invalidates the alias even if each ID exists separately.
+    pub fn read_only_areas(
+        &mut self,
+        sources: Vec<String>,
+        candidates: BTreeMap<String, Vec<i32>>,
+        placed: &[i32],
+    ) -> Result<Names, Failure> {
+        if candidates.is_empty() || sources.is_empty() {
+            return Ok(Names::new());
+        }
+        let names = candidates
+            .keys()
+            .map(|n| (n.clone(), "region".to_owned()))
+            .collect::<ByName>();
+        let table = self.result(
+            "umsReadOnlyAreas",
+            &[
+                Scalar::Text(input(sources.join("\n"))),
+                Scalar::Text(literal(&json!(names.keys().collect::<Vec<_>>()))),
+            ],
+        )?;
+        let proof = verified(&names, &table, placed, &Names::new());
+        Ok(proof
+            .areas
+            .into_iter()
+            .filter_map(|(name, ids)| ids.iter().eq(candidates[&name].iter()).then_some(name))
+            .collect())
+    }
+
     pub fn imported_handlers(&mut self, source: &str, names: Names) -> Result<ByName, Failure> {
         if names.is_empty() {
             return Ok(ByName::new());

@@ -11,6 +11,7 @@ use ums_recovery::{analysis::Analysis, Failure};
 
 #[derive(Default)]
 pub(super) struct Imports {
+    pub areas: super::areas::Candidates,
     pub startup: super::timers::Imported,
     pub vision: std::collections::HashMap<String, i32>,
     pub references: Vec<String>,
@@ -134,6 +135,12 @@ impl Imports {
                         result.startup.aliases.insert(name.clone(), keys.clone());
                     }
                 }
+                for (key, ids) in resolved.targets.areas {
+                    if plan.references.contains(&key) {
+                        result.areas.targets.insert(key, ids.into_iter().collect());
+                    }
+                }
+                result.areas.providers.push(script);
                 result.references.extend(plan.references);
                 callbacks.extend(plan.callbacks);
                 known = plan.known;

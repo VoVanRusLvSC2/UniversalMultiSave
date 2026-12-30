@@ -148,8 +148,15 @@ impl Inputs<'_> {
                 if !self.dormant.unused.is_empty()
                     && self.original.contains("libNtve_gf_DisplayScreenButton")
                 {
-                    linked_unused = serde_json::from_value(tree["widgets"]["unusedActions"].take())
-                        .map_err(|e| Failure::Query(e.to_string()))?;
+                    // Recovery can omit widget facts when the linked source
+                    // has no dialog declarations. No evidence means no exemption.
+                    if let Some(actions) = tree
+                        .get_mut("widgets")
+                        .and_then(|w| w.get_mut("unusedActions"))
+                    {
+                        linked_unused = serde_json::from_value(actions.take())
+                            .map_err(|e| Failure::Query(e.to_string()))?;
+                    }
                 }
                 if let Some(rows) = tree["state"].get("dispatch") {
                     let entries: Vec<(String, Vec<String>)> = serde_json::from_value(rows.clone())

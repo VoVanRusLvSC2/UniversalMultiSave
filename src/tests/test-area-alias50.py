@@ -16,6 +16,13 @@ for extra in ("", "send(area);", "region other=area;", "RegionAddRegion(other,ot
                   "RegionGetCenter(area);" + extra + "}"])
     assert bool(state.area_aliases) == (not extra), extra
 
+# Bank ordinals must match the complete, canonical set in the linked AST.
+for expected, placed in (((14, 2), ids), ((2, 2, 14), ids), (ids, (2,)), ((2,), ids)):
+    state = ScriptState(static_refs={"area": expected}, region_ids=placed)
+    state.library_graph.providers["LibA"] = "region area; void Init(){area=RegionFromId(14);}"
+    prove(state, ["void Run(){area=RegionFromId(2);}"])
+    assert not state.area_aliases, (expected, placed)
+
 key = f'k="{binding_key("area","region")}";'
 checks = []
 save = checkpoint_ref("region","area",ids,True,checks,key)

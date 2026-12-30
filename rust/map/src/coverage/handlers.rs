@@ -27,6 +27,7 @@ pub struct Module {
     pub presentation: presentation::Plan,
     pub inventory: inventory::Inventory,
     pub triggers: Value,
+    pub area_aliases: Value,
     pub camera_sites: usize,
     pub replay: ums_galaxy::transfer::listeners::Output,
     pub observers: observers::Journal,
@@ -80,7 +81,7 @@ impl Module {
         },
         "presentation": self.presentation.artifact(),
         "fieldInventory":self.inventory.artifact(),
-        "triggerPlan":self.triggers,
+        "triggerPlan":self.triggers,"areaAliases":self.area_aliases,
         "namedInputs":self.observers.named_inputs,"keyInputs":self.observers.key_inputs,"unitInputs":self.observers.unit_inputs,
         "regionOwnership":{
             "vision":self.vision.artifact(),"cameraSites":self.camera_sites,
@@ -119,6 +120,7 @@ impl Module {
     }
 }
 
+mod areas;
 mod imports;
 mod inventory;
 mod observers;
@@ -247,6 +249,12 @@ impl Compiler<'_> {
             imported.declarations,
             aliases,
             &bodies,
+        )?;
+        let area_aliases = imported.areas.compile(
+            &mut ast,
+            &bodies,
+            &references.regions.ids,
+            &state.plan.local,
         )?;
         for (path, kind) in imported.widgets {
             match kind.as_str() {
@@ -540,6 +548,7 @@ impl Compiler<'_> {
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
             triggers: compiled.artifact,
+            area_aliases,
             inventory,
             presentation,
             phase,
@@ -681,6 +690,36 @@ void umsSourceInit(){gt_Wave_Init();}"#;
         ] {
             let proof = ast.dormant_widgets(&export, &names, &libraries).unwrap();
             assert!(proof.unused.is_empty());
+        }
+    }
+
+    #[test]
+    fn linked_screen_action_can_invalidate_the_original_startup_proof() {
+        use ums_recovery::analysis::triggers::Startup;
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let tools = frontend(&root).unwrap();
+        let mut compiler = Compiler::new(&tools).unwrap();
+        let mut ast = Analysis {
+            frontend: &tools,
+            worker: &mut compiler.worker,
+            cache: &compiler.cache,
+            policy: Policy::Memory,
+        };
+        let source = r#"int gv_button=c_invalidDialogControlId; trigger button;
+            bool handler(bool testConds,bool runActions){return true;}
+            void gf_Show(int p){libNtve_gf_DisplayScreenButton(1,null,25,25,0,0,0,button);}
+            void InitMap(){button=TriggerCreate("handler");}"#;
+        for (extra, expected) in [("", true), ("void Enable(){gf_Show(1);}", false)] {
+            let linked = format!("{source} {extra}");
+            let tree = ast.project_tree(&linked).unwrap();
+            let proof = Startup {
+                unused: vec!["gf_Show".into()],
+                linked_unused: serde_json::from_value(tree["widgets"]["unusedActions"].clone())
+                    .unwrap(),
+                ..Default::default()
+            };
+            let rows = ast.startup(linked, proof).unwrap();
+            assert_eq!(rows["triggers"].get("button").is_some(), expected, "{rows}");
         }
     }
 

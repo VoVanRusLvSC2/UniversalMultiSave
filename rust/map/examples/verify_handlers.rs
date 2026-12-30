@@ -243,6 +243,7 @@ fn main() -> io::Result<()> {
         }
         return Err(invalid("Wait sites differ"));
     }
+    transfers(&data["areaAliases"], script.trim_start_matches('\u{feff}'))?;
     transfers(&data["triggerPlan"], script.trim_start_matches('\u{feff}'))?;
     let replay = check_replay(
         &data["regionOwnership"],

@@ -210,6 +210,51 @@ fn banks(report: &str) -> BTreeSet<&str> {
         .collect()
 }
 
+fn area_aliases(data: &Value, report: &str) -> io::Result<()> {
+    let mut expected = report
+        .lines()
+        .filter(|row| {
+            row.starts_with("RegionAlias50\t")
+                || (row.starts_with("Supported\tregion\t")
+                    && row.contains("\tNullable placed alias,"))
+        })
+        .collect::<Vec<_>>();
+    let mut actual: Vec<String> = serde_json::from_value(data["areaAliases"]["report"].clone())?;
+    expected.sort_unstable();
+    actual.sort_unstable();
+    let refs: std::collections::BTreeMap<String, Vec<String>> =
+        serde_json::from_value(data["areaAliases"]["staticRefs"].clone())?;
+    let records: Vec<serde_json::Value> =
+        serde_json::from_value(data["areaAliases"]["steps"].clone())?;
+    let mut fields = records
+        .iter()
+        .filter_map(|row| row[0].as_str())
+        .collect::<Vec<_>>();
+    fields.sort_unstable();
+    let mut derived = vec![];
+    for (name, ids) in &refs {
+        let numbers = ids
+            .iter()
+            .map(|id| id.parse::<i32>().map_err(io::Error::other))
+            .collect::<io::Result<Vec<_>>>()?;
+        if numbers.is_empty() || numbers.windows(2).any(|pair| pair[0] >= pair[1]) {
+            return Err(io::Error::other(format!(
+                "Invalid placed ordinals for {name}"
+            )));
+        }
+        derived.extend(ums_galaxy::inventory::projection::alias_notes(name, ids));
+    }
+    derived.sort_unstable();
+    if actual != expected
+        || actual != derived
+        || fields.len() != records.len()
+        || !fields.iter().copied().eq(refs.keys().map(String::as_str))
+    {
+        return Err(io::Error::other("Placed region alias inventory differs"));
+    }
+    Ok(())
+}
+
 fn main() -> io::Result<()> {
     let [artifact, report]: [PathBuf; 2] = env::args_os()
         .skip(1)
@@ -240,6 +285,7 @@ fn main() -> io::Result<()> {
     selectors(&data, &report)?;
     timers(&data, &report)?;
     triggers(&data, &report)?;
+    area_aliases(&data, &report)?;
     let expected = paths(&report);
     // External bank handles are diagnostics, never portable field values.
     let mut notices: Vec<String> =
@@ -305,6 +351,19 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn area_receipts_require_the_same_field_and_ordinal_order() {
+        let rows =
+            ums_galaxy::inventory::projection::alias_notes("spawn", &["2".into(), "14".into()]);
+        let report = rows.join("\n");
+        let mut data = serde_json::json!({"areaAliases":{"report":rows,"steps":[["spawn",[],[]]],"staticRefs":{"spawn":["2","14"]}}});
+        super::area_aliases(&data, &report).unwrap();
+        data["areaAliases"]["steps"][0][0] = serde_json::json!("next");
+        assert!(super::area_aliases(&data, &report).is_err());
+        data["areaAliases"]["steps"][0][0] = serde_json::json!("spawn");
+        data["areaAliases"]["staticRefs"]["spawn"] = serde_json::json!(["14", "2"]);
+        assert!(super::area_aliases(&data, &report).is_err());
+    }
     #[test]
     fn trigger_receipt_cannot_replace_the_actual_transfer() {
         let row = "Supported\ttrigger\tgate\tCaptured";

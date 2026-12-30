@@ -162,6 +162,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(callback_guards, module)?)?;
     module.add_function(wrap_pyfunction!(checkpoint_ref, module)?)?;
     module.add_function(wrap_pyfunction!(area_witness, module)?)?;
+    module.add_function(wrap_pyfunction!(area_notes, module)?)?;
     module.add_function(wrap_pyfunction!(null_statement, module)?)?;
     linked::register(module)?;
     cursors::register(module)?;
@@ -254,6 +255,10 @@ fn checkpoint_ref(
 ) -> PyResult<(String, Lines)> {
     let out = references::reference(kind, value, &keys(ids)?, save, line);
     Ok((out.code, out.checks))
+}
+#[pyfunction]
+fn area_notes(name: &str, ids: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    Ok(ums_galaxy::inventory::projection::alias_notes(name, &keys(ids)?).into())
 }
 #[pyfunction]
 fn area_witness(name: &str, ids: &Bound<'_, PyAny>, line: &str) -> PyResult<(String, Lines)> {

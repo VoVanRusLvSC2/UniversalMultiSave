@@ -514,6 +514,17 @@ impl RecoveryAnalysis {
     fn factories(&self, py: Python<'_>, source: String, clocks: Vec<String>) -> PyResult<String> {
         self.json(py, |a| a.factories(source, clocks))
     }
+    fn read_only_areas(
+        &self,
+        py: Python<'_>,
+        sources: Vec<String>,
+        candidates: std::collections::BTreeMap<String, Vec<i32>>,
+        placed: Vec<i32>,
+    ) -> PyResult<std::collections::BTreeSet<String>> {
+        self.with(py, move |ast| {
+            ast.read_only_areas(sources, candidates, &placed)
+        })
+    }
     #[pyo3(signature=(source,regions=None))]
     fn startup_input(
         &self,
