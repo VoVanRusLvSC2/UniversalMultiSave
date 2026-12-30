@@ -1,5 +1,7 @@
 //! Click choices carry a selector slot or a set of matching targets. The
 //! router saves the choice once, then the readback pass resolves new IDs.
+mod delayed;
+
 use super::{builders::Builders, strings, surface, Module, Names, Output, Router};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -8,7 +10,7 @@ use ums_galaxy::transfer::{clicks, selectors, Phase, Plan, Row};
 #[derive(Default)]
 pub(super) struct Clicks {
     selectors: Names,
-    delayed: Names,
+    delayed: BTreeMap<String, (String, Vec<String>)>,
     windows: BTreeMap<String, Vec<String>>,
     modules: Vec<String>,
     checks: Vec<String>,
@@ -72,23 +74,21 @@ impl Clicks {
                     plans.insert(f.path.clone(), (f.axes.clone(), buttons));
                     out.notes.push(format!("Supported\tControl\t{path}\tClick selector. Rebind checked scalar owners after layout."));
                 }
-                ["DelayedClick49", "Control", path, _, _, _, _, targets] => {
+                ["DelayedClick49", "Control", path, handle, _, _, _, targets] => {
                     let f = field(path)?;
-                    if !f.axes.is_empty() || !out.delayed.insert(f.path.clone()) {
+                    if !f.axes.is_empty() || out.delayed.contains_key(*path) {
                         return Err(format!("Invalid delayed click {path}"));
                     }
-                    delayed.insert(
-                        f.path.clone(),
-                        targets.split(',').map(String::from).collect(),
-                    );
-                    out.notes.push(format!(
-                        "Partial\tControl\t{path}\tEvent choice rebound after layout"
-                    ));
+                    let choices: Vec<_> = targets.split(',').map(String::from).collect();
+                    delayed.insert(f.path.clone(), choices.clone());
+                    out.delayed
+                        .insert(f.path.clone(), (handle.to_string(), choices));
                 }
                 _ => {}
             }
         }
-        if callbacks != out.selectors || !out.selectors.is_disjoint(&out.delayed) {
+        if callbacks != out.selectors || out.delayed.keys().any(|path| out.selectors.contains(path))
+        {
             return Err("Missing or conflicting click ownership".into());
         }
         out.link(&d["selectors"], selectors::emit(plans.clone())?)?;
@@ -167,7 +167,7 @@ impl Clicks {
     pub(super) fn kind(&self, path: &str) -> Option<&'static str> {
         if self.windows.contains_key(path) {
             Some("Dialog")
-        } else if self.selectors.contains(path) || self.delayed.contains(path) {
+        } else if self.selectors.contains(path) || self.delayed.contains_key(path) {
             Some("Control")
         } else {
             None
@@ -179,7 +179,7 @@ impl Clicks {
             .widgets
             .selectors
             .extend(self.selectors.iter().cloned());
-        router.widgets.clicks.extend(self.delayed.iter().cloned());
+        router.widgets.clicks.extend(self.delayed.keys().cloned());
         router.widgets.dialogs.extend(self.windows.keys().cloned());
     }
 
@@ -200,7 +200,7 @@ impl Clicks {
                 && line
                     .split('\t')
                     .nth(2)
-                    .is_some_and(|p| self.delayed.contains(p))
+                    .is_some_and(|p| self.delayed.contains_key(p))
             {
                 *line = line.replace(
                     "Same-session click ID only",

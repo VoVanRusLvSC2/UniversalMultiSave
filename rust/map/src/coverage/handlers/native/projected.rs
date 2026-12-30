@@ -13,7 +13,7 @@ use ums_galaxy::inventory::dialog_projection::Preset;
 use ums_galaxy::transfer::{
     contracts::{self, Change},
     order::Order,
-    owners::Owner,
+    owners::{self, Owner},
     projection::{Graph, Patch},
     router::Router,
     Names, Phase, Plan, Routes, Row,
@@ -340,6 +340,25 @@ impl Projected {
         }
     }
 
+    /// An owner check on a surviving control alone cannot rebind a click.
+    pub(super) fn button_parent(&self, path: &str) -> Option<&str> {
+        let (owner, control) = self.controls.get(path)?;
+        let position = control.position.as_ref()?;
+        let axes = if owner.parent.contains('[') {
+            vec!["i0".into()]
+        } else {
+            vec![]
+        };
+        (owner.profile
+            && !owner.displaced
+            && owner.edge.as_ref() == Some(&owners::indexed(&owner.parent, "Dialog", &axes))
+            && owner.kind.as_deref() == Some(ums_galaxy::transfer::selectors::BUTTON)
+            && position.profile
+            && position.owner == owner.parent
+            && self.windows.contains_key(&owner.parent))
+        .then_some(owner.parent.as_str())
+    }
+
     pub(super) fn order(&self, order: &mut Order) {
         order.presets.extend_from_slice(&self.presets);
         order.owners.extend_from_slice(&self.dependencies);
@@ -427,6 +446,26 @@ mod tests {
                 "approvals":["Supported\tControl\ticons[i0]\tProjected stock control"],"report":[]},
             "startup":{"steps":[["menus[i0]"]],"approvals":[],"cells":[],"atomic":[],"slots":[],"guards":[],"helpers":[],"report":[],"fixed":[]}
         }})
+    }
+
+    #[test]
+    fn delayed_buttons_require_the_profile_and_matching_parent_axis() {
+        let mut input = fixture();
+        let live = &mut input["live"];
+        live["links"][0][1] = json!("menus[i0]");
+        live["links"][0][3] = json!("c_triggerControlTypeButton");
+        let parent = |data: &Value| {
+            Projected::collect(data)
+                .unwrap()
+                .button_parent("icons[i0]")
+                .map(str::to_owned)
+        };
+        assert!(parent(&input).is_none());
+        input["live"]["selected"]["edges"][0][2] = json!(["i0"]);
+        assert_eq!(parent(&input).as_deref(), Some("menus[i0]"));
+        input["live"]["properties"]["profiles"] = json!([]);
+        input["live"]["properties"]["approvals"] = json!([]);
+        assert!(parent(&input).is_none());
     }
 
     #[test]

@@ -162,6 +162,10 @@ impl Build for Native<'_> {
             compiled.locals.values().map(String::as_str),
         )
         .map_err(invalid)?;
+        if rows.iter().any(|r| r.starts_with("DelayedClick49\t")) {
+            ums_galaxy::transfer::registry::packed::clicks::check(&words, &rows)
+                .map_err(invalid)?;
+        }
         ums_galaxy::clicks::packed::verify_active(
             &words,
             &rows,
@@ -424,6 +428,7 @@ impl Module {
         let mut checks = strings(&self.triggers["callbackChecks"])?;
         let mut hooks = Hooks::new();
         let mut schema = Schema::default();
+        ui.clicks.sign_delayed(&mut schema);
         if router.visuals {
             // Older journals omitted vacant slots. A missing key now fails preflight.
             schema.add("actor-record-v3", &[]);
@@ -993,6 +998,7 @@ impl Module {
         sounds::install(&pipeline, &mut body, &mut lines, &mut hooks)?;
         report.extend(ui.staged.verify_slots(&pipeline, &body, &checks)?);
         report.extend(control_proofs::verified(self, &ui, &pipeline, &body)?);
+        ui.certify_delayed(self, &dialogs, &pipeline, &body, &mut report)?;
         for line in &mut body.lines {
             if line == "void UMS_AutoPrepare() {" {
                 *line = "void UMS_AutoPrepareFields() {".into();
@@ -1006,8 +1012,8 @@ impl Module {
         readback.extend(ui.registered.readback);
         readback.extend(provider.readback);
         readback.extend(ui.staged.readback);
-        readback.extend(ui.clicks.readback);
         readback.extend(body.readback);
+        readback.extend(ui.clicks.readback);
         lines.push(setup.prepare(&readback, ui.shared.stock(), &closing.labels)?);
         lines.extend(setup.validation(
             checks,
