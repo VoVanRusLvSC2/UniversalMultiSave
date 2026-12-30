@@ -4,6 +4,48 @@ use crate::xml;
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use crate::anchors;
+use ums_recovery::{analysis::Analysis, Failure};
+
+#[derive(Default)]
+pub struct Manifest {
+    pub banks: Vec<String>,
+    pub doodads: Vec<i32>,
+    pub regions: anchors::Regions,
+    pub points: Vec<i32>,
+    pub units: Vec<i32>,
+    pub moving: Vec<i64>,
+}
+
+impl Manifest {
+    /// Keep editor IDs separate from the dense runtime reference ordinals.
+    /// Only a literal with a matching placed object may enter a doodad frame.
+    pub fn collect(
+        ast: &mut Analysis<'_>,
+        sources: &[String],
+        folder: Option<&Path>,
+    ) -> Result<Self, Failure> {
+        let (banks, doodads) = resolve(folder, ast.identity_literals(sources)?);
+        let mut result = Self {
+            banks,
+            doodads,
+            ..Default::default()
+        };
+        if let Some(dir) = folder {
+            result.regions = anchors::placed_regions(dir);
+            [result.points, result.units] =
+                anchors::placed_objects(dir, ["ObjectPoint", "ObjectUnit"]);
+            if !result.regions.ids.is_empty() {
+                result.moving = ast.motion_ids(
+                    sources,
+                    result.regions.ids.iter().copied().map(i64::from).collect(),
+                )?;
+            }
+        }
+        Ok(result)
+    }
+}
+
 pub type Literal = (String, String, String);
 
 fn valid_name(s: &str) -> bool {

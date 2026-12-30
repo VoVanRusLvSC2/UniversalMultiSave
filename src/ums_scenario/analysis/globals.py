@@ -188,15 +188,12 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     sources = [exported, *files.values()]
     paths = ["MapScript.galaxy", *files]
     from .identities import identities
-    result = ScriptState(identities=identities(sources,folder))
+    result = ScriptState()
+    result.identities = identities(sources, folder, state=result)
     from ..frontend.recovery_ast import _analysis
     from ..editor_transaction import snapshot
     ast = _analysis()
     core.script_scope(result, sources, ast)
-    if folder is not None:
-        from ..compiler.regions import placed_manifest, region_motion_ids
-        result.region_ids, result.region_names, result.point_ids, result.unit_ids = placed_manifest(folder)
-        result.motion_ids = region_motion_ids(sources, result.region_ids)
     shape_definitions = None
     def shape_functions():
         nonlocal shape_definitions

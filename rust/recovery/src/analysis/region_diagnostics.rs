@@ -122,7 +122,7 @@ impl Analysis<'_> {
 
     pub fn motion_ids(
         &mut self,
-        sources: Vec<String>,
+        sources: &[String],
         ids: BTreeSet<i64>,
     ) -> Result<Vec<i64>, Failure> {
         let mut targets = BTreeSet::new();
@@ -133,7 +133,7 @@ impl Analysis<'_> {
             {
                 continue;
             }
-            let raw = self.result("umsMovedRegions", &[Scalar::Text(input(text))])?;
+            let raw = self.result("umsMovedRegions", &[Scalar::Text(input(text.clone()))])?;
             if raw.is_null() {
                 return Ok(ids.into_iter().collect());
             }

@@ -97,7 +97,7 @@ fn region_motion_ids(
     analysis: &RecoveryAnalysis,
 ) -> PyResult<Vec<i64>> {
     analysis.with(py, move |reader| {
-        reader.motion_ids(sources, BTreeSet::from_iter(ids))
+        reader.motion_ids(&sources, BTreeSet::from_iter(ids))
     })
 }
 

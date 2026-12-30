@@ -1,5 +1,5 @@
 """Feed resolved Recovery literal sites to the native project identity registry."""
-from ..frontend.recovery_ast import index
+from ..frontend.recovery_ast import _analysis
 from ..native import core
 from ..templates import galaxy
 
@@ -9,18 +9,11 @@ def declared_banks(folder):
     return set(names)
 
 
-def identities(sources, folder):
-    literals = []
-    for source in sources:
-        if "BankLoad" not in source and "DoodadFromId" not in source:
-            continue
-        tree = index(source)
-        if tree["errors"]:
-            continue
-        for owner, fn, literal in tree["identityLiterals"]:
-            caller = tree["functions"][owner][2] if owner >= 0 else ""
-            literals.append((caller, fn, literal))
-    banks, doodads = core.project_references(literals, folder)
+def identities(sources, folder, *, state=None):
+    banks, doodads, *placed = core.identity_manifest(_analysis(), sources, folder)
+    if state is not None:
+        (state.region_ids, state.region_names, state.point_ids,
+         state.unit_ids, state.motion_ids) = map(tuple, placed)
     return {kind: keys for kind, keys in (("bank", banks), ("doodad", doodads)) if keys}
 
 

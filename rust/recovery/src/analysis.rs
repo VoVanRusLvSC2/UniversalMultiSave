@@ -27,6 +27,7 @@ pub mod images;
 pub mod imports;
 mod labels;
 pub mod library_observers;
+mod literals;
 pub mod markers;
 pub mod objects;
 mod observers;

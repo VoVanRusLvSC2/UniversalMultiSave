@@ -2,11 +2,12 @@
 //! receives startup edits. No checkpoint package is published at this stage.
 use super::{engine, failed, frontend, Compiler};
 use crate::{
-    anchors, archive,
+    archive,
     components::invalid,
     dependencies,
     gui::{entry, expanded, inputs},
     project::Project,
+    references::Manifest,
 };
 use serde_json::{json, Value};
 use std::{fs, io, path::Path};
@@ -21,6 +22,7 @@ use ums_recovery::{
 };
 
 pub struct Module {
+    pub references: Manifest,
     pub panels: ums_recovery::analysis::panels::Panels,
     pub anonymous: ums_galaxy::inventory::widget_sites::slots::Plan,
     pub profile_aliases: Vec<String>,
@@ -58,7 +60,16 @@ impl Module {
             .chain(&out.runtime.frames.notes)
             .collect::<Vec<_>>();
         let plan = &self.state.plan;
-        json!({"privatePanels":{"families":self.panels.families,"labels":self.panels.labels,"variants":self.panels.variants},"anonymousControls":{
+        let refs = &self.references;
+        json!({
+        "references":{
+            "banks":refs.banks, "doodads":refs.doodads, "points":refs.points, "units":refs.units,
+            "regions":refs.regions.ids, "labels":refs.regions.labels, "moving":refs.moving
+        },
+        "privatePanels":{
+            "families":self.panels.families, "labels":self.panels.labels, "variants":self.panels.variants
+        },
+        "anonymousControls":{
             "owners": self.anonymous.anonymous,"recipes":self.anonymous.recipes,
             "effects":self.anonymous.effects,"images":self.anonymous.images,
             "transfers":self.anonymous.transfers
@@ -126,6 +137,7 @@ impl Compiler<'_> {
                 .ok_or_else(|| Failure::InvalidPlan("Unknown retained source".into()))? =
                 replacement;
         }
+        let references = Manifest::collect(&mut ast, &bodies, Some(folder))?;
         let aliases = ast
             .script_scope(&bodies)?
             .aliases
@@ -304,7 +316,8 @@ impl Compiler<'_> {
             controls,
             registry: Some(&registry),
             claims: Some(inputs.labels),
-            regions: anchors::placed_regions(folder).ids,
+            regions: references.regions.ids.clone(),
+            doodads: references.doodads.iter().map(|&id| id as u32).collect(),
             closed: true,
             film,
             screens: true,
@@ -338,6 +351,7 @@ impl Compiler<'_> {
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
+            references,
             panels,
             anonymous,
             profile_aliases,
@@ -408,17 +422,30 @@ int[3] progress;
 int[2] gv_abcdefghijklmnop;
 trigger gt_Pay;
 bool gt_Pay_Func(bool testConds, bool runActions) {
+    doodad lv_prop;
     if (!runActions) {return true;}
+    lv_prop = DoodadFromId(5);
     Wait(1.0, c_timeGame);
+    if (lv_prop == null) { return false; }
     Reward();
     return true;
 }
 void InitMap() {
+    BankLoad("LocalSave",1);
+    DoodadFromId(6);
     gt_Pay = TriggerCreate("gt_Pay_Func");
 }
 "#;
         for (path, text) in [
             ("MapInfo", ""),
+            (
+                "Regions",
+                r#"<Regions><region id="9"><name value="Base"/></region></Regions>"#,
+            ),
+            (
+                "Objects",
+                r#"<Objects><ObjectDoodad Id="5"/><ObjectPoint Id="4"/><ObjectPoint Id="4"/><ObjectUnit Id="2"/></Objects>"#,
+            ),
             ("ComponentList.SC2Components", "<Components/>"),
             ("DocumentInfo", "<DocInfo/>"),
             ("Triggers", xml),
@@ -452,7 +479,11 @@ void InitMap() {
         };
         let before = snapshot();
         let module = compile(&project, Path::new("unused"), &root, temp.path()).unwrap();
-        assert_eq!(module.wait_sites, 1);
+        assert_eq!(
+            module.wait_sites, 1,
+            "{:?} {:?} {:?}",
+            module.references.doodads, module.output.notes, module.output.runtime.frames.notes
+        );
         assert_eq!(module.revision, original_revision);
         assert!(module
             .fields
@@ -464,10 +495,19 @@ void InitMap() {
             .iter()
             .any(|(path, kind, _)| path == "gv_abcdefghijklmnop[i0]" && kind == "int"));
         let artifact = module.artifact();
+        let refs = &artifact["references"];
+        assert_eq!(refs["banks"], serde_json::json!(["LocalSave"]));
+        assert_eq!(refs["doodads"], serde_json::json!([5]));
+        assert_eq!(refs["points"], serde_json::json!([]));
+        assert_eq!(refs["units"], serde_json::json!([2]));
+        assert_eq!(refs["regions"], serde_json::json!([9]));
         let fields = artifact["scriptStorage"]["fields"].as_array().unwrap();
         assert_eq!(fields.len(), 1);
         assert_eq!(fields[0][0], "progress[i0]");
         assert_eq!(module.output.runtime.frames.workers.len(), 1);
+        let runtime = &module.output.runtime.frames.script;
+        assert!(runtime.contains("if (value==DoodadFromId(5)) { return 1; }"));
+        assert!(!runtime.contains("DoodadFromId(6)"));
         assert_eq!(
             module
                 .output

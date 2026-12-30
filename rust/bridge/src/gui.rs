@@ -65,6 +65,36 @@ fn guard_dialogs(source: &str, offsets: Vec<usize>, marker: &str) -> PyResult<St
 use std::path::PathBuf;
 use ums_map::references;
 
+type IdentityManifest = (
+    Vec<String>,
+    Vec<i32>,
+    Vec<i32>,
+    Vec<String>,
+    Vec<i32>,
+    Vec<i32>,
+    Vec<i64>,
+);
+#[pyfunction]
+fn identity_manifest(
+    py: Python<'_>,
+    ast: &crate::queries::analysis::RecoveryAnalysis,
+    sources: Vec<String>,
+    folder: Option<PathBuf>,
+) -> PyResult<IdentityManifest> {
+    ast.with(py, move |reader| {
+        let m = references::Manifest::collect(reader, &sources, folder.as_deref())?;
+        Ok((
+            m.banks,
+            m.doodads,
+            m.regions.ids,
+            m.regions.labels,
+            m.points,
+            m.units,
+            m.moving,
+        ))
+    })
+}
+
 #[pyfunction]
 fn project_references(
     py: Python<'_>,
@@ -142,6 +172,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(verify_editor_dispatch, module)?)?;
     module.add_function(wrap_pyfunction!(detached_actions, module)?)?;
     module.add_function(wrap_pyfunction!(extra_workers, module)?)?;
+    module.add_function(wrap_pyfunction!(identity_manifest, module)?)?;
     module.add_function(wrap_pyfunction!(project_references, module)?)?;
     module.add_function(wrap_pyfunction!(reference_definition, module)?)?;
     module.add_function(wrap_pyfunction!(external_libraries, module)?)?;

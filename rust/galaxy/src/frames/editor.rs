@@ -11,7 +11,8 @@ use super::{
 use crate::{
     effects::{Effects, Range},
     inline::Sites,
-    source::{mask, ScalarText, View},
+    source::ScalarText,
+    tokens, Kind,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -113,12 +114,10 @@ impl<'a> Candidates<'a> {
                     {
                         return Err(format!("Invalid editor action boundary for {name}"));
                     }
-                    // Without a generated initialization label, moving a declaration
-                    // or side effect to the worker could execute it a second time.
-                    if mask(view.slice(a, cond), View::Declarations)
-                        .trim()
-                        .is_empty()
-                    {
+                    // Recovery proved this action guard. Bare locals may be
+                    // declared in the worker too, but never replay initializers
+                    // or discard a value written by a condition block.
+                    if safe_prefix(view.slice(a, cond), cond == guard)? {
                         section = Some(guard - a);
                         body.insert_str(view.byte(guard) - view.byte(a), "// Actions\n");
                     }
@@ -138,6 +137,21 @@ impl<'a> Candidates<'a> {
         }
         Ok((jobs, self.libraries))
     }
+}
+
+fn safe_prefix(prefix: &str, no_conditions: bool) -> Result<bool, String> {
+    let mut stream = tokens(prefix);
+    while let Some(token) = stream.next() {
+        let ty = token.map_err(|e| e.to_string())?;
+        if !no_conditions
+            || ty.kind != Kind::Name
+            || !matches!(stream.next(),Some(Ok(t)) if t.kind==Kind::Name)
+            || !matches!(stream.next(),Some(Ok(t)) if t.text==";")
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 impl Job {
@@ -280,6 +294,27 @@ return true;}
             at("if (!run"),
             at("Wait("),
         )
+    }
+
+    #[test]
+    fn unlabeled_locals_require_a_plain_declaration_and_no_condition_writes() {
+        assert!(safe_prefix("/* init */ doodad prop; int n;", true).unwrap());
+        assert!(safe_prefix(
+            "// ignore
+",
+            false
+        )
+        .unwrap());
+        for text in [
+            "int id=Next();",
+            "id=1;",
+            "Next();",
+            "int[Next()] ids;",
+            "unit u; u=EventUnit();",
+        ] {
+            assert!(!safe_prefix(text, true).unwrap());
+        }
+        assert!(!safe_prefix("int n;", false).unwrap());
     }
 
     #[test]
