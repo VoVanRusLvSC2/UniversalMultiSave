@@ -218,8 +218,8 @@ impl Compiler<'_> {
             .into_iter()
             .map(|(name, (kind, dims))| (name, kind, dims))
             .collect();
-        let dormant = tree.dormant_widgets(&bodies[0], &scope.include, &bodies[1..])?;
-        let change = tree.private_dialogs(&bodies, &paths, &mut ast)?;
+        let mut dormant = tree.dormant_widgets(&bodies[0], &scope.include, &bodies[1..])?;
+        let change = tree.project_dialogs(&bodies, &paths, &mut ast, &mut dormant)?;
         let mut files: Vec<_> = paths
             .iter()
             .zip(&bodies[1..])

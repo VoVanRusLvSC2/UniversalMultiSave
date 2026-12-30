@@ -536,6 +536,31 @@ void Drop(int i) { DialogDestroy(gv_window[i]); }
     }
 
     #[test]
+    fn private_defaults_require_an_isolated_record_even_without_live_parents() {
+        with_sessions(|mut tree, mut ast, _, _, _| {
+            let code = r#"struct Panel { int icon; };
+Panel gv_panel;
+void Init(){ gv_panel.icon = c_invalidDialogControlId; }
+void Release(int window){ DialogDestroy(window); }"#;
+            let paths = ["UI.galaxy".to_string()];
+            for (other, expected) in [
+                ("", true),
+                ("void Copy(){Read(gv_panel);}", false),
+                ("void Drop(){DialogDestroy(1);}", false),
+            ] {
+                let mut handles = Default::default();
+                tree.project_dialogs(&[other.into(), code.into()], &paths, &mut ast, &mut handles)
+                    .unwrap();
+                assert_eq!(
+                    handles.vacant.contains_key("gv_panel.icon"),
+                    expected,
+                    "{other}"
+                );
+            }
+        });
+    }
+
+    #[test]
     fn private_parent_requires_a_unique_provider_and_an_owned_dialog_recipe() {
         with_sessions(|mut tree, mut ast, _, _, _| {
             let code = r#"// 🌌

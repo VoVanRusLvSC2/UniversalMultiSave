@@ -126,6 +126,16 @@ impl Analysis<'_> {
         paths: &[String],
         semantic: &mut Analysis<'_>,
     ) -> Result<Option<DialogProjection>, Failure> {
+        self.project_dialogs(sources, paths, semantic, &mut Default::default())
+    }
+
+    pub fn project_dialogs(
+        &mut self,
+        sources: &[String],
+        paths: &[String],
+        semantic: &mut Analysis<'_>,
+        handles: &mut ums_galaxy::inventory::widget_sites::lifetime::Handles,
+    ) -> Result<Option<DialogProjection>, Failure> {
         if sources.len() != paths.len() + 1 {
             return Err(Failure::InvalidPlan("Mismatched UI source list".into()));
         }
@@ -160,6 +170,14 @@ impl Analysis<'_> {
             .filter(|(j, _)| *j != i)
             .map(|(_, s)| s.clone())
             .collect();
+
+        // A sentinel is a plain value even if no live parent needs a rewrite.
+        // Test the owning record against every other source before adding it.
+        let vacant = serde_json::from_value(tree["widgets"]["vacant"].clone())
+            .map_err(|e| Failure::InvalidPlan(format!("Invalid private UI defaults: {e}")))?;
+        let defaults =
+            ums_galaxy::inventory::widget_sites::lifetime::private_vacant(vacant, &others);
+        handles.vacant.extend(defaults);
 
         let mut panels = Panels::default();
         let mut source = sources[i].clone();
