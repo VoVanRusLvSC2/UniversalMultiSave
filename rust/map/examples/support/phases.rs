@@ -504,6 +504,7 @@ pub(super) fn verify_with_layouts(
         let report: Vec<String> = serde_json::from_value(plan["report"].clone())?;
         let mut paths = HashSet::new();
         let mut vacant = HashSet::new();
+        let mut framed = HashSet::new();
         let mut fade_paths = HashSet::new();
         let mut refresh = HashSet::new();
         for row in &report {
@@ -525,6 +526,11 @@ pub(super) fn verify_with_layouts(
                         refresh.insert(path);
                     }
                 }
+                "FrameField50" => {
+                    if !framed.insert(path) {
+                        return Err(invalid(format!("Duplicate frame evidence {path}")));
+                    }
+                }
                 "WidgetFadeHold" => {
                     fade_paths.insert(path);
                 }
@@ -541,13 +547,20 @@ pub(super) fn verify_with_layouts(
                     "Unowned or duplicate retained field {path}"
                 )));
             }
+            // A wait-owned control requires both preflight before mutation
+            // and readback after rebinding, even if it is absent in this slot.
+            let frame = framed.remove(path.as_str());
+            if frame && vacant.contains(path.as_str()) {
+                return Err(invalid(format!("Vacant slot also bound to frame {path}")));
+            }
             for (phase, body, required) in [
                 (names[1], save, true),
                 (names[6], prepare, true),
                 (names[0], index, refresh.contains(path.as_str())),
-                (names[3], check, vacant.contains(path.as_str())),
-                (names[7], readback, false),
-                (names[1], links, false),
+                (names[3], check, frame || vacant.contains(path.as_str())),
+                (names[7], readback, frame),
+                (names[1], links.clone(), frame),
+                (names[6], links, frame),
                 (names[8], fade, fade_paths.contains(path.as_str())),
             ] {
                 if required == body.is_empty()
@@ -558,6 +571,9 @@ pub(super) fn verify_with_layouts(
                     )));
                 }
             }
+        }
+        if !framed.is_empty() {
+            return Err(invalid(format!("Unbound frame members {framed:?}")));
         }
         if !paths.is_empty() {
             return Err(invalid(format!("Missing retained transfers {paths:?}")));
@@ -903,4 +919,33 @@ fn retained_children_follow_their_parent_and_each_other() {
         assert!(verify_panel_order(&rows, bad.into_iter()).is_err());
     }
     assert!(verify_panel_order(&rows[1..], ["icon", "panel"].into_iter()).is_err());
+}
+
+#[test]
+fn suspended_controls_require_links_in_both_directions_and_separate_guards() {
+    let descriptor = serde_json::json!({
+        "steps":[], "checks":[], "readback":[],
+        "scalar":{"steps":[], "guards":[], "report":[], "retained":{
+        "report":["DirectClaim48\tControl\tbadge\tOwner","FrameField50\tControl\tbadge\t7\tint1\tImage\t0\tbadge=1"],
+        "steps":[["badge","Capture();","Rebind();","","Validate();","Readback();","Link();",""]],
+        "isolated":{}, "checks":[], "verification":[], "links":[], "surfaces":[]
+    }}});
+    let script = "void UMS_AutoSave(){Capture();Link();}
+        bool UMS_AutoCheckFields(){Validate();return true;}
+        void UMS_AutoPrepareFields(){Rebind();Link();}
+        void UMSX_Prepare(){Readback();}";
+    let check = |script: &str| {
+        verify_with_layouts(&[], &[], None, None, None, Some((&descriptor, &[])), script)
+    };
+    check(script).unwrap();
+    for (fragment, reduced) in [
+        ("Capture();Link();", "Capture();"),
+        ("Rebind();Link();", "Rebind();"),
+        ("Validate();", ""),
+        ("Readback();", ""),
+    ] {
+        let missing = script.replace(fragment, reduced);
+        assert!(check(&missing).is_err(), "missed removal in {fragment}");
+        assert!(check(&script.replace(fragment, &fragment.repeat(2))).is_err());
+    }
 }
