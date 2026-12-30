@@ -113,6 +113,8 @@ flowchart TD
 | Code generation | [phase scheduling](rust/galaxy/src/transfer/phases.rs), [widget reconstruction](rust/galaxy/src/transfer/surface.rs), [field transfer](rust/galaxy/src/transfer/pipeline.rs) |
 | Helper calls | [expression lowering](rust/galaxy/src/inline.rs), [recursive entry planning](rust/galaxy/src/frames/recursive.rs), [worker generation](rust/galaxy/src/frames/resume.rs) |
 | Suspended locals | [statement tree](rust/galaxy/src/statements.rs), [control flow](rust/galaxy/src/liveness.rs), [locals](rust/galaxy/src/liveness/locals.rs), [slot sharing](rust/galaxy/src/frames/allocation.rs) |
+| Library callbacks | [dependency ownership](rust/map/src/library/bindings.rs), [Recovery call sites](rust/recovery/src/projection/library.rs), [timer readers](rust/map/src/library/loops.rs), [start and stop rewrites](rust/map/src/library/lower.rs) |
+| Frame assembly | [worker evidence](rust/map/src/gui/receipts.rs), [runtime and dispatcher](rust/map/src/gui/runtime.rs), [migration checks](docs/expanded-editor-verification.md) |
 | Editor workers | [GUI actions](rust/galaxy/src/frames/gui.rs), [handler identity](rust/galaxy/src/frames/handlers.rs), [timer waits](rust/galaxy/src/frames/timers.rs), [countdown windows](rust/galaxy/src/frames/timers/countdown.rs) |
 | Continuations | [event capture](rust/galaxy/src/frames/entry.rs), [suspension sites](rust/galaxy/src/frames/continuation.rs), [guarded branches](rust/galaxy/src/frames/continuation/emit.rs), [frame transfers](rust/galaxy/src/frames/slots.rs) |
 | Execution and storage | [wait workers](src/ums_scenario/compiler/worker.py), [Galaxy templates](src/ums_scenario/galaxy), [runtime](src/mod) |

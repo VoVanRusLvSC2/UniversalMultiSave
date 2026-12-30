@@ -25,4 +25,8 @@ def candidates(files, source, proven, callbacks, risks):
         [(handle, callback, events) for handle, (callback, events) in proven.items()],
         callbacks, risks,
     )
+    return unpack(plans)
+
+
+def unpack(plans):
     return {h: LibraryLoop(candidate, tuple(clocks)) for h, (candidate, clocks) in plans.items()}

@@ -224,7 +224,7 @@ fn library_plan<'py>(
     result.set_item("private", plan.private)?;
     Ok(result)
 }
-use ums_map::library::{closure, layout, loops};
+use ums_map::library::{layout, loops};
 #[pyfunction]
 fn external_layouts(
     py: Python<'_>,
@@ -251,17 +251,6 @@ fn library_layouts(hooks: layout::Hooks, sources: Vec<layout::Source>) -> PyResu
     Ok(layout::routes(hooks, &sources)?)
 }
 #[pyfunction]
-fn library_scripts(
-    py: Python<'_>,
-    code: &str,
-    roots: Vec<PathBuf>,
-    mods: Vec<PathBuf>,
-    adapter: PathBuf,
-) -> PyResult<Vec<closure::Script>> {
-    py.allow_threads(|| Reader { adapter: &adapter }.scripts(code, &roots, &mods))
-        .map_err(PyValueError::new_err)
-}
-#[pyfunction]
 fn library_passive(
     py: Python<'_>,
     ast: &RecoveryAnalysis,
@@ -271,28 +260,41 @@ fn library_passive(
     ast.with(py, move |a| a.isolated_layouts(&sources, candidates))
 }
 use ums_map::library::bindings;
-type Registry = (Vec<bindings::Handler>, ByName, ByName, Vec<String>);
+type Registry = (
+    Vec<bindings::Handler>,
+    ByName,
+    ByName,
+    Vec<String>,
+    loops::Eligible,
+);
 #[pyfunction]
+#[allow(clippy::too_many_arguments)]
 fn library_registry(
     py: Python<'_>,
     ast: &RecoveryAnalysis,
     effects: &crate::effects::Effects,
-    files: Vec<closure::Script>,
+    locations: (Vec<PathBuf>, Vec<PathBuf>, PathBuf),
     code: &str,
     callbacks: ByName,
-    options: (bindings::Aliases, bool, bool),
+    options: (bindings::Aliases, bool, bool, bool),
 ) -> PyResult<Registry> {
-    let (aliases, modes, waits) = options;
+    let (aliases, modes, waits, include_loops) = options;
     let request = bindings::Request {
         callbacks,
         aliases,
         modes,
         waits,
     };
-    let plan = ast.with(py, move |a| {
-        bindings::resolve(a, &effects.0, &files, code, request)
+    let (roots, mods, adapter) = locations;
+    let (plan, loops) = ast.with(py, move |a| {
+        let dependencies = bindings::Dependencies {
+            adapter: &adapter,
+            roots: &roots,
+            mods: &mods,
+        };
+        bindings::registry(a, &effects.0, code, dependencies, request, include_loops)
     })?;
-    Ok((plan.handlers, plan.modes, plan.risks, plan.reports))
+    Ok((plan.handlers, plan.modes, plan.risks, plan.reports, loops))
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -303,7 +305,6 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
 
     module.add_function(wrap_pyfunction!(library_values, module)?)?;
     module.add_function(wrap_pyfunction!(library_mixed, module)?)?;
-    module.add_function(wrap_pyfunction!(library_scripts, module)?)?;
     module.add_function(wrap_pyfunction!(library_registry, module)?)?;
     module.add_function(wrap_pyfunction!(library_passive, module)?)?;
     module.add_function(wrap_pyfunction!(library_layouts, module)?)?;

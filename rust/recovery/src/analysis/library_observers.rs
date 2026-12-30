@@ -13,6 +13,20 @@ pub type Sources = Vec<(String, String)>;
 pub type LibraryChanges = (String, Vec<(usize, String)>);
 
 impl Analysis<'_> {
+    /// Reuse the frontend and cache policy without replacing the worker VM.
+    pub fn in_project<T>(
+        &self,
+        run: impl FnOnce(&mut Analysis<'_>) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
+        let mut session = self.project_session()?;
+        run(&mut Analysis {
+            frontend: self.frontend,
+            worker: &mut session,
+            cache: self.cache,
+            policy: self.policy,
+        })
+    }
+
     pub(super) fn project_session(&self) -> Result<Session, Failure> {
         Ok(Session::new(
             self.frontend.bundle("project").map_err(Failure::Query)?,

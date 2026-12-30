@@ -214,3 +214,23 @@ assert not candidates({"Lib.galaxy": LIB}, SOURCE, {HANDLE: ["Worker", ["Trigger
                       {HANDLE: "Worker"}, {HANDLE: "Wait"})
 assert not select(LIB + "\nvoid Broken( {")
 print("PASS repeated same-line timer reads, ambiguous owners, registered events and broken library AST")
+
+# Exercise the production loader and registry together. Changing the same
+# included path between builds must invalidate the clock proof.
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from ums_scenario.analysis.library_triggers import prove_bindings
+
+with TemporaryDirectory() as folder:
+    mod = Path(folder) / "Mod.SC2Mod"
+    mod.mkdir()
+    path = mod / "LibX.galaxy"
+    for extra_reader in (False, True, False):
+        extra = "\nvoid Inspect(){ TimerGetElapsed(clock); }" if extra_reader else ""
+        path.write_text(clock_lib + extra, encoding="utf-8")
+        waits, loops = {}, {}
+        proof = prove_bindings('include "LibX"\n' + main, [Path(folder)], [mod],
+                               {HANDLE: "Worker"}, {}, [], waits=waits, loops=loops)
+        assert HANDLE in waits and HANDLE in loops, (proof, waits, loops)
+        assert loops[HANDLE].clocks == (() if extra_reader else ("clock",))
+print("PASS native dependency registry invalidates changed reader ownership at the same path")

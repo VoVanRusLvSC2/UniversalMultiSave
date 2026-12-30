@@ -112,3 +112,140 @@ pub fn resolve(
     }
     Ok(result)
 }
+
+/// Keep the dependency snapshot inside the compiler. Candidate registration,
+/// timer ownership and startup checks must all see the same version of a file.
+pub fn registry(
+    ast: &mut Analysis<'_>,
+    effects: &Effects,
+    code: &str,
+    dependencies: Dependencies<'_>,
+    request: Request,
+    include_loops: bool,
+) -> Result<(Bindings, super::loops::Eligible), Failure> {
+    let files = super::reader::Reader {
+        adapter: dependencies.adapter,
+    }
+    .scripts(code, dependencies.roots, dependencies.mods)
+    .map_err(Failure::InvalidPlan)?;
+    let callbacks = request.callbacks.clone();
+    let result = resolve(ast, effects, &files, code, request)?;
+    let mut plans = Default::default();
+    if include_loops && !result.risks.is_empty() {
+        let selected = super::loops::select(&result.handlers, &callbacks, &result.risks);
+        if !selected.is_empty() {
+            let library = files
+                .iter()
+                .map(|(_, text)| text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
+            let pending = ast.in_project(|tree| {
+                super::loops::Pending::discover(tree, effects, &library, code, selected)
+            })?;
+            plans = pending.resolve(ast, library, code)?;
+        }
+    }
+    Ok((result, plans))
+}
+
+pub struct Dependencies<'a> {
+    pub adapter: &'a std::path::Path,
+    pub roots: &'a [std::path::PathBuf],
+    pub mods: &'a [std::path::PathBuf],
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::lower::{Compiler, Plan};
+    use std::{fs, path::Path};
+    use ums_galaxy::frames::entry::Catalog;
+    use ums_recovery::analysis::compile::Source;
+    use ums_recovery::query::{Cache, Policy, Session};
+
+    #[test]
+    fn dependency_to_resumable_worker_without_host_callbacks() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let api = crate::coverage::frontend(&root).unwrap();
+        let cache = Cache::default();
+        let mut vm = Session::new(api.bundle("worker").unwrap(), false);
+        let mut ast = Analysis {
+            frontend: &api,
+            worker: &mut vm,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let effects = Effects::catalog();
+        let events =
+            Catalog::from_json(&fs::read_to_string(root.join("catalog/signatures.json")).unwrap())
+                .unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let library = folder.path().join("Clock.SC2Mod");
+        fs::create_dir(&library).unwrap();
+        fs::write(
+            library.join("Clock.galaxy"),
+            r#"
+trigger libA_gt_Job;
+timer watch;
+bool Run(bool testConds,bool runActions){
+    int tick;
+    if(!runActions){return true;}
+    while(true){
+        tick=FixedToInt(TimerGetElapsed(watch));
+        Wait(1.0,c_timeGame);
+    }
+    return true;
+}
+void Register(){
+    watch=TimerCreate();
+    libA_gt_Job=TriggerCreate("Run");
+    TriggerEnable(libA_gt_Job,false);
+}
+"#,
+        )
+        .unwrap();
+        let code = r#"include "Clock"
+void InitMap(){Register();}
+void Start(){TriggerExecute(libA_gt_Job,true,false);}
+void Cancel(){TriggerStop(libA_gt_Job);}"#;
+        let deps = Dependencies {
+            adapter: Path::new(""),
+            roots: &[],
+            mods: &[library],
+        };
+        let request = Request {
+            callbacks: ByName::from([("libA_gt_Job".into(), "Run".into())]),
+            aliases: Aliases::new(),
+            modes: false,
+            waits: true,
+        };
+        let (bindings, mut plans) =
+            registry(&mut ast, &effects, code, deps, request, true).unwrap();
+        let (candidate, clocks) = plans
+            .remove("libA_gt_Job")
+            .unwrap_or_else(|| panic!("{:?}", bindings.reports));
+        assert_eq!(clocks, ["watch"]);
+        let selected = BTreeMap::from([("libA_gt_Job".into(), candidate)]);
+        let workers = vec![(1, code.to_string())];
+        let proof = ast
+            .in_project(|tree| Plan::discover(tree, "", &workers, &selected))
+            .unwrap();
+        let compiler = Compiler {
+            source: &Source::new(code.into()),
+            effects: &effects,
+            events: &events,
+            timed: Default::default(),
+        };
+        let result = compiler
+            .lower(&mut ast, &workers, 2, selected, proof)
+            .unwrap();
+        assert_eq!(
+            result.owners,
+            [("libA_gt_Job".into(), 2)],
+            "{:?}",
+            result.notes
+        );
+        assert_eq!(result.edits[0].1.matches("UMSW_Library2()").count(), 2);
+        assert_eq!(result.workers[0].3, 1);
+    }
+}
