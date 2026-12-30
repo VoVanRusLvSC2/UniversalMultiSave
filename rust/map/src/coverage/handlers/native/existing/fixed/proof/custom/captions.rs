@@ -142,6 +142,9 @@ impl Index<'_> {
             match token.text {
                 "{" => depth += 1,
                 "}" => depth = depth.checked_sub(1)?,
+                // Earlier loops may initialize unrelated cells conditionally.
+                // A nested return can still skip the entire sentinel pass.
+                "if" if depth > 1 => {}
                 "if" | "switch" | "return" | "while" | "do" => return None,
                 _ => {}
             }

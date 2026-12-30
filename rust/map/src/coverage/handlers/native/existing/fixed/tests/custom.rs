@@ -304,6 +304,25 @@ fn journaled_caption_needs_an_unconditional_final_constructor_and_a_fixed_owner(
         slots,
         (2..=4).map(|k| (k, "c_triggerControlTypeLabel")).collect()
     );
+    let init = "for(i=0;i<5;i+=1){gv_ui.values[i]=c_invalidDialogControlId;}";
+    let earlier = source.replace(
+        init,
+        &format!("for(i=0;i<3;i+=1){{if(i==2){{gv_ui.panel=c_invalidDialogControlId;}}}}{init}"),
+    );
+    assert_ne!(source, earlier);
+    assert_eq!(inspect(&earlier), Some((parent.clone(), slots.clone())));
+    for changed in [
+        earlier.replace("if(i==2){", "if(i==2){return;"),
+        earlier.replace(init, &format!("if(i==2){init}")),
+        earlier.replace(init, &format!("if(i==2){{{init}}}")),
+        earlier.replace(
+            "gv_ui.values[i]=c_invalidDialogControlId;",
+            "if(i!=2){gv_ui.values[i]=c_invalidDialogControlId;}",
+        ),
+    ] {
+        assert_ne!(changed, earlier);
+        assert!(inspect(&changed).is_none());
+    }
     let mut projected = Projected::default();
     projected.adopt_aligned(path, &parent, slots).unwrap();
     let plan = Plan {
