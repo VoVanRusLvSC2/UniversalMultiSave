@@ -156,13 +156,26 @@ from unittest.mock import patch
 from ums_scenario.native import core
 
 pending = {"existing"}
-with patch.object(core, "finish_frames", side_effect=ValueError("rejected dispatch")):
+original_runtime = core.frame_runtime
+routes = {"known": ("Existing", None)}
+
+
+def duplicate_worker(ast, workers, fields):
+    assert fields["finalize"] and fields["screens"]
+    extra = f"bool UMSW_Run{workers[0][0]}() {{ return true; }}"
+    return original_runtime(ast, workers, dict(fields, callbacks=[*fields["callbacks"], extra]))
+
+
+with patch.object(core, "frame_runtime", side_effect=duplicate_worker):
     try:
         expand_waits(ET.fromstring('<T><Root><Item Type="Trigger" Id="A"/><Item Type="Trigger" Id="B"/></Root>'
                                   '<Element Type="Trigger" Id="A"/><Element Type="Trigger" Id="B"/></T>'),
-                     source, screen_callbacks=pending)
+                     source, screen_callbacks=pending, worker_triggers=routes)
     except ValueError as exc:
-        assert str(exc) == "rejected dispatch"
+        assert "duplicate wait worker" in str(exc), exc
     else:
         raise AssertionError("dispatch unexpectedly passed")
 assert pending == {"existing"}
+
+assert routes == {"known": ("Existing", None)}
+print("PASS native final dispatch rejects duplicate worker before publishing UI evidence")

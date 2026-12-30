@@ -86,7 +86,6 @@ fn external_libraries(py: Python<'_>, code: &str) -> PyResult<(Vec<String>, Hash
 }
 
 use crate::inline::HelperIndex;
-use ums_galaxy::frames::gui as workers;
 
 #[pyfunction]
 fn trigger_names(code: &str) -> PyResult<Vec<String>> {
@@ -161,16 +160,16 @@ fn compile_extras(
     })?;
     Ok((source, edits.patches(), workers))
 }
+type ExtraWorkers = (
+    Vec<ums_galaxy::schema::Worker>,
+    Vec<String>,
+    Vec<String>,
+    Vec<String>,
+);
 #[pyfunction]
-#[pyo3(signature=(owner,name,args,sites,worker))]
-fn extra_entry(
-    owner: u32,
-    name: &str,
-    args: Option<&str>,
-    sites: usize,
-    worker: &str,
-) -> (Vec<String>, String, Vec<String>) {
-    workers::extra(owner, name, args, sites, worker)
+fn extra_workers(occupied: HashSet<u32>, entries: Vec<Worker>) -> PyResult<ExtraWorkers> {
+    let extra = gui::runtime::extras(occupied, entries).map_err(PyValueError::new_err)?;
+    Ok((extra.workers, extra.install, extra.callbacks, extra.notes))
 }
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -179,7 +178,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(verify_editor_dispatch, module)?)?;
     module.add_function(wrap_pyfunction!(detached_actions, module)?)?;
     module.add_function(wrap_pyfunction!(compile_extras, module)?)?;
-    module.add_function(wrap_pyfunction!(extra_entry, module)?)?;
+    module.add_function(wrap_pyfunction!(extra_workers, module)?)?;
     module.add_function(wrap_pyfunction!(project_references, module)?)?;
     module.add_function(wrap_pyfunction!(reference_definition, module)?)?;
     module.add_function(wrap_pyfunction!(external_libraries, module)?)?;

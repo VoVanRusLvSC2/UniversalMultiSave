@@ -18,7 +18,7 @@ from .compiler.custom import (
 )
 from .compiler.dynamic import instrument_dynamic
 from .compiler.custom import install_lazy
-from .compiler.frames import MAX_OWNERS, frame_io
+from .compiler.frames import MAX_OWNERS, emit_frames, frame_io
 from .source import gui_order
 
 
@@ -63,13 +63,13 @@ def editor_entries(root, code, next_owner, helpers, shape_inputs):
 
 def extra_entries(workers, entries, report):
     """Only delayed startup handlers also execute during installation."""
-    install, callbacks = [], []
-    for owner, name, worker, n, counts, *args in entries:
-        setup, callback, notes = core.extra_entry(owner, name, args[0] if args else None, n, worker)
-        workers[owner] = (f"uwMap[{owner}]", worker, n, dict(counts))
-        install.extend(setup)
-        callbacks.append(callback)
-        report.extend(notes)
+    rows, install, callbacks, notes = core.extra_workers(set(workers), [
+        (owner, name, body, steps, list(dict(widths).items()), args[0] if args else None)
+        for owner, name, body, steps, widths, *args in entries
+    ])
+    workers.update({owner: (name, body, steps, dict(widths))
+                    for owner, name, body, steps, widths in rows})
+    report.extend(notes)
     return install, callbacks
 
 
@@ -141,8 +141,6 @@ def expand_waits(
         tree_analysis(), source, project_bindings, entries, custom,
         {owner: w[0] for owner, w in workers.items()}, worker_triggers is not None,
     )
-    if worker_triggers is not None:
-        worker_triggers.update(routes)
     report.extend(notes)
     code = sync_callbacks(code, local_files, writable, mirrors, custom)
     code, observed = instrument_dynamic(root, code, local_files, unstable, report)
@@ -173,27 +171,25 @@ def expand_waits(
         install.extend(startups)
         callbacks.extend(library_callbacks)
     if not workers and not guarded and not unsafe and not observed:
+        if worker_triggers is not None:
+            worker_triggers.update(routes)
         return code, "", "\n".join(report) + "\n"
     refresh = [pair for group in custom.values() for pair in group]
-    scroll_checks, control_sites, notes = core.frame_evidence(
-        [(owner, name, widths) for owner, (name, _, _, widths) in workers.items()],
-        set(names), dict(inferred_slots), inferred_slots.steps, len(regions),
-        (scroll_labels or {}) if wait_control_sites is not None else None,
-    )
-    report.extend(notes)
-    independent_clock = core.independent_clock(code, local_code)
-    from .compiler.overlay import prepare_ui
-    overlays, screen = prepare_ui(workers, overlays, screens, report)
-    runtime = frame_io(
+    runtime, screen, control_sites = emit_frames(
         workers, skipped, unsafe, install_lazy(install, mirrors, custom, private),
-        refresh, observed, regions, independent_clock, doodads, startup_regions,
-        staging, live_controls, overlays, window_report=report,
-        scroll_checks=scroll_checks, screen=screen[1] if screen else None,
+        refresh, observed, regions, doodads=doodads, startup_regions=startup_regions,
+        staging=staging, live_controls=live_controls, overlays=overlays, window_report=report,
+        dispatch=dict(
+            code=code, local=local_code, names=set(names), slots=dict(inferred_slots),
+            steps=inferred_slots.steps, screens=screens, declarations=declarations,
+            guarded=bool(guarded), callbacks=callbacks,
+            claims=(scroll_labels or {}) if wait_control_sites is not None else None,
+        ),
     )
-    # Delay UI evidence until the final dispatch table has been checked.
-    runtime = core.finish_frames(declarations, runtime, bool(guarded), callbacks)
+    if worker_triggers is not None:
+        worker_triggers.update(routes)
     if screen:
-        screen_callbacks.add(screen[0])
+        screen_callbacks.add(screen)
     if wait_control_sites is not None:
         for field, handlers in control_sites.items():
             wait_control_sites.setdefault(field, []).extend(handlers)

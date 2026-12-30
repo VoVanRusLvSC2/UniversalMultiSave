@@ -76,51 +76,84 @@ fn frame_windows(
     Ok((bodies, windows.bindings, windows.factories, windows.notes))
 }
 
+type PublishedFrame = (String, Vec<String>, Option<String>, frames::publish::Sites);
 #[pyfunction]
 fn frame_runtime(
     py: Python<'_>,
     ast: &RecoveryAnalysis,
     workers: Vec<Worker>,
     fields: &Bound<'_, pyo3::types::PyDict>,
-) -> PyResult<(String, Vec<String>, Vec<String>)> {
-    macro_rules! item {
+) -> PyResult<PublishedFrame> {
+    use ums_map::gui::runtime::{Dispatch, Runtime};
+    macro_rules! field {
         ($name:literal) => {
             fields
                 .get_item($name)?
                 .ok_or_else(|| PyValueError::new_err(concat!("Missing frame property ", $name)))?
-                .extract()?
         };
     }
-    let input = Input {
-        workers,
-        bindings: Bindings {
-            windows: Default::default(),
-            factories: Default::default(),
-            controls: item!("controls"),
-        },
-        window_factories: Default::default(),
-        io: Default::default(),
-        safety: Default::default(),
-        install: item!("install"),
-        refresh: item!("refresh"),
-        skipped: item!("skipped"),
-        unsafe_handles: item!("unsafe_handles"),
-        observed: item!("observed"),
-        independent: item!("independent"),
-        doodads: item!("doodads"),
-        regions: item!("regions"),
-        doodad_module: item!("doodad_module"),
-        parents: Default::default(),
-        staging: Default::default(),
-        stage_checks: Default::default(),
-        scroll: item!("scroll"),
-        screen: item!("screen"),
-        overlay: Default::default(),
-        overlay_slots: item!("overlay_slots"),
+    macro_rules! item {
+        ($name:literal) => {
+            field!($name).extract()?
+        };
+    }
+    let regions = if workers
+        .iter()
+        .any(|w| w.4.iter().any(|(name, _)| name == "region"))
+    {
+        Some(crate::transfer::region_keys::keys(
+            &field!("regions"),
+            &field!("startup_regions"),
+        )?)
+    } else {
+        None
     };
-    let plans = item!("staging");
-    let overlays = item!("overlays");
-    ast.with(py, move |a| a.runtime(input, plans, overlays))
+    let dispatch = if item!("finalize") {
+        Some(Dispatch {
+            code: item!("code"),
+            local: item!("local"),
+            evidence: frames::publish::Inputs {
+                names: item!("names"),
+                slots: item!("slots"),
+                steps: item!("steps"),
+                regions: field!("regions").len()?,
+                claims: item!("claims"),
+            },
+            screens: item!("screens"),
+            declarations: item!("declarations"),
+            guarded: item!("guarded"),
+            callbacks: item!("callbacks"),
+        })
+    } else {
+        None
+    };
+    let runtime = Runtime {
+        input: Input {
+            workers,
+            bindings: Bindings {
+                controls: item!("controls"),
+                ..Default::default()
+            },
+            install: item!("install"),
+            refresh: item!("refresh"),
+            skipped: item!("skipped"),
+            unsafe_handles: item!("unsafe_handles"),
+            observed: item!("observed"),
+            independent: item!("independent"),
+            doodads: item!("doodads"),
+            screen: item!("screen"),
+            overlay_slots: item!("overlay_slots"),
+            ..Default::default()
+        },
+        plans: item!("staging"),
+        overlays: item!("overlays"),
+        regions,
+        checks: item!("checks"),
+    };
+    ast.with(py, move |a| {
+        let result = runtime.emit(a, dispatch)?;
+        Ok((result.script, result.notes, result.screen, result.sites))
+    })
 }
 
 #[pyfunction]

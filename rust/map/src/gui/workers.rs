@@ -294,6 +294,42 @@ void gf_A(fixed lp_delay){Wait(lp_delay,c_timeGame);}"#;
         assert!(plan.source.contains("// редактор"));
         assert_eq!(plan.source.matches(&plan.bindings[0].2).count(), 1);
         assert!(plan.source.contains("Reward();"));
+        // Feed the real mixed startup/action plan directly into the native
+        // frame compiler without a host converting recipes between phases.
+        use super::super::runtime::{extras, Dispatch, Runtime};
+        assert!(extras(HashSet::from([8]), plan.workers.clone()).is_err());
+        let extra = extras(HashSet::new(), plan.workers.clone()).unwrap();
+        assert_eq!(extra.install.len(), 3);
+        let runtime = Runtime {
+            input: ums_galaxy::frames::Input {
+                workers: extra.workers,
+                install: extra.install,
+                ..Default::default()
+            },
+            plans: Default::default(),
+            overlays: Default::default(),
+            regions: None,
+            checks: vec![],
+        };
+        let dispatch = Dispatch {
+            code: plan.source.clone(),
+            local: String::new(),
+            evidence: ums_galaxy::frames::publish::Inputs {
+                names: Default::default(),
+                claims: None,
+                slots: Default::default(),
+                steps: Default::default(),
+                regions: 0,
+            },
+            screens: Default::default(),
+            declarations: vec![],
+            guarded: false,
+            callbacks: extra.callbacks,
+        };
+        let output = runtime.emit(&mut ast, Some(dispatch)).unwrap();
+        assert!(output.script.contains("bool UMSW_Run7("));
+        assert!(output.script.contains("bool UMSW_Run8("));
+        assert_eq!(output.script.matches("UMSW_Call(uwSlot,").count(), 1);
         editor.libraries[0].triggers[0].0 = true;
         let plan = editor
             .plan(&mut ast, inputs(), code.into(), MAX_OWNERS)

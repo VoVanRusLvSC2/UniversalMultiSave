@@ -26,7 +26,7 @@ pub use nested::{Batch, Children};
 mod slots;
 mod start;
 pub use context::Source;
-pub use invocation::{Features, ResultFrame};
+pub use invocation::{Features, ResultFrame, Validator};
 pub use start::{ScreenEdit, ScreenPlan};
 mod visual;
 type Names = HashSet<String>;

@@ -25,6 +25,14 @@ The first run (R2945, commit `9f51d20e`) rebuilt all twelve private inputs with 
 - [Archive verification](../tools/check_compiled.py) checked the packed scripts. The [parking verifier](../rust/galaxy/src/frames/parking.rs) checks emitted wait sites against worker dispatch. Site counts do not measure simultaneous suspended instances.
 - The runs used the Expanded host with the native extension. These checks cover source conversion and packing. They do not establish standalone Rust wizard parity, editor compilation, offline gameplay, network synchronization or correct gameplay after loading.
 
+## Native frame assembly
+
+The [frame runtime](../rust/map/src/gui/runtime.rs) accepts committed workers, pending UI recipes and editor declarations. It assigns startup and recursive helpers to the same owner namespace, resolves region and doodad references, checks the generated module in Recovery and verifies the assembled dispatch table. The caller receives screen callbacks and control evidence only after these checks succeed.
+
+The [Rust integration test](../rust/map/src/gui/workers.rs) compiles an editor startup and a nested action into two runnable workers without a Python host. It checks that a reserved owner rejects the batch. The [screen test](../src/tests/test-screen-slot50.py) inserts a duplicate worker in the final callbacks and checks that compilation rejects it without publishing the pending screen binding. These tests run separately from the packed map comparisons above.
+
+The Expanded host still supplies the editor document, analysis settings and worker receipts. It also writes the resulting editor changes and reports. The native runtime is one stage of the migration to a standalone compiler.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.
