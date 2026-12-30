@@ -701,6 +701,27 @@ function umsIndependentDispatch(invoke,members,ctx) {
 // A map-init callback may construct several complete groups before a later
 // Wait. Inspect a contiguous group, then prove that neither implicit cursor
 // can escape before the next allocation. An empty loop is not a boundary.
+// A fresh dialog takes only the window cursor. A grid or branch inside
+// that dialog can still see the previous button. Reuse the control CFG,
+// including the loop's zero-iteration edge, after verifying the new owner.
+// Don't traverse helpers or dispatches here: their reference tables have
+// not been populated by the separate control-ownership pass.
+function umsStartupHandoff(list,next,stable,ctx) {
+    const {tag,text,expr,call,shadow,collisions,imports,file}=ctx;
+    if(!file || typeof umsCursorFlow!=="function" || typeof umsCursorFactories==="undefined") return false;
+    const ctor=expr(list[next]);
+    const hidden=new Set([...imports,...shadow,...collisions,"Wait","TriggerExecute"]);
+    const sdkUI=e=>!hidden.has(call(e)) && umsUIArities.get(call(e))===e.arguments.length;
+    if(call(ctor)!=="DialogCreate" || !sdkUI(ctor) || !ctor.arguments.every(stable)) return false;
+    const flow=umsCursorFlow(file,{
+        tag,spell:text,call,hiddenCalls:hidden,shadowedConstants:hidden,
+        localNames:collisions,defs:new Map(),linked:new Map(),controlParent:()=>null,
+        sdkUI,stockType:e=>call(e)==="libNtve_gf_CreateDialogItemButton" && sdkUI(e)
+    });
+    const dependencies=flow.proof(list,next+1);
+    return !!dependencies && dependencies.every(name=>!hidden.has(name));
+}
+
 function umsStartupSegment(fn, block, start, stop, members, stable, ctx) {
     const {tag,text,expr,call,binary,create,shadow,collisions,graphWrite}=ctx;
     const native=e=>call(e) && !shadow.has(call(e)) && !collisions.has(call(e)) &&
@@ -734,6 +755,12 @@ function umsStartupSegment(fn, block, start, stop, members, stable, ctx) {
         } else if(create.has(call(e))) {
             if(pending || !getter(e.arguments[0],"DialogLastCreated")) return false;
             pending="DialogControlLastCreated";
+        } else if(pending==="DialogControlLastCreated" && ctx.artSetters?.has(call(e))) {
+            // Only replay immutable all-seat artwork before publication.
+            if(!getter(e.arguments[0],"DialogControlLastCreated") ||
+               call(e.arguments[2])!=="PlayerGroupAll" || e.arguments[2].arguments.length ||
+               [call(e),"PlayerGroupAll"].some(id=>shadow.has(id) || collisions.has(id) ||
+                    ctx.imports.has(id))) return false;
         } else if(!(published || pending==="DialogControlLastCreated") ||
                   !getter(e.arguments[0],"DialogControlLastCreated") ||
                   !["DialogControlFadeTransparency","DialogControlSetFullDialog",
@@ -742,7 +769,8 @@ function umsStartupSegment(fn, block, start, stop, members, stable, ctx) {
     if(pending || published!==members.length) return false;
     let next=begin+stop-start;
     while (next<original.length && umsIndependentDispatch(expr(original[next]),members,ctx)) next++;
-    return umsNextFamily(original,next,stable,{...ctx,graphWrite:windowOp});
+    return umsNextFamily(original,next,stable,{...ctx,graphWrite:windowOp}) ||
+        umsStartupHandoff(original,next,stable,ctx);
 }
 
 // The list analysis has checked purity and the enclosing cursor lifetime.

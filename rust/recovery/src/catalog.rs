@@ -314,6 +314,10 @@ impl<'a> Catalog<'a> {
         output.push(json!(["umsUIArities", "Map", self.arities(ui)]));
         if !worker {
             output.push(entry("umsHandoffReads", "handoff_read")?);
+        }
+        // Both AST passes must agree on whether a branch hands off the
+        // implicit control cursor. Only project analysis consumes handoff reads.
+        {
             output.push(entry("umsTriggerSubscriptions", "trigger_subscriptions")?);
             let sound = self.checked("SoundWait")
                 && matches(&self.core["SoundWait"], "void sound fixed int");

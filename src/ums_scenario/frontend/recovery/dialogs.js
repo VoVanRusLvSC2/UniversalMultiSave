@@ -870,7 +870,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                            members.every(id=>children.get(id)?.[0]===key) &&
                            umsStartupSegment(fn,block,i,stop,members,stable,
                                {tag,text,expr,call,binary,create,shadow,collisions,graphWrite,
-                                functions,references,activations,imports,seatVisibility}))
+                                functions,references,activations,imports,seatVisibility,file,artSetters}))
                             segmentSites.set(key,[text(fn.name),members]);
                         // Only the segment proof above understands the loop seed.
                         if (block.slice(i,stop).some(s=>seatVisibility.has(s))) closed=false;
@@ -1183,7 +1183,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const borrowed=conditionalSites.size && initOnce && !rawDestroy &&
         umsEventBorrows(eventReads,{tag,text,call,binary,shadow,collisions});
     const segmentBorrows=segmentSites.size && initOnce && !rawDestroy && !obtainsParent &&
-        umsRetainedBorrows(eventReads,{tag,text,call,binary,shadow,collisions,functions,splitArms:true});
+        umsRetainedBorrows(eventReads,{tag,text,call,binary,shadow,collisions,functions,imports,splitArms:true});
     const candidates=new Map([...segmentSites,...conditionalSites]);
     for(const [key,[fn,members]] of candidates) {
         const uses=conditionalSites.has(key)?borrowed:segmentBorrows;

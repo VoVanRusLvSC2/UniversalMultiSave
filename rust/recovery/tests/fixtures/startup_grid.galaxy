@@ -1,0 +1,52 @@
+include "TriggerLibs/NativeLib"
+include "TriggerLibs/CampaignLib"
+int panel;
+int pin;
+int other;
+int[9][9] seats;
+trigger startup;
+void InitGlobals(){
+    panel=c_invalidDialogId;
+    pin=c_invalidDialogControlId;
+    other=c_invalidDialogId;
+}
+bool Setup(bool check,bool run){
+    int i;
+    if(check){if(PlayerGroupCount(PlayerGroupActive())<3){return false;}}
+    if(!run){return true;}
+    DialogCreate(150,40,c_anchorCenter,0,0,true);
+    panel=DialogLastCreated();
+    i=1;
+    for( ; i<=8; i+=1){
+        DialogSetVisible(DialogLastCreated(),PlayerGroupSingle(i),true);
+    }
+    libNtve_gf_CreateDialogItemButton(DialogLastCreated(),150,40,c_anchorCenter,0,0,StringExternal("a"),StringExternal("b"),"stock");
+    libNtve_gf_SetDialogItemImage(DialogControlLastCreated(),"icon",PlayerGroupAll());
+    libNtve_gf_SetDialogItemImageType(DialogControlLastCreated(),c_triggerImageTypeNormal,PlayerGroupAll());
+    pin=DialogControlLastCreated();
+    DialogSetImageVisible(DialogLastCreated(),false);
+    DialogCreate(300,600,c_anchorRight,0,-100,true);
+    other=DialogLastCreated();
+    i=1;
+    for(;i<=8;i+=1){
+        libCamp_gf_CreateDialogItemInGrid(DialogLastCreated(),c_triggerControlTypeButton,c_anchorTop,0.0,0.0,4.0,1.0,PlayerName(i));
+        seats[i][0]=DialogControlLastCreated();
+    }
+    DialogCreate(300,300,c_anchorCenter,0,0,true);
+    libNtve_gf_CreateDialogItemButton(DialogLastCreated(),100,20,c_anchorCenter,0,0,StringExternal("c"),StringExternal("d"),"background");
+    return true;
+}
+void Click(){
+    int choice;
+    int x;
+    choice=EventDialogControl();
+    libNtve_gf_SetDialogItemColor(choice,Color(1,2,3),PlayerGroupSingle(EventPlayer()));
+    for(x=0;x<8;x+=1){
+        if(choice==seats[x][0]){x+=1;}
+    }
+}
+void InitMap(){
+    InitGlobals();
+    startup=TriggerCreate("Setup");
+    TriggerAddEventMapInit(startup);
+}

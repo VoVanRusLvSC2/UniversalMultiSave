@@ -26,7 +26,7 @@ project cursor_workers
 project sentinel_reads
 project list_controls
 project control_replacements
-project cursor_flow
+both cursor_flow
 project loop_publications
 project column_updates
 project retained_labels

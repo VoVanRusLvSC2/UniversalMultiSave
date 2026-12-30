@@ -1,9 +1,28 @@
 // A generated switch can copy the event handle to an integer temporary.
 // A comparison is a borrow. Passing it to an unknown helper, returning it,
 // or carrying it through a suspension can make the old ID observable later.
-function umsEventBorrows(uses,{tag,text,call,binary,shadow,collisions}, terminalWait=false, splitArms=false) {
+function umsEventBorrows(uses,{tag,text,call,binary,shadow,collisions,imports=new Set()}, terminalWait=false, splitArms=false) {
     if(!uses.length || shadow.has("EventDialogControl") || collisions.has("EventDialogControl")) return null;
     const comparisons=new Set();
+    // A comparison inside a player grid can be revisited on a back edge.
+    // Check the whole outer loop, including calls AFTER that comparison.
+    // Unknown calls, waits and storing the handle still disqualify the site.
+    function gridUse(test,assignment) {
+        if(!splitArms) return false;
+        const scope=assignment.parent.parent;
+        if(tag(scope)!=="Block") return false;
+        let outer=null;
+        for(let child=test;child!==scope;child=child.parent) {
+            if(!child || ["WhileStatement","DoStatement"].includes(tag(child))) return false;
+            if(tag(child)==="ForStatement") outer=child;
+        }
+        if(!outer) return false;
+        const getters=new Map([["PlayerGroupSingle",1],["PlayerGroupAll",0],["EventPlayer",0],
+            ["Color",3],["ColorWithAlpha",4],["libNtve_gf_SetDialogItemColor",3]]);
+        return umsEveryNode(scope,n=>n.end<=assignment.end || n.pos>=outer.end ||
+            tag(n)!=="CallExpression" || (getters.get(call(n))===n.arguments.length &&
+            !shadow.has(call(n)) && !collisions.has(call(n)) && !imports.has(call(n))));
+    }
     function reaches(test,assignment) {
         const scope=assignment.parent.parent;
         if(tag(scope)!=="Block") return false;
@@ -20,7 +39,7 @@ function umsEventBorrows(uses,{tag,text,call,binary,shadow,collisions}, terminal
             const n=stack.pop();
             if(skipped.has(n) || n.end<=assignment.end || n.pos>=test.end) continue;
             if(tag(n)==="CallExpression" &&
-               (shadow.has(call(n)) || !["EventPlayer","PlayerGroupAll","PlayerGroupSingle","DialogSetVisible",
+               (shadow.has(call(n)) || collisions.has(call(n)) || imports.has(call(n)) || !["EventPlayer","PlayerGroupAll","PlayerGroupSingle","DialogSetVisible",
                   "libNtve_gf_SetDialogItemColor","Color","ColorWithAlpha"].includes(call(n)))) return false;
             sdk_utils.forEachChild(n,c=>{stack.push(c);});
         }
@@ -55,11 +74,16 @@ function umsEventBorrows(uses,{tag,text,call,binary,shadow,collisions}, terminal
                text(p.right)==="c_invalidDialogControlId") continue;
             if(n.pos<assignment.end) return null;
             if(["==","!="].includes(binary(p))) {
-                if(reaches(p,assignment)) comparisons.add(p);
+                if(reaches(p,assignment) || gridUse(p,assignment)) comparisons.add(p);
                 else allLocal=false;
                 compared=true;
                 continue;
             }
+            // The immediate setter is synchronous, but it can only borrow
+            // the temporary when its own argument list cannot suspend.
+            if(splitArms && call(p)==="libNtve_gf_SetDialogItemColor" &&
+               p.arguments.length===3 && p.arguments[0]===n && reaches(p,assignment) &&
+               !collisions.has(call(p)) && !shadow.has(call(p)) && !imports.has(call(p))) continue;
             allLocal=false;
             // This setter is journaled even when the target is a temporary.
             if(call(p)==="libNtve_gf_SetDialogItemColor" && !shadow.has(call(p)) &&
