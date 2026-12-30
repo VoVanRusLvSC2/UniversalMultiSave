@@ -99,6 +99,28 @@ impl Registered {
                     .filter(|s| !s.starts_with("WidgetFadeHold\t")),
             );
         }
+        for (slot, image, selector) in &module.panels.image_routes {
+            // A stable image ID alone cannot distinguish which publication
+            // was current in a different game. Its scalar selector must be
+            // in the same checkpoint and the same schema as the image.
+            if !fades.factories.contains(image)
+                || !module
+                    .state
+                    .plan
+                    .storage
+                    .fields
+                    .iter()
+                    .chain(&module.fields)
+                    .any(|(path, kind, axes)| path == selector && kind == "bool" && axes.is_empty())
+            {
+                return Err(format!(
+                    "Missing shared image storage for {slot} ({selector})"
+                ));
+            }
+            out.notes.push(format!(
+                "SharedImage50\tControl\t{slot}\t{image}\t{selector}"
+            ));
+        }
         if out.steps.is_empty() {
             return Ok(out);
         }
@@ -446,6 +468,7 @@ impl Registered {
 #[cfg(test)]
 mod tests {
     mod captions;
+    mod reused;
     use super::*;
     use ums_galaxy::transfer::Plan;
 

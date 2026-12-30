@@ -166,6 +166,17 @@ impl Analysis<'_> {
         semantic: &mut Analysis<'_>,
         handles: &mut ums_galaxy::inventory::widget_sites::lifetime::Handles,
     ) -> Result<Option<DialogProjection>, Failure> {
+        self.project_scoped(sources, paths, semantic, handles, true)
+    }
+
+    fn project_scoped(
+        &mut self,
+        sources: &[String],
+        paths: &[String],
+        semantic: &mut Analysis<'_>,
+        handles: &mut ums_galaxy::inventory::widget_sites::lifetime::Handles,
+        split: bool,
+    ) -> Result<Option<DialogProjection>, Failure> {
         if sources.len() != paths.len() + 1 {
             return Err(Failure::InvalidPlan("Mismatched UI source list".into()));
         }
@@ -203,6 +214,24 @@ impl Analysis<'_> {
             .map(|(_, s)| s.clone())
             .collect();
 
+        if split {
+            if let Some(plan) =
+                crate::analysis::panels::reused::project(&sources[i], &tree["widgets"], &others)?
+            {
+                let mut candidate = sources.to_vec();
+                candidate[i] = plan.body.clone();
+                let mut private = Default::default();
+                if let Some(mut result) =
+                    self.project_scoped(&candidate, paths, semantic, &mut private, false)?
+                {
+                    if plan.complete(&result.panels) {
+                        result.panels.image_routes = plan.routes;
+                        handles.vacant.extend(private.vacant);
+                        return Ok(Some(result));
+                    }
+                }
+            }
+        }
         // A sentinel is a plain value even if no live parent needs a rewrite.
         // Test the owning record against every other source before adding it.
         let vacant = serde_json::from_value(tree["widgets"]["vacant"].clone())

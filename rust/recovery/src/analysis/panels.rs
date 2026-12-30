@@ -15,6 +15,8 @@ use ums_galaxy::{
     transfer::registry::layout::{isolated_windows, Window},
 };
 
+pub(crate) mod reused;
+
 const LABEL: &str = "libNtve_gf_CreateDialogItemLabel";
 const IMAGE: &str = "libNtve_gf_CreateDialogItemImage";
 pub type Recipe = (String, String, String, Vec<String>);
@@ -23,6 +25,8 @@ pub type Variant = (String, String, String, Vec<String>, String);
 #[derive(Default)]
 pub struct Panels {
     pub registered: super::private_widgets::Private,
+    /// Public slot, independent image handle and its saved routing bit.
+    pub image_routes: Vec<(String, String, String)>,
     pub families: Vec<Recipe>,
     pub labels: Vec<Label>,
     pub variants: Vec<Variant>,

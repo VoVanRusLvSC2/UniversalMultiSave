@@ -1,6 +1,6 @@
 // A named sibling after a suspension identifies the intended panel. A yield
 // alone is never evidence. Stop at branches, unknown effects and owner writes.
-function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs,children,explicitChildren,sparseButtons,suspendedPanels,captionChildren,localNames,joinCaption}) {
+function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs,children,explicitChildren,sparseButtons,suspendedPanels,captionChildren,localNames,joinCaption,reusedImages}) {
     const result=[];
     if (hiddenCalls.has("Wait") || defs.has("Wait")) return result;
     const direct=n=>tag(n)==="ExpressionStatement" ? n.expression : null;
@@ -69,11 +69,7 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
     // for a finite selection. The engine cursor is stale on an uncovered
     // path. Prove the complete selector domain, including the default 0.
     let declarations, references;
-    function alternatives(list,i) {
-        const bind=direct(list[i+1]);
-        if(!joinCaption || !assigns(bind) || !global(bind.left) ||
-           call(bind.right)!=="DialogControlLastCreated" || !sdkUI(bind.right) ||
-           call(direct(list[i].thenStatement?.statements?.[0]))!=="libNtve_gf_CreateDialogItemLabel") return;
+    function indexGlobals() {
         if(!declarations) {
             declarations=new Map();
             for(const decl of file.statements) if(tag(decl)==="VariableDeclaration") {
@@ -90,6 +86,84 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
                 return true;
             });
         }
+    }
+    // A single GUI variable can be published by several unrelated panels.
+    // Keep the first panel's concrete child alive even after the public slot
+    // changes. Only direct, non-yielding setters may observe that slot.
+    function reused(list,start,owner) {
+        if(!reusedImages || !globals.has(owner) || localNames.has(owner)) return;
+        const image="libNtve_gf_CreateDialogItemImage";
+        const cursor=n=>call(n)==="DialogControlLastCreated" && sdkUI(n);
+        const shared=new Map(), members=new Set();
+        let end;
+        for(let j=start+2;j<list.length;j++) {
+            const op=direct(list[j]), name=call(op);
+            if(!name || !sdkUI(op)) return;
+            const [target,...args]=op.arguments;
+            if(name==="DialogSetVisible" && spell(target)===owner) {
+                end=list[j].pos;
+                break;
+            }
+            if(name==="DialogSetImageVisible" && (spell(target)===owner ||
+               (call(target)==="DialogLastCreated" && sdkUI(target))) && args.every(constant)) continue;
+            if(name===image && spell(target)===owner && args.every(constant)) {
+                const bind=direct(list[++j]);
+                if(!assigns(bind) || !global(bind.left) || !cursor(bind.right)) return;
+                const id=spell(bind.left);
+                if(members.has(id) || id===owner) return;
+                members.add(id);
+                shared.set(id,bind.left);
+                continue;
+            }
+            if(!members.has(spell(target)) ||
+                !["DialogControlFadeTransparency","libNtve_gf_SetDialogItemDesaturated",
+                  "libNtve_gf_SetDialogItemDesaturationColor"].includes(name) ||
+                !args.every(a=>constant(a) || (call(a)==="PlayerGroupAll" && !a.arguments.length))) return;
+        }
+        if(!end || members.size<2 || defs.has("PlayerGroupAll") || hiddenCalls.has("PlayerGroupAll")) return;
+        indexGlobals();
+        const startup=umsStartupSymbols(file,tag,spell).globals, slots=[];
+        for(const [id,primary] of shared) {
+            const decl=declarations.get(id);
+            if(!decl || decl.initializer || decl.modifiers?.length) return;
+            const writes=[],reads=[],resets=[];
+            for(const use of references.get(id)||[]) {
+                if(use===decl.name || use===primary) continue;
+                const op=use.parent,statement=op.parent;
+                if(direct(statement)!==op || tag(statement.parent)!=="Block") return;
+                if(assigns(op) && op.left===use) {
+                    if(spell(op.right)==="c_invalidDialogControlId" && startup &&
+                       tag(statement.parent.parent)==="FunctionDeclaration" &&
+                       spell(statement.parent.parent.name)===startup &&
+                       !declarations.has("c_invalidDialogControlId")) {
+                        resets.push(statement.end);
+                        continue;
+                    }
+                    const block=statement.parent.statements;
+                    const make=direct(block[block.indexOf(statement)-1]);
+                    if(!cursor(op.right) || call(make)!==image || !sdkUI(make) ||
+                        spell(make.arguments[0])===owner) { writes.push(null); continue; }
+                    writes.push(statement.end);
+                } else {
+                    if(!["DialogControlFadeTransparency","DialogControlSetPosition"].includes(call(op)) ||
+                       !sdkUI(op) || op.arguments[0]!==use || call(op.arguments[1])!=="PlayerGroupAll" ||
+                       op.arguments[1].arguments.length || !op.arguments.slice(2).every(a=>constant(a) || tag(a)==="Identifier") ||
+                       (statement.pos>=list[start].pos && statement.pos<end)) { reads.push(null); continue; }
+                    reads.push([statement.pos,statement.end,use.pos,use.end]);
+                }
+            }
+            if(!writes.length) continue;
+            if(writes.includes(null) || reads.includes(null)) return;
+            slots.push([id,decl.end,primary.pos,primary.end,writes.concat(resets),reads]);
+        }
+        if(slots.length && slots.length<members.size) reusedImages.push([owner,end,[...members],slots]);
+    }
+    function alternatives(list,i) {
+        const bind=direct(list[i+1]);
+        if(!joinCaption || !assigns(bind) || !global(bind.left) ||
+           call(bind.right)!=="DialogControlLastCreated" || !sdkUI(bind.right) ||
+           call(direct(list[i].thenStatement?.statements?.[0]))!=="libNtve_gf_CreateDialogItemLabel") return;
+        indexGlobals();
         const deps=new Set(), domain=new Set(), ends=[];
         function literal(n) {
             if(global(n)) {
@@ -358,6 +432,7 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
                     call(next.right)!=="DialogLastCreated" ||
                     !sdkUI(next.right)) continue;
                 key=spell(next.left);
+                reused(list,i,key);
                 suspended(fn,list,i,key);
                 bind=next.right.pos;
                 waited=false;

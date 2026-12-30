@@ -1,0 +1,23 @@
+// Non-ASCII offsets must survive UTF-16 projection. 🌟
+int gv_base;
+int gv_shared;
+int gv_fixed;
+void Open() {
+    DialogCreate(640,480,c_anchorCenter,0,0,true);
+    gv_base=DialogLastCreated();
+    DialogSetImageVisible(DialogLastCreated(),false);
+    libNtve_gf_CreateDialogItemImage(gv_base,1,1,c_anchorCenter,0,0,StringToText(""),"first.dds",c_triggerImageTypeNormal,false,Color(100,100,100),c_triggerBlendModeNormal);
+    gv_shared=DialogControlLastCreated();
+    libNtve_gf_CreateDialogItemImage(gv_base,1,1,c_anchorCenter,0,0,StringToText(""),"fixed.dds",c_triggerImageTypeNormal,false,Color(100,100,100),c_triggerBlendModeNormal);
+    gv_fixed=DialogControlLastCreated();
+    DialogSetVisible(gv_base,PlayerGroupAll(),true);
+}
+void Publish(int lp_other) {
+    libNtve_gf_CreateDialogItemImage(lp_other,1,1,c_anchorCenter,0,0,StringToText(""),"second.dds",c_triggerImageTypeNormal,false,Color(100,100,100),c_triggerBlendModeNormal);
+    gv_shared=DialogControlLastCreated();
+}
+void Update(int lp_x) {
+    DialogControlFadeTransparency(gv_shared,PlayerGroupAll(),0.5,50.0);
+    DialogControlSetPosition(gv_shared,PlayerGroupAll(),c_anchorTopLeft,lp_x,0);
+}
+void Close() { DialogDestroy(gv_base); }
