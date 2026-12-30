@@ -234,7 +234,12 @@ phase2.provider="base";
 phase2.cfgIO(false);
 assert.equal(phase2.provider,"another session");
 phase2.provider="third state";
+assert.equal(phase2.cfgCheck(false,true),false);
+phase2.cfgIO(false);
+assert.equal(phase2.provider,"third state");
+bag.clear();
 phase2.cfgIO(true);
+assert.equal(bag.size,0);
 assert.match(phase2["UMS.Block"],/Unknown private/);
 console.log("PASS local provider phase only, fresh session, incomplete setup and unexpected values");
 

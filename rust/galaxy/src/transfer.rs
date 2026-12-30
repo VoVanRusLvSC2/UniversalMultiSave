@@ -4,6 +4,7 @@ pub mod active_captions;
 mod arrays;
 pub mod art;
 pub mod art_order;
+pub mod banks;
 pub mod builder;
 pub mod builder_surfaces;
 pub mod cells;
@@ -124,6 +125,7 @@ pub struct Plan {
     pub destroyed_all: Names,
     pub geometries: Routes,
     pub bindings: Names,
+    pub bank_ordinals: HashMap<String, usize>,
     pub placed_fields: Names,
     pub startup_fields: Names,
     pub region_args: HashMap<String, Vec<i64>>,
@@ -180,6 +182,13 @@ pub struct Statement {
 
 impl Plan {
     pub fn row(&self, path: &str, kind: &str, axes: Axes, phase: Phase) -> Result<Row, String> {
+        // An unsupported credential must never reach the ordinary string
+        // codec, even when a caller supplied an independent typed-value plan.
+        if kind == "string" && crate::inventory::policy::credential(path, kind) {
+            return Err(format!(
+                "Private provider field cannot be serialized: {path}"
+            ));
+        }
         let key = binding_key(path, kind);
         let root = path.split(['[', '.']).next().unwrap();
         let field = if self.conflicts.contains(root) {

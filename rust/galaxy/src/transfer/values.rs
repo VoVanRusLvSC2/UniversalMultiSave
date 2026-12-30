@@ -68,7 +68,9 @@ impl Plan {
         } else if let Some(stmt) = self.region(row, &mut out)? {
             stmt
         } else if self.bindings.contains(t) {
-            if save {
+            if t == "bank" && self.bank_ordinals.contains_key(path) {
+                self.bound_bank(row)
+            } else if save {
                 format!("UMS47_{t}Save(k,{v});")
             } else if matches!(t, "bank" | "doodad") {
                 // A failed resolution must signal rollback before gameplay resumes.

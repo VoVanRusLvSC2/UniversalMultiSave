@@ -44,11 +44,22 @@ for(const wrong of [null,{name:"Known",owner:1},{name:"Other",owner:3}]){
 }
 data.delete(k+"Owner");
 assert.equal(ctx.UMS47_bankValid(k,null),false);
+assert.equal(ctx.UMS47_bankLoad(k,null),null);
+assert.equal(ctx.UMS47_bankMatches(k,{name:"Known",owner:0}),false);
 data.set(k+"Owner",0);
 assert.equal(ctx.UMS47_bankValid(k,null),true);
 ctx.UMS47_bankSave(k,{name:"Other",owner:1});
 assert.equal(errors.length,1);
 assert.deepEqual(opened,["Known"]);
+for(const owner of [-1,16]){
+    ctx.UMS47_bankSave("invalid",{name:"Known",owner});
+    assert.equal(data.has("invalid"),false);
+    data.set(k+"Owner",owner);
+    assert.equal(ctx.UMS47_bankLoad(k,null),null);
+}
+assert.equal(errors.length,3);
+data.set(k+"Owner",0);
 data.set(k,4);
 assert.equal(ctx.UMS47_bankValid(k,live),false);
+assert.deepEqual(opened,["Known"]);
 console.log("PASS unnamed bank references require the same live field and mapped owner, unknown names remain blocked");

@@ -584,6 +584,16 @@ impl Module {
         report.extend(self.timers.output.diagnostics.lines().map(String::from));
         let vacancies = transfer_paths(&self.empty_ui)?;
         let mut defaults = Vec::new();
+        let profiles = ums_galaxy::transfer::banks::inspect(
+            &schedule.fields,
+            &self.references.banks,
+            [
+                self.output.code.as_str(),
+                self.output.runtime.frames.script.as_str(),
+            ]
+            .into_iter()
+            .chain(self.includes.iter().map(|(_, code)| code.as_str())),
+        )?;
         let receipts = receipts::Receipts::new(
             plan,
             inv,
@@ -618,7 +628,19 @@ impl Module {
                     defaults.push(format!("Supported\tdoodad\t{}\tPlaced height. Identity, original Z and override journal checked. Rendered height has no native readback.", f.path));
                     continue;
                 }
-                if matches!(f.kind.as_str(), "bank" | "doodad") {
+                if f.kind == "bank" {
+                    let profile = &profiles[&f.path];
+                    if let Some(id) = profile.ordinal() {
+                        plan.bank_ordinals.insert(f.path.clone(), id);
+                        schema.add(
+                            "profile-reference-52",
+                            &[Value::Text(f.path.clone()), Value::Integer(id as i128)],
+                        );
+                    }
+                    defaults.push(profile.verdict(&f.path));
+                    continue;
+                }
+                if f.kind == "doodad" {
                     defaults.push(format!("Partial\t{}\t{}\tReference by map identity only. External state stays live.",f.kind,f.path));
                     continue;
                 }

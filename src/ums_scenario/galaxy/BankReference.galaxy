@@ -12,6 +12,7 @@ int UMS47_bankKey(bank value) {
 bool UMS47_bankValid(string k,bank current) {
     int key=UMS_LoadInt(k);
     int owner=UMS_LoadInt(k+"Owner");
+    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k)) { return false; }
     if (key==1) { return true; }
     // A missing value also reads as player zero. Check the physical record
     // in the selected bank part or emergency snapshot before remapping it.
@@ -24,6 +25,7 @@ bool UMS47_bankValid(string k,bank current) {
 }
 bool UMS47_bankMatches(string k,bank value) {
     int key=UMS_LoadInt(k)-1;
+    if (!UMS47_bankValid(k,value)) { return false; }
     if (key==0) { return value==null; }
     if (key<1 || key>@last+1 || value==null) { return false; }
     return UMS47_bankKey(value)==key && BankPlayer(value)==UMS_GetMappedPlayer(UMS_LoadInt(k+"Owner"));
@@ -31,14 +33,19 @@ bool UMS47_bankMatches(string k,bank value) {
 void UMS47_bankSave(string k,bank value) {
     int key=UMS47_bankKey(value);
     if (key<0) { DataTableSetString(true,"UMS.Block","Unknown external bank "+k); return; }
+    if (value!=null && (BankPlayer(value)<0 || BankPlayer(value)>=c_maxPlayers)) {
+        DataTableSetString(true,"UMS.Block","Invalid external bank owner "+k);
+        return;
+    }
     UMS_SaveInt(k,key+1);
     if (value!=null) { UMS_SaveInt(k+"Owner",BankPlayer(value)); }
 }
 bank UMS47_bankLoad(string k,bank current) {
     int key=UMS_LoadInt(k)-1;
     int player;
-    if (key==0) { return null; }
+    if (!UMS47_bankValid(k,current) || key==0) { return null; }
     player=UMS_GetMappedPlayer(UMS_LoadInt(k+"Owner"));
+    if (player<0 || player>=c_maxPlayers) { return null; }
     if (current!=null && UMS47_bankKey(current)==key && BankPlayer(current)==player) { return current; }
 @decode
     return null;

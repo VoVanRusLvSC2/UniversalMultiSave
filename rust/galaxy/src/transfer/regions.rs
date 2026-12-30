@@ -81,7 +81,7 @@ impl Plan {
                 "(UMS_LoadInt(k)>0 && UMS47_regionValid(k))".into()
             }
         } else if t == "bank" {
-            format!("UMS47_bankValid(k,{v})")
+            self.bank_valid(row)
         } else {
             format!("UMS47_{t}Valid(k)")
         })

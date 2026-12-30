@@ -111,6 +111,7 @@ impl TransferPlan {
             destroyed_all: names(world, "destroyed_all")?,
             geometries: world.getattr("geometries")?.extract()?,
             bindings: names(world, "bindings")?,
+            bank_ordinals: Default::default(),
             placed_fields: names(world, "placed_fields")?,
             startup_fields: names(world, "startup_fields")?,
             region_args: world.getattr("region_args")?.extract()?,

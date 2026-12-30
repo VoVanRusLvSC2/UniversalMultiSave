@@ -69,7 +69,7 @@ impl Module {
                 declarations.private.insert(path.clone());
                 declarations.owners.insert(
                     path.clone(),
-                    "Provider-local initialization. Only the phase is portable.".into(),
+                    "Provider-local configuration. A saved active phase requires initialization in the current session.".into(),
                 );
             }
         }
