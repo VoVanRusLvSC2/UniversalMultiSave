@@ -56,6 +56,7 @@ mod receipts;
 mod registered;
 mod schedule;
 mod shared;
+mod sounds;
 mod staged;
 pub(super) mod startup;
 mod ui;
@@ -908,6 +909,7 @@ impl Module {
         ui.existing.verify(&pipeline, &body)?;
         report.extend(provider.verify(&pipeline, &body)?);
         dialogs.verify(&pipeline, &body)?;
+        sounds::install(&pipeline, &mut body, &mut lines, &mut hooks)?;
         report.extend(ui.staged.verify_slots(&pipeline, &body, &checks)?);
         report.extend(control_proofs::verified(self, &ui, &pipeline, &body)?);
         for line in &mut body.lines {

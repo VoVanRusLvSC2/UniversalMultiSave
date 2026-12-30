@@ -180,3 +180,74 @@ a.UMSX_SceneIO(true);
 assert.equal(bank.get("Fx25_0t"),5);
 assert.equal(bank.get("Fx25_1t"),8);
 console.log("PASS checkpoint hold excludes elapsed IO, preserves authored pause and drops unmapped listeners");
+
+// Run the extra native-adapter checks against the real compacting SceneIO.
+const replay=fs.readFileSync(new URL("../ums_scenario/galaxy/SoundReplay50.galaxy",import.meta.url),"utf8");
+vm.runInNewContext(replay
+  .replace(/^(?:bool|int) (UMSF50_\w+)\(([^)]*)\)/gm,(_,name,args)=>
+    "function "+name+"("+args.replace(/\w+ (\w+)/g,"$1")+")")
+  .replace(/^(\s*)(int|playergroup|string|point) /gm,"$1let "),a);
+const loadInt=a.UMS_LoadInt;
+Object.assign(a,{
+  SoundLinkId:s=>s.id,SoundLinkAsset:s=>s.asset,
+  UMS_LoadString:k=>bank.get(k)?.id??"",UMS_LoadInt:k=>bank.get(k)?.asset??loadInt(k),
+  libA55E0401_gf_GuiGet:k=>{
+    assert.ok(k.startsWith("B"));
+    const v=bank.get(k.slice(1));
+    return v===true?"1":v??"";
+  },
+  PointGetX:p=>p.x,PointGetY:p=>p.y,PointGetFacing:p=>p.facing,PointGetHeight:p=>p.z
+});
+a.uxSound.fill(null);
+a.uxHeld=true;
+bank.clear();bank.set("Audio25",1);
+a.UMSX_SoundPlay({id:"done",asset:-1},[1],1,0);
+a.UMSX_SoundPlayForPlayer({id:"loop",asset:2},1,[1,2],70,4);
+a.UMSX_SoundPause(last,true);
+a.UMSX_SoundPlayOnUnit({id:"tone",asset:-1},[1],mobile,1.5,35,0);
+a.UMSX_SoundSetOffset(last,1.25,a.c_soundOffsetEnd);
+a.uxSound[0]=null;
+a.UMSX_SceneIO(true);
+for(const [key,slot] of Object.entries({empty:0,expired:-1,first:2,alias:2,second:3,invalid:a.uxSoundCapacity+1})) {
+  bank.set(key,slot);
+  assert.equal(a.UMSF50_SoundAudience(key),key!=="invalid");
+}
+for(const bad of ["0","-1","01","yes"]) {
+  bank.set("Fx25_1a1",bad);
+  assert.equal(a.UMSF50_SoundAudience("first"),false);
+}
+bank.set("Fx25_1a1",true);
+a.UMSX_SceneIO(false);
+const state=a.UMSF50_SoundState;
+assert.equal(state("empty",null),0);
+assert.equal(state("expired",null),1);
+assert.equal(state("invalid",null),-1);
+assert.equal(state("first",a.uxSound[0]),0);
+assert.equal(state("alias",a.uxSound[0]),0);
+assert.equal(state("second",a.uxSound[1]),0);
+assert.equal(state("first",a.uxSound[1]),-1);
+assert.equal(state("first",null),-1);
+assert.equal(state("expired",a.uxSound[0]),-1);
+for(const [field,wrong] of [
+  ["Speaker",1],["Listeners",[1,2]],["Listeners",[]],["SoundVolume",99],
+  ["SoundStart",99],["SoundPaused",false],["SoundLink",{id:"loop",asset:0}],
+  ["SoundLink",{id:"else",asset:2}]
+]){
+  const values=a["ux"+field], before=values[0];
+  values[0]=wrong;
+  assert.equal(state("first",a.uxSound[0]),-1,field);
+  values[0]=before;
+}
+a.uxSoundEndOffset[1]=0;
+assert.equal(state("second",a.uxSound[1]),-1);
+a.uxSoundEndOffset[1]=1.25;
+a.uxSoundHost[1]=source;
+assert.equal(state("second",a.uxSound[1]),-1);
+mobile.valid=false;
+a.UMSX_SceneIO(false);
+assert.equal(state("second",a.uxSound[1]),0);
+a.uxSoundPoint[1]={...mobile.pos,x:999};
+assert.equal(state("second",a.uxSound[1]),-1);
+a.uxReplayedSound[1]=null;
+assert.equal(state("first",null),1);
+console.log("PASS sound audience preflight, sparse replay aliases, remap, seek, spatial readback and expired references");
