@@ -17,6 +17,8 @@ pub(super) fn decoration(name: &str) -> bool {
                 | "libNtve_gf_SetDialogItemMaximumValue"
                 | "libNtve_gf_SetDialogItemCurrentValue"
                 | "libNtve_gf_SetDialogItemImage"
+                | "libNtve_gf_SetDialogItemImageType2"
+                | "libNtve_gf_SetDialogItemTooltip"
                 | "libNtve_gf_SetDialogItemColor"
                 | "libNtve_gf_SetDialogItemFillColor"
                 | "libNtve_gf_SetDialogItemText"

@@ -163,9 +163,6 @@ impl Existing {
             if field.kind != "Control" {
                 continue;
             }
-            let Some(parent) = projected.persistent_parent(&field.path) else {
-                continue;
-            };
             let [(axis, width)] = field.axes.as_slice() else {
                 continue;
             };
@@ -175,15 +172,40 @@ impl Existing {
             let Ok(size) = width.parse() else {
                 continue;
             };
-            if let Some(kinds) = facts.children(
-                &field.path,
-                size,
-                parent,
-                &fixed,
-                &module.linking.imports,
-                &module.triggers,
-            ) {
-                projected.bind_persistent(&field.path, kinds)?;
+            if let Some(parent) = projected.persistent_parent(&field.path) {
+                if let Some(kinds) = facts.children(
+                    &field.path,
+                    size,
+                    parent,
+                    &fixed,
+                    &module.linking.imports,
+                    &module.triggers,
+                ) {
+                    projected.bind_persistent(&field.path, kinds)?;
+                }
+            } else if self.kind(&field.path) == Some("Control")
+                && !schedule.branches.contains_key(&field.path)
+                && !module.linking.sparse.contains(&field.path)
+            {
+                for candidate in schedule.fields.iter().filter(|p| {
+                    p.kind == "Dialog"
+                        && p.axes == field.axes
+                        && p.path.ends_with("[i0]")
+                        && fixed.get(&p.path).is_some_and(|w| w.slots.len() > 1)
+                }) {
+                    if let Some(kinds) = facts.children(
+                        &field.path,
+                        size,
+                        &candidate.path,
+                        &fixed,
+                        &module.linking.imports,
+                        &module.triggers,
+                    ) {
+                        projected.adopt_aligned(&field.path, &candidate.path, kinds)?;
+                        self.handles.remove(&field.path);
+                        break;
+                    }
+                }
             }
         }
         // Projected roots retain their dependency graph and window lookup.

@@ -16,6 +16,7 @@ mod borrows;
 mod children;
 mod consumers;
 mod publisher;
+mod stock;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use ums_galaxy::{
     effects::{self, Effects},

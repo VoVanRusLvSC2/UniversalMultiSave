@@ -438,6 +438,38 @@ console.log('PASS two viewers, list deletion and fade restored on a new control 
  assert.equal(captured,100);
  assert.equal(readback,100);
  console.log('PASS journal list before startup, remapped seats, parent rejection and 100 rewinds');
+ runFunctions(fs.readFileSync('ums_scenario/galaxy/PersistentChild50.galaxy','utf8'),
+    ['UMSF50_PersistentChild']);
+ const previousType=api.DialogControlGetType;
+ for (const kind of [api.c_triggerControlTypeListBox,api.c_triggerControlTypePulldown]) {
+  api.DialogControlGetType=()=>kind;
+  api.UMSX_Control(key,71,true);
+  const slot=(phase,id=72,parent=100)=>api.UMSF50_PersistentChild(key,id,parent,kind,phase);
+  assert(slot(0,71));
+  assert.equal(registry['UMS.Block'],'');
+  delete registry[missingLabel];
+  slot(0,71);
+  assert.match(registry['UMS.Block'],/Missing list label/);
+  registry[missingLabel]=savedLabel;
+  registry['UMS.Block']='';
+  assert(!slot(1,72,101));
+  registry['UMS.Block']='';
+  for(let pass=0;pass<100;pass++){
+   api.UMSX_AddItem(72,[1,2],'future');
+   assert(slot(1),registry['UMS.Block']);
+   api.UMSX_Control(key,72,false);
+   assert(slot(2),registry['UMS.VerifyError']);
+   assert.deepEqual(list(72,2),['first','second']);
+   assert.equal(api.DialogControlGetSelectedItem(72,2),2);
+   api.DialogControlSelectItem(72,[1],2);
+   assert(!slot(2));
+   assert.match(registry['UMS.VerifyError'],/list selection/);
+   registry['UMS.VerifyError']='';
+  }
+ }
+ api.DialogControlGetType=previousType;
+ api.UMSX_Control(key,71,true);
+ console.log('PASS persistent list and pulldown, sparse labels, swapped seats and continued selection x100');
  const fixed=fs.readFileSync('ums_scenario/galaxy/SharedList50.galaxy','utf8')
   .replaceAll('@key','Choice').replaceAll('@kind','3').replaceAll('@rows','2');
  runFunctions(fixed,['UMSF50_ListChoice']);

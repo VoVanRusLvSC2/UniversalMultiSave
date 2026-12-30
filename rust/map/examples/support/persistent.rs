@@ -59,6 +59,15 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
         return Ok(());
     }
     once(words, &packed_helper())?;
+    if witnesses.values().any(|(_, slots)| {
+        slots.contains("c_triggerControlTypePulldown")
+            || slots.contains("c_triggerControlTypeListBox")
+    }) {
+        once(
+            words,
+            include_str!("../../../../src/ums_scenario/galaxy/RegisteredList50.galaxy"),
+        )?;
+    }
     let functions = [
         "UMS_AutoSave",
         "UMS_AutoCheckFields",
@@ -118,6 +127,8 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
                     "c_triggerControlTypeLabel"
                         | "c_triggerControlTypeImage"
                         | "c_triggerControlTypeSlider"
+                        | "c_triggerControlTypePulldown"
+                        | "c_triggerControlTypeListBox"
                         | "c_triggerControlTypeButton"
                 )
             {

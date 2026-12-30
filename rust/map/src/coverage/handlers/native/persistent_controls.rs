@@ -4,6 +4,35 @@ use super::{surface, BTreeMap, Output, Projected, Row};
 use ums_galaxy::keys::binding_key;
 
 impl Projected {
+    // Both families must already exist at startup. No installer or factory
+    // can run here: this late binding only adds owner and property checks.
+    pub(in super::super) fn adopt_aligned(
+        &mut self,
+        path: &str,
+        parent: &str,
+        kinds: BTreeMap<usize, &'static str>,
+    ) -> Result<(), String> {
+        if self.kind(path).is_some() {
+            return Err(format!("Conflicting startup control {path}"));
+        }
+        self.controls.insert(
+            path.into(),
+            (
+                super::Owner {
+                    parent: parent.into(),
+                    ..Default::default()
+                },
+                surface::Control::default(),
+            ),
+        );
+        self.modules.push(
+            include_str!("../../../../../../src/ums_scenario/galaxy/LiveOwner.galaxy").into(),
+        );
+        self.notes
+            .push(format!("LiveOwnerCheck\tControl\t{path}\t{parent}"));
+        self.install_persistent(path, parent, kinds)
+    }
+
     pub(in super::super) fn pending_window(&self, path: &str) -> bool {
         self.windows.get(path).is_some_and(|dialog| {
             dialog.window
@@ -79,13 +108,23 @@ impl Projected {
             .persistent_parent(path)
             .ok_or("Missing startup owner")?
             .to_owned();
-        let selector = format!("UMSF50_Kind{}", binding_key(path, "Control"));
         let target=format!("Partial\tControl\t{path}\tCheck parent {parent} on surviving handles. No independent control constructor proven.");
         let at = self
             .notes
             .iter()
             .position(|v| v == &target)
             .ok_or("No matching startup verdict")?;
+        self.notes.remove(at);
+        self.install_persistent(path, &parent, kinds)
+    }
+
+    fn install_persistent(
+        &mut self,
+        path: &str,
+        parent: &str,
+        kinds: BTreeMap<usize, &'static str>,
+    ) -> Result<(), String> {
+        let selector = format!("UMSF50_Kind{}", binding_key(path, "Control"));
         if kinds.is_empty()
             || self
                 .persistent
@@ -107,12 +146,14 @@ impl Projected {
         self.modules.extend([
             include_str!("../../../../../../src/ums_scenario/galaxy/StockPosition.galaxy").into(),
             include_str!("../../../../../../src/ums_scenario/galaxy/GraphControl49.galaxy").into(),
+            include_str!("../../../../../../src/ums_scenario/galaxy/RegisteredList50.galaxy")
+                .into(),
             include_str!("../../../../../../src/ums_scenario/galaxy/PersistentChild50.galaxy")
                 .into(),
             format!("int {selector}(int index) {{\n{cases}\n    return -1;\n}}"),
         ]);
         self.controls.get_mut(path).unwrap().1.position = Some(surface::Position::default());
-        self.notes[at]=format!("Supported\tControl\t{path}\tPersistent startup slots under {parent}. Occupancy, native kinds, subscriptions and mapped properties checked.");
+        self.notes.push(format!("Supported\tControl\t{path}\tPersistent startup slots under {parent}. Occupancy, native kinds, subscriptions and mapped properties checked."));
         self.notes.push(format!("StockPosition\tControl\t{path}"));
         self.notes.push(format!(
             "PersistentChild50\tControl\t{path}\t{parent}\t{slots}"

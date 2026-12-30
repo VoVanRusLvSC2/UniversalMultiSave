@@ -38,7 +38,7 @@ fn direct_use(args: &[Token<'_>], path: &[&str]) -> Option<Option<usize>> {
 impl Index<'_> {
     // A wrapper can use the argument correctly while independently mutating
     // the same window through LastCreated or another opaque action.
-    fn child_wrapper(&self, method: &str, imports: &Names) -> Option<()> {
+    pub(super) fn child_wrapper(&self, method: &str, imports: &Names) -> Option<()> {
         let f = self.functions.iter().find(|f| f[2] == method)?;
         let (start, end) = (offset(&f[0])?, offset(&f[1])?);
         if start >= end {

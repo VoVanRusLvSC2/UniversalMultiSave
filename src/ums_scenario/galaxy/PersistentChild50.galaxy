@@ -13,6 +13,9 @@ bool UMSF50_PersistentChild(string key,int id,int parent,int kind,int phase) {
         return false;
     }
     if (phase==0) {
+        if (kind==c_triggerControlTypeListBox || kind==c_triggerControlTypePulldown) {
+            UMSF50_ListCapture(key,id,kind);
+        }
         UMS_SaveInt(key+"Child",presence);
         return true;
     }

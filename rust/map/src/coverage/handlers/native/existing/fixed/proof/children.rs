@@ -4,10 +4,12 @@
 use super::{declaration, offset, root, rows, Index, Names, Value, Window};
 use std::collections::{BTreeMap, HashSet};
 
-type Slots = BTreeMap<usize, &'static str>;
+pub(super) type Slots = BTreeMap<usize, &'static str>;
 
-const BUTTON: &str = "c_triggerControlTypeButton";
+pub(super) const BUTTON: &str = "c_triggerControlTypeButton";
 const SLIDER: &str = "c_triggerControlTypeSlider";
+pub(super) const LIST: &str = "c_triggerControlTypeListBox";
+pub(super) const PULLDOWN: &str = "c_triggerControlTypePulldown";
 
 impl Index<'_> {
     fn child_site(&self, parent: usize, getter: usize, imports: &Names) -> Option<&'static str> {
@@ -16,14 +18,47 @@ impl Index<'_> {
             return None;
         }
         let function = self.functions.get(offset(&call[2])?)?;
-        self.init_prefix(function, parent, getter, imports)?;
         let (&start, maker) = self.calls.range(parent..getter).rev().find(|(_, r)| {
             r[3] == "DialogControlCreate"
                 || r[3]
                     .as_str()
                     .is_some_and(|n| n.starts_with("libNtve_gf_CreateDialogItem"))
         })?;
+        // A loop decorating earlier controls can precede this unconditional
+        // child. Require the same parent cursor at its constructor, and the
+        // same child cursor all the way through its publication.
+        self.init_prefix(function, start, getter, imports)?;
+        if self.calls.get(&parent)?[2] != call[2]
+            || self
+                .calls
+                .range(parent + 1..start)
+                .any(|(_, r)| r[3] == "DialogCreate")
+            || self.functions.iter().any(|f| f[2] == maker[3])
+        {
+            return None;
+        }
         let i = self.position(start)?;
+        for (_, earlier) in self.calls.range(parent + 1..start) {
+            let name = earlier[3].as_str()?;
+            if self.functions.iter().any(|f| f[2] == name) {
+                self.child_wrapper(name, imports)?;
+            } else if !super::publisher::decoration(name)
+                && !matches!(
+                    name,
+                    "IntLoopBegin"
+                        | "IntLoopStep"
+                        | "IntLoopEnd"
+                        | "IntLoopDone"
+                        | "IntLoopCurrentDeprecated"
+                        | "DialogControlSetEnabled"
+                        | "DialogControlAddItem"
+                        | "DialogControlSelectItem"
+                        | "TextTimeFormat"
+                )
+            {
+                return None;
+            }
+        }
         if maker[2] != call[2]
             || !["(", "DialogLastCreated", "(", ")", ","]
                 .into_iter()
@@ -36,9 +71,12 @@ impl Index<'_> {
             ("libNtve_gf_CreateDialogItemButton", 9) => BUTTON,
             ("libNtve_gf_CreateDialogItemLabel", 10) => "c_triggerControlTypeLabel",
             ("libNtve_gf_CreateDialogItemImage", 12) => "c_triggerControlTypeImage",
-            ("DialogControlCreate", 2) if self.at(i + 6) == SLIDER && self.at(i + 7) == ")" => {
-                SLIDER
-            }
+            ("DialogControlCreate", 2) if self.at(i + 7) == ")" => match self.at(i + 6) {
+                SLIDER => SLIDER,
+                LIST => LIST,
+                PULLDOWN => PULLDOWN,
+                _ => return None,
+            },
             _ => return None,
         };
         // LastCreated is an implicit cursor. Every nested call and every
@@ -62,6 +100,8 @@ impl Index<'_> {
                 | "DialogControlSetEnabled"
                 | "DialogControlSetPosition"
                 | "DialogControlSetSize" => {}
+                "DialogControlAddItem" | "DialogControlSelectItem"
+                    if matches!(kind, LIST | PULLDOWN) => {}
                 "libNtve_gf_SetDialogItemMinimumValue" => range |= 1,
                 "libNtve_gf_SetDialogItemMaximumValue" => range |= 2,
                 "libNtve_gf_SetDialogItemCurrentValue" => range |= 4,
@@ -154,11 +194,14 @@ impl Index<'_> {
         {
             return None;
         }
-        let parent_line = if let Some((name, index)) = parent.split_once('[') {
+        let aligned = parent.ends_with("[i0]");
+        let parent_line = if aligned {
+            None
+        } else if let Some((name, index)) = parent.split_once('[') {
             let slot = index.strip_suffix(']')?.parse().ok()?;
-            *fixed.get(&format!("{name}[i0]"))?.slots.get(&vec![slot])?
+            Some(*fixed.get(&format!("{name}[i0]"))?.slots.get(&vec![slot])?)
         } else {
-            *fixed.get(parent)?.slots.get(&vec![])?
+            Some(*fixed.get(parent)?.slots.get(&vec![])?)
         };
         let family = declaration(path);
         let w = self.widgets;
@@ -171,25 +214,6 @@ impl Index<'_> {
         {
             return None;
         }
-        let mut effects = rows(w, "controlEffects").filter(|r| r[0] == family);
-        let rec = effects.next()?;
-        if effects.next().is_some()
-            || !rec[4].as_array()?.is_empty()
-            || !rec[5].as_array()?.is_empty()
-            || rec[2].as_array()?.iter().any(|s| {
-                !matches!(
-                    s.as_str().unwrap_or_default(),
-                    "DialogControlSetEnabled"
-                        | "DialogControlSetVisible"
-                        | "DialogControlSetPosition"
-                        | "DialogControlSetSize"
-                        | "libNtve_gf_SetDialogItemCurrentValue"
-                        | "libNtve_gf_SetDialogItemText"
-                )
-            })
-        {
-            return None;
-        }
         let mut parents = HashSet::new();
         let mut owners = 0;
         for r in rows(w, "widgetOwners").filter(|r| r[0] == family) {
@@ -199,24 +223,10 @@ impl Index<'_> {
             parents.insert(r[2].as_str()?.strip_prefix('#')?.parse::<usize>().ok()?);
             owners += 1;
         }
-        let &origin = parents.iter().next()?;
-        if parents.len() != 1
-            || self.terms[self.position(origin)?].line != parent_line
-            || self.calls.get(&origin)?[3] != "DialogCreate"
-            || self
-                .calls
-                .iter()
-                .filter(|(p, r)| {
-                    r[3] == "DialogCreate"
-                        && self
-                            .position(**p)
-                            .is_some_and(|i| self.terms[i].line == parent_line)
-                })
-                .count()
-                != 1
-        {
+        if parents.is_empty() || (!aligned && parents.len() != 1) {
             return None;
         }
+        let mut used = HashSet::new();
         let mut slots = Slots::new();
         let mut getters = HashSet::new();
         for r in rows(w, "assignmentAxes").filter(|r| r[0] == family) {
@@ -225,12 +235,43 @@ impl Index<'_> {
             };
             let index = index.as_str()?.parse::<usize>().ok()?;
             let getter = offset(&r[2])?;
+            self.literal_destination(getter, &[index])?;
+            // Resolve the dialog per publication. Distinct slots may have
+            // different parents. Neither source order nor equal array lengths
+            // establish corresponding ownership.
+            let (&origin, _) = self
+                .calls
+                .range(..getter)
+                .rev()
+                .find(|(_, r)| r[3] == "DialogCreate")?;
+            let line = if let Some(line) = parent_line {
+                line
+            } else {
+                *fixed.get(parent)?.slots.get(&vec![index])?
+            };
+            if !parents.contains(&origin)
+                || self.terms[self.position(origin)?].line != line
+                || self
+                    .calls
+                    .iter()
+                    .filter(|(p, r)| {
+                        r[3] == "DialogCreate"
+                            && self
+                                .position(**p)
+                                .is_some_and(|i| self.terms[i].line == line)
+                    })
+                    .count()
+                    != 1
+            {
+                return None;
+            }
+            used.insert(origin);
             let kind = self.child_site(origin, getter, imports)?;
             if index >= width || slots.insert(index, kind).is_some() || !getters.insert(getter) {
                 return None;
             }
         }
-        if slots.len() != owners {
+        if slots.len() != owners || used != parents {
             return None;
         }
         for &idx in self.writes.get(&family)? {
@@ -250,8 +291,40 @@ impl Index<'_> {
                 return None;
             }
         }
-        for f in rec[3].as_array()? {
-            self.child_listener(base, &slots, f.as_str()?, triggers)?;
+        let mut effects = rows(w, "controlEffects").filter(|r| r[0] == family);
+        let rec = effects.next();
+        if effects.next().is_some() {
+            return None;
+        }
+        if let Some(record) = rec {
+            if !record[5].as_array()?.is_empty()
+                || record[4].as_array()?.iter().any(|x| x != "writeout")
+            {
+                return None;
+            }
+        }
+        if let Some(rec) = rec.filter(|r| {
+            r[4].as_array().is_some_and(Vec::is_empty)
+                && !slots.values().any(|&v| matches!(v, LIST | PULLDOWN))
+        }) {
+            if rec[2].as_array()?.iter().any(|s| {
+                !matches!(
+                    s.as_str().unwrap_or_default(),
+                    "DialogControlSetEnabled"
+                        | "DialogControlSetVisible"
+                        | "DialogControlSetPosition"
+                        | "DialogControlSetSize"
+                        | "libNtve_gf_SetDialogItemCurrentValue"
+                        | "libNtve_gf_SetDialogItemText"
+                )
+            }) {
+                return None;
+            }
+            for f in rec[3].as_array()? {
+                self.child_listener(base, &slots, f.as_str()?, triggers)?;
+            }
+        } else {
+            self.stock_uses(base, &slots, triggers, imports, rec)?;
         }
         getters.is_empty().then_some(slots)
     }

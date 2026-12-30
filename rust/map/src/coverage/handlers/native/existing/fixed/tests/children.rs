@@ -62,6 +62,55 @@ fn mixed_cells_require_one_permanent_owner_and_literal_destinations() {
             (3, "c_triggerControlTypeLabel")
         ]))
     );
+    let lists = START.replace(
+        "    return true;\n}",
+        r#"    DialogControlCreate(DialogLastCreated(),c_triggerControlTypePulldown);
+    DialogControlAddItem(DialogControlLastCreated(),PlayerGroupAll(),StringExternal("alpha"));
+    DialogControlSelectItem(DialogControlLastCreated(),PlayerGroupAll(),1);
+    widgets[4]=DialogControlLastCreated();
+    return true;
+}"#,
+    );
+    let kinds = inspect(&lists).expect("mixed labels, images and pull-downs");
+    assert_eq!(kinds[&4], "c_triggerControlTypePulldown");
+    assert!(inspect(&lists.replace(
+        "c_triggerControlTypePulldown",
+        "c_triggerControlTypeListBox"
+    ))
+    .is_some());
+    for changed in [
+        lists.replace("void Update() {", "void Update() { Escape(widgets[4]);"),
+        lists.replace("widgets[4]=", "widgets[1]="),
+        lists.replace("widgets[4]=", "if (optional) widgets[4]="),
+        lists.replace("widgets[4]=", "Wait(1.0,0); widgets[4]="),
+        lists.replace(
+            "void Update() {",
+            "void Update() { DialogControlGetSelectedItem(widgets[1],1);",
+        ),
+    ] {
+        assert!(inspect(&changed).is_none());
+    }
+    let aligned=START.replace("int menu;","int[5] menu;")
+        .replace("menu = c_invalidDialogId;","menu[0] = c_invalidDialogId;")
+        .replace("menu = DialogLastCreated();","menu[1] = DialogLastCreated();")
+        .replace("    libNtve_gf_CreateDialogItemLabel", "    DialogCreate(1,2,c_anchorCenter,0,0,true);\n    menu[3]=DialogLastCreated();\n    libNtve_gf_CreateDialogItemLabel");
+    let same_axis = |source: &str| {
+        let tree = ast.project_tree(source).unwrap();
+        let init = json!([["startup", "Spawn"]]);
+        let imports = Names::new();
+        let index = proof::Index::new(source, &tree, &init)?;
+        let window = index.prove("menu[i0]", &[5], &imports)?;
+        let parents = BTreeMap::from([("menu[i0]".into(), window)]);
+        index.children("widgets[i0]", 5, "menu[i0]", &parents, &imports, &json!({}))
+    };
+    assert!(same_axis(&aligned).is_some());
+    assert!(same_axis(&aligned.replace("menu[3]=", "menu[4]=")).is_none());
+    assert!(same_axis(&aligned.replace("menu[1] =", "menu[2] =")).is_none());
+    assert!(same_axis(&aligned.replace(
+        "menu[3]=DialogLastCreated();",
+        "menu[3]=DialogLastCreated(); OpaqueFactory();"
+    ))
+    .is_none());
     for changed in [
         START.replace("widgets[3] =", "widgets[1] ="),
         START.replace("widgets[3] =", "widgets[5] ="),
@@ -118,6 +167,39 @@ void Register(){{
         "Supported\ttrigger\tclick\tSingle startup binding Click, TriggerAddEventDialogControl.",
         "Supported\ttrigger\tchanged\tSingle startup binding Changed, TriggerAddEventDialogControl."
     ]});
+    let lists_and_buttons = source
+        .replace("c_triggerControlTypeSlider", "c_triggerControlTypePulldown")
+        .replace("c_triggerControlEventTypeValueChanged", "c_triggerControlEventTypeSelectionChanged")
+        .replace("return EventDialogControl()==widgets[4];",
+            "return (EventDialogControl()==widgets[4]) || (widgets[2]==EventDialogControl());")
+        .replace("TriggerAddEventDialogControl(changed,", "TriggerAddEventDialogControl(changed,c_playerAny,c_invalidDialogControlId,c_triggerControlEventTypeClick);\n    TriggerAddEventDialogControl(changed,");
+    let lists_and_buttons = lists_and_buttons
+        .lines()
+        .filter(|s| !s.contains("libNtve_gf_SetDialogItem"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let dual = |s: &str| {
+        let tree = ast.project_tree(s).unwrap();
+        let init = json!([["startup", "Spawn"]]);
+        let imports = Names::new();
+        let index = proof::Index::new(s, &tree, &init)?;
+        let window = index.prove("menu", &[], &imports)?;
+        let parents = BTreeMap::from([("menu".into(), window)]);
+        let mut dual_triggers = triggers.clone();
+        dual_triggers["report"][1]=json!("Supported\ttrigger\tchanged\tSingle startup binding Changed, TriggerAddEventDialogControl, TriggerAddEventDialogControl.");
+        index.children("widgets[i0]", 5, "menu", &parents, &imports, &dual_triggers)
+    };
+    assert!(dual(&lists_and_buttons).is_some());
+    assert!(dual(&lists_and_buttons.replace(
+        "c_triggerControlEventTypeSelectionChanged",
+        "c_triggerControlEventTypeClick"
+    ))
+    .is_none());
+    assert!(dual(&lists_and_buttons.replace(
+        "widgets[2]==EventDialogControl()",
+        "widgets[3]==EventDialogControl()"
+    ))
+    .is_none());
     let events = |source: &str| {
         let tree = ast.project_tree(source).unwrap();
         let init = json!([["startup", "Spawn"]]);
