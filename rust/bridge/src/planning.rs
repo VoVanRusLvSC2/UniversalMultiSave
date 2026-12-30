@@ -4,19 +4,11 @@ use super::{
     control_slots::FrameControls, effects::Effects, entry::EventCatalog,
     queries::analysis::RecoveryAnalysis,
 };
+use crate::receipts::{export, Output};
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
+use ums_galaxy::liveness::locals::Pair;
 use ums_galaxy::transfer::Names;
-use ums_galaxy::{
-    frames::{
-        allocation::Counts,
-        control_slots::{Cell, Explicit, Steps},
-        handoff::stage::Case,
-    },
-    liveness::locals::Pair,
-};
-use ums_recovery::analysis::compile::{
-    Children, Features, Frame, ResultFrame, ScreenEdit, ScreenPlan, Source,
-};
+use ums_recovery::analysis::compile::{Children, Features, Frame, ScreenEdit, Source};
 
 #[pyclass(frozen, module = "_ums_native")]
 pub(crate) struct FrameSource(pub(crate) Source);
@@ -71,31 +63,13 @@ fn delayed_marker(
     ast.with(py, |a| a.delayed_marker(actions, &markers, &timed))
 }
 
-pub(crate) type Finished = (
-    String,
-    usize,
-    Counts,
-    Vec<Pair>,
-    Vec<(usize, (String, bool))>,
-    Option<String>,
-    Vec<Case>,
-    Explicit,
-    Vec<Cell>,
-    Steps,
-    Option<ScreenPlan>,
-    Option<Pair>,
-);
 type Family<'a> = (
     PyRef<'a, crate::inline::HelperIndex>,
     ums_galaxy::frames::recursive::Owners,
     bool,
     bool,
 );
-type Outputs = (
-    String,
-    ums_galaxy::inline::Sites,
-    Vec<(u32, String, String, Finished)>,
-);
+type Outputs = (String, ums_galaxy::inline::Sites, Output);
 #[pyfunction]
 fn compile_frame(
     ast: &RecoveryAnalysis,
@@ -149,12 +123,15 @@ fn compile_frame(
         return Ok((
             source,
             sites,
-            batch
-                .into_iter()
-                .map(|(owner, target, prologue, compiled)| {
-                    (owner, target, prologue, finished(compiled))
-                })
-                .collect(),
+            export(
+                batch
+                    .into_iter()
+                    .map(|(owner, target, prologue, compiled)| {
+                        (owner, target, Some(prologue), compiled)
+                    })
+                    .collect(),
+                allow_doodads,
+            )?,
         ));
     }
     let owner = frame.owner;
@@ -162,26 +139,11 @@ fn compile_frame(
     Ok((
         String::new(),
         vec![],
-        vec![(owner, name.into(), String::new(), finished(compiled))],
+        export(
+            vec![(owner, name.into(), None, compiled)],
+            field!("allow_doodads"),
+        )?,
     ))
-}
-
-pub(crate) fn finished(compiled: ResultFrame) -> Finished {
-    let out = compiled.worker;
-    (
-        out.script,
-        out.count,
-        out.sizes,
-        out.fields,
-        out.targets,
-        out.profile,
-        out.cases,
-        out.explicit,
-        out.inferred,
-        out.steps,
-        compiled.screen,
-        compiled.overlay,
-    )
 }
 
 #[pyfunction]

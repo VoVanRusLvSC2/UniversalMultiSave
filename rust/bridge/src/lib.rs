@@ -226,6 +226,7 @@ mod positions;
 mod presentation;
 mod publish;
 mod queries;
+mod receipts;
 mod records;
 mod recovery;
 mod registrations;

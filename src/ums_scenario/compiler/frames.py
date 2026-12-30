@@ -49,7 +49,7 @@ def emit_frames(workers, skipped, unsafe=(), install=(), refresh=(), observed=Fa
         "regions": regions, "startup_regions": startup_regions,
         "staging": staging or {}, "checks": list(scroll_checks),
         "screen": screen or "", "overlays": recipes, "overlay_slots": overlay_rows,
-        "finalize": dispatch is not None, **(dispatch or {}),
+        "receipts": [], "finalize": dispatch is not None, **(dispatch or {}),
     })
     if window_report is not None:
         window_report.extend(notes)

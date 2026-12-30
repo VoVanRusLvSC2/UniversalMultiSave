@@ -25,84 +25,77 @@ def wait_worker(
             bind=control_slots is not None, staging=staging is not None, film=bool(film),
             markers=set(markers), timed_markers=set(timed_markers),
             screens=screen_plans is not None, overlays=overlays is not None,
-            timed=timed_models(),
+            timed=timed_models(), allow_doodads=allow_doodads,
             children=None if children is None else (*children, allow_doodads),
         )
     )
+    primary, recursive, receipts = batch
+    publish_details(receipts, staging=staging, staged_bindings=staged_bindings,
+                    control_slots=control_slots, overlays=overlays,
+                    inferred_slots=inferred_slots, screen_plans=screen_plans)
     if children is None:
-        batch = [(slot, target, None, data) for slot, target, _, data in batch]
-    published = publish_batch(
-        batch, staging=staging, staged_bindings=staged_bindings, control_slots=control_slots,
-        overlays=overlays, inferred_slots=inferred_slots, screen_plans=screen_plans,
-        allow_doodads=allow_doodads,
-    )
-    if children is None:
-        (_, _, _, script, count, widths), = published
-        return script, count, widths
+        (_, _, script, count, widths), = primary
+        return script, count, dict(widths)
     return flat, sites, {
-        name: (slot, name, prefix + script, count, widths, "")
-        for slot, name, prefix, script, count, widths in published
+        name: (slot, name, script, count, dict(widths), "")
+        for slot, name, script, count, widths in recursive
     }
 
 
-def publish_batch(batch, *, staging, staged_bindings, overlays, inferred_slots,
-                  screen_plans, allow_doodads, control_slots=None):
-    """A missing prologue marks the parent. An empty prologue is still a child."""
+def publish_stages(receipts, staging, bindings):
+    """Adapt validated frame destinations to the editor's persistent field index."""
     from .pending_ui import StageCase
 
-    # Resolve every recipe before publishing any child to map-wide state.
-    pending = {}
-    ready = []
-    for slot, target, prologue, data in batch:
-        worker, count, sizes, fields, *evidence, overlay = data
-        widths = dict(sizes)
-        if not allow_doodads and widths.get("doodad"):
-            raise ValueError("unresolved placed doodad")
-        if overlay:
-            recipe, cell = overlay
-            pending[slot] = (json.loads(recipe), cell)
-        ready.append((slot, target, prologue, worker, count, widths, fields, evidence))
-
-    if pending:
-        overlays.update(pending)
-    published = []
-    for slot, target, prologue, worker, count, widths, fields, evidence in ready:
-        targets, profile_label, cases, explicit, inferred, steps, screen = evidence
-        handle = target if prologue is None else f"uwMap[{slot}]"
-        if screen:
-            screen_plans[slot] = screen
+    for slot, handle, targets, profile, fields, cases in receipts.staging():
+        destinations = dict(targets)
+        stages = [StageCase(step, child, ctor, guards, tuple(indices))
+                  for step, child, ctor, guards, indices in cases] if destinations else []
         if staging is not None:
             staging.pop(slot, None)
-            destinations = dict(targets)
             if destinations:
-                staging[slot] = [StageCase(step, child, ctor, guards, tuple(indices))
-                                 for step, child, ctor, guards, indices in cases]
-            if staged_bindings is not None:
-                edges = tuple(destinations.values())
-                if profile_label:
-                    edges += ((profile_label, "profile"),)
-                staged_bindings[slot] = (handle, edges)
-                if destinations and hasattr(staged_bindings, "record"):
-                    staged_bindings.record(slot, destinations, fields, staging.get(slot, ()))
+                staging[slot] = stages
+        if bindings is not None:
+            edges = tuple(destinations.values())
+            if profile:
+                edges += ((profile, "profile"),)
+            bindings[slot] = (handle, edges)
+            if destinations and hasattr(bindings, "record"):
+                bindings.record(slot, destinations, fields, stages)
+
+
+def publish_details(receipts, *, staging, staged_bindings, overlays, inferred_slots,
+                    screen_plans, control_slots=None, allow_doodads=True):
+    """Compatibility projection for individual workers outside expand_waits."""
+    slots = receipts.slots()
+    pending = {slot: (json.loads(overlay[0]), overlay[1])
+               for slot, *_, overlay in slots if overlay}
+    if pending:
+        overlays.update(pending)
+    if staging is not None:
+        publish_stages(receipts, staging, staged_bindings)
+    for slot, explicit, inferred, steps, screen, _ in slots:
+        if screen:
+            screen_plans[slot] = screen
         if control_slots is not None:
             control_slots.extend(explicit)
         if inferred_slots is not None:
             inferred_slots[slot] = inferred
             if hasattr(inferred_slots, "record_steps"):
                 inferred_slots.record_steps(slot, steps)
-        published.append((slot, target, prologue, worker, count, widths))
-    return published
 
 
 def publish_family(compiled, workers, recursive, evidence, live_controls=None):
-    """Expose the committed registration and editor batches to the remaining host passes."""
-    explicit = []
-    published = publish_batch(compiled, control_slots=explicit, **evidence)
-    for owner, name, prefix, worker, count, widths in published:
-        if prefix is None:
-            workers[owner] = (name, worker, count, widths)
-        else:
-            recursive[name] = (owner, name, prefix + worker, count, widths, "")
-    if live_controls is not None:
-        for owner, _, cell in explicit:
-            live_controls.setdefault(cell, set()).add(owner)
+    """Keep receipts native until the full dispatcher has passed verification."""
+    primary, children, receipts = compiled
+    if "receipts" in evidence:
+        evidence["receipts"].append(receipts)
+    else:
+        explicit = []
+        publish_details(receipts, control_slots=explicit, **evidence)
+        if live_controls is not None:
+            for owner, _, cell in explicit:
+                live_controls.setdefault(cell, set()).add(owner)
+    for owner, name, worker, count, widths in primary:
+        workers[owner] = (name, worker, count, dict(widths))
+    for owner, name, worker, count, widths in children:
+        recursive[name] = (owner, name, worker, count, dict(widths), "")

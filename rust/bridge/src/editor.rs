@@ -5,15 +5,16 @@ use crate::{
     effects::Effects,
     entry::EventCatalog,
     inline::HelperIndex,
-    planning::{finished, Finished, FrameSource},
+    planning::FrameSource,
     queries::analysis::RecoveryAnalysis,
+    receipts::{export, Output},
 };
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
 use ums_galaxy::frames::editor::Candidates;
 use ums_map::gui::{
     dispatch::{
         local::{Binding, Project},
-        Batch, Environment, Worker,
+        Batch, Environment,
     },
     transaction::Patch,
 };
@@ -26,14 +27,6 @@ macro_rules! field {
             .ok_or_else(|| PyValueError::new_err(concat!("Missing editor input ", $name)))?
             .extract()?
     };
-}
-
-type Output = (u32, String, Option<String>, Finished);
-fn export(workers: Vec<Worker>) -> Vec<Output> {
-    workers
-        .into_iter()
-        .map(|(slot, name, pre, worker)| (slot, name, pre, finished(worker)))
-        .collect()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -85,7 +78,7 @@ fn environment<'a>(
 type ResultSet = (
     String,
     Vec<Patch>,
-    Vec<Output>,
+    Output,
     Vec<String>,
     usize,
     usize,
@@ -152,7 +145,7 @@ pub fn compile_editor(
     let (source, edits, out) = tree.with(py, move |a| {
         batch.finish(a, code, &includes, recursive, libraries)
     })?;
-    let workers = export(out.workers);
+    let workers = export(out.workers, field!(args, "allow_doodads"))?;
     Ok((
         source,
         edits.patches(),
@@ -164,7 +157,7 @@ pub fn compile_editor(
     ))
 }
 
-type LocalResult = (Vec<Binding>, Vec<Output>, Vec<(usize, String)>, Vec<String>);
+type LocalResult = (Vec<Binding>, Output, Vec<(usize, String)>, Vec<String>);
 
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
@@ -212,5 +205,10 @@ pub fn compile_local(
         controls: &controls,
     };
     let out = ast.with(py, |a| project.compile(a, env, first))?;
-    Ok((out.bindings, export(out.workers), out.updates, out.notes))
+    Ok((
+        out.bindings,
+        export(out.workers, field!(args, "allow_doodads"))?,
+        out.updates,
+        out.notes,
+    ))
 }

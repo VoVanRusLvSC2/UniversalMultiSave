@@ -108,7 +108,12 @@ fn frame_runtime(
     } else {
         None
     };
-    let dispatch = if item!("finalize") {
+    let receipts: Vec<PyRef<'_, crate::receipts::Receipts>> = item!("receipts");
+    let receipts = receipts
+        .iter()
+        .flat_map(|group| group.0.iter().cloned())
+        .collect::<Vec<_>>();
+    let mut dispatch = if item!("finalize") {
         Some(Dispatch {
             code: item!("code"),
             local: item!("local"),
@@ -127,7 +132,7 @@ fn frame_runtime(
     } else {
         None
     };
-    let runtime = Runtime {
+    let mut runtime = Runtime {
         input: Input {
             workers,
             bindings: Bindings {
@@ -151,6 +156,11 @@ fn frame_runtime(
         checks: item!("checks"),
     };
     ast.with(py, move |a| {
+        if let Some(d) = dispatch.as_mut() {
+            runtime
+                .attach(d, receipts)
+                .map_err(ums_recovery::Failure::InvalidPlan)?;
+        }
         let result = runtime.emit(a, dispatch)?;
         Ok((result.script, result.notes, result.screen, result.sites))
     })

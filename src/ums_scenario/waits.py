@@ -82,20 +82,14 @@ def expand_waits(
     shape_inputs=None, scroll_labels=None, screen_callbacks=None,
 ):
     """Replace supported trigger actions only in the generated components copy."""
-    from .analysis.frame_controls import FrameBindings
-    from .analysis.globals import StagedBindings
     from .compiler.entry import event_catalog
     from .compiler.lifetimes import timed_models
     from .compiler.pending_ui import scope
-    from .compiler.worker import publish_family
+    from .compiler.worker import publish_family, publish_stages
     from .frontend.recovery_ast import _analysis, tree_analysis
 
-    overlays = {}
-    staging = {}
-    trial_bindings = StagedBindings() if staged_bindings is not None else None
-    inferred_slots = FrameBindings()
+    receipts = []
     timed_markers = set()
-    screens = {}
 
     if local_files is not None:
         local_code = "\n".join(local_files.values())
@@ -128,14 +122,12 @@ def expand_waits(
     options = dict(floor=first + len(entries), registry=frame_controls, shapes=shape_inputs or {},
                    markers=set(markers), timed_markers=timed_markers, timed=timed_models(),
                    allow_doodads=bool(doodads))
-    evidence = dict(staging=staging, staged_bindings=trial_bindings, overlays=overlays,
-                    inferred_slots=inferred_slots, screen_plans=screens, allow_doodads=bool(doodads))
-    live_controls = {}
+    evidence = dict(receipts=receipts)
     project_bindings = core.CallbackIndex(source) if entries else None
     custom, report = bind_local_entries(
         writable, entries, helpers, workers, first, source, cinema, recursive=recursive,
         options=options, evidence=evidence, control_locals=control_locals,
-        live_controls=live_controls, project_bindings=project_bindings,
+        project_bindings=project_bindings,
     )
     routes, unsafe, unstable, notes, private = core.frame_routes(
         tree_analysis(), source, project_bindings, entries, custom,
@@ -178,10 +170,10 @@ def expand_waits(
     runtime, screen, control_sites = emit_frames(
         workers, skipped, unsafe, install_lazy(install, mirrors, custom, private),
         refresh, observed, regions, doodads=doodads, startup_regions=startup_regions,
-        staging=staging, live_controls=live_controls, overlays=overlays, window_report=report,
+        window_report=report,
         dispatch=dict(
-            code=code, local=local_code, names=set(names), slots=dict(inferred_slots),
-            steps=inferred_slots.steps, screens=screens, declarations=declarations,
+            code=code, local=local_code, names=set(names), receipts=receipts,
+            slots={}, steps={}, screens={}, declarations=declarations,
             guarded=bool(guarded), callbacks=callbacks,
             claims=(scroll_labels or {}) if wait_control_sites is not None else None,
         ),
@@ -193,8 +185,9 @@ def expand_waits(
     if wait_control_sites is not None:
         for field, handlers in control_sites.items():
             wait_control_sites.setdefault(field, []).extend(handlers)
-    if trial_bindings is not None:
-        trial_bindings.publish(staged_bindings, workers)
+    if staged_bindings is not None:
+        for group in receipts:
+            publish_stages(group, None, staged_bindings)
     return code, runtime, "\n".join(report) + "\n"
 
 

@@ -13,6 +13,7 @@ pub mod inputs;
 pub mod placed;
 pub mod presentation;
 pub mod readback;
+pub mod receipts;
 pub mod records;
 pub mod runtime;
 pub mod stage;

@@ -161,21 +161,43 @@ routes = {"known": ("Existing", None)}
 
 
 def duplicate_worker(ast, workers, fields):
-    assert fields["finalize"] and fields["screens"]
+    assert fields["finalize"] and any(slot[4] for group in fields["receipts"] for slot in group.slots())
     extra = f"bool UMSW_Run{workers[0][0]}() {{ return true; }}"
     return original_runtime(ast, workers, dict(fields, callbacks=[*fields["callbacks"], extra]))
 
 
-with patch.object(core, "frame_runtime", side_effect=duplicate_worker):
-    try:
-        expand_waits(ET.fromstring('<T><Root><Item Type="Trigger" Id="A"/><Item Type="Trigger" Id="B"/></Root>'
-                                  '<Element Type="Trigger" Id="A"/><Element Type="Trigger" Id="B"/></T>'),
-                     source, screen_callbacks=pending, worker_triggers=routes)
-    except ValueError as exc:
-        assert "duplicate wait worker" in str(exc), exc
-    else:
-        raise AssertionError("dispatch unexpectedly passed")
-assert pending == {"existing"}
+def bad_receipt(mode):
+    def reject(ast, workers, fields):
+        if mode == "duplicates":
+            return original_runtime(ast, workers, dict(fields, receipts=fields["receipts"] * 2))
+        if mode == "missing":
+            return original_runtime(ast, [], fields)
+        owner, handle, body, steps, widths = workers[0]
+        if mode == "handle":
+            handle += "_other"
+        else:
+            widths = [*widths, ("int", 999)]
+        return original_runtime(ast, [(owner, handle, body, steps, widths), *workers[1:]], fields)
+    return reject
 
-assert routes == {"known": ("Existing", None)}
-print("PASS native final dispatch rejects duplicate worker before publishing UI evidence")
+
+for replacement, expected in [
+    (duplicate_worker, "duplicate wait worker"),
+    (bad_receipt("duplicates"), "stale or duplicate worker receipt"),
+    (bad_receipt("missing"), "missing worker for receipt"),
+    (bad_receipt("handle"), "stale or duplicate worker receipt"),
+    (bad_receipt("width"), "stale or duplicate worker receipt"),
+]:
+    staged = {}
+    with patch.object(core, "frame_runtime", side_effect=replacement):
+        try:
+            expand_waits(ET.fromstring('<T><Root><Item Type="Trigger" Id="A"/><Item Type="Trigger" Id="B"/></Root>'
+                                      '<Element Type="Trigger" Id="A"/><Element Type="Trigger" Id="B"/></T>'),
+                         source, screen_callbacks=pending, worker_triggers=routes, staged_bindings=staged)
+        except ValueError as exc:
+            assert expected in str(exc), exc
+        else:
+            raise AssertionError("dispatch unexpectedly passed")
+    assert pending == {"existing"} and not staged
+    assert routes == {"known": ("Existing", None)}
+print("PASS native final dispatch rejects duplicate worker, missing or stale receipt before publishing UI evidence")
