@@ -2,6 +2,49 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3404
+
+All 12 maps were rebuilt with the same Windows compiler. The baseline is R3401. R3402 and R3403 were intermediate builds that stopped on specific validation failures. The fixes keep those checks in place.
+
+| Map | Partial R3401 | Partial R3404 | Resolved |
+|---|---:|---:|---:|
+| Ultimate Boss Battles | 27 | 27 | 0 |
+| Ice Baneling Escape 2 | 17 | 14 | 3 |
+| Zombie Fallen | 13 | 13 | 0 |
+| StarCraft Fortress | 0 | 0 | 0 |
+| KSP 3 | 13 | 6 | 7 |
+| Mercs | 18 | 17 | 1 |
+| Star Party | 33 | 33 | 0 |
+| Roleplaying | 5 | 5 | 0 |
+| Mining Station | 0 | 0 | 0 |
+| Unitazophobia | 22 | 17 | 5 |
+| Zombie World | 0 | 0 | 0 |
+| Probes vs Zealot 2 | 20 | 20 | 0 |
+| **Total** | **168** | **152** | **16** |
+
+### Restored fields
+
+- Unitazophobia shares a window and its button across player slots. The compiler transfers the physical controls once while checking each alias, empty slot, type and owner. There are 237 slot records and 60 distinct controls. Incompatible occupancy still fails validation.
+- KSP 3 has a library window with five arrays. The verifier compares the linked constructor bodies, including the loop bounds. The arrays have 62 occupied cells out of 826. A separate dialog creates its second image after two waits. The verifier checks image ownership, the parked frame and retirement of later objects on rollback.
+- Mercs stores an event selection across callbacks. The compiler verifies all 29 possible button targets and four parent windows. The subscription wrapper is checked after embedding the tracked library and again against the packed script.
+- Escape has three arrays of placed doodad references. The compiler verifies the constructor inputs and the immediate tint and HDR journal. Galaxy does not expose a direct readback of the rendered color.
+
+### Compatibility and remaining limits
+
+The bank namespace remains UMS12. For maps using the affected paths, the schema includes the ordered click targets, startup UI records or the revision of the actor journal. A save with an incompatible schema cannot be reused. No existing profile files were modified during these checks.
+
+The actor journal now tracks facing and animation loop changes. Animation phase and actor lifetime are still estimates. Five Escape callbacks have extra checks on the host and direct dispatch targets. They remain Partial because their other UI and game speed effects still need verification.
+
+### Evidence
+
+The comparison with R3401 matched 9,291 fields. All 16 changes were from Partial to Supported. A second comparison against R3400b confirmed a net gain of 25 fields, from 177 to 152 Partial. There were no missing or downgraded fields, no new Partial entries and no Unsupported, Unstable or Blocked entries. The original eleven maps now have 138 Partial fields. Escape contributes 14 more. The remaining fields comprise 49 controls, 44 dialogs, 22 sounds, 15 actors, eight bank references, five triggers, four cutscenes, two doodads, two regions and one string.
+
+The packed audit covers 1,840 workers, 9,395 wait sites, 94 placed listeners and zero unresolved library waits. The original input hashes were unchanged. Removing UMS reproduced all 2,047 source components. The checked build corresponds to `fcac5f5e`.
+
+- 904 Rust library and example tests passed. Seven distinct integration tests exercised the generated Galaxy, including placement rollback, shared state and startup checks. Formatting and Clippy passed.
+- The active control and staged dialog probes each ran 100 iterations using the packed script and simulated API values. The checks include invalid ownership, optional children, missing records and conflicting wait frames. The visibility, provider and marker probes ran separately.
+- Static startup checks and mock-engine tests do not establish that missions can be completed in StarCraft II. No client gameplay, editor compilation or Battle.net run is counted in this batch.
+
 ## Native Windows batch R3401
 
 The Rust compiler at `01d24dcd` built all 12 maps. The comparison with R3400b matched 9,291 fields, with nine moves from Partial to Supported. There were no missing fields, downgrades, new Partial entries, unsupported fields, unstable fields or blocked builds.
