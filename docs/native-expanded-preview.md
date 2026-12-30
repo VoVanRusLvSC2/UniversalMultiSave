@@ -2,6 +2,32 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3395c
+
+The R3395c build with the linker fix in `c75d6cfc` and the independent verifier in `9a656938` retained all 9,291 fields from R3393. Eleven fields changed from Partial to Supported. There were no missing fields, new Partial records, downgrades, Blocked, Unsupported or Unstable records.
+
+| Map | Partial R3393 | Partial R3395c | Verified change |
+|---|---:|---:|---|
+| Ultimate Boss Battles | 39 | 38 | One fixed index and a loop jointly own the whole label array |
+| Ice Baneling Escape 2 | 17 | 17 | External dialog visibility checked by seat. Cross-epoch layer order remains open |
+| Zombie Fallen | 14 | 13 | Conditional panel followed by a grid at startup |
+| StarCraft Fortress | 0 | 0 | No change |
+| KSP 3 | 20 | 17 | Bind controls by their actual parent after the parent variable is reused |
+| Mercs | 25 | 23 | Preserve construction order of named and anonymous layers |
+| Star Party | 40 | 38 | Validate child masks, ownership and links on suspended frames |
+| Roleplaying | 5 | 5 | No change |
+| Mining Station | 0 | 0 | No change |
+| Unitazophobia | 24 | 22 | Restore transparent XML baselines and interrupted fades |
+| Zombie World | 0 | 0 | No change |
+| Probes vs Zealot 2 | 22 | 22 | No change |
+| **Total** | **206** | **195** | **11 fields** |
+
+All twelve packed copies passed startup analysis, the packed handler and native field checks, clock and empty-control replay checks and reverse conversion. Original inputs were unchanged. The audit matched 2,047 original components and checked 1,840 workers, 9,395 wait sites and 94 placed listeners. No unresolved library waits were reported. On the original eleven-map corpus the count fell from 241 to 178. The newly buildable Escape map contributes another 17.
+
+Two failures found during the batch now have regression tests. The production Galaxy parser rejects a reserved type used as an identifier in a fade routine. Shared helper installation retains the first definition when multiple UI families require identical code. The packed verifier also rejects missing, duplicated or misplaced capture and readback operations.
+
+These are static and simulation results. In-game timing, visual fidelity and multiplayer behavior remain unverified. Of the 195 open fields, 71 are controls, 53 dialogs and 71 other objects.
+
 ## Native Windows batch R3393
 
 The Windows build at `f6859b31` reduced Partial coverage gaps from **221 to 206** across twelve maps. The comparison retained all 9,287 previous fields. Two private image handles and two publication flags bring the new total to 9,291 fields. Those four additional fields are excluded from the count of resolved gaps. The original eleven-map set now has 189 Partial fields, down from 241 in R3370. Escape accounts for the other 17.
