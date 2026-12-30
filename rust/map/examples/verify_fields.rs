@@ -1,6 +1,8 @@
 //! Compare declaration paths against a separate expanded-build report.
 //! A field may have multiple diagnostics. A matching path says nothing about
 //! the runtime codec, its status or the success of a subsequent restore.
+#[path = "support/clocks.rs"]
+mod clocks;
 use serde_json::Value;
 use std::{collections::BTreeSet, env, fs, io, path::PathBuf};
 use ums_galaxy::storage::Field;
@@ -335,6 +337,77 @@ fn typed_values(data: &Value, report: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Repaint-owned actors have no independent bank transfer. Check their
+/// ownership separately so dropping a journal cannot make a comparison pass.
+fn media(data: &Value, report: &str) -> io::Result<()> {
+    use std::collections::BTreeMap;
+    let plan = &data["media"];
+    let mut expected = BTreeMap::new();
+    let mut absent = BTreeSet::new();
+    let mut repaint = BTreeSet::new();
+    let mut transferred = BTreeSet::new();
+    for row in report.lines() {
+        let columns = row.splitn(4, '\t').collect::<Vec<_>>();
+        let [status, kind, path, detail] = columns.as_slice() else {
+            continue;
+        };
+        if *status == "TransientArgument" && *kind == "actor" {
+            transferred.insert(*path);
+            continue;
+        }
+        if !matches!(*status, "Supported" | "Partial")
+            || !matches!(*kind, "actor" | "sound" | "Objective" | "Cutscene")
+        {
+            continue;
+        }
+        if *kind == "actor" && detail.starts_with("Observed actor templates and destruction.") {
+            repaint.insert(*path);
+        } else if expected.insert(*path, *kind).is_some() {
+            return Err(invalid(format!("Duplicate presentation field {path}")));
+        }
+        if *kind == "sound" && detail.starts_with("AST invariant null.") {
+            absent.insert(*path);
+        }
+    }
+    let mut actual = BTreeMap::new();
+    for row in plan["steps"]
+        .as_array()
+        .ok_or_else(|| invalid("Missing media steps"))?
+    {
+        let path = row[0]
+            .as_str()
+            .ok_or_else(|| invalid("Missing presentation path"))?;
+        let kind = plan["types"][path]
+            .as_str()
+            .ok_or_else(|| invalid("Missing presentation type"))?;
+        if actual.insert(path, kind).is_some() {
+            return Err(invalid(format!("Duplicate media step {path}")));
+        }
+    }
+    let muted: Vec<String> = serde_json::from_value(plan["absent"].clone())?;
+    if expected != actual
+        || Some(actual.len()) != plan["types"].as_object().map(|t| t.len())
+        || !absent.into_iter().eq(muted.iter().map(String::as_str))
+    {
+        return Err(invalid(format!(
+            "Presentation fields differ. Expected {expected:?}, found {actual:?}, null {muted:?}"
+        )));
+    }
+    if plan["transferred"] != serde_json::json!(transferred) {
+        return Err(invalid("Invocation-owned actor parameters differ"));
+    }
+    let owners: Vec<String> = serde_json::from_value(plan["repaint"].clone())?;
+    if !repaint.into_iter().eq(owners.iter().map(String::as_str))
+        || plan["deferred"] != serde_json::json!([])
+    {
+        return Err(invalid(format!(
+            "Unresolved presentation owners. Repaint {owners:?}, deferred {}",
+            plan["deferred"]
+        )));
+    }
+    Ok(())
+}
+
 fn main() -> io::Result<()> {
     let [artifact, report]: [PathBuf; 2] = env::args_os()
         .skip(1)
@@ -381,9 +454,11 @@ fn main() -> io::Result<()> {
     {
         return Err(invalid("UserData fields or selector diagnostics differ"));
     }
+    media(&data, &report)?;
     typed_values(&data, &report)?;
     selectors(&data, &report)?;
     timers(&data, &report)?;
+    clocks::check(&data["countdowns"], &report)?;
     triggers(&data, &report)?;
     area_aliases(&data, &report)?;
     sentinels(&data, &report)?;
@@ -559,5 +634,21 @@ mod tests {
             super::paths(rows).into_iter().collect::<Vec<_>>(),
             ["button", "placed", "stage[i0]"]
         );
+    }
+}
+
+#[test]
+fn media_ownership_is_separate_from_typed_transfers() {
+    let mut proof = serde_json::json!({"media":{
+        "types":{"clip":"sound"},"steps":[["clip",[],[]]],"deferred":[],
+        "absent":["clip"],"transferred":["arg"],"repaint":["icon"]
+    }});
+    let report="Supported\tsound\tclip\tAST invariant null. Explicit bank marker\nTransientArgument\tactor\targ\tInvocation\nPartial\tactor\ticon\tObserved actor templates and destruction.";
+    media(&proof, report).unwrap();
+    for key in ["transferred", "repaint", "absent", "steps"] {
+        let saved = proof["media"][key].take();
+        proof["media"][key] = serde_json::json!([]);
+        assert!(media(&proof, report).is_err());
+        proof["media"][key] = saved;
     }
 }

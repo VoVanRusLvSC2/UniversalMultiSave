@@ -8,7 +8,7 @@ use ums_galaxy::events::rewind::{Facts, Listener};
 #[derive(Default)]
 pub struct Plan {
     original: String,
-    repaint: String,
+    pub(super) repaint: String,
     report: String,
     conditions: usize,
     guards: usize,

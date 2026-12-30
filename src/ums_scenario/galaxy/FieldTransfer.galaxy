@@ -21,7 +21,7 @@ if ($v!=null) { UMS_SaveBool(k,TimerIsPaused($v)); UMS_SaveInt(k,1); }
 // @timerLoad
 if ($v!=null && UMS_LoadInt(k)==1) { TimerPause($v,UMS_LoadBool(k)); }
 // @timerSnapshot
-UMSX_Timer(k,$v,true); if ($v!=null) { UMS_SaveBool(k,UMSX_TimerPaused($v) || TimerGetDuration($v)<=0.0); UMS_SaveInt(k,1); }
+UMSX_Timer(k,$v,true); if ($v!=null) { UMS_SaveBool(k,UMSX_TimerPaused($v) || UMSX_TimerGetDuration($v)<=0.0); UMS_SaveInt(k,1); }
 // @timerRestore
 if ($v!=null && UMS_LoadInt(k)==1 && !UMS_LoadBool(k+"Known")) { UMSX_SetTimerPause($v,UMS_LoadBool(k)); }
 // @windowSave

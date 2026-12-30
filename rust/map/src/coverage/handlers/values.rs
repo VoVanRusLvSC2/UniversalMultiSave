@@ -38,34 +38,44 @@ pub(super) fn steps(rows: Vec<Field>, plan: &Plan, router: &Router) -> Result<Ve
     Ok(steps)
 }
 
+/// Classify once, before the value and object emitters select bank codecs.
+/// Controls remain in the value candidate set until integer aliases are resolved.
+#[derive(Default)]
+pub struct Groups {
+    pub(super) values: Vec<Field>,
+    pub clocks: Vec<Field>,
+    pub(super) media: Vec<Field>,
+}
+
+pub fn classify(fields: &[Field], decl: &Declarations) -> Result<Groups, String> {
+    let mut groups = Groups::default();
+    let decisions = decl.classify(fields, &Widgets::default(), vec![])?;
+    for (f, decision) in fields.iter().zip(decisions) {
+        let Some(kind) = decision.kind else { continue };
+        let group = match kind.as_str() {
+            "timer" | "TimerWindow" => &mut groups.clocks,
+            "sound" | "actor" | "Cutscene" | "Objective" => &mut groups.media,
+            "Control" => &mut groups.values,
+            _ if codecs::policy(&kind) == "ValueCodec" => &mut groups.values,
+            _ => continue,
+        };
+        group.push(Field {
+            path: f.path.clone(),
+            kind,
+            axes: f.axes.clone(),
+        });
+    }
+    Ok(groups)
+}
+
 pub(super) fn compile(
     inventory: &Inventory,
     ages: &crate::library::widgets::ByName,
-    declarations: &Declarations,
+    fields: Vec<Field>,
     includes: &Names,
     source: &str,
     ast: &mut Analysis,
 ) -> Result<Value, Failure> {
-    let domains = &inventory.domains;
-    let decisions = declarations
-        .classify(&domains.fields, &Widgets::default(), vec![])
-        .map_err(Failure::InvalidPlan)?;
-    let fields = domains
-        .fields
-        .iter()
-        .zip(decisions)
-        .filter_map(|(f, decision)| {
-            let kind = decision.kind?;
-            if kind != "Control" && codecs::policy(&kind) != "ValueCodec" {
-                return None;
-            }
-            Some(Field {
-                path: f.path.clone(),
-                kind,
-                axes: f.axes.clone(),
-            })
-        })
-        .collect::<Vec<_>>();
     let candidates = Candidates::collect(&fields, &inventory.handles.boards, true)
         .map_err(Failure::InvalidPlan)?;
     let dims = candidates

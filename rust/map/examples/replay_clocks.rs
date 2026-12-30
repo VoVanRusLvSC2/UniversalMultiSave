@@ -1,0 +1,98 @@
+//! Offline regression for timer lowering from previously captured AST evidence.
+use serde_json::Value;
+use std::{env, fs, io, path::PathBuf};
+use ums_galaxy::{
+    inventory::lifetime::Handles,
+    transfer::{window_recipes::Templates, Plan},
+};
+use ums_map::coverage::handlers::countdowns::Clocks;
+#[path = "support/clocks.rs"]
+mod clocks;
+#[path = "support/declarations.rs"]
+mod declarations;
+#[path = "support/phases.rs"]
+mod phases;
+fn invalid(message: impl Into<String>) -> io::Error {
+    io::Error::other(message.into())
+}
+
+fn main() -> io::Result<()> {
+    let [input, report, reference, adapter]: [PathBuf; 4] = env::args_os()
+        .skip(1)
+        .map(PathBuf::from)
+        .collect::<Vec<_>>()
+        .try_into()
+        .map_err(|_| invalid("Expected handlers.json report.tsv packed.SC2Map adapter.exe"))?;
+    let data: Value = serde_json::from_slice(&fs::read(input)?)?;
+    let (fields, decl) = declarations::read(&data)?;
+    let inv = &data["fieldInventory"];
+    let w = &inv["timerWindows"];
+    let recipes: Templates = serde_json::from_value(w["recipes"].clone())?;
+    let schedule = Clocks {
+        lifetimes: Handles {
+            recipes: recipes.keys().cloned().collect(),
+            idle: serde_json::from_value(w["idle"].clone())?,
+            destroyed: serde_json::from_value(inv["destroyed"].clone())?,
+            destroyed_all: serde_json::from_value(inv["destroyedAll"].clone())?,
+            ..Default::default()
+        },
+        plan: Plan {
+            expanded: true,
+            retire_timers: serde_json::from_value(w["retired"].clone())?,
+            startup_timers: serde_json::from_value(inv["startup"]["timers"].clone())?,
+            windows: recipes
+                .into_iter()
+                .filter_map(|(k, r)| Some((k, r?)))
+                .collect(),
+            owned_windows: w["origins"]
+                .as_object()
+                .ok_or_else(|| invalid("Missing window origins"))?
+                .keys()
+                .cloned()
+                .collect(),
+            window_clocks: serde_json::from_value(w["clocks"].clone())?,
+            checked_windows: serde_json::from_value(w["checked"].clone())?,
+            ..Default::default()
+        },
+        private: serde_json::from_value(w["privateTimers"].clone())?,
+        direct: serde_json::from_value(w["direct"].clone())?,
+    };
+    let groups =
+        ums_map::coverage::handlers::classify_transfers(&fields, &decl).map_err(invalid)?;
+    let include: Vec<(String, String)> = serde_json::from_value(data["includes"].clone())?;
+    let sources = [
+        data["source"]
+            .as_str()
+            .ok_or_else(|| invalid("Missing source"))?,
+        data["runtime"]
+            .as_str()
+            .ok_or_else(|| invalid("Missing runtime"))?,
+    ]
+    .into_iter()
+    .chain(include.iter().map(|(_, text)| text.as_str()));
+    let plan = schedule
+        .compile(groups.clocks, &decl, sources)
+        .map_err(invalid)?;
+    clocks::check(&plan, &fs::read_to_string(report)?)?;
+    let rows = plan["steps"]
+        .as_array()
+        .ok_or_else(|| invalid("Missing timers"))?;
+    if !rows.is_empty() {
+        let stage = tempfile::tempdir()?;
+        let folder = stage.path().join("reference.SC2Map");
+        ums_map::archive::stage(&reference, &folder, &adapter)?;
+        let script = fs::read_to_string(folder.join("MapScript.galaxy"))?;
+        phases::verify_phases(
+            &[],
+            &[rows],
+            Some(&plan["prepare"]),
+            None,
+            script.trim_start_matches('\u{feff}'),
+        )?;
+    }
+    println!(
+        "{} timer and window transfers checked from cached evidence",
+        rows.len()
+    );
+    Ok(())
+}

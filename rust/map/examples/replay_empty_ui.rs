@@ -2,7 +2,9 @@
 //! when only storage rules change. A replay is never a fresh map compilation.
 use serde_json::Value;
 use std::{env, fs, io, path::PathBuf};
-use ums_galaxy::inventory::policy::{Declarations, Field, Widgets};
+use ums_galaxy::inventory::policy::Widgets;
+#[path = "support/declarations.rs"]
+mod declarations;
 
 fn replay(data: &Value) -> io::Result<Value> {
     if data["stage"] != "expanded-handlers" {
@@ -25,25 +27,7 @@ fn replay(data: &Value) -> io::Result<Value> {
         vacant: serde_json::from_value(proof["vacant"].clone())?,
         ..Default::default()
     };
-    let mut decl = Declarations {
-        expanded: true,
-        unused: serde_json::from_value(data["fieldInventory"]["unusedMembers"].clone())?,
-        stock: serde_json::from_value(data["fieldInventory"]["stock"].clone())?,
-        pins: serde_json::from_value(data["editorStorage"]["pins"].clone())?,
-        hints: serde_json::from_value(data["fieldInventory"]["hints"].clone())?,
-        ..Default::default()
-    };
-    let mut fields = vec![];
-    for section in ["editorStorage", "scriptStorage"] {
-        let rows: Vec<ums_galaxy::storage::Field> =
-            serde_json::from_value(data[section]["fields"].clone())?;
-        for (path, kind, axes) in rows {
-            if section == "scriptStorage" {
-                decl.exports.insert(path.clone());
-            }
-            fields.push(Field { path, kind, axes });
-        }
-    }
+    let (fields, decl) = declarations::read(data)?;
     ums_map::coverage::handlers::empty_ui::project(&fields, &decl, &widgets)
         .map_err(io::Error::other)
 }
@@ -73,7 +57,13 @@ fn main() -> io::Result<()> {
         let folder = stage.path().join("reference.SC2Map");
         ums_map::archive::stage(&reference, &folder, &adapter)?;
         let script = fs::read_to_string(folder.join("MapScript.galaxy"))?;
-        phases::verify_phases(&[], &[rows], None, script.trim_start_matches('\u{feff}'))?;
+        phases::verify_phases(
+            &[],
+            &[rows],
+            None,
+            None,
+            script.trim_start_matches('\u{feff}'),
+        )?;
     }
     println!(
         "{} empty UI fields checked from cached evidence",

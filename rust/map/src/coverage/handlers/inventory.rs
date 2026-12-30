@@ -17,6 +17,8 @@ use ums_galaxy::{
 use ums_recovery::analysis::{objects::Objects, triggers::Startup};
 
 pub struct Inventory {
+    pub empty: Routes,
+    pub reset: Routes,
     pub stock: Names,
     pub dormant: ums_galaxy::inventory::widget_sites::lifetime::Handles,
     pub domains: Domains,
@@ -174,9 +176,28 @@ impl Inputs<'_> {
                 .local
                 .contains(ums_galaxy::inventory::domains::root(p))
         });
+        let mut empty = Routes::new();
+        let mut reset = Routes::new();
         let members = {
             let mut tree = ast.project_tree(self.original)?;
             if tree["errors"].as_array().is_some_and(Vec::is_empty) {
+                for (key, target) in [
+                    ("emptyHandles", &mut empty),
+                    ("resetOnlyMembers", &mut reset),
+                ] {
+                    if let Some(data) = tree.get_mut(key) {
+                        let entries: Vec<(String, String)> = serde_json::from_value(data.take())
+                            .map_err(|e| Failure::Query(format!("Invalid {key}: {e}")))?;
+                        for (name, kind) in entries {
+                            if !self
+                                .included
+                                .contains(ums_galaxy::inventory::domains::root(&name))
+                            {
+                                target.insert(name, kind);
+                            }
+                        }
+                    }
+                }
                 if let Some(recipes) = tree.get_mut("stockRecipes") {
                     let entries = serde_json::from_value(recipes.take())
                         .map_err(|e| Failure::Query(format!("Bad layout recipes: {e}")))?;
@@ -244,6 +265,8 @@ impl Inputs<'_> {
         )?;
         let windows = ast.timer_windows(self.original, self.included, self.actions)?;
         Ok(Inventory {
+            empty,
+            reset,
             stock,
             dormant: self.dormant,
             dispatch,

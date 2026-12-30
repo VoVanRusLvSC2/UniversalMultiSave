@@ -8,9 +8,26 @@ pub(super) fn stream(code: &str) -> io::Result<Vec<&str>> {
         .collect()
 }
 
+/// Link only calls made by the generated fragment. The packed reference
+/// stays untouched, so a missing observer remains a verification failure.
+fn linked(source: &str) -> io::Result<String> {
+    use ums_galaxy::{calls::Syntax, observers};
+    if !observers::has_targets(source) {
+        return Ok(source.into());
+    }
+    let syntax = Syntax::parse(source).map_err(invalid)?;
+    let sites = syntax
+        .calls("")
+        .filter(|c| observers::targets().any(|name| name == c.name))
+        .map(|c| (c.start, syntax.items[c.index].end, c.name.to_string()))
+        .collect::<Vec<_>>();
+    observers::route(source, &sites).map_err(invalid)
+}
+
 pub(super) fn verify_phases(
     plans: &[&Value],
     value_groups: &[&[Value]],
+    prepare: Option<&Value>,
     inventory: Option<&Value>,
     reference: &str,
 ) -> io::Result<()> {
@@ -22,6 +39,7 @@ pub(super) fn verify_phases(
         "UMS_AutoCheckFields",
         "UMS_BindScenario",
         "UMS_AutoCapture",
+        "UMS_AutoPrepareFields",
     ];
     let words = stream(reference)?;
     let mut phases = HashMap::new();
@@ -157,13 +175,31 @@ pub(super) fn verify_phases(
         }
         let steps: [(String, String); 2] = serde_json::from_value(row[2].clone())?;
         for (phase, (statement, check)) in names[1..3].iter().zip(steps) {
-            if !matches_once(phase, &stream(&statement)?) {
+            if !matches_once(phase, &stream(&linked(&statement)?)?) {
                 return Err(invalid(format!(
                     "Value transfer differs in {phase} for {path}"
                 )));
             }
             if !check.is_empty() && !matches_once(names[3], &stream(&check)?) {
                 return Err(invalid(format!("Value preflight differs for {path}")));
+            }
+        }
+    }
+    if let Some(prepare) = prepare {
+        for (path, code) in prepare
+            .as_object()
+            .ok_or_else(|| invalid("Invalid prepare table"))?
+        {
+            if !matches_once(
+                "UMS_AutoPrepareFields",
+                &stream(&linked(
+                    code.as_str()
+                        .ok_or_else(|| invalid("Invalid prepare code"))?,
+                )?)?,
+            ) {
+                return Err(invalid(format!(
+                    "Missing or changed preparation for {path}"
+                )));
             }
         }
     }

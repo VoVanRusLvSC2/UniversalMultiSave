@@ -6,7 +6,10 @@ main{display:grid;grid-template-columns:26% 38% 36%;height:100vh}section{overflo
 h1{font-size:19px;color:#58d6b2}input,button,select{display:block;width:100%;text-align:left;background:#1b1e25;color:inherit;border:0;padding:9px;margin:2px 0;overflow-wrap:anywhere}
 button:hover,button.active{background:#285047}summary,button{cursor:pointer}details{margin-left:12px}summary{padding:5px;color:#58d6b2}
 pre{font:13px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}mark{color:white;background:#29544b}
-small{color:#a7adbb}#notice{color:#f17474}
+small{color:#a7adbb}#notice,.issue{color:#f17474}
+#compilation details{margin:8px 0}#compilation summary{padding-left:0}
+#compilation ul{padding:0;list-style:none}#compilation li{overflow-wrap:anywhere;padding:4px 0}
+#compilation li+li{border-top:1px solid #2a303a}
 </style><main><section><h1>Galaxy · Trigger tree</h1><div id="compilation"></div><select id="file" aria-label="Source file"></select><div id="notice"></div><small id="stats"></small>
 <input id="q" placeholder="Find handler, event or call"><div id="list"></div></section>
 <section><h1 id="title"></h1><div id="events"></div><div id="tree"></div></section>
@@ -21,6 +24,46 @@ if(result){
     title.textContent=result.error ? 'Handler compilation failed' :
         result.workers+' workers · '+result.waitSites+' wait sites · '+result.blocked+' blockers';
     overview.appendChild(title);
+    if(result.transfers){
+        const t=result.transfers;
+        const rows=[
+            ...Object.entries(t.countdowns), ...Object.entries(t.media),
+            ...t.registry.map(p=>[p,'Countdown registry']),
+            ...t.repaint.map(p=>[p,'Scene repaint']),
+            ...t.transferred.map(p=>[p,'Invocation frame'])
+        ];
+        const issues=[...t.clockIssues,...t.mediaIssues.map(([path,reason])=>path+' · '+reason)];
+        const panel=document.createElement('details');
+        const summary=document.createElement('summary');
+        summary.textContent='Compiled transfers';
+        const counts=document.createElement('p');
+        counts.textContent=t.values+' values · '+t.triggers+' triggers · '+t.emptyUI+' empty UI slots';
+        const warning=document.createElement('small');
+        warning.textContent='Generated code only. In-game restoration has not been tested here.';
+        panel.append(summary,counts,warning);
+        if(issues.length){
+            const alert=document.createElement('p');
+            alert.className='issue';
+            alert.textContent=issues.length+' unresolved timer or presentation fields';
+            overview.appendChild(alert);
+        }
+        const list=document.createElement('ul');
+        for(const issue of issues){
+            const line=document.createElement('li');
+            line.className='issue';
+            line.textContent=issue;
+            list.appendChild(line);
+        }
+        for(const [path,kind] of rows){
+            const line=document.createElement('li');
+            const type=document.createElement('small');
+            type.textContent=kind;
+            line.append(type,document.createElement('br'),path);
+            list.appendChild(line);
+        }
+        panel.appendChild(list);
+        overview.appendChild(panel);
+    }
     if(result.error || result.notes?.length){
         const details=document.createElement('details');
         const label=document.createElement('summary');

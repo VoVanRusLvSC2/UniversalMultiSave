@@ -191,7 +191,10 @@ impl Request {
                     "warnings":module.state.plan.warnings,
                     "bankDiagnostics":module.state.plan.banks
                 });
-                report["handlerCompilation"] = serde_json::json!({"workers":frames.workers.len(),"waitSites":module.wait_sites,"blocked":blocked,"notes":notes});
+                report["handlerCompilation"] = serde_json::json!({
+                    "workers":frames.workers.len(), "waitSites":module.wait_sites,
+                    "blocked":blocked, "notes":notes, "transfers":module.transfer_summary()
+                });
                 format!(
                     "{} workers, {} wait sites, {blocked} blockers",
                     frames.workers.len(),

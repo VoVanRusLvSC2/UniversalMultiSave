@@ -63,7 +63,7 @@ fn check_replay(regions: &Value, reference: &str) -> io::Result<usize> {
 /// would accept an instruction moved from save to restore or left in a comment.
 #[cfg(test)]
 fn transfers(plan: &Value, reference: &str) -> io::Result<()> {
-    verify_phases(&[plan], &[], None, reference)
+    verify_phases(&[plan], &[], None, None, reference)
 }
 
 #[path = "support/phases.rs"]
@@ -160,10 +160,17 @@ fn main() -> io::Result<()> {
             data["typedValues"]["steps"]
                 .as_array()
                 .ok_or_else(|| invalid("Missing typed value transfers"))?,
+            data["countdowns"]["steps"]
+                .as_array()
+                .ok_or_else(|| invalid("Missing timer steps"))?,
+            data["media"]["steps"]
+                .as_array()
+                .ok_or_else(|| invalid("Missing presentation transfers"))?,
             data["emptyUI"]["steps"]
                 .as_array()
                 .ok_or_else(|| invalid("Missing empty UI transfers"))?,
         ],
+        Some(&data["countdowns"]["prepare"]),
         Some(&data["fieldInventory"]),
         script.trim_start_matches('\u{feff}'),
     )?;
@@ -188,7 +195,7 @@ mod tests {
             serde_json::json!({"install":["a();","b();"],"capture":["save();"],"families":[]});
         let script = "void UMS_BindScenario(){a();b();} bool UMS_AutoCapture(){save();}";
         let plan = serde_json::json!({"tables":plan,"userData":{"fields":[],"save":[],"check":[],"restore":[],"helpers":[]}});
-        let check = |s: &str| super::verify_phases(&[], &[], Some(&plan), s);
+        let check = |s: &str| super::verify_phases(&[], &[], None, Some(&plan), s);
         check(script).unwrap();
         for bad in [
             script.replace("a();b();", "b();a();"),
@@ -211,14 +218,14 @@ mod tests {
         ]]);
         let rows = steps.as_array().unwrap();
         let source="void UMS_AutoSave(){ i=0;while(i<3){save(i);i+=1;} } void UMS_AutoRestore(){ restore(); } bool UMS_AutoCheckFields(){ check(); }";
-        super::verify_phases(&[], &[rows], None, source).unwrap();
-        assert!(super::verify_phases(&[], &[rows, rows], None, source).is_err());
+        super::verify_phases(&[], &[rows], None, None, source).unwrap();
+        assert!(super::verify_phases(&[], &[rows, rows], None, None, source).is_err());
         for bad in [
             source.replace("<3", "<2"),
             source.replace("check();", ""),
             source.replace("restore();", "restore();restore();"),
         ] {
-            assert!(super::verify_phases(&[], &[rows], None, &bad).is_err());
+            assert!(super::verify_phases(&[], &[rows], None, None, &bad).is_err());
         }
     }
 
@@ -273,5 +280,20 @@ mod tests {
         }
         inventory["replay"]["helpers"] = serde_json::json!([]);
         assert!(check_replay(&inventory, code).is_err());
+    }
+}
+
+#[test]
+fn preparation_requires_the_linked_observer_in_the_correct_phase() {
+    let plan = serde_json::json!({"clock":"k=1; TimerWindowCreate(t,label,true,true);"});
+    let check = |source: &str| verify_phases(&[], &[], Some(&plan), None, source);
+    let source = "void UMS_AutoPrepareFields(){k=1; UMSX_TimerWindowCreate(t,label,true,true);}";
+    check(source).unwrap();
+    for bad in [
+        source.replace("UMSX_", ""),
+        source.replace("PrepareFields", "Save"),
+        source.replace("true,true", "false,true"),
+    ] {
+        assert!(check(&bad).is_err());
     }
 }

@@ -283,6 +283,44 @@ R3126 replayed the shared Rust ownership filter against the original event facts
 
 R3127 also rebuilt Station with the typed startup and completion inputs. Its archive matched R2945 byte for byte. Run the new negative checks with `cargo test -p ums-map --example verify_handlers` and the matching bridge with `python src/tests/test-placed-events47.py` from an environment with `src` on PYTHONPATH.
 
+## Native presentation and timer transfers
+
+The compiler resolves integer handle hints before choosing the value, clock or presentation emitter. The `media` section holds sound, actor, cutscene and objective statements. `countdowns` holds timers and timer windows. Each step records the path, array dimensions and generated capture and restore code with preflight checks. The wizard exposes the smaller `Compiled transfers` summary in the offline analysis tree.
+
+A registration can own the window only when its bind, lookup and replacement agree and the record stays private. A missing window can be recreated during `UMS_AutoPrepareFields`. Idle fields carry explicit bank markers. Invocation-owned actor arguments and scene repaint slots have their own lists to prevent a second writer. A missing actor owner or ambiguous lifetime remains visible in diagnostics. A generated transfer does not certify playback timing or animation phase.
+
+For a change to timer emission alone, reuse existing evidence with the offline replay tool. The input must contain the complete declaration inventory, startup timer set, original window analysis and lowered sources. Recompile after changing any of those inputs.
+
+```powershell
+cargo run --locked --release -p ums-map --example replay_clocks -- handlers.json report.tsv packed.SC2Map sc2-mcp-archive.exe
+```
+
+The verifier reconstructs observer calls only on compiler-generated statements. It leaves the packed reference untouched and compares each complete loop inside its required function. A missing observer, repeated statement, changed timer owner or transfer moved to another phase fails the comparison.
+
+### Twelve-map comparison R3134
+
+The R3132 compiler processed all twelve inputs. The first World artifact exposed a window already owned by a countdown registry. R3133 rebuilt World after adding the registry proof. R3134 compared the resulting eleven R3132 artifacts and one R3133 artifact against independent R2981 reports and packed scripts. Offline timer replay also ran on the twelve R3128 inputs.
+
+| Input | Timer and window fields | Sound, actor, film and objective fields | Prepare statements |
+| --- | ---: | ---: | ---: |
+| Boss | 1 | 5 | 1 |
+| Escape | 2 | 0 | 2 |
+| Fallen | 7 | 0 | 6 |
+| Fortress | 2 | 1 | 2 |
+| KSP | 7 | 9 | 7 |
+| Mercs | 6 | 2 | 6 |
+| Party | 0 | 17 | 0 |
+| Roleplay | 4 | 5 | 4 |
+| Station | 0 | 3 | 0 |
+| Unitazo | 6 | 11 | 6 |
+| World | 0 | 0 | 0 |
+| Zealot | 23 | 0 | 23 |
+| Total | 58 | 53 | 57 |
+
+The 111 direct transfers include 43 timers, 15 timer windows, 26 sounds, 13 actors, seven cutscenes and seven objectives. One idle window needs no preparation. The comparison separately accounts for one invocation parameter, one repaint-owned actor and one registry-owned window. The full declaration comparison matched 9,286 fields. The dispatch check matched 1,836 workers and 9,388 wait sites. The listener check matched 94 subscriptions.
+
+R3137 rebuilt KSP through the hosted packaging pipeline. The archive matched R2945 byte for byte with 20 Partial entries. R3138 ran the native Windows wizard smoke check on Station and inspected both report files. The wizard reported 37 workers, 108 wait sites and three objectives. No game session was run. The comparison does not change any field verdict.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.
