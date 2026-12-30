@@ -32,7 +32,7 @@ pub(crate) fn program(table: &Table, width: usize) -> (String, String) {
                         "c_triggerControlTypeLabel"
                     },
                 ),
-                ("active", if n == 2 { "marker" } else { "labels" }),
+                ("active", if n == 2 { "hasMarker51" } else { "labels" }),
                 ("viewer", if n == 2 { "row" } else { "0" }),
             ],
         )
@@ -105,7 +105,8 @@ fn eligible(t: &Table, plan: &Plan, fields: &Fields, conflicts: &Names) -> Optio
                 "owner"
                     | "row"
                     | "labels"
-                    | "marker"
+                    | "hasMarker51"
+                    | "markerSeat51"
                     | "mode"
                     | "mask"
                     | "id"

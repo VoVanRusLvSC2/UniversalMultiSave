@@ -8,7 +8,7 @@ int UMSP51_NewCell(string key,int owner,int kind) {
     return id;
 }
 
-bool UMSP51_Cell(int phase,string shell,string key,int owner,int id,int kind,bool present,bool header,int marker) {
+bool UMSP51_Cell(int phase,string shell,string key,int owner,int id,int kind,bool present,bool header,int markerSeat51) {
     bool owned;
     int seats;
     int p=1;
@@ -48,7 +48,7 @@ bool UMSP51_Cell(int phase,string shell,string key,int owner,int id,int kind,boo
                 (UMS_LoadInt(k+"Flags")&10)!=10) { return false; }
             if (kind==c_triggerControlTypeImage && (!UMS_LoadBool(k+"HasImage") ||
                 !UMS_LoadBool(k+"HasC") || !UMS_LoadBool(k+"HasT"))) { return false; }
-            if (marker>0 && ((UMS_LoadInt(k+"Flags")&1)!=0)!=(p==marker)) { return false; }
+            if (markerSeat51>0 && ((UMS_LoadInt(k+"Flags")&1)!=0)!=(p==markerSeat51)) { return false; }
             if (phase==4) {
                 q=UMS_GetMappedPlayer(p);
                 if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {

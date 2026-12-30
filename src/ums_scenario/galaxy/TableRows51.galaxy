@@ -7,7 +7,7 @@ bool UMSP51_Table@key(int phase,int owner,bool live) {
     int row=0;
     int id;
     bool labels;
-    bool marker;
+    bool hasMarker51;
     string cell;
     if (phase==0) {
         if (UMSL48_OwnsChild(shell+"H1_0",UMSL47_Epoch("UMS47.slot."+shell+"H1_0"),owner)) { mode=1; }
@@ -35,8 +35,8 @@ bool UMSP51_Table@key(int phase,int owner,bool live) {
     }
     row=0;
     while (row<@width) {
-        marker=(mask&(1<<row))!=0;
-        labels=(mode==1 && marker) || (mode==2 && (row==1 || row==2));
+        hasMarker51=(mask&(1<<row))!=0;
+        labels=(mode==1 && hasMarker51) || (mode==2 && (row==1 || row==2));
         // @labels
         if (mode!=2) {
             // @marker
@@ -46,7 +46,7 @@ bool UMSP51_Table@key(int phase,int owner,bool live) {
     if (mode==2) {
         row=0;
         while (row<@width) {
-            marker=(mask&(1<<row))!=0;
+            hasMarker51=(mask&(1<<row))!=0;
             // @marker
             row+=1;
         }
