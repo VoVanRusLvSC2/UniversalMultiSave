@@ -8,11 +8,7 @@ from .pending_ui import scope
 
 
 def lower(workers, code, source, first, candidates, report):
-    plans = {
-        handle: (plan.fn.kind, plan.fn.arguments, plan.fn.body,
-                 plan.uses["TriggerExecute"], plan.uses["TriggerStop"])
-        for handle, plan in candidates.items()
-    }
+    plans = {handle: plan.candidate for handle, plan in candidates.items()}
     edits, rows, owners, declarations, install, callbacks, notes = core.lower_libraries(
         tree_analysis(), _analysis(), current_effects(), event_catalog, scope(source),
         code, [(owner, item[1]) for owner, item in workers.items()],

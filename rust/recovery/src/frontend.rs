@@ -179,6 +179,13 @@ impl Frontend {
     pub(crate) fn arity(&self, name: &str) -> Option<usize> {
         self.symbols["core"][name].as_array()?.len().checked_sub(1)
     }
+    pub(crate) fn core_symbols(&self) -> impl Iterator<Item = &str> {
+        self.symbols["core"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(key, _)| key.as_str())
+    }
     pub(crate) fn native_names(&self) -> impl Iterator<Item = &str> {
         self.symbols["core"]
             .as_object()

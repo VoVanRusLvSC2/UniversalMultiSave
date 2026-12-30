@@ -117,37 +117,26 @@ fn lower_libraries(
     ))
 }
 #[pyfunction]
-fn library_dispatch(
-    source: &str,
-    rows: Vec<loops::Call>,
-    handle: &str,
-) -> PyResult<Vec<loops::Dispatch>> {
-    loops::dispatch(source, &rows, handle).map_err(PyValueError::new_err)
-}
-#[pyfunction]
+#[allow(clippy::too_many_arguments)]
 fn library_candidates(
-    library: &str,
+    py: Python<'_>,
+    tree: &RecoveryAnalysis,
+    ast: &RecoveryAnalysis,
+    engine: &crate::effects::Effects,
+    library: String,
     source: &str,
-    facts: &Bound<'_, pyo3::types::PyDict>,
-) -> PyResult<(loops::Sites, loops::Clocks)> {
-    let input = loops::Evidence {
-        callbacks: field!(facts, callbacks),
-        creation: field!(facts, creation),
-        functions: field!(facts, functions),
-        effects: field!(facts, effects),
-        local: field!(facts, local),
-        natives: field!(facts, natives),
-        calls: field!(facts, calls),
-        callers: field!(facts, callers),
-    };
-    loops::candidates(library, source, input).map_err(PyValueError::new_err)
-}
-#[pyfunction]
-fn library_bindings(
-    readers: loops::Clocks,
-    observed: loops::Observed,
-) -> std::collections::BTreeMap<String, Vec<String>> {
-    loops::bindings(readers, observed)
+    handlers: Vec<bindings::Handler>,
+    callbacks: ByName,
+    risks: ByName,
+) -> PyResult<loops::Eligible> {
+    let selected = loops::select(&handlers, &callbacks, &risks);
+    if selected.is_empty() {
+        return Ok(Default::default());
+    }
+    let pending = tree.with(py, |a| {
+        loops::Pending::discover(a, &engine.0, &library, source, selected)
+    })?;
+    ast.with(py, move |a| pending.resolve(a, library, source))
 }
 
 fn export_targets(py: Python<'_>, targets: Targets) -> PyResult<Bound<'_, PyDict>> {
@@ -308,9 +297,7 @@ fn library_registry(
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(lower_libraries, module)?)?;
-    module.add_function(wrap_pyfunction!(library_dispatch, module)?)?;
     module.add_function(wrap_pyfunction!(library_candidates, module)?)?;
-    module.add_function(wrap_pyfunction!(library_bindings, module)?)?;
     module.add_function(wrap_pyfunction!(library_plan, module)?)?;
     module.add_function(wrap_pyfunction!(library_references, module)?)?;
 

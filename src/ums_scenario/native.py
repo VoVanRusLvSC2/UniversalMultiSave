@@ -33,7 +33,7 @@ required = (
     "library_plan", "library_mixed", "library_values",
     "library_scripts", "library_registry", "library_passive",
     "external_layouts", "library_layouts",
-    "lower_libraries", "library_dispatch", "library_candidates", "library_bindings",
+    "lower_libraries", "library_candidates",
     "action_ledger", "ACTION_PROPERTIES", "action_effect", "action_evidence", "consequence_graph",
     "OBSERVER_API", "OBSERVER_GUI", "OBSERVER_TARGETS", "observer_id",
     "include_actors", "map_actors", "actor_batches",

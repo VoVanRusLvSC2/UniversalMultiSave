@@ -196,3 +196,21 @@ for partial in (False, True):
     assert (HANDLE in table[1][1]) == partial
     assert other not in table[1][1] and table[1][1].startswith("// 🟢")
 print("PASS shared AST offsets and owner reuse across accepted and deferred library loops")
+
+# Two elapsed reads on one line are separate effects. A second owner of that
+# clock, even one that can also be lowered, makes the clock binding ambiguous.
+twice = clock_lib.replace("TimerGetElapsed(clock)", "(TimerGetElapsed(clock)+TimerGetElapsed(clock))")
+assert select(twice, main)[HANDLE].clocks == ("clock",)
+shared = clock_lib + "\n" + LIB.replace(HANDLE, other).replace("Worker", "SecondWorker").replace(
+    "Register", "RegisterY").replace("tick=tick+1;", "tick=tick+FixedToInt(TimerGetElapsed(clock));")
+shared_plans = candidates(
+    {"Both.galaxy": shared}, both + "\nvoid InitMap(){Register();RegisterY();}",
+    {HANDLE: ["Worker", []], other: ["SecondWorker", []]},
+    {HANDLE: "Worker", other: "SecondWorker"}, {HANDLE: "Wait", other: "Wait"},
+)
+assert set(shared_plans) == {HANDLE, other}
+assert not any(item.clocks for item in shared_plans.values())
+assert not candidates({"Lib.galaxy": LIB}, SOURCE, {HANDLE: ["Worker", ["TriggerAddEventMapInit"]]},
+                      {HANDLE: "Worker"}, {HANDLE: "Wait"})
+assert not select(LIB + "\nvoid Broken( {")
+print("PASS repeated same-line timer reads, ambiguous owners, registered events and broken library AST")

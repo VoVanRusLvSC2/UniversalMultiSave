@@ -5,7 +5,7 @@ use super::widgets::{ByName, Names};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use ums_galaxy::{effects::Site, tokens, Kind, Token};
 
-pub type Call = (usize, usize, isize, String, usize); // start, end, owner, callee, arity
+pub use ums_recovery::library_projection::Call;
 pub type Dispatch = (usize, String);
 pub type Sites = BTreeMap<String, Vec<Dispatch>>;
 pub type Clocks = BTreeMap<String, Vec<(String, String, usize)>>; // timer -> handle, reader, line
@@ -192,6 +192,105 @@ pub fn bindings(mut readers: Clocks, observed: Observed) -> BTreeMap<String, Vec
         }
     }
     out
+}
+
+/// Keep library and host syntax in the project session. Only readers whose
+/// complete multiset matches the independent clock analysis become portable.
+pub type Eligible = BTreeMap<String, (super::lower::Candidate, Vec<String>)>;
+#[derive(Default)]
+pub struct Pending {
+    pub candidates: super::lower::Candidates,
+    pub readers: Clocks,
+}
+
+pub fn select(handlers: &[super::bindings::Handler], callbacks: &ByName, risks: &ByName) -> ByName {
+    handlers
+        .iter()
+        .filter(|(h, cb, events)| {
+            events.is_empty() && risks.contains_key(h) && callbacks.get(h) == Some(cb)
+        })
+        .map(|(h, cb, _)| (h.clone(), cb.clone()))
+        .collect()
+}
+
+impl Pending {
+    pub fn discover(
+        tree: &mut ums_recovery::analysis::Analysis<'_>,
+        engine: &ums_galaxy::effects::Effects,
+        library: &str,
+        source: &str,
+        callbacks: ByName,
+    ) -> Result<Self, ums_recovery::Failure> {
+        let Some(mut facts) = tree.library_dispatch(engine, library, source, &callbacks)? else {
+            return Ok(Self::default());
+        };
+        let effects = facts
+            .definitions
+            .into_iter()
+            .map(|f| (f.name, (f.calls, f.waits)))
+            .collect();
+        let (sites, readers) = candidates(
+            library,
+            source,
+            Evidence {
+                callbacks: callbacks.clone(),
+                creation: facts.creation,
+                functions: facts.functions,
+                effects,
+                local: facts.local,
+                natives: facts.natives,
+                calls: facts.calls,
+                callers: facts.callers,
+            },
+        )
+        .map_err(ums_recovery::Failure::InvalidPlan)?;
+        let mut out = Self {
+            readers,
+            ..Self::default()
+        };
+        for (h, rows) in sites {
+            let (kind, args, body) = facts.bodies.remove(&callbacks[&h]).ok_or_else(|| {
+                ums_recovery::Failure::InvalidPlan(format!(
+                    "Missing unique library callback for {h}"
+                ))
+            })?;
+            let starts = rows
+                .iter()
+                .filter(|(_, name)| name == "TriggerExecute")
+                .count();
+            out.candidates
+                .insert(h, (kind, args, body, starts, rows.len() - starts));
+        }
+        Ok(out)
+    }
+
+    pub fn resolve(
+        self,
+        ast: &mut ums_recovery::analysis::Analysis<'_>,
+        library: String,
+        source: &str,
+    ) -> Result<Eligible, ums_recovery::Failure> {
+        use ums_recovery::analysis::objects::Clocks as Query;
+        let mut clocks = if self.readers.is_empty() {
+            BTreeMap::new()
+        } else {
+            let requested = self.readers.keys().cloned().collect();
+            let observed = ast.clocks(library, source.into(), Query::Imported(requested))?;
+            bindings(
+                self.readers,
+                serde_json::from_value(observed)
+                    .map_err(|e| ums_recovery::Failure::Query(e.to_string()))?,
+            )
+        };
+        Ok(self
+            .candidates
+            .into_iter()
+            .map(|(h, candidate)| {
+                let timers = clocks.remove(&h).unwrap_or_default();
+                (h, (candidate, timers))
+            })
+            .collect())
+    }
 }
 
 #[cfg(test)]
