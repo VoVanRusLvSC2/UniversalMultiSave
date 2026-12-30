@@ -19,6 +19,7 @@ use ums_galaxy::{
 };
 
 pub(super) struct Inputs<'a> {
+    pub private: &'a ums_recovery::analysis::private_widgets::Private,
     pub labels: &'a ums_galaxy::frames::scroll::Claims,
     pub projection: &'a Value,
     pub source: &'a str,
@@ -261,6 +262,14 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
     }
     let links = layout.parents.clone();
     let policy = children::Inputs {
+        factories: input
+            .private
+            .factories
+            .code
+            .iter()
+            .map(|(key, (parent, body))| (key.clone(), !parent.is_empty(), body.clone()))
+            .collect(),
+        guards: input.private.layers.1.clone(),
         builders: layout.builders.clone(),
         parents: layout.parents,
         specialized: input.stock.clone(),

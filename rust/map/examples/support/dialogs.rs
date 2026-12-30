@@ -99,11 +99,17 @@ pub(super) fn verify(data: &Value, script: &str) -> io::Result<()> {
     }
     let mut defs = HashMap::new();
     for (i, pair) in words.windows(3).enumerate() {
-        if pair[0] == "void"
+        if matches!(pair[0], "void" | "bool")
             && pair[2] == "("
-            && ["UMSX_UIA", "UMSX_ChildA", "UMSX_RetireA", "UMSX_ScalarA"]
-                .iter()
-                .any(|prefix| pair[1].starts_with(prefix))
+            && [
+                "UMSX_UIA",
+                "UMSX_ChildA",
+                "UMSX_RetireA",
+                "UMSX_ScalarA",
+                "UMSF50_LayersA",
+            ]
+            .iter()
+            .any(|prefix| pair[1].starts_with(prefix))
         {
             let tail = &words[i + 3..];
             if tail.iter().find(|w| matches!(**w, "{" | ";")) == Some(&"{")
@@ -151,6 +157,32 @@ pub(super) fn verify(data: &Value, script: &str) -> io::Result<()> {
         if code.len() != notes.len() {
             return Err(invalid("Private constructor inventory mismatch"));
         }
+        let mut emitted = HashMap::new();
+        for module in &modules {
+            let tokens = stream(module)?;
+            if let Some(name) = tokens
+                .get(1)
+                .filter(|n| n.starts_with("UMSX_ScalarA") || n.starts_with("UMSF50_LayersA"))
+            {
+                if emitted.insert(*name, module).is_some() {
+                    return Err(invalid(format!("Duplicate private UI helper {name}")));
+                }
+            }
+        }
+        let guards: Vec<String> = serde_json::from_value(raw["layers"][1].clone())?;
+        for guard in &guards {
+            let tokens = stream(guard)?;
+            let name = tokens
+                .get(1)
+                .ok_or_else(|| invalid("Invalid layer guard"))?;
+            let module = emitted
+                .remove(*name)
+                .ok_or_else(|| invalid(format!("Missing layer guard {name}")))?;
+            if guard != module {
+                return Err(invalid(format!("Changed layer guard {name}")));
+            }
+            compare(name.to_string(), module)?;
+        }
         let mut differences = vec![];
         for ((path, (owner, body)), note) in code.into_iter().zip(notes) {
             let kind = if owner.is_empty() {
@@ -165,9 +197,18 @@ pub(super) fn verify(data: &Value, script: &str) -> io::Result<()> {
             }
             let name = format!("UMSX_Scalar{}", binding_key(&path, kind));
             let helper = format!("void {name}() {{\n{body}\n}}");
-            if let Err(e) = compare(name, &helper) {
+            let module = emitted
+                .remove(name.as_str())
+                .ok_or_else(|| invalid(format!("Missing emitted constructor {name}")))?;
+            if stream(&helper)? != stream(module)? {
+                return Err(invalid(format!("Constructor payload differs for {name}")));
+            }
+            if let Err(e) = compare(name, module) {
                 differences.push(format!("{path}: {e}"));
             }
+        }
+        if !emitted.is_empty() {
+            return Err(invalid("Unowned private UI helper"));
         }
         if !differences.is_empty() {
             return Err(invalid(differences.join("\n")));
@@ -198,9 +239,12 @@ pub(super) fn verify(data: &Value, script: &str) -> io::Result<()> {
         compare(name, body)?;
     }
     if !releases.is_empty()
-        || defs
-            .keys()
-            .any(|n| n.starts_with("UMSX_ChildA") && !seen.contains(*n))
+        || defs.keys().any(|n| {
+            (n.starts_with("UMSX_ChildA")
+                || n.starts_with("UMSX_ScalarA")
+                || n.starts_with("UMSF50_LayersA"))
+                && !seen.contains(*n)
+        })
     {
         return Err(invalid("Unowned retirement or omitted child constructor"));
     }
@@ -316,4 +360,21 @@ fn compares_claim_axes_and_duplicate_sites() {
     assert_ne!(a, claims(&call.replace("(i)", "(j)")).unwrap());
     assert_ne!(a, claims(&call.repeat(2)).unwrap());
     assert!(claims(&format!("// {call}")).unwrap().is_empty());
+}
+
+#[test]
+fn private_modules_must_exist_and_match_their_payloads() {
+    let name = format!("UMSX_Scalar{}", binding_key("panel", "Dialog"));
+    let body = "Create(0);";
+    let helper = format!("void {name}() {{ {body} }}");
+    let guard = "bool UMSF50_LayersA123() { return Check(4); }";
+    let script = format!("{guard}\n{helper}");
+    let mut data = serde_json::json!({
+        "privateFactories":{"code":[["panel",["",body]]],"notes":["ScalarWidgetFactory\tDialog\tpanel\tdetail"],"layers":[[],[guard]]},
+        "fieldInventory":{"dialogBuilders":{"helpers":[],"private":[],"modules":[guard,helper],"captions":{},"captionSteps":[]}}
+    });
+    verify(&data, &script).unwrap();
+    assert!(verify(&data, &script.replace("Check(4)", "Check(5)")).is_err());
+    data["fieldInventory"]["dialogBuilders"]["modules"] = serde_json::json!([guard]);
+    assert!(verify(&data, &script).is_err());
 }

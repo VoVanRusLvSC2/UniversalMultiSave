@@ -722,6 +722,7 @@ impl Compiler<'_> {
         inventory.dialogs = dialog_families::compile(
             &mut ast,
             dialog_families::Inputs {
+                private: &panels.registered,
                 projection: &inventory.dialogs,
                 labels: &inputs.labels,
                 source: &combined,

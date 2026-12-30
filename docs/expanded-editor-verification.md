@@ -397,6 +397,32 @@ replay. The archive comparison also matched all 176 constructor bodies and
 121 ordered claim expressions in the include. A matching inventory does
 not establish gameplay support or change the Partial count.
 
+R3240 emits the factories and layer guards through the common Galaxy module
+planner. R3242 compared the emitted functions with the R3055 archives,
+including both layer guards on Star Party. Three deliberately altered copies
+failed verification as expected after removal of a constructor, replacement
+of a claim key and removal of a relative window link.
+
+| Input | Matched paths | Workers | Wait sites |
+| --- | ---: | ---: | ---: |
+| Ultimate Boss Battles | 1423 | 384 | 1322 |
+| Ice Baneling Escape 2 | 584 | 161 | 404 |
+| Zombie Fallen | 753 | 26 | 43 |
+| StarCraft Fortress | 182 | 27 | 854 |
+| KSP 3 | 315 | 72 | 299 |
+| Mercs | 892 | 219 | 698 |
+| Star Party | 1397 | 304 | 906 |
+| Roleplaying | 1645 | 422 | 4126 |
+| Mining Station | 145 | 37 | 108 |
+| Unitazophobia | 680 | 75 | 396 |
+| Zombie World | 304 | 73 | 129 |
+| Probes vs Zealot 2 | 966 | 36 | 103 |
+| Total | 9286 | 1836 | 9388 |
+
+All twelve handler inventories matched the reference path sets in both
+directions. The counts measure static transfer checks. The Expanded packaging
+pipeline and in-game checkpoint replay require independent testing.
+
 To check the standalone handler artifact against an independently packaged
 map, use PowerShell 7.4 or newer for byte-preserving stdout redirection.
 Run from the repository root with the executable paths, map, adapter,
