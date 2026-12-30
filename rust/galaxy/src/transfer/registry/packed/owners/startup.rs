@@ -183,6 +183,55 @@ impl<'a> Script<'a> {
         Err(fail())
     }
 
+    /// One active dialog may have many aliases but only the leading seat
+    /// checks its surface. Each group contributes two cell guards and one
+    /// call into the common readback helper, whose body is shared by all.
+    fn active_windows(&self) -> Result<usize> {
+        let mut paths = HashSet::new();
+        for row in self.rows {
+            let Some(tail) = row.strip_prefix("ActiveGroup51\tDialog\t") else {
+                continue;
+            };
+            let mut columns = tail.split('\t');
+            let path = columns.next().unwrap_or_default();
+            if path.strip_suffix("[i0]") != columns.next()
+                || !path.ends_with("[i0]")
+                || !paths.insert(path)
+            {
+                return Err("Invalid shared startup window inventory".into());
+            }
+        }
+        let wrappers = self
+            .words
+            .iter()
+            .filter(|&&w| w == "UMSF51_CheckActiveWindow")
+            .count();
+        if wrappers != paths.len() + usize::from(!paths.is_empty()) {
+            return Err("Unexpected shared window readback count".into());
+        }
+        if paths.is_empty() {
+            return Ok(0);
+        }
+        let words = self.words.iter().map(|t| local(t)).collect::<Vec<_>>();
+        let source = galaxy!("ActiveChild51").replace("\r\n", "\n");
+        let (wrapper, _) = source
+            .split_once("\n\n")
+            .ok_or("Missing shared window helper")?;
+        once(&words, wrapper, "active window readback")?;
+        for path in &paths {
+            let lead = format!("UMSF51_Lead{}", binding_key(path, "Dialog"));
+            for before in [true, false] {
+                once(&words, &format!("if(i0=={lead}()){{if(!UMSF49_FixedCell(k,{path},true,{before})){{return false;}}}}"), path)?;
+            }
+            once(
+                &words,
+                &format!("if(i0=={lead}()){{if(!UMSF51_CheckActiveWindow(k,{path})){{return;}}}}"),
+                path,
+            )?;
+        }
+        Ok(paths.len())
+    }
+
     fn surfaces(&self, fixed: usize, cells: usize, atomic: usize) -> Result<()> {
         let histories: HashSet<_> = self
             .rows
@@ -200,7 +249,8 @@ impl<'a> Script<'a> {
         if histories.len() > 1 {
             return Err("Conflicting window history modes".into());
         }
-        let indexed = cells + atomic;
+        let active = self.active_windows()?;
+        let indexed = cells + atomic + active;
         let expected = 2 * (fixed - cells) + 1 + usize::from(indexed != 0) + 2 * histories.len();
         let source = galaxy!("FixedWindow49");
         let packed = source.replace(
@@ -209,7 +259,11 @@ impl<'a> Script<'a> {
         );
         self.template(SURFACE, &[source, &packed], expected)?;
         if indexed != 0 {
-            self.template(CELL, &[galaxy!("FixedCell49")], 2 * indexed + 1)?;
+            self.template(
+                CELL,
+                &[galaxy!("FixedCell49")],
+                2 * indexed + 1 + usize::from(active != 0),
+            )?;
         } else if self.words.contains(&CELL) {
             return Err("Unreported fixed cell guard".into());
         }
@@ -429,7 +483,13 @@ pub fn verify(words: Words, rows: &[String], mut roots: Names, packed: bool) -> 
     if !projected.is_empty() {
         return Err("Incomplete persistent roots".into());
     }
-    if records.is_empty() && families.is_empty() && persistent.is_empty() {
+    if records.is_empty()
+        && families.is_empty()
+        && persistent.is_empty()
+        && !rows
+            .iter()
+            .any(|r| r.starts_with("ActiveGroup51\tDialog\t"))
+    {
         return Ok(());
     }
     script.surfaces(

@@ -47,6 +47,40 @@ fn relative_surface_keeps_key_parent_and_phase_bound() {
         )
     };
     verify(&src).unwrap();
+    // Active aliases and ordinary graph-owned windows share the fixed cell
+    // helper. Their guards must remain disjoint, including the readback pass.
+    let mut mixed = rows.to_vec();
+    mixed.push("ActiveGroup51\tDialog\thost[i0]\thost\tclose\t17\t".into());
+    let lead = format!("UMSF51_Lead{}", binding_key("host[i0]", "Dialog"));
+    let helper = galaxy!("ActiveChild51");
+    let additional = format!(
+        r#"{src}
+        {helper}
+        bool ActiveCheck(){{
+            if (i0=={lead}()) {{ if (!UMSF49_FixedCell(k,host[i0],true,true)) {{ return false; }} }}
+            return true;
+        }}
+        bool ActiveAfter(){{
+            if (i0=={lead}()) {{ if (!UMSF49_FixedCell(k,host[i0],true,false)) {{ return false; }} }}
+            return true;
+        }}
+        void ActiveRestore(){{
+            if (i0=={lead}()) {{ if (!UMSF51_CheckActiveWindow(k,host[i0])) {{ return; }} }}
+        }}"#
+    );
+    let check_mixed = |body: &str| {
+        startup::verify(
+            &lex(body).unwrap(),
+            &mixed,
+            Names::from(["stats".to_owned()]),
+            true,
+        )
+    };
+    check_mixed(&additional).unwrap();
+    assert!(check_mixed(&additional.replace("host[i0],true,false", "host[i0],true,true")).is_err());
+    assert!(check_mixed(&additional.replace("k,host[i0]", "k,other[i0]")).is_err());
+    assert!(check_mixed(&additional.replace("UMSF49_VerifyWindow(key,id) &&", "")).is_err());
+    assert!(check_mixed(&(additional + " UMSF49_FixedCell(k,host[i0],true,true);")).is_err());
     for bad in [
         src.replace(",root,0)", ",other,0)"),
         src.replace(&format!(",{root},root,1)"), &format!(",{id},root,1)")),
