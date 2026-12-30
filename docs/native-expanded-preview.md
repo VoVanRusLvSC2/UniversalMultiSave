@@ -2,6 +2,42 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3406
+
+This batch tests the code at `18d2aced` on 12 local maps. All 9,291 fields were matched by type and path. The earlier batch R3405 preserved the 152 Partial verdicts in R3404. Its isolated caption test passed, but the packaged script lacked all three required calls for the array. Testing the exact input from the compiler exposed two conditional assignments in an earlier, unrelated loop. R3406 handles that case and retains the checks for early returns, conditional initialization and incomplete coverage of the array.
+
+| Map | Partial R3400b | Partial R3404 | Partial R3406 | Fields |
+|---|---:|---:|---:|---:|
+| Ultimate Boss Battles | 32 | 27 | 26 | 1,423 |
+| Ice Baneling Escape 2 | 17 | 14 | 14 | 582 |
+| Zombie Fallen | 13 | 13 | 13 | 750 |
+| StarCraft Fortress | 0 | 0 | 0 | 182 |
+| KSP 3 | 14 | 6 | 6 | 314 |
+| Mercs | 20 | 17 | 17 | 889 |
+| Star Party | 34 | 33 | 33 | 1,393 |
+| Roleplaying | 5 | 5 | 5 | 1,667 |
+| Mining Station | 0 | 0 | 0 | 145 |
+| Unitazophobia | 22 | 17 | 17 | 677 |
+| Zombie World | 0 | 0 | 0 | 303 |
+| Probes vs Zealot 2 | 20 | 20 | 20 | 966 |
+| **Total** | **177** | **152** | **151** | **9,291** |
+
+### Restored behavior
+
+- **Startup captions.** An authored loop can set a label's text before publishing the control through `DialogControlLastCreated()`. The compiler verifies the constructor, parent, loop bounds, vacant cells and later uses. The stock property journal restores the text without repeating the original random expression. In Ultimate Boss Battles this covers one field containing 15 labels and an empty slot. The runtime verifies the presence of the localized text entry. It cannot compare the rendered translation directly.
+- **Camera bounds.** Seven maps have both a constant camera journal and per-player camera tracking. Together they have 132 observed calls. When every authored site is covered, the terrain redraw no longer replays older camera bounds over the restored per-player values. The early journal and the remaining terrain commands stay in place. Initial bounds that the map never set may still need an estimated fallback.
+- **External profiles.** Emergency recovery retains the original handle even for a named bank. This preserves pending edits when a load fails. A successful load frees the temporary references. Eight fields spanning 112 array slots still have Partial coverage because changes in external profile data are independent of a checkpoint. UMS does not roll back profile files.
+
+The bank namespace remains UMS12. A comparison of the embedded signatures with R3404 found a changed field layout only in Ultimate Boss Battles. The preflight rejects saves with an incompatible layout before world mutation. The wait and map revision signatures matched for all 12 maps.
+
+### Evidence and limitations
+
+- 909 Rust library and verifier tests and eight distinct integration tests passed. Formatting and Clippy checks passed.
+- All 12 game copies passed packaging, startup validation and independent handler verification. The checks covered 1,840 workers, 9,395 wait sites and 94 placed listeners. No unresolved library waits, dropped fields, downgrades, new Partial entries, Blocked, Unsupported or Unstable verdicts were found. Removing UMS reproduced all 2,047 source components. The original source hashes were unchanged.
+- The caption probe checked the three calls and the occupancy table in the packed script, then simulated 100 rollbacks with 20 fresh sessions, swapped player seats, empty captions and corrupted records. The camera check compared the early journal, phase bindings and late terrain commands with the linked archive. The bank simulations exercised both emergency storage paths. The same tests detected the missing caption calls and late camera overwrite in earlier archives.
+- The 151 remaining fields include 48 controls, 44 dialogs, 22 sounds, 15 actors, eight external banks, five triggers, four cutscenes, two doodads, two regions and one string. The next UI work involves multiple references to one window and replacing hidden generations of a dialog with all their children.
+- These results cover the native Windows build, static verification and simulated engine calls. StarCraft II client gameplay, editor compilation and Battle.net remain unverified in this batch.
+
 ## Native Windows batch R3404
 
 All 12 maps were rebuilt with the same Windows compiler. The baseline is R3401. R3402 and R3403 were intermediate builds that stopped on specific validation failures. The fixes keep those checks in place.
