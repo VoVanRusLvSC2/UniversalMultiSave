@@ -6,6 +6,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+/// Changes to the host, VM dependency lock or build target invalidate all
+/// entries. SDK and map changes invalidate only the queries that use them.
+pub const HOST_REVISION: &str = env!("UMS_RECOVERY_REVISION");
 type Key = [u8; 32];
 const MEMORY_LIMIT: usize = 32 * MIB;
 const DISK_THRESHOLD: usize = 16 * 1024;

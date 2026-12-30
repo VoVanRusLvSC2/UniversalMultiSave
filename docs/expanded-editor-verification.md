@@ -269,7 +269,9 @@ The native compiler and the transitional host accept `UMS_AST_CACHE`. Leave it u
 $env:UMS_AST_CACHE = Join-Path $env:LOCALAPPDATA 'UniversalMultiSave/Recovery'
 ```
 
-The cache separates compiler binaries by digest. A query also depends on the loaded Recovery bundle, operation and typed arguments, including supplied scripts. Only successful results from eligible large queries reach disk. Incomplete records are treated as misses. This cache does not store a finished map or a player checkpoint.
+The native cache groups executables by the Recovery host source digest, dependency lock, target, toolchain and build configuration. Rebuilding the wizard or changing Galaxy emission alone can reuse Recovery answers. A host change starts a fresh namespace. Older per-executable caches stay separate. A query also depends on the loaded Recovery bundle, operation and typed arguments, including supplied scripts. Only successful results from eligible large queries reach disk. Incomplete records are treated as misses. This cache does not store a finished map or a player checkpoint.
+
+R3153 measured the Station handler compiler at 19.89 seconds cold and 4.99 seconds warm. A different CLI executable built with the updated wizard (R3158) reused the same Recovery namespace in 2.78 seconds. All three handler JSON files had the same SHA-256 digest. Parallel map work varied during these runs, so these numbers demonstrate reuse on this input only.
 
 In R3114, two separate processes compiled the Station handler inventory in 13.96 seconds with an empty directory and 2.32 seconds on the next run. Both outputs matched the uncached R3111 artifact byte for byte. These timings cover handler compilation on one machine.
 

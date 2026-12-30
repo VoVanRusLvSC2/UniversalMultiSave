@@ -1,6 +1,5 @@
 //! Persist immutable Recovery results only when the developer supplies
 //! a cache directory. Never create sidecars next to a player's map.
-use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use ums_recovery::query::{Policy, Storage};
 
@@ -34,22 +33,16 @@ impl Queries {
     pub fn configured() -> Self {
         Self::select(
             std::env::var_os("UMS_AST_CACHE").as_deref().map(Path::new),
-            || {
-                let mut binary = std::fs::File::open(std::env::current_exe()?)?;
-                let mut digest = Sha256::new();
-                std::io::copy(&mut binary, &mut digest)?;
-                Ok(format!("{:x}", digest.finalize()))
-            },
+            ums_recovery::query::HOST_REVISION,
         )
     }
 
-    fn select(root: Option<&Path>, revision: impl FnOnce() -> std::io::Result<String>) -> Self {
+    fn select(root: Option<&Path>, revision: &str) -> Self {
         match root {
             Some(p) if p == Path::new("off") => Self::Disabled,
-            Some(p) if !p.as_os_str().is_empty() => match revision() {
-                Ok(id) => Self::Disk(Files(p.join("queries-v2").join(id))),
-                Err(_) => Self::Memory,
-            },
+            Some(p) if !p.as_os_str().is_empty() => {
+                Self::Disk(Files(p.join("queries-v3").join(revision)))
+            }
             _ => Self::Memory,
         }
     }
@@ -66,18 +59,15 @@ impl Queries {
 mod tests {
     use super::*;
     #[test]
-    fn only_a_matching_executable_can_reuse_a_valid_record() {
+    fn only_a_matching_recovery_host_can_reuse_a_valid_record() {
+        assert!(matches!(Queries::select(None, "unused"), Queries::Memory));
         assert!(matches!(
-            Queries::select(None, || panic!()),
-            Queries::Memory
-        ));
-        assert!(matches!(
-            Queries::select(Some(Path::new("off")), || panic!()),
+            Queries::select(Some(Path::new("off")), "unused"),
             Queries::Disabled
         ));
         let root = tempfile::tempdir().unwrap();
         let store = |id: &str| {
-            let Queries::Disk(files) = Queries::select(Some(root.path()), || Ok(id.into())) else {
+            let Queries::Disk(files) = Queries::select(Some(root.path()), id) else {
                 panic!()
             };
             files
