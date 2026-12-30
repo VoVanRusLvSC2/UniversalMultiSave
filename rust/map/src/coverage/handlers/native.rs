@@ -266,6 +266,7 @@ impl Module {
             &dialogs,
             &schedule,
         )?;
+        let ordered = ui.projected.ordered(self, ast, &schedule)?;
         let inv = &self.inventory;
         let mut clocks = Clocks::from_inventory(inv).map_err(|e| format!("{e:?}"))?;
         let plan = &mut clocks.plan;
@@ -377,6 +378,9 @@ impl Module {
         let mut checks = strings(&self.triggers["callbackChecks"])?;
         let mut hooks = Hooks::new();
         let mut schema = Schema::default();
+        for signature in ordered.signatures() {
+            schema.add("ordered-widgets-50", &[Value::Text(signature)]);
+        }
         for (path, control) in &self.linking.xml_owners.controls {
             if control.transition {
                 schema.add("xml-transition-50", &[Value::Text(path.clone())]);
@@ -806,6 +810,13 @@ impl Module {
         ui.shared
             .install(&mut router, &mut lines, &mut checks, &mut report)?;
         ui.projected.install(&mut lines, &mut checks, &mut report)?;
+        ordered.install(
+            &mut lines,
+            &mut checks,
+            &mut hooks,
+            &mut report,
+            &mut self.output.runtime.frames.script,
+        )?;
         ui.builders.install(&mut lines, &mut checks, &mut report)?;
         ui.staged.install(
             &mut lines,

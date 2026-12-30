@@ -1,5 +1,6 @@
 //! Link the same Recovery owner projections used for inspection to the phase
 //! router. A surviving-only link can check its owner but cannot allocate.
+mod ordered;
 #[path = "panel_proofs.rs"]
 mod panel_proofs;
 #[path = "persistent_controls.rs"]

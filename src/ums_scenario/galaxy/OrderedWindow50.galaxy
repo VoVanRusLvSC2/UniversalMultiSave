@@ -1,0 +1,55 @@
+// A projected child already has a stable key. The anonymous children between
+// projections need private keys and must be born in the original draw order.
+bool UMSF50_OrderedChild(int pass,int parent,bool live,string key,int id,int kind,bool hidden) {
+    string tag="UMS.ordered."+key;
+    string error="UMS.Block";
+    int record;
+    if (pass>=2) { error="UMS.VerifyError"; }
+    if (hidden) {
+        id=c_invalidDialogControlId;
+        if (DataTableValueExists(true,tag)) { id=DataTableGetInt(true,tag); }
+    }
+    if (pass==1) {
+        record=UMS_LoadInt(key+"Raw48");
+        if ((!live && record==1) || (live && record==kind+2 && UMSF49_SeatRecord(key,id,parent,kind,true,record))) {
+            return true;
+        }
+        DataTableSetString(true,error,"Wrong saved dialog member "+key);
+        return false;
+    }
+    if (pass==2) {
+        if (!live) {
+            if (id>0) {
+                if (!hidden) { UMS_RegisterControl(key,0); }
+                UMSL47_ForgetControl(id);
+            }
+            id=c_invalidDialogControlId;
+        }
+        else if (id<=0 && parent>0) {
+            id=UMSX_DialogControlCreate(parent,kind);
+            if (!hidden && id>0) { UMS_RegisterControl(key,id); }
+        }
+        DataTableSetInt(true,tag,id);
+    }
+    if ((id>0)!=live || (live && (parent<=0 || DialogControlGetDialog(id)!=parent || DialogControlGetType(id)!=kind))) {
+        DataTableSetString(true,error,"Unexpected dialog member "+key);
+        return false;
+    }
+    if (pass==0 && hidden) {
+        record=1;
+        if (live) {
+            record=kind+2;
+            UMSX_StockPosition47(id);
+            UMSX_Control(key,id,true);
+        }
+        UMS_SaveInt(key+"Raw48",record);
+    }
+    if (pass==3 && live) {
+        if (hidden) {
+            UMSX_Control(key,id,false);
+            UMSX_CheckStock47(key,id);
+        }
+        if (!UMSF49_SeatRecord(key,id,parent,kind,false,UMS_LoadInt(key+"Raw48"))) { return false; }
+    }
+    return true;
+}

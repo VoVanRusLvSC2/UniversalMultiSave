@@ -1,0 +1,366 @@
+//! A late, once-only dialog can own both addressable stock controls and
+//! anonymous artwork between them. The generic projection restores the named
+//! controls. Preserve the exact birth order and the missing child payloads
+//! without ever invoking the author's trigger during rollback.
+use super::Projected;
+macro_rules! template {
+    ($name:literal) => {
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/ums_scenario/galaxy/",
+            $name,
+            ".galaxy"
+        ))
+    };
+}
+use super::super::{Analysis, Hooks, Module, Schedule};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use ums_galaxy::{
+    calls::Syntax, keys::binding_key, source::ScalarText, transfer::registry::layout::declaration,
+};
+mod proof;
+#[cfg(test)]
+mod tests;
+
+pub(in super::super) struct Ordered(Vec<Layout>);
+
+struct Layout {
+    owner: String,
+    width: usize,
+    // Source getter axis and optional inner repeat counter.
+    axis: Option<String>,
+    repeat: Option<(String, usize)>,
+    children: Vec<Member>,
+    markers: Vec<(usize, String)>,
+}
+
+struct Member {
+    kind: &'static str,
+    path: Option<String>,
+    repeated: bool,
+}
+
+fn address(path: &str, role: &str, axis: &str) -> String {
+    let key = binding_key(path, role);
+    if path.ends_with("[i0]") {
+        format!(r#""{key}"+"_"+IntToString({axis})"#)
+    } else {
+        format!(r#""{key}""#)
+    }
+}
+
+impl Projected {
+    pub(in super::super) fn ordered(
+        &mut self,
+        module: &Module,
+        ast: &Analysis<'_>,
+        schedule: &Schedule,
+    ) -> Result<Ordered, String> {
+        let mut result = Ordered(vec![]);
+        if self.windows.is_empty()
+            || module.output.runtime.frames.script.is_empty()
+            || !self
+                .modules
+                .iter()
+                .any(|m| m.contains("bool UMSF49_SeatRecord("))
+        {
+            return Ok(result);
+        }
+        let src = &module.linking.marker_origin;
+        let Ok(tree) = ast.project_tree(src) else {
+            return Ok(result);
+        };
+        let w = &tree["widgets"];
+        if !tree["errors"].as_array().is_some_and(Vec::is_empty)
+            || ["all", "unknownRetirement", "opaqueRetirement"]
+                .iter()
+                .any(|k| w[*k] != false)
+        {
+            return Ok(result);
+        }
+        let source = Syntax::parse(src)?;
+        let frames = Syntax::parse(&module.output.runtime.frames.script)?;
+        let mut positions = BTreeSet::new();
+        for field in &schedule.fields {
+            let path = &field.path;
+            if field.kind != "Dialog"
+                || !self.pending_window(path)
+                || self.retained.contains_key(path)
+                || schedule.branches.contains_key(path)
+                || module.linking.sparse.contains(path)
+            {
+                continue;
+            }
+            let width = match field.axes.as_slice() {
+                [] if !path.contains('[') => 1,
+                [(axis, n)]
+                    if axis == "i0" && path.ends_with("[i0]") && path.matches('[').count() == 1 =>
+                {
+                    n.parse().unwrap_or(0)
+                }
+                _ => continue,
+            };
+            if !(1..=64).contains(&width) {
+                continue;
+            }
+            let mut members = BTreeMap::new();
+            for (p, (binding, _)) in &self.controls {
+                if binding.parent != *path {
+                    continue;
+                }
+                let Some(kind) = binding.kind.as_deref() else {
+                    members.clear();
+                    break;
+                };
+                let approved = self.notes.iter().any(|s| {
+                    s.starts_with(&format!(
+                        "Supported\tControl\t{p}\tProjected stock control with window factory."
+                    ))
+                });
+                let Some(child) = schedule
+                    .fields
+                    .iter()
+                    .find(|f| f.kind == "Control" && f.path == *p)
+                else {
+                    members.clear();
+                    break;
+                };
+                let [(axis, n)] = child.axes.as_slice() else {
+                    members.clear();
+                    break;
+                };
+                if !approved
+                    || binding.displaced
+                    || axis != "i0"
+                    || !p.ends_with("[i0]")
+                    || p.matches('[').count() != 1
+                    || !matches!(n.parse::<usize>(), Ok(2..=64))
+                    || module.linking.sparse.contains(p)
+                    || schedule.branches.contains_key(p)
+                {
+                    members.clear();
+                    break;
+                }
+                members.insert(p.clone(), (kind.to_owned(), n.parse::<usize>().unwrap()));
+            }
+            if members.is_empty()
+                || self
+                    .dependencies
+                    .iter()
+                    .filter(|(_, parents)| parents.first() == Some(path))
+                    .count()
+                    != members.len()
+            {
+                continue;
+            }
+            let Some(mut layout) = proof::recover(
+                &source,
+                &tree,
+                &module.triggers,
+                path,
+                width,
+                members,
+                &module.linking.imports,
+            ) else {
+                continue;
+            };
+            let Some(markers) = layout.locate(&frames) else {
+                continue;
+            };
+            if markers.is_empty() || markers.iter().any(|(p, _)| !positions.insert(*p)) {
+                continue;
+            }
+            layout.markers = markers;
+            let expected = format!("Partial\tDialog\t{path}\tExisting window");
+            let index = self
+                .notes
+                .iter()
+                .position(|s| *s == expected)
+                .ok_or("Missing ordered dialog verdict")?;
+            self.notes[index]=format!("Supported\tDialog\t{path}\tOrdered stock roster. Parent, vacancy, anonymous artwork and projected child assignments checked.");
+            result.0.push(layout);
+        }
+        Ok(result)
+    }
+}
+
+impl Layout {
+    fn key(&self) -> String {
+        binding_key(&self.owner, "Dialog")
+    }
+
+    // Match the exact publication and constructor sequence in the lowered
+    // worker. A decoration inserted by the compiler cannot silently move an
+    // ordinal. Hooks sample only LastCreated and never repeat an argument.
+    fn locate(&self, frames: &Syntax<'_>) -> Option<Vec<(usize, String)>> {
+        let tokens = &frames.items;
+        let family = declaration(&self.owner);
+        let mut getters = frames.calls("DialogLastCreated").filter(|c| {
+            c.name == "DialogLastCreated"
+                && c.index > 1
+                && tokens[c.index - 1].text == "="
+                && super::super::live_windows::destination(tokens, c.index - 1).as_deref()
+                    == Some(family.as_str())
+        });
+        let get = getters.next()?;
+        if getters.next().is_some() || !get.spans.is_empty() {
+            return None;
+        }
+        let actual = self
+            .owner
+            .replace("[i0]", &format!("[{}]", self.axis.as_deref().unwrap_or("")));
+        let lhs = tokens[..get.index - 1]
+            .iter()
+            .rev()
+            .take_while(|t| !matches!(t.text, ";" | "{" | "}"))
+            .map(|t| t.text)
+            .collect::<Vec<_>>();
+        if lhs.into_iter().rev().collect::<String>() != actual {
+            return None;
+        }
+        let mut children = self.children.iter().enumerate();
+        let mut marks = vec![];
+        let owner = address(&self.owner, "Dialog", self.axis.as_deref().unwrap_or(""));
+        for c in frames.calls("").filter(|c| c.index > get.index) {
+            if c.name == "DialogCreate" {
+                return children.next().is_none().then_some(marks);
+            }
+            if !c.name.contains("CreateDialogItem") && !c.name.contains("DialogControlCreate") {
+                continue;
+            }
+            let (index, member) = children.next()?;
+            if !c.name.starts_with("UMSX_")
+                || proof::kind(c.name.strip_prefix("UMSX_")?)? != member.kind
+                || tokens.get(c.after)?.text != ";"
+                || tokens[c.index - 1].text != ";" && tokens[c.index - 1].text != "{"
+                || !tokens
+                    .get(c.index + 2..c.index + 6)?
+                    .iter()
+                    .map(|t| t.text)
+                    .eq(["DialogLastCreated", "(", ")", ","])
+            {
+                return None;
+            }
+            if member.path.is_none() {
+                let key = self.private(
+                    &owner,
+                    index,
+                    member,
+                    self.repeat.as_ref().map(|r| r.0.as_str()).unwrap_or(""),
+                );
+                marks.push((
+                    tokens[c.after].end,
+                    format!(
+                        r#" DataTableSetInt(true,"UMS.ordered."+{key},DialogControlLastCreated());"#
+                    ),
+                ));
+            }
+        }
+        None
+    }
+
+    fn private(&self, owner: &str, index: usize, child: &Member, repeat: &str) -> String {
+        let mut key = format!(r#"{owner}+"m{index}""#);
+        if child.repeated {
+            key += &format!(r#"+"_"+IntToString({repeat})"#);
+        }
+        key
+    }
+
+    fn code(&self) -> String {
+        let owner = self.owner.replace("[i0]", "[umsOrderedIndex]");
+        let mut lines = vec![];
+        let repeats = self.repeat.as_ref().map_or(0, |x| x.1);
+        for pass in 0..=repeats {
+            for (i, c) in self
+                .children
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.repeated == (pass != 0))
+            {
+                let index = if c.repeated {
+                    pass.to_string()
+                } else {
+                    "umsOrderedIndex".to_owned()
+                };
+                let (key, field) = if let Some(path) = &c.path {
+                    (
+                        address(path, "Control", &index),
+                        path.replace("[i0]", &format!("[{index}]")),
+                    )
+                } else {
+                    (self.private("umsOrderedKey", i, c, &index), "0".to_owned())
+                };
+                let assign = if c.path.is_some() {
+                    format!(
+                        r#"if (umsOrderedPass==2) {{ {field}=DataTableGetInt(true,"UMS.ordered."+{key}); }}"#
+                    )
+                } else {
+                    String::new()
+                };
+                lines.push(format!("if (!UMSF50_OrderedChild(umsOrderedPass,{owner},umsOrderedLive,{key},{field},c_triggerControlType{},{})) {{ return false; }} {assign}",c.kind,c.path.is_none()));
+            }
+        }
+        template!("OrderedPanel50")
+            .replace("@width", &self.width.to_string())
+            .replace("@count", &lines.len().to_string())
+            .replace("@key", &self.key())
+            .replace("@owner", &owner)
+            .replace(
+                "@address",
+                &address(&self.owner, "Dialog", "umsOrderedIndex"),
+            )
+            .replace("@children", &lines.join("\n        "))
+    }
+}
+
+impl Ordered {
+    pub(in super::super) fn signatures(&self) -> impl Iterator<Item = String> + '_ {
+        self.0.iter().map(|layout| layout.code())
+    }
+
+    pub(in super::super) fn install(
+        &self,
+        lines: &mut Vec<String>,
+        checks: &mut Vec<String>,
+        hooks: &mut Hooks,
+        report: &mut Vec<String>,
+        workers: &mut String,
+    ) -> Result<(), String> {
+        if self.0.is_empty() {
+            return Ok(());
+        }
+        let source = ScalarText::new(workers);
+        let mut edits = vec![];
+        lines.push(template!("OrderedWindow50").to_owned());
+        for layout in &self.0 {
+            let name = format!("UMSF50_Ordered{}", layout.key());
+            lines.push(layout.code());
+            checks.push(format!("    if (!{name}(1)) {{ return false; }}"));
+            for (key, n) in [("capture", 0), ("before_load", 2), ("restore", 3)] {
+                hooks
+                    .entry(key.into())
+                    .or_default()
+                    .insert(0, format!("if (!{name}({n})) {{ return false; }}"));
+            }
+            for (pos, mark) in &layout.markers {
+                edits.push((source.slice(0, *pos).len(), mark));
+            }
+            report.push(format!(
+                "OrderedWindow50\tDialog\t{}\t{}\t{}",
+                layout.owner,
+                layout.width,
+                layout.children.len()
+            ));
+        }
+        edits.sort_unstable_by_key(|e| e.0);
+        for (byte, mark) in edits.into_iter().rev() {
+            if workers.as_bytes().get(byte.saturating_sub(1)) != Some(&b';') {
+                return Err("Lost ordered worker cursor".into());
+            }
+            workers.insert_str(byte, mark);
+        }
+        Ok(())
+    }
+}

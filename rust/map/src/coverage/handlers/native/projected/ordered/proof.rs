@@ -1,0 +1,349 @@
+//! Match immutable recipes in the original Recovery tree, prior to worker
+//! lowering. A conditional child, a yield in the recipe or a second writer
+//! must never silently become an anonymous item.
+use super::{declaration, BTreeMap, Layout, Member, Syntax, Value};
+use ums_galaxy::{transfer::Names, Token};
+
+pub(super) fn kind(method: &str) -> Option<&'static str> {
+    match method {
+        "libNtve_gf_CreateDialogItemLabel" => Some("Label"),
+        "libNtve_gf_CreateDialogItemButton" => Some("Button"),
+        "libNtve_gf_CreateDialogItemImage" => Some("Image"),
+        _ => None,
+    }
+}
+fn words(t: &[Token<'_>]) -> String {
+    t.iter().map(|t| t.text).collect()
+}
+fn at(t: &[Token<'_>], pos: &Value) -> Option<usize> {
+    t.binary_search_by_key(&(pos.as_u64()? as usize), |x| x.start)
+        .ok()
+}
+fn single<'a>(w: &'a Value, k: &str, path: &str) -> Option<&'a Value> {
+    let mut group = w[k].as_array()?.iter().filter(|r| r[0] == path);
+    let r = group.next()?;
+    group.next().is_none().then_some(r)
+}
+
+fn once(
+    tokens: &[Token<'_>],
+    function: &[Token<'_>],
+    triggers: &Value,
+    handler: &str,
+) -> Option<()> {
+    let mut fixed = triggers["fixed"]
+        .as_array()?
+        .iter()
+        .filter(|f| f[1] == handler);
+    let handle = fixed.next()?[0].as_str()?;
+    let prefix = format!(
+        "Supported\ttrigger\t{handle}\tSingle startup binding {handler}, no subscriptions."
+    );
+    if fixed.next().is_some()
+        || !triggers["report"]
+            .as_array()?
+            .iter()
+            .any(|r| r.as_str().is_some_and(|s| s.starts_with(&prefix)))
+    {
+        return None;
+    }
+    let mut executions = 0;
+    let callback = format!("\"{handler}\"");
+    if tokens.iter().filter(|t| t.text == callback).count() != 1 {
+        return None;
+    }
+    for (i, t) in tokens.iter().enumerate() {
+        if t.text == handler && (i == 0 || tokens[i - 1].text != "bool") {
+            return None;
+        }
+        if t.text != handle {
+            continue;
+        }
+        if i > 0 && tokens[i - 1].text == "trigger" && tokens.get(i + 1)?.text == ";" {
+            continue;
+        }
+        if words(tokens.get(i + 1..i + 7)?) == format!("=TriggerCreate(\"{handler}\");") {
+            continue;
+        }
+        if i < 2
+            || words(&tokens[i - 2..i]) != "TriggerExecute("
+            || words(tokens.get(i + 1..i + 7)?) != ",true,true);"
+        {
+            return None;
+        }
+        executions += 1;
+    }
+    let guard = function.iter().position(|t| t.text == "if")?;
+    let form = function.get(3)?.text;
+    let run = function.get(6)?.text;
+    let expected=format!("if({form}){{if(!((TriggerGetExecCount(TriggerGetCurrent())==0))){{returnfalse;}}}}if(!{run}){{returntrue;}}");
+    (executions > 0 && words(&function[guard..]).starts_with(&expected)).then_some(())
+}
+
+fn bound(all: &[Token<'_>], local: &[Token<'_>], index: &str, upper: usize) -> Option<()> {
+    let body = words(local);
+    let mut matching = 0;
+    for pair in local.windows(6).filter(|x| {
+        x[0].text == "const" && x[1].text == "int" && x[3].text == "=" && x[5].text == ";"
+    }) {
+        let last = pair[2].text;
+        let limit = pair[4].text;
+        if limit.parse::<usize>().ok() != Some(upper)
+            && all
+                .windows(6)
+                .filter(|x| {
+                    x[0].text == "const"
+                        && x[1].text == "int"
+                        && x[2].text == limit
+                        && x[3].text == "="
+                        && x[4].text.parse::<usize>().ok() == Some(upper)
+                        && x[5].text == ";"
+                })
+                .count()
+                != 1
+        {
+            continue;
+        }
+        for step in local.windows(6).filter(|x| {
+            x[0].text == "const"
+                && x[1].text == "int"
+                && x[3].text == "="
+                && x[4].text == "1"
+                && x[5].text == ";"
+        }) {
+            let inc = step[2].text;
+            let pattern=format!("{index}=1;for(;(({inc}>=0&&{index}<={last})||({inc}<0&&{index}>={last}));{index}+={inc}){{");
+            if body.ends_with(&pattern) {
+                matching += 1;
+            }
+        }
+    }
+    (matching == 1).then_some(())
+}
+
+pub(super) fn recover(
+    syntax: &Syntax<'_>,
+    tree: &Value,
+    triggers: &Value,
+    path: &str,
+    width: usize,
+    mut expected: BTreeMap<String, (String, usize)>,
+    imports: &Names,
+) -> Option<Layout> {
+    let t = &syntax.items;
+    let w = &tree["widgets"];
+    let family = declaration(path);
+    let summary = single(w, "windowEffects", &family)?;
+    if summary[1] != 1
+        || !summary[4].as_array()?.is_empty()
+        || !summary[2]
+            .as_array()?
+            .iter()
+            .all(|v| matches!(v.as_str(), Some("DialogSetVisible" | "DialogIsVisible")))
+        || ["destroyed", "invalidWrites"].iter().any(|k| {
+            w[*k]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|r| r == &family))
+        })
+        || ["widgetRetirements", "unprovenGetters"].iter().any(|k| {
+            w[*k]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|r| r[0] == family))
+        })
+        || imports.contains(path.split(['.', '[']).next()?)
+    {
+        return None;
+    }
+    let publication = single(w, "assignmentAxes", &family)?;
+    let getter = at(t, &publication[2])?;
+    let axis = if path.ends_with("[i0]") {
+        let [v] = publication[1].as_array()?.as_slice() else {
+            return None;
+        };
+        Some(v.as_str()?.to_owned())
+    } else if publication[1].is_null() {
+        None
+    } else {
+        return None;
+    };
+    let owner = single(w, "widgetOwners", &family)?;
+    let origin = owner[2]
+        .as_str()?
+        .strip_prefix('#')?
+        .parse::<usize>()
+        .ok()?;
+    let calls = tree["calls"].as_array()?;
+    let base = calls.iter().find(|r| r[0] == origin)?;
+    if owner[1] != "Dialog" || base[3] != "DialogCreate" || base[4] != 6 {
+        return None;
+    }
+    let start = at(t, &base[0])?;
+    let function = &tree["functions"][base[2].as_u64()? as usize];
+    let begin = at(t, &function[0])?;
+    let upper = function[1].as_u64()? as usize;
+    let finish = t.partition_point(|v| v.start < upper);
+    let body = t.get(begin..finish)?;
+    once(t, body, triggers, function[2].as_str()?)?;
+    let rhs = t.partition_point(|v| v.start < (base[1].as_u64().unwrap_or(0) as usize));
+    let target = path.replace("[i0]", &format!("[{}]", axis.as_deref().unwrap_or("")));
+    if words(t.get(rhs..getter + 4)?) != format!(";{target}=DialogLastCreated();") {
+        return None;
+    }
+    let prefix = t.get(begin..start)?;
+    if let Some(counter) = &axis {
+        if width < 2 {
+            return None;
+        }
+        bound(t, prefix, counter, width - 1)?;
+    }
+    let depth = prefix.iter().fold(0i32, |d, x| {
+        d + match x.text {
+            "{" => 1,
+            "}" => -1,
+            _ => 0,
+        }
+    });
+    if depth != 1 + i32::from(axis.is_some()) {
+        return None;
+    }
+    let end = calls
+        .iter()
+        .filter(|r| r[3] == "DialogCreate" && r[2] == base[2])
+        .filter_map(|r| at(t, &r[0]))
+        .filter(|&p| p > getter)
+        .min()?;
+    let tail = t.get(getter + 4..end)?;
+    if tail.iter().any(|x| {
+        matches!(
+            x.text,
+            "if" | "switch" | "return" | "break" | "continue" | "while" | "do" | "?"
+        )
+    }) {
+        return None;
+    }
+    let mut repeat = None;
+    let mut repeated_at = end;
+    let mut children: Vec<Member> = vec![];
+    let mut assignments = BTreeMap::new();
+    for (p, member) in &expected {
+        let dest = single(w, "assignmentAxes", &declaration(p))?;
+        let [counter] = dest[1].as_array()?.as_slice() else {
+            return None;
+        };
+        let index = counter.as_str()?;
+        if let Some(axis) = &axis {
+            if axis != index || member.1 != width {
+                return None;
+            }
+        } else {
+            let limit = member.1 - 1;
+            if repeat
+                .as_ref()
+                .is_some_and(|prev| prev != &(index.to_owned(), limit))
+            {
+                return None;
+            }
+            repeat = Some((index.to_owned(), limit));
+        }
+        let pos = at(t, &dest[2])?;
+        if pos < getter + 4 || pos >= end || assignments.insert(pos, p.clone()).is_some() {
+            return None;
+        }
+    }
+    if let Some((counter, limit)) = &repeat {
+        if tail.iter().filter(|t| t.text == "for").count() != 1 || tail.last()?.text != "}" {
+            return None;
+        }
+        repeated_at = tail.iter().position(|t| t.text == "{")? + getter + 5;
+        bound(t, t.get(begin..repeated_at)?, counter, *limit)?;
+        if tail.iter().filter(|t| t.text == counter).any(|x| {
+            let i = t.binary_search_by_key(&x.start, |t| t.start).unwrap();
+            i >= repeated_at
+                && t.get(i + 1)
+                    .is_some_and(|v| matches!(v.text, "=" | "+" | "-"))
+        }) {
+            return None;
+        }
+    } else if tail.iter().any(|t| matches!(t.text, "for" | "{" | "}")) {
+        return None;
+    }
+    if let Some(axis) = &axis {
+        if tail
+            .windows(2)
+            .any(|p| p[0].text == axis && matches!(p[1].text, "=" | "+=" | "-=" | "++" | "--"))
+        {
+            return None;
+        }
+    }
+    for call in calls.iter().filter(|r| {
+        r[2] == base[2]
+            && r[0]
+                .as_u64()
+                .is_some_and(|p| p as usize > t[getter].start && (p as usize) < t[end].start)
+    }) {
+        let name = call[3].as_str()?;
+        let i = at(t, &call[0])?;
+        if imports.contains(name) || tree["functions"].as_array()?.iter().any(|f| f[2] == name) {
+            return None;
+        }
+        if let Some(native) = kind(name) {
+            if words(t.get(i + 1..i + 6)?) != "(DialogLastCreated(),"
+                || !matches!(t[i - 1].text, ";" | "{")
+            {
+                return None;
+            }
+            children.push(Member {
+                kind: native,
+                path: None,
+                repeated: i >= repeated_at,
+            });
+        } else if name == "DialogLastCreated" {
+            kind(t.get(i.checked_sub(2)?)?.text)?;
+        } else if name == "DialogControlLastCreated" {
+            let last = children.last_mut()?;
+            if t[i - 1].text == "=" {
+                let child = assignments.remove(&i)?;
+                let (ty, _) = expected.remove(&child)?;
+                if ty != format!("c_triggerControlType{}", last.kind)
+                    || last.path.is_some()
+                    || last.repeated != repeat.is_some()
+                {
+                    return None;
+                }
+                last.path = Some(child);
+            } else if t[i - 1].text != "(" || t.get(i + 3)?.text != "," {
+                return None;
+            }
+        } else if !matches!(
+            name,
+            "Color"
+                | "ColorWithAlpha"
+                | "StringToText"
+                | "StringExternal"
+                | "PlayerGroupAll"
+                | "libNtve_gf_SetDialogItemImage"
+                | "libNtve_gf_SetDialogItemImageType"
+                | "libNtve_gf_SetDialogItemStyle"
+                | "DialogControlSetVisible"
+                | "DialogControlFadeTransparency"
+        ) {
+            return None;
+        }
+    }
+    if !expected.is_empty()
+        || !assignments.is_empty()
+        || children.is_empty()
+        || children.len() * repeat.as_ref().map_or(1, |r| r.1) > 128
+        || !children.iter().any(|m| m.path.is_none())
+    {
+        return None;
+    }
+    Some(Layout {
+        owner: path.to_owned(),
+        width,
+        axis,
+        repeat,
+        children,
+        markers: vec![],
+    })
+}

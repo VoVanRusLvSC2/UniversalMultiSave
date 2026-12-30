@@ -1,0 +1,43 @@
+bool UMSF50_Ordered@key(int umsOrderedPass) {
+    int umsOrderedIndex;
+    int umsOrderedCount=0;
+    bool umsOrderedLive;
+    string umsOrderedKey;
+    umsOrderedIndex=0;
+    while (umsOrderedIndex<@width) {
+        umsOrderedKey=@address;
+        umsOrderedLive=@owner>0;
+        if (umsOrderedPass==0) {
+            UMS_SaveInt(umsOrderedKey+"Order50",@count);
+        }
+        else {
+            umsOrderedLive=UMS_LoadBool(umsOrderedKey+"Live");
+            if (umsOrderedPass==1 && (UMS_LoadInt(umsOrderedKey+"Order50")!=@count ||
+                (umsOrderedLive && libA55E0401_gf_GuiGet("layoutdialog_"+umsOrderedKey)!="0 absolute"))) {
+                DataTableSetString(true,"UMS.Block","Invalid ordered window "+umsOrderedKey);
+                return false;
+            }
+            if (umsOrderedPass==2 && umsOrderedLive && @owner<=0) {
+                @owner=UMSF49_ResolveWindow(umsOrderedKey,@owner);
+                if (@owner<=0) { return false; }
+            }
+        }
+        if (umsOrderedLive) {
+            if (@width>1 && umsOrderedIndex==0) { return false; }
+            umsOrderedCount+=1;
+        }
+        @children
+        if (umsOrderedPass==2 && !umsOrderedLive && @owner>0) {
+            UMS_RegisterDialog(umsOrderedKey,0);
+            UMSX_DialogDestroy(@owner);
+            @owner=c_invalidDialogId;
+        }
+        if (umsOrderedPass==3 && ((@owner>0)!=umsOrderedLive ||
+            (umsOrderedLive && (DialogIsFullscreen(@owner) || DialogGetRelativeDialog(@owner)>0)))) {
+            DataTableSetString(true,"UMS.VerifyError","Ordered window mismatch "+umsOrderedKey);
+            return false;
+        }
+        umsOrderedIndex+=1;
+    }
+    return @width==1 || umsOrderedCount==0 || umsOrderedCount==@width-1;
+}
