@@ -17,6 +17,7 @@ use ums_galaxy::{
 use ums_recovery::analysis::{objects::Objects, triggers::Startup};
 
 pub struct Inventory {
+    pub dormant: ums_galaxy::inventory::widget_sites::lifetime::Handles,
     pub domains: Domains,
     pub handles: Evidence,
     pub lifetime: Lifetime,
@@ -41,6 +42,8 @@ impl Inventory {
         let life = &self.lifetime;
         json!({
             "hints":self.handles.hints,
+            "sentinels":{"dormant":self.dormant.dormant,"vacant":self.dormant.vacant,
+                "readers":self.dormant.readers,"unused":sorted(self.dormant.unused.iter())},
             "boards":sorted(self.handles.boards.iter()),
             "checkedBoards":sorted(self.checked_boards.iter()),
             "unitFields":sorted(d.units.iter()),
@@ -68,6 +71,7 @@ impl Inventory {
 }
 
 pub(super) struct Inputs<'a> {
+    pub dormant: ums_galaxy::inventory::widget_sites::lifetime::Handles,
     pub original: &'a str,
     pub fields: &'a [storage::Field],
     pub state: &'a State,
@@ -137,9 +141,16 @@ impl Inputs<'_> {
             }
         }
         let mut dispatch = std::collections::HashMap::new();
+        let mut linked_unused = Default::default();
         let members = {
             let mut tree = ast.project_tree(self.original)?;
             if tree["errors"].as_array().is_some_and(Vec::is_empty) {
+                if !self.dormant.unused.is_empty()
+                    && self.original.contains("libNtve_gf_DisplayScreenButton")
+                {
+                    linked_unused = serde_json::from_value(tree["widgets"]["unusedActions"].take())
+                        .map_err(|e| Failure::Query(e.to_string()))?;
+                }
                 if let Some(rows) = tree["state"].get("dispatch") {
                     let entries: Vec<(String, Vec<String>)> = serde_json::from_value(rows.clone())
                         .map_err(|e| Failure::Query(e.to_string()))?;
@@ -174,6 +185,8 @@ impl Inputs<'_> {
                 timers: sorted(domains.timers.iter().cloned()),
                 listeners: self.placed.iter().map(|r| json!(r)).collect(),
                 screens: self.screens,
+                unused: sorted(self.dormant.unused.iter().cloned()),
+                linked_unused,
                 observe_timers: true,
                 observe_ranges: true,
                 observe_players: true,
@@ -184,6 +197,7 @@ impl Inputs<'_> {
         )?;
         let windows = ast.timer_windows(self.original, self.included, self.actions)?;
         Ok(Inventory {
+            dormant: self.dormant,
             dispatch,
             windows,
             timer_bindings: Default::default(),

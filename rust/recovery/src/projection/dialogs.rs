@@ -6,7 +6,7 @@ use crate::analysis::panels::Panels;
 use ums_galaxy::inventory::widget_sites::slots;
 use ums_galaxy::inventory::widget_sites::{rewrite::Rewrite, Assignments, Sites, Syntax};
 
-const DESTROY: [&str; 4] = [
+pub(super) const DESTROY: [&str; 4] = [
     "DialogDestroy",
     "DialogControlDestroy",
     "DialogControlDestroyAll",

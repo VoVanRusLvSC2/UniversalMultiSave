@@ -214,6 +214,7 @@ impl Compiler<'_> {
             .into_iter()
             .map(|(name, (kind, dims))| (name, kind, dims))
             .collect();
+        let dormant = tree.dormant_widgets(&bodies[0], &scope.include, &bodies[1..])?;
         let change = tree.private_dialogs(&bodies, &paths, &mut ast)?;
         let mut files: Vec<_> = paths
             .iter()
@@ -489,6 +490,7 @@ impl Compiler<'_> {
         .map_err(Failure::InvalidPlan)?;
         presentation.finish(&mut ast, &mut output, &references)?;
         let mut inventory = inventory::Inputs {
+            dormant,
             original: &combined,
             fields: &fields,
             state: &state,
@@ -653,6 +655,33 @@ void umsSourceInit(){gt_Wave_Init();}"#;
         assert_eq!(same, shared);
         assert_eq!(skip.output.code, dynamic);
         assert!(skip.keys.is_empty());
+    }
+
+    #[test]
+    fn dormant_actions_require_an_unreferenced_callback_in_both_sources() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let tools = frontend(&root).unwrap();
+        let mut compiler = Compiler::new(&tools).unwrap();
+        let mut ast = Analysis {
+            frontend: &tools,
+            worker: &mut compiler.syntax,
+            cache: &compiler.cache,
+            policy: Policy::Memory,
+        };
+        let source = "int gv_slot = c_invalidDialogControlId; void gf_show(int p){gv_slot=p;}";
+        let live = "void InitMap(){gf_show(7);}";
+        let names = Default::default();
+        let unused = ast.dormant_widgets(source, &names, &[]).unwrap();
+        assert!(unused.unused.contains("gf_show"));
+        for (export, libraries) in [
+            (format!("{source} {live}"), vec![]),
+            (source.into(), vec![live.to_owned()]),
+            (source.into(), vec!["void DialogDestroy(int id){}".into()]),
+            (format!("{source} void broken("), vec![]),
+        ] {
+            let proof = ast.dormant_widgets(&export, &names, &libraries).unwrap();
+            assert!(proof.unused.is_empty());
+        }
     }
 
     #[test]

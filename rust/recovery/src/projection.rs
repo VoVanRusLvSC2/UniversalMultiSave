@@ -2,6 +2,7 @@
 mod callbacks;
 mod controls;
 pub(crate) mod dialogs;
+mod dormant;
 pub mod dynamic_plan;
 pub(crate) mod helpers;
 pub mod library;
