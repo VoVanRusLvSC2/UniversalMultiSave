@@ -1,0 +1,9 @@
+cell="@field"+"_"+IntToString(row);
+        if (phase==2) {
+            @name[row]=c_invalidDialogControlId;
+            if (@active) {
+                @name[row]=UMSP51_NewCell(cell,owner,@kind);
+                if (@name[row]<=0) { return false; }
+            }
+        }
+        if (!UMSP51_Cell(phase,shell,cell,owner,@name[row],@kind,@active,false,@viewer)) { return false; }

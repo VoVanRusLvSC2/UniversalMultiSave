@@ -380,6 +380,14 @@ impl Registered {
             helper!("PanelRepair49");
             helper!("PanelAudit50");
             helper!("PanelSeats50");
+        } else if self
+            .notes
+            .iter()
+            .any(|line| line.starts_with("TableShell51\t"))
+        {
+            helper!("PanelSeats50");
+        }
+        if !self.shells.is_empty() {
             self.modules
                 .extend(strings(&d["scalar"]["retained"]["surfaces"])?);
         }

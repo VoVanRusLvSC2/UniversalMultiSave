@@ -62,6 +62,7 @@ fn compare(mut native: Vec<String>, report: &str) -> io::Result<()> {
                         | "PanelRepair49"
                         | "PanelRows50"
                         | "PanelShell50"
+                        | "TableShell51"
                         | "PanelRoot49"
                         | "PanelOrder49"
                         | "GuardedClaim48"

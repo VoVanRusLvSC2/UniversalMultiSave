@@ -1,0 +1,70 @@
+// A table publishes row labels by player or by team. Markers always use
+// player indices. Keep these source indices separate from viewer remapping.
+int UMSP51_NewCell(string key,int owner,int kind) {
+    int id=UMSX_DialogControlCreate(owner,kind);
+    if (id<=0 || UMSL47_Claim(key,true,UMSL47_RegisterControl(id))!=id
+        || !UMSL48_OwnsChild(key,id,owner) || DialogControlGetDialog(id)!=owner
+        || DialogControlGetType(id)!=kind) { return 0; }
+    return id;
+}
+
+bool UMSP51_Cell(int phase,string shell,string key,int owner,int id,int kind,bool present,bool header,int marker) {
+    bool owned;
+    int seats;
+    int p=1;
+    int q;
+    int bits;
+    int required=67108880;
+    string k;
+    string m;
+    if (phase!=1) {
+        owned=UMSL47_Owns(key,true,id);
+        if (owned!=present) { return false; }
+        if (owned && (!UMSL48_OwnsChild(key,id,owner) || !UMSL47_ChildLive(id,owner)
+            || DialogControlGetType(id)!=kind)) { return false; }
+    }
+    if (phase==0) {
+        if (header) { UMSL47_Widget(key,id,true,true); }
+        return true;
+    }
+    if (phase==2) {
+        if (header && present) { UMSL47_Widget(key,id,true,false); }
+        return true;
+    }
+    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+key+"UILive")
+        || UMS_LoadBool(key+"UILive")!=present) { return false; }
+    if (!present) { return phase==1 || id==c_invalidDialogControlId; }
+    seats=UMS_LoadInt(key+"Seats48");
+    if (seats!=UMS_LoadInt(shell+"Seats47") || !UMSP50_Seats(key,id,kind,phase==1)) { return false; }
+    if (kind==c_triggerControlTypeImage) { required=7168; }
+    else if (!header) { required+=256; }
+    while (p<c_maxPlayers) {
+        if ((seats&(1<<p))!=0) {
+            k=key+"u"+IntToString(p);
+            bits=UMS_LoadInt(k+"Prop");
+            if ((bits&required)!=required || !UMS_LoadBool(k+"HasW") ||
+                UMS_LoadInt(k+"W")<=0 || UMS_LoadInt(k+"H")<=0 ||
+                UMS_LoadString(k+"pos")=="" || UMS_LoadString(k+"rel")!="" ||
+                (UMS_LoadInt(k+"Flags")&10)!=10) { return false; }
+            if (kind==c_triggerControlTypeImage && (!UMS_LoadBool(k+"HasImage") ||
+                !UMS_LoadBool(k+"HasC") || !UMS_LoadBool(k+"HasT"))) { return false; }
+            if (marker>0 && ((UMS_LoadInt(k+"Flags")&1)!=0)!=(p==marker)) { return false; }
+            if (phase==4) {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                    m="UMS.ui."+IntToString(id)+"."+IntToString(q);
+                    if (UMSX_UIFlags(id,q)!=UMS_LoadInt(k+"Flags")
+                        || !DataTableValueExists(true,m+"Prop") || DataTableGetInt(true,m+"Prop")!=bits) { return false; }
+                    if ((bits&256)!=0 && (!DataTableValueExists(true,m+"Prop256")
+                        || DataTableGetString(true,m+"Prop256")!=UMS_LoadString(k+"Prop256"))) { return false; }
+                    if (kind==c_triggerControlTypeImage && (
+                        !DataTableValueExists(true,m+"Prop1024") || DataTableGetInt(true,m+"Prop1024")!=UMS_LoadInt(k+"Prop1024")
+                        || !DataTableValueExists(true,m+"Prop2048") || DataTableGetInt(true,m+"Prop2048")!=UMS_LoadInt(k+"Prop2048")
+                        || !DataTableValueExists(true,m+"Prop4096") || DataTableGetBool(true,m+"Prop4096")!=UMS_LoadBool(k+"Prop4096"))) { return false; }
+                }
+            }
+        }
+        p+=1;
+    }
+    return true;
+}

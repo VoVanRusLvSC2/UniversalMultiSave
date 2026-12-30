@@ -269,6 +269,7 @@ fn main() -> io::Result<()> {
         }) {
             for entry in data["includes"]
                 .as_array()
+                || r.starts_with("TableShell51\t")
                 .ok_or_else(|| invalid("Missing include list"))?
             {
                 let name = entry[0]
@@ -299,6 +300,11 @@ fn main() -> io::Result<()> {
         ums_galaxy::transfer::registry::packed::owners::verify_graph(&words, &rows, true)
             .map_err(invalid)?;
         receipts = rows;
+        ums_galaxy::transfer::registry::packed::panels::tables::verify_includes(
+            &rows,
+            includes.iter().map(String::as_str),
+        )
+        .map_err(invalid)?;
     }
     let expected = parking::inventory(script.trim_start_matches('\u{feff}')).map_err(invalid)?;
     for key in actual

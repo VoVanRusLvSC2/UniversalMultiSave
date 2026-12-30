@@ -23,6 +23,7 @@ pub struct Shell {
 pub struct Inventory {
     pub shells: BTreeMap<String, Shell>,
     pub grids: BTreeMap<String, Grid>,
+    pub tables: Vec<crate::inventory::widget_sites::panels::tables::Table>,
 }
 #[derive(Default)]
 pub struct Surfaces {
@@ -72,7 +73,7 @@ fn layers(actions: &[Layer]) -> Result<String, String> {
     }
     Ok(lines.join("\n        "))
 }
-fn reserved(name: &str) -> bool {
+pub(super) fn reserved(name: &str) -> bool {
     matches!(
         name,
         "phase"
@@ -208,6 +209,7 @@ impl Inventory {
             ));
             out.signatures.insert(key, (stamp, signature));
         }
+        super::tables::emit(&self.tables, plan, fields, conflicts, &mut out)?;
         Ok(out)
     }
 }

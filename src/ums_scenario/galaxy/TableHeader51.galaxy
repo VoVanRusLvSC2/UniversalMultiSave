@@ -1,0 +1,4 @@
+cell=shell+"H"+IntToString(mode)+"_@index";
+        id=UMSL47_Epoch("UMS47.slot."+cell);
+        if (phase==2) { id=UMSP51_NewCell(cell,owner,@kind); }
+        if (!UMSP51_Cell(phase,shell,cell,owner,id,@kind,true,true,0)) { return false; }

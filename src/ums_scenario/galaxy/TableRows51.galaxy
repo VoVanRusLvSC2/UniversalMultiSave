@@ -1,0 +1,55 @@
+// Header stamps are disjoint between modes. A surviving stale integer
+// cannot select the producer of a different window generation.
+bool UMSP51_Table@key(int phase,int owner,bool live) {
+    string shell="@key";
+    int mode=0;
+    int mask=0;
+    int row=0;
+    int id;
+    bool labels;
+    bool marker;
+    string cell;
+    if (phase==0) {
+        if (UMSL48_OwnsChild(shell+"H1_0",UMSL47_Epoch("UMS47.slot."+shell+"H1_0"),owner)) { mode=1; }
+        if (UMSL48_OwnsChild(shell+"H2_0",UMSL47_Epoch("UMS47.slot."+shell+"H2_0"),owner)) {
+            if (mode!=0) { return false; }
+            mode=2;
+        }
+        while (row<@width) {
+            if (UMSL48_OwnsChild("@mark"+"_"+IntToString(row),@markers[row],owner)) { mask=mask|(1<<row); }
+            row+=1;
+        }
+        UMS_SaveInt(shell+"Mode51",mode+1);
+        UMS_SaveInt(shell+"Rows51",mask+1);
+        UMS_SaveString(shell+"Table51","@shape"+" "+IntToString(mode)+" "+IntToString(mask));
+    }
+    else {
+        mode=UMS_LoadInt(shell+"Mode51")-1;
+        mask=UMS_LoadInt(shell+"Rows51")-1;
+        if (UMS_LoadString(shell+"Table51")!="@shape"+" "+IntToString(mode)+" "+IntToString(mask)) { return false; }
+    }
+    if (mode<0 || mode>2 || live!=(mode>0) || mask<0 || (mask&1)!=0 || (mask>>@width)!=0
+        || (!live && mask!=0)) { return false; }
+    if (live) {
+        // @headers
+    }
+    row=0;
+    while (row<@width) {
+        marker=(mask&(1<<row))!=0;
+        labels=(mode==1 && marker) || (mode==2 && (row==1 || row==2));
+        // @labels
+        if (mode!=2) {
+            // @marker
+        }
+        row+=1;
+    }
+    if (mode==2) {
+        row=0;
+        while (row<@width) {
+            marker=(mask&(1<<row))!=0;
+            // @marker
+            row+=1;
+        }
+    }
+    return true;
+}

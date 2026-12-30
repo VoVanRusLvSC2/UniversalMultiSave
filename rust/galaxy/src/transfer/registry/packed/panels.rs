@@ -2,6 +2,7 @@
 //! the iteration space from the save pass and require identical bounds on
 //! prepare, both link passes, preflight and final seat readback.
 mod pair;
+pub mod tables;
 use super::{
     calls::{endpoints, lex},
     workers::{rows_of, Bodies},
@@ -333,11 +334,26 @@ pub fn verify(words: &[&str], rows: &[String]) -> Check<usize> {
     let entries = rows_of::<5>(rows, "PanelRepair49")?;
     let roots = rows_of::<3>(rows, "PanelRoot49")?;
     let shells = rows_of::<5>(rows, "PanelShell50")?;
+    let tables = rows_of::<8>(rows, "TableShell51")?;
+    if words
+        .windows(2)
+        .filter(|p| p[0] == "bool" && p[1].starts_with("UMSP51_Table"))
+        .count()
+        != tables.len()
+        || (tables.is_empty()
+            && (words.contains(&"UMSP51_Cell")
+                || rows.iter().any(|r| {
+                    r.contains("\tPaired variant table.")
+                        || r.contains("\tOrdered variant table column.")
+                })))
+    {
+        return Err("Table inventory mismatch".into());
+    }
     if words
         .windows(2)
         .filter(|p| p[0] == "bool" && p[1].starts_with("UMSP50_New"))
         .count()
-        != shells.len()
+        != shells.len() + tables.len()
     {
         return Err("Panel shell inventory mismatch".into());
     }
@@ -351,11 +367,17 @@ pub fn verify(words: &[&str], rows: &[String]) -> Check<usize> {
         {
             return Err("Unreported panel repair".into());
         }
-        return Ok(0);
+        if tables.is_empty() {
+            return Ok(0);
+        }
     }
     let ends = endpoints(words)?;
     let index = Bodies::new(words, &ends);
     let passes = Passes::load(&index, entries.len() + roots.len(), roots.len())?;
+    tables::verify(words, rows, &tables, &index, &passes)?;
+    if entries.is_empty() {
+        return Ok(tables.len());
+    }
     verify_runtime(words)?;
     let claims: HashSet<_> = rows
         .iter()
@@ -439,7 +461,7 @@ pub fn verify(words: &[&str], rows: &[String]) -> Check<usize> {
         }
     }
     grids(words, &index, rows, &hosts, &locations)?;
-    Ok(entries.len())
+    Ok(entries.len() + tables.len())
 }
 
 const HOST:&str="Closed panel host. Generation, both references, ordered reconstruction, layout, flags and mapped visibility verified.";
@@ -449,14 +471,22 @@ const HOST:&str="Closed panel host. Generation, both references, ordered reconst
 pub fn finalize(lines: &[String], report: &mut [String]) -> Check<()> {
     let roots: HashSet<_> = rows_of::<5>(report, "PanelRows50")?
         .into_iter()
-        .map(|r| r[1])
+        .map(|r| r[1].to_owned())
         .collect();
-    if roots.is_empty() {
+    let has_tables = report.iter().any(|r| r.starts_with("TableShell51\t"));
+    if roots.is_empty() && !has_tables {
         return Ok(());
     }
     let source = lines.join("\n");
     let words = lex(&source)?;
-    verify(&words, report)?;
+    if has_tables {
+        let mut proposed = report.to_vec();
+        tables::promote(&mut proposed)?;
+        verify(&words, &proposed)?;
+        report.clone_from_slice(&proposed);
+    } else {
+        verify(&words, report)?;
+    }
     let hosts: HashSet<String> = rows_of::<5>(report, "PanelShell50")?
         .into_iter()
         .filter(|s| roots.contains(s[3]))

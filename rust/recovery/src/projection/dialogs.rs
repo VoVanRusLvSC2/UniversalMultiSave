@@ -498,6 +498,20 @@ impl Analysis<'_> {
             &others,
             notes,
         )?;
+        if ["unknownRetirement", "opaqueRetirement", "all"]
+            .iter()
+            .all(|k| tree["widgets"][*k] == false)
+        {
+            panels.registered.slots.inventory.tables =
+                ums_galaxy::inventory::widget_sites::panels::tables::discover(
+                    &source,
+                    &syntax,
+                    &state,
+                    &assignments,
+                    &others,
+                    &mut indexed.suffixes,
+                );
+        }
         for key in state
             .claimed
             .iter()

@@ -2,6 +2,7 @@
 //! depends on the exact parent cell, callback block and declaration order.
 use super::{escapes, prefix, Assignments, Names, State, Syntax, Writers};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+pub mod tables;
 
 pub type Root = (String, String, usize, usize, String);
 pub type Template = (String, String, String, usize, usize, String, usize);
