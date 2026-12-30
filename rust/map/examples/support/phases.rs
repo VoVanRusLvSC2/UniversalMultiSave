@@ -137,6 +137,7 @@ pub(super) fn verify_with_layouts(
             == 1
     };
     let mut visited = HashSet::new();
+    let mut promotions = HashMap::new();
     if let Some(steps) = children
         .and_then(|c| c.get("live"))
         .and_then(|v| v.get("links"))
@@ -151,7 +152,17 @@ pub(super) fn verify_with_layouts(
             if !visited.insert(path.to_owned()) {
                 return Err(invalid(format!("Duplicate live control {path}")));
             }
-            let guards: [String; 2] = serde_json::from_value(row[2].clone())?;
+            let mut guards: [String; 2] = serde_json::from_value(row[2].clone())?;
+            let old = guards[1].clone();
+            if projected::linked_image(
+                path,
+                row[1].as_str().unwrap_or_default(),
+                row[3].as_str(),
+                &mut guards,
+                receipts,
+            )? {
+                promotions.insert(path, (old, guards[1].clone()));
+            }
             for (phase, source) in [names[1], names[6]].into_iter().zip(guards) {
                 if !matches_once(phase, &stream(&source)?) {
                     return Err(invalid(format!(
@@ -164,7 +175,13 @@ pub(super) fn verify_with_layouts(
     if let Some(loops) = children.and_then(|c| c["live"].get("loops")) {
         let rows: Vec<[String; 3]> = serde_json::from_value(loops.clone())?;
         let mut pending = visited.clone();
-        for [path, refresh, prepare] in rows {
+        for [path, refresh, mut prepare] in rows {
+            if let Some((before, after)) = promotions.remove(path.as_str()) {
+                if prepare.matches(&before).count() != 1 {
+                    return Err(invalid(format!("Missing or duplicate raw guard in {path}")));
+                }
+                prepare = prepare.replacen(&before, &after, 1);
+            }
             if !pending.remove(&path) {
                 return Err(invalid(format!("Unexpected live transfer for {path}")));
             }
@@ -177,6 +194,9 @@ pub(super) fn verify_with_layouts(
         if !pending.is_empty() {
             return Err(invalid("Missing live transfer loops"));
         }
+    }
+    if !promotions.is_empty() {
+        return Err(invalid("Missing promoted preparation loop"));
     }
     if let Some(plan) = children.and_then(|c| c["live"].get("selected")) {
         let rows: Vec<[String; 4]> = serde_json::from_value(plan["steps"].clone())?;

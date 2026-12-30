@@ -4,6 +4,100 @@
 use super::{invalid, io};
 use std::collections::{HashMap, HashSet};
 
+// The inspection artifact predates linking. An immutable anchored image
+// replaces a raw factory with an occupancy proof. Translate only that exact
+// factory, including its original owner. The packed persistent verifier also
+// checks every slot, native kind, anchor and all three bank phases.
+pub(super) fn linked_image(
+    path: &str,
+    parent: &str,
+    kind: Option<&str>,
+    guards: &mut [String; 2],
+    rows: &[String],
+) -> io::Result<bool> {
+    let image = "c_triggerControlTypeImage";
+    if kind != Some(image) {
+        return Ok(false);
+    }
+    let prefix = format!("PersistentChild50\tControl\t{path}\t");
+    let mut witnesses = rows.iter().filter_map(|s| s.strip_prefix(&prefix));
+    let Some(witness) = witnesses.next() else {
+        return Ok(false);
+    };
+    let bad = || invalid(format!("Inconsistent persistent image {path}"));
+    let (owner, slots) = witness.split_once('\t').ok_or_else(bad)?;
+    let anchor = format!("PersistentAnchor51\tControl\t{path}\t");
+    let live = format!("LiveOwnerCheck\tControl\t{path}\t{parent}");
+    let raw = format!("LiveControl48\tControl\t{path}\t");
+    if parent.is_empty()
+        || parent != owner
+        || witnesses.next().is_some()
+        || slots
+            .split(',')
+            .any(|slot| slot.split_once('=').map(|p| p.1) != Some(image))
+        || rows.iter().filter(|s| s.starts_with(&anchor)).count() != 1
+        || rows.iter().filter(|s| *s == &live).count() != 1
+        || rows.iter().any(|s| s.starts_with(&raw))
+    {
+        return Err(bad());
+    }
+    let args = format!("k,{path},{parent}");
+    let guard = |call: &str| format!("if (!{call}) {{ return; }} ");
+    let save = guard(&format!("UMSF48_LiveOwner({args},true)"));
+    let prepare = guard(&format!("UMSF48_LiveOwner({args},false)"));
+    let old_save = save.clone() + &guard(&format!("UMSF48_SaveRaw({args},{image})"));
+    let old_prepare = prepare.clone()
+        + &guard(&format!("UMSF48_CheckRaw({args},{image},false,\"\")"))
+        + &format!("{path}=UMSF48_PrepareRaw({args},{image}); ");
+    if guards != &[old_save, old_prepare] {
+        return Err(bad());
+    }
+    let key = ums_galaxy::keys::binding_key(path, "Control");
+    *guards = [
+        guard(&format!(
+            "UMSF50_PersistentChild({args},UMSF50_Kind{key}(i0),0)"
+        )) + &save,
+        prepare,
+    ];
+    Ok(true)
+}
+
+#[test]
+fn promotion_requires_an_exact_factory_and_matching_child_evidence() {
+    let rows = [
+        "LiveOwnerCheck\tControl\tx[i0]\tw[1]",
+        "PersistentChild50\tControl\tx[i0]\tw[1]\t2=c_triggerControlTypeImage",
+        "PersistentAnchor51\tControl\tx[i0]\ty[i0]\t0",
+    ]
+    .map(str::to_owned);
+    let original = [
+        "if (!UMSF48_LiveOwner(k,x[i0],w[1],true)) { return; } if (!UMSF48_SaveRaw(k,x[i0],w[1],c_triggerControlTypeImage)) { return; } ",
+        "if (!UMSF48_LiveOwner(k,x[i0],w[1],false)) { return; } if (!UMSF48_CheckRaw(k,x[i0],w[1],c_triggerControlTypeImage,false,\"\")) { return; } x[i0]=UMSF48_PrepareRaw(k,x[i0],w[1],c_triggerControlTypeImage); ",
+    ].map(str::to_owned);
+    let check = |guards: &mut [String; 2], receipts: &[String]| {
+        linked_image(
+            "x[i0]",
+            "w[1]",
+            Some("c_triggerControlTypeImage"),
+            guards,
+            receipts,
+        )
+    };
+    let mut guards = original.clone();
+    assert!(check(&mut guards, &rows).unwrap());
+    assert!(guards[0].starts_with("if (!UMSF50_PersistentChild(k,x[i0],w[1],"));
+    assert_eq!(
+        guards[1],
+        "if (!UMSF48_LiveOwner(k,x[i0],w[1],false)) { return; } "
+    );
+    assert!(check(&mut guards, &rows).is_err());
+    assert!(check(&mut original.clone(), &rows[..2]).is_err());
+    let mut wrong = rows.clone();
+    wrong[1] = wrong[1].replace("w[1]", "w[2]");
+    assert!(check(&mut original.clone(), &wrong).is_err());
+    assert!(!check(&mut original.clone(), &[]).unwrap());
+}
+
 pub(super) fn masks(rows: &[String]) -> io::Result<HashMap<&str, &str>> {
     let mut roots = HashSet::new();
     let mut masks = HashMap::new();
