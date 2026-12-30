@@ -202,6 +202,7 @@ mod presentation;
 mod registered_ui;
 mod retained_ui;
 mod scalar_ui;
+mod selected_ui;
 mod shared_ui;
 mod sight;
 mod timers;

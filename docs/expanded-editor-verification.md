@@ -526,6 +526,23 @@ definitions, assignment destinations and the packed ownership graph.
 These checks do not cover every property transfer or simulate a running
 client. Expanded publication still requires the existing build driver.
 
+## Window graph and selected UI references
+
+The native handler compiler retains both the declaration shape for dependency
+analysis and the full selector path for bank transfers. Dedicated constructors
+own their windows. The remaining typed controls resolve to window declarations
+through checked axis projections. Borrowed selections use a separate pass so
+the player index and the selected cell indices remain independent.
+
+R3296 compares the graph against 257 child edges and 41 window roots in R3055.
+The Zombie Fallen fixture contains three control selections and two dialog
+pages. The packed verifier checks capture, preflight, rebinding, helper bodies
+and readback calls. Replacing the first owner axis with the second in a copy
+of the plan failed verification in `UMS_AutoPrepareFields`.
+
+This checks generated fragments against existing packed scripts. It does
+not certify unrelated control properties or gameplay after loading.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

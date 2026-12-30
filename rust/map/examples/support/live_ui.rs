@@ -4,6 +4,11 @@ use super::{invalid, io, Value};
 
 pub(super) fn verify(plan: &Value, report: &str) -> io::Result<()> {
     let mut actual: Vec<String> = serde_json::from_value(plan["report"].clone())?;
+    if let Some(selected) = plan.get("selected") {
+        actual.extend(serde_json::from_value::<Vec<String>>(
+            selected["report"].clone(),
+        )?);
+    }
     for row in plan["links"]
         .as_array()
         .ok_or_else(|| invalid("Missing owner bindings"))?
@@ -42,6 +47,12 @@ pub(super) fn verify(plan: &Value, report: &str) -> io::Result<()> {
                         | "ProjectedSlots49"
                         | "CellRange48"
                         | "SplitChild48"
+                        | "WindowRoot49"
+                        | "WindowEdge49"
+                        | "SelectionBinding48"
+                        | "DialogSelection50"
+                        | "PageUses50"
+                        | "SelectionReadback50"
                 )
             )
         })

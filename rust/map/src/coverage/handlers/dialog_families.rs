@@ -19,7 +19,7 @@ use ums_galaxy::{
 };
 
 pub(super) struct Inputs<'a> {
-    pub selections: &'a Routes,
+    pub selections: &'a super::selected_ui::Aliases,
     pub worker_images: &'a BTreeMap<String, (String, String)>,
     pub indexed: &'a ums_galaxy::inventory::widget_sites::slots::Plan,
     pub private: &'a ums_recovery::analysis::private_widgets::Private,
@@ -509,7 +509,7 @@ pub(super) fn compile(
             reserved.insert(text(&step[0])?);
         }
     }
-    let live =
+    let mut live =
         ast.in_project(|tree| super::live_ui::compile(tree, &input, &fields, &reserved, scripts))?;
     for (name, recipe, release_image) in
         serde_json::from_value::<Vec<(String, String, bool)>>(live["windows"].clone())
@@ -520,6 +520,16 @@ pub(super) fn compile(
         let (code, _) = dialogs::constructor(&name, None, &body, &key);
         helpers.push((name, "Dialog", code));
     }
+    // A window with a dedicated constructor already owns its child lifecycle.
+    // Only the remaining windows participate in independent slot scans.
+    reserved.extend(
+        helpers
+            .iter()
+            .filter(|(_, kind, _)| *kind == "Dialog")
+            .map(|(p, _, _)| p.clone()),
+    );
+    let selected = super::selected_ui::compile(ast, &input, &fields, &reserved, &live)?;
+    live["selected"] = selected;
     let private = policy.private.into_iter().collect::<BTreeSet<_>>();
     let direct = policy.direct.into_iter().collect::<BTreeMap<_, _>>();
     Ok(

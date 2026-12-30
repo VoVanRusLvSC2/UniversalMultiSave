@@ -65,6 +65,35 @@ impl Pages {
         uses: Uses,
     ) -> Vec<PageEdit> {
         let mut edits = vec![];
+        for (field, owner, usage) in self.bindings(rows, windows, links, uses) {
+            let (path, kind, _) = &rows[field];
+            let target = &rows[owner].0;
+            let old = if kind == "int" {
+                format!("Supported\tint\t{path}\tTyped checkpoint value")
+            } else {
+                format!("Partial\tDialog\t{path}\tExisting window")
+            };
+            let mut matching = report.iter().enumerate().filter(|(_, r)| **r == old);
+            let Some((index, _)) = matching.next() else {
+                continue;
+            };
+            if matching.next().is_some() {
+                continue;
+            }
+            edits.push((field,owner,index,format!("Partial\tDialog\t{path}\tPage reference into {target}. Slot and presence checked. Requires restored owner."),usage));
+        }
+        edits
+    }
+
+    /// The native planner resolves ownership before a textual report exists.
+    pub fn bindings(
+        &self,
+        rows: &Fields,
+        windows: &Names,
+        links: Links,
+        uses: Uses,
+    ) -> Vec<(usize, usize, Option<String>)> {
+        let mut edits = vec![];
         for (dest, src) in links {
             let (Some(&field), Some(&owner)) = (self.candidates.get(&dest), self.dialogs.get(&src))
             else {
@@ -83,18 +112,6 @@ impl Pages {
             {
                 continue;
             }
-            let old = if kind == "int" {
-                format!("Supported\tint\t{path}\tTyped checkpoint value")
-            } else {
-                format!("Partial\tDialog\t{path}\tExisting window")
-            };
-            let mut matching = report.iter().enumerate().filter(|(_, r)| **r == old);
-            let Some((index, _)) = matching.next() else {
-                continue;
-            };
-            if matching.next().is_some() {
-                continue;
-            }
             let usage = uses.get(&dest).map(|values| {
                 let names = if values.is_empty() {
                     "-".to_owned()
@@ -103,7 +120,7 @@ impl Pages {
                 };
                 format!("PageUses50\t{path}\t{target}\t{names}")
             });
-            edits.push((field,owner,index,format!("Partial\tDialog\t{path}\tPage reference into {target}. Slot and presence checked. Requires restored owner."),usage));
+            edits.push((field, owner, usage));
         }
         edits
     }
@@ -154,7 +171,7 @@ pub struct Evidence {
 }
 
 impl Evidence {
-    fn readback(&mut self, field: &str, plan: &Selection, axes: &Axes) -> Result<bool, String> {
+    pub fn readback(&mut self, field: &str, plan: &Selection, axes: &Axes) -> Result<bool, String> {
         let Some(helper) = plan.readback(field, axes) else {
             return Ok(false);
         };

@@ -158,6 +158,38 @@ pub(super) fn verify_with_layouts(
             }
         }
     }
+    if let Some(plan) = children.and_then(|c| c["live"].get("selected")) {
+        let rows: Vec<[String; 4]> = serde_json::from_value(plan["steps"].clone())?;
+        for [path, save, prepare, check] in rows {
+            if !visited.insert(path.clone()) {
+                return Err(invalid(format!("Duplicate selection {path}")));
+            }
+            for (phase, source) in [(names[1], save), (names[6], prepare), (names[3], check)] {
+                if !matches_once(phase, &stream(&linked(&source)?)?) {
+                    return Err(invalid(format!("Incorrect selection {path} in {phase}")));
+                }
+            }
+        }
+        for key in ["helpers", "checks"] {
+            for code in serde_json::from_value::<Vec<String>>(plan[key].clone())? {
+                let body = linked(&code)?;
+                let tokens = stream(&body)?;
+                if tokens.is_empty()
+                    || words
+                        .windows(tokens.len())
+                        .filter(|w| *w == tokens)
+                        .take(2)
+                        .count()
+                        != 1
+                {
+                    return Err(invalid(format!(
+                        "Missing or duplicate selection {key} {}",
+                        body.lines().next().unwrap_or_default()
+                    )));
+                }
+            }
+        }
+    }
     for key in ["indexed", "scalar"] {
         let Some(plan) = children.and_then(|c| c.get(key)).filter(|v| !v.is_null()) else {
             continue;

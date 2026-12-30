@@ -519,7 +519,8 @@ pub(super) fn compile(
     let mut dims = Dimensions::new();
     let mut candidates = vec![];
     for f in fields {
-        if reserved.contains(&f.path) || input.selections.contains_key(&declaration(&f.path)) {
+        if reserved.contains(&f.path) || input.selections.routes.contains_key(&declaration(&f.path))
+        {
             continue;
         }
         dims.insert(f.path.clone(), f.axes.clone());
@@ -678,7 +679,7 @@ pub(super) fn compile(
         .collect();
     if !graph.links.is_empty() {
         let rules = Constraints {
-            selected: input.selections.clone(),
+            selected: input.selections.routes.clone(),
             builders: split.builders.keys().cloned().collect(),
             fixed: fixed(w, &graph)?,
             anchors: locations(w, "relativeControls")?,
