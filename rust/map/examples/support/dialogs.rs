@@ -72,6 +72,31 @@ pub(super) fn verify(data: &Value, script: &str) -> io::Result<()> {
             )));
         }
     }
+    for row in plan["sharedSteps"].as_array().into_iter().flatten() {
+        for key in ["constructor", "validator"] {
+            let body = row[key]
+                .as_str()
+                .ok_or_else(|| invalid("Missing shared UI helper"))?;
+            if key == "validator" && row["kind"] == "Control" && body.is_empty() {
+                continue;
+            }
+            let code = linked(body)?.replace(
+                "DataTableSetString(true,channel,",
+                "DataTableSetString(true,UMSX_TableKey(channel),",
+            );
+            let expected = stream(&code)?;
+            if expected.is_empty()
+                || words
+                    .windows(expected.len())
+                    .filter(|w| *w == expected)
+                    .take(2)
+                    .count()
+                    != 1
+            {
+                return Err(invalid(format!("Shared {key} differs for {}", row["path"])));
+            }
+        }
+    }
     let mut defs = HashMap::new();
     for (i, pair) in words.windows(3).enumerate() {
         if pair[0] == "void"

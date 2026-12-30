@@ -373,6 +373,12 @@ Across twelve inputs the compiler emitted 356 child transfers, 223 window constr
 
 The comparison uses existing R3055 archives. Twelve include-owned windows are routed to registered factories and two shared siblings are outside the scalar pass. Their full native runtime integration remains pending. These results provide no new in-game rollback measurements or changes to the Partial total.
 
+## Shared window factories (R3205 / R3206)
+
+[Shared UI](../rust/map/src/coverage/handlers/shared_ui.rs) joins constructor sites, broadcast owners and per-seat aliases before allowing retirement. The [attached button pass](../rust/map/src/coverage/handlers/shared_ui/attached.rs) also checks that the anchor is a unique label outside its parent's replay interval. A missing event route prevents publication of the entire button suffix.
+
+Unitazophobia exercised 72 shared factories. These comprise 64 constructor-family members, four attached buttons and four active captions. The comparison checks the compiled constructor and the applicable transaction fragments, including the six window validators. The field verifier requires agreement between the shared factory inventory, emitted transfers and reference diagnostics. R3205 compiled handlers for all twelve inputs and R3206 matched 9,286 field identities against R3055. This exercise covers the standalone handler artifact. End-to-end assembly and gameplay verification remain separate.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

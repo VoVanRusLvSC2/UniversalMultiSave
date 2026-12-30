@@ -53,7 +53,8 @@ fn shared_fields(
     fields: &[Field],
     imports: &Names,
     stock: &Names,
-) -> Result<(Names, Vec<String>), Failure> {
+    startup: Names,
+) -> Result<(Names, Vec<String>, Vec<Value>), Failure> {
     let mut origins = shared_hosts::Origins::new();
     for row in data["sharedUI"].as_array().into_iter().flatten() {
         origins.insert(
@@ -100,9 +101,19 @@ fn shared_fields(
         blocked.extend(object(data, key)?.keys().cloned());
     }
     let families = shared_hosts::families(source, &rows, &entries, &owners, &blocked);
-    for (_, family) in families.into_iter().collect::<BTreeMap<_, _>>() {
-        owners.insert(family.path, "Dialog".into());
-        for i in family.children {
+    let families = families.into_iter().collect::<BTreeMap<_, _>>();
+    for family in families.values() {
+        let ownership = if family.probe.is_some() {
+            "Derived"
+        } else {
+            "Named"
+        };
+        notes.push(format!(
+            "SharedUI\tDialog\t{}\t{ownership} parent",
+            family.path
+        ));
+        owners.insert(family.path.clone(), "Dialog".into());
+        for &i in &family.children {
             if entries[i].single {
                 let path = &entries[i].name;
                 owners.insert(path.clone(), "Control".into());
@@ -110,7 +121,31 @@ fn shared_fields(
             }
         }
     }
-    Ok((owners.into_keys().collect(), notes))
+    let steps = super::shared_ui::Scope {
+        data,
+        fields: &rows,
+        owners: &owners,
+        families,
+        excluded: blocked,
+        startup,
+        source,
+    }
+    .compile(&mut notes)?;
+    let available: Names = steps
+        .iter()
+        .filter_map(|s| s["path"].as_str().map(String::from))
+        .collect();
+    for note in &mut notes {
+        if note.starts_with("SharedUI\t")
+            && note
+                .split('\t')
+                .nth(2)
+                .is_some_and(|path| available.contains(path))
+        {
+            *note = note.replace("Requires live handle.", "Static constructor available.");
+        }
+    }
+    Ok((owners.into_keys().collect(), notes, steps))
 }
 
 fn workers(receipts: &[crate::gui::receipts::Receipt]) -> Workers {
@@ -164,8 +199,16 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
     for (child, row) in children {
         parents.insert(child.clone(), text(&row[0])?);
     }
-    let (shared, shared_notes) =
-        shared_fields(data, input.source, &fields, input.imports, input.stock)?;
+    let initializers: Vec<(String, String)> =
+        serde_json::from_value(input.triggers["initializers"].clone()).map_err(invalid)?;
+    let (shared, shared_notes, shared_steps) = shared_fields(
+        data,
+        input.source,
+        &fields,
+        input.imports,
+        input.stock,
+        initializers.iter().map(|(_, cb)| cb.clone()).collect(),
+    )?;
     let blocked: Names = shared.union(input.shared).cloned().collect();
     let mut layout = Layout::new(
         &fields,
@@ -216,8 +259,6 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
             profile,
         });
     }
-    let initializers: Vec<(String, String)> =
-        serde_json::from_value(input.triggers["initializers"].clone()).map_err(invalid)?;
     let links = layout.parents.clone();
     let policy = children::Inputs {
         builders: layout.builders.clone(),
@@ -403,12 +444,17 @@ pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<V
                     | "functions"
                     | "widgets"
                     | "wholeRecords"
+                    | "sharedUses"
+                    | "sharedChecks"
+                    | "attachedButtons"
+                    | "sharedComparisons"
+                    | "triggers"
             )
         })
         .collect();
     let private = policy.private.into_iter().collect::<BTreeSet<_>>();
     let direct = policy.direct.into_iter().collect::<BTreeMap<_, _>>();
     Ok(
-        json!({"captionSteps":caption_steps,"delayed":delayed,"selectors":selectors,"captions":captions,"registered":registered,"recipes":recipes,"steps":steps,"checks":checks,"readback":readback,"stages":stages,"shared":shared_notes,"helpers":helpers,"private":private,"flags":direct,"modules":policy.lines,"report":notes,"deferred":deferred}),
+        json!({"sharedSteps":shared_steps,"captionSteps":caption_steps,"delayed":delayed,"selectors":selectors,"captions":captions,"registered":registered,"recipes":recipes,"steps":steps,"checks":checks,"readback":readback,"stages":stages,"shared":shared_notes,"helpers":helpers,"private":private,"flags":direct,"modules":policy.lines,"report":notes,"deferred":deferred}),
     )
 }

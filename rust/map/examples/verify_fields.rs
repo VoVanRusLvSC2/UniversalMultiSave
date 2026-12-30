@@ -602,8 +602,44 @@ fn main() -> io::Result<()> {
     sight::verify(&data, &report)?;
     let family = &data["fieldInventory"]["dialogBuilders"];
     let notes: Vec<String> = serde_json::from_value(family["report"].clone())?;
+    let shared: Vec<String> = serde_json::from_value(family["shared"].clone())?;
+    let reference: std::collections::HashSet<_> = report.lines().collect();
+    for row in &shared {
+        if !reference.contains(row.as_str()) {
+            return Err(invalid(format!("Unexpected shared evidence {row}")));
+        }
+    }
+    let mut factories: Vec<_> = notes
+        .iter()
+        .chain(&shared)
+        .map(String::as_str)
+        .filter(|s| s.starts_with("SharedFactory\t"))
+        .filter_map(|s| s.split('\t').nth(2))
+        .collect();
+    let mut emitted: Vec<_> = family["sharedSteps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| r["path"].as_str())
+        .chain(
+            family["captions"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(p, _)| p.as_str()),
+        )
+        .collect();
+    factories.sort_unstable();
+    emitted.sort_unstable();
+    if factories != emitted {
+        return Err(invalid("Shared constructors and emitted steps differ"));
+    }
     let claims = |line: &str| {
-        line.starts_with("ChildPresence48\t")
+        line.starts_with("Shared")
+            || line.starts_with("AttachedButton50\t")
+            || line.starts_with("BroadcastButton50\t")
+            || line.starts_with("DerivedArt50\t")
+            || line.starts_with("ChildPresence48\t")
             || line.starts_with("ChildRebind\t")
             || line.starts_with("DelayedClick49\t")
             || line.starts_with("ActiveCaption50\t")
@@ -611,6 +647,7 @@ fn main() -> io::Result<()> {
     };
     let mut actual_claims = notes
         .iter()
+        .chain(&shared)
         .map(String::as_str)
         .filter(|s| claims(s))
         .collect::<Vec<_>>();

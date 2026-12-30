@@ -133,6 +133,41 @@ pub(super) fn verify_with_layouts(
             == 1
     };
     let mut visited = HashSet::new();
+    if let Some(rows) = children.and_then(|c| c.get("sharedSteps")) {
+        for row in rows
+            .as_array()
+            .ok_or_else(|| invalid("Invalid shared UI plan"))?
+        {
+            let path = row["path"]
+                .as_str()
+                .ok_or_else(|| invalid("Missing shared field"))?;
+            if !visited.insert(path.to_owned()) {
+                return Err(invalid(format!("Duplicate shared transfer {path}")));
+            }
+            for (key, phase) in [
+                ("save", names[1]),
+                ("check", names[3]),
+                ("prepare", names[6]),
+                ("restore", names[2]),
+                ("readback", names[7]),
+            ] {
+                let body = row[key]
+                    .as_str()
+                    .ok_or_else(|| invalid(format!("Missing {key} for {path}")))?;
+                if body.is_empty()
+                    && ((key == "restore" && row["kind"] == "Control")
+                        || (key == "readback" && row["kind"] == "Dialog"))
+                {
+                    continue;
+                }
+                if !matches_once(phase, &stream(&linked(body)?)?) {
+                    return Err(invalid(format!(
+                        "Shared {key} differs in {phase} for {path}"
+                    )));
+                }
+            }
+        }
+    }
     if let Some(records) = children.and_then(|c| c.get("captionSteps")) {
         let rows: Vec<[String; 5]> = serde_json::from_value(records.clone())?;
         for [path, save, check, prepare, readback] in rows {

@@ -199,7 +199,15 @@ impl Inputs<'_> {
             if self.original.contains("PlayerGroupNextPlayer")
                 && tree["errors"].as_array().is_some_and(Vec::is_empty)
             {
-                for key in ["sharedUI", "sharedFactories"] {
+                for key in [
+                    "sharedUI",
+                    "sharedFactories",
+                    "sharedUses",
+                    "sharedChecks",
+                    "attachedButtons",
+                    "sharedComparisons",
+                    "triggers",
+                ] {
                     if let Some(value) = tree.get(key) {
                         dialogs[key] = value.clone();
                     }
