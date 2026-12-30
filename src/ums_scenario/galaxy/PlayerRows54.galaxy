@@ -1,0 +1,68 @@
+// Preserve the original draw order, including anonymous headings and names.
+// The roster is the set of occupied indices at capture, not today's players.
+bool UMSF54_PlayerCells@key(int umsRowPass,bool umsRowLive,int umsRowMask) {
+    int umsRowSeat=0;
+    bool umsRowPresent;
+    @headers
+    while (umsRowSeat<@width) {
+        umsRowPresent=(umsRowMask&(1<<umsRowSeat))!=0;
+        @columns
+        umsRowSeat+=1;
+    }
+    return true;
+}
+
+bool UMSF54_PlayerRows@key(int umsRowPass) {
+    string umsRowKey="@key";
+    int umsRowSeat=0;
+    int umsRowCurrent=0;
+    int umsRowMask;
+    bool umsRowLive=@owner>0;
+    int umsRowFrames;
+    int umsRowIndex=1;
+    bool umsRowParked=false;
+    string umsRowFrame;
+    while (umsRowSeat<@width) {
+        if (@first[umsRowSeat]>0) { umsRowCurrent|=1<<umsRowSeat; }
+        umsRowSeat+=1;
+    }
+    if (umsRowPass==0) {
+        if (!umsRowLive && umsRowCurrent!=0) { return false; }
+        UMS_SaveInt(umsRowKey+"Rows54",umsRowCurrent+1);
+        return UMSF54_PlayerCells@key(0,umsRowLive,umsRowCurrent);
+    }
+    umsRowMask=UMS_LoadInt(umsRowKey+"Rows54")-1;
+    umsRowLive=UMS_LoadBool(umsRowKey+"Live");
+    if (umsRowPass==1) {
+        if (umsRowMask<0 || (umsRowMask>>@width)!=0 || (!umsRowLive && umsRowMask!=0) ||
+            !UMSF49_WindowRecord(umsRowKey) ||
+            (umsRowLive && libA55E0401_gf_GuiGet("layoutdialog_"+umsRowKey)!="0 absolute")) { return false; }
+        umsRowFrames=UMS_LoadInt("UW18Count");
+        if (umsRowFrames<0 || umsRowFrames>@capacity) { return false; }
+        while (umsRowIndex<=umsRowFrames) {
+            umsRowFrame="UW18_"+IntToString(umsRowIndex)+"_";
+            if (UMS_LoadInt(umsRowFrame+"owner")==@worker) {
+                if (umsRowParked || umsRowLive || UMS_LoadInt(umsRowFrame+"step")!=1) { return false; }
+                umsRowParked=true;
+            }
+            umsRowIndex+=1;
+        }
+    }
+    if (umsRowPass==2) {
+        // Recreate the whole layer on roster changes. Appending a missing
+        // earlier row after a surviving one would reverse its draw order.
+        if (@owner>0 && (!umsRowLive || umsRowMask!=umsRowCurrent)) {
+            if (!UMSF54_PlayerCells@key(2,false,0)) { return false; }
+            UMS_RegisterDialog(umsRowKey,0);
+            UMSX_DialogDestroy(@owner);
+            @owner=c_invalidDialogId;
+        }
+        if (umsRowLive && @owner<=0) {
+            @owner=UMSF49_ResolveWindow(umsRowKey,@owner);
+            if (@owner<=0) { return false; }
+        }
+    }
+    if (umsRowPass==3 && (umsRowCurrent!=umsRowMask || (@owner>0)!=umsRowLive ||
+        (umsRowLive && (DialogIsFullscreen(@owner) || DialogGetRelativeDialog(@owner)>0)))) { return false; }
+    return UMSF54_PlayerCells@key(umsRowPass,umsRowLive,umsRowMask);
+}

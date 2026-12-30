@@ -34,6 +34,26 @@ pub(super) fn verify(plan: &Value, report: &str) -> io::Result<()> {
             constructed["report"].clone(),
         )?);
     }
+    // The Rust-only delayed worker proof emits a roster receipt. Its
+    // concrete operations are independently checked in verify_handlers.
+    for record in report
+        .lines()
+        .filter_map(|s| s.strip_prefix("PlayerRows54\t"))
+    {
+        let parts = record.split('\t').collect::<Vec<_>>();
+        let ["Dialog", owner, _, _, _, _, list] = parts.as_slice() else {
+            return Err(invalid("Malformed row family"));
+        };
+        let count = list.split(',').count();
+        actual.push(format!("WindowRoot49\tDialog\t{owner}\t{count}"));
+        for child in list.split(',') {
+            actual.extend([
+                format!("WindowEdge49\tControl\t{child}\t{owner}\t{owner}"),
+                format!("LiveOwnerCheck\tControl\t{child}\t{owner}"),
+                format!("LiveControl48\tControl\t{child}\t{owner}\tc_triggerControlTypeLabel"),
+            ]);
+        }
+    }
     let mut atomic = std::collections::HashSet::new();
     if let Some(startup) = plan.get("startup") {
         actual.extend(serde_json::from_value::<Vec<String>>(

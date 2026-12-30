@@ -19,11 +19,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use ums_galaxy::{
     calls::Syntax, keys::binding_key, source::ScalarText, transfer::registry::layout::declaration,
 };
+mod players;
+pub(in super::super) use players::PlayerRows;
 mod proof;
 #[cfg(test)]
 mod tests;
 
-pub(in super::super) struct Ordered(Vec<Layout>);
+pub(in super::super) struct Ordered(Vec<Layout>, Vec<PlayerRows>);
 
 struct Layout {
     owner: String,
@@ -61,7 +63,7 @@ impl Projected {
         schedule: &Schedule,
         existing: &mut super::super::existing::Existing,
     ) -> Result<Ordered, String> {
-        let mut result = Ordered(vec![]);
+        let mut result = Ordered(vec![], std::mem::take(&mut self.players));
         if self.windows.is_empty()
             || module.output.runtime.frames.script.is_empty()
             || !self
@@ -456,7 +458,10 @@ impl Layout {
 
 impl Ordered {
     pub(in super::super) fn signatures(&self) -> impl Iterator<Item = String> + '_ {
-        self.0.iter().map(|layout| layout.code())
+        self.0
+            .iter()
+            .map(|layout| layout.code())
+            .chain(self.1.iter().map(PlayerRows::code))
     }
 
     pub(in super::super) fn install(
@@ -467,7 +472,7 @@ impl Ordered {
         report: &mut Vec<String>,
         workers: &mut String,
     ) -> Result<(), String> {
-        if self.0.is_empty() {
+        if self.0.is_empty() && self.1.is_empty() {
             return Ok(());
         }
         let source = ScalarText::new(workers);
@@ -492,6 +497,12 @@ impl Ordered {
                 layout.width,
                 layout.children.iter().filter(|m| !m.alternate).count()
             ));
+        }
+        for table in &self.1 {
+            table.install(lines, checks, hooks, report);
+            for (pos, mark) in &table.markers {
+                edits.push((source.slice(0, *pos).len(), mark));
+            }
         }
         edits.sort_unstable_by_key(|e| e.0);
         for (byte, mark) in edits.into_iter().rev() {

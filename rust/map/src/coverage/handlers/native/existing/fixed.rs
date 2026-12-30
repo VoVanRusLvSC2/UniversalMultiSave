@@ -242,6 +242,48 @@ impl Existing {
                 fixed.insert(field.path.clone(), window);
             }
         }
+        // A delayed player table has no physical window until its startup
+        // worker wakes. Claim every column and the parent together.
+        if module.includes.is_empty() && module.linking.imports.is_empty() {
+            for field in &fields {
+                let owner = &field.path;
+                if !field.axes.is_empty()
+                    || self.kind(owner) != Some("Dialog")
+                    || fixed.contains_key(owner)
+                    || self.builders.contains(owner)
+                    || projected.kind(owner).is_some()
+                {
+                    continue;
+                }
+                let frames = &module.output.runtime.frames;
+                let Some(table) = facts.player_rows(owner, &module.triggers, &frames.workers)
+                else {
+                    continue;
+                };
+                if !table.columns.iter().all(|path| {
+                    self.kind(path) == Some("Control")
+                        && projected.kind(path).is_none()
+                        && dialogs.get(path).is_none()
+                        && !schedule.branches.contains_key(path)
+                        && !module.linking.sparse.contains(path)
+                        && module.empty_ui["external"].get(declaration(path)).is_none()
+                        && schedule.fields.iter().any(|f| {
+                            f.kind == "Control"
+                                && f.path == *path
+                                && f.axes == [("i0".into(), table.width.to_string())]
+                        })
+                }) {
+                    continue;
+                }
+                let members = table.columns.clone();
+                if projected.bind_player_rows(table, &frames.script)? {
+                    self.handles.remove(owner);
+                    for path in members {
+                        self.handles.remove(&path);
+                    }
+                }
+            }
+        }
         // Resolve anchors after direct roots regardless of declaration order.
         // This path uses the projected graph's own live child registrations.
         for field in fields {

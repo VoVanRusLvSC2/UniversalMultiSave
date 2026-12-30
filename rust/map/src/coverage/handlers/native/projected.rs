@@ -1,6 +1,7 @@
 //! Link the same Recovery owner projections used for inspection to the phase
 //! router. A surviving-only link can check its owner but cannot allocate.
 mod ordered;
+pub(super) use ordered::PlayerRows;
 #[path = "panel_proofs.rs"]
 mod panel_proofs;
 #[path = "persistent_controls.rs"]
@@ -21,6 +22,7 @@ use ums_galaxy::transfer::{
 
 #[derive(Default)]
 pub(super) struct Projected {
+    players: Vec<PlayerRows>,
     controls: BTreeMap<String, (Owner, surface::Control)>,
     windows: BTreeMap<String, surface::Dialog>,
     retained: BTreeMap<String, super::existing::Window>,

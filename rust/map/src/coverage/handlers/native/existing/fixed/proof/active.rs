@@ -16,7 +16,7 @@ const EDIT: &str = "c_triggerControlTypeEditBox";
 const BUTTON: &str = "c_triggerControlTypeButton";
 
 impl Index<'_> {
-    fn eat(&self, mut i: usize, pattern: &str) -> Option<usize> {
+    pub(super) fn eat(&self, mut i: usize, pattern: &str) -> Option<usize> {
         for word in ums_galaxy::tokens(pattern) {
             if self.at(i) != word.ok()?.text {
                 return None;
@@ -25,7 +25,7 @@ impl Index<'_> {
         }
         Some(i)
     }
-    fn statement_end(&self, i: usize, name: &str, n: u64) -> Option<usize> {
+    pub(super) fn statement_end(&self, i: usize, name: &str, n: u64) -> Option<usize> {
         let c = self.calls.get(&self.terms.get(i)?.start)?;
         if c[3] != name || c[4] != n {
             return None;
@@ -34,7 +34,7 @@ impl Index<'_> {
         let j = self.terms.partition_point(|t| t.start < end);
         (j > i && self.at(j) == ";" && self.terms[j - 1].end == end).then_some(j + 1)
     }
-    fn active_loop(&self, i: usize) -> Option<(&str, &str, usize)> {
+    pub(super) fn active_loop(&self, i: usize) -> Option<(&str, &str, usize)> {
         let group = self.at(i);
         let k = self.eat(i, &format!("{group}=PlayerGroupActive();"))?;
         let var = self.at(k);

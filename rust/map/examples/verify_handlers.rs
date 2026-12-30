@@ -20,6 +20,8 @@ mod library;
 mod ordered;
 #[path = "support/persistent.rs"]
 mod persistent;
+#[path = "support/player_rows.rs"]
+mod player_rows;
 
 /// Compare full helper bodies. Whitespace and comments can change when a
 /// script is packed, but branch order, literals and call targets must agree.
@@ -249,10 +251,11 @@ fn main() -> io::Result<()> {
                 .map_err(invalid)?;
         }
         camera::verify(&data, &words, &rows)?;
+        ums_galaxy::transfer::registry::packed::speed::verify(&words, &rows).map_err(invalid)?;
         persistent::verify(&words, &rows)?;
         library::grid_handlers(&data, &words, &rows)?;
-        ums_galaxy::transfer::registry::packed::speed::verify(&words, &rows).map_err(invalid)?;
         ordered::verify(&words, &rows)?;
+        player_rows::verify(&words, &rows)?;
         if rows.iter().any(|row| row.starts_with("StagedWindow53\t"))
             || words.contains(&"UMSF53_StagedWindow")
         {
@@ -266,10 +269,10 @@ fn main() -> io::Result<()> {
                 || r.starts_with("VisionRetired50\t")
                 || r.starts_with("PlacementField51\t")
                 || r.starts_with("TintField52\t")
+                || r.starts_with("TableShell51\t")
         }) {
             for entry in data["includes"]
                 .as_array()
-                || r.starts_with("TableShell51\t")
                 .ok_or_else(|| invalid("Missing include list"))?
             {
                 let name = entry[0]
@@ -297,14 +300,14 @@ fn main() -> io::Result<()> {
         // A panel may be referenced by a suspended worker. Its frame and
         // capability evidence belong to the full report, outside UI rows.
         ums_galaxy::transfer::registry::packed::panels::verify(&words, &rows).map_err(invalid)?;
-        ums_galaxy::transfer::registry::packed::owners::verify_graph(&words, &rows, true)
-            .map_err(invalid)?;
-        receipts = rows;
         ums_galaxy::transfer::registry::packed::panels::tables::verify_includes(
             &rows,
             includes.iter().map(String::as_str),
         )
         .map_err(invalid)?;
+        ums_galaxy::transfer::registry::packed::owners::verify_graph(&words, &rows, true)
+            .map_err(invalid)?;
+        receipts = rows;
     }
     let expected = parking::inventory(script.trim_start_matches('\u{feff}')).map_err(invalid)?;
     for key in actual

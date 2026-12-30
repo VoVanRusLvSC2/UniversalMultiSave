@@ -19,6 +19,7 @@ mod children;
 mod consumers;
 mod custom;
 mod loop_cells;
+mod players;
 mod publisher;
 mod relative;
 mod shared_parent;

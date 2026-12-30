@@ -4,7 +4,7 @@ use super::{invalid, io, phases::stream};
 use std::collections::{BTreeMap, BTreeSet};
 use ums_galaxy::keys::binding_key;
 
-fn once(words: &[&str], code: &str) -> io::Result<usize> {
+pub(super) fn once(words: &[&str], code: &str) -> io::Result<usize> {
     let snippet = stream(code)?;
     let mut sites = words
         .windows(snippet.len())
@@ -204,7 +204,7 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
         return Err(invalid("Unowned conditional layer"));
     }
     let helper = "UMSF50_OrderedChild";
-    if !handlers.is_empty() {
+    if !handlers.is_empty() || rows.iter().any(|r| r.starts_with("PlayerRows54\tDialog\t")) {
         handlers.insert(helper.to_owned());
     }
     let actual = words
