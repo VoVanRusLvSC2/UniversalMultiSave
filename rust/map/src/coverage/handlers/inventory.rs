@@ -17,6 +17,7 @@ use ums_galaxy::{
 use ums_recovery::analysis::{objects::Objects, triggers::Startup};
 
 pub struct Inventory {
+    pub dialogs: Value,
     pub empty: Routes,
     pub reset: Routes,
     pub stock: Names,
@@ -70,6 +71,7 @@ impl Inventory {
             "sentinels":{"dormant":self.dormant.dormant,"vacant":self.dormant.vacant,
                 "readers":self.dormant.readers,"unused":sorted(self.dormant.unused.iter())},
             "boards":sorted(self.handles.boards.iter()),
+            "dialogBuilders":self.dialogs,
             "checkedBoards":sorted(self.checked_boards.iter()),
             "unitFields":sorted(d.units.iter()),
             "timerFields":sorted(d.timers.iter()),
@@ -96,6 +98,7 @@ impl Inventory {
 }
 
 pub(super) struct Inputs<'a> {
+    pub labels: &'a ums_galaxy::frames::scroll::Claims,
     pub dormant: ums_galaxy::inventory::widget_sites::lifetime::Handles,
     pub original: &'a str,
     pub folder: &'a std::path::Path,
@@ -180,8 +183,28 @@ impl Inputs<'_> {
         });
         let mut empty = Routes::new();
         let mut reset = Routes::new();
+        let mut dialogs;
         let members = {
             let mut tree = ast.project_tree(self.original)?;
+            dialogs = ast.dialog_builders(self.original, &tree, self.included, self.labels)?;
+            for key in [
+                "activeCaptions",
+                "startupEdges",
+                "sharedStartup",
+                "functions",
+                "wholeRecords",
+            ] {
+                dialogs[key] = tree[key].clone();
+            }
+            if self.original.contains("PlayerGroupNextPlayer")
+                && tree["errors"].as_array().is_some_and(Vec::is_empty)
+            {
+                for key in ["sharedUI", "sharedFactories"] {
+                    if let Some(value) = tree.get(key) {
+                        dialogs[key] = value.clone();
+                    }
+                }
+            }
             if tree["errors"].as_array().is_some_and(Vec::is_empty) {
                 for (key, target) in [
                     ("emptyHandles", &mut empty),
@@ -220,6 +243,8 @@ impl Inputs<'_> {
                         .map_err(|e| Failure::Query(e.to_string()))?;
                     dispatch.extend(entries);
                 }
+                // Transfer the linked AST only after the layout and dormant passes.
+                dialogs["widgets"] = tree["widgets"].take();
                 let mut read = |key: &str| {
                     tree.get_mut(key)
                         .map(|v| names(v.take()))
@@ -262,6 +287,7 @@ impl Inputs<'_> {
         )?;
         let windows = ast.timer_windows(self.original, self.included, self.actions)?;
         Ok(Inventory {
+            dialogs,
             empty,
             reset,
             stock,

@@ -44,6 +44,7 @@ pub(super) fn steps(rows: Vec<Field>, plan: &Plan, router: &Router) -> Result<Ve
 pub struct Groups {
     pub(super) values: Vec<Field>,
     pub clocks: Vec<Field>,
+    pub(super) dialogs: Vec<Field>,
     pub(super) areas: Vec<Field>,
     pub(super) media: Vec<Field>,
 }
@@ -57,6 +58,7 @@ pub fn classify(fields: &[Field], decl: &Declarations) -> Result<Groups, String>
             "region" => &mut groups.areas,
             "timer" | "TimerWindow" => &mut groups.clocks,
             "sound" | "actor" | "Cutscene" | "Objective" => &mut groups.media,
+            "Dialog" => &mut groups.dialogs,
             "Control" => &mut groups.values,
             _ if codecs::policy(&kind) == "ValueCodec" => &mut groups.values,
             _ => continue,

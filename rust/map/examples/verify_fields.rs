@@ -600,6 +600,78 @@ fn main() -> io::Result<()> {
     area_aliases(&data, &report)?;
     area_transfers(&data, &report)?;
     sight::verify(&data, &report)?;
+    let family = &data["fieldInventory"]["dialogBuilders"];
+    let notes: Vec<String> = serde_json::from_value(family["report"].clone())?;
+    let claims = |line: &str| {
+        line.starts_with("ChildPresence48\t")
+            || line.starts_with("ChildRebind\t")
+            || line.starts_with("DelayedClick49\t")
+            || line.starts_with("WindowPreset\t")
+    };
+    let mut actual_claims = notes
+        .iter()
+        .map(String::as_str)
+        .filter(|s| claims(s))
+        .collect::<Vec<_>>();
+    let mut expected_claims = report.lines().filter(|s| claims(s)).collect::<Vec<_>>();
+    actual_claims.sort_unstable();
+    expected_claims.sort_unstable();
+    if actual_claims != expected_claims {
+        return Err(invalid(format!(
+            "Constructor evidence differs: {} native, {} reference",
+            actual_claims.len(),
+            expected_claims.len()
+        )));
+    }
+    let children: std::collections::HashSet<_> = family["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s[0].as_str())
+        .collect();
+    let scoped = |s: &str| {
+        (s.starts_with("Builder")
+            || matches!(
+                s.split('\t').next(),
+                Some(
+                    "StagedInheritance49"
+                        | "StagedChild49"
+                        | "ChildClick49"
+                        | "ChildChecked49"
+                        | "ChildPointer50"
+                )
+            ))
+            && s.split('\t').nth(2).is_some_and(|p| children.contains(p))
+    };
+    let mut native: Vec<_> = notes
+        .iter()
+        .map(String::as_str)
+        .filter(|s| scoped(s))
+        .collect();
+    let mut reference: Vec<_> = report.lines().filter(|s| scoped(s)).collect();
+    native.sort_unstable();
+    reference.sort_unstable();
+    if native != reference {
+        return Err(invalid(format!(
+            "Builder evidence differs: {} native, {} reference",
+            native.len(),
+            reference.len()
+        )));
+    }
+    for path in family["registered"].as_array().into_iter().flatten() {
+        let name = path
+            .as_str()
+            .ok_or_else(|| invalid("Invalid registered window"))?;
+        let prefix = format!("ScalarWidgetFactory\tDialog\t{name}\t");
+        if !report.lines().any(|line| line.starts_with(&prefix)) {
+            return Err(invalid(format!("No include constructor for {name}")));
+        }
+    }
+    for note in notes.iter().filter(|s| s.starts_with("DialogLifetime\t")) {
+        if !report.lines().any(|line| line == note) {
+            return Err(invalid(format!("Unexpected retirement {note}")));
+        }
+    }
     sentinels(&data, &report)?;
     let expected = paths(&report);
     // External bank handles are diagnostics, never portable field values.

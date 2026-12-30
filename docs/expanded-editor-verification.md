@@ -365,6 +365,14 @@ Run `verify_fields handlers.json report.tsv` to compare grid order, source recip
 
 All 12 R3172 artifacts passed against R3055. The comparison covered 14 revealer fields and 132 camera sites across seven maps with camera bounds changes. The test checks generated code. It cannot confirm what each player actually sees after loading.
 
+## Native child controls and dispatch (R3194 / R3195)
+
+The standalone compiler joins Recovery constructor candidates with the emitted worker receipts. [Dialog families](../rust/map/src/coverage/handlers/dialog_families.rs) select one owner per child before emitting capture, preflight, preparation and readback. [Binding evidence](../rust/map/src/coverage/handlers/dialog_bindings.rs) checks constructor cursor ownership, list journals, wildcard listeners, delayed clicks and selector arrays. Active-player captions are split from the parent recipe to prevent double creation.
+
+Across twelve inputs the compiler emitted 356 child transfers, 223 window constructors and 177 private retirement helpers. The packed comparison checks the executable tokens of these helpers and the corresponding child operations in their transaction phases. The TSV comparison checks field identity and the builder and event evidence for those children. This includes 92 typed builder records. A separate negative test changes a delayed target or duplicates the handler and requires verification to fail.
+
+The comparison uses existing R3055 archives. Twelve include-owned windows are routed to registered factories and two shared siblings are outside the scalar pass. Their full native runtime integration remains pending. These results provide no new in-game rollback measurements or changes to the Partial total.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

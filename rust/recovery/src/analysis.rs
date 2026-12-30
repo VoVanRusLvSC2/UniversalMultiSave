@@ -45,6 +45,7 @@ mod tables;
 mod user_fields;
 pub mod windows;
 pub use runtime::PublishedUi;
+mod dialog_builders;
 pub mod sight;
 pub mod triggers;
 mod visual;

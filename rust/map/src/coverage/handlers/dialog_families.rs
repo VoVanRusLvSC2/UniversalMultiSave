@@ -1,0 +1,384 @@
+//! Select complete constructor families before emitting a retirement helper.
+//! A child belonging to a shared factory or XML layout has a separate owner.
+use super::{Analysis, Failure};
+use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use ums_galaxy::{
+    inventory::{
+        dialog_projection::{Layout, Preset},
+        dialogs::{Control, Edge, Staged, Workers},
+        policy::Field,
+    },
+    keys::binding_key,
+    transfer::{
+        dialogs::{self, children},
+        shared_hosts,
+        surface::{Control as Widget, Position},
+        Names, Phase, Plan, Routes,
+    },
+};
+
+pub(super) struct Inputs<'a> {
+    pub labels: &'a ums_galaxy::frames::scroll::Claims,
+    pub projection: &'a Value,
+    pub source: &'a str,
+    pub receipts: &'a [crate::gui::receipts::Receipt],
+    pub dialogs: Vec<Field>,
+    pub controls: &'a [Field],
+    pub imports: &'a Names,
+    pub shared: &'a Names,
+    pub stock: &'a Names,
+    pub triggers: &'a Value,
+}
+
+fn object<'a>(data: &'a Value, key: &str) -> Result<&'a Map<String, Value>, Failure> {
+    data[key]
+        .as_object()
+        .ok_or_else(|| Failure::Query(format!("Missing dialog section {key}")))
+}
+pub(super) fn text(v: &Value) -> Result<String, Failure> {
+    v.as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| Failure::Query("Expected dialog expression".into()))
+}
+pub(super) fn invalid(e: serde_json::Error) -> Failure {
+    Failure::Query(e.to_string())
+}
+
+/// Resolve shared array assignments before allowing a scalar sibling to
+/// use an independent constructor. A group is valid only as a whole.
+fn shared_fields(
+    data: &Value,
+    source: &str,
+    fields: &[Field],
+    imports: &Names,
+    stock: &Names,
+) -> Result<(Names, Vec<String>), Failure> {
+    let mut origins = shared_hosts::Origins::new();
+    for row in data["sharedUI"].as_array().into_iter().flatten() {
+        origins.insert(
+            text(&row[0])?,
+            (
+                text(&row[1][0])?,
+                serde_json::from_value(row[1][1].clone()).map_err(invalid)?,
+            ),
+        );
+    }
+    if origins.is_empty() {
+        return Ok(Default::default());
+    }
+    let rows = fields
+        .iter()
+        .filter(|f| f.axes.len() < 2)
+        .map(|f| shared_hosts::Field {
+            path: f.path.clone(),
+            kind: f.kind.clone(),
+            width: f.axes.first().map(|(_, n)| n.clone()),
+        })
+        .collect::<Vec<_>>();
+    let mut owners = Routes::new();
+    let mut notes = vec![];
+    for (path, kind, note) in shared_hosts::bindings(&rows, &origins, imports, stock) {
+        owners.insert(path, kind);
+        notes.push(note);
+    }
+    if owners.is_empty() {
+        return Ok(Default::default());
+    }
+    let mut entries = vec![];
+    for row in data["sharedFactories"].as_array().into_iter().flatten() {
+        let meta = &row[1];
+        entries.push(shared_hosts::Descriptor {
+            name: text(&row[0])?,
+            parent: text(&meta["parent"])?,
+            field: meta["field"].as_str().map(str::to_owned),
+            single: meta["single"].as_bool().unwrap_or(false),
+        });
+    }
+    let mut blocked: Names = imports.union(stock).cloned().collect();
+    for key in ["private", "staged_images"] {
+        blocked.extend(object(data, key)?.keys().cloned());
+    }
+    let families = shared_hosts::families(source, &rows, &entries, &owners, &blocked);
+    for (_, family) in families.into_iter().collect::<BTreeMap<_, _>>() {
+        owners.insert(family.path, "Dialog".into());
+        for i in family.children {
+            if entries[i].single {
+                let path = &entries[i].name;
+                owners.insert(path.clone(), "Control".into());
+                notes.push(format!("SharedUI\tControl\t{path}\tSingle sibling"));
+            }
+        }
+    }
+    Ok((owners.into_keys().collect(), notes))
+}
+
+fn workers(receipts: &[crate::gui::receipts::Receipt]) -> Workers {
+    let mut result = Workers::default();
+    for receipt in receipts {
+        let mut edges = Vec::new();
+        let mut slots = std::collections::HashMap::new();
+        for (slot, (path, child)) in &receipt.targets {
+            let edge = if *child {
+                Edge::Child(path.clone())
+            } else {
+                Edge::Parent(path.clone())
+            };
+            // Reassignment changes a destination, not its first publication order.
+            let i = *slots.entry(slot).or_insert(edges.len());
+            if i == edges.len() {
+                edges.push(edge);
+            } else {
+                edges[i] = edge;
+            }
+        }
+        if let Some(profile) = &receipt.profile {
+            edges.push(Edge::Profile(profile.clone()));
+        }
+        result.record(receipt.handle.clone(), edges);
+    }
+    result
+}
+
+fn control(child: &str, row: &Value) -> Result<Control, Failure> {
+    Ok(Control {
+        child: child.to_string(),
+        callback: text(&row[0])?,
+        trigger: text(&row[1])?,
+        kind: text(&row[2])?,
+        writes: serde_json::from_value(row[3].clone()).map_err(invalid)?,
+    })
+}
+
+pub(super) fn compile(ast: &mut Analysis<'_>, mut input: Inputs<'_>) -> Result<Value, Failure> {
+    let data = input.projection;
+    let builders = object(data, "dialogs")?;
+    let children = object(data, "children")?;
+    let mut fields = std::mem::take(&mut input.dialogs);
+    fields.extend(input.controls.iter().map(|f| Field {
+        path: f.path.clone(),
+        kind: f.kind.clone(),
+        axes: f.axes.clone(),
+    }));
+    let mut parents = Routes::new();
+    for (child, row) in children {
+        parents.insert(child.clone(), text(&row[0])?);
+    }
+    let (shared, shared_notes) =
+        shared_fields(data, input.source, &fields, input.imports, input.stock)?;
+    let blocked: Names = shared.union(input.shared).cloned().collect();
+    let mut layout = Layout::new(
+        &fields,
+        input.stock.union(&blocked).cloned().collect(),
+        parents,
+        builders.keys().cloned().collect(),
+    );
+    let mut notes = vec![];
+    let mut deferred = BTreeSet::new();
+    for (owner, row) in object(data, "presets")? {
+        let preset = Preset::from_value(row).map_err(Failure::InvalidPlan)?;
+        if layout.accepts(owner, &preset) {
+            notes.push(preset.note(owner));
+        } else {
+            layout.builders.remove(owner);
+            deferred.insert(owner.clone());
+            for child in preset.members {
+                layout.parents.remove(&child);
+            }
+        }
+    }
+    let mut families = vec![];
+    for (path, row) in object(data, "private")? {
+        if layout.builders.contains(path) {
+            families.push((
+                path.clone(),
+                serde_json::from_value(row.clone()).map_err(invalid)?,
+            ));
+        }
+    }
+    let mut flags = vec![];
+    for (child, row) in object(data, "flag_controls")? {
+        flags.push(control(child, row)?);
+    }
+    let mut images = vec![];
+    for (child, row) in object(data, "staged_images")? {
+        let profile = row
+            .as_array()
+            .ok_or_else(|| Failure::Query("Expected staged control".into()))?
+            .iter()
+            .skip(7)
+            .map(text)
+            .collect::<Result<_, _>>()?;
+        images.push(Staged {
+            control: control(child, row)?,
+            fade: row[4].as_bool().unwrap_or(false),
+            members: serde_json::from_value(row[5].clone()).map_err(invalid)?,
+            profile,
+        });
+    }
+    let initializers: Vec<(String, String)> =
+        serde_json::from_value(input.triggers["initializers"].clone()).map_err(invalid)?;
+    let links = layout.parents.clone();
+    let policy = children::Inputs {
+        builders: layout.builders.clone(),
+        parents: layout.parents,
+        specialized: input.stock.clone(),
+        shared: blocked,
+        workers: workers(input.receipts),
+        images,
+        imports: input.imports.clone(),
+        copies: serde_json::from_value(data["copies"].clone()).map_err(invalid)?,
+        image_candidates: object(data, "staged_images")?.keys().cloned().collect(),
+        flags,
+        initializers: initializers.iter().cloned().collect(),
+        families,
+        ..Default::default()
+    }
+    .plan(&fields);
+    notes.extend(policy.notes);
+    let mut captions = BTreeMap::new();
+    let mut overrides = BTreeMap::new();
+    for family in super::dialog_bindings::captions(
+        &input,
+        links.clone(),
+        policy
+            .eligible
+            .intersection(&layout.builders)
+            .cloned()
+            .collect(),
+        &shared,
+        initializers.into_iter().map(|(_, cb)| cb).collect(),
+    )? {
+        notes.extend(family.report);
+        for (path, r) in family.labels {
+            captions.insert(
+                path,
+                json!([family.parent, family.anchor, r.body, r.guard, r.function]),
+            );
+        }
+        overrides.insert(family.parent, family.trimmed);
+    }
+    notes.extend(super::dialog_bindings::events(&input, &policy.children)?);
+    let dedicated: Names = policy
+        .staged
+        .iter()
+        .chain(&policy.direct)
+        .map(|(p, _)| p.clone())
+        .collect();
+    let delayed = super::dialog_bindings::delayed(&input, &mut notes)?;
+    let (bindings, selectors) = super::dialog_bindings::bind(
+        &input,
+        &fields,
+        links
+            .into_iter()
+            .filter(|(p, _)| policy.children.contains(p) && !dedicated.contains(p))
+            .collect(),
+        &notes,
+        &delayed,
+    )?;
+    let delayed = ums_galaxy::transfer::clicks::emit(delayed).map_err(Failure::InvalidPlan)?;
+    notes.extend(bindings.records);
+    let mut helpers = vec![];
+    let plan = Plan {
+        expanded: true,
+        ..Default::default()
+    };
+    let stages = policy.staged.into_iter().collect::<BTreeMap<_, _>>();
+    let mut steps = vec![];
+    let mut checks = vec![];
+    let mut readback = vec![];
+    for (child, row) in children {
+        if !policy.children.contains(child) {
+            deferred.insert(child.clone());
+            continue;
+        }
+        let key = binding_key(child, "Control");
+        let body = ast.guarded_dialog(text(&row[1])?, &key, false)?;
+        let owner = text(&row[0])?;
+        let (code, note) = dialogs::constructor(child, Some(&owner), &body, &key);
+        notes.extend(note);
+        helpers.push((child, "Control", code));
+        let widget = Widget {
+            parent: Some(owner),
+            scroll: bindings.scroll.contains(child),
+            built: bindings.built.get(child).cloned(),
+            list: bindings
+                .lists
+                .get(child)
+                .and_then(|_| bindings.built.get(child))
+                .map(|r| r.0.clone()),
+            anchor: bindings.anchors.get(child).cloned(),
+            inherited: bindings.inherited.contains(child),
+            stage: stages.get(child).map(|(name, _)| name.clone()),
+            position: Some(Position::default()),
+            ..Default::default()
+        };
+        let save = plan
+            .row(child, "Control", vec![], Phase::Save)
+            .map_err(Failure::InvalidPlan)?;
+        let prepare = plan
+            .row(child, "Control", vec![], Phase::Prepare)
+            .map_err(Failure::InvalidPlan)?;
+        let capture = widget
+            .capture(&plan, &save, &save.key_line)
+            .map_err(Failure::InvalidPlan)?;
+        let restore = widget.prepare(&plan, &prepare);
+        let mut write = save.begin();
+        write.extend(save.finish(&capture.code).map_err(Failure::InvalidPlan)?);
+        let mut load = prepare.begin();
+        load.extend(
+            prepare
+                .finish(&restore.code)
+                .map_err(Failure::InvalidPlan)?,
+        );
+        checks.extend(capture.checks);
+        readback.push(capture.readback.join("\n"));
+        notes.extend(capture.report);
+        steps.push(json!([child, write.join("\n"), load.join("\n")]));
+    }
+    let mut registered = BTreeSet::new();
+    for (path, recipe) in builders {
+        // An include-owned record must go through the allocation registry.
+        // Never install a second independent scalar constructor for it.
+        if input
+            .imports
+            .contains(ums_galaxy::inventory::domains::root(path))
+            && data["widgets"]["registrations"]
+                .as_array()
+                .is_some_and(|rows| rows.iter().any(|r| r[0] == *path && r[1] == "Dialog"))
+        {
+            registered.insert(path);
+            continue;
+        }
+        if !layout.builders.contains(path) || !policy.eligible.contains(path) {
+            deferred.insert(path.clone());
+            continue;
+        }
+        let key = binding_key(path, "Dialog");
+        let body =
+            ast.guarded_dialog(overrides.remove(path).unwrap_or(text(recipe)?), &key, false)?;
+        let (code, _) = dialogs::constructor(path, None, &body, &key);
+        helpers.push((path, "Dialog", code));
+    }
+    let recipes: BTreeMap<_, _> = data
+        .as_object()
+        .ok_or_else(|| Failure::Query("Expected dialog projection".into()))?
+        .iter()
+        .filter(|(k, _)| {
+            !matches!(
+                k.as_str(),
+                "activeCaptions"
+                    | "startupEdges"
+                    | "sharedStartup"
+                    | "functions"
+                    | "widgets"
+                    | "wholeRecords"
+            )
+        })
+        .collect();
+    let private = policy.private.into_iter().collect::<BTreeSet<_>>();
+    let direct = policy.direct.into_iter().collect::<BTreeMap<_, _>>();
+    Ok(
+        json!({"delayed":delayed,"selectors":selectors,"captions":captions,"registered":registered,"recipes":recipes,"steps":steps,"checks":checks,"readback":readback,"stages":stages,"shared":shared_notes,"helpers":helpers,"private":private,"flags":direct,"modules":policy.lines,"report":notes,"deferred":deferred}),
+    )
+}

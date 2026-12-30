@@ -8,6 +8,8 @@ fn invalid(message: impl Into<String>) -> io::Error {
 }
 
 use phases::stream;
+#[path = "support/dialogs.rs"]
+mod dialogs;
 
 /// Compare full helper bodies. Whitespace and comments can change when a
 /// script is packed, but branch order, literals and call targets must agree.
@@ -169,6 +171,7 @@ fn main() -> io::Result<()> {
     let folder = stage.path().join("reference.SC2Map");
     ums_map::archive::stage(&reference, &folder, &adapter)?;
     let script = fs::read_to_string(folder.join("MapScript.galaxy"))?;
+    dialogs::verify(&data, script.trim_start_matches('\u{feff}'))?;
     if let Some(path) = report {
         let rows = fs::read_to_string(path)?
             .lines()
@@ -221,6 +224,7 @@ fn main() -> io::Result<()> {
         Some(&data["countdowns"]["prepare"]),
         Some(&data["fieldInventory"]),
         Some(&data["xmlControls"]),
+        Some(&data["fieldInventory"]["dialogBuilders"]),
         script.trim_start_matches('\u{feff}'),
     )?;
     let evidence: Vec<String> = serde_json::from_value(data["regionFields"]["report"].clone())?;
@@ -401,7 +405,7 @@ fn xml_verification_keeps_phase_boundaries_and_literal_paths() {
         "steps":[["btn",r#"k="control"; capture();"#,r#"k="control"; hookup("UI/Original");"#]],
         "modules":[],"notes":[],"checks":["test();"],"readback":["readback();"],"helpers":["bool slots(){ return true; }"]
     });
-    let check = |s: &str| phases::verify_with_layouts(&[], &[], None, None, Some(&plan), s);
+    let check = |s: &str| phases::verify_with_layouts(&[], &[], None, None, Some(&plan), None, s);
     check(source).unwrap();
     for changed in [
         source.replace("Original", "Other"),

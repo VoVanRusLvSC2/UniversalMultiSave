@@ -1,0 +1,365 @@
+//! Adapter between Recovery AST facts and the shared stock-control planner.
+//! All constructor, mutation and event evidence must come from the same tree.
+use super::{
+    dialog_families::{invalid, text, Inputs},
+    Failure,
+};
+use serde_json::{json, Value};
+use ums_galaxy::transfer::{
+    registry::cursor::{Candidate, External, Flow},
+    selectors,
+};
+use ums_galaxy::{
+    inventory::{dialog_projection, policy::Field},
+    transfer::{
+        active_captions::{self, Family},
+        builder::bind::{output::Update, Source},
+        projection::Effects,
+        registry::{lists::Recipe, Inventory},
+        Names, Routes,
+    },
+};
+
+fn rows<'a>(v: &'a Value, k: &str) -> impl Iterator<Item = &'a Value> {
+    v[k].as_array().into_iter().flatten()
+}
+macro_rules! decode {
+    ($v:expr) => {
+        serde_json::from_value($v.clone()).map_err(invalid)?
+    };
+}
+fn effects(row: &Value) -> Result<(String, Effects), Failure> {
+    Ok((
+        text(&row[0])?,
+        Effects {
+            makers: decode!(row[1]),
+            writes: decode!(row[2]),
+            events: decode!(row[3]),
+            escapes: decode!(row[4]),
+            baseline: decode!(row[5]),
+        },
+    ))
+}
+fn locations(data: &Value, key: &str) -> Result<Vec<(usize, String)>, Failure> {
+    rows(data, key)
+        .map(|row| Ok((decode!(row[0]), text(&row[1])?)))
+        .collect()
+}
+pub(super) fn bind(
+    input: &Inputs<'_>,
+    fields: &[Field],
+    parents: Routes,
+    notes: &[String],
+    delayed: &ums_galaxy::transfer::clicks::Clicks,
+) -> Result<(Update, selectors::Emitted), Failure> {
+    if parents.is_empty() {
+        return Ok(Default::default());
+    }
+    let data = input.projection;
+    let w = &data["widgets"];
+    let mut source = Source::default();
+    let mut report = notes.to_vec();
+    for field in fields {
+        if let Some(parent) = parents.get(&field.path) {
+            report.push(format!(
+                "Partial\tControl\t{}\tRecreate under {parent}",
+                field.path
+            ));
+        }
+        if !field.axes.is_empty() {
+            source.fields.insert(field.path.clone(), field.axes.clone());
+        }
+    }
+    for (name, (a, b, c, n)) in input.labels {
+        source.scroll.insert(
+            name.clone(),
+            vec![a.clone(), b.clone(), c.clone(), n.to_string()],
+        );
+    }
+    source.evidence.children = parents;
+    source.evidence.delayed = delayed.clone().into_iter().collect();
+    source.evidence.external = input.imports.clone();
+    source.evidence.excluded = input.shared.clone();
+    if let Some(records) = data["retained"].as_object() {
+        for (parent, item) in records {
+            for path in item[2].as_array().into_iter().flatten() {
+                source
+                    .evidence
+                    .retained
+                    .insert((parent.clone(), text(path)?));
+            }
+        }
+    }
+    for row in rows(w, "placementHosts") {
+        let hosts: Vec<String> = decode!(row[1]);
+        source
+            .evidence
+            .hosts
+            .entry(text(&row[0])?)
+            .or_default()
+            .extend(hosts);
+    }
+    let mut inventory = Inventory {
+        sites: decode!(w["widgetOwners"]),
+        native: locations(w, "rawControls")?,
+        anchors: locations(w, "relativeControls")?,
+        registrations: decode!(w["registrations"]),
+        writes: decode!(w["invalidWrites"]),
+        destroyed: decode!(w["destroyed"]),
+        ..Default::default()
+    };
+    let mut flow = Flow {
+        sites: inventory.sites.clone(),
+        known: inventory.native.iter().map(|r| r.0).collect(),
+        ..Default::default()
+    };
+    for pair in rows(w, "flowControls") {
+        let row = &pair[0];
+        flow.pending.push(Candidate {
+            site: decode!(row[0]),
+            kind: text(&row[1])?,
+            symbols: decode!(pair[1]),
+        });
+    }
+    // A symbol exposed to another source can invalidate LastCreated.
+    // Reject the whole declaration if any of its writers escapes.
+    let (claims, rejected) = flow
+        .classify(&External::Symbols(input.imports.clone()))
+        .map_err(Failure::InvalidPlan)?;
+    for index in claims {
+        let c = &flow.pending[index];
+        inventory.native.push((c.site, c.kind.clone()));
+    }
+    inventory.native.sort_by_key(|r| r.0);
+    source.sites.owners = inventory.sites.iter().map(|r| r.0.clone()).collect();
+    source.sites.named = locations(w, "namedAnchors")?;
+    source.sites.relative = inventory.anchors.clone();
+    source.sites.checked = decode!(w["checkedListeners"]);
+    for row in rows(w, "controlEffects") {
+        if !rejected.contains(&text(&row[0])?) {
+            source.sites.effects.push(effects(row)?);
+        }
+    }
+    for row in rows(w, "selectionEffects") {
+        source
+            .sites
+            .selections
+            .push((decode!(row[0]), effects(&row[1])?));
+    }
+    for row in rows(w, "stagedControls") {
+        let (child, ops) = effects(&row[2])?;
+        source
+            .stages
+            .push((text(&row[0])?, text(&row[1])?, child, ops));
+    }
+    for receipt in input.receipts {
+        for (step, (path, child)) in &receipt.targets {
+            if *child {
+                source.edges.push((
+                    path.clone(),
+                    receipt.owner.to_string(),
+                    receipt.handle.clone(),
+                    step.to_string(),
+                ));
+            }
+        }
+    }
+    let triggers: Vec<(String, String)> = decode!(input.triggers["fixed"]);
+    source.triggers = triggers.into_iter().collect();
+    source.layouts = decode!(w["stagedPositions"]);
+    source.priors = decode!(w["priorPositions"]);
+    for row in rows(w, "registeredLists") {
+        let recipe = Recipe {
+            labels: decode!(row[3]),
+            selected: decode!(row[4]),
+            publication: decode!(row.get(5).unwrap_or(&json!(0))),
+            layout: decode!(row.get(6).unwrap_or(&json!([]))),
+            writers: decode!(row.get(7).unwrap_or(&json!([]))),
+        };
+        let j = recipe.journal().map_err(Failure::InvalidPlan)?;
+        source.lists.push((
+            decode!(row[0]),
+            text(&row[1])?,
+            decode!(row[2]),
+            recipe.labels,
+            j.selected,
+            j.publication,
+            j.layout,
+            j.writers,
+        ));
+    }
+    let mut selectors = selectors::Inputs {
+        controls: Default::default(),
+        reconstructed: source.evidence.children.keys().cloned().collect(),
+        parents: source.evidence.children.clone(),
+        triggers: source.triggers.clone(),
+        includes: input.imports.clone(),
+        builders: source.stages.clone(),
+        edges: source.edges.clone(),
+    };
+    for field in input.controls {
+        if !field.axes.is_empty()
+            && !input.stock.contains(&field.path)
+            && !input.shared.contains(&field.path)
+        {
+            selectors.controls.insert(
+                selectors::shape(&field.path),
+                (field.path.clone(), field.axes.clone()),
+            );
+            report.push(format!(
+                "Partial\tControl\t{}\tExisting control",
+                field.path
+            ));
+        }
+    }
+    let mut update = source
+        .compile(&inventory.compile().map_err(Failure::InvalidPlan)?, &report)
+        .map_err(Failure::InvalidPlan)?;
+    for (i, line) in &update.edits {
+        report[*i] = line.clone();
+    }
+    let (_, records, plans, children) = selectors.bind(&report, decode!(w["selectorArrays"]));
+    update.records.extend(records);
+    update.built.extend(children);
+    Ok((
+        update,
+        selectors::emit(plans).map_err(Failure::InvalidPlan)?,
+    ))
+}
+
+pub(super) fn captions(
+    input: &Inputs<'_>,
+    anchors: Routes,
+    pending: Names,
+    claimed: &Names,
+    startup: Names,
+) -> Result<Vec<Family>, Failure> {
+    let data = input.projection;
+    let w = &data["widgets"];
+    if data["sharedStartup"] != true
+        || rows(data, "activeCaptions").next().is_none()
+        || w.get("unknownRetirement").unwrap_or(&w["all"]) != false
+        || w["opaqueRetirement"] != false
+    {
+        return Ok(vec![]);
+    }
+    let mut ranges = vec![];
+    for row in rows(data, "functions").filter(|r| r[2] == "UMSL47_HideDialog") {
+        ranges.push((decode!(row[0]), decode!(row[1])));
+    }
+    let fixed: Vec<(String, String)> = decode!(input.triggers["dispatchable"]);
+    let mut evidence = active_captions::Evidence {
+        anchors,
+        pending,
+        claimed: claimed.clone(),
+        excluded: input.imports.clone(),
+        startup: active_captions::dispatched(
+            decode!(data["startupEdges"]),
+            startup,
+            fixed.into_iter().collect(),
+            input.imports.clone(),
+        ),
+        retained: !input.imports.contains("UMSL47_HideDialog")
+            && dialog_projection::retained(input.source, &ranges),
+        ..Default::default()
+    };
+    for field in input.controls {
+        if let [(_, width)] = field.axes.as_slice() {
+            if !input.stock.contains(&field.path) {
+                if let Ok(n) = width.parse() {
+                    evidence.widths.insert(field.path.clone(), n);
+                }
+            }
+        }
+    }
+    for row in rows(w, "windowEffects") {
+        let name = text(&row[0])?;
+        if evidence.pending.contains(&name) {
+            let builder = text(&data["dialogs"][&name])?;
+            evidence.windows.insert(
+                name,
+                active_captions::Window {
+                    count: decode!(row[1]),
+                    writes: decode!(row[2]),
+                    escapes: decode!(row[4]),
+                    builder,
+                },
+            );
+        }
+    }
+    let groups: Vec<active_captions::Group> = decode!(data["activeCaptions"]);
+    Ok(groups
+        .into_iter()
+        .filter_map(|g| evidence.split(g))
+        .collect())
+}
+
+/// Use the same wildcard and callback ownership proof as packed-route checks.
+/// A callback subscribed to a specific old control cannot be rebound this way.
+pub(super) fn events(input: &Inputs<'_>, children: &Names) -> Result<Vec<String>, Failure> {
+    if children.is_empty() {
+        return Ok(vec![]);
+    }
+    use ums_galaxy::{
+        clicks,
+        transfer::registry::subscriptions::{wildcards, Events},
+    };
+    let w = &input.projection["widgets"];
+    let clicks = &w["clicks"];
+    let counts = |v: &Value| {
+        let mut result = std::collections::HashMap::new();
+        for r in v.as_array().into_iter().flatten() {
+            *result.entry(text(r)?).or_default() += 1;
+        }
+        Ok::<_, Failure>(result)
+    };
+    let proof = clicks::Evidence {
+        local: decode!(w["localClicks"]),
+        listeners: counts(&clicks[0])?,
+        events: Events {
+            pointers: wildcards(
+                decode!(w["subscriptionCounts"]),
+                decode!(w["pointerListeners"]),
+            )
+            .into(),
+            checks: counts(&w["checkedListeners"])?.into(),
+            scalar: decode!(clicks.get(1).unwrap_or(&json!([]))),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let fixed: Vec<(String, String)> = decode!(input.triggers["fixed"]);
+    Ok(proof.describe(&fixed.into_iter().collect(), children, &Names::new(), true))
+}
+
+/// Preserve aliases of an event target across a wait. The click journal
+/// records a bit for each equal field, since several slots may share one ID.
+pub(super) fn delayed(
+    input: &Inputs<'_>,
+    notes: &mut Vec<String>,
+) -> Result<ums_galaxy::transfer::clicks::Clicks, Failure> {
+    use ums_galaxy::transfer::clicks;
+    let data = input.projection;
+    let w = &data["widgets"];
+    if rows(w, "delayedClicks").next().is_none() {
+        return Ok(Default::default());
+    }
+    let fixed: Vec<(String, String)> = decode!(input.triggers["fixed"]);
+    let listeners: Vec<String> = decode!(w["clicks"][0]);
+    let records: Names = decode!(data["wholeRecords"]);
+    let controls = input
+        .controls
+        .iter()
+        .map(|f| (f.path.clone(), f.axes.clone()))
+        .collect();
+    let (claims, evidence) = clicks::collect(
+        decode!(w["delayedClicks"]),
+        &listeners,
+        &fixed.into_iter().collect(),
+        &controls,
+        input.imports,
+        &records,
+    );
+    notes.extend(evidence);
+    Ok(claims)
+}

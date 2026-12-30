@@ -10,7 +10,7 @@ pub(super) fn stream(code: &str) -> io::Result<Vec<&str>> {
 
 /// Link only calls made by the generated fragment. The packed reference
 /// stays untouched, so a missing observer remains a verification failure.
-fn linked(source: &str) -> io::Result<String> {
+pub(super) fn linked(source: &str) -> io::Result<String> {
     use ums_galaxy::{calls::Syntax, observers};
     if !observers::has_targets(source) {
         return Ok(source.into());
@@ -32,7 +32,15 @@ pub(super) fn verify_phases(
     inventory: Option<&Value>,
     reference: &str,
 ) -> io::Result<()> {
-    verify_with_layouts(plans, value_groups, prepare, inventory, None, reference)
+    verify_with_layouts(
+        plans,
+        value_groups,
+        prepare,
+        inventory,
+        None,
+        None,
+        reference,
+    )
 }
 
 pub(super) fn verify_with_layouts(
@@ -41,6 +49,7 @@ pub(super) fn verify_with_layouts(
     prepare: Option<&Value>,
     inventory: Option<&Value>,
     layouts: Option<&Value>,
+    children: Option<&Value>,
     reference: &str,
 ) -> io::Result<()> {
     use std::collections::{HashMap, HashSet};
@@ -123,18 +132,21 @@ pub(super) fn verify_with_layouts(
             .count()
             == 1
     };
-    if let Some(layout) = layouts {
-        let mut visited = HashSet::new();
+    let mut visited = HashSet::new();
+    for (kind, layout) in [("XML", layouts), ("child", children)] {
+        let Some(layout) = layout else {
+            continue;
+        };
         for (path, save, prepare) in
             serde_json::from_value::<Vec<(String, String, String)>>(layout["steps"].clone())?
         {
             if !visited.insert(path.clone()) {
-                return Err(invalid(format!("Duplicate XML transfer {path}")));
+                return Err(invalid(format!("Duplicate {kind} transfer {path}")));
             }
             for (phase, body) in [(names[1], save), (names[6], prepare)] {
                 if !matches_once(phase, &stream(&linked(&body)?)?) {
                     return Err(invalid(format!(
-                        "XML transfer differs in {phase} for {path}"
+                        "{kind} transfer differs in {phase} for {path}"
                     )));
                 }
             }
@@ -142,10 +154,12 @@ pub(super) fn verify_with_layouts(
         for (key, phase) in [("checks", names[3]), ("readback", names[7])] {
             for code in serde_json::from_value::<Vec<String>>(layout[key].clone())? {
                 if !matches_once(phase, &stream(&code)?) {
-                    return Err(invalid(format!("XML {key} differs in {phase}: {code}")));
+                    return Err(invalid(format!("{kind} {key} differs in {phase}: {code}")));
                 }
             }
         }
+    }
+    if let Some(layout) = layouts {
         let notes: Vec<String> = serde_json::from_value(layout["notes"].clone())?;
         let mut routines = serde_json::from_value::<Vec<String>>(layout["helpers"].clone())?;
         let required = ums_galaxy::inventory::stock::layouts::runtime(&notes);

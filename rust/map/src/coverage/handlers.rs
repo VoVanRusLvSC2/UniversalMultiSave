@@ -173,6 +173,8 @@ impl Module {
 
 mod areas;
 pub mod countdowns;
+mod dialog_bindings;
+mod dialog_families;
 pub mod empty_ui;
 mod imports;
 mod inventory;
@@ -470,7 +472,7 @@ impl Compiler<'_> {
             records_checked: true,
             controls,
             registry: Some(&registry),
-            claims: Some(inputs.labels),
+            claims: Some(inputs.labels.clone()),
             regions: references.regions.ids.clone(),
             doodads: references.doodads.iter().map(|&id| id as u32).collect(),
             closed: true,
@@ -579,6 +581,7 @@ impl Compiler<'_> {
         .map_err(Failure::InvalidPlan)?;
         presentation.finish(&mut ast, &mut output, &references)?;
         let mut inventory = inventory::Inputs {
+            labels: &inputs.labels,
             layouts: imported.layouts,
             folder,
             dormant,
@@ -651,7 +654,7 @@ impl Compiler<'_> {
             scope.reset.into_iter().collect(),
             film,
         )?;
-        let controls = groups
+        let controls: Vec<_> = groups
             .values
             .iter()
             .filter(|f| f.kind == "Control")
@@ -682,6 +685,21 @@ impl Compiler<'_> {
             includes: &scope.include,
         }
         .compile(declarations)?;
+        inventory.dialogs = dialog_families::compile(
+            &mut ast,
+            dialog_families::Inputs {
+                projection: &inventory.dialogs,
+                labels: &inputs.labels,
+                source: &combined,
+                receipts: &output.receipts,
+                dialogs: groups.dialogs,
+                controls: &controls,
+                imports: &scope.include,
+                shared: &shared,
+                stock: &inventory.stock,
+                triggers: &compiled.artifact,
+            },
+        )?;
         let layouts = std::mem::take(&mut inventory.layouts)
             .compile(
                 controls,
