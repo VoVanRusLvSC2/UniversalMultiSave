@@ -71,7 +71,7 @@ fn main() -> io::Result<()> {
         let folder = stage.path().join("reference.SC2Map");
         ums_map::archive::stage(&reference, &folder, &adapter)?;
         let script = fs::read_to_string(folder.join("MapScript.galaxy"))?;
-        phases::verify_phases(&[], rows, script.trim_start_matches('\u{feff}'))?;
+        phases::verify_phases(&[], rows, None, script.trim_start_matches('\u{feff}'))?;
     }
     println!(
         "{} empty UI fields checked from cached evidence",

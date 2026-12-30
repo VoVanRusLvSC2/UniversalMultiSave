@@ -286,6 +286,25 @@ fn main() -> io::Result<()> {
         }
     }
     let report = fs::read_to_string(report)?;
+    let table_rows: Vec<String> =
+        serde_json::from_value(data["fieldInventory"]["tables"]["report"].clone())?;
+    let reference = report.lines().filter(|line| {
+        line.starts_with("TableDeclarations\t")
+            || line.starts_with("TableFamilies\t")
+            || (line.starts_with("Partial\tDataTable\t") && line.contains("Declaration limit"))
+    });
+    if !reference.eq(table_rows.iter().map(String::as_str)) {
+        return Err(invalid("Data Table coverage differs"));
+    }
+    let user_rows: Vec<String> =
+        serde_json::from_value(data["fieldInventory"]["userData"]["report"].clone())?;
+    if !report
+        .lines()
+        .filter(|line| line.starts_with("UserDataField\t") || line.starts_with("UserDataReview\t"))
+        .eq(user_rows.iter().map(String::as_str))
+    {
+        return Err(invalid("UserData fields or selector diagnostics differ"));
+    }
     selectors(&data, &report)?;
     timers(&data, &report)?;
     triggers(&data, &report)?;

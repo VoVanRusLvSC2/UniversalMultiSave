@@ -63,7 +63,7 @@ fn check_replay(regions: &Value, reference: &str) -> io::Result<usize> {
 /// would accept an instruction moved from save to restore or left in a comment.
 #[cfg(test)]
 fn transfers(plan: &Value, reference: &str) -> io::Result<()> {
-    verify_phases(&[plan], &[], reference)
+    verify_phases(&[plan], &[], None, reference)
 }
 
 #[path = "support/phases.rs"]
@@ -130,6 +130,7 @@ fn main() -> io::Result<()> {
         data["emptyUI"]["steps"]
             .as_array()
             .ok_or_else(|| invalid("Missing empty UI transfers"))?,
+        Some(&data["fieldInventory"]),
         script.trim_start_matches('\u{feff}'),
     )?;
     let replay = check_replay(
@@ -148,6 +149,23 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn tables_preserve_registration_order_and_capture_phase() {
+        let plan =
+            serde_json::json!({"install":["a();","b();"],"capture":["save();"],"families":[]});
+        let script = "void UMS_BindScenario(){a();b();} bool UMS_AutoCapture(){save();}";
+        let plan = serde_json::json!({"tables":plan,"userData":{"fields":[],"save":[],"check":[],"restore":[],"helpers":[]}});
+        let check = |s: &str| super::verify_phases(&[], &[], Some(&plan), s);
+        check(script).unwrap();
+        for bad in [
+            script.replace("a();b();", "b();a();"),
+            script.replace("save();", "/*save();*/"),
+            script.replace("save();", "save();save();"),
+        ] {
+            assert!(check(&bad).is_err());
+        }
+    }
+
+    #[test]
     fn empty_ui_checks_match_the_entire_loop_and_the_correct_phase() {
         let steps = serde_json::json!([[
             "button[i]",
@@ -159,13 +177,13 @@ mod tests {
         ]]);
         let rows = steps.as_array().unwrap();
         let source="void UMS_AutoSave(){ i=0;while(i<3){save(i);i+=1;} } void UMS_AutoRestore(){ restore(); } bool UMS_AutoCheckFields(){ check(); }";
-        super::verify_phases(&[], rows, source).unwrap();
+        super::verify_phases(&[], rows, None, source).unwrap();
         for bad in [
             source.replace("<3", "<2"),
             source.replace("check();", ""),
             source.replace("restore();", "restore();restore();"),
         ] {
-            assert!(super::verify_phases(&[], rows, &bad).is_err());
+            assert!(super::verify_phases(&[], rows, None, &bad).is_err());
         }
     }
 

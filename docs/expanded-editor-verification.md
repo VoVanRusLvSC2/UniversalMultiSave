@@ -213,6 +213,19 @@ Replay is read-only. It reuses declarations and AST evidence and runs the same f
 
 R3086 matched nine empty slots in Zombie Fallen, three in KSP and eighteen in Roleplaying. R3055 separately packaged all twelve maps at `e9332f95` with 8,993 Supported, 260 Partial, three ExternalSkipped, zero Blocked and zero Unsupported. All twelve packages matched R2945 byte for byte. R3081 repeated the package comparison for Escape after the region changes and also matched. No gameplay claims follow from these comparisons.
 
+## Private defaults and mutable tables
+
+The linked dialog pass collects default-only paths from the sole include that owns destructive calls. An external reference to the containing record disqualifies a member even if the second source never spells its full path. This proof survives when no live constructor needs rewriting. The pass never assigns a recreated control to a slot proven empty.
+
+R3084 matched 11 field inventories. Star Party failed on an unpropagated private record member. R3101 repeated Star Party with the corrected projection and matched all 1,397 fields, eight default slots, 304 workers and 906 wait sites. Taken together these runs covered 9,286 paths and 9,388 wait sites on twelve maps. They used different compiler revisions. They do not measure changes to Partial counts.
+
+The handler artifact also carries two independent tables.
+
+- `fieldInventory.tables` records global literal declarations and numeric key families. Check binding, capture and the ordered family implementation against the game copy. R3096 on Boss matched 18 literal keys and 11 families.
+- `fieldInventory.userData` resolves typed writes against SDK signatures and local GameData. Dynamic selectors and resets retain review diagnostics. Check the ordered cell list, helper routines and commands in save, preflight and restore. R3105 matched ten cells in Zombie Fallen and one in Zombie World.
+
+Use artifacts generated with the corresponding schema. Earlier JSON files without these plans cannot verify them. The packaged references for these checks came from R2981. A successful comparison establishes agreement with the reference script only.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

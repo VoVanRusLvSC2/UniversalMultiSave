@@ -11,6 +11,7 @@ pub(super) fn stream(code: &str) -> io::Result<Vec<&str>> {
 pub(super) fn verify_phases(
     plans: &[&Value],
     empty_ui: &[Value],
+    inventory: Option<&Value>,
     reference: &str,
 ) -> io::Result<()> {
     use std::collections::{HashMap, HashSet};
@@ -19,6 +20,8 @@ pub(super) fn verify_phases(
         "UMS_AutoSave",
         "UMS_AutoRestore",
         "UMS_AutoCheckFields",
+        "UMS_BindScenario",
+        "UMS_AutoCapture",
     ];
     let words = stream(reference)?;
     let mut phases = HashMap::new();
@@ -89,6 +92,61 @@ pub(super) fn verify_phases(
             .count()
             == 1
     };
+    if let Some(data) = inventory {
+        let plan = &data["tables"];
+        for (phase, key) in [
+            ("UMS_BindScenario", "install"),
+            ("UMS_AutoCapture", "capture"),
+        ] {
+            let lines: Vec<String> = serde_json::from_value(plan[key].clone())?;
+            if !lines.is_empty() && !matches_once(phase, &stream(&lines.join("\n"))?) {
+                return Err(invalid(format!("Table commands differ in {phase}")));
+            }
+        }
+        let helpers = ums_galaxy::transfer::modules::Helpers {
+            families: serde_json::from_value(plan["families"].clone())?,
+            ..Default::default()
+        };
+        let user = &data["userData"];
+        let rows = serde_json::from_value::<Vec<ums_galaxy::transfer::user_fields::Field>>(
+            user["fields"].clone(),
+        )?;
+        for (phase, key, mode) in [
+            ("UMS_AutoSave", "save", 0),
+            ("UMS_AutoCheckFields", "check", 1),
+            ("UMS_AutoRestore", "restore", 2),
+        ] {
+            let code = ums_galaxy::transfer::user_fields::calls(&rows, mode);
+            if user[key] != serde_json::json!(code)
+                || (!code.is_empty() && !matches_once(phase, &stream(&code.join("\n"))?))
+            {
+                return Err(invalid(format!("UserData differs in {phase}")));
+            }
+        }
+        let routines = ums_galaxy::transfer::modules::Helpers {
+            user: rows,
+            ..Default::default()
+        }
+        .emit()
+        .lines;
+        if user["helpers"] != serde_json::json!(routines) {
+            return Err(invalid("UserData helpers differ from selected codecs"));
+        }
+        for module in helpers.emit().lines.into_iter().chain(routines) {
+            let code = stream(&module)?;
+            if words
+                .windows(code.len())
+                .filter(|w| *w == code)
+                .take(2)
+                .count()
+                != 1
+            {
+                return Err(invalid(
+                    "Missing, duplicate or reordered table or UserData helper",
+                ));
+            }
+        }
+    }
     let mut fields = HashSet::new();
     for row in empty_ui {
         let path = row[0]
