@@ -158,6 +158,23 @@ pub(super) fn verify_with_layouts(
             }
         }
     }
+    if let Some(loops) = children.and_then(|c| c["live"].get("loops")) {
+        let rows: Vec<[String; 3]> = serde_json::from_value(loops.clone())?;
+        let mut pending = visited.clone();
+        for [path, refresh, prepare] in rows {
+            if !pending.remove(&path) {
+                return Err(invalid(format!("Unexpected live transfer for {path}")));
+            }
+            for (phase, code) in [(names[0], refresh), (names[6], prepare)] {
+                if !matches_once(phase, &stream(&code)?) {
+                    return Err(invalid(format!("Wrong control loop in {phase} for {path}")));
+                }
+            }
+        }
+        if !pending.is_empty() {
+            return Err(invalid("Missing live transfer loops"));
+        }
+    }
     if let Some(plan) = children.and_then(|c| c["live"].get("selected")) {
         let rows: Vec<[String; 4]> = serde_json::from_value(plan["steps"].clone())?;
         for [path, save, prepare, check] in rows {

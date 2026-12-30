@@ -597,6 +597,23 @@ The edited plan failed and all 12 intact plans passed.
 This comparison covers generated code. It does not exercise the SC2 engine
 or prove that all visual properties can be recovered in a new game.
 
+## Live control array boundaries
+
+The native handler plan emits complete registration and preparation loops
+for each live control. The archive comparison requires exactly one matching
+loop per phase and checks that every ownership edge has both phases.
+Projected and constructor-backed captures use the same loop emitter. It
+keeps the array bounds, bank key and property writes together.
+
+R3317 matched 398 live bindings across the 12 reference archives. In a
+negative test, increasing the saved difficulty button array bound by one in
+a copy of the Zombie Fallen plan caused the verifier to reject that field
+in UMS_AutoSave. The original archive remained untouched.
+
+R3320 compared the complete capture loops for 255 projected and 117
+constructor-backed fields across all seven maps with live bindings. The
+remaining 26 bindings have no capture coverage in these two groups.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

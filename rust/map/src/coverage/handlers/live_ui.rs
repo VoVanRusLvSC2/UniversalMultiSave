@@ -536,7 +536,7 @@ pub(super) fn compile(
     let (source, tree, external) = (input.source, input.projection, input.imports);
     let w = &tree["widgets"];
     if w.get("unknownRetirement").unwrap_or(&w["all"]) != false {
-        return Ok(json!({"links":[],"report":[],"modules":[],"windows":[]}));
+        return Ok(json!({"loops":[],"links":[],"report":[],"modules":[],"windows":[]}));
     }
     let mut dims = Dimensions::new();
     let mut candidates = vec![];
@@ -598,6 +598,7 @@ pub(super) fn compile(
         starts,
         handoffs,
     } = writers(w, &graph, &builders, external, Some(&scripts))?;
+    let indexed = scripts.workers.contains("void UMSW_Track(");
     let displaced = displace(ast, scripts, &graph, handoffs, &mut kinds)?;
     let mixed = partitions(w, &graph, &kinds)?;
     for (path, _) in &mixed {
@@ -726,6 +727,7 @@ pub(super) fn compile(
         ..Default::default()
     };
     let mut links = vec![];
+    let mut transfers = vec![];
     for (path, parent) in parents {
         let field = fields
             .iter()
@@ -748,16 +750,86 @@ pub(super) fn compile(
                 .map_err(Failure::InvalidPlan)?;
             guards.push(owner.guard(&row, ""));
         }
+        let (refresh, prepare) = control_loops(&plan, field, &owner, indexed)?;
+        transfers.push(json!([path, refresh, prepare]));
         links.push(json!([path, parent, guards, kinds.get(&path)]));
     }
     Ok(
-        json!({"fixed":meters.into_values().collect::<Vec<_>>(),"links":links,"report":notes,"modules":modules,"windows":windows}),
+        json!({"fixed":meters.into_values().collect::<Vec<_>>(),"links":links,"loops":transfers,"report":notes,"modules":modules,"windows":windows}),
     )
+}
+
+/// Keep the key and loop bounds attached to every phase, including capture.
+/// A correct setter under another array index corrupts a different slot.
+pub(super) fn transfer_loop(
+    row: &ums_galaxy::transfer::Row,
+    body: &str,
+) -> Result<String, Failure> {
+    let mut lines = row.begin();
+    lines.extend(row.finish(body).map_err(Failure::InvalidPlan)?);
+    Ok(lines.join("\n"))
+}
+
+// Both phases must walk exactly the same cells. Restore the raw handle
+// before applying properties so a reused engine ID cannot receive them.
+fn control_loops(
+    plan: &Plan,
+    field: &Field,
+    owner: &Owner,
+    indexed: bool,
+) -> Result<(String, String), Failure> {
+    use ums_galaxy::transfer::surface::{self, Control};
+    let emit = |phase| {
+        let row = plan
+            .row(&field.path, "Control", field.axes.clone(), phase)
+            .map_err(Failure::InvalidPlan)?;
+        let body = if phase == Phase::Refresh {
+            surface::refresh(&row, indexed)
+        } else {
+            owner.guard(&row, &Control::default().prepare(plan, &row).code)
+        };
+        transfer_loop(&row, &body)
+    };
+    Ok((emit(Phase::Refresh)?, emit(Phase::Prepare)?))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn registration_and_recreation_use_the_same_nested_cells() {
+        let field = Field {
+            path: "menu[i0].button[i1]".into(),
+            kind: "Control".into(),
+            axes: vec![("i0".into(), "3".into()), ("i1".into(), "7".into())],
+        };
+        let owner = Owner {
+            parent: "menu[i0].panel".into(),
+            kind: Some("c_triggerControlTypeButton".into()),
+            ..Default::default()
+        };
+        let plan = Plan {
+            expanded: true,
+            ..Default::default()
+        };
+        for indexed in [true, false] {
+            let (refresh, prepare) = control_loops(&plan, &field, &owner, indexed).unwrap();
+            assert_eq!(refresh.contains("UMSW_Track"), indexed);
+            let row = plan
+                .row(&field.path, "Control", field.axes.clone(), Phase::Save)
+                .unwrap();
+            let capture = transfer_loop(&row, &owner.guard(&row, "")).unwrap();
+            for body in [&refresh, &capture, &prepare] {
+                assert!(body.contains(&row.key_line));
+                assert!(body.contains("while (i0<3)"));
+                assert!(body.contains("while (i1<7)"));
+            }
+            assert!(
+                prepare.find("UMSF48_PrepareRaw").unwrap() < prepare.find("UMSX_Control").unwrap()
+            );
+        }
+    }
+
     #[test]
     fn ambiguous_axis_does_not_turn_into_a_literal() {
         assert_eq!(selectors(&json!([true])), None);

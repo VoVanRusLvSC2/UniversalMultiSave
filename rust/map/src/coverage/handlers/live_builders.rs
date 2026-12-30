@@ -241,7 +241,7 @@ impl Builders {
             let capture = control
                 .capture(&plan, &row, &row.key_line)
                 .map_err(Failure::InvalidPlan)?;
-            let save = owner.guard(&row, &capture.code);
+            let save = super::live_ui::transfer_loop(&row, &owner.guard(&row, &capture.code))?;
             let check = owner
                 .preflight(&row, &row.key_line)
                 .map_err(Failure::InvalidPlan)?;
