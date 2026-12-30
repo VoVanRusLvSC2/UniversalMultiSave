@@ -113,14 +113,34 @@ impl Analysis<'_> {
                 input.push((path.clone(), f.name, f.calls, f.waits));
             }
         }
+        let mut internal = String::new();
         for (path, source) in generated {
             if observers::has_targets(source) {
-                for f in self.functions_for(&mut project, effects, source)? {
+                let functions = self.functions_for(&mut project, effects, source)?;
+                let reset = "UMSF49_RestoreTransparent";
+                let unique = path == "MapScript.galaxy"
+                    && !input.iter().any(|(_, name, _, _)| name == reset)
+                    && functions.iter().filter(|f| f.name == reset).count() == 1;
+                for mut f in functions {
+                    // The reset deliberately bypasses fade tracking. Intercepting
+                    // this one call would erase the saved transition. Require the
+                    // entire generated AST span, never a helper name alone.
+                    if unique && f.name == reset {
+                        let text = ScalarText::new(source);
+                        let span = text.slice(f.start, f.body.1 + 1);
+                        if canonical_reset(span) {
+                            f.calls.retain(|(name,line)|{
+                                if name!="DialogControlFadeTransparency"{return true;}
+                                internal.push_str(&format!("InternalRestore\t{path}:{line}\t{reset} -> {name}\tVerified inherited opacity reset\n"));
+                                false
+                            });
+                        }
+                    }
                     output.push((path.clone(), f.name, f.calls));
                 }
             }
         }
-        Ok(observers::audit(&input, &output, libraries))
+        Ok(observers::audit(&input, &output, libraries) + &internal)
     }
 
     pub fn route_libraries(
@@ -182,4 +202,23 @@ impl Analysis<'_> {
         }
         Ok((patch(source, edits).map_err(Failure::InvalidPlan)?, changed))
     }
+}
+
+fn canonical_reset(span: &str) -> bool {
+    let expected = ums_galaxy::presentation::transparent_reset();
+    let Some(start) = expected.find("void UMSF49_RestoreTransparent(") else {
+        return false;
+    };
+    span.replace("\r\n", "\n") == expected[start..].replace("\r\n", "\n")
+}
+
+#[test]
+fn only_the_generated_opacity_reset_keeps_its_raw_call() {
+    let source = ums_galaxy::presentation::transparent_reset();
+    let span = &source[source.find("void UMSF49_RestoreTransparent(").unwrap()..];
+    assert!(canonical_reset(span));
+    assert!(!canonical_reset(&span.replace("100.0", "42.0")));
+    assert!(!canonical_reset(
+        &span.replace("seat+=1;", "TimerStart(t,1.0,false,0); seat+=1;")
+    ));
 }

@@ -388,6 +388,16 @@ pub(super) fn compile(
     )?;
 
     built.apply(input.controls, &bindings, &mut live)?;
+    // Startup consumes a copy of the control verdicts. Keep the actual
+    // constructor and property dependencies for the phase linker as well.
+    live["constructed"]["approvals"] = json!(bindings
+        .edits
+        .iter()
+        .map(|(_, line)| line)
+        .collect::<Vec<_>>());
+    live["constructed"]["bindings"] = json!(bindings.built);
+    live["constructed"]["grids"] = json!(bindings.grids);
+    live["constructed"]["samples"] = json!(bindings.samples);
     notes.extend(bindings.records);
     let mut helpers = vec![];
     let plan = Plan {

@@ -1,0 +1,557 @@
+//! Link the same Recovery owner projections used for inspection to the phase
+//! router. A surviving-only link can check its owner but cannot allocate.
+use super::{strings, surface, Output};
+use crate::coverage::handlers::live_properties;
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
+use ums_galaxy::inventory::dialog_projection::Preset;
+use ums_galaxy::transfer::{
+    contracts::{self, Change},
+    order::Order,
+    owners::Owner,
+    projection::{Graph, Patch},
+    router::Router,
+    Names, Phase, Plan, Routes, Row,
+};
+
+#[derive(Default)]
+pub(super) struct Projected {
+    controls: BTreeMap<String, (Owner, surface::Control)>,
+    windows: BTreeMap<String, surface::Dialog>,
+    dependencies: Vec<(String, Vec<String>)>,
+    presets: Vec<Vec<String>>,
+    modules: Vec<String>,
+    checks: Vec<String>,
+    notes: Vec<String>,
+}
+
+fn read<T: serde_core::de::DeserializeOwned>(v: &Value) -> Result<T, String> {
+    serde_json::from_value(v.clone()).map_err(|e| format!("Invalid projected UI facts: {e}"))
+}
+fn rows(v: &Value) -> Result<&[Value], String> {
+    v.as_array()
+        .map(Vec::as_slice)
+        .ok_or_else(|| "Missing UI projection list".into())
+}
+
+macro_rules! template {
+    ($name:literal) => {
+        include_str!(concat!(
+            "../../../../../../src/ums_scenario/galaxy/",
+            $name,
+            ".galaxy"
+        ))
+    };
+}
+
+impl Projected {
+    pub(super) fn collect(dialogs: &Value) -> Result<Self, String> {
+        let live = &dialogs["live"];
+        let selected = &live["selected"];
+        let props = &live["properties"];
+        let startup = &live["startup"];
+        let mut out = Self::default();
+        // A preset constructs its children in separate functions. Only the
+        // approved roster has the original order of those calls. Raw recipes
+        // also contain deferred families and must not schedule them.
+        for note in rows(&dialogs["report"])? {
+            let Some(tail) = note.as_str().and_then(|s| s.strip_prefix("WindowPreset\t")) else {
+                continue;
+            };
+            let (owner, _) = tail.split_once('\t').ok_or("Malformed window preset")?;
+            let preset = Preset::from_value(&dialogs["recipes"]["presets"][owner])?;
+            if preset.note(owner) != note.as_str().unwrap_or_default() {
+                return Err(format!("Conflicting startup child order for {owner}"));
+            }
+            out.presets.push(preset.members);
+        }
+        let mut graph = Graph {
+            fixed: read(&props["meters"])?,
+            ..Default::default()
+        };
+        let patch = Patch {
+            profiles: read(&props["profiles"])?,
+            panels: read(&props["panels"])?,
+            samples: read(&props["samples"])?,
+            named: read(&props["named"])?,
+            ..Default::default()
+        };
+        let mut split = Names::new();
+        let mut displaced = HashMap::new();
+        let mut hosts = Routes::new();
+        for section in [live, selected, props, startup] {
+            out.notes.extend(strings(&section["report"])?);
+        }
+        for line in &out.notes {
+            let cols = line.split('\t').collect::<Vec<_>>();
+            match cols.as_slice() {
+                ["SplitChild48" | "ProjectedChild48", "Control", path, _] => {
+                    split.insert(path.to_string());
+                }
+                ["Displaced48", "Control", path, _, count] => {
+                    graph.displaced.insert(path.to_string());
+                    displaced.insert(
+                        path.to_string(),
+                        count
+                            .parse()
+                            .map_err(|_| format!("Invalid displacement for {path}"))?,
+                    );
+                }
+                ["LayoutGroup50", "Control", host, items] => {
+                    for child in items.split(',') {
+                        hosts.insert(child.into(), host.to_string());
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut owners = Routes::new();
+        for link in rows(&live["links"])? {
+            let path: String = read(&link[0])?;
+            if owners.insert(path.clone(), read(&link[1])?).is_some() {
+                return Err(format!("Duplicate live control {path}"));
+            }
+            if let Some(native) = link[3].as_str() {
+                graph.native.insert(path, native.into());
+            }
+        }
+        let mut roots = Names::new();
+        let mut edges = BTreeMap::new();
+        for edge in rows(&selected["edges"])? {
+            let path: String = read(&edge[0])?;
+            let parent: String = read(&edge[1])?;
+            roots.insert(parent.clone());
+            // Use the owning declaration, not the live expression, which can
+            // substitute a constant index or project only some child axes.
+            out.dependencies.push((path.clone(), vec![parent.clone()]));
+            if !graph.native.contains_key(&path)
+                || split.contains(&path)
+                || edges
+                    .insert(path.clone(), (parent, strings(&edge[2])?))
+                    .is_some()
+            {
+                return Err(format!("Invalid window edge for {path}"));
+            }
+        }
+        let mut approved = Names::new();
+        for section in [props, startup] {
+            for line in strings(&section["approvals"])? {
+                let path = line.split('\t').nth(2).ok_or("Malformed UI approval")?;
+                if !approved.insert(path.to_owned()) {
+                    return Err(format!("Conflicting UI approval for {path}"));
+                }
+                out.notes.push(line);
+            }
+        }
+        for link in rows(&live["links"])? {
+            let path = link[0].as_str().ok_or("Missing projected field")?;
+            if split.contains(path) {
+                continue;
+            }
+            let expr = &owners[path];
+            let native = graph.native.get(path);
+            let proof = patch.profiles.contains(path);
+            if proof != approved.contains(path) || (proof && !edges.contains_key(path)) {
+                return Err(format!("Incomplete control profile for {path}"));
+            }
+            let binding = if let Some((parent, axes)) = edges.remove(path) {
+                live_properties::binding(
+                    path,
+                    &parent,
+                    expr,
+                    &axes,
+                    &graph,
+                    &patch,
+                    hosts.remove(path),
+                )?
+            } else {
+                let owner = Owner {
+                    parent: expr.clone(),
+                    kind: native.cloned(),
+                    displaced: graph.displaced.contains(path),
+                    ..Default::default()
+                };
+                let position = native.map(|_| surface::Position {
+                    displaced: owner.displaced,
+                    ..Default::default()
+                });
+                (
+                    owner,
+                    surface::Control {
+                        position,
+                        ..Default::default()
+                    },
+                )
+            };
+            out.controls.insert(path.into(), binding);
+            out.notes
+                .push(format!("LiveOwnerCheck\tControl\t{path}\t{expr}"));
+            if let Some(kind) = native {
+                out.notes
+                    .push(format!("LiveControl48\tControl\t{path}\t{expr}\t{kind}"));
+                out.notes.push(format!("StockPosition\tControl\t{path}"));
+            }
+            if !proof {
+                let line = format!("Partial\tControl\t{path}\tExisting control");
+                let verdict = contracts::Row::parse(&line)
+                    .and_then(|r| r.live(&owners, &graph.native, &displaced));
+                out.notes.push(match verdict {
+                    Some(Change::Text(line)) => line,
+                    Some(Change::Surviving(_, detail)) => {
+                        format!("Partial\tControl\t{path}\t{detail}")
+                    }
+                    _ => return Err(format!("Missing lifetime verdict for {path}")),
+                });
+            }
+        }
+        if !edges.is_empty()
+            || !hosts.is_empty()
+            || !patch.profiles.iter().all(|p| out.controls.contains_key(p))
+        {
+            return Err("Incomplete projected control inventory".into());
+        }
+        let fixed: Names = rows(&startup["fixed"])?
+            .iter()
+            .map(|r| read(&r[0]))
+            .collect::<Result<_, _>>()?;
+        let builders: Names = rows(&dialogs["helpers"])?
+            .iter()
+            .filter(|r| r[1] == "Dialog")
+            .map(|r| read(&r[0]))
+            .collect::<Result<_, _>>()?;
+        let mut cells = HashMap::new();
+        for (path, index, width) in read::<Vec<(String, usize, usize)>>(&startup["cells"])? {
+            cells.insert(path, (index.to_string(), width.to_string()));
+        }
+        let mut groups = HashMap::new();
+        let mut members = HashMap::new();
+        for (path, children, once) in
+            read::<Vec<(String, Vec<String>, Option<String>)>>(&startup["atomic"])?
+        {
+            if children.is_empty() || groups.contains_key(&path) {
+                return Err(format!("Invalid startup family for {path}"));
+            }
+            for (i, child) in children.iter().enumerate() {
+                if members.insert(child.clone(), (path.clone(), i)).is_some() {
+                    return Err(format!("Duplicate startup child {child}"));
+                }
+            }
+            groups.insert(path, (children, once));
+        }
+        // Each atomic child depends on its window and its immediate predecessor.
+        // Leave unrelated declarations alone when their order is already valid.
+        for (child, parents) in &mut out.dependencies {
+            let parent = &parents[0];
+            if let Some((children, _)) = groups.get(parent) {
+                let (_, i) = members
+                    .remove(child)
+                    .filter(|(owner, _)| owner == parent)
+                    .ok_or_else(|| format!("Missing startup child {child} under {parent}"))?;
+                if i > 0 {
+                    parents.push(children[i - 1].clone());
+                }
+            }
+        }
+        if !members.is_empty() {
+            return Err("Missing startup child projection".into());
+        }
+        for step in rows(&startup["steps"])? {
+            let path: String = read(&step[0])?;
+            let group = groups.get(&path);
+            let dialog = surface::Dialog {
+                window: roots.contains(&path),
+                builder: builders.contains(&path),
+                fixed: fixed.contains(&path),
+                fixed_cell: cells.get(&path).cloned(),
+                atomic: group.map(|x| x.0.clone()),
+                once: group.and_then(|x| x.1.clone()),
+                ..Default::default()
+            };
+            if !(dialog.window || dialog.fixed && dialog.builder)
+                || (dialog.fixed || group.is_some()) != approved.contains(&path)
+                || out.controls.contains_key(&path)
+                || out.windows.insert(path.clone(), dialog).is_some()
+            {
+                return Err(format!("Invalid startup ownership for {path}"));
+            }
+            if !approved.contains(&path) {
+                out.notes
+                    .push(format!("Partial\tDialog\t{path}\tExisting window"));
+            }
+        }
+        if !roots
+            .iter()
+            .chain(&fixed)
+            .all(|p| out.windows.contains_key(p))
+        {
+            return Err("Incomplete startup window inventory".into());
+        }
+        // The bank preflight validates each bounded roster before its window slots.
+        out.checks.extend(strings(&startup["guards"])?);
+        out.checks.extend(strings(&startup["slots"])?);
+        let mut add = |required: bool, source: &str| {
+            if required {
+                out.modules.push(source.into())
+            }
+        };
+        add(!owners.is_empty(), template!("LiveOwner"));
+        let raw = !graph.native.is_empty();
+        add(raw, template!("ForgetControl"));
+        add(raw, template!("LiveControl48"));
+        add(raw, template!("StockPosition"));
+        add(!out.windows.is_empty(), template!("WindowGraph49"));
+        add(!groups.is_empty(), template!("AtomicWindow50"));
+        add(
+            !fixed.is_empty() || !groups.is_empty(),
+            template!("FixedWindow49"),
+        );
+        add(
+            !cells.is_empty() || !groups.is_empty(),
+            template!("FixedCell49"),
+        );
+        add(!patch.profiles.is_empty(), template!("GraphControl49"));
+        add(!patch.panels.is_empty(), template!("PanelAnchor49"));
+        add(!patch.samples.is_empty(), template!("StockSample49"));
+        add(!displaced.is_empty(), template!("DisplacedControls48"));
+        add(
+            !graph.displaced.is_disjoint(&patch.profiles),
+            template!("GraphHistory49"),
+        );
+        out.modules.extend(strings(&live["modules"])?);
+        out.modules.extend(strings(&startup["helpers"])?);
+        Ok(out)
+    }
+
+    pub(super) fn kind(&self, path: &str) -> Option<&'static str> {
+        if self.controls.contains_key(path) {
+            Some("Control")
+        } else if self.windows.contains_key(path) {
+            Some("Dialog")
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn order(&self, order: &mut Order) {
+        order.presets.extend_from_slice(&self.presets);
+        order.owners.extend_from_slice(&self.dependencies);
+    }
+
+    pub(super) fn configure(&self, router: &mut Router) {
+        router.widgets.dialogs.extend(self.windows.keys().cloned());
+    }
+
+    pub(super) fn install(
+        &self,
+        lines: &mut Vec<String>,
+        checks: &mut Vec<String>,
+        report: &mut Vec<String>,
+    ) -> Result<(), String> {
+        for body in &self.modules {
+            if !lines.iter().any(|line| line.trim() == body.trim()) {
+                lines.push(body.clone());
+            }
+        }
+        checks.extend_from_slice(&self.checks);
+        report.extend_from_slice(&self.notes);
+        Ok(())
+    }
+
+    pub(super) fn step(&self, plan: &Plan, row: &Row, index: bool) -> Result<Output, String> {
+        if let Some(window) = self.windows.get(&row.path) {
+            if row.phase == Phase::Refresh {
+                return Ok(Output {
+                    code: surface::refresh(row, index),
+                    ..Default::default()
+                });
+            }
+            return window.emit(plan, row);
+        }
+        let (owner, control) = self
+            .controls
+            .get(&row.path)
+            .ok_or("Missing projected control")?;
+        match row.phase {
+            Phase::Save => {
+                let mut out = control.capture(plan, row, &row.key_line)?;
+                out.code = owner.guard(row, &out.code);
+                out.checks.extend(owner.preflight(row, &row.key_line)?);
+                Ok(out)
+            }
+            Phase::Prepare => {
+                let mut out = control.prepare(plan, row);
+                out.code = owner.guard(row, &out.code);
+                Ok(out)
+            }
+            Phase::Refresh => Ok(Output {
+                code: surface::refresh(row, index),
+                ..Default::default()
+            }),
+            Phase::Restore => Ok(Output::default()),
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn fixture() -> Value {
+        json!({"helpers":[],"report":[],"live":{
+            "links":[["icons[i0]","menus[2]",[],"c_triggerControlTypeImage"],["label","menus[2]",[],null]],
+            "report":[], "modules":[],
+            "selected":{"edges":[["icons[i0]","menus[i0]",["2"],null]],"report":[]},
+            "properties":{"meters":{},"profiles":["icons[i0]"],"panels":{},"samples":{"icons[i0]":3},"named":{},
+                "approvals":["Supported\tControl\ticons[i0]\tProjected stock control"],"report":[]},
+            "startup":{"steps":[["menus[i0]"]],"approvals":[],"cells":[],"atomic":[],"slots":[],"guards":[],"helpers":[],"report":[],"fixed":[]}
+        }})
+    }
+
+    #[test]
+    fn bounded_roster_guards_precede_window_slots_in_preflight() {
+        let mut input = fixture();
+        let startup = &mut input["live"]["startup"];
+        startup["guards"] = json!(["check_first();", "check_second();"]);
+        startup["slots"] = json!(["check_window();"]);
+        let linked = Projected::collect(&input).unwrap();
+        let mut checks = vec![];
+        linked
+            .install(&mut vec![], &mut checks, &mut vec![])
+            .unwrap();
+        assert_eq!(
+            checks,
+            ["check_first();", "check_second();", "check_window();"]
+        );
+    }
+
+    #[test]
+    fn parent_key_uses_proven_slot_instead_of_child_axis() {
+        let linked = Projected::collect(&fixture()).unwrap();
+        let plan = Plan {
+            expanded: true,
+            ..Default::default()
+        };
+        let emit = |phase| {
+            let row = plan
+                .row(
+                    "icons[i0]",
+                    "Control",
+                    vec![("i0".into(), "8".into())],
+                    phase,
+                )
+                .unwrap();
+            linked.step(&plan, &row, true).unwrap()
+        };
+        let save = emit(Phase::Save);
+        assert!(save
+            .code
+            .contains("UMSF48_LiveOwner(k,icons[i0],menus[2],true)"));
+        assert!(save.code.contains("UMSF49_SampleLive"));
+        assert!(save.checks.join("\n").contains("IntToString(2)"));
+        assert!(save
+            .readback
+            .join("\n")
+            .contains("UMSF49_GraphControl(k,icons[i0],menus[2]"));
+        let prepare = emit(Phase::Prepare);
+        assert!(
+            prepare.code.find("UMSF48_PrepareRaw").unwrap()
+                < prepare.code.find("UMSX_Control").unwrap()
+        );
+        assert!(emit(Phase::Refresh).code.contains("UMSW_Track"));
+        let mut router = Router::default();
+        linked.configure(&mut router);
+        assert!(router.widgets.dialogs.contains("menus[i0]"));
+    }
+
+    #[test]
+    fn approved_preset_reorders_only_its_own_prepare_slots() {
+        let mut input = fixture();
+        input["recipes"] = json!({"presets":{
+            "menu":["make",["background","title","border"],[["title","border"]]],
+            "deferred":["other",["unavailable"],[]]
+        }});
+        input["report"] =
+            json!(["WindowPreset\tmenu\tmake\tbackground,title,border\ttitle>border"]);
+        let mut order = Order {
+            rows: vec![
+                ("menu".into(), "Dialog".into()),
+                ("title".into(), "Control".into()),
+                ("unrelated".into(), "Control".into()),
+                ("border".into(), "Control".into()),
+                ("background".into(), "Control".into()),
+                ("menus[i0]".into(), "Dialog".into()),
+                ("icons[i0]".into(), "Control".into()),
+            ],
+            ..Default::default()
+        };
+        Projected::collect(&input).unwrap().order(&mut order);
+        assert_eq!(order.indices(false).unwrap().0, vec![0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(order.indices(true).unwrap().0, vec![0, 5, 4, 2, 1, 3, 6]);
+        input["recipes"]["presets"]["menu"][1] = json!(["border", "title", "background"]);
+        assert!(Projected::collect(&input).is_err());
+    }
+
+    #[test]
+    fn atomic_window_uses_constructor_order_only_for_prepare() {
+        let mut input = fixture();
+        let live = &mut input["live"];
+        live["links"] = json!([
+            ["first", "menu", [], "c_triggerControlTypeLabel"],
+            ["last", "menu", [], "c_triggerControlTypeLabel"]
+        ]);
+        live["selected"]["edges"] =
+            json!([["last", "menu", [], null], ["first", "menu", [], null]]);
+        live["properties"]["approvals"] = json!([]);
+        live["properties"]["profiles"] = json!([]);
+        live["properties"]["samples"] = json!({});
+        live["startup"]["steps"] = json!([["menu"]]);
+        live["startup"]["approvals"] = json!(["Supported\tDialog\tmenu\tAtomic window"]);
+        live["startup"]["atomic"] = json!([["menu", ["first", "last"], null]]);
+        let mut order = Order {
+            rows: vec![
+                ("menu".into(), "Dialog".into()),
+                ("last".into(), "Control".into()),
+                ("other".into(), "Control".into()),
+                ("first".into(), "Control".into()),
+            ],
+            ..Default::default()
+        };
+        Projected::collect(&input).unwrap().order(&mut order);
+        assert_eq!(order.indices(false).unwrap().0, vec![0, 1, 2, 3]);
+        assert_eq!(order.indices(true).unwrap().0, vec![0, 3, 2, 1]);
+        input["live"]["startup"]["atomic"] = json!([["menu", ["first", "foreign"], null]]);
+        assert!(Projected::collect(&input).is_err());
+    }
+
+    #[test]
+    fn surviving_only_links_do_not_gain_a_constructor_or_approval() {
+        let linked = Projected::collect(&fixture()).unwrap();
+        let plan = Plan {
+            expanded: true,
+            ..Default::default()
+        };
+        let row = plan
+            .row("label", "Control", vec![], Phase::Prepare)
+            .unwrap();
+        let code = linked.step(&plan, &row, false).unwrap().code;
+        assert!(code.contains("UMSF48_LiveOwner"));
+        assert!(!code.contains("PrepareRaw"));
+        assert!(linked
+            .notes
+            .iter()
+            .any(|r| r.starts_with("Partial\tControl\tlabel\t")));
+    }
+
+    #[test]
+    fn incomplete_or_conflicting_projections_are_rejected() {
+        let mut input = fixture();
+        input["live"]["startup"]["steps"] = json!([]);
+        assert!(Projected::collect(&input).is_err());
+        let mut input = fixture();
+        input["live"]["properties"]["approvals"] = json!([]);
+        assert!(Projected::collect(&input).is_err());
+        let mut input = fixture();
+        input["live"]["report"] = json!(["SplitChild48\tControl\ticons[i0]\tmenus[2]"]);
+        assert!(Projected::collect(&input).is_err());
+    }
+}

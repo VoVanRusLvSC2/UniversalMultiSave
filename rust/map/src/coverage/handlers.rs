@@ -555,7 +555,12 @@ impl Compiler<'_> {
             local: String::new(),
         };
         let mut output = compiler.compile(&mut tree, &mut ast, input)?;
-        output.notes.extend(imported.notes);
+        output
+            .notes
+            .extend(crate::library::bindings::published_reports(
+                imported.notes,
+                &output.runtime,
+            ));
         for (i, text) in &output.files {
             includes
                 .get_mut(*i)
@@ -841,6 +846,8 @@ impl Compiler<'_> {
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
             linking: native::Linking {
+                imports: scope.include.clone(),
+                private_phases: imported.private_phases,
                 startup,
                 xml_owners,
                 region_plan,

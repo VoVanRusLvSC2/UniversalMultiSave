@@ -24,6 +24,26 @@ The equivalent command in a portable installation is
 
 [Native linking](../rust/map/src/coverage/handlers/native.rs) consumes the same Recovery session as handler compilation. It orders field transfers, binds worker state and lifecycle hooks, and links the resulting script with the staged GUI. The native schema has a separate signature. Use a disposable map and separate test banks. Startup validation checks the packaged entry point. In-game rollback requires separate testing.
 
+### How UI state reaches the bank
+
+[Scheduling](../rust/map/src/coverage/handlers/native/schedule.rs) matches the Recovery declarations with ownership proofs. Each array family keeps its indices. A library may supply its own field projection. The scheduler records unused declarations only when the declaration analysis proves that they have no executable uses. A missing transfer is a build error.
+
+The [field report](../rust/map/src/coverage/handlers/native/receipts.rs) feeds the selected clock, window, board and objective transfers into the shared value policy. Declaration names alone cannot prove restoration. A specialized lifecycle verdict takes precedence over a generic value description.
+
+The [UI router](../rust/map/src/coverage/handlers/native/ui.rs) uses one precedence order for type selection and phase emission. The schema includes the selected UI codec because the same Galaxy integer may need a different record after a change to its constructor. The transfer pipeline runs refresh, capture, restoration and preparation with separate ordering for preparation.
+
+| Evidence | Native implementation | Validation |
+|---|---|---|
+| Scalar and indexed factory instances | [Registered families](../rust/map/src/coverage/handlers/native/registered.rs) | Match expanded slots to their original owner and verify captured links |
+| Named windows and their children | [Builders](../rust/map/src/coverage/handlers/native/builders.rs) and [ownership projections](../rust/map/src/coverage/handlers/native/projected.rs) | Restore the parent first and retain the proven sibling order |
+| Shared frames and anonymous parents | [Shared UI](../rust/map/src/coverage/handlers/native/shared.rs) | Validate the factory, host and retirement rules |
+| Startup phases and image arrays | [Staged controls](../rust/map/src/coverage/handlers/native/staged.rs) and [image cells](../rust/map/src/coverage/handlers/native/image_cells.rs) | Check publication sites, copies and delayed frame assignments |
+| Consecutive dialog and image allocations | [Image pairs](../rust/map/src/coverage/handlers/native/pairs.rs) | Match both handles to one constructor. Verify the journal against the linked script when the write sequence is known |
+| References into existing lists or pages | [Selections](../rust/map/src/coverage/handlers/native/portraits.rs) and [clicks](../rust/map/src/coverage/handlers/native/clicks.rs) | Rebind the selection after rebuilding the candidate controls |
+| Only a surviving handle is known | [Existing UI](../rust/map/src/coverage/handlers/native/existing.rs) | Retain a Partial verdict. Check presence, type and available parent identity, with additional identity evidence in the same session |
+
+A field verdict applies to the named field. It does not certify the surrounding trigger or an entire map. The compiler retains conflicting explicit verdicts for the duplicate-owner check. A generic description is used only when there is no explicit verdict. A normal build, the independent packed handler verifier and a game rollback exercise different guarantees.
+
 To check the packaged analyzer without displaying a window, run the following command on a test map. It writes analysis files and updates recent projects under the current user's local app data. Exit code zero requires both JSON and HTML output. Inspect `handlerCompilation.error` in the analysis JSON separately for compilation failures.
 
 ```powershell
@@ -315,7 +335,23 @@ Point the integration test at the packaged executable and an editable MPQ map. U
 ```powershell
 $env:UMS_SETUP_EXE = (Resolve-Path .\src\dist\UMS-Setup.exe).Path
 $env:UMS_TEST_ARCHIVE = (Resolve-Path .\Example.SC2Map).Path
-cargo test --locked -p ums-map --test packaged -- --ignored --nocapture
+cargo test --locked -p ums-map --test packaged expanded_build_and_remove -- --ignored --nocapture
 ```
 
 The [packaged wizard test](../rust/map/tests/packaged.rs) uses a temporary copy with spaces and Cyrillic characters in its filename. It runs the expanded build with redirected output, verifies the printed UTF-8 path and checks that only the original and the playable archive are visible in the map folder. It checks private recovery files, validates the startup link, removes UMS to a third copy and compares every restored component with the original. It also checks that the two input archives stay unchanged. Local mod dependencies must be available to the wizard. Gameplay and player banks require separate tests.
+
+### Portable native preview
+
+Use the CLI from a freshly unpacked distribution for the same build and removal checks. This test passes `--expanded` explicitly, creates a fresh AST cache and limits the CLI search path to Windows and System32. The separate startup check uses the Cargo-built checker.
+
+```powershell
+$env:UMS_NATIVE_CLI = (Resolve-Path .\NativeWizard\ums-map.exe).Path
+$env:UMS_TEST_ARCHIVE = (Resolve-Path .\Example.SC2Map).Path
+cargo test --locked -p ums-map --test packaged portable_native_round_trip -- --ignored --nocapture
+```
+
+To audit an existing removal, compare the original and the recovered map using the shipped archive adapter. The checker accepts both component trees and MPQ archives. It compares all logical component names and file digests, including assets and localized data. Only the original Galaxy script is mandatory. A missing GUI file is valid when both inputs omit it.
+
+```powershell
+cargo run --locked -p ums-map --example verify_recovery -- "Example.SC2Map" "Example_UMS_Clean.SC2Map" ".\NativeWizard\packer\sc2-mcp-archive.exe"
+```

@@ -1,0 +1,321 @@
+//! Surviving handles have no constructor. Require a known UI writer as well
+//! as the declaration hint, then validate the live slot before replay.
+use super::{surface, Module, Output, Schedule};
+use std::collections::BTreeMap;
+use ums_galaxy::{
+    calls::Syntax,
+    inventory::domains::root,
+    transfer::{registry::layout::declaration, Names, Phase, Plan, Row},
+    Kind,
+};
+
+#[derive(Default)]
+pub(super) struct Existing(BTreeMap<String, &'static str>);
+
+// An invalid initializer or a setter use alone cannot establish provenance.
+// Work before worker lowering, where LastCreated is still the actual RHS.
+fn origins(
+    source: &str,
+    roots: &Names,
+    known: &mut BTreeMap<String, Option<&'static str>>,
+) -> Result<(), String> {
+    let syntax = Syntax::parse(source)?;
+    let tokens = &syntax.items;
+    let at = |i: usize| tokens.get(i).map_or("", |t| t.text);
+    // A user helper may also return the last child directly. Require one
+    // constructor in the body and a single, unconditional terminal return.
+    let mut factories = Names::new();
+    for call in syntax
+        .calls("")
+        .filter(|c| c.index > 0 && at(c.index - 1) == "int" && at(c.after) == "{")
+    {
+        let start = call.after + 1;
+        let mut end = start;
+        let mut depth = 1;
+        while depth > 0 && end < tokens.len() {
+            match at(end) {
+                "{" => depth += 1,
+                "}" => depth -= 1,
+                _ => {}
+            }
+            end += 1;
+        }
+        let body = &tokens[start..end];
+        if body.len() >= 6
+            && body[body.len() - 6..].iter().map(|t| t.text).eq([
+                "return",
+                "DialogControlLastCreated",
+                "(",
+                ")",
+                ";",
+                "}",
+            ])
+            && body.iter().filter(|t| t.text == "return").count() == 1
+            && body
+                .windows(2)
+                .filter(|w| w[0].text == "DialogControlCreate" && w[1].text == "(")
+                .count()
+                == 1
+        {
+            factories.insert(call.name.to_owned());
+        }
+    }
+    let factory_sites: std::collections::HashSet<_> = syntax
+        .calls("")
+        .filter(|c| factories.contains(c.name) && at(c.after) == ";")
+        .map(|c| c.index)
+        .collect();
+    for (i, t) in tokens.iter().enumerate() {
+        if t.kind != Kind::Name || !roots.contains(t.text) || (i > 0 && at(i - 1) == ".") {
+            continue;
+        }
+        let mut family = t.text.to_owned();
+        let mut j = i + 1;
+        loop {
+            match at(j) {
+                "." => {
+                    family.push('.');
+                    family.push_str(at(j + 1));
+                    j += 2;
+                }
+                "[" => {
+                    let mut depth = 1;
+                    j += 1;
+                    while depth > 0 {
+                        match at(j) {
+                            "[" => depth += 1,
+                            "]" => depth -= 1,
+                            "" => return Err(format!("Incomplete UI subscript for {family}")),
+                            _ => {}
+                        }
+                        j += 1;
+                    }
+                    family.push_str("[]");
+                }
+                _ => break,
+            }
+        }
+        // The Galaxy lexer represents compound updates as adjacent
+        // operators. A numeric mutation invalidates the entire family.
+        if matches!(at(j), "+" | "-" | "*" | "/" | "%" | "&" | "|" | "^") && at(j + 1) == "=" {
+            known.insert(family, None);
+            continue;
+        }
+        if at(j) != "=" {
+            continue;
+        }
+        let rhs = at(j + 1);
+        if matches!(rhs, "c_invalidDialogId" | "c_invalidDialogControlId" | "0") && at(j + 2) == ";"
+        {
+            continue;
+        }
+        let kind = match (rhs, at(j + 2), at(j + 3), at(j + 4)) {
+            ("DialogLastCreated" | "UMSL47_DialogLastCreated", "(", ")", ";") => Some("Dialog"),
+            (
+                "DialogControlLastCreated"
+                | "UMSL47_DialogControlLastCreated"
+                | "EventDialogControl",
+                "(",
+                ")",
+                ";",
+            ) => Some("Control"),
+            _ if factory_sites.contains(&(j + 1)) => Some("Control"),
+            _ => None,
+        };
+        known
+            .entry(family)
+            .and_modify(|previous| {
+                if *previous != kind {
+                    *previous = None
+                }
+            })
+            .or_insert(kind);
+    }
+    Ok(())
+}
+
+impl Existing {
+    pub(super) fn collect(m: &Module) -> Result<Self, String> {
+        let hints = &m.inventory.handles.hints;
+        let roots: Names = hints
+            .iter()
+            .filter(|(_, k)| matches!(**k, "Control" | "Dialog"))
+            .map(|(p, _)| root(p).to_owned())
+            .collect();
+        let mut out = Self::default();
+        if roots.is_empty() {
+            return Ok(out);
+        }
+        let mut known = BTreeMap::new();
+        origins(&m.linking.marker_origin, &roots, &mut known)?;
+        for (_, source) in &m.includes {
+            origins(source, &roots, &mut known)?;
+        }
+        for f in &m.inventory.domains.fields {
+            if f.kind != "int" || m.direct_widget(&f.path) {
+                continue;
+            }
+            let family = declaration(&f.path);
+            if let Some(Some(kind)) = known.get(&family) {
+                if hints.get(&family) == Some(kind) {
+                    out.0.insert(f.path.clone(), *kind);
+                }
+            }
+        }
+        Ok(out)
+    }
+    pub(super) fn kind(&self, path: &str) -> Option<&str> {
+        self.0.get(path).copied()
+    }
+    pub(super) fn install(
+        &self,
+        plan: &Plan,
+        schedule: &Schedule,
+        lines: &mut Vec<String>,
+        checks: &mut Vec<String>,
+    ) -> Result<(), String> {
+        if self.0.is_empty() {
+            return Ok(());
+        }
+        lines.push(VALIDATE.into());
+        // Preflight runs before the recovery capture refresh. Refresh the
+        // lookup first, including windows declared after their children.
+        for f in &schedule.fields {
+            if f.kind != "Dialog" || self.kind(&f.path) != Some("Dialog") {
+                continue;
+            }
+            let row = plan.row(&f.path, &f.kind, f.axes.clone(), Phase::Refresh)?;
+            checks.extend(row.begin());
+            checks.extend(row.finish(&format!("UMSF50_ExistingWindow(k,{},true);", row.field))?);
+        }
+        Ok(())
+    }
+    pub(super) fn step(&self, plan: &Plan, row: &Row, index: bool) -> Result<Output, String> {
+        if self.kind(&row.path) != Some(row.kind.as_str()) {
+            return Err(format!("Missing existing UI origin for {}", row.path));
+        }
+        let control = row.kind == "Control";
+        let v = &row.field;
+        let mut out = Output::default();
+        match row.phase {
+            Phase::Refresh => {
+                out.code = surface::refresh(row, index);
+                if !control {
+                    out.code += &format!(" UMSF50_ExistingWindow(k,{v},false);");
+                }
+            }
+            Phase::Save => {
+                if control {
+                    out = surface::Control::default().capture(plan, row, &row.key_line)?;
+                } else {
+                    out = surface::Dialog::default().emit(plan, row)?;
+                }
+                out.code.insert_str(
+                    0,
+                    &format!("if (!UMSF50_Existing(k,{v},{control},0)) {{ return; }} "),
+                );
+                out.checks.extend(row.begin());
+                out.checks.extend(row.finish(&format!(
+                    "if (!UMSF50_Existing(k,{v},{control},1)) {{ return false; }}"
+                ))?);
+                let note = if control {
+                    "Existing control"
+                } else {
+                    "Existing window"
+                };
+                out.report
+                    .push(format!("Partial\t{}\t{}\t{note}", row.kind, row.path));
+            }
+            Phase::Prepare => {
+                if control {
+                    out = surface::Control::default().prepare(plan, row);
+                }
+                out.code.insert_str(
+                    0,
+                    &format!("if (!UMSF50_Existing(k,{v},{control},2)) {{ return; }} "),
+                );
+            }
+            Phase::Restore => {}
+        }
+        Ok(out)
+    }
+}
+
+const VALIDATE: &str =
+    include_str!("../../../../../../src/ums_scenario/galaxy/ExistingWidget50.galaxy");
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn known_writer_required_for_each_member() {
+        let roots = Names::from(["items".to_owned()]);
+        let mut known = BTreeMap::new();
+        origins(
+            r#"int build(int owner) {
+            DialogControlCreate(owner, c_triggerControlTypePortrait);
+            return DialogControlLastCreated();
+        }
+        void setup(){
+            items[0].image=build(panel);
+            items[0].derived=build(panel)+1;
+            items[0].window=c_invalidDialogId;
+            items[f(i[j])].window=DialogLastCreated();
+            items[0].button=DialogControlLastCreated();
+            items[1].button=unknown();
+            items[2].unset=c_invalidDialogControlId;
+            DialogControlSetVisible(items[2].setter,pg,true);
+            items[i].choice=EventDialogControl();
+            items[i].mutated=DialogLastCreated();
+            items[j].mutated+=1;
+        }"#,
+            &roots,
+            &mut known,
+        )
+        .unwrap();
+        assert_eq!(known["items[].image"], Some("Control"));
+        assert_eq!(known["items[].derived"], None);
+        assert_eq!(known["items[].window"], Some("Dialog"));
+        assert_eq!(known["items[].choice"], Some("Control"));
+        assert_eq!(known["items[].button"], None);
+        assert_eq!(known["items[].mutated"], None);
+        assert!(!known.contains_key("items[].unset"));
+        assert!(!known.contains_key("items[].setter"));
+    }
+
+    #[test]
+    fn validate_before_applying_and_keep_partial() {
+        let plan = Plan {
+            expanded: true,
+            ..Default::default()
+        };
+        let path = "items[i0].button[i1]";
+        let entries = Existing(BTreeMap::from([(path.into(), "Control")]));
+        let make = |phase| {
+            plan.row(
+                path,
+                "Control",
+                vec![("i0".into(), "3".into()), ("i1".into(), "4".into())],
+                phase,
+            )
+            .unwrap()
+        };
+        let out = entries.step(&plan, &make(Phase::Save), false).unwrap();
+        assert_eq!(
+            out.report,
+            [format!("Partial\tControl\t{path}\tExisting control")]
+        );
+        let checks = out.checks.join("\n");
+        assert!(checks.contains("while (i1<4)"));
+        assert!(checks.contains("true,1)) { return false; }"));
+        let prepared = entries.step(&plan, &make(Phase::Prepare), false).unwrap();
+        assert!(
+            prepared.code.find("UMSF50_Existing").unwrap()
+                < prepared.code.find("UMSX_Control").unwrap()
+        );
+        assert!(!prepared.code.contains("Destroy"));
+        Syntax::parse(VALIDATE).unwrap();
+        Syntax::parse(&checks).unwrap();
+    }
+}

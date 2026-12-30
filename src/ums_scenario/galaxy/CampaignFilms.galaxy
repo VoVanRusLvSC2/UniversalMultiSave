@@ -31,13 +31,13 @@ int UMS_FilmOverlay(string path,playergroup viewers) {
     uwFilmDialog=DialogCreate(500,400,c_anchorCenter,0,0,true);
     DialogSetFullscreen(uwFilmDialog,true);
     DialogSetImageVisible(uwFilmDialog,false);
-    control=DialogControlCreate(uwFilmDialog,c_triggerControlTypeCutscene);
-    DialogControlSetFullDialog(control,viewers,true);
+    control=UMSX_DialogControlCreate(uwFilmDialog,c_triggerControlTypeCutscene);
+    UMSX_DialogControlSetFullDialog(control,viewers,true);
     libNtve_gf_SetDialogItemCutscene(control,path,viewers);
-    libNtve_gf_SetDialogItemRenderType(control,c_triggerRenderTypeHDR,viewers);
+    UMSX_libNtve_gf_SetDialogItemRenderType(control,c_triggerRenderTypeHDR,viewers);
     id=CutsceneGetTriggerControl(control);
     if (id==c_cutsceneNone) {
-        DialogDestroy(uwFilmDialog);
+        UMSX_DialogDestroy(uwFilmDialog);
         uwFilmDialog=0;
         ufOverflow+=1;
         return c_cutsceneNone;

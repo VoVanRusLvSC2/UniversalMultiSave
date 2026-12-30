@@ -30,7 +30,19 @@ use ums_galaxy::{
 };
 use ums_recovery::analysis::{library_observers::Sources, Analysis};
 
+mod builders;
+mod clicks;
+mod existing;
+mod image_cells;
+mod pairs;
 mod pointers;
+mod portraits;
+mod projected;
+mod receipts;
+mod registered;
+mod schedule;
+mod shared;
+mod staged;
 pub(super) mod startup;
 mod ui;
 pub(super) struct Linking {
@@ -47,6 +59,8 @@ pub(super) struct Linking {
     pub events: Events,
     pub sparse: Names,
     pub campaign: bool,
+    pub imports: Names,
+    pub private_phases: std::collections::BTreeSet<String>,
 }
 
 pub struct Native<'a> {
@@ -100,10 +114,11 @@ impl Build for Native<'_> {
             policy: compiler.queries.policy(),
         };
         m.bind_pointers(&mut ast).map_err(super::failed)?;
-        let (adapter, review, hooks) = m.adapter().map_err(invalid)?;
+        let (adapter, review, hooks) = m.adapter(&mut ast).map_err(invalid)?;
         let id = m.entry.id.clone();
         let slots = m.entry.slots.clone();
         let counts = (m.presentation.conditions, m.presentation.guards);
+        let verify_batches = !m.regions.batches.batches.is_empty();
         let program = m
             .program(adapter, review, hooks, helpers)
             .map_err(invalid)?;
@@ -120,6 +135,14 @@ impl Build for Native<'_> {
             .map(|t| t.map(|t| t.text).map_err(|e| invalid(e.to_string())))
             .collect::<io::Result<Vec<_>>>()?;
         ums_galaxy::vision::packed::transaction(&words, &rows).map_err(invalid)?;
+        if rows.iter().any(|r| r.starts_with("ImagePair\t")) {
+            ums_galaxy::transfer::registry::packed::builders::verify(&words, &rows, true)
+                .map_err(invalid)?;
+        }
+        if verify_batches {
+            ums_galaxy::transfer::listeners::packed::verify(&words, &rows, true)
+                .map_err(invalid)?;
+        }
         publication::publish_linked(input, output, &id, &slots, &xml, &compiled)
     }
 }
@@ -203,154 +226,11 @@ impl Module {
         })
     }
 
-    fn vision_owns(&self, path: &str) -> bool {
-        let family = ums_galaxy::transfer::registry::layout::declaration(path);
-        !self.vision.capture.is_empty()
-            && !self.vision.restore.is_empty()
-            && self.vision.owners.iter().any(|owner| owner == &family)
-            && (self.vision.entries.is_empty()
-                || self.vision.entries.iter().any(|(name, _, _)| name == path))
-    }
-
-    fn schedule(&self) -> Result<Schedule, String> {
-        let mut fields = vec![];
-        let mut missing = vec![];
-        let mut seen = HashSet::new();
-        let regions = transfer_paths(&self.region_fields)?;
-        let vacancies = transfer_paths(&self.empty_ui)?;
-        let triggers: HashSet<_> = self.triggers["steps"]
-            .as_array()
-            .ok_or("Missing trigger transfers")?
-            .iter()
-            .filter_map(|s| s[0].as_str())
-            .collect();
-        for f in &self.inventory.domains.fields {
-            let path = &f.path;
-            if !seen.insert(path) {
-                return Err(format!("Duplicate field {path}"));
-            }
-            if f.kind == "revealer" && self.vision_owns(path) {
-                continue;
-            }
-            if f.kind == "int"
-                && self.countdowns["registry"]
-                    .as_array()
-                    .is_some_and(|r| r.iter().any(|name| name == path))
-            {
-                continue;
-            }
-            if self.linking.markers.owns(path) {
-                continue;
-            }
-            let family = ums_galaxy::transfer::registry::layout::declaration(path);
-            // Dispatch tables and invocation-owned actors already have one writer.
-            if (f.kind == "trigger" && self.linking.dispatched.contains(path))
-                || (f.kind == "actor"
-                    && ["transferred", "repaint"].iter().any(|k| {
-                        self.media[*k]
-                            .as_array()
-                            .is_some_and(|v| v.iter().any(|p| p == path))
-                    }))
-            {
-                continue;
-            }
-            // Match the exact AST field, never every bank in the same record.
-            if f.kind == "bank"
-                && self
-                    .profile_aliases
-                    .iter()
-                    .any(|r| r.split('\t').nth(2) == Some(path))
-            {
-                continue;
-            }
-            let kind = if (f.kind == "bank" && !self.references.banks.is_empty())
-                || (f.kind == "doodad" && !self.references.doodads.is_empty())
-            {
-                f.kind.as_str()
-            } else if regions.contains(path.as_str())
-                || self.area_aliases["staticRefs"].get(path).is_some()
-            {
-                "region"
-            } else if vacancies.contains(path.as_str()) {
-                "int"
-            } else if let Some(t) = self.empty_ui["external"]
-                .get(&family)
-                .and_then(|v| v.as_str())
-                .filter(|t| matches!(*t, "Control" | "Dialog") && f.kind == "int")
-            {
-                t
-            } else if self.linking.xml_owners.controls.contains_key(path)
-                || self.linking.startup.fields.contains(path)
-                || (self.linking.widgets.contains_key(path) && f.axes.is_empty())
-            {
-                "Control"
-            } else if self.private_window(path) && f.axes.is_empty() {
-                "Dialog"
-            } else if f.kind == "int"
-                && self
-                    .inventory
-                    .handles
-                    .boards
-                    .contains(&ums_galaxy::transfer::registry::layout::declaration(path))
-            {
-                "int"
-            } else if triggers.contains(path.as_str()) {
-                "trigger"
-            } else if let Some(t) = self.values["types"][path].as_str() {
-                t
-            } else if let Some(t) = self.countdowns["types"][path].as_str() {
-                t
-            } else if let Some(t) = self.media["types"][path]
-                .as_str()
-                .filter(|k| matches!(*k, "sound" | "Objective" | "Cutscene" | "actor"))
-            {
-                t
-            } else {
-                let hint = self
-                    .inventory
-                    .handles
-                    .hints
-                    .get(&family)
-                    .map(|t| t.to_string())
-                    .unwrap_or_else(|| f.kind.clone());
-                missing.push(format!("{hint} {path}"));
-                continue;
-            };
-            fields.push(Field {
-                path: path.clone(),
-                kind: kind.into(),
-                axes: f.axes.clone(),
-            });
-        }
-        if !missing.is_empty() {
-            return Err(format!(
-                "Expanded needs additional field transfers ({}): {}",
-                missing.len(),
-                missing[..missing.len().min(12)].join(", ")
-            ));
-        }
-        let order = Order {
-            rows: fields
-                .iter()
-                .map(|f| (f.path.clone(), f.kind.clone()))
-                .collect(),
-            ..Default::default()
-        };
-        let (common, _) = order.indices(false)?;
-        let (prepare, bounds) = order.indices(true)?;
-        Ok(Schedule {
-            fields,
-            common,
-            prepare,
-            bounds,
-            branches: Default::default(),
-            live: Names::new(),
-            images: Names::new(),
-        })
-    }
-
-    fn adapter(&mut self) -> Result<(String, String, Hooks), String> {
-        let schedule = self.schedule()?;
+    fn adapter(&mut self, ast: &mut Analysis<'_>) -> Result<(String, String, Hooks), String> {
+        let (prime, diagnostics) = schedule::catalog(ast, &self.linking.marker_origin)?;
+        let ui = ui::Routes::collect(self, ast)?;
+        let registered = &ui.registered;
+        let (schedule, mut ownership) = self.schedule(&ui)?;
         let inv = &self.inventory;
         let mut clocks = Clocks::from_inventory(inv).map_err(|e| format!("{e:?}"))?;
         let plan = &mut clocks.plan;
@@ -422,6 +302,16 @@ impl Module {
             events,
             ..Default::default()
         };
+        ui.projected.configure(&mut router);
+        ui.builders.configure(&mut router);
+        ui.staged.configure(&mut router);
+        ui.portraits.configure(&mut router);
+        ui.images.configure(&mut router);
+        ui.clicks.configure(&mut router);
+        router
+            .widgets
+            .dialogs
+            .extend(ui.pairs.members.keys().cloned());
         router.widgets.external.extend(
             self.empty_ui["external"]
                 .as_object()
@@ -435,6 +325,7 @@ impl Module {
             .extend(strings(&self.empty_ui["empty"])?);
         plan.sparse.extend(strings(&self.empty_ui["sparse"])?);
         let mut report = strings(&self.triggers["report"])?;
+        report.append(&mut ownership);
         report.extend_from_slice(&self.profile_aliases);
         for path in strings(&self.countdowns["registry"])? {
             report.push(format!(
@@ -457,6 +348,37 @@ impl Module {
             schema.add("doodad", &[Value::Integer(*id as i128)]);
         }
         schema.add("native-expanded-v1", &[Value::Text(self.revision.clone())]);
+        // Only persist the proven provider phase. Its configuration string must
+        // never leave the library, including during emergency rollback.
+        for (index, path) in self.linking.private_phases.iter().enumerate() {
+            if self.state.plan.local.contains(path)
+                || self.includes.iter().any(|(_, src)| src.contains(path))
+            {
+                continue;
+            }
+            let key = format!("umsConfig47_{index}");
+            let code = include_str!("../../../../../src/ums_scenario/galaxy/PrivatePhase.galaxy")
+                .replace("@id", &key)
+                .replace("@var", path);
+            self.output.runtime.frames.script.push('\n');
+            self.output.runtime.frames.script.push_str(&code);
+            schema.add(
+                "private-phase",
+                &[Value::Text(path.clone()), Value::Text(key.clone())],
+            );
+            hooks.entry("install".into()).or_default().extend([
+                format!("{key}Base={path};"),
+                format!(r#"UMSX_Bind(24,TriggerCreate("{key}Check"));"#),
+            ]);
+            hooks
+                .entry("capture".into())
+                .or_default()
+                .push(format!("{key}IO(true);"));
+            hooks
+                .entry("restore".into())
+                .or_default()
+                .push(format!("{key}IO(false);"));
+        }
         let vision = self.vision.restore.contains(&"UMSR47_LoadVision();");
         for (path, axes, offset) in &self.vision.entries {
             let shape = axes
@@ -517,6 +439,8 @@ impl Module {
         }
         report.extend(self.timers.output.diagnostics.lines().map(String::from));
         let vacancies = transfer_paths(&self.empty_ui)?;
+        let mut defaults = Vec::new();
+        let receipts = receipts::Receipts::new(plan, inv);
         for f in &schedule.fields {
             schema.add(
                 &f.path,
@@ -525,12 +449,21 @@ impl Module {
                     Value::List(f.axes.iter().map(|(_, n)| Value::Text(n.clone())).collect()),
                 ],
             );
+            if matches!(f.kind.as_str(), "Control" | "Dialog") {
+                schema.add("ui-codec", &[Value::Text(ui.codec(self, &f.path).into())]);
+            }
             if !matches!(f.kind.as_str(), "trigger" | "region")
                 && !startup.fields.contains(&f.path)
+                && !registered.owns(&f.path)
+                && !ui.shared.derived(&f.path)
                 && !vacancies.contains(f.path.as_str())
             {
                 if matches!(f.kind.as_str(), "bank" | "doodad") {
-                    report.push(format!("Partial\t{}\t{}\tReference by map identity only. External state stays live.",f.kind,f.path));
+                    defaults.push(format!("Partial\t{}\t{}\tReference by map identity only. External state stays live.",f.kind,f.path));
+                    continue;
+                }
+                if let Some(notes) = receipts.describe(plan, f)? {
+                    defaults.extend(notes);
                     continue;
                 }
                 let status = if self.values["types"].get(&f.path).is_some() {
@@ -538,7 +471,7 @@ impl Module {
                 } else {
                     "Partial"
                 };
-                report.push(format!(
+                defaults.push(format!(
                     "{status}\t{}\t{}\tNative field transfer",
                     f.kind, f.path
                 ));
@@ -577,7 +510,11 @@ impl Module {
                 .contains("void UMSW_Track("),
             ..Default::default()
         };
+        setup.retired = ui.shared.retired();
+        setup.slots = setup.slots.max(ui.portraits.slots);
+        setup.family_history = ui.pairs.history;
         let mut closing = Closing {
+            copies: ui.staged.copies.clone(),
             units: serde_json::from_value(self.triggers["unitTargets"].clone())
                 .map_err(|e| e.to_string())?,
             labels,
@@ -604,15 +541,38 @@ impl Module {
         helpers.families =
             serde_json::from_value(inv.tables["families"].clone()).map_err(|e| e.to_string())?;
         for key in ["capture", "install"] {
-            hooks.insert(key.into(), strings(&inv.tables[key])?);
+            hooks
+                .entry(key.into())
+                .or_default()
+                .extend(strings(&inv.tables[key])?);
         }
         report.extend(strings(&inv.tables["report"])?);
         let generated = helpers.emit();
         let mut lines = startup.output.lines.clone();
         lines.extend(generated.lines);
+        if !plan.member_goals.is_empty() {
+            lines.push(
+                include_str!("../../../../../src/ums_scenario/galaxy/ObjectiveMember50.galaxy")
+                    .into(),
+            );
+        }
         report.extend(generated.report);
         lines.append(&mut self.replay.lines);
         checks.append(&mut self.replay.checks);
+        // A replay references its original sequence of operations. Preserve
+        // source order and all candidates so ambiguity fails packed validation.
+        for (index, line, owner, recipe) in &self.regions.batches.records {
+            let path = if *index == 0 {
+                "MapScript.galaxy"
+            } else {
+                self.includes
+                    .get(*index - 1)
+                    .ok_or("Missing batch source file")?
+                    .0
+                    .as_str()
+            };
+            report.push(format!("RegionBatch49\t{path}:{line}\t{owner}\t{recipe}"));
+        }
         report.append(&mut self.replay.report);
         setup.tables = self.triggers["dispatch"]
             .as_array()
@@ -620,6 +580,15 @@ impl Module {
             .flatten()
             .filter_map(|t| t[0].as_str().map(String::from))
             .collect();
+        closing.local = self
+            .regions
+            .listeners
+            .local
+            .iter()
+            .map(|(guard, _)| guard.clone())
+            .collect();
+        closing.unions = self.observers.unions.iter().cloned().collect();
+        closing.batches = self.regions.batches.batches.len();
         closing.circles = self
             .observers
             .circles
@@ -629,8 +598,9 @@ impl Module {
         if self.camera_sites > 0 {
             checks.push(r#"    if (!UMS49_CameraIO(false)) { DataTableSetString(true,"UMS.Block","Invalid camera bounds"); return false; }"#.into());
         }
-        let world = World {
-            cinema,
+        // The linker inserts the full campaign variant before the workers.
+        // Emitting the base template here as well defines every film API twice.
+        let mut world = World {
             actors: router.visuals,
             actor_table: table_visuals,
             external: !router.widgets.external.is_empty(),
@@ -640,6 +610,14 @@ impl Module {
             ..Default::default()
         };
         setup.ai = world.campaign;
+        registered.install(
+            &mut world,
+            &mut setup,
+            &mut router,
+            &mut checks,
+            &mut report,
+            &mut hooks,
+        )?;
         setup.isolated_io = world.isolated_io();
         let mut bindings = if has_regions {
             vec![self.region_fields["fields"]
@@ -675,17 +653,20 @@ impl Module {
         let modules = world.emit(bindings, strings(&self.region_fields["helpers"])?);
         report.extend(modules.report);
         lines.extend(modules.lines);
-        for (kind, count) in [
-            ("panel families", self.panels.families.len()),
-            ("region batches", self.observers.batches.len()),
-            ("region unions", self.observers.unions.len()),
-            ("local listeners", self.regions.listeners.local.len()),
-        ] {
-            if count != 0 {
-                return Err(format!(
-                    "Expanded needs lifecycle bindings for {count} {kind}"
-                ));
-            }
+        registered.install_modules(&mut lines);
+        if self.event_runtime.is_empty() && self.output.runtime.frames.script.is_empty() {
+            lines.extend(self.cinema.iter().cloned());
+        }
+        let count = self
+            .panels
+            .families
+            .iter()
+            .filter(|(p, ..)| !registered.owns(p))
+            .count();
+        if count > 0 {
+            return Err(format!(
+                "Expanded needs lifecycle bindings for {count} panel families"
+            ));
         }
         self.linking
             .markers
@@ -698,7 +679,23 @@ impl Module {
             .entry("restore".into())
             .or_default()
             .extend(self.vision.restore.iter().copied().map(String::from));
-        self.install_widgets(&schedule, &mut lines, &mut report)?;
+        self.install_widgets(&schedule, &ui, &mut lines, &mut report)?;
+        ui.shared
+            .install(&mut router, &mut lines, &mut checks, &mut report)?;
+        ui.projected.install(&mut lines, &mut checks, &mut report)?;
+        ui.builders.install(&mut lines, &mut checks, &mut report)?;
+        ui.staged.install(
+            &mut lines,
+            &mut checks,
+            &mut report,
+            &mut self.output.runtime.frames.script,
+        )?;
+        ui.images.install(&mut lines, &mut checks, &mut report)?;
+        ui.portraits.install(&mut lines, &mut checks, &mut report)?;
+        ui.pairs.install(&mut lines, &mut checks, &mut report);
+        ui.existing
+            .install(plan, &schedule, &mut lines, &mut checks)?;
+        ui.clicks.install(&mut lines, &mut checks, &mut report)?;
         let pipeline = Pipeline {
             schedule: &schedule,
             setup: &setup,
@@ -706,23 +703,24 @@ impl Module {
             router: &router,
             closing: &closing,
         };
-        let mut body = pipeline.compile(vec![], vec![], vec![], |site, _| {
-            let row = site.row;
-            if matches!(row.kind.as_str(), "Control" | "Dialog") {
-                return self.widget_step(plan, row, setup.index_controls);
-            }
-            let code = match row.kind.as_str() {
-                "timer" => surface::timer(plan, row, clocks.private.contains(&row.path)),
-                "TimerWindow" => {
-                    surface::countdown(plan, row, clocks.direct.get(&row.path).cloned())?
+        let mut body =
+            pipeline.compile(registered.links.clone(), prime, diagnostics, |site, _| {
+                let row = site.row;
+                if matches!(row.kind.as_str(), "Control" | "Dialog") {
+                    return ui.step(self, plan, row, setup.index_controls);
                 }
-                other => return Err(format!("Unresolved {other} {}", row.path)),
-            };
-            Ok(Output {
-                code,
-                ..Default::default()
-            })
-        })?;
+                let code = match row.kind.as_str() {
+                    "timer" => surface::timer(plan, row, clocks.private.contains(&row.path)),
+                    "TimerWindow" => {
+                        surface::countdown(plan, row, clocks.direct.get(&row.path).cloned())?
+                    }
+                    other => return Err(format!("Unresolved {other} {}", row.path)),
+                };
+                Ok(Output {
+                    code,
+                    ..Default::default()
+                })
+            })?;
         for line in &mut body.lines {
             if line == "void UMS_AutoPrepare() {" {
                 *line = "void UMS_AutoPrepareFields() {".into();
@@ -731,13 +729,17 @@ impl Module {
         lines.extend(body.lines);
         checks.extend(body.checks);
         report.extend(body.report);
+        schedule::append_defaults(&mut report, defaults);
         let mut readback = std::mem::take(&mut self.linking.xml_owners.readback);
+        readback.extend(ui.registered.readback);
+        readback.extend(ui.staged.readback);
+        readback.extend(ui.clicks.readback);
         readback.extend(body.readback);
-        lines.push(setup.prepare(&readback, false, &closing.labels)?);
+        lines.push(setup.prepare(&readback, ui.shared.stock(), &closing.labels)?);
         lines.extend(setup.validation(
             checks,
             &closing.labels,
-            false,
+            !ui.shared.is_empty(),
             !plan.static_refs.is_empty(),
             vision,
         )?);
@@ -745,6 +747,16 @@ impl Module {
             .entry("install".into())
             .or_default()
             .push(r#"UMSX_Bind(24,TriggerCreate("UMS_AutoCheckFields"));"#.into());
+        if cinema {
+            let install = hooks.entry("install".into()).or_default();
+            for (id, name) in [
+                (21, "UMS_FilmHold"),
+                (22, "UMS_FilmReleaseHold"),
+                (20, "UMS_FilmResume"),
+            ] {
+                install.push(format!(r#"UMSX_Bind({id},TriggerCreate("{name}"));"#));
+            }
+        }
         let (adapter, review) = lifecycle::finish(lines, report, None)?;
         Ok((adapter, review, hooks))
     }

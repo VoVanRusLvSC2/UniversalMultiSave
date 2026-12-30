@@ -10,7 +10,8 @@ void UMSA_RunOnce(trigger handler,string key,fixed deadline,timer clock,int doma
         clock=TimerCreate();
         TriggerAddEventTimer(handler,clock);
     }
-    TimerStart(clock,deadline,false,domain);
+    // Keep the tracked timer's period and elapsed offset in sync on rearm.
+    UMSX_TimerStart(clock,deadline,false,domain);
     UMS_RegisterTimerEx(key,clock,false,deadline,domain);
     i=libA55E0401_gv_ums_reg-1;
     if (i>=0 && libA55E0401_gv_ums_timers[i]==clock) {

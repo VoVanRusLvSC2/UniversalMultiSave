@@ -3,7 +3,137 @@
 use super::{strings, surface, Module, Names, Output, Schedule};
 use ums_galaxy::transfer::{Phase, Plan, Row};
 
+use super::{
+    builders::Builders, projected::Projected, registered::Registered, shared::Shared,
+    staged::Staged,
+};
+
+/// Use the same ownership precedence for scheduling, validation and emission.
+/// A specialized projection can cover a subset of a generic builder family.
+pub(super) struct Routes {
+    pub registered: Registered,
+    pub clicks: super::clicks::Clicks,
+    pub shared: Shared,
+    pub projected: Projected,
+    pub builders: Builders,
+    pub staged: Staged,
+    pub pairs: super::pairs::Pairs,
+    pub portraits: super::portraits::Portraits,
+    pub images: super::image_cells::Images,
+    pub existing: super::existing::Existing,
+}
+
+#[derive(Clone, Copy)]
+enum Owner {
+    Shared,
+    Projected,
+    Image,
+    Click,
+    Builder,
+    Staged,
+    Selection,
+    Pair,
+}
+
+impl Routes {
+    pub fn collect(module: &mut Module, ast: &mut super::Analysis<'_>) -> Result<Self, String> {
+        let dialogs = &module.inventory.dialogs;
+        let registered = Registered::new(module)?;
+        let projected = Projected::collect(dialogs)?;
+        let shared = Shared::collect(dialogs)?;
+        let mut builders = Builders::collect(module, &projected, &shared)?;
+        let staged = Staged::collect(module)?;
+        let portraits = super::portraits::Portraits::collect(module)?;
+        let images = super::image_cells::Images::collect(module, ast, &mut builders)?;
+        let clicks = super::clicks::Clicks::collect(module, &mut builders)?;
+        let existing = super::existing::Existing::collect(module)?;
+        let mut routes = Self {
+            pairs: Default::default(),
+            clicks,
+            portraits,
+            images,
+            existing,
+            registered,
+            projected,
+            shared,
+            builders,
+            staged,
+        };
+        routes.pairs = super::pairs::Pairs::collect(module, ast, &routes)?;
+        Ok(routes)
+    }
+    fn resolve(&self, path: &str) -> Option<(Owner, &str)> {
+        self.shared
+            .kind(path)
+            .map(|k| (Owner::Shared, k))
+            .or_else(|| self.projected.kind(path).map(|k| (Owner::Projected, k)))
+            .or_else(|| self.images.kind(path).map(|k| (Owner::Image, k)))
+            .or_else(|| self.clicks.kind(path).map(|k| (Owner::Click, k)))
+            .or_else(|| self.builders.kind(path).map(|k| (Owner::Builder, k)))
+            .or_else(|| self.staged.kind(path).map(|k| (Owner::Staged, k)))
+            .or_else(|| self.portraits.kind(path).map(|k| (Owner::Selection, k)))
+            .or_else(|| self.pairs.kind(path).map(|k| (Owner::Pair, k)))
+    }
+    pub fn kind(&self, path: &str) -> Option<&str> {
+        self.resolve(path).map(|(_, kind)| kind)
+    }
+
+    /// The field's declared kind stays the same when a constructor replaces
+    /// a surviving-only reference. Their saved records are incompatible.
+    pub fn codec(&self, module: &Module, path: &str) -> &'static str {
+        if self.registered.owns(path) {
+            return "registered";
+        }
+        match self.resolve(path).map(|(owner, _)| owner) {
+            Some(Owner::Shared) => "shared",
+            Some(Owner::Projected) => "projected",
+            Some(Owner::Image) => "image",
+            Some(Owner::Click) => "click",
+            Some(Owner::Builder) => "builder",
+            Some(Owner::Staged) => "staged",
+            Some(Owner::Selection) => "selection",
+            Some(Owner::Pair) if self.pairs.history => "pair-history",
+            Some(Owner::Pair) => "pair",
+            None if module.direct_widget(path) => "direct",
+            None if self.existing.kind(path).is_some() => "existing-v1",
+            None => "external",
+        }
+    }
+
+    pub fn step(
+        &self,
+        module: &Module,
+        plan: &Plan,
+        row: &Row,
+        index: bool,
+    ) -> Result<Output, String> {
+        if let Some(out) = self.registered.step(row, index) {
+            return Ok(out);
+        }
+        let path = &row.path;
+        match self.resolve(path).map(|(owner, _)| owner) {
+            Some(Owner::Shared) => self.shared.step(row, index),
+            Some(Owner::Projected) => self.projected.step(plan, row, index),
+            Some(Owner::Image) => self.images.step(plan, row, index),
+            Some(Owner::Click) => self.clicks.step(plan, row, index),
+            Some(Owner::Builder) => self.builders.step(plan, row, index),
+            Some(Owner::Staged) => self.staged.step(module, plan, row, index),
+            Some(Owner::Selection) => self.portraits.step(plan, row, index),
+            Some(Owner::Pair) => self.pairs.step(plan, row, index),
+            None if !module.direct_widget(path) && self.existing.kind(path).is_some() => {
+                self.existing.step(plan, row, index)
+            }
+            None => module.widget_step(plan, row, index),
+        }
+    }
+}
 impl Module {
+    pub(super) fn direct_widget(&self, path: &str) -> bool {
+        self.linking.xml_owners.controls.contains_key(path)
+            || self.linking.startup.fields.contains(path)
+            || self.linking.widgets.contains_key(path)
+            || self.private_window(path)
+    }
     pub(super) fn private_window(&self, path: &str) -> bool {
         let d = &self.inventory.dialogs;
         d["private"]
@@ -19,6 +149,12 @@ impl Module {
         row: &Row,
         index: bool,
     ) -> Result<Output, String> {
+        if row.phase == Phase::Refresh {
+            return Ok(Output {
+                code: surface::refresh(row, index),
+                ..Default::default()
+            });
+        }
         if row.kind == "Dialog" {
             return surface::Dialog {
                 builder: true,
@@ -51,6 +187,7 @@ impl Module {
     pub(super) fn install_widgets(
         &self,
         schedule: &Schedule,
+        ui: &Routes,
         lines: &mut Vec<String>,
         report: &mut Vec<String>,
     ) -> Result<(), String> {
@@ -63,11 +200,13 @@ impl Module {
         }
         let d = &self.inventory.dialogs;
         for (path, c) in &self.linking.widgets {
-            if c.parent.as_ref().is_none_or(|p| !self.private_window(p))
+            if ui.builders.direct(path) || ui.kind(path).is_some() || ui.registered.owns(path) {
+                continue;
+            }
+            if (c.worker.is_none() && c.parent.as_ref().is_none_or(|p| !self.private_window(p)))
                 || c.stage.is_some()
                 || c.built.is_some()
                 || c.inherited
-                || c.worker.is_some()
             {
                 return Err(format!("Missing specialized UI dependencies for {path}"));
             }

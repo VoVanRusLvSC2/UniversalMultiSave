@@ -74,10 +74,10 @@ void UMS_FilmRelease(int slot,bool stop) {
     if (slot==16) { uwFilmSerial+=1; }
     if (stop) { CutsceneStop(id); }
     if (slot==16 && uwFilmDialog>0) {
-        DialogDestroy(uwFilmDialog);
+        UMSX_DialogDestroy(uwFilmDialog);
         uwFilmDialog=0;
     }
-    if (listener!=null) { TriggerDestroy(listener); }
+    if (listener!=null) { UMSX_TriggerDestroy(listener); }
 }
 // End notifications from the previous timeline cannot close an unrelated player.
 bool UMS_FilmEnd(bool testConds,bool runActions) {

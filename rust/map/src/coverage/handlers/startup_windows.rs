@@ -256,7 +256,7 @@ impl Inputs<'_> {
             steps.push(transfer(p, axes, &widget).map_err(Failure::InvalidPlan)?);
         }
         Ok(
-            json!({"report":out.notes,"helpers":out.code,"slots":slots,"guards":checks,"steps":steps,"fixed":out.fixed,"cells":out.cells,"atomic":out.groups}),
+            json!({"approvals":out.edits.into_iter().map(|(_, line)| line).collect::<Vec<_>>(),"report":out.notes,"helpers":out.code,"slots":slots,"guards":checks,"steps":steps,"fixed":out.fixed,"cells":out.cells,"atomic":out.groups}),
         )
     }
 }

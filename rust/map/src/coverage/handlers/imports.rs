@@ -22,6 +22,7 @@ pub(super) struct Imports {
     pub layouts: ums_galaxy::transfer::Names,
     pub widgets: crate::library::widgets::ByName,
     pub ages: crate::library::widgets::ByName,
+    pub private_phases: BTreeSet<String>,
     pub diagnostics: Vec<String>,
     pub delays: BTreeSet<String>,
     pub candidates: Candidates,
@@ -118,6 +119,7 @@ impl Imports {
                     result.startup.clocks.extend(plan.clocks);
                 }
                 result.delays.extend(resolved.helpers);
+                result.private_phases.extend(plan.private);
                 result.diagnostics.extend(plan.reports);
                 // Mixed records project only their UI members. Their XML
                 // recipes are just as necessary as whole-record bindings.

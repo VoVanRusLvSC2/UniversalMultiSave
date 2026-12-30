@@ -78,6 +78,44 @@ impl Analysis<'_> {
         optional(self.worker.analyze(self.cache, self.policy, method, args)?)
     }
 
+    /// Recovery rejects shadowed natives, ambiguous last-created getters and
+    /// helper calls with nonliteral arguments before exposing a constructor.
+    pub fn owned_images(&mut self, source: &str, guard: &str) -> Result<Value, Failure> {
+        self.result(
+            "umsImageBuilders",
+            &[
+                Scalar::Text(input(source.to_owned())),
+                Scalar::Boolean(true),
+                Scalar::Text(guard.trim().to_owned()),
+            ],
+        )
+    }
+
+    pub fn native_names(&self) -> impl Iterator<Item = &str> {
+        self.frontend.native_names()
+    }
+
+    pub fn catalog_sites(
+        &mut self,
+        source: &str,
+        writers: &[&str],
+    ) -> Result<Option<String>, Failure> {
+        if !writers.iter().any(|name| source.contains(name)) {
+            return Ok(Some("[]".into()));
+        }
+        let mut names: Vec<_> = writers
+            .iter()
+            .flat_map(|name| [name.to_string(), format!("UMSX_{name}")])
+            .collect();
+        names.sort();
+        self.request(
+            "umsCatalogTargets",
+            &[
+                Scalar::Text(input(source.to_owned())),
+                Scalar::Text(json!(names).to_string()),
+            ],
+        )
+    }
     fn result(&mut self, method: &str, args: &[Scalar]) -> Result<Value, Failure> {
         self.request(method, args)?
             .as_deref()

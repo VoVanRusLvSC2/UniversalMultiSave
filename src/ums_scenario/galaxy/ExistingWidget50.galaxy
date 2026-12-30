@@ -1,0 +1,69 @@
+// Only ordinary dialog slots opt in during refresh. More specialized
+// constructors can share a declaration hint and own a different binding.
+void UMSF50_ExistingWindow(string key,int id,bool check) {
+    string slot="UMS.existing.slot."+key;
+    if (check && !DataTableValueExists(true,slot)) { return; }
+    if (id>0) { DataTableSetString(true,"UMS.existing.dialog."+IntToString(id),key); }
+    DataTableSetInt(true,slot,id);
+}
+
+// Engine IDs never enter the bank. Retain a same-session identity witness
+// and compare portable presence, modal/type and parent slot across sessions.
+bool UMSF50_Existing(string key,int id,bool control,int phase) {
+    // A volatile backup or a later save must not overwrite an older
+    // checkpoint's witness. The bank writes stamp and rev before capture.
+    string stamp=libA55E0401_gf_GuiGet("stamp");
+    string revision=libA55E0401_gf_GuiGet("rev");
+    string item=libA55E0401_gf_GuiSessionKey("existing."+stamp+"."+revision+"."+key);
+    string parentKey="";
+    string address;
+    int parent=0;
+    int state=1;
+    bool valid=stamp!="" && revision!="";
+    // The control reset hook retires this anchor when an ID is reused.
+    // Check the previous generation before querying any child properties.
+    if (valid && phase!=0 && id>0 && DataTableValueExists(true,item)) {
+        valid=DataTableGetInt(true,item)==id;
+        if (control) {
+            address="UMS.anchor."+IntToString(id);
+            valid=valid && DataTableValueExists(true,address)
+                && DataTableGetInt(true,address)==DataTableGetInt(true,item+".anchorG");
+        }
+    }
+    if (valid && id>0) {
+        if (control) {
+            parent=DialogControlGetDialog(id);
+            state=2+DialogControlGetType(id);
+            valid=parent>0 && state>=2;
+            address="UMS.existing.dialog."+IntToString(parent);
+            if (DataTableValueExists(true,address)) {
+                parentKey=DataTableGetString(true,address);
+                if (DataTableGetInt(true,"UMS.existing.slot."+parentKey)!=parent) { parentKey=""; }
+            }
+        }
+        else {
+            parent=id;
+            state=2+BoolToInt(DialogIsModal(id));
+        }
+        if (DataTableValueExists(true,"UMS.ui.retired."+IntToString(parent))) { valid=false; }
+    }
+    if (phase==0 && valid) {
+        UMS_SaveInt(key+"Existing",state);
+        if (id>0) {
+            DataTableSetInt(true,item,id);
+            DataTableSetInt(true,item+".owner",parent);
+        }
+        if (control && id>0) {
+            UMSX_LayoutParent(item+".anchor",id);
+            UMS_SaveString(key+"ExistingParent","P"+parentKey);
+        }
+        return true;
+    }
+    if (phase!=0 && valid && UMS_LoadInt(key+"Existing")==state
+        && (!control || id<=0 || UMS_LoadString(key+"ExistingParent")=="P"+parentKey)
+        && (id<=0 || !DataTableValueExists(true,item)
+            || DataTableGetInt(true,item+".owner")==parent)) { return true; }
+    if (phase==2) { DataTableSetString(true,"UMS.VerifyError","Changed existing UI binding "+key); }
+    else { DataTableSetString(true,"UMS.Block","Invalid existing UI binding "+key); }
+    return false;
+}

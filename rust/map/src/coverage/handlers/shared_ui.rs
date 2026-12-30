@@ -144,6 +144,7 @@ impl Object {
         };
         Ok(
             json!({"path":path,"kind":self.kind,"constructor":self.body,"validator":validator,
+            "host": self.shared.host, "retired": self.shared.factory.as_ref().and_then(|f| f.retired.as_ref()),
             "save":emit(Pass::Save)?,"check":emit(Pass::Check)?,"prepare":emit(Pass::Prepare)?,
             "restore":emit(Pass::Restore)?,"readback":if matches!(self.shared.stock,Stock::None){String::new()}else{emit(Pass::Readback)?}}),
         )
@@ -424,8 +425,8 @@ impl Scope<'_> {
         for path in plan.boxes {
             lookup(&mut objects, &path)?.shared.stock = Stock::CheckBox;
         }
-        for (path, (kind, _)) in plan.lists {
-            lookup(&mut objects, &path)?.shared.stock = Stock::List(kind);
+        for (path, (kind, _)) in &plan.lists {
+            lookup(&mut objects, path)?.shared.stock = Stock::List(kind.clone());
         }
         for change in plan.changes {
             let entry = lookup(&mut objects, &change.path)?;
@@ -447,7 +448,13 @@ impl Scope<'_> {
         notes.extend(plan.notes);
         let mut output = order
             .into_iter()
-            .map(|path| objects[&path].emit(&path))
+            .map(|path| {
+                let mut step = objects[&path].emit(&path)?;
+                if let Some(list) = plan.lists.get(&path) {
+                    step["list"] = json!(list);
+                }
+                Ok::<_, Failure>(step)
+            })
             .collect::<Result<Vec<_>, _>>()?;
         if tracked
             && !populated(&w["opaqueRetirement"])

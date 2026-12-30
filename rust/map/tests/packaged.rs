@@ -1,4 +1,4 @@
-//! Opt-in release test for the actual wizard executable. No campaign or
+//! Opt-in release tests for the wizard and the native Windows distribution. No campaign or
 //! recovery data is written to the checkout or to the author's map folder.
 #![cfg(windows)]
 use std::{
@@ -26,7 +26,16 @@ fn input(name: &str) -> PathBuf {
 #[test]
 #[ignore = "set UMS_SETUP_EXE and UMS_TEST_ARCHIVE to a local build and a clean editable .SC2Map"]
 fn expanded_build_and_remove() -> io::Result<()> {
-    let exe = input("UMS_SETUP_EXE");
+    round_trip(input("UMS_SETUP_EXE"), false)
+}
+
+#[test]
+#[ignore = "set UMS_NATIVE_CLI to the packaged ums-map.exe and UMS_TEST_ARCHIVE to an editable .SC2Map"]
+fn portable_native_round_trip() -> io::Result<()> {
+    round_trip(input("UMS_NATIVE_CLI"), true)
+}
+
+fn round_trip(exe: PathBuf, native: bool) -> io::Result<()> {
     let source = input("UMS_TEST_ARCHIVE");
     let adapter =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/packer/sc2-mcp-archive.exe");
@@ -44,7 +53,19 @@ fn expanded_build_and_remove() -> io::Result<()> {
     let before = digest(&original)?;
     let run = |mode: &str, map: &Path| -> io::Result<()> {
         let start = Instant::now();
-        let result = Command::new(&exe)
+        let mut command = Command::new(&exe);
+        if native {
+            // Exercise the shipped adapter, data files and AST engine in isolation.
+            let windows = PathBuf::from(env::var_os("SystemRoot").expect("Windows directory"));
+            command.env(
+                "PATH",
+                env::join_paths([windows.join("System32"), windows]).unwrap(),
+            );
+            if mode == "--prepare" {
+                command.arg("--expanded");
+            }
+        }
+        let result = command
             .current_dir(root)
             .env_remove("PYTHONPATH")
             .env_remove("PYTHONHOME")

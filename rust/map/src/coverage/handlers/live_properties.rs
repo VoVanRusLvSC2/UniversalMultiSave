@@ -257,6 +257,59 @@ pub(super) fn compile(
     )
 }
 
+use ums_galaxy::transfer::{
+    owners::{self, Owner},
+    surface::{Control, Position},
+};
+
+/// Inspection and publication must use the same parent expression, key axes,
+/// and property guards. A typed edge alone does not certify a full profile.
+pub(super) fn binding(
+    path: &str,
+    parent: &str,
+    expr: &str,
+    indices: &[String],
+    g: &Graph,
+    patch: &projection::Patch,
+    host: Option<String>,
+) -> Result<(Owner, Control), String> {
+    let kind = &g.native[path];
+    let named = patch.named.get(path);
+    let sample = patch.samples.get(path).copied();
+    let meter = g.fixed.get(path).copied();
+    let displaced = g.displaced.contains(path);
+    let owner = Owner {
+        parent: expr.to_owned(),
+        kind: Some(kind.clone()),
+        profile: patch.profiles.contains(path),
+        displaced,
+        edge: Some(owners::indexed(parent, "Dialog", indices)),
+        sample: sample.map(|mask| mask as usize),
+        meter,
+        panel: patch.panels.get(path).cloned(),
+        named: named
+            .map(|(p, n)| owners::grid_key(p).map(|key| (key, *n)))
+            .transpose()?,
+        ..Default::default()
+    };
+    let control = Control {
+        position: Some(Position {
+            owner: expr.to_owned(),
+            native: kind.clone(),
+            profile: patch.profiles.contains(path),
+            displaced,
+            named: named.map(|(p, n)| (p.clone(), n.to_string())),
+            host,
+            panel: owner.panel.clone(),
+            sample: sample.map(|n| n.to_string()),
+            fixed: meter.map(|n| n.to_string()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    Ok((owner, control))
+}
+
 /// Generate probes using the same projected bank key for every owner check.
 /// A slot can be vacant in the checkpoint even when the current UI is full.
 fn transfers(
@@ -266,11 +319,7 @@ fn transfers(
     patch: &projection::Patch,
     families: &BTreeMap<String, Vec<String>>,
 ) -> Result<Vec<Value>, Failure> {
-    use ums_galaxy::transfer::{
-        owners::{self, Owner},
-        surface::{Control, Position},
-        Phase, Plan,
-    };
+    use ums_galaxy::transfer::{Phase, Plan};
     let plan = Plan {
         expanded: true,
         ..Default::default()
@@ -293,41 +342,16 @@ fn transfers(
             .get(path)
             .ok_or_else(|| Failure::InvalidPlan(format!("Missing projected control {path}")))?;
         let indices: Vec<String> = serde_json::from_value(edge[2].clone()).map_err(invalid)?;
-        let kind = &g.native[path];
-        let named = patch.named.get(path);
-        let sample = patch.samples.get(path).copied();
-        let meter = g.fixed.get(path).copied();
-        let displaced = g.displaced.contains(path);
-        let owner = Owner {
-            parent: expr.clone(),
-            kind: Some(kind.clone()),
-            profile: true,
-            displaced,
-            edge: Some(owners::indexed(parent, "Dialog", &indices)),
-            sample: sample.map(|mask| mask as usize),
-            meter,
-            panel: patch.panels.get(path).cloned(),
-            named: named
-                .map(|(p, n)| owners::grid_key(p).map(|key| (key, *n)))
-                .transpose()
-                .map_err(Failure::InvalidPlan)?,
-            ..Default::default()
-        };
-        let control = Control {
-            position: Some(Position {
-                owner: expr.clone(),
-                native: kind.clone(),
-                profile: true,
-                displaced,
-                named: named.map(|(p, n)| (p.clone(), n.to_string())),
-                host: hosts.get(path).copied().cloned(),
-                panel: owner.panel.clone(),
-                sample: sample.map(|n| n.to_string()),
-                fixed: meter.map(|n| n.to_string()),
-                ..Default::default()
-            }),
-            ..Default::default()
-        };
+        let (owner, control) = binding(
+            path,
+            parent,
+            expr,
+            &indices,
+            g,
+            patch,
+            hosts.get(path).copied().cloned(),
+        )
+        .map_err(Failure::InvalidPlan)?;
         let row = plan
             .row(path, "Control", (*axes).clone(), Phase::Save)
             .map_err(Failure::InvalidPlan)?;
