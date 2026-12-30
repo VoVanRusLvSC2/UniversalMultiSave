@@ -1,0 +1,41 @@
+// Private timers whose sole native consumer records elapsed differences.
+// @capture
+if (!UMSX_ObserveProvider($timer,$period,$clock)) {
+    DataTableSetString(true,"UMS.Block","Unexpected provider clock "+k);
+    return;
+}
+UMSX_HoldTimer($timer);
+UMS_SaveBool(k+"Idle",false);
+UMS_SaveReal(k+"Elapsed50",UMSX_TimerGetElapsed($timer));
+// @validate
+UMS_LoadInt(k)==1 && UMS_LoadBool(k+"Check47") && libA55E0401_gf_GuiGet("F"+k+"Elapsed50")!="" &&
+((UMS_LoadBool(k+"Idle") && !UMS_LoadBool(k+"Known") && UMS_LoadReal(k+"Duration47")==0.0 && UMS_LoadReal(k+"Elapsed50")==0.0) ||
+ (!UMS_LoadBool(k+"Idle") && UMS_LoadBool(k+"Known") && !UMS_LoadBool(k+"Loop") &&
+  UMS_LoadInt(k+"Clock")==$clock && UMS_LoadReal(k+"Period")==$period && UMS_LoadReal(k+"Duration47")==$period &&
+  UMS_LoadReal(k+"Left47")>=0.0 && UMS_LoadReal(k+"Left47")<=$period && UMS_LoadReal(k+"Elapsed50")==$period-UMS_LoadReal(k+"Left47")))
+// @prepare
+// A provider uses native TimerStart, so it cannot wake a parked logical
+// timer. Give it a pristine handle if rolling back across the first start.
+if (UMS_LoadBool(k+"Idle")) {
+    if ($timer!=null && UMSX_TimerGetDuration($timer)>0.0) {
+        UMSX_RetirePrivateTimer($timer);
+        $timer=null;
+    }
+    if ($timer==null) { $timer=TimerCreate(); }
+}
+else { UMSX_Timer(k,$timer,false); }
+// @restore
+if ($timer==null || UMSX_TimerGetElapsed($timer)!=UMS_LoadReal(k+"Elapsed50")) {
+    DataTableSetString(true,"UMS.VerifyError","Provider elapsed mismatch "+k);
+    return;
+}
+if (UMS_LoadBool(k+"Idle")) {
+    if (UMSX_TimerGetDuration($timer)!=0.0 || UMSX_TimerGetRemaining($timer)!=0.0 ||
+        UMSX_TimerIsPaused($timer)!=UMS_LoadBool(k+"Paused47")) {
+        DataTableSetString(true,"UMS.VerifyError","Provider idle mismatch "+k);
+        return;
+    }
+}
+else {
+    $proof
+}

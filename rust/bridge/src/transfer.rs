@@ -88,6 +88,7 @@ impl TransferPlan {
             literal_handles: scripts.getattr("literal_handles")?.extract()?,
             area_aliases: names(&scripts, "area_aliases")?,
             empty_controls: names(ui, "empty_controls")?,
+            provider_clocks: Default::default(),
             clock_ages: scripts.getattr("clock_ages")?.extract()?,
             checked_boards: names(world, "checked_boards")?,
             boards: names(world, "boards")?,

@@ -218,7 +218,11 @@ impl Imports {
                 Err(other) => return Err(other),
             }
         }
-        result.ages = ages.finish(&mut result.declarations, &mut result.diagnostics)?;
+        result.ages = ages.finish(
+            &mut result.declarations,
+            &mut result.diagnostics,
+            &mut result.startup.provider,
+        )?;
         if !callbacks.is_empty() {
             let deps = bindings::Dependencies {
                 adapter,

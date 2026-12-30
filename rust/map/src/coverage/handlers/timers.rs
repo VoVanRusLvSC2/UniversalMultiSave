@@ -10,6 +10,7 @@ use ums_galaxy::{
 
 #[derive(Default)]
 pub(super) struct Imported {
+    pub provider: ums_galaxy::transfer::ProviderClocks,
     pub aliases: crate::library::bindings::Aliases,
     pub clocks: Names,
     pub modes: ums_galaxy::transfer::Routes,
@@ -19,6 +20,7 @@ pub(super) struct Imported {
 
 #[derive(Default)]
 pub struct Bound {
+    pub provider: ums_galaxy::transfer::ProviderClocks,
     pub reads: Vec<String>,
     pub rejected: Vec<String>,
     pub clocks: window_recipes::Clocks,
@@ -80,6 +82,18 @@ impl Inventory {
             ..Default::default()
         };
         clocks.collect(&self.domains.timers, &libraries.clocks, workers);
+        let mut provider = ums_galaxy::transfer::ProviderClocks::new();
+        for (timer, (duration, domain)) in &libraries.provider {
+            if !self.domains.timers.contains(timer)
+                || includes.contains(timer)
+                || self.windows.retired.contains(timer)
+            {
+                continue;
+            }
+            clocks.started.insert(timer.clone());
+            provider.insert(timer.clone(), (duration.clone(), domain.clone()));
+            clocks.reads.push(format!("ProviderClock50\ttimer\t{timer}\tSingle native start {duration} {domain}, raw timestamps rebased"));
+        }
         let mut rejected: Vec<_> = clocks
             .finalize(includes, &self.windows.retired, filters)
             .into_iter()
@@ -94,6 +108,7 @@ impl Inventory {
         started.sort();
         self.startup["timers"] = json!(started);
         self.timer_bindings = Bound {
+            provider,
             reads: clocks.reads,
             rejected,
             clocks: bindings,

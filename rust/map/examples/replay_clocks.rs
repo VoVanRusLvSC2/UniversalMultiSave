@@ -16,6 +16,64 @@ fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::other(message.into())
 }
 
+// Read the independently compiled transfer, never the candidate archive.
+// Require one exact constructor observation for every provider in the AST
+// inventory before regenerating and comparing all four phases.
+fn providers(data: &Value) -> io::Result<ums_galaxy::transfer::ProviderClocks> {
+    let mut clocks = ums_galaxy::transfer::ProviderClocks::new();
+    let mut expected = std::collections::BTreeSet::new();
+    for row in serde_json::from_value::<Vec<String>>(data["fieldInventory"]["clockReads"].clone())?
+    {
+        if row.starts_with("ProviderClock50\t") && !expected.insert(row) {
+            return Err(invalid("Duplicate provider clock evidence"));
+        }
+    }
+    for step in data["countdowns"]["steps"]
+        .as_array()
+        .ok_or_else(|| invalid("Missing clock steps"))?
+    {
+        let path = step[0]
+            .as_str()
+            .ok_or_else(|| invalid("Missing timer path"))?;
+        let Some(source) = step[2][0][0].as_str() else {
+            continue;
+        };
+        if !source.contains("UMSX_ObserveProvider") {
+            continue;
+        }
+        let tree = ums_galaxy::calls::Syntax::parse(source).map_err(invalid)?;
+        for site in tree
+            .calls("UMSX_ObserveProvider")
+            .filter(|c| c.name == "UMSX_ObserveProvider")
+        {
+            let args = tree.items[site.index + 2..site.after - 1]
+                .iter()
+                .map(|t| t.text)
+                .collect::<Vec<_>>();
+            let [target, ",", duration, ",", domain @ ("c_timeReal" | "c_timeGame")] =
+                args.as_slice()
+            else {
+                return Err(invalid("Invalid clock observation"));
+            };
+            let note=format!("ProviderClock50\ttimer\t{path}\tSingle native start {duration} {domain}, raw timestamps rebased");
+            if *target != path
+                || !expected.remove(&note)
+                || clocks
+                    .insert(path.into(), (duration.to_string(), domain.to_string()))
+                    .is_some()
+            {
+                return Err(invalid(format!(
+                    "Inconsistent clock observation for {path}"
+                )));
+            }
+        }
+    }
+    if !expected.is_empty() {
+        return Err(invalid("Missing clock observation"));
+    }
+    Ok(clocks)
+}
+
 fn main() -> io::Result<()> {
     let [input, report, reference, adapter]: [PathBuf; 4] = env::args_os()
         .skip(1)
@@ -39,6 +97,7 @@ fn main() -> io::Result<()> {
         plan: Plan {
             expanded: true,
             retire_timers: serde_json::from_value(w["retired"].clone())?,
+            provider_clocks: providers(&data)?,
             startup_timers: serde_json::from_value(inv["startup"]["timers"].clone())?,
             windows: recipes
                 .into_iter()

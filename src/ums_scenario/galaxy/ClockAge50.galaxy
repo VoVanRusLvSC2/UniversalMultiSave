@@ -6,7 +6,7 @@ bool UMSF50_SaveAge(string k,timer clock,fixed stamp) {
         DataTableSetString(true,"UMS.Block","Missing provider clock "+k);
         return false;
     }
-    now=TimerGetElapsed(clock);
+    now=UMSX_ProviderElapsed(clock);
     if (stamp>now || (stamp<0.0 && now>524287.0+stamp)) {
         DataTableSetString(true,"UMS.Block","Provider age outside clock range "+k);
         return false;
@@ -25,7 +25,7 @@ bool UMSF50_CheckAge(string k,timer clock) {
 
 fixed UMSF50_LoadAge(string k,timer clock) {
     fixed age=UMS_LoadReal(k);
-    fixed now=TimerGetElapsed(clock);
+    fixed now=UMSX_ProviderElapsed(clock);
     fixed stamp=now-age;
     if (now-stamp!=age) {
         DataTableSetString(true,"UMS.VerifyError","Provider age mismatch "+k);

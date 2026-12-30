@@ -89,6 +89,7 @@ pub fn ascii_json(plan: &serde_json::Value) -> String {
 use registry::layout::declaration as shape;
 pub type Names = HashSet<String>;
 pub type Routes = HashMap<String, String>;
+pub type ProviderClocks = std::collections::BTreeMap<String, (String, String)>;
 pub type Axes = Vec<(String, String)>;
 pub type Fields = Vec<(String, String, Axes)>;
 
@@ -109,6 +110,7 @@ pub struct Plan {
     pub visual_paths: Names,
     pub retire_timers: Names,
     pub startup_timers: Names,
+    pub provider_clocks: ProviderClocks,
     pub windows: Routes,
     pub owned_windows: Names,
     pub window_clocks: Routes,

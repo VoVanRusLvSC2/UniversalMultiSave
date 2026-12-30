@@ -59,6 +59,9 @@ pub fn refresh(row: &Row, index: bool) -> String {
 
 pub fn timer(plan: &Plan, row: &Row, private: bool) -> String {
     let v = &row.field;
+    if let Some((period, clock)) = plan.provider_clocks.get(&row.path) {
+        return super::windows::provider("prepare", v, period, clock);
+    }
     let mut code = String::new();
     if plan.retire_timers.contains(&row.path) {
         code+=&format!("if (UMS_LoadInt(k)==-1 && {v}!=null) {{ UMSX_RetirePrivateTimer({v}); {v}=null; }} else ");

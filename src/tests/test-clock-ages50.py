@@ -49,14 +49,15 @@ const DataTableSetString=(_,key,msg)=>failure=key;
 const UMS_SaveReal=(k,v)=>values[k]=v;
 const UMS_LoadReal=k=>values[k];
 const libA55E0401_gf_GuiGet=k=>String(values[k.slice(1)]??"");
-const TimerGetElapsed=t=>t.now;
+const UMSX_ProviderElapsed=t=>t.now;
+const UMSX_TimerGetElapsed=t=>t.now+t.offset;
 """ + helper.replace("bool UMSF", "function UMSF").replace("fixed UMSF", "function UMSF")
     .replace("string k,timer clock", "k,clock").replace(",fixed stamp", ",stamp")
     .replace("    fixed ", "    let "))
 vm.eval("""
 function must(ok){if(!ok)throw Error(failure||"bad clock");}
 for(let n=0;n<100;n++){
-  let t={now:32.75};
+  let t={now:32.75,offset:12.0};
   must(UMSF50_SaveAge("a",t,4.5));
   must(UMSF50_SaveAge("b",t,0));
   t.now=n%2===0 ? 1 : 51;
@@ -90,7 +91,7 @@ from ums_scenario.presentation import observed_calls
 
 code = observed_calls(code)
 check_packed(code, report)
-for damaged in (code.replace("UMSX_TimerGetElapsed(clock)", "TimerGetElapsed(clock)", 1),
+for damaged in (code.replace("UMSX_ProviderElapsed(clock)", "UMSX_TimerGetElapsed(clock)", 1),
                 code.replace("UMSF50_SaveAge(k,libA_gv_watch", "UMSF50_SaveAge(k,other"),
                 code.replace("UMSF50_LoadAge(k,libA_gv_watch", "UMSF50_LoadAge(k,other"),
                 code.replace("UMSF50_CheckAge(k,libA_gv_watch", "UMSF50_CheckAge(k,other"),

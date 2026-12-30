@@ -188,6 +188,55 @@ type Age = (String, String, usize, usize);
 pub struct Ages {
     sources: std::collections::BTreeMap<String, String>,
     candidates: std::collections::BTreeMap<String, (String, String, usize, usize)>,
+    recipes: std::collections::BTreeMap<String, (String, String, String, usize)>,
+}
+
+// ImportedClocks has already checked unique creation, the startup call graph
+// and all references. Bind its single start to literal native arguments, and
+// require every raw elapsed read to be accounted for by a projected age.
+fn interval(
+    script: &str,
+    name: &str,
+    sites: &[(String, usize)],
+) -> Option<(String, String, usize)> {
+    let mut at = None;
+    for (op, line) in sites {
+        match op.as_str() {
+            "TimerStart" if at.is_none() => at = Some(*line),
+            "TimerGetElapsed" => (),
+            _ => return None,
+        }
+    }
+    let line = at?;
+    let tree = ums_galaxy::calls::Syntax::parse(script).ok()?;
+    let mut found = None;
+    for call in tree.calls("TimerStart") {
+        if call.name != "TimerStart" || call.line != line {
+            continue;
+        }
+        let args = tree.items[call.index + 2..call.after - 1]
+            .iter()
+            .map(|t| t.text)
+            .collect::<Vec<_>>();
+        let [target, ",", period, ",", "false", ",", domain @ ("c_timeReal" | "c_timeGame")] =
+            args.as_slice()
+        else {
+            continue;
+        };
+        if *target != name {
+            continue;
+        }
+        let value = period.parse::<f64>().ok()?;
+        if found.is_some()
+            || !period.bytes().all(|c| c.is_ascii_digit() || c == b'.')
+            || !(value > 0.0 && value <= 524287.0)
+            || (value * 16.0).fract() != 0.0
+        {
+            return None;
+        }
+        found = Some((period.to_string(), domain.to_string(), sites.len() - 1));
+    }
+    found
 }
 impl Ages {
     pub fn observe(
@@ -198,6 +247,14 @@ impl Ages {
         code: &str,
     ) -> Result<(), Failure> {
         if !input.clock_sites.is_empty() {
+            for (name, sites) in &input.clock_sites {
+                if let Some((duration, clock, readers)) = interval(&script, name, sites) {
+                    self.recipes.insert(
+                        name.clone(),
+                        (input.library.clone(), duration, clock, readers),
+                    );
+                }
+            }
             let uses = input
                 .clock_sites
                 .iter()
@@ -229,6 +286,7 @@ impl Ages {
         self,
         decls: &mut ums_galaxy::inventory::project::Declarations,
         notes: &mut Vec<String>,
+        clocks: &mut ums_galaxy::transfer::ProviderClocks,
     ) -> Result<widgets::ByName, Failure> {
         use ums_galaxy::declarations::{declarations, Detail};
         let timers: Names = decls
@@ -238,6 +296,7 @@ impl Ages {
             .map(|(_, name, _)| name.clone())
             .collect();
         let mut result = widgets::ByName::new();
+        let mut covered = std::collections::BTreeMap::<String, usize>::new();
         for (name, (lib, timer, reads, writes)) in self.candidates {
             if !timers.contains(&timer)
                 || self
@@ -265,7 +324,19 @@ impl Ages {
             notes.push(format!(
                 "ExternalClockAge50\tfixed\t{path}\t{timer}\t{reads}\t{writes}"
             ));
+            *covered.entry(timer.clone()).or_default() += reads + writes;
             result.insert(path, timer);
+        }
+        for (timer, (owner, duration, domain, sites)) in self.recipes {
+            if !timers.contains(&timer)
+                || covered.get(&timer) != Some(&sites)
+                || self.sources.iter().any(|(lib, text)| {
+                    *lib != owner && (text.contains(&timer) || text.contains("TimerLastStarted"))
+                })
+            {
+                continue;
+            }
+            clocks.insert(timer, (duration, domain));
         }
         Ok(result)
     }
@@ -275,6 +346,58 @@ impl Ages {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn unmatched_raw_reads_and_foreign_consumers_keep_the_timer_unproven() {
+        let project = |count, foreign: &str| {
+            let mut ages = Ages::default();
+            ages.sources.insert("Lib".into(), "fixed[2] stamps;".into());
+            ages.sources.insert("Other".into(), foreign.into());
+            ages.recipes.insert(
+                "tick".into(),
+                ("Lib".into(), "60.0".into(), "c_timeReal".into(), count),
+            );
+            ages.candidates
+                .insert("stamps".into(), ("Lib".into(), "tick".into(), 1, 1));
+            let mut decl = ums_galaxy::inventory::project::Declarations::default();
+            decl.variables.push(("timer".into(), "tick".into(), vec![]));
+            let mut clocks = Default::default();
+            ages.finish(&mut decl, &mut vec![], &mut clocks).unwrap();
+            clocks
+        };
+        assert!(project(2, "").contains_key("tick"));
+        assert!(project(3, "").is_empty());
+        assert!(project(2, "Use(tick);").is_empty());
+        assert!(project(2, "Use(stamps);").is_empty());
+    }
+
+    #[test]
+    fn provider_clock_needs_one_literal_start_and_only_epoch_consumers() {
+        let sites = vec![("TimerStart".into(), 2), ("TimerGetElapsed".into(), 3)];
+        let source = "// start\nTimerStart(t, 123.0, false, c_timeReal);\nx[i]=TimerGetElapsed(t);";
+        assert_eq!(
+            interval(source, "t", &sites),
+            Some(("123.0".into(), "c_timeReal".into(), 1))
+        );
+        for bad in [
+            source.replace("false", "true"),
+            source.replace("123.0", "get()"),
+            source.replace("c_timeReal", "mode"),
+            source.replace("(t,", "(other,"),
+        ] {
+            assert!(interval(&bad, "t", &sites).is_none());
+        }
+        for name in [
+            "TimerStart",
+            "TimerRestart",
+            "TimerPause",
+            "TimerGetRemaining",
+        ] {
+            let mut bad = sites.clone();
+            bad.push((name.into(), 4));
+            assert!(interval(source, "t", &bad).is_none());
+        }
+    }
 
     #[test]
     fn ambiguous_parent_or_consumer_write_retires_dependent_widgets() {

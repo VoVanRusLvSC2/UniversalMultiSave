@@ -3,6 +3,24 @@
 use super::{fill, Phase, Plan, Row, PARTS};
 use crate::{calls::Syntax, source::ScalarText};
 
+static PROVIDER: std::sync::LazyLock<std::collections::HashMap<&str, &str>> =
+    std::sync::LazyLock::new(|| crate::templates::sections(galaxy!("ProviderClock50")));
+
+pub(super) fn provider(phase: &str, timer: &str, period: &str, clock: &str) -> String {
+    let proof = galaxy!("StartupTimerRestore")
+        .trim()
+        .replace("@timer", timer);
+    fill(
+        PROVIDER[phase],
+        &[
+            ("timer", timer),
+            ("period", period),
+            ("clock", clock),
+            ("proof", &proof),
+        ],
+    )
+}
+
 fn decorations(recipe: &str, v: &str, tracked: bool) -> Result<(String, String), String> {
     let (owner, title, style) = super::window_recipes::styling(recipe, v)?;
     let mut layout = if tracked {
@@ -105,6 +123,12 @@ impl Plan {
                 );
             }
         } else if self.startup_timers.contains(&row.path) {
+            if let Some((period, clock)) = self.provider_clocks.get(&row.path) {
+                if !row.save() {
+                    return provider("restore", v, period, clock);
+                }
+                stmt = format!("{}\n{stmt}", provider("capture", v, period, clock));
+            }
             let proof = if row.save() {
                 galaxy!("StartupTimerSave")
                     .trim()
@@ -121,6 +145,39 @@ impl Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn provider_clock_observes_native_once_and_keeps_raw_epoch_separate() {
+        let mut plan = Plan {
+            expanded: true,
+            ..Default::default()
+        };
+        plan.startup_timers.insert("tick".into());
+        plan.provider_clocks
+            .insert("tick".into(), ("60.0".into(), "c_timeReal".into()));
+        let row = |phase| plan.row("tick", "timer", vec![], phase).unwrap();
+        let save = plan.timer(&row(Phase::Save));
+        assert!(
+            save.find("UMSX_ObserveProvider(tick,60.0,c_timeReal)")
+                .unwrap()
+                < save.find("UMSX_Timer(k,tick,true)").unwrap()
+        );
+        assert!(save.contains("UMSX_TimerGetElapsed(tick)"));
+        let prepare = super::super::surface::timer(&plan, &row(Phase::Prepare), false);
+        assert!(prepare.contains("UMSX_RetirePrivateTimer(tick)"));
+        assert!(prepare.contains("else { UMSX_Timer(k,tick,false); }"));
+        let check = provider("validate", "tick", "60.0", "c_timeReal");
+        assert!(check.contains("UMS_LoadInt(k+\"Clock\")==c_timeReal"));
+        let load = plan.timer(&row(Phase::Restore));
+        assert!(load.contains("Provider elapsed mismatch"));
+        assert!(load.contains("Timer remainder mismatch"));
+        let ages = galaxy!("ClockAge50");
+        assert_eq!(ages.matches("UMSX_ProviderElapsed(clock)").count(), 2);
+        assert!(!ages.contains("UMSX_TimerGetElapsed("));
+        for code in [save, prepare, check, load] {
+            assert!(!code.contains('$'));
+            Syntax::parse(&code).unwrap();
+        }
+    }
     #[test]
     fn rebind_calls_without_rewriting_localized_literals() {
         let recipe = r#"TimerWindowCreate(a[i0], StringExternal("夜; TimerWindowLastCreated()"), true, false); w = TimerWindowLastCreated(); TimerWindowShowBorder(TimerWindowLastCreated(),true); TimerWindowSetColor(w,c_timerWindowColorBackground,Color(1,2,3),0.0);"#;

@@ -78,6 +78,13 @@ impl Plan {
         } else if let Some(codec) = lookup(LIVE, t) {
             format!("UMS_{codec}(k,{v},{save});")
         } else if t == "timer" {
+            if let Some((period, clock)) = self.provider_clocks.get(path).filter(|_| save) {
+                let expected = super::windows::provider("validate", v, period, clock);
+                row.check(
+                    &mut out.checks,
+                    [record(&format!("({expected})"), "Invalid provider clock")],
+                );
+            }
             self.timer(row)
         } else if matches!(t, "point" | "unitgroup") {
             fill(

@@ -35,6 +35,7 @@ impl Clocks {
             plan: Plan {
                 expanded: true,
                 retire_timers: w.retired.clone(),
+                provider_clocks: inventory.timer_bindings.provider.clone(),
                 startup_timers: serde_json::from_value(started.clone())
                     .map_err(|e| Failure::Query(e.to_string()))?,
                 windows: w
