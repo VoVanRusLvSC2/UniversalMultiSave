@@ -585,8 +585,12 @@ impl Compiler<'_> {
             !fixed.is_empty(),
             &references,
         )?;
-        let worker_images =
-            ast.worker_images(&mut output.runtime.frames.script, &output.code, &includes)?;
+        let worker_images = ast.worker_image_fallbacks(
+            &mut output.runtime.frames.script,
+            &output.code,
+            &includes,
+            &panels.registered.factories.code,
+        )?;
         let media = media::Sources {
             original: &combined,
             fields: &state.plan.storage.fields,

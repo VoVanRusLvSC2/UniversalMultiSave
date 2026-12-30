@@ -16,6 +16,16 @@ impl Analysis<'_> {
         code: &str,
         imports: &[(String, String)],
     ) -> Result<Recipes, Failure> {
+        self.worker_image_fallbacks(script, code, imports, &[])
+    }
+
+    pub fn worker_image_fallbacks(
+        &mut self,
+        script: &mut String,
+        code: &str,
+        imports: &[(String, String)],
+        factories: &[ums_galaxy::inventory::factories::Constructor],
+    ) -> Result<Recipes, Failure> {
         if !script.contains("libNtve_gf_CreateDialogItemImage")
             || !script.contains("DialogControlDestroy")
         {
@@ -35,7 +45,11 @@ impl Analysis<'_> {
         if external.is_null() {
             return Ok(Recipes::new());
         }
-        rewrite(script, &source, local, external)
+        let registered = factories
+            .iter()
+            .map(|(slot, (host, _))| (slot.as_str(), host.as_str()))
+            .collect();
+        rewrite(script, &source, local, external, &registered)
     }
 }
 
@@ -44,6 +58,7 @@ fn rewrite(
     source: &str,
     mut local: Value,
     mut external: Value,
+    registered: &HashMap<&str, &str>,
 ) -> Result<Recipes, Failure> {
     let bad = |e: serde_json::Error| Failure::Query(e.to_string());
     let sites: Vec<Site> = serde_json::from_value(local["sites"].take()).map_err(bad)?;
@@ -116,6 +131,16 @@ fn rewrite(
         if hits.iter().any(|(left, _)| *left < 0) {
             continue;
         }
+        // The registry already instruments creation and destruction. A
+        // second owner would clear the field and the key on the same drop.
+        if let Some(owner) = registered.get(field.as_str()) {
+            if *owner != parent {
+                return Err(Failure::InvalidPlan(format!(
+                    "Conflicting worker image parent for {field}"
+                )));
+            }
+            continue;
+        }
         let (a, b, c) = (byte(start)?, byte(end)?, byte(bound)?);
         if a >= b || b >= c {
             return Err(Failure::InvalidPlan("Invalid image assignment".into()));
@@ -175,6 +200,17 @@ mod tests {
             if (true) { DialogControlDestroy(gv_icon); }
             else { DialogControlDestroy(gv_icon); }
         }"#;
+        for host in ["gv_parent", "other"] {
+            let mut original = runtime.to_owned();
+            let registered = [("gv_icon".into(), (host.into(), "recipe".into()))];
+            let result = ast.worker_image_fallbacks(&mut original, code, &[], &registered);
+            if host == "gv_parent" {
+                assert!(result.unwrap().is_empty());
+            } else {
+                assert!(result.is_err());
+            }
+            assert_eq!(original, runtime);
+        }
         let mut good = runtime.to_owned();
         let plan = ast.worker_images(&mut good, code, &[]).unwrap();
         assert_eq!(plan["gv_icon"].0, "gv_parent");
