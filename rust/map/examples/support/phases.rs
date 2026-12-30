@@ -1,6 +1,32 @@
 use super::{invalid, io, Value};
 #[path = "projected.rs"]
 mod projected;
+pub(super) fn body<'a>(words: &'a [&'a str], open: &[&str]) -> io::Result<&'a [&'a str]> {
+    let mut defs = words
+        .windows(open.len())
+        .enumerate()
+        .filter(|(_, s)| *s == open);
+    let Some((i, _)) = defs.next() else {
+        return Ok(&[]);
+    };
+    if defs.next().is_some() {
+        return Err(invalid("Duplicate handler phase"));
+    }
+    let body = &words[i + open.len()..];
+    let mut depth = 1;
+    for (offset, t) in body.iter().enumerate() {
+        match *t {
+            "{" => depth += 1,
+            "}" => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return Ok(&body[..offset]);
+        }
+    }
+    Err(invalid("Unterminated handler phase"))
+}
+
 pub(super) fn stream(code: &str) -> io::Result<Vec<&str>> {
     ums_galaxy::tokens(code)
         .map(|t| {

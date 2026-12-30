@@ -51,6 +51,16 @@ fn conditional(body: &[&str], owner: &str, path: &str, calls: usize) -> io::Resu
     Ok(())
 }
 
+pub(super) fn family_phases(words: &[&str], name: &str) -> io::Result<()> {
+    for pass in 0..=3 {
+        once(
+            words,
+            &format!(r#"if(!{name}({pass})){{return UMSF54_OrderIssue({pass},"{name}");}}"#),
+        )?;
+    }
+    Ok(())
+}
+
 fn family(
     words: &[&str],
     name: &str,
@@ -59,9 +69,7 @@ fn family(
     members: usize,
     choice: Option<&str>,
 ) -> io::Result<()> {
-    for pass in 0..=3 {
-        once(words, &format!("if (!{name}({pass})) {{ return false; }}"))?;
-    }
+    family_phases(words, name)?;
     let at = once(words, &format!("bool {name}(int umsOrderedPass) {{"))?;
     let tail = &words[at..];
     let mut depth = 0;
@@ -218,6 +226,104 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
     Ok(())
 }
 
+/// Check reachability in the correct callbacks. The engine discards the
+/// boolean result of a trigger and only reads the error channels.
+pub(super) fn handoff(words: &[&str], rows: &[String]) -> io::Result<()> {
+    let mut names = Vec::new();
+    for row in rows {
+        let mut cols = row.split('\t');
+        let prefix = match cols.next() {
+            Some("OrderedWindow50") => "UMSF50_Ordered",
+            Some("PlayerRows54") => "UMSF54_PlayerRows",
+            _ => continue,
+        };
+        let path = cols.nth(1).ok_or_else(|| invalid("Missing layer owner"))?;
+        names.push(format!("{prefix}{}", binding_key(path, "Dialog")));
+    }
+    if names.is_empty() {
+        if words.contains(&"UMSF54_OrderIssue") {
+            return Err(invalid("Ordered phase hooks without a receipt"));
+        }
+        return Ok(());
+    }
+    let template = include_str!("../../../../src/ums_scenario/galaxy/OrderedPhases54.galaxy");
+    once(words, template.split_once("@prepare").unwrap().0)?;
+    let hook = r#"UMSX_Bind(17,TriggerCreate("UMSF54_PrepareLayers"));"#;
+    let bind = super::phases::body(words, &["void", "UMS_BindScenario", "(", ")", "{"])?;
+    if once(bind, hook)? >= once(bind, r#"UMSX_Bind(17,TriggerCreate("UMSX_Repaint"));"#)? {
+        return Err(invalid("Layer creation after repaint"));
+    }
+    once(words, hook)?;
+    for (pass, stage) in [
+        "UMS_AutoCapture",
+        "UMS_AutoCheckFields",
+        "UMSF54_PrepareLayers",
+        "UMS_AutoApply",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let phase = super::phases::body(
+            words,
+            &[
+                "bool",
+                stage,
+                "(",
+                "bool",
+                "testConds",
+                ",",
+                "bool",
+                "runActions",
+                ")",
+                "{",
+            ],
+        )?;
+        for name in &names {
+            once(
+                phase,
+                &format!(r#"if(!{name}({pass})){{return UMSF54_OrderIssue({pass},"{name}");}}"#),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn verify_preparation_runs_on_every_rebuild_before_repainting() {
+    let rows = ["PlayerRows54\tDialog\tcontainer\t4\t8\t1\ti\tcol[i0]".to_string()];
+    let name = format!("UMSF54_PlayerRows{}", binding_key("container", "Dialog"));
+    let action =
+        |pass| format!(r#"if(!{name}({pass})){{return UMSF54_OrderIssue({pass},"{name}");}}"#);
+    let mut code = include_str!("../../../../src/ums_scenario/galaxy/OrderedPhases54.galaxy")
+        .replace("@prepare", &action(2));
+    code += r#"void UMS_BindScenario(){
+        UMSX_Bind(17,TriggerCreate("UMSF54_PrepareLayers"));
+        UMSX_Bind(17,TriggerCreate("UMSX_Repaint"));
+    }"#;
+    for (pass, stage) in [
+        (0, "UMS_AutoCapture"),
+        (1, "UMS_AutoCheckFields"),
+        (3, "UMS_AutoApply"),
+    ] {
+        code += &format!(
+            "bool {stage}(bool testConds,bool runActions){{ {} }}",
+            action(pass)
+        );
+    }
+    let test = |s: &str| handoff(&stream(s).unwrap(), &rows);
+    test(&code).unwrap();
+    for (a, b) in [
+        ("UMS.VerifyError", "UMS.Block"),
+        ("Bind(17", "Bind(18"),
+        ("UMS_AutoApply", "UMS_AutoPrepare"),
+        ("OrderIssue(1", "OrderIssue(2"),
+    ] {
+        assert!(test(&code.replace(a, b)).is_err(), "{a}");
+    }
+    assert!(test(&code.replace(&action(2), "return false;")).is_err());
+    assert!(test(&(code.clone() + &code)).is_err());
+}
+
 #[test]
 fn rejects_partial_installation_and_child_aliases() {
     let path = "panels[i0]";
@@ -243,7 +349,9 @@ fn rejects_partial_installation_and_child_aliases() {
         .replace("@children", &format!("{} {}", child(0), child(1)));
     let mut packed = code;
     for pass in 0..=3 {
-        packed += &format!("if(!UMSF50_Ordered{key}({pass})){{return false;}}");
+        packed += &format!(
+            r#"if(!UMSF50_Ordered{key}({pass})){{return UMSF54_OrderIssue({pass},"UMSF50_Ordered{key}");}}"#
+        );
     }
     let check = |s: &str| verify(&stream(s).unwrap(), &rows);
     check(&packed).unwrap();

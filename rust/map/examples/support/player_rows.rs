@@ -50,12 +50,7 @@ impl Table<'_> {
         let key = binding_key(owner, "Dialog");
         let axis = self.axis;
         once(words, &self.replay())?;
-        for pass in 0..=3 {
-            once(
-                words,
-                &format!("if(!UMSF54_PlayerRows{key}({pass})){{return false;}}"),
-            )?;
-        }
+        super::ordered::family_phases(words, &format!("UMSF54_PlayerRows{key}"))?;
         once(words, &format!("UMSW_Park({},1,", self.worker))?;
         let mut after = 0;
         let start = format!("UMSX_libNtve_gf_CreateDialogItemLabel({owner},");
@@ -113,13 +108,13 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
         match c.as_slice() {
             ["Supported", role, path, reason]
                 if reason.starts_with("Delayed player rows.")
-                    || reason.starts_with("Delayed player column ") =>
+                    || reason.starts_with("Projected stock control. Delayed player column ") =>
             {
                 if !verdicts.insert((*role, *path)) {
                     return Err(invalid("Repeated player table verdict"));
                 }
             }
-            ["PlayerRows54", "Dialog", parent, width, worker, titles, axis, list] => {
+            ["PlayerRows54", "Dialog", parent, width, worker, titles, axis, list, updates] => {
                 let table = Table {
                     parent,
                     width: width.parse().unwrap_or(0),
@@ -141,6 +136,36 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
                     })
                 {
                     return Err(invalid("Invalid player table descriptor"));
+                }
+                if updates.len() != table.fields.len() {
+                    return Err(invalid("Missing column writes"));
+                }
+                for (field, flag) in table.fields.iter().zip(updates.bytes()) {
+                    let base = field.strip_suffix("[i0]").unwrap();
+                    let observed = words
+                        .windows(4)
+                        .any(|s| s == ["UMSX_libNtve_gf_SetDialogItemText", "(", base, "["]);
+                    if flag != if observed { b'1' } else { b'0' } {
+                        return Err(invalid("Player text update and receipt disagree"));
+                    }
+                    let writes = if observed {
+                        "libNtve_gf_SetDialogItemText"
+                    } else {
+                        "-"
+                    };
+                    let prefix = format!("GraphControl49\tControl\t{field}\t");
+                    let profile = format!(
+                        "{prefix}{parent}\tLabel\tlibNtve_gf_CreateDialogItemLabel\t{writes}\t-"
+                    );
+                    if rows
+                        .iter()
+                        .filter(|row| row.starts_with(&prefix))
+                        .ne(std::iter::once(&profile))
+                    {
+                        return Err(invalid(
+                            "Missing or conflicting graph profile for player column",
+                        ));
+                    }
                 }
                 table.verify(words)?;
                 let k = binding_key(parent, "Dialog");
@@ -176,9 +201,10 @@ fn rejects_broken_player_payloads_markers_and_claims() {
     };
     let k = binding_key("pane", "Dialog");
     let rows = vec![
-        "PlayerRows54\tDialog\tpane\t6\t24\t1\tp\tscores[i0]".to_string(),
+        "PlayerRows54\tDialog\tpane\t6\t24\t1\tp\tscores[i0]\t1".to_string(),
+        "GraphControl49\tControl\tscores[i0]\tpane\tLabel\tlibNtve_gf_CreateDialogItemLabel\tlibNtve_gf_SetDialogItemText\t-".to_string(),
         "Supported\tDialog\tpane\tDelayed player rows. Test".to_string(),
-        "Supported\tControl\tscores[i0]\tDelayed player column under pane.".to_string(),
+        "Supported\tControl\tscores[i0]\tProjected stock control. Delayed player column under pane.".to_string(),
     ];
     let mut packed = table.replay();
     packed += &format!(
@@ -189,14 +215,28 @@ fn rejects_broken_player_payloads_markers_and_claims() {
         UMSX_libNtve_gf_CreateDialogItemLabel(pane,2);
         DataTableSetInt(true,"UMS.ordered."+"{k}m1"+"_"+IntToString(p),DialogControlLastCreated());
         UMSX_libNtve_gf_CreateDialogItemLabel(pane,3);
-        scores[p]=DialogControlLastCreated();"#
+        scores[p]=DialogControlLastCreated();
+        UMSX_libNtve_gf_SetDialogItemText(scores[p],IntToText(p),PlayerGroupAll());"#
     );
     for pass in 0..=3 {
-        packed += &format!("if(!UMSF54_PlayerRows{k}({pass})){{return false;}}");
+        packed += &format!(
+            r#"if(!UMSF54_PlayerRows{k}({pass})){{return UMSF54_OrderIssue({pass},"UMSF54_PlayerRows{k}");}}"#
+        );
     }
     let check = |s: &str| verify(&stream(s).unwrap(), &rows);
     check(&packed).unwrap();
+    let mut broken = rows.clone();
+    broken[1] = broken[1].replace("libNtve_gf_SetDialogItemText", "-");
+    assert!(verify(&stream(&packed).unwrap(), &broken).is_err());
+    broken[0] = broken[0].replace("scores[i0]\t1", "scores[i0]\t0");
+    assert!(verify(&stream(&packed).unwrap(), &broken).is_err());
+    verify(
+        &stream(&packed.replace("UMSX_libNtve_gf_SetDialogItemText", "NoUpdate")).unwrap(),
+        &broken,
+    )
+    .unwrap();
     for (old, new) in [
+        ("UMSX_libNtve_gf_SetDialogItemText", "Ignore"),
         ("scores[p]", "scores[q]"),
         ("IntToString(p)", "IntToString(q)"),
         ("pane,2", "another,2"),

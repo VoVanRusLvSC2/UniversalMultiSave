@@ -177,6 +177,7 @@ impl Index<'_> {
         // An unnamed label leads each row, then one or more named columns.
         i = self.table_label(i, owner)?;
         let mut columns = vec![];
+        let mut updates = BTreeSet::new();
         let mut width = None;
         while self.at(i) == LABEL {
             i = self.table_label(i, owner)?;
@@ -185,7 +186,10 @@ impl Index<'_> {
             if columns.contains(&path) {
                 return None;
             }
-            let n = self.column_uses(child, i, &dead)?;
+            let (n, updated) = self.column_uses(child, i, &dead)?;
+            if updated {
+                updates.insert(path.clone());
+            }
             if width.replace(n).is_some_and(|old| old != n) {
                 return None;
             }
@@ -302,6 +306,7 @@ impl Index<'_> {
             titles,
             axis: axis.into(),
             columns,
+            updates,
             signature,
             markers: vec![],
         })
@@ -314,7 +319,13 @@ impl Index<'_> {
         self.statement_end(i, LABEL, 10)
     }
 
-    fn column_uses(&self, field: &str, assignment: usize, dead: &BTreeSet<usize>) -> Option<usize> {
+    fn column_uses(
+        &self,
+        field: &str,
+        assignment: usize,
+        dead: &BTreeSet<usize>,
+    ) -> Option<(usize, bool)> {
+        let mut updated = false;
         let mut width = None;
         let mut init = None;
         for (i, _) in self
@@ -361,8 +372,10 @@ impl Index<'_> {
                 || self.calls.get(&self.terms[i - 2].start)?[4] != 3
             {
                 return None;
+            } else {
+                updated = true;
             }
         }
-        init.and(width)
+        Some((init.and(width)?, updated))
     }
 }

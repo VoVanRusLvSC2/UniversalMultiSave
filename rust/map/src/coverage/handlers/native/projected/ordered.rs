@@ -456,6 +456,37 @@ impl Layout {
     }
 }
 
+// An ordered layer must exist before phase 18 paints the controls. Both
+// the target and the emergency snapshot run phase 17. A public before-load
+// handler is too early and runs only once for the entire transaction.
+fn link_phases(
+    families: &[String],
+    lines: &mut Vec<String>,
+    checks: &mut Vec<String>,
+    hooks: &mut Hooks,
+) {
+    let guarded = |name: &str, pass: u8| {
+        format!(r#"if (!{name}({pass})) {{ return UMSF54_OrderIssue({pass},"{name}"); }}"#)
+    };
+    let mut prepare = Vec::new();
+    for name in families {
+        checks.push(format!("    {}", guarded(name, 1)));
+        for (slot, pass) in [("capture", 0), ("restore", 3)] {
+            hooks
+                .entry(slot.into())
+                .or_default()
+                .insert(0, guarded(name, pass));
+        }
+        prepare.push(guarded(name, 2));
+    }
+    prepare.reverse();
+    lines.push(template!("OrderedPhases54").replace("@prepare", &prepare.join("\n    ")));
+    hooks.entry("install".into()).or_default().insert(
+        0,
+        r#"UMSX_Bind(17,TriggerCreate("UMSF54_PrepareLayers"));"#.into(),
+    );
+}
+
 impl Ordered {
     pub(in super::super) fn signatures(&self) -> impl Iterator<Item = String> + '_ {
         self.0
@@ -478,16 +509,11 @@ impl Ordered {
         let source = ScalarText::new(workers);
         let mut edits = vec![];
         lines.push(template!("OrderedWindow50").to_owned());
+        let mut families = vec![];
         for layout in &self.0 {
             let name = format!("UMSF50_Ordered{}", layout.key());
             lines.push(layout.code());
-            checks.push(format!("    if (!{name}(1)) {{ return false; }}"));
-            for (key, n) in [("capture", 0), ("before_load", 2), ("restore", 3)] {
-                hooks
-                    .entry(key.into())
-                    .or_default()
-                    .insert(0, format!("if (!{name}({n})) {{ return false; }}"));
-            }
+            families.push(name);
             for (pos, mark) in &layout.markers {
                 edits.push((source.slice(0, *pos).len(), mark));
             }
@@ -499,11 +525,12 @@ impl Ordered {
             ));
         }
         for table in &self.1 {
-            table.install(lines, checks, hooks, report);
+            families.push(table.install(lines, report));
             for (pos, mark) in &table.markers {
                 edits.push((source.slice(0, *pos).len(), mark));
             }
         }
+        link_phases(&families, lines, checks, hooks);
         edits.sort_unstable_by_key(|e| e.0);
         for (byte, mark) in edits.into_iter().rev() {
             if workers.as_bytes().get(byte.saturating_sub(1)) != Some(&b';') {

@@ -1,0 +1,18 @@
+// SC2 dispatches hooks through TriggerExecute. It cannot observe their
+// boolean return, so preserve the first failure for the bank or recovery pass.
+bool UMSF54_OrderIssue(int pass,string family) {
+    string message="Ordered dialog "+family+" failed phase "+IntToString(pass);
+    if (pass>=2) {
+        if (DataTableGetString(true,"UMS.VerifyError")=="") { DataTableSetString(true,"UMS.VerifyError",message); }
+    }
+    else if (DataTableGetString(true,"UMS.Block")=="") { DataTableSetString(true,"UMS.Block",message); }
+    return false;
+}
+
+// Phase 17 runs after the verification channel has been reset for this
+// rebuild, including the emergency rebuild. Public before-load events run once.
+bool UMSF54_PrepareLayers(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    @prepare
+    return true;
+}

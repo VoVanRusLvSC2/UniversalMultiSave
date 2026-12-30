@@ -41,13 +41,23 @@ pub(super) fn verify(plan: &Value, report: &str) -> io::Result<()> {
         .filter_map(|s| s.strip_prefix("PlayerRows54\t"))
     {
         let parts = record.split('\t').collect::<Vec<_>>();
-        let ["Dialog", owner, _, _, _, _, list] = parts.as_slice() else {
+        let ["Dialog", owner, _, _, _, _, list, updates] = parts.as_slice() else {
             return Err(invalid("Malformed row family"));
         };
         let count = list.split(',').count();
+        actual.push(format!("WindowSlots50\tDialog\t{owner}\t-"));
         actual.push(format!("WindowRoot49\tDialog\t{owner}\t{count}"));
-        for child in list.split(',') {
+        if updates.len() != count {
+            return Err(invalid("Missing player column writes"));
+        }
+        for (child, flag) in list.split(',').zip(updates.bytes()) {
+            let writes = match flag {
+                b'1' => "libNtve_gf_SetDialogItemText",
+                b'0' => "-",
+                _ => return Err(invalid("Invalid player column writes")),
+            };
             actual.extend([
+                format!("GraphControl49\tControl\t{child}\t{owner}\tLabel\tlibNtve_gf_CreateDialogItemLabel\t{writes}\t-"),
                 format!("WindowEdge49\tControl\t{child}\t{owner}\t{owner}"),
                 format!("LiveOwnerCheck\tControl\t{child}\t{owner}"),
                 format!("LiveControl48\tControl\t{child}\t{owner}\tc_triggerControlTypeLabel"),

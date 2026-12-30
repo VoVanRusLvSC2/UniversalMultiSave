@@ -74,6 +74,16 @@ fn delayed_rows_require_one_worker_and_a_closed_constructor_sequence() {
     let table = inspect(SOURCE, 1).unwrap();
     assert_eq!((table.width, table.titles, table.worker), (5, 1, 17));
     assert_eq!(table.columns, ["values[i0]"]);
+    assert!(table.updates.is_empty());
+    let refresh = "void Refresh(int n){libNtve_gf_SetDialogItemText(values[n],IntToText(n),PlayerGroupAll());}";
+    let with_text = format!("{SOURCE}\n{refresh}");
+    let updated = inspect(&with_text, 1).unwrap();
+    assert!(updated.updates.contains("values[i0]"));
+    assert!(inspect(
+        &with_text.replace("SetDialogItemText", "SetDialogItemStyle"),
+        1
+    )
+    .is_none());
     let script = SOURCE.replace(
         "libNtve_gf_CreateDialogItemLabel",
         "UMSX_libNtve_gf_CreateDialogItemLabel",
@@ -82,6 +92,13 @@ fn delayed_rows_require_one_worker_and_a_closed_constructor_sequence() {
     assert!(projected.bind_player_rows(table, &script).unwrap());
     assert_eq!(projected.kind("values[i0]"), Some("Control"));
     assert_eq!(projected.kind("board"), Some("Dialog"));
+    let (mut checks, mut notes) = (vec![], vec![]);
+    projected
+        .install(&mut vec![], &mut checks, &mut notes)
+        .unwrap();
+    assert!(checks.join("\n").contains("UMSF49_WindowRecord(k)"));
+    assert!(notes.iter().any(|s| s == "WindowSlots50\tDialog\tboard\t-"));
+    assert!(notes.iter().any(|s|s=="GraphControl49\tControl\tvalues[i0]\tboard\tLabel\tlibNtve_gf_CreateDialogItemLabel\t-\t-"));
     for broken in [
         script.replace("values[q]", "values[p]"),
         script.repeat(2),

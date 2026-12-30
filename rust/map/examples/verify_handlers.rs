@@ -256,6 +256,7 @@ fn main() -> io::Result<()> {
         library::grid_handlers(&data, &words, &rows)?;
         ordered::verify(&words, &rows)?;
         player_rows::verify(&words, &rows)?;
+        ordered::handoff(&words, &rows)?;
         if rows.iter().any(|row| row.starts_with("StagedWindow53\t"))
             || words.contains(&"UMSF53_StagedWindow")
         {

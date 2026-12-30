@@ -1,7 +1,7 @@
 //! Bind delayed score tables to the same anonymous control journal as other
 //! ordered windows. Match the whole lowered publication before adding tags.
 use super::super::{surface, Owner};
-use super::{address, binding_key, Hooks, Projected, Syntax};
+use super::{address, binding_key, Projected, Syntax};
 use ums_galaxy::frames::CAPACITY;
 
 const LABEL: &str = "c_triggerControlTypeLabel";
@@ -10,6 +10,7 @@ const LABEL: &str = "c_triggerControlTypeLabel";
 pub(in crate::coverage::handlers::native) struct PlayerRows {
     pub owner: String,
     pub columns: Vec<String>,
+    pub updates: std::collections::BTreeSet<String>,
     pub axis: String,
     pub worker: u32,
     pub width: usize,
@@ -33,6 +34,14 @@ impl Projected {
         if self.kind(parent).is_some() || table.columns.iter().any(|c| self.kind(c).is_some()) {
             return Ok(false);
         }
+        // This graph root is discovered after the initial window pass.
+        // Emit the same saved-slot guard as an ordinary projected window.
+        let (checks, notes) = ums_galaxy::transfer::window_slots::emit(
+            &vec![(parent.clone(), "Dialog".into(), vec![])],
+            &[parent.clone()].into_iter().collect(),
+        );
+        self.checks.extend(checks);
+        self.notes.extend(notes);
         self.windows.insert(
             parent.clone(),
             surface::Dialog {
@@ -64,12 +73,18 @@ impl Projected {
             self.controls.insert(column.clone(), (owner, control));
             self.dependencies
                 .push((column.clone(), vec![parent.clone()]));
+            let writes = if table.updates.contains(column) {
+                "libNtve_gf_SetDialogItemText"
+            } else {
+                "-"
+            };
             self.notes.extend([
                 format!("WindowEdge49\tControl\t{column}\t{parent}\t{parent}"),
                 format!("LiveOwnerCheck\tControl\t{column}\t{parent}"),
                 format!("LiveControl48\tControl\t{column}\t{parent}\t{LABEL}"),
                 format!("StockPosition\tControl\t{column}"),
-                format!("Supported\tControl\t{column}\tDelayed player column under {parent}. Occupancy, owner and per-player properties checked. Localized text verified by payload presence only.")
+                format!("GraphControl49\tControl\t{column}\t{parent}\tLabel\tlibNtve_gf_CreateDialogItemLabel\t{writes}\t-"),
+                format!("Supported\tControl\t{column}\tProjected stock control. Delayed player column under {parent}. Occupancy, owner and per-player properties checked. Localized text verified by payload presence only.")
             ]);
         }
         self.modules.extend(
@@ -173,31 +188,27 @@ impl PlayerRows {
             .replace("@capacity", &CAPACITY.to_string())
     }
 
-    pub(super) fn install(
-        &self,
-        lines: &mut Vec<String>,
-        checks: &mut Vec<String>,
-        hooks: &mut Hooks,
-        report: &mut Vec<String>,
-    ) {
+    pub(super) fn install(&self, lines: &mut Vec<String>, report: &mut Vec<String>) -> String {
         let key = binding_key(&self.owner, "Dialog");
         let name = format!("UMSF54_PlayerRows{key}");
         lines.push(self.code());
-        checks.push(format!("    if (!{name}(1)) {{ return false; }}"));
-        for (key, n) in [("capture", 0), ("before_load", 2), ("restore", 3)] {
-            hooks
-                .entry(key.into())
-                .or_default()
-                .insert(0, format!("if (!{name}({n})) {{ return false; }}"));
-        }
         report.push(format!(
-            "PlayerRows54\tDialog\t{}\t{}\t{}\t{}\t{}\t{}",
+            "PlayerRows54\tDialog\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             self.owner,
             self.width,
             self.worker,
             self.titles,
             self.axis,
-            self.columns.join(",")
+            self.columns.join(","),
+            self.columns
+                .iter()
+                .map(|field| if self.updates.contains(field) {
+                    '1'
+                } else {
+                    '0'
+                })
+                .collect::<String>()
         ));
+        name
     }
 }
