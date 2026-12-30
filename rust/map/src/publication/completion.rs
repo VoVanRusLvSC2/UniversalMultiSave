@@ -55,14 +55,26 @@ pub struct Program {
 
 impl Program {
     pub fn complete(
-        mut self,
+        self,
         ast: &mut Analysis,
         effects: &Effects,
         id: &str,
     ) -> Result<(String, finish::Output), Failure> {
+        self.link(ast, effects, id, None)
+    }
+
+    /// The standalone pipeline has already applied condition and pause
+    /// transactions while the original GUI owner indices were available.
+    pub(crate) fn link(
+        mut self,
+        ast: &mut Analysis,
+        effects: &Effects,
+        id: &str,
+        prepared: Option<(usize, usize)>,
+    ) -> Result<(String, finish::Output), Failure> {
         let expanded = self.expanded.is_some();
         if let Some(spec) = self.expanded.take() {
-            spec.apply(&mut self, ast)?;
+            spec.apply(&mut self, ast, prepared)?;
         }
         let inspect_scripts = self.review.contains("CustomWait\t")
             || (!self.locals.is_empty() && self.review.contains("Blocked\t"));
@@ -108,7 +120,12 @@ impl Program {
 }
 
 impl Expanded {
-    fn apply(mut self, p: &mut Program, ast: &mut Analysis) -> Result<(), Failure> {
+    fn apply(
+        mut self,
+        p: &mut Program,
+        ast: &mut Analysis,
+        prepared: Option<(usize, usize)>,
+    ) -> Result<(), Failure> {
         let mut runtime = self.phase.early;
         runtime.push_str(&p.workers);
         let mut adapter = self.phase.late;
@@ -139,14 +156,25 @@ impl Expanded {
             .unwrap();
         }
         // Pause guards must resolve against the document after condition rewrites.
-        let (code, n, tx) = document::conditions(&p.xml, &p.code).map_err(Failure::InvalidPlan)?;
-        p.xml = tx.apply(&p.xml).map_err(Failure::InvalidPlan)?;
-        writeln!(p.review, "PlacedConditions\t{n}\tRebound unit references").unwrap();
-        let (code, n, tx) = document::pause(&p.xml, &code, "").map_err(Failure::InvalidPlan)?;
-        p.code = code;
-        p.xml = tx.apply(&p.xml).map_err(Failure::InvalidPlan)?;
+        let (conditions, guards) = if let Some(counts) = prepared {
+            counts
+        } else {
+            let (code, n, tx) =
+                document::conditions(&p.xml, &p.code).map_err(Failure::InvalidPlan)?;
+            p.xml = tx.apply(&p.xml).map_err(Failure::InvalidPlan)?;
+            let conditions = n;
+            let (code, n, tx) = document::pause(&p.xml, &code, "").map_err(Failure::InvalidPlan)?;
+            p.code = code;
+            p.xml = tx.apply(&p.xml).map_err(Failure::InvalidPlan)?;
+            (conditions, n)
+        };
+        writeln!(
+            p.review,
+            "PlacedConditions\t{conditions}\tRebound unit references"
+        )
+        .unwrap();
         p.review.push_str(&self.visual_report);
-        writeln!(p.review, "PauseGuards\t{n}\tMap event entry points").unwrap();
+        writeln!(p.review, "PauseGuards\t{guards}\tMap event entry points").unwrap();
         let adapter = format!("{}\n{adapter}", self.repaint);
         let registered = ast.registered_handlers(&adapter)?;
         let patch = rewind::plan(

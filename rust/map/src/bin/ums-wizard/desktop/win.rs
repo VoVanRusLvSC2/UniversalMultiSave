@@ -47,7 +47,7 @@ unsafe fn fill(dc: HDC, r: &RECT, color: u32) {
     FillRect(dc, r, GetStockObject(DC_BRUSH));
 }
 unsafe fn button(item: &DRAWITEMSTRUCT) {
-    let primary = item.CtlID as usize == Id::Analyze as usize;
+    let primary = item.CtlID as usize == Id::Build as usize;
     let dc = item.hDC;
     let text = label(item.hwndItem);
     let mut rect = item.rcItem;
@@ -280,7 +280,7 @@ impl Window {
         };
         add(Title, "Universal Multi Save", [32, 24, 490, 40])?;
         add(Recent, "Recent maps", [566, 24, 162, 36])?;
-        add(Hint,"Rust preview    /    Source analysis and world checkpoints only. Expanded support is pending.",[32,69,698,40])?;
+        add(Hint,"Rust preview    /    Expanded is experimental. Keep your original map and test a new save.",[32,69,698,40])?;
         add(
             Browse,
             "Drop your map here or browse files",
@@ -292,7 +292,8 @@ impl Window {
         add(SlotLabel, "Player slots", [380, 245, 104, 25])?;
         add(Slots, "", [482, 242, 246, 27])?;
         add(Analyze, "Analyze map", [32, 290, 217, 46])?;
-        add(Build, "Build world checkpoints", [260, 290, 286, 46])?;
+        add(Build, "Build Expanded", [260, 290, 286, 46])?;
+        add(World, "World only", [415, 438, 142, 38])?;
         add(Remove, "Remove UMS", [557, 290, 171, 46])?;
         add(
             Status,

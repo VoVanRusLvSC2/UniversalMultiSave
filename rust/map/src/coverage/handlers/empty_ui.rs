@@ -105,7 +105,11 @@ fn emit(fields: &[Field], decl: &Declarations, widgets: &Widgets) -> Result<Valu
             }
         })
         .collect::<Vec<_>>();
-    Ok(json!({"steps":steps,"report":report}))
+    let sorted = |set: Names| set.into_iter().collect::<std::collections::BTreeSet<_>>();
+    Ok(
+        json!({"steps":steps,"report":report,"empty":sorted(plan.empty_controls),
+        "sparse":sorted(plan.sparse),"dormant":router.widgets.dormant}),
+    )
 }
 
 #[cfg(test)]

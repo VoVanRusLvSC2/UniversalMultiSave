@@ -154,7 +154,7 @@ pub(super) struct Fields<'a> {
 }
 
 impl Fields<'_> {
-    pub fn compile(self, fields: Vec<Field>) -> Result<Value, String> {
+    pub fn compile(self, fields: Vec<Field>) -> Result<(Value, Plan), String> {
         let o = self.origins;
         let keys = Keys::new(self.placed.to_vec(), o.startup.clone())?;
         let mutable = o.moving.iter().cloned().collect();
@@ -303,10 +303,11 @@ impl Fields<'_> {
             .unions
             .into_iter()
             .collect::<std::collections::BTreeSet<_>>();
-        Ok(
+        Ok((
             json!({"steps":steps,"report":report,"helpers":helpers,"unions":unions,
             "fields":keys.fields(),"waits":keys.waits()}),
-        )
+            plan,
+        ))
     }
 }
 
@@ -367,6 +368,7 @@ mod tests {
                 })
                 .collect(),
         )
+        .map(|(artifact, _)| artifact)
     }
 
     #[test]

@@ -1,8 +1,10 @@
 # Field transfer in the expanded compiler
 
-The working branch still uses Python for orchestration and parts of the analysis. The Rust bridge converts the results into typed inputs. Only the generated Galaxy runs in StarCraft II.
+The native Windows preview builds a subset of Expanded maps with Rust and the bundled Recovery JavaScript frontend. The reference builder still uses Python for orchestration and parts of the analysis. Only the generated Galaxy runs in StarCraft II.
 
 ## Native Windows preview
+
+See the [portable build experiment](native-expanded-preview.md) for all twelve map results and remaining limitations.
 
 Build the [Win32 wizard](../rust/map/src/bin/ums-wizard/desktop.rs) from the repository root in PowerShell. Use a new destination directory. Keep the executable, archive helper, mod, and Recovery assets together.
 
@@ -11,7 +13,16 @@ Build the [Win32 wizard](../rust/map/src/bin/ums-wizard/desktop.rs) from the rep
 .\native-preview\ums-wizard.exe
 ```
 
-Drop an editable map onto the window and choose **Analyze map** to inspect the source tree and [compile its handlers](expanded-editor-verification.md#standalone-handler-compilation). The report shows the worker count, wait sites and blockers. When compilation fails, the original source tree and the failure reason remain available. **Build world checkpoints** prepares a basic copy and requires explicit confirmation. For scripted interfaces and trigger continuations, use the expanded compiler, which still needs the Python host. The preview also supports repacking and recovery from a matching backup.
+Drop an editable map onto the window and choose **Analyze map** to inspect the source tree and [compile its handlers](expanded-editor-verification.md#standalone-handler-compilation). **Build Expanded** attempts to compile both handlers and field transfers. A successful analysis alone does not guarantee a build. When a transfer is missing, the compiler reports the reason and stops before publishing a map. The secondary world-only action is a separate mode with limited coverage. The preview also supports repacking and recovery from a matching backup.
+
+The equivalent command in a portable installation is
+
+```powershell
+.\native-preview\ums-map.exe --prepare .\Example.SC2Map --expanded
+.\native-preview\ums-map.exe --check-startup .\Example_UMS.SC2Map
+```
+
+[Native linking](../rust/map/src/coverage/handlers/native.rs) consumes the same Recovery session as handler compilation. It orders field transfers, binds worker state and lifecycle hooks, and links the resulting script with the staged GUI. The native schema has a separate signature. Use a disposable map and separate test banks. Startup validation checks the packaged entry point. In-game rollback requires separate testing.
 
 To check the packaged analyzer without displaying a window, run the following command on a test map. It writes analysis files and updates recent projects under the current user's local app data. Exit code zero requires both JSON and HTML output. Inspect `handlerCompilation.error` in the analysis JSON separately for compilation failures.
 
@@ -53,7 +64,7 @@ The Rust frontend assembles the vendored JavaScript SDK and selects a fixed modu
 
 A query key covers the bundle, function and typed arguments. The on-disk namespace also identifies the native binary. The project cache includes ordered sources, settings, compiler rules and external libraries. Keep rule paths relative to the checkout and preserve external paths. If a dependency cannot be enumerated, parse without persistent project caching.
 
-Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exercise syntax and linking without the Python host. The full map builder still uses Python to orchestrate analysis, field generation and verification. The Rust test loads the vendored SDK from the repository.
+Run `cargo test --locked -p ums-recovery native_tree_and_linked_project` to exercise syntax and linking without the Python host. The reference map builder uses Python to orchestrate analysis, field generation and verification. The Rust test loads the vendored SDK from the repository.
 
 ## Expanded editor pipeline
 
@@ -70,7 +81,7 @@ The host passes the source directory to the [entry transaction](../rust/map/src/
 
 The [native editor pass](../rust/map/src/gui/dispatch.rs) compiles each map trigger and its recursive children using the original project for helper resolution and the rewritten map for the parent. It stages the whole family until the site audit succeeds. A rejected family cannot reserve a child ID or contribute a control binding. The [remaining wait audit](../rust/recovery/src/projection/waits.rs) follows calls in included files, string references and global initializers before Galaxy patches are applied.
 
-[Expanded orchestration](../src/ums_scenario/waits.py) still coordinates local callback compilation, transfer of worker evidence into map-wide UI state, runtime assembly and diagnostics in Python. The standalone preview requires these passes before it can build Expanded maps.
+[Expanded orchestration](../src/ums_scenario/waits.py) still coordinates local callback compilation, transfer of worker evidence into map-wide UI state, runtime assembly and diagnostics in Python. The standalone preview has a separate Rust path for the subset with linked field transfers.
 
 ## Editor identities across exports
 

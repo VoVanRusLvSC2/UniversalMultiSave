@@ -45,25 +45,30 @@ pub struct Disposition {
     pub notes: Vec<String>,
 }
 
+pub fn vision_label(recipe: Option<&Vision>, grid: bool) -> Option<&'static str> {
+    if matches!(recipe, Some(Vision::Empty)) {
+        return Some(
+                    "Verified empty vision field. No source or record escape. Null required on capture and load.",
+                );
+    }
+    if grid {
+        let label = match recipe {
+                    Some(Vision::World) => "Whole-map region source. Sparse aliases, mapped owner and enabled journal checked.",
+                    Some(_) => "Fixed region source. Sparse aliases, placed identity, mapped owner and enabled journal checked.",
+                    None => "Named region source. Sparse aliases, placed identity, mapped owner and enabled journal checked.",
+                };
+        return Some(label);
+    }
+    None
+}
+
 impl Handles {
     fn owner<'a>(&self, path: &str, kind: &str, reason: &'a str) -> (&'static str, &'a str) {
         if kind == "Ping" && self.markers.contains(&declaration(path)) {
             return ("Supported", reason);
         }
         if kind == "revealer" {
-            let recipe = self.vision.get(path);
-            if matches!(recipe, Some(Vision::Empty)) {
-                return (
-                    "Supported",
-                    "Verified empty vision field. No source or record escape. Null required on capture and load.",
-                );
-            }
-            if self.grids.contains(path) {
-                let label = match recipe {
-                    Some(Vision::World) => "Whole-map region source. Sparse aliases, mapped owner and enabled journal checked.",
-                    Some(_) => "Fixed region source. Sparse aliases, placed identity, mapped owner and enabled journal checked.",
-                    None => "Named region source. Sparse aliases, placed identity, mapped owner and enabled journal checked.",
-                };
+            if let Some(label) = vision_label(self.vision.get(path), self.grids.contains(path)) {
                 return ("Supported", label);
             }
         }

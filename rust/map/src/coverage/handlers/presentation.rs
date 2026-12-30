@@ -9,10 +9,10 @@ use ums_galaxy::events::rewind::{Facts, Listener};
 pub struct Plan {
     original: String,
     pub(super) repaint: String,
-    report: String,
-    conditions: usize,
-    guards: usize,
-    facts: Facts,
+    pub(super) report: String,
+    pub(super) conditions: usize,
+    pub(super) guards: usize,
+    pub(super) facts: Facts,
     pub(super) placed: Vec<Listener>,
 }
 

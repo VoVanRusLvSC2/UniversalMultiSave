@@ -321,3 +321,103 @@ void InitMap() {
     assert_eq!(before, snapshot());
     assert!(!project.target.exists());
 }
+
+#[test]
+fn native_build_links_array_and_wait_before_publication() {
+    // Match the stack size used by both native entry points.
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(build_array_and_wait)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn build_array_and_wait() {
+    use crate::build::Compiler as _;
+    let temp = tempfile::tempdir().unwrap();
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+    let input = temp.path().join("Source.SC2Map");
+    let target = temp.path().join("Result.SC2Map");
+    fs::create_dir(&input).unwrap();
+    let xml = r#"<TriggerData><Root><Item Type="CustomScript" Id="B"/><Item Type="Trigger" Id="A"/></Root>
+            <Element Type="CustomScript" Id="B"><ScriptCode>int[3] progress; bool running;</ScriptCode></Element>
+            <Element Type="Trigger" Id="A"><Identifier>Advance</Identifier><Action Type="FunctionCall" Id="W"/></Element>
+            <Element Type="FunctionCall" Id="W"><FunctionDef Library="Ntve" Id="00000123"/><ScriptCode>progress[1]=1; running=true; Wait(8.0,c_timeGame); progress[1]=2; running=false;</ScriptCode></Element></TriggerData>"#;
+    let script = r#"include "TriggerLibs/NativeLib"
+int[3] progress;
+bool running;
+trigger gt_Advance;
+bool gt_Advance_Func(bool testConds, bool runActions) {
+    if (!runActions) {return true;}
+    progress[1]=1;
+    running=true;
+    Wait(8.0,c_timeGame);
+    progress[1]=2;
+    running=false;
+    return true;
+}
+void InitMap() {
+    gt_Advance=TriggerCreate("gt_Advance_Func");
+    TriggerAddEventMapInit(gt_Advance);
+}
+"#;
+    for (name, text) in [
+        ("MapInfo", ""),
+        ("ComponentList.SC2Components", "<Components/>"),
+        ("DocumentInfo", "<DocInfo/>"),
+        ("Triggers", xml),
+        ("MapScript.galaxy", script),
+    ] {
+        fs::write(input.join(name), text).unwrap();
+    }
+    let project = Project::plan(
+        &input,
+        crate::project::Options {
+            players: Some(vec![1]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let revision = crate::sources::revision(&input).unwrap();
+    let compiler = native::Native {
+        adapter: Path::new("unused"),
+        data: &data,
+        base: temp.path(),
+    };
+    // Each run owns a new staging folder. Startup binding edits the staged
+    // MapScript before the transfer plan can be linked.
+    let rejected = temp.path().join("Stale.SC2Map");
+    let staged = temp.path().join("Staged.SC2Map");
+    crate::archive::copy_tree(&input, &rejected).unwrap();
+    crate::archive::copy_tree(&input, &staged).unwrap();
+    let next = temp.path().join("Rejected.SC2Map");
+    let stale = compiler
+        .compile(&project, &rejected, &next, "different revision")
+        .unwrap_err();
+    assert!(
+        stale.to_string().contains("changed during compilation"),
+        "{stale}"
+    );
+    assert!(!next.exists());
+    compiler
+        .compile(&project, &staged, &target, &revision)
+        .unwrap();
+    let code = crate::xml::read(&target.join("MapScript.galaxy")).unwrap();
+    for needle in [
+        "UMS_SaveInt(k,progress[i0])",
+        "progress[i0]=UMS_LoadInt(k)",
+        "UMS_SaveBool(k,running)",
+        "running=UMS_LoadBool(k)",
+        "UMSW_Park(1,1,",
+        "UMSX_Bind(24,TriggerCreate(\"UMS_AutoCheckFields\"))",
+    ] {
+        assert_eq!(code.matches(needle).count(), 1, "{needle}");
+    }
+    assert!(target.join("Triggers").exists());
+    assert_eq!(
+        fs::read_to_string(input.join("MapScript.galaxy")).unwrap(),
+        script
+    );
+    assert_eq!(fs::read_to_string(input.join("Triggers")).unwrap(), xml);
+}

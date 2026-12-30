@@ -16,6 +16,7 @@ use std::sync::{mpsc::Sender, Arc};
 pub enum Action {
     Analyze,
     World,
+    Expanded,
     Repack,
     Remove,
 }
@@ -41,6 +42,7 @@ pub enum Update {
 }
 
 struct Worker {
+    install: PathBuf,
     job: Arc<Job>,
     tx: Sender<Update>,
 }
@@ -56,12 +58,16 @@ impl Compiler for Worker {
         project: &Project,
         input: &Path,
         output: &Path,
-        _revision: &str,
+        revision: &str,
     ) -> io::Result<()> {
         if !project.basic {
-            return Err(io::Error::other(
-                "Expanded compilation is not available in the native preview.",
-            ));
+            self.progress("Compiling Expanded handlers, field transfers and editor triggers")?;
+            return coverage::handlers::native::Native {
+                adapter: &self.install.join("packer/sc2-mcp-archive.exe"),
+                data: &self.install.join("ums_scenario"),
+                base: &self.install,
+            }
+            .compile(project, input, output, revision);
         }
         self.progress("Preparing world checkpoints")?;
         basic::compile(project, input, output)
@@ -73,7 +79,11 @@ impl Request {
             .name("ums-wizard".into())
             .stack_size(8 * 1024 * 1024)
             .spawn(move || {
-                let worker = Worker { job, tx };
+                let worker = Worker {
+                    job,
+                    tx,
+                    install: self.install.clone(),
+                };
                 let result = self.execute(&worker);
                 let _ = worker.tx.send(Update::Done(result));
             })?;
@@ -103,7 +113,7 @@ impl Request {
                     summary: "Clean copy created".into(),
                 })
             }
-            Action::World | Action::Repack => {
+            Action::World | Action::Expanded | Action::Repack => {
                 if project::manifest(&self.source)?.is_some() && self.action == Action::World {
                     return Err(io::Error::other(
                         "Use the expanded compiler for this Edit project.",
@@ -119,6 +129,11 @@ impl Request {
                         ..Default::default()
                     },
                 )?;
+                if self.action == Action::Expanded && plan.repack {
+                    return Err(io::Error::other(
+                        "Choose an editable source for Expanded compilation",
+                    ));
+                }
                 if self.action == Action::Repack && !plan.repack {
                     return Err(io::Error::other("Choose a prepared component folder."));
                 }

@@ -11,7 +11,7 @@ unit UMSE50_Unit@id() {
     return value;
 }
 void UMSE50_Listen@id(trigger handler,unitref selector,region area,bool enters) {
-    TriggerAddEventUnitRegion(handler,selector,area,enters);
+    UMSX_TriggerAddEventUnitRegion(handler,selector,area,enters);
     umse50Owner@id=handler;
     umse50Count@id+=1;
 }

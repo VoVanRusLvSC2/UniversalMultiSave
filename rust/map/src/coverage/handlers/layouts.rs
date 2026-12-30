@@ -18,6 +18,15 @@ use ums_galaxy::{
     },
 };
 
+/// Retain the constructor proof for native emission. Slot and attachment
+/// guards belong to the family and must run once, outside the per-field loop.
+#[derive(Default)]
+pub(super) struct Linked {
+    pub controls: BTreeMap<String, Control>,
+    pub checks: Vec<String>,
+    pub readback: Vec<String>,
+}
+
 #[derive(Default)]
 pub(super) struct External {
     pub rules: crate::library::projection::LayoutRows,
@@ -157,7 +166,7 @@ impl Facts {
         includes: &Names,
         folder: &std::path::Path,
         imported: External,
-    ) -> Result<Value, String> {
+    ) -> Result<(Value, Linked), String> {
         let mut external = Names::new();
         let mut passive = Names::new();
         let mut transparent = Names::new();
@@ -182,10 +191,11 @@ impl Facts {
         }
         if self.destroys_all {
             let deferred = self.rules.keys().collect::<std::collections::BTreeSet<_>>();
-            return Ok(
+            return Ok((
                 json!({"steps":[],"notes":[],"helpers":[],"modules":[],"readback":[],"checks":[],
                 "deferred":deferred,"reason":"DialogControlDestroyAll invalidates XML bindings"}),
-            );
+                Linked::default(),
+            ));
         }
         let mut fixed = Routes::new();
         let mut duplicates = Names::new();
@@ -284,6 +294,11 @@ impl Facts {
             readback.push(change.value.guard(false));
             attached.insert(change.value.path);
         }
+        let mut linked = Linked {
+            checks: checks.clone(),
+            readback: readback.clone(),
+            ..Default::default()
+        };
         let mut steps = vec![];
         let plan = Plan::default();
         for (path, dims) in axes {
@@ -345,11 +360,13 @@ impl Facts {
             }
             notes.extend(capture.report);
             notes.extend(restore.report);
+            linked.controls.insert(path.clone(), control);
             steps.push(json!([path, write.join("\n"), load.join("\n")]));
         }
-        Ok(
+        Ok((
             json!({"steps":steps,"checks":checks,"readback":readback,"helpers":helpers,"modules":layouts::runtime(&notes),"notes":notes}),
-        )
+            linked,
+        ))
     }
 }
 
@@ -399,6 +416,7 @@ mod tests {
                 External::default(),
             )
             .unwrap()
+            .0
     }
     #[test]
     fn sparse_slots_emit_authored_branches_guards_and_attached_fields() {

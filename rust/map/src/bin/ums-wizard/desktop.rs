@@ -32,6 +32,7 @@ enum Id {
     Slots,
     Analyze,
     Build,
+    World,
     Remove,
     Open,
     Mods,
@@ -60,7 +61,7 @@ impl Desktop {
         for id in [Browse, Recent, Bank, Slots, Mods] {
             self.ui.enable(id, idle);
         }
-        for id in [Analyze, Build, Remove] {
+        for id in [Analyze, Build, World, Remove] {
             self.ui.enable(id, idle && self.source.is_some());
         }
         self.ui.enable(Open, idle && self.output.is_some());
@@ -100,7 +101,7 @@ impl Desktop {
             if prepared {
                 "Pack game copy"
             } else {
-                "Build world checkpoints"
+                "Build Expanded"
             },
         );
         self.source = Some(path);
@@ -113,6 +114,9 @@ impl Desktop {
         let Some(source) = self.source.clone() else {
             return Ok(());
         };
+        if action == Action::Expanded && project::prepared(&source)? {
+            action = Action::Repack;
+        }
         if action == Action::World {
             if project::prepared(&source)? {
                 action = Action::Repack;
@@ -261,6 +265,8 @@ impl Desktop {
         } else if key == Analyze as usize {
             self.start(Action::Analyze)?;
         } else if key == Build as usize {
+            self.start(Action::Expanded)?;
+        } else if key == World as usize {
             self.start(Action::World)?;
         } else if key == Remove as usize {
             self.start(Action::Remove)?;

@@ -197,7 +197,7 @@ pub(super) fn compile(
     providers: super::live_providers::Providers,
     scripts: super::live_ui::Executable<'_>,
     mut input: Inputs<'_>,
-) -> Result<Value, Failure> {
+) -> Result<(Value, BTreeMap<String, Widget>), Failure> {
     let data = input.projection;
     let builders = object(data, "dialogs")?;
     let children = object(data, "children")?;
@@ -398,6 +398,7 @@ pub(super) fn compile(
     let mut steps = vec![];
     let mut checks = vec![];
     let mut readback = vec![];
+    let mut controls = BTreeMap::new();
     let mut emit = |child: &str, widget: Widget, notes: &mut Vec<String>| -> Result<(), Failure> {
         let save = plan
             .row(child, "Control", vec![], Phase::Save)
@@ -424,6 +425,7 @@ pub(super) fn compile(
             readback.push(capture.readback.join("\n"));
         }
         notes.extend(capture.report);
+        controls.insert(child.to_owned(), widget);
         steps.push(json!([child, write.join("\n"), load.join("\n")]));
         Ok(())
     };
@@ -558,7 +560,8 @@ pub(super) fn compile(
     live["startup"] = startup;
     let private = policy.private.into_iter().collect::<BTreeSet<_>>();
     let direct = policy.direct.into_iter().collect::<BTreeMap<_, _>>();
-    Ok(
+    Ok((
         json!({"live":live,"indexed":indexed,"scalar":scalar,"sharedSteps":shared_steps,"captionSteps":caption_steps,"delayed":delayed,"selectors":selectors,"captions":captions,"registered":registered,"recipes":recipes,"steps":steps,"checks":checks,"readback":readback,"stages":stages,"shared":shared_notes,"helpers":helpers,"private":private,"flags":direct,"modules":policy.lines,"report":notes,"deferred":deferred}),
-    )
+        controls,
+    ))
 }

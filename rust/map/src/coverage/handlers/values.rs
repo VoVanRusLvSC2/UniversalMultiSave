@@ -79,7 +79,7 @@ pub(super) fn compile(
     includes: &Names,
     source: &str,
     ast: &mut Analysis,
-) -> Result<(Value, super::selected_ui::Aliases), Failure> {
+) -> Result<(Value, super::selected_ui::Aliases, Names), Failure> {
     let candidates = Candidates::collect(&fields, &inventory.handles.boards, true)
         .map_err(Failure::InvalidPlan)?;
     let dims = candidates
@@ -104,10 +104,10 @@ pub(super) fn compile(
         fields,
         &inventory.handles.boards,
         &layout.inferred,
-        layout.sparse,
+        layout.sparse.clone(),
         ages,
     )
-    .map(|v| (v, selections))
+    .map(|v| (v, selections, layout.sparse))
     .map_err(Failure::InvalidPlan)
 }
 

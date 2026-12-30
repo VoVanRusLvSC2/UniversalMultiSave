@@ -206,6 +206,7 @@ impl Sources<'_> {
         for (slot, table, note) in tables {
             replaced.insert(slot.diagnostic);
             removed.insert(slot.row);
+            result.dispatched.insert(slot.path.clone());
             aliases.push(json!([table.root, table.sizes, table.targets]));
             result.tables.push(table);
             notes.push(note);
@@ -283,6 +284,7 @@ impl Sources<'_> {
         }
         let mut ui = callbacks.ui.into_iter().collect::<Vec<_>>();
         ui.sort();
+        result.events = transfer;
         result.artifact = json!({
             "fixed":out.fixed,"ticks":out.fixed.iter().filter(|(k,_)|out.ticks.contains(k)).map(|(k,_)|k).collect::<Vec<_>>(),
             "immediate":out.immediate,"factories":out.factories,"listeners":out.listeners,
@@ -336,8 +338,10 @@ impl Sources<'_> {
 }
 #[derive(Default)]
 pub struct Compiled {
+    pub events: Events,
     pub artifact: Value,
     pub tables: Vec<dispatch::Table>,
+    pub dispatched: std::collections::HashSet<String>,
 }
 
 #[cfg(test)]

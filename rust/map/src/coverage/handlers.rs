@@ -20,7 +20,9 @@ use ums_recovery::{
     Failure,
 };
 
+pub mod native;
 pub struct Module {
+    linking: native::Linking,
     pub references: Manifest,
     pub vision: sight::Lifecycle,
     pub presentation: presentation::Plan,
@@ -266,6 +268,7 @@ impl Compiler<'_> {
             project.players.as_deref(),
         )?;
         let inputs = inputs::collect(&ast, &effects, folder, &entry.document, &entry.source)?;
+        let originals = inputs.locals.clone();
         let mut bodies = vec![inputs.published];
         let mut paths = Vec::new();
         for (path, body) in inputs.locals {
@@ -493,6 +496,8 @@ impl Compiler<'_> {
                 .contains(ums_galaxy::inventory::domains::root(path))
                 && !(kind == "trigger" && ums_galaxy::inventory::policy::runtime_trigger(path))
         });
+        let marker_origin = code.clone();
+        let marker_plan = ast.marker_plan(&marker_origin)?;
         let (xml, mut timers) =
             crate::gui::document::clocks::bind(&mut ast, xml, code, &paths, &mut bodies)?;
         let (xml, bindings) = crate::gui::document::events::bind(
@@ -512,6 +517,11 @@ impl Compiler<'_> {
         };
         let mut includes: Vec<_> = paths.into_iter().zip(bodies).collect();
         let options = expanded::Options {
+            markers: marker_plan
+                .fields
+                .iter()
+                .map(|(name, _)| name.clone())
+                .collect(),
             libraries: imported.candidates,
             timed,
             helpers: library.helpers,
@@ -680,7 +690,7 @@ impl Compiler<'_> {
             &mut output,
             &mut includes,
         )?;
-        let region_fields = areas::Fields {
+        let (region_fields, region_plan) = areas::Fields {
             witnesses,
             aliases,
             origins: &regions,
@@ -719,7 +729,7 @@ impl Compiler<'_> {
                 axes: f.axes.clone(),
             })
             .collect();
-        let (values, selections) = values::compile(
+        let (values, selections, sparse) = values::compile(
             &inventory,
             &imported.ages,
             groups.values,
@@ -754,7 +764,14 @@ impl Compiler<'_> {
             .filter(|(p, r)| !p.contains('[') && r.len() == 1)
             .map(|(p, _)| p.clone())
             .collect();
-        inventory.dialogs = dialog_families::compile(
+        let startup = native::startup::compile(
+            &inventory.dialogs,
+            &compiled.artifact,
+            &controls,
+            &scope.include,
+            &output.runtime.frames.workers,
+        )?;
+        let (dialogs, widgets) = dialog_families::compile(
             &mut ast,
             &mut tree,
             providers,
@@ -795,7 +812,8 @@ impl Compiler<'_> {
                 triggers: &compiled.artifact,
             },
         )?;
-        let layouts = std::mem::take(&mut inventory.layouts)
+        inventory.dialogs = dialogs;
+        let (layouts, xml_owners) = std::mem::take(&mut inventory.layouts)
             .compile(
                 controls,
                 &compiled.artifact,
@@ -822,6 +840,21 @@ impl Compiler<'_> {
         let wait_sites = ums_galaxy::frames::parking::verify(&output.runtime.frames.script)
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
+            linking: native::Linking {
+                startup,
+                xml_owners,
+                region_plan,
+                marker_origin,
+                marker_plan,
+                widgets,
+                markers: Default::default(),
+                originals,
+                external: inputs.external,
+                dispatched: compiled.dispatched,
+                events: compiled.events,
+                sparse,
+                campaign: films.campaign > 0,
+            },
             countdowns,
             media,
             values,

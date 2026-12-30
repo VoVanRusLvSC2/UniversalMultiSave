@@ -7,14 +7,14 @@ use std::process::ExitCode;
 use ums_map::build::{self, Environment};
 use ums_map::project::{Options, Project};
 
-const USAGE:&str="ums-map --prepare <editable.SC2Map> --basic [--runtime <UniversalMultiSave.SC2Mod>] [--id <id>]\n\
+const USAGE:&str="ums-map --prepare <editable.SC2Map> (--basic | --expanded) [--compiler-data <folder>] [--runtime <UniversalMultiSave.SC2Mod>] [--id <id>]\n\
 ums-map --coverage <editable.SC2Map> [--audit-all [--tree <new.html>]] [--compiler-data <trusted ums_scenario>] [--dependency <folder>]...\n\
 ums-map --compile-handlers <editable.SC2Map> [--compiler-data <trusted ums_scenario>] [--dependency <folder>]...\n\
 ums-map --check-startup <expanded.SC2Map>\n\
 ums-map --repack <UMS component directory>\n\
 ums-map --remove <game.SC2Map> [--backup <recovery.zip>]\n\
 Archive operations accept --adapter <sc2-mcp-archive.exe>.\n\
-Basic builds add world checkpoints only. Use the wizard for expanded scenario support.";
+Basic builds add world checkpoints only. Experimental --expanded requires a complete native field plan.";
 
 #[derive(PartialEq, Eq)]
 enum Operation {
@@ -35,6 +35,7 @@ fn run() -> io::Result<()> {
     let mut runtime = None;
     let mut id = None;
     let mut basic = false;
+    let mut expanded = false;
     let mut data = None;
     let mut audit = false;
     let mut tree = None;
@@ -75,6 +76,7 @@ fn run() -> io::Result<()> {
                 runtime = Some(std::path::absolute(args.next().ok_or_else(invalid)?)?)
             }
             Some("--basic") if !basic => basic = true,
+            Some("--expanded") if !expanded => expanded = true,
             Some("--id") if id.is_none() => {
                 id = Some(
                     args.next()
@@ -92,10 +94,12 @@ fn run() -> io::Result<()> {
     }
     let (mode, source) = action.ok_or_else(invalid)?;
     if (tree.is_some() && !audit)
-        || basic != (mode == Operation::Prepare)
-        || (!basic && (id.is_some() || runtime.is_some()))
+        || (basic && expanded)
+        || (basic || expanded) != (mode == Operation::Prepare)
+        || (mode != Operation::Prepare && (id.is_some() || runtime.is_some()))
         || (audit && mode != Operation::Coverage)
         || ((data.is_some() || !dependencies.is_empty())
+            && !expanded
             && !matches!(mode, Operation::Coverage | Operation::Handlers))
         || (backup.is_some() && mode != Operation::Remove)
     {
@@ -172,6 +176,7 @@ fn run() -> io::Result<()> {
     } else {
         let options = Options {
             basic,
+            mods: dependencies,
             id: id.unwrap_or_default(),
             ..Default::default()
         };
@@ -186,7 +191,28 @@ fn run() -> io::Result<()> {
             storage: &storage,
             runtime: &runtime,
         };
-        build::run(&plan, env, &ums_map::basic::Basic)?
+        if expanded {
+            if plan.repack {
+                return Err(io::Error::other(
+                    "Choose an editable source for Expanded compilation",
+                ));
+            }
+            let data = data.unwrap_or_else(|| exe.with_file_name("ums_scenario"));
+            let native = ums_map::coverage::handlers::native::Native {
+                adapter: &adapter,
+                data: &data,
+                base: exe.parent().ok_or_else(invalid)?,
+            };
+            std::thread::scope(|s| {
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(s, || build::run(&plan, env, &native))?
+                    .join()
+                    .map_err(|_| io::Error::other("Expanded compiler failed"))?
+            })?
+        } else {
+            build::run(&plan, env, &ums_map::basic::Basic)?
+        }
     };
     println!("{}", result.display());
     Ok(())
