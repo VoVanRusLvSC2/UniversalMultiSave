@@ -9,7 +9,7 @@ fn count(words: &[&str], pattern: &[&str]) -> usize {
         .count()
 }
 
-use super::phases::body;
+use super::handler_body as body;
 
 pub(super) fn verify(data: &Value, words: &[&str], rows: &[String]) -> io::Result<()> {
     let sites = data["regionOwnership"]["cameraSites"].as_u64().unwrap_or(0);

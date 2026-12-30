@@ -249,7 +249,7 @@ pub(super) fn handoff(words: &[&str], rows: &[String]) -> io::Result<()> {
     let template = include_str!("../../../../src/ums_scenario/galaxy/OrderedPhases54.galaxy");
     once(words, template.split_once("@prepare").unwrap().0)?;
     let hook = r#"UMSX_Bind(17,TriggerCreate("UMSF54_PrepareLayers"));"#;
-    let bind = super::phases::body(words, &["void", "UMS_BindScenario", "(", ")", "{"])?;
+    let bind = super::handler_body(words, &["void", "UMS_BindScenario", "(", ")", "{"])?;
     if once(bind, hook)? >= once(bind, r#"UMSX_Bind(17,TriggerCreate("UMSX_Repaint"));"#)? {
         return Err(invalid("Layer creation after repaint"));
     }
@@ -263,7 +263,7 @@ pub(super) fn handoff(words: &[&str], rows: &[String]) -> io::Result<()> {
     .iter()
     .enumerate()
     {
-        let phase = super::phases::body(
+        let phase = super::handler_body(
             words,
             &[
                 "bool",

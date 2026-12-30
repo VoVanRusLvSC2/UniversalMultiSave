@@ -7,6 +7,32 @@ fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
 }
 
+fn handler_body<'a>(words: &'a [&'a str], open: &[&str]) -> io::Result<&'a [&'a str]> {
+    let mut defs = words
+        .windows(open.len())
+        .enumerate()
+        .filter(|(_, s)| *s == open);
+    let Some((i, _)) = defs.next() else {
+        return Ok(&[]);
+    };
+    if defs.next().is_some() {
+        return Err(invalid("Duplicate handler phase"));
+    }
+    let body = &words[i + open.len()..];
+    let mut depth = 1;
+    for (offset, t) in body.iter().enumerate() {
+        match *t {
+            "{" => depth += 1,
+            "}" => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return Ok(&body[..offset]);
+        }
+    }
+    Err(invalid("Unterminated handler phase"))
+}
+
 use phases::stream;
 #[path = "support/active.rs"]
 mod active;
