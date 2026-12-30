@@ -77,6 +77,19 @@ pub fn checked(private: &Constructors, retired: &Constructors) -> Result<(Names,
     Ok((checked.values().cloned().collect(), checked))
 }
 
+/// Layout evidence alone cannot bind a record clock. Resolve both kinds
+/// against the final startup set after excluding retired subscriptions.
+pub fn bind(
+    origins: &Clocks,
+    templates: &Templates,
+    started: &Names,
+    records: &Names,
+) -> Result<(Clocks, Clocks), String> {
+    let (mut clocks, layouts) = super::window_recipes::startup(origins, templates, started)?;
+    bind_records(&mut clocks, origins, records, started)?;
+    Ok((clocks, layouts))
+}
+
 pub fn bind_records(
     clocks: &mut Clocks,
     origins: &Clocks,

@@ -24,6 +24,8 @@ pub struct Inventory {
     pub member_goals: Value,
     pub factories: Value,
     pub startup: Value,
+    pub windows: ums_recovery::analysis::windows::Windows,
+    pub timer_bindings: super::timers::Bound,
 }
 
 fn sorted<T: Ord>(values: impl Iterator<Item = T>) -> Vec<T> {
@@ -42,6 +44,16 @@ impl Inventory {
             "checkedBoards":sorted(self.checked_boards.iter()),
             "unitFields":sorted(d.units.iter()),
             "timerFields":sorted(d.timers.iter()),
+            "timerWindows":{
+                "recipes":self.windows.recipes,"origins":self.windows.origins,
+                "records":self.windows.records,"direct":self.windows.direct,
+                "privateTimers":sorted(self.windows.timers.iter()),
+                "retired":sorted(self.windows.retired.iter()),"checked":self.windows.checked,
+                "idle":self.windows.idle,"clocks":self.timer_bindings.clocks,
+                "layouts":self.timer_bindings.layouts,
+            },
+            "clockReads":self.timer_bindings.reads,
+            "rejectedTimerListeners":self.timer_bindings.rejected,
             "unusedMembers":sorted(d.unused.iter()),
             "destroyed":sorted(life.destroyed.iter()),
             "destroyedAll":sorted(life.destroyed_all.iter()),
@@ -58,6 +70,7 @@ pub(super) struct Inputs<'a> {
     pub original: &'a str,
     pub fields: &'a [storage::Field],
     pub state: &'a State,
+    pub actions: &'a Names,
     pub included: &'a Names,
     pub excluded: Names,
     pub refs: &'a Manifest,
@@ -162,7 +175,10 @@ impl Inputs<'_> {
                 ..Default::default()
             },
         )?;
+        let windows = ast.timer_windows(self.original, self.included, self.actions)?;
         Ok(Inventory {
+            windows,
+            timer_bindings: Default::default(),
             domains,
             handles,
             lifetime,

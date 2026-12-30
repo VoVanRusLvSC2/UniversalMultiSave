@@ -11,6 +11,7 @@ use ums_recovery::{analysis::Analysis, Failure};
 
 #[derive(Default)]
 pub(super) struct Imports {
+    pub startup: super::timers::Imported,
     pub vision: std::collections::HashMap<String, i32>,
     pub references: Vec<String>,
     pub declarations: ums_galaxy::inventory::project::Declarations,
@@ -108,6 +109,9 @@ impl Imports {
                     .declarations
                     .append_selected(&script, entries, &plan.declarations)
                     .map_err(Failure::InvalidPlan)?;
+                if project {
+                    result.startup.clocks.extend(plan.clocks);
+                }
                 result.delays.extend(resolved.helpers);
                 result.diagnostics.extend(plan.reports);
                 result.projected.extend(plan.projected);
@@ -144,6 +148,9 @@ impl Imports {
                 waits: true,
             };
             let (registry, eligible) = bindings::registry(ast, effects, code, deps, request, true)?;
+            if project {
+                result.startup.handlers = registry.handlers;
+            }
             result.notes = registry.reports;
             for (handle, (candidate, clocks)) in eligible {
                 result.clocks.insert(handle.clone(), clocks);

@@ -121,6 +121,7 @@ mod inventory;
 mod observers;
 mod presentation;
 mod sight;
+mod timers;
 
 /// Keep both the ordered source inventory and the sparse publish list current.
 fn replace_include(
@@ -495,13 +496,21 @@ impl Compiler<'_> {
             state: &state,
             excluded: shared,
             included: &scope.include,
+            actions: &scope.actions,
             refs: &references,
             placed: &presentation.placed,
             clocks: timers.keys.keys().cloned().collect(),
             screens: output.runtime.frames.screen.iter().cloned().collect(),
         }
         .collect(&mut ast)?;
+        imported.startup.register(&mut inventory.startup)?;
         observers.register(&regions, &mut inventory.startup)?;
+        inventory.bind_timers(
+            &scope.include,
+            &imported.startup,
+            &imported.clocks,
+            &output.runtime.owners,
+        )?;
         let profile_aliases = crate::gui::storage::profile_aliases(
             &fields,
             &output.code,

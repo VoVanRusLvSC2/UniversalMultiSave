@@ -48,6 +48,51 @@ fn selectors(data: &Value, report: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Verify the inputs to every emitted window/timer receipt. A candidate
+/// recipe may remain unused when a stronger object lifetime takes precedence.
+fn timers(data: &Value, report: &str) -> io::Result<()> {
+    let inventory = &data["fieldInventory"];
+    let windows = &inventory["timerWindows"];
+    let startup = &inventory["startup"];
+    let reads: Vec<String> = serde_json::from_value(inventory["clockReads"].clone())?;
+    let started: BTreeSet<String> = serde_json::from_value(startup["timers"].clone())?;
+    for row in report.trim_start_matches('\u{feff}').lines() {
+        let fields = row.split('\t').collect::<Vec<_>>();
+        let valid = match fields.as_slice() {
+            ["WindowVacancy49", "TimerWindow", path, family] => {
+                family.replace("[]", "[i0]") == *path && windows["origins"][*family].is_string()
+            }
+            ["WindowClock49", "TimerWindow", path, clock] => {
+                windows["clocks"][*path] == *clock && started.contains(*clock)
+            }
+            ["WindowLayout49", "TimerWindow", path, style] => windows["layouts"][*path] == *style,
+            ["WindowRecord50", "TimerWindow", path, body] => {
+                let text: String = serde_json::from_str(body)?;
+                windows["records"][path.replace("[i0]", "[]")] == text
+            }
+            ["IdleWindow50", "TimerWindow", path, owner, width] => {
+                windows["idle"][path.replace("[i0]", "[]")] == serde_json::json!([owner, width])
+            }
+            ["TimerFilter49", "trigger", name, callback, targets @ ..] => {
+                !targets.is_empty()
+                    && startup["triggers"][*name][0] == *callback
+                    && startup["filters"][*name] == serde_json::json!(targets)
+                    && targets.iter().all(|target| started.contains(*target))
+            }
+            ["LibraryClockRead", "timer", name, _] => {
+                reads.iter().any(|entry| entry == row) && started.contains(*name)
+            }
+            ["WindowVacancy49" | "WindowClock49" | "WindowLayout49" | "WindowRecord50"
+            | "IdleWindow50" | "TimerFilter49" | "LibraryClockRead", ..] => false,
+            _ => continue,
+        };
+        if !valid {
+            return Err(invalid(format!("Missing or changed timer evidence: {row}")));
+        }
+    }
+    Ok(())
+}
+
 fn paths(report: &str) -> BTreeSet<&str> {
     report
         .trim_start_matches('\u{feff}')
@@ -114,6 +159,7 @@ fn main() -> io::Result<()> {
     }
     let report = fs::read_to_string(report)?;
     selectors(&data, &report)?;
+    timers(&data, &report)?;
     let expected = paths(&report);
     // External bank handles are diagnostics, never portable field values.
     let mut notices: Vec<String> =
@@ -179,6 +225,17 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn timer_receipts_require_the_same_live_clock_and_all_targets() {
+        let mut data = serde_json::json!({"fieldInventory":{"clockReads":[],"timerWindows":{"clocks":{"w":"a"}},"startup":{"triggers":{"t":["cb",[]]},"filters":{"t":["a","b"]},"timers":["a","b"]}}});
+        let rows = "WindowClock49\tTimerWindow\tw\ta\nTimerFilter49\ttrigger\tt\tcb\ta\tb";
+        assert!(super::timers(&data, rows).is_ok());
+        assert!(super::timers(&data, &rows.replace("w\ta", "w\tb")).is_err());
+        assert!(super::timers(&data, &rows.replace("cb\ta\tb", "cb\tb\ta")).is_err());
+        data["fieldInventory"]["startup"]["timers"] = serde_json::json!(["a"]);
+        assert!(super::timers(&data, rows).is_err());
+    }
+
     #[test]
     fn selector_order_and_multiplicity_are_significant() {
         let data = serde_json::json!({"keyInputs":{},"unitInputs":{},"namedInputs":{"t":[1,"watch",2,"digest"]},"references":{"regions":[4,9]}});

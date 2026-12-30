@@ -41,6 +41,7 @@ mod rewind;
 mod runtime;
 mod scope;
 mod selectors;
+pub mod windows;
 pub use runtime::PublishedUi;
 pub mod sight;
 pub mod triggers;
@@ -809,6 +810,45 @@ void Start(){
             json!([])
         );
         assert_eq!(reader.statements("Wait(1.0,1);").unwrap()[0].0, 0);
+    }
+    #[test]
+    fn countdown_layout_needs_a_started_timer_and_exclusive_window() {
+        use ums_galaxy::transfer::Names;
+        let api = frontend();
+        let cache = Cache::default();
+        let mut session = Session::new(api.bundle("worker").unwrap(), false);
+        let mut ast = Analysis {
+            frontend: &api,
+            worker: &mut session,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let source = r#"
+            timer gv_clock;
+            int gv_window;
+            void InitGlobals(){gv_clock=TimerCreate();}
+            void InitMap(){InitGlobals();}
+            void Build(){
+                TimerStart(gv_clock,5.0,false,c_timeGame);
+                TimerWindowCreate(TimerLastStarted(),StringExternal("Title"),true,false);
+                TimerWindowSetStyle(TimerWindowLastCreated(),c_timerWindowStyleVerticalTitleTime,false);
+                gv_window=TimerWindowLastCreated();
+                TimerWindowSetAnchor(TimerWindowLastCreated(),c_anchorTop,0,100);
+            }"#;
+        let empty = Names::new();
+        let plan = ast.timer_windows(source, &empty, &empty).unwrap();
+        assert_eq!(plan.bind(&empty).unwrap(), Default::default());
+        let started = Names::from(["gv_clock".to_owned()]);
+        let (clocks, layouts) = plan.bind(&started).unwrap();
+        assert_eq!(clocks["gv_window"], "gv_clock");
+        assert_eq!(
+            layouts["gv_window"],
+            "c_timerWindowStyleVerticalTitleTime,false,c_anchorTop,0,100"
+        );
+        let external = Names::from(["gv_window".to_owned()]);
+        let plan = ast.timer_windows(source, &external, &empty).unwrap();
+        assert_eq!(plan.bind(&started).unwrap(), Default::default());
+        assert!(plan.direct.is_empty());
     }
     #[test]
     fn native_vision_project_reads_original_and_publishes_one_file() {

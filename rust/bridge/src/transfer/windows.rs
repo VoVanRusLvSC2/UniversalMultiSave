@@ -7,17 +7,60 @@ use ums_galaxy::transfer::{
     Names,
 };
 
+use crate::queries::analysis::RecoveryAnalysis;
+use ums_recovery::analysis::windows::Idle;
+
 #[pyfunction]
-fn window_styles() -> PyResult<String> {
-    serde_json::to_string(window_recipes::PRESENTATION)
-        .map_err(|e| PyValueError::new_err(e.to_string()))
+fn window_templates(py: Python<'_>, ast: &RecoveryAnalysis, source: &str) -> PyResult<Templates> {
+    ast.with(py, |a| a.window_templates(source))
 }
 #[pyfunction]
-fn window_templates(items: &str) -> PyResult<Templates> {
-    let records = serde_json::from_str(items)
-        .map_err(|e| PyValueError::new_err(format!("Invalid window origins: {e}")))?;
-    window_recipes::merge(records).map_err(PyValueError::new_err)
+fn window_origins(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    source: &str,
+    templates: Templates,
+    imports: Names,
+    records: bool,
+) -> PyResult<(Clocks, Clocks)> {
+    ast.with(py, |a| {
+        a.window_origins(source, &templates, &imports, records)
+    })
 }
+#[pyfunction]
+fn idle_windows(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    source: &str,
+    fields: Names,
+    excluded: Names,
+) -> PyResult<Idle> {
+    ast.with(py, |a| a.idle_windows(source, &fields, &excluded))
+}
+type Projection = (
+    Templates,
+    Clocks,
+    Clocks,
+    Constructors,
+    Names,
+    Names,
+    Clocks,
+    Idle,
+);
+#[pyfunction]
+fn timer_windows(
+    py: Python<'_>,
+    ast: &RecoveryAnalysis,
+    source: &str,
+    imports: Names,
+    actions: Names,
+) -> PyResult<Projection> {
+    let w = ast.with(py, |a| a.timer_windows(source, &imports, &actions))?;
+    Ok((
+        w.recipes, w.origins, w.records, w.direct, w.timers, w.retired, w.checked, w.idle,
+    ))
+}
+
 #[pyfunction]
 fn window_startup(
     origins: Clocks,
@@ -25,38 +68,11 @@ fn window_startup(
     started: Names,
     records: Names,
 ) -> PyResult<(Clocks, Clocks)> {
-    let (mut clocks, layouts) =
-        window_recipes::startup(&origins, &templates, &started).map_err(PyValueError::new_err)?;
-    window_owners::bind_records(&mut clocks, &origins, &records, &started)
-        .map_err(PyValueError::new_err)?;
-    Ok((clocks, layouts))
+    window_owners::bind(&origins, &templates, &started, &records).map_err(PyValueError::new_err)
 }
 #[pyfunction]
 fn guarded_constructor(recipe: &str, target: &str) -> PyResult<String> {
     window_recipes::guarded(recipe, target).map_err(PyValueError::new_err)
-}
-
-#[pyfunction]
-fn window_candidates(
-    templates: Templates,
-    imports: Names,
-    records: bool,
-) -> (Vec<String>, Vec<String>) {
-    window_owners::candidates(&templates, &imports, records)
-}
-#[pyfunction]
-fn window_records(rows: &str, imports: Names) -> PyResult<(Clocks, Clocks)> {
-    let rows = serde_json::from_str(rows)
-        .map_err(|e| PyValueError::new_err(format!("Invalid timer window record: {e}")))?;
-    Ok(window_owners::record_owners(rows, &imports))
-}
-#[pyfunction]
-fn direct_windows(private: Constructors, imports: Names) -> PyResult<(Constructors, Names)> {
-    window_owners::direct(private, &imports).map_err(PyValueError::new_err)
-}
-#[pyfunction]
-fn checked_windows(direct: Constructors, retired: Constructors) -> PyResult<(Names, Clocks)> {
-    window_owners::checked(&direct, &retired).map_err(PyValueError::new_err)
 }
 
 #[pyfunction]
@@ -70,12 +86,10 @@ fn close_releases(
 }
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(window_candidates, module)?)?;
-    module.add_function(wrap_pyfunction!(window_records, module)?)?;
-    module.add_function(wrap_pyfunction!(direct_windows, module)?)?;
-    module.add_function(wrap_pyfunction!(checked_windows, module)?)?;
+    module.add_function(wrap_pyfunction!(timer_windows, module)?)?;
+    module.add_function(wrap_pyfunction!(window_origins, module)?)?;
+    module.add_function(wrap_pyfunction!(idle_windows, module)?)?;
     module.add_function(wrap_pyfunction!(close_releases, module)?)?;
-    module.add_function(wrap_pyfunction!(window_styles, module)?)?;
     module.add_function(wrap_pyfunction!(window_templates, module)?)?;
     module.add_function(wrap_pyfunction!(window_startup, module)?)?;
     module.add_function(wrap_pyfunction!(guarded_constructor, module)?)?;

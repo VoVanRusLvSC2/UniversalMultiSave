@@ -153,6 +153,14 @@ For each selector, the verifier compares the trigger, callback, ordinal and oper
 
 R3045 checked all three maps with these selector types in the R2981 reference set. Station matched one unit selector, Zombie World matched one key selector and Probes vs Zealot 2 matched two ordered named-region sequences of 68 and 67 registrations. The native startup inventory assigned each sequence to the expected callback. Field and handler comparisons matched 1,415 paths and 340 wait sites across the three maps.
 
+## Timer window evidence
+
+The handler artifact contains the shared Recovery window plan in `fieldInventory.timerWindows`. It distinguishes constructor candidates, record members, private countdowns, disconnected actions and layouts whose clocks are present at startup. The final timer set includes accepted library readers. A listener with even one unavailable or retired timer loses its startup proof. The artifact records these exclusions in `rejectedTimerListeners`.
+
+The field verifier checks emitted timer receipts against this plan, including constructor bodies, window clocks and layouts, unused slot extents, callback targets in registration order and library clock readers. A candidate alone cannot prove a runtime codec. Generate a fresh artifact when changing either the compiler or the evidence schema.
+
+R3050 matched the reference receipts for three KSP timer windows, both Zombie Fallen layouts and its disconnected window array, and the Ice Baneling Escape 2 library clock reader. These are compiler checks. They do not measure display timing or engine event order.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.
