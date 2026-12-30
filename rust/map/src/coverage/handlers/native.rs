@@ -831,6 +831,7 @@ impl Module {
             .install(plan, &schedule, &mut lines, &mut checks)?;
         ui.clicks.install(&mut lines, &mut checks, &mut report)?;
         dialogs.install(&mut setup, &mut lines, &mut checks, &mut report)?;
+        registered.install_frame_members(&mut lines);
         let pipeline = Pipeline {
             schedule: &schedule,
             setup: &setup,

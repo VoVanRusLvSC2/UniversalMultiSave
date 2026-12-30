@@ -16,6 +16,7 @@ pub(super) struct Registered {
     checks: Vec<String>,
     notes: Vec<String>,
     modules: Vec<String>,
+    frame_members: bool,
     shells: Vec<String>,
     isolated: bool,
     observed: bool,
@@ -359,7 +360,7 @@ impl Registered {
         }
         if frame {
             helper!("WidgetPreflight");
-            helper!("WindowMember50");
+            self.frame_members = true;
         }
         if called.contains("UMSP49_Transfer") {
             // The GUI constructor pass may already own the implementation,
@@ -415,6 +416,18 @@ impl Registered {
             if !lines.contains(module) {
                 lines.push(module.clone());
             }
+        }
+    }
+
+    // A GUI route can already own StockPosition or WidgetPreflight. Those
+    // definitions arrive after the ordinary registration helpers. Emit this
+    // consumer only after both routes and before the first transfer body.
+    pub fn install_frame_members(&self, lines: &mut Vec<String>) {
+        if self.frame_members {
+            lines.push(
+                include_str!("../../../../../../src/ums_scenario/galaxy/WindowMember50.galaxy")
+                    .into(),
+            );
         }
     }
 
