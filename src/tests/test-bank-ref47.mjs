@@ -13,6 +13,7 @@ const source=fs.readFileSync("ums_scenario/galaxy/BankReference.galaxy","utf8")
 const data=new Map(), opened=[], errors=[];
 const ctx={
     c_maxPlayers:16, BankPlayer:x=>x.owner, BankName:x=>x.name,
+    libA55E0401_gv_ums_backup:false,libA55E0401_gv_ums_reverting:false,
     libA55E0401_gv_ums_src: {}, libA55E0401_gv_ums_sec: "slot",
     UMSX_BankKeyExists:(_,section,key)=>section==="slot" && key.startsWith("I") && data.has(key.slice(1)),
     UMS_SaveInt:(k,v)=>data.set(k,v),UMS_LoadInt:k=>data.get(k)??0,
@@ -63,3 +64,124 @@ data.set(k,4);
 assert.equal(ctx.UMS47_bankValid(k,live),false);
 assert.deepEqual(opened,["Known"]);
 console.log("PASS unnamed bank references require the same live field and mapped owner, unknown names remain blocked");
+
+// Use the mod's real reservation and cleanup routines for both emergency paths.
+const table=new Map();
+const staging=new Map();
+const scratch=fs.readFileSync("mod/tracked/Banks.galaxy","utf8");
+const reserve=["UMSX_Reserve","UMSX_FreeRecovery","UMSX_BankKeyExists"].map(name=>
+    scratch.match(new RegExp("^(?:bool|void) "+name+"\\([^]*?^\\}","m"))[0]).join("\n")
+    .replace(/^(bool|void) /gm,"function ")
+    .replace(/(?<=[(,])(bank|string) /g,"")
+    .replace(/^    string /gm,"    let ");
+const section=()=>ctx.libA55E0401_gv_ums_sec;
+const page=s=>s==="UMS12_Staging"?staging:data;
+Object.assign(ctx,{
+    uxRecoveryCount:0,IntToString:String,c_dataTypeBank:7,
+    DataTableValueExists:(_,key)=>table.has(key),
+    DataTableValueType:(_,key)=>table.get(key)?.type,
+    DataTableSetBank:(_,key,value)=>table.set(key,{type:7,value}),
+    DataTableGetBank:(_,key)=>{assert.equal(table.get(key).type,7);return table.get(key).value;},
+    DataTableSetString:(_,key,value)=>{
+        if(key==="UMS.Block") errors.push([key,value]);
+        else table.set(key,{type:1,value});
+    },
+    DataTableGetString:(_,key)=>table.get(key).value,
+    DataTableValueRemove:(_,key)=>table.delete(key),
+    UMS_GetMappedPlayer:p=>p,
+    UMSX_FindPart:source=>source,
+    BankKeyExists:(_,s,key)=>key.startsWith("I") && page(s).has(key.slice(1)),
+    UMS_SaveInt:(key,value)=>{
+        if(section()==="UMS12_Recovery") {
+            assert(ctx.UMSX_Reserve("I"+key));
+            ctx.DataTableSetString(true,"UMS.ram.I"+key,String(value));
+        } else page(section()).set(key,value);
+    },
+    UMS_LoadInt:key=>section()==="UMS12_Recovery"
+        ? Number(table.get("UMS.ram.I"+key)?.value??0)
+        : page(section()).get(key)??0,
+});
+vm.runInNewContext(reserve,ctx);
+for(const scratchSection of ["UMS12_Recovery","UMS12_Staging"]) {
+    for(const target of [null,{name:"Known",owner:1}]) {
+        const peer={name:"",owner:1};
+        const other="field_2";
+        const previousErrors=errors.length;
+        data.clear();
+        staging.clear();
+        ctx.libA55E0401_gv_ums_sec=scratchSection;
+        ctx.libA55E0401_gv_ums_backup=true;
+        ctx.UMS47_bankSave(k,removed);
+        ctx.UMS47_bankSave(other,peer);
+        ctx.libA55E0401_gv_ums_backup=false;
+        assert.equal(ctx.uxRecoveryCount,scratchSection==="UMS12_Recovery"?6:2);
+        assert.equal(ctx.UMS_LoadInt(k),3);
+        assert.equal(ctx.UMS_LoadInt(k+"Owner"),1);
+        if(staging.size) assert.deepEqual([...staging.values()],[3,1,3,1]);
+        // The selected checkpoint must never consult the recovery index.
+        ctx.libA55E0401_gv_ums_sec="slot";
+        ctx.UMS47_bankSave(k,removed);
+        assert(!ctx.UMS47_bankValid(k,null));
+        data.clear();
+        ctx.UMS47_bankSave(k,target);
+        assert(ctx.UMS47_bankValid(k,removed));
+        const replaced=ctx.UMS47_bankLoad(k,removed);
+        assert.deepEqual(replaced,target);
+        assert(ctx.UMS47_bankMatches(k,replaced));
+        // A later restore failure must recover the exact original object.
+        ctx.libA55E0401_gv_ums_sec=scratchSection;
+        ctx.libA55E0401_gv_ums_reverting=true;
+        const n=opened.length;
+        assert.equal(ctx.UMS47_bankLoad(k,replaced),removed);
+        assert.equal(ctx.UMS47_bankLoad(other,removed),peer);
+        assert(!ctx.UMS47_bankMatches(k,peer));
+        assert(ctx.UMS47_bankMatches(k,removed));
+        assert.equal(opened.length,n);
+        assert.equal(errors.length,previousErrors);
+        ctx.libA55E0401_gv_ums_reverting=false;
+        ctx.UMSX_FreeRecovery();
+        assert.equal(table.size,0);
+        assert.equal(ctx.UMS47_bankRetained(k),null);
+    }
+}
+console.log("PASS rollback retains exact unnamed handles across null and named replacements in both emergency paths");
+
+ctx.libA55E0401_gv_ums_backup=true;
+ctx.libA55E0401_gv_ums_sec="UMS12_Recovery";
+const put=ctx.DataTableSetBank;
+ctx.DataTableSetBank=(_,key,value)=>table.set(key,{type:1,value});
+data.clear();
+ctx.UMS47_bankSave(k,removed);
+assert.match(errors.at(-1)[1],/Cannot retain/);
+assert(!table.has("UMS.ram.I"+k));
+ctx.UMSX_FreeRecovery();
+assert.equal(table.size,0);
+ctx.DataTableSetBank=put;
+ctx.UMS47_bankSave(k,removed);
+ctx.UMS47_bankSave(k,{name:"",owner:1});
+assert.match(errors.at(-1)[1],/Cannot reserve/);
+assert.equal(ctx.UMS47_bankRetained(k),removed);
+ctx.UMSX_FreeRecovery();
+assert.equal(table.size,0);
+const setString=ctx.DataTableSetString;
+ctx.DataTableSetString=(shared,key,value)=>{
+    if(!key.startsWith("UMS.ridx."))setString(shared,key,value);
+};
+const before=errors.length;
+ctx.UMS47_bankSave(k,removed);
+assert.equal(errors.length,before+1);
+assert.match(errors.at(-1)[1],/Cannot reserve/);
+assert.equal(table.size,0);
+assert.equal(ctx.uxRecoveryCount,0);
+ctx.DataTableSetString=setString;
+console.log("PASS abort before replacement on scratch type mismatch, collision or reserve failure");
+
+ctx.UMS47_bankSave(k,removed);
+ctx.libA55E0401_gv_ums_backup=false;
+ctx.libA55E0401_gv_ums_sec="slot";
+ctx.UMS47_bankSave(k,null);
+assert.equal(ctx.UMS47_bankLoad(k,removed),null);
+ctx.UMSX_FreeRecovery();
+assert.equal(table.size,0);
+assert.equal(ctx.UMS47_bankRetained(k),null);
+console.log("PASS successful load releases the recovery handle without reopening a profile");

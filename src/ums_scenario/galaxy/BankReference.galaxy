@@ -9,6 +9,14 @@ int UMS47_bankKey(bank value) {
 @encode
     return -1;
 }
+// An unnamed bank cannot be reopened after the incoming snapshot replaces it.
+// The recovery index releases this typed reference on success, abort or rollback,
+// including when the emergency snapshot itself uses unflushed staging pages.
+bank UMS47_bankRetained(string k) {
+    string slot="UMS.ram.bank52."+k;
+    if (!DataTableValueExists(true,slot) || DataTableValueType(true,slot)!=c_dataTypeBank) { return null; }
+    return DataTableGetBank(true,slot);
+}
 bool UMS47_bankValid(string k,bank current) {
     int key=UMS_LoadInt(k);
     int owner=UMS_LoadInt(k+"Owner");
@@ -19,6 +27,7 @@ bool UMS47_bankValid(string k,bank current) {
     if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Owner")) { return false; }
     if (owner<0 || owner>=c_maxPlayers) { return false; }
     if (key==@last+2) {
+        if (libA55E0401_gv_ums_reverting) { current=UMS47_bankRetained(k); }
         return current!=null && UMS47_bankKey(current)==@last+1 && BankPlayer(current)==UMS_GetMappedPlayer(owner);
     }
     return key>1 && key<=@last+1;
@@ -28,6 +37,7 @@ bool UMS47_bankMatches(string k,bank value) {
     if (!UMS47_bankValid(k,value)) { return false; }
     if (key==0) { return value==null; }
     if (key<1 || key>@last+1 || value==null) { return false; }
+    if (key==@last+1 && libA55E0401_gv_ums_reverting && value!=UMS47_bankRetained(k)) { return false; }
     return UMS47_bankKey(value)==key && BankPlayer(value)==UMS_GetMappedPlayer(UMS_LoadInt(k+"Owner"));
 }
 void UMS47_bankSave(string k,bank value) {
@@ -37,6 +47,17 @@ void UMS47_bankSave(string k,bank value) {
         DataTableSetString(true,"UMS.Block","Invalid external bank owner "+k);
         return;
     }
+    if (key==@last+1 && libA55E0401_gv_ums_backup) {
+        if (DataTableValueExists(true,"UMS.ram.bank52."+k) || !UMSX_Reserve("bank52."+k)) {
+            DataTableSetString(true,"UMS.Block","Cannot reserve unnamed bank "+k);
+            return;
+        }
+        DataTableSetBank(true,"UMS.ram.bank52."+k,value);
+        if (UMS47_bankRetained(k)!=value) {
+            DataTableSetString(true,"UMS.Block","Cannot retain unnamed bank "+k);
+            return;
+        }
+    }
     UMS_SaveInt(k,key+1);
     if (value!=null) { UMS_SaveInt(k+"Owner",BankPlayer(value)); }
 }
@@ -44,6 +65,7 @@ bank UMS47_bankLoad(string k,bank current) {
     int key=UMS_LoadInt(k)-1;
     int player;
     if (!UMS47_bankValid(k,current) || key==0) { return null; }
+    if (key==@last+1 && libA55E0401_gv_ums_reverting) { return UMS47_bankRetained(k); }
     player=UMS_GetMappedPlayer(UMS_LoadInt(k+"Owner"));
     if (player<0 || player>=c_maxPlayers) { return null; }
     if (current!=null && UMS47_bankKey(current)==key && BankPlayer(current)==player) { return current; }
