@@ -32,26 +32,13 @@ impl Effects {
         ast: &RecoveryAnalysis,
         tree: &RecoveryAnalysis,
         sources: (String, String),
-        dimensions: &Bound<'_, PyAny>,
         libraries: Vec<inventory::Named>,
         dependencies: &Bound<'_, PyAny>,
     ) -> PyResult<crate::inline::HelperIndex> {
         let py = dependencies.py();
-        let candidates = tree.with(py, |a| {
-            let (map, includes) = (&sources.0, &sources.1);
-            let primary = a.worker.syntax(a.cache, a.policy, map)?;
-            let local = a.worker.syntax(a.cache, a.policy, includes)?;
-            inventory::Candidates::collect(&self.0, (map, primary), (includes, local))
-                .map_err(ums_recovery::Failure::InvalidPlan)
+        let graph = tree.with(py, move |a| {
+            a.helper_graph(&self.0, &sources.0, &sources.1, libraries)
         })?;
-        let globals = if candidates.needs_dimensions() {
-            dimensions.call0()?.extract()?
-        } else {
-            Default::default()
-        };
-        let graph = py
-            .allow_threads(|| candidates.resolve(&globals, libraries))
-            .map_err(PyValueError::new_err)?;
         let mut definitions = crate::transfer::readers::definitions_from(dependencies)?;
         definitions.extend(graph.readers);
         let readers = ast.with(py, move |a| a.map_readers(definitions))?;

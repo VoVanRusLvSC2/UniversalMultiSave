@@ -84,15 +84,7 @@ impl Source {
                 scope.constants.insert(name.clone());
             }
         }
-        for row in rows("intConstants")? {
-            if let (Some(name), Some(number)) = (row[0].as_str(), row[1].as_str()) {
-                if number.len() <= 18 && number.bytes().all(|c| c.is_ascii_digit()) {
-                    if let Ok(value) = number.parse() {
-                        result.constants.insert(name.into(), value);
-                    }
-                }
-            }
-        }
+        result.constants = crate::projection::helpers::constants(&tree, 18)?;
         Ok(self.facts.get_or_init(|| result))
     }
 

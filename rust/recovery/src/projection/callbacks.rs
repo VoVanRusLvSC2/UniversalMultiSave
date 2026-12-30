@@ -68,24 +68,12 @@ fn registrations(tree: &Value) -> Result<Option<Vec<Registration>>, Failure> {
 
 fn bindings(tree: &Value) -> Result<(HashMap<String, String>, Constants), Failure> {
     let mut lazy = HashMap::new();
-    let mut constants = Constants::new();
     if valid(tree)? {
         for row in rows(tree, "lazy")? {
             lazy.insert(name(&row[0])?, name(&row[1])?);
         }
-        // Keep the existing nine-digit bound for expressions folded into guards.
-        for row in rows(tree, "intConstants")? {
-            let text = name(&row[1])?;
-            if !text.is_empty() && text.len() <= 9 && text.bytes().all(|c| c.is_ascii_digit()) {
-                constants.insert(
-                    name(&row[0])?,
-                    text.parse()
-                        .map_err(|_| Failure::Query("Invalid guard integer".into()))?,
-                );
-            }
-        }
     }
-    Ok((lazy, constants))
+    Ok((lazy, super::helpers::constants(tree, 9)?))
 }
 
 impl Analysis<'_> {

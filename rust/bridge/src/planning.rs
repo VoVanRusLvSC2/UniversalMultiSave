@@ -201,8 +201,15 @@ fn idle_statements(actions: &str, body: &str, raw: &str) -> PyResult<(String, Ve
     barriers::pin(actions, body, calls).map_err(PyValueError::new_err)
 }
 #[pyfunction]
-fn worker_extents(declarations: &str, constants: Constants) -> String {
-    barriers::extents(declarations, constants)
+fn worker_extents(
+    py: Python<'_>,
+    tree: &RecoveryAnalysis,
+    declarations: &str,
+    source: &str,
+) -> PyResult<String> {
+    tree.with(py, |a| {
+        Ok(barriers::extents(declarations, a.dimensions(source)?))
+    })
 }
 #[pyfunction]
 fn bank_locals(declarations: &str) -> PyResult<Vec<String>> {

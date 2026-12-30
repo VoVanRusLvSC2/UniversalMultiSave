@@ -6,7 +6,6 @@ from .analysis.call_graph import current_effects, custom_entries, functions
 from .analysis.dependencies import library_helpers
 from .compiler.worker import wait_worker
 from .native import core
-from .compiler.parked import dimensions
 from .analysis.records import pin_fields
 
 # The native trigger still owns its wait. Only parked invocations need a frame.
@@ -28,7 +27,6 @@ def helper_graph(code, local_code=""):
     from .frontend.recovery_ast import _analysis, tree_analysis
     return current_effects().helper_graph(
         _analysis(), tree_analysis(), (code, local_code),
-        lambda: dimensions(code + "\n" + local_code),
         list(library_helpers().items()), DEPENDENCY_FUNCTIONS.get(),
     )
 
