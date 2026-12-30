@@ -121,7 +121,7 @@ impl Providers {
             return Ok(());
         }
         let mut notes: Vec<String> =
-            serde_json::from_value(plan["live"]["report"].take()).map_err(invalid)?;
+            serde_json::from_value(plan["report"].take()).map_err(invalid)?;
         let evidence = cursors::dependencies(self.sites, self.requirements, &notes, &self.graph);
         notes.extend(self.note);
         notes.extend(evidence.notes);
@@ -133,7 +133,7 @@ impl Providers {
                 notes.extend(evidence.candidates);
             }
         }
-        plan["live"]["report"] = serde_json::json!(notes);
+        plan["report"] = serde_json::json!(notes);
         Ok(())
     }
 }

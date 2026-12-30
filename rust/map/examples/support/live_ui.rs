@@ -29,6 +29,11 @@ pub(super) fn verify(plan: &Value, report: &str) -> io::Result<()> {
             properties["report"].clone(),
         )?);
     }
+    if let Some(constructed) = plan.get("constructed") {
+        actual.extend(serde_json::from_value::<Vec<String>>(
+            constructed["report"].clone(),
+        )?);
+    }
     // Local click listeners can also be emitted by the constructor path.
     // Use the reference ownership graph to partition those shared categories.
     let fields = |tag: &str| {
@@ -56,6 +61,8 @@ pub(super) fn verify(plan: &Value, report: &str) -> io::Result<()> {
                 line.split('\t').next(),
                 Some(
                     "LiveOwnerCheck"
+                        | "Decoration49"
+                        | "CursorOwner49"
                         | "ClickRoute48"
                         | "IndexedClick49"
                         | "ReverseClick49"

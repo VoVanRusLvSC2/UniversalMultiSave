@@ -674,7 +674,25 @@ fn main() -> io::Result<()> {
         .flatten()
         .filter_map(|s| s[0].as_str())
         .collect();
+    let projected: std::collections::HashSet<_> = report
+        .lines()
+        .filter_map(|s| {
+            s.strip_prefix("WindowEdge49\tControl\t")?
+                .split('\t')
+                .next()
+        })
+        .collect();
     let scoped = |s: &str| {
+        let mut cols = s.split('\t');
+        match cols.next() {
+            Some(
+                "BuilderControl49" | "BuilderEvent49" | "BuilderAnchor49" | "BuilderCheckbox49"
+                | "SlotEffects50" | "SlotClick50",
+            ) => return true,
+            Some("StockSample49") => return cols.nth(1).is_some_and(|p| !projected.contains(p)),
+            Some("SelectionUse50") => return cols.nth(2).is_some_and(|p| !projected.contains(p)),
+            _ => {}
+        }
         (s.starts_with("Builder")
             || matches!(
                 s.split('\t').next(),

@@ -192,6 +192,8 @@ fn control(child: &str, row: &Value) -> Result<Control, Failure> {
 
 pub(super) fn compile(
     ast: &mut Analysis<'_>,
+    project: &mut Analysis<'_>,
+    providers: super::live_providers::Providers,
     scripts: super::live_ui::Executable<'_>,
     mut input: Inputs<'_>,
 ) -> Result<Value, Failure> {
@@ -356,6 +358,22 @@ pub(super) fn compile(
         .map(|(p, _)| p.clone())
         .collect();
     let delayed = super::dialog_bindings::delayed(&input, &mut notes)?;
+    let mut reserved: Names = blocked.clone();
+    reserved.extend(input.worker_images.keys().cloned());
+    reserved.extend(policy.children.iter().cloned());
+    reserved.extend(policy.private.iter().cloned());
+    reserved.extend(input.stock.iter().cloned());
+    for parts in [&indexed, &scalar, &scalar["retained"]] {
+        for step in parts["steps"].as_array().into_iter().flatten() {
+            reserved.insert(text(&step[0])?);
+        }
+    }
+    let mut live =
+        ast.in_project(|tree| super::live_ui::compile(tree, &input, &fields, &reserved, scripts))?;
+    // Startup roots determine whether a cursor can be replayed safely.
+    // Resolve them before assigning property codecs to split controls.
+    providers.describe(project, input.source, &mut live)?;
+    let mut built = super::live_builders::Builders::collect(&input, &live)?;
     let (bindings, selectors) = super::dialog_bindings::bind(
         &input,
         &fields,
@@ -365,8 +383,10 @@ pub(super) fn compile(
             .collect(),
         &notes,
         &delayed,
+        &built,
     )?;
 
+    built.apply(input.controls, &bindings, &mut live)?;
     notes.extend(bindings.records);
     let mut helpers = vec![];
     let plan = Plan {
@@ -500,18 +520,6 @@ pub(super) fn compile(
             )
         })
         .collect();
-    let mut reserved: Names = blocked.clone();
-    reserved.extend(input.worker_images.keys().cloned());
-    reserved.extend(policy.children.iter().cloned());
-    reserved.extend(policy.private.iter().cloned());
-    reserved.extend(input.stock.iter().cloned());
-    for parts in [&indexed, &scalar, &scalar["retained"]] {
-        for step in parts["steps"].as_array().into_iter().flatten() {
-            reserved.insert(text(&step[0])?);
-        }
-    }
-    let mut live =
-        ast.in_project(|tree| super::live_ui::compile(tree, &input, &fields, &reserved, scripts))?;
     for (name, recipe, release_image) in
         serde_json::from_value::<Vec<(String, String, bool)>>(live["windows"].clone())
             .map_err(invalid)?

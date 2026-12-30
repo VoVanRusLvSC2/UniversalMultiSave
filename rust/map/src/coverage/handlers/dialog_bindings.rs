@@ -5,10 +5,7 @@ use super::{
     Failure,
 };
 use serde_json::{json, Value};
-use ums_galaxy::transfer::{
-    registry::cursor::{Candidate, External, Flow},
-    selectors,
-};
+use ums_galaxy::transfer::{registry::cursor::External, selectors};
 use ums_galaxy::{
     inventory::{dialog_projection, policy::Field},
     transfer::{
@@ -51,14 +48,16 @@ pub(super) fn bind(
     parents: Routes,
     notes: &[String],
     delayed: &ums_galaxy::transfer::clicks::Clicks,
+    split: &super::live_builders::Builders,
 ) -> Result<(Update, selectors::Emitted), Failure> {
-    if parents.is_empty() {
+    if parents.is_empty() && split.raw.is_empty() {
         return Ok(Default::default());
     }
     let data = input.projection;
     let w = &data["widgets"];
     let mut source = Source::default();
     let mut report = notes.to_vec();
+    split.attach(input, &mut source, &mut report)?;
     for field in fields {
         if let Some(parent) = parents.get(&field.path) {
             report.push(format!(
@@ -79,7 +78,10 @@ pub(super) fn bind(
     source.evidence.children = parents;
     source.evidence.delayed = delayed.clone().into_iter().collect();
     source.evidence.external = input.imports.clone();
-    source.evidence.excluded = input.shared.clone();
+    source
+        .evidence
+        .excluded
+        .extend(input.shared.iter().cloned());
     if let Some(records) = data["retained"].as_object() {
         for (parent, item) in records {
             for path in item[2].as_array().into_iter().flatten() {
@@ -108,24 +110,43 @@ pub(super) fn bind(
         destroyed: decode!(w["destroyed"]),
         ..Default::default()
     };
-    let mut flow = Flow {
-        sites: inventory.sites.clone(),
-        known: inventory.native.iter().map(|r| r.0).collect(),
-        ..Default::default()
-    };
-    for pair in rows(w, "flowControls") {
-        let row = &pair[0];
-        flow.pending.push(Candidate {
-            site: decode!(row[0]),
-            kind: text(&row[1])?,
-            symbols: decode!(pair[1]),
-        });
+    for row in rows(w, "linkedControls") {
+        inventory
+            .layout
+            .anchors
+            .push(ums_galaxy::transfer::registry::layout::Anchor {
+                site: decode!(row[0]),
+                kind: text(&row[1])?,
+                borrowers: decode!(row[3][0]),
+                copied: row[3][1].as_array().is_none_or(|a| !a.is_empty()),
+            });
     }
+    for row in rows(w, "unboundChildren") {
+        inventory.unbound.push((text(&row[0])?, decode!(row[2])));
+    }
+    for row in rows(w, "widgetRetirements") {
+        inventory
+            .retirements
+            .push((text(&row[0])?, decode!(row[1])));
+    }
+    let mut flow = super::live_ui::flow(w)?;
+    flow.guarded = ums_galaxy::transfer::builder::bind::Scope::from_rows(&report)
+        .map_err(Failure::InvalidPlan)?
+        .cursor_guards(&split.raw)
+        .unwrap_or_default();
     // A symbol exposed to another source can invalidate LastCreated.
     // Reject the whole declaration if any of its writers escapes.
     let (claims, rejected) = flow
         .classify(&External::Symbols(input.imports.clone()))
         .map_err(Failure::InvalidPlan)?;
+    source.mixed.sites = super::live_ui::cell_sites(
+        w,
+        &inventory.sites,
+        claims.iter().map(|&i| {
+            let c = &flow.pending[i];
+            (c.site, c.kind.clone())
+        }),
+    )?;
     for index in claims {
         let c = &flow.pending[index];
         inventory.native.push((c.site, c.kind.clone()));
@@ -199,6 +220,7 @@ pub(super) fn bind(
     };
     for field in input.controls {
         if !field.axes.is_empty()
+            && !split.raw.contains_key(&field.path)
             && !input.stock.contains(&field.path)
             && !input.shared.contains(&field.path)
         {

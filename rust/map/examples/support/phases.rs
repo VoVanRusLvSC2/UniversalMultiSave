@@ -240,6 +240,42 @@ pub(super) fn verify_with_layouts(
             return Err(invalid("Missing projected transfers"));
         }
     }
+    if let Some(plan) = children.filter(|c| c["live"].get("constructed").is_some()) {
+        let section = &plan["live"]["constructed"];
+        let mut expected = HashSet::new();
+        let tags: Vec<String> = serde_json::from_value(plan["report"].clone())?;
+        let notes: Vec<String> = serde_json::from_value(section["report"].clone())?;
+        let proof: Vec<String> = serde_json::from_value(plan["live"]["report"].clone())?;
+        for entry in tags.iter().chain(&notes).chain(&proof) {
+            let mut fields = entry.split('\t');
+            let (Some(tag), Some("Control"), Some(path)) =
+                (fields.next(), fields.next(), fields.next())
+            else {
+                continue;
+            };
+            if matches!(tag, "Decoration49" | "CheckedRoute49")
+                || tag == "BuilderControl49" && fields.nth(2) == Some("Raw48")
+            {
+                expected.insert(path);
+            }
+        }
+        let rows: Vec<[String; 4]> = serde_json::from_value(section["steps"].clone())?;
+        for [path, save, check, readback] in rows {
+            if !expected.remove(path.as_str()) || !visited.contains(&path) {
+                return Err(invalid(format!("Unexpected builder transfer {path}")));
+            }
+            for (phase, source) in [(names[1], save), (names[3], check), (names[7], readback)] {
+                if source.is_empty() || !matches_once(phase, &stream(&linked(&source)?)?) {
+                    return Err(invalid(format!(
+                        "Incorrect builder transfer {path} in {phase}"
+                    )));
+                }
+            }
+        }
+        if !expected.is_empty() {
+            return Err(invalid(format!("Missing builder transfers {expected:?}")));
+        }
+    }
     for key in ["indexed", "scalar"] {
         let Some(plan) = children.and_then(|c| c.get(key)).filter(|v| !v.is_null()) else {
             continue;

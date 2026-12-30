@@ -562,6 +562,23 @@ position and one has listeners outside the verified click routes. Constructor
 controls have a separate lifecycle. These counts describe the projection pass
 only and do not reduce the outstanding Partial total.
 
+## Constructor controls and cursor ownership
+
+R3307 resolves startup dependencies and borrowed layout anchors before the
+builder pass. The pass uses the same slot boundaries for mixed arrays as the
+owner planner. It joins typed controls, selections, constructors and click
+routes before generating preflight and readback probes.
+
+R3308 matched all 178 builder records across 12 packed references. The 92
+child records and 86 split controls share the builder planner. The split path
+emitted 117 transfers including 17 decorations and 14 form checkboxes.
+The verifier compared capture, bank validation and post-load probes. The
+41 cursor ownership records also matched. Substituting a different parent
+in the hero selection button readback failed at `UMSX_Prepare`.
+
+These checks compare fragments with the R3055 packed maps. Native end-to-end
+packaging and in-game rollback remain separate checks.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

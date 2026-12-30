@@ -343,15 +343,18 @@ fn fixed(w: &Value, graph: &Graph) -> Result<Fixed, Failure> {
     Ok(graph.fixed(&eligible, edges))
 }
 
-fn partitions(w: &Value, graph: &Graph, kinds: &Routes) -> Result<cells::Choices, Failure> {
+pub(super) fn cell_sites(
+    w: &Value,
+    owners: &[(String, String, String)],
+    extra: impl Iterator<Item = (usize, String)>,
+) -> Result<Vec<cells::Site>, Failure> {
     let limits: Vec<(usize, i64, i64)> = read(w, "cellRanges")?;
     if limits.is_empty() {
         return Ok(vec![]);
     }
-    let mut sites: Vec<_> = graph
-        .sites
+    let mut sites: Vec<_> = owners
         .iter()
-        .map(|(p, k)| cells::Site {
+        .map(|(p, k, _)| cells::Site {
             owner: (k == "Control").then(|| p.clone()),
             ..Default::default()
         })
@@ -368,13 +371,25 @@ fn partitions(w: &Value, graph: &Graph, kinds: &Routes) -> Result<cells::Choices
         let n = site(i)?;
         sites[n].limits.push((lo, hi));
     }
-    for (i, kind) in locations(w, "rawControls")? {
+    for (i, kind) in locations(w, "rawControls")?.into_iter().chain(extra) {
         let n = site(i)?;
         sites[n].kinds.push(kind);
     }
     for (i, _) in locations(w, "relativeControls")? {
         let n = site(i)?;
         sites[n].relative = true;
+    }
+    Ok(sites)
+}
+
+fn partitions(w: &Value, graph: &Graph, kinds: &Routes) -> Result<cells::Choices, Failure> {
+    let sites = cell_sites(
+        w,
+        &read::<Vec<(String, String, String)>>(w, "widgetOwners")?,
+        std::iter::empty(),
+    )?;
+    if sites.is_empty() {
+        return Ok(vec![]);
     }
     let mut bounds = std::collections::BTreeMap::new();
     for path in graph.owners.keys() {

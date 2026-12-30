@@ -192,6 +192,7 @@ mod imports;
 mod indexed_ui;
 mod inventory;
 mod layouts;
+mod live_builders;
 mod live_properties;
 mod live_providers;
 mod live_ui;
@@ -754,6 +755,8 @@ impl Compiler<'_> {
             .collect();
         inventory.dialogs = dialog_families::compile(
             &mut ast,
+            &mut tree,
+            providers,
             live_ui::Executable {
                 code: &mut output.code,
                 workers: &mut output.runtime.frames.script,
@@ -790,7 +793,6 @@ impl Compiler<'_> {
                 triggers: &compiled.artifact,
             },
         )?;
-        providers.describe(&mut tree, &combined, &mut inventory.dialogs)?;
         let layouts = std::mem::take(&mut inventory.layouts)
             .compile(
                 controls,
