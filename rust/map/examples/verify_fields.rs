@@ -408,6 +408,63 @@ fn media(data: &Value, report: &str) -> io::Result<()> {
     Ok(())
 }
 
+// Comparing paths alone would accept missing array cells or a different XML target.
+fn xml_controls(data: &Value, report: &str) -> io::Result<()> {
+    let mut actual: Vec<String> = serde_json::from_value(data["xmlControls"]["notes"].clone())?;
+    let mut expected = report
+        .trim_start_matches('\u{feff}')
+        .lines()
+        .filter(|l| {
+            matches!(
+                l.split('\t').next(),
+                Some(
+                    "LayoutBinding"
+                        | "LayoutSlots50"
+                        | "StartupPosition48"
+                        | "StartupSize49"
+                        | "StockPart50"
+                        | "PanelSurface50"
+                        | "ExternalLayout49"
+                        | "PassiveLayout49"
+                        | "TransparentLayout49"
+                )
+            )
+        })
+        .collect::<Vec<_>>();
+    actual.sort();
+    expected.sort();
+    if actual != expected {
+        let first = actual
+            .iter()
+            .zip(&expected)
+            .position(|(a, b)| a != b)
+            .unwrap_or(actual.len().min(expected.len()));
+        return Err(invalid(format!(
+            "XML binding evidence differs at {first}: native {:?}, reference {:?}",
+            actual.get(first),
+            expected.get(first)
+        )));
+    }
+    let required = expected
+        .iter()
+        .filter_map(|row| row.split('\t').nth(2))
+        .collect::<BTreeSet<_>>();
+    let steps = data["xmlControls"]["steps"]
+        .as_array()
+        .ok_or_else(|| invalid("Missing XML transfers"))?;
+    let fields = steps
+        .iter()
+        .filter_map(|s| s[0].as_str())
+        .collect::<BTreeSet<_>>();
+    if fields.len() != steps.len() || required != fields {
+        return Err(invalid(format!(
+            "Missing, duplicate or unclaimed XML transfers: {:?}",
+            required.symmetric_difference(&fields).collect::<Vec<_>>()
+        )));
+    }
+    Ok(())
+}
+
 fn main() -> io::Result<()> {
     let [artifact, report]: [PathBuf; 2] = env::args_os()
         .skip(1)
@@ -457,6 +514,7 @@ fn main() -> io::Result<()> {
     media(&data, &report)?;
     typed_values(&data, &report)?;
     selectors(&data, &report)?;
+    xml_controls(&data, &report)?;
     timers(&data, &report)?;
     clocks::check(&data["countdowns"], &report)?;
     triggers(&data, &report)?;
@@ -651,4 +709,20 @@ fn media_ownership_is_separate_from_typed_transfers() {
         assert!(media(&proof, report).is_err());
         proof["media"][key] = saved;
     }
+}
+
+#[test]
+fn xml_inventory_requires_every_cell_exactly_once() {
+    let a = "LayoutBinding\tButton\tfield[i0]\ti0==0 UI/A";
+    let b = "LayoutBinding\tButton\tfield[i0]\ti0==2 UI/B";
+    let plan =
+        serde_json::json!({"xmlControls":{"notes":[a,b],"steps":[["field[i0]","save","load"]]}});
+    let report = format!("{b}\n{a}");
+    assert!(xml_controls(&plan, &report).is_ok());
+    let mut missing = plan.clone();
+    missing["xmlControls"]["steps"] = serde_json::json!([]);
+    assert!(xml_controls(&missing, &report).is_err());
+    assert!(xml_controls(&plan, a).is_err());
+    assert!(xml_controls(&plan, &report.replace("UI/A", "UI/B")).is_err());
+    assert!(xml_controls(&plan, &format!("{report}\n{b}")).is_err());
 }

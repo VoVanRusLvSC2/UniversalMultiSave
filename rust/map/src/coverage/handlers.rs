@@ -27,6 +27,7 @@ pub struct Module {
     pub inventory: inventory::Inventory,
     pub triggers: Value,
     pub empty_ui: Value,
+    pub layouts: Value,
     pub media: Value,
     pub countdowns: Value,
     pub values: Value,
@@ -60,11 +61,36 @@ impl Module {
     /// Summarize emitted transfers without duplicating generated Galaxy in
     /// the wizard payload. An emitted operation is not a gameplay verdict.
     pub fn transfer_summary(&self) -> Value {
+        let xml = self.layouts["steps"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s[0].as_str())
+            .collect::<Vec<_>>();
+        let mut xml_issues = self
+            .library_state
+            .iter()
+            .filter_map(|line| {
+                line.strip_prefix("ExternalLayoutDeferred\tControl\t")
+                    .map(String::from)
+            })
+            .collect::<Vec<_>>();
+        if let Some(reason) = self.layouts["reason"].as_str() {
+            xml_issues.extend(
+                self.layouts["deferred"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(|key| format!("{key} · {reason}")),
+            );
+        }
         let count = |p: &Value| p["steps"].as_array().map_or(0, Vec::len);
         json!({
             "values":count(&self.values),
             "triggers":count(&self.triggers),
             "emptyUI":count(&self.empty_ui),
+            "xmlControls":xml,"xmlIssues":xml_issues,
             "media":self.media["types"],
             "countdowns":self.countdowns["types"],
             "registry":self.countdowns["registry"],
@@ -102,6 +128,7 @@ impl Module {
         },
         "presentation": self.presentation.artifact(),
         "fieldInventory":self.inventory.artifact(),
+        "xmlControls":self.layouts,
         "countdowns":self.countdowns,"media":self.media,"typedValues":self.values,"emptyUI":self.empty_ui,"triggerPlan":self.triggers,"areaAliases":self.area_aliases,
         "namedInputs":self.observers.named_inputs,"keyInputs":self.observers.key_inputs,"unitInputs":self.observers.unit_inputs,
         "regionOwnership":{
@@ -146,6 +173,7 @@ pub mod countdowns;
 pub mod empty_ui;
 mod imports;
 mod inventory;
+mod layouts;
 mod media;
 mod observers;
 mod presentation;
@@ -228,7 +256,8 @@ impl Compiler<'_> {
             graph.add(&name, &kind, &args, &body, &calls, !waits.is_empty());
         }
         let dependencies = graph.definitions.clone();
-        let shared = scope.include.difference(&scope.private).cloned().collect();
+        let shared: ums_galaxy::transfer::Names =
+            scope.include.difference(&scope.private).cloned().collect();
         let mut regions = ast.project_regions(
             &bodies,
             &references.regions.ids,
@@ -553,7 +582,7 @@ impl Compiler<'_> {
             original: &combined,
             fields: &fields,
             state: &state,
-            excluded: shared,
+            excluded: shared.clone(),
             included: &scope.include,
             actions: &scope.actions,
             refs: &references,
@@ -590,6 +619,16 @@ impl Compiler<'_> {
             scope.reset.into_iter().collect(),
             film,
         )?;
+        let controls = groups
+            .values
+            .iter()
+            .filter(|f| f.kind == "Control")
+            .map(|f| ums_galaxy::inventory::policy::Field {
+                path: f.path.clone(),
+                kind: f.kind.clone(),
+                axes: f.axes.clone(),
+            })
+            .collect();
         let values = values::compile(
             &inventory,
             &imported.ages,
@@ -611,6 +650,17 @@ impl Compiler<'_> {
             includes: &scope.include,
         }
         .compile(declarations)?;
+        let layouts = std::mem::take(&mut inventory.layouts)
+            .compile(
+                controls,
+                &compiled.artifact,
+                shared,
+                &scope.imports,
+                &scope.include,
+                folder,
+                imported.xml,
+            )
+            .map_err(Failure::InvalidPlan)?;
         let mut replay = observers.replay(
             &regions,
             compiled.tables,
@@ -631,6 +681,7 @@ impl Compiler<'_> {
             media,
             values,
             empty_ui,
+            layouts,
             triggers: compiled.artifact,
             area_aliases,
             inventory,

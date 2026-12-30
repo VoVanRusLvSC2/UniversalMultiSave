@@ -28,23 +28,24 @@ if(result){
         const t=result.transfers;
         const rows=[
             ...Object.entries(t.countdowns), ...Object.entries(t.media),
+            ...(t.xmlControls||[]).map(p=>[p,'XML control']),
             ...t.registry.map(p=>[p,'Countdown registry']),
             ...t.repaint.map(p=>[p,'Scene repaint']),
             ...t.transferred.map(p=>[p,'Invocation frame'])
         ];
-        const issues=[...t.clockIssues,...t.mediaIssues.map(([path,reason])=>path+' · '+reason)];
+        const issues=[...(t.xmlIssues||[]),...t.clockIssues,...t.mediaIssues.map(([path,reason])=>path+' · '+reason)];
         const panel=document.createElement('details');
         const summary=document.createElement('summary');
         summary.textContent='Compiled transfers';
         const counts=document.createElement('p');
-        counts.textContent=t.values+' values · '+t.triggers+' triggers · '+t.emptyUI+' empty UI slots';
+        counts.textContent=t.values+' values · '+t.triggers+' triggers · '+t.emptyUI+' empty UI slots · '+(t.xmlControls||[]).length+' XML controls';
         const warning=document.createElement('small');
         warning.textContent='Generated code only. In-game restoration has not been tested here.';
         panel.append(summary,counts,warning);
         if(issues.length){
             const alert=document.createElement('p');
             alert.className='issue';
-            alert.textContent=issues.length+' unresolved timer or presentation fields';
+            alert.textContent=issues.length+' unresolved transfer issues';
             overview.appendChild(alert);
         }
         const list=document.createElement('ul');

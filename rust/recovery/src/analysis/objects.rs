@@ -299,6 +299,19 @@ impl Analysis<'_> {
 // Guard the exact expressions seen by Recovery. The same constructor policy
 // is used for individual factories and for bounded startup families.
 impl Analysis<'_> {
+    /// Recovery resolves shadowed native names. A failed parse cannot prove
+    /// that an imported XML handle survives destruction of all controls.
+    pub fn destroys_all_controls(&mut self, source: &str) -> Result<bool, Failure> {
+        if !source.contains("DialogControlDestroyAll") {
+            return Ok(false);
+        }
+        let state = self.result(
+            "umsDialogRetirements",
+            &[Scalar::Text(input(source.to_owned()))],
+        )?;
+        Ok(state["allControls"].as_bool().unwrap_or(true))
+    }
+
     pub fn guarded_dialog(
         &mut self,
         body: String,

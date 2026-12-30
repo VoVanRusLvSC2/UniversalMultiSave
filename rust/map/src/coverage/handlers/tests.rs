@@ -255,6 +255,11 @@ void InitMap() {
         artifact["typedValues"]["steps"].as_array().unwrap().len()
     );
     assert!(summary.get("runtime").is_none());
+    assert_eq!(
+        summary["xmlControls"].as_array().unwrap().len(),
+        artifact["xmlControls"]["steps"].as_array().unwrap().len()
+    );
+    assert_eq!(summary["xmlIssues"], serde_json::json!([]));
     let user = &artifact["fieldInventory"]["userData"];
     assert_eq!(
         user["fields"],

@@ -17,6 +17,7 @@ pub(super) struct Imports {
     pub references: Vec<String>,
     pub declarations: ums_galaxy::inventory::project::Declarations,
     pub projected: Vec<String>,
+    pub xml: super::layouts::External,
     pub layouts: ums_galaxy::transfer::Names,
     pub widgets: crate::library::widgets::ByName,
     pub ages: crate::library::widgets::ByName,
@@ -57,6 +58,7 @@ impl Imports {
             .is_empty();
         let mut known = std::collections::HashSet::new();
         let mut ages = crate::library::projection::Ages::default();
+        let mut providers = vec![];
         for lib in libraries {
             let mut found = false;
             for provider in mods.iter().rev() {
@@ -99,7 +101,7 @@ impl Imports {
                     private: true,
                     timed: true,
                 };
-                crate::library::projection::project(
+                let mut recipes = crate::library::projection::project(
                     ast, &source, &header, &mut facts, project, true,
                 )?;
                 if project {
@@ -116,7 +118,20 @@ impl Imports {
                 }
                 result.delays.extend(resolved.helpers);
                 result.diagnostics.extend(plan.reports);
+                // Mixed records project only their UI members. Their XML
+                // recipes are just as necessary as whole-record bindings.
+                for field in plan.layouts.iter().chain(&plan.projected) {
+                    let rules = recipes.remove(field).ok_or_else(|| {
+                        Failure::InvalidPlan(format!("Missing XML recipe for {field}"))
+                    })?;
+                    if result.xml.rules.insert(field.clone(), rules).is_some() {
+                        return Err(Failure::InvalidPlan(format!(
+                            "Repeated XML provider for {field}"
+                        )));
+                    }
+                }
                 result.projected.extend(plan.projected);
+                providers.push((lib.clone(), (header, body)));
                 result.layouts.extend(plan.layouts);
                 result.widgets.extend(plan.widgets);
                 for name in plan.vision {
@@ -153,6 +168,41 @@ impl Imports {
                 result.diagnostics.push(format!(
                     "ExternalSkipped\tlibrary\t{lib}\tSource unavailable"
                 ));
+            }
+        }
+        if !result.xml.rules.is_empty() {
+            let hooks = result
+                .xml
+                .rules
+                .iter()
+                .map(|(name, rules)| {
+                    (
+                        name.clone(),
+                        rules
+                            .iter()
+                            .map(|(axes, ty, path)| (!axes.is_empty(), ty.clone(), path.clone()))
+                            .collect(),
+                    )
+                })
+                .collect();
+            let mut descriptors = mods.clone();
+            descriptors.push(folder.to_owned());
+            match crate::library::layout::external(
+                ast,
+                &reader,
+                &descriptors,
+                hooks,
+                code.to_owned(),
+                providers,
+            ) {
+                Ok(verified) => result.xml.verified = verified,
+                // A missing descriptor cannot grant an inherited default.
+                // Keep direct XML bindings and surface the missing proof.
+                Err(Failure::InvalidPlan(reason)) => result.diagnostics.push(format!(
+                    "ExternalLayoutDeferred\tControl\tXML defaults\t{}",
+                    reason.replace(['\n', '\r', '\t'], " ")
+                )),
+                Err(other) => return Err(other),
             }
         }
         result.ages = ages.finish(&mut result.declarations, &mut result.diagnostics)?;

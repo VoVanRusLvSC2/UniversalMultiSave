@@ -68,6 +68,7 @@ fn transfers(plan: &Value, reference: &str) -> io::Result<()> {
 
 #[path = "support/phases.rs"]
 mod phases;
+#[cfg(test)]
 use phases::verify_phases;
 
 fn check_listeners(data: &Value) -> io::Result<usize> {
@@ -154,7 +155,7 @@ fn main() -> io::Result<()> {
         }
         return Err(invalid("Wait sites differ"));
     }
-    verify_phases(
+    phases::verify_with_layouts(
         &[&data["areaAliases"], &data["triggerPlan"]],
         &[
             data["typedValues"]["steps"]
@@ -172,6 +173,7 @@ fn main() -> io::Result<()> {
         ],
         Some(&data["countdowns"]["prepare"]),
         Some(&data["fieldInventory"]),
+        Some(&data["xmlControls"]),
         script.trim_start_matches('\u{feff}'),
     )?;
     let replay = check_replay(
@@ -295,5 +297,32 @@ fn preparation_requires_the_linked_observer_in_the_correct_phase() {
         source.replace("true,true", "false,true"),
     ] {
         assert!(check(&bad).is_err());
+    }
+}
+
+#[test]
+fn xml_verification_keeps_phase_boundaries_and_literal_paths() {
+    let source = r#"
+    void UMS_AutoSave(){ k="control"; capture(); }
+    void UMS_AutoPrepareFields(){ k="control"; hookup("UI/Original"); }
+    bool UMS_AutoCheckFields(){ test(); }
+    bool UMSX_Prepare(){ readback(); }
+    bool slots(){ return true; }
+    "#;
+    let plan = serde_json::json!({
+        "steps":[["btn",r#"k="control"; capture();"#,r#"k="control"; hookup("UI/Original");"#]],
+        "modules":[],"notes":[],"checks":["test();"],"readback":["readback();"],"helpers":["bool slots(){ return true; }"]
+    });
+    let check = |s: &str| phases::verify_with_layouts(&[], &[], None, None, Some(&plan), s);
+    check(source).unwrap();
+    for changed in [
+        source.replace("Original", "Other"),
+        source.replace("readback();", ""),
+        source.replace("test();", "/*test();*/"),
+        source.replace("k=\"control\"; capture();", "capture();"),
+        source.replace("UMS_AutoSave", "WrongPhase"),
+        source.replace("return true", "return false"),
+    ] {
+        assert!(check(&changed).is_err());
     }
 }

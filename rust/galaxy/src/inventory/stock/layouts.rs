@@ -54,9 +54,64 @@ pub fn resolve(
     Ok((paths, live))
 }
 
+/// Shared definitions required by a stock UI projection, in dependency order.
+/// Slot-specific routines are emitted separately because they contain bank keys.
+pub fn runtime(notes: &[String]) -> Vec<&'static str> {
+    let mut surface = false;
+    let mut positions = false;
+    let mut anchors = false;
+    let mut external = false;
+    let mut passive = false;
+    let mut transparent = false;
+    for line in notes {
+        let mut columns = line.split('\t');
+        match columns.next() {
+            Some("LayoutSlots50" | "StartupPosition48") => positions = true,
+            Some("ExternalLayout49") => external = true,
+            Some("PassiveLayout49") => passive = true,
+            Some("TransparentLayout49") => transparent = true,
+            Some("StockPart50") => anchors = true,
+            Some("PanelSurface50") => {
+                surface = true;
+                positions |= columns.nth(3) == Some("-1");
+            }
+            _ => {}
+        }
+    }
+    [
+        (external, galaxy!("ExternalLayout49")),
+        (passive, galaxy!("PassiveLayout49")),
+        (transparent, galaxy!("TransparentLayout49")),
+        (positions, galaxy!("StockPosition")),
+        (positions || surface, galaxy!("StartupPosition48")),
+        (surface || anchors, galaxy!("GraphControl49")),
+        (anchors, galaxy!("StockPart50")),
+        (surface, galaxy!("PanelSurface50")),
+    ]
+    .into_iter()
+    .filter_map(|(required, body)| required.then_some(body))
+    .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn seeded_surfaces_share_one_geometry_module_with_array_children() {
+        let seeded = "PanelSurface50\tControl\tpanel\tpath\t-1\tsetup".to_owned();
+        let inherited = seeded.replace("-1", "1");
+        assert!(!runtime(&[inherited]).contains(&galaxy!("StockPosition")));
+        let modules = runtime(&[seeded.clone(), seeded, "StockPart50\tControl\ticon".into()]);
+        assert!(modules.contains(&galaxy!("StockPosition")));
+        assert_eq!(
+            modules
+                .iter()
+                .filter(|s| **s == galaxy!("GraphControl49"))
+                .count(),
+            1
+        );
+    }
+
     #[test]
     fn members_keep_all_indices_and_only_moved_panels_or_fixed_buttons_get_positions() {
         let panel = (

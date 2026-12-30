@@ -334,6 +334,23 @@ R3141 rebuilt two original maps with the Rust scalar dialog planner in `1a527248
 
 Commit `9b3e1161` separately rejects contradictory XML anchors before checking callback ownership. The original Recovery trees contained one stock array and three attachments in Ultimate Boss Battles and one array in Star Party. Neither tree contained conflicting facts for these bindings. Automated tests exercised conflicting and identical duplicate facts, reversed input order, missing anchors and reuse of control IDs. These two maps received an AST check only in this pass. No game session was run.
 
+## Native XML control compilation
+
+R3152 compiled handler artifacts from all twelve original inputs using the Rust CLI. R3155 compared the fields against R3055 reports and the phases against Galaxy extracted from those independently packaged archives. R3160 repeated the comparisons with verification of the shared XML helper bodies, including data-table journal rewriting.
+
+Across twelve inputs the comparison matched 9,286 field paths, 1,836 workers, 9,388 wait sites and 94 placed listeners. The XML pass applies to four of the inputs.
+
+| Input | XML control fields including attachments | Binding rules | Additional checks |
+| --- | ---: | ---: | --- |
+| Ultimate Boss Battles | 14 | 25 | Sparse button array, three attached controls and nine positioned frames |
+| Star Party | 7 | 11 | Six positioned frames and one sparse button array |
+| KSP 3 | 2 | 2 | Authored placement, visibility and fade journals |
+| Unitazophobia | 16 | 16 | Fifteen external bindings, including two projected from a mixed record |
+
+An array has one storage field and can have several XML rules. An attached child has a field but no independent XML rule. The verifier compares the complete ordered Galaxy branches and checks the multiplicity of each rule separately. A control that cannot be bound after bulk destruction is reported as deferred.
+
+The CLI artifact now carries shared Galaxy module sources alongside per-array helpers. The wizard report lists emitted XML control paths and unresolved issues without embedding generated code in the summary. The batch comparison used the handler artifacts from before the module sources were embedded. The verifier derived the required modules from the same binding evidence. R3162 repeated the wizard smoke test and both CLI comparisons for KSP 3 with the embedded module sources. The batch does not replace full Expanded map packaging, loading in SC2 or measuring Partial reductions.
+
 ## Reproduction
 
 Build the matching native extension, place it in the source checkout, and supply independent original maps with distinct stems. Use a fresh output directory for each run. Keep the same dependency roots and build options as the baseline. A subset requires its own reference inventory because the full baseline checks the complete map set.

@@ -20,6 +20,7 @@ pub struct Inventory {
     pub empty: Routes,
     pub reset: Routes,
     pub stock: Names,
+    pub(super) layouts: super::layouts::Facts,
     pub dormant: ums_galaxy::inventory::widget_sites::lifetime::Handles,
     pub domains: Domains,
     pub handles: Evidence,
@@ -168,6 +169,7 @@ impl Inputs<'_> {
         }
         let mut dispatch = std::collections::HashMap::new();
         let mut linked_unused = Default::default();
+        let mut layouts = super::layouts::Facts::default();
         let mut stock = self.layouts;
         stock.retain(|p| {
             !self
@@ -198,14 +200,8 @@ impl Inputs<'_> {
                         }
                     }
                 }
-                if let Some(recipes) = tree.get_mut("stockRecipes") {
-                    let entries = serde_json::from_value(recipes.take())
-                        .map_err(|e| Failure::Query(format!("Bad layout recipes: {e}")))?;
-                    stock.extend(
-                        ums_galaxy::inventory::stock::layouts::paths(&entries)
-                            .map_err(Failure::InvalidPlan)?,
-                    );
-                }
+                layouts = super::layouts::Facts::read(&tree).map_err(Failure::Query)?;
+                stock.extend(layouts.rules.keys().cloned());
                 if !self.dormant.unused.is_empty()
                     && self.original.contains("libNtve_gf_DisplayScreenButton")
                 {
@@ -237,6 +233,7 @@ impl Inputs<'_> {
                 Members::default()
             }
         };
+        layouts.destroys_all = ast.destroys_all_controls(self.original)?;
         domains.resolve(&members, self.included, &handles.boards, &families);
         checked_boards.extend(domains.retiring.iter().cloned());
         let factories = ast.factories(self.original.into(), self.clocks.clone())?;
@@ -268,6 +265,7 @@ impl Inputs<'_> {
             empty,
             reset,
             stock,
+            layouts,
             dormant: self.dormant,
             dispatch,
             windows,
