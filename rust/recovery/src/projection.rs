@@ -1,5 +1,6 @@
 //! Syntax facts consumed by native compilation and the read-only CLI.
 mod callbacks;
+pub mod dynamic_plan;
 pub mod mirrors;
 mod waits;
 use crate::{

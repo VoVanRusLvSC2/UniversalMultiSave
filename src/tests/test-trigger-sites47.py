@@ -66,3 +66,16 @@ else:
     raise AssertionError("an absent editor root must reject installation")
 assert external["Callbacks.galaxy"]==source and not notes
 print("PASS global import boundaries, exact trigger identity and atomic GUI changes")
+
+# Do not merge a user include named like the export with the map source.
+tree = ET.fromstring("<TriggerData><Root/><Element><ScriptCode>TriggerDestroy(t);</ScriptCode></Element></TriggerData>")
+path = Path("MapScript.galaxy")
+external = {path: "void Clear(){TriggerDestroy(t);}"}
+export = "// 🟢\n// Global Structures\nvoid Create(){TriggerCreate(Pick());}"
+notes = []
+result, watched = instrument_dynamic(tree, export, external, set(), notes)
+assert watched and "UMSW_WatchCreate(Pick())" in result
+assert "UMSW_WatchDestroy(t)" in external[path] and "void Clear()" not in result
+assert len(notes) == 1 and notes[0].endswith("MapScript.galaxy:3")
+assert tree.find("Element/ScriptCode").text == "UMSW_WatchDestroy(t);"
+print("PASS dynamic plan keeps export and include identity separate and preserves line offsets")

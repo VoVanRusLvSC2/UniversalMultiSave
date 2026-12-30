@@ -1,37 +1,21 @@
 use pyo3::{exceptions::PyValueError, prelude::*};
 use ums_galaxy::frames::{
-    dynamic,
     gui::Edit,
     registrations::{self, Names},
 };
 
-#[pyclass(frozen)]
-struct DynamicObserver(dynamic::Observer);
-
-#[pymethods]
-impl DynamicObserver {
-    #[new]
-    fn new(unstable: Names, shadowed: Names) -> Self {
-        Self(dynamic::Observer { unstable, shadowed })
-    }
-    #[staticmethod]
-    fn scope(code: &str) -> PyResult<usize> {
-        dynamic::scope(code).map_err(PyValueError::new_err)
-    }
-    fn rewrite(
-        &self,
-        code: &str,
-        sites: Vec<dynamic::Site>,
-        local: Names,
-    ) -> PyResult<(String, Vec<usize>)> {
-        self.0
-            .rewrite(code, sites, local)
-            .map_err(PyValueError::new_err)
-    }
-    #[staticmethod]
-    fn install(code: &str) -> PyResult<(String, String)> {
-        dynamic::install(code).map_err(PyValueError::new_err)
-    }
+#[pyfunction]
+fn dynamic_plan(
+    py: Python<'_>,
+    tree: &RecoveryAnalysis,
+    code: &str,
+    files: Vec<(String, String)>,
+    snippets: Vec<String>,
+    unstable: Names,
+) -> PyResult<Option<ums_recovery::dynamic_plan::Plan>> {
+    tree.with(py, move |a| {
+        a.dynamic_plan(code, &files, &snippets, unstable)
+    })
 }
 
 #[pyclass(frozen)]
@@ -108,7 +92,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(mirror_guards, module)?)?;
     module.add_function(wrap_pyfunction!(install_lazy, module)?)?;
     module.add_class::<CallbackIndex>()?;
-    module.add_class::<DynamicObserver>()?;
+    module.add_function(wrap_pyfunction!(dynamic_plan, module)?)?;
     module.add_function(wrap_pyfunction!(callback_patch, module)?)?;
     Ok(())
 }
