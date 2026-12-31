@@ -807,6 +807,7 @@ pub fn scroll(words: &[&str], rows: &[String], packed: bool) -> Check<()> {
 /// Share the trigger for final validation between the compiler and the
 /// independent archive audit. A map can own a journal without a staged image.
 pub fn verify_linked(words: &[&str], rows: &[String]) -> Check<()> {
+    super::private::verify(words, rows)?;
     if rows.iter().any(|row| {
         matches!(
             row.split('\t').next(),
@@ -836,6 +837,14 @@ pub fn verify_linked(words: &[&str], rows: &[String]) -> Check<()> {
 
 pub fn verify(words: &[&str], rows: &[String], packed: bool) -> Check<()> {
     Script::new(words, rows, packed)?.verify()
+}
+
+#[test]
+fn relative_windows_require_a_private_owner_and_a_report() {
+    for helper in ["UMSF71_Link", "UMSF71_Detach"] {
+        assert!(verify_linked(&[helper], &[]).is_err());
+    }
+    assert!(verify_linked(&[], &["RelativeRoot71\tDialog\troot\tpanel".into()]).is_err());
 }
 
 #[test]

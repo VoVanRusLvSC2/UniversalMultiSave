@@ -1,5 +1,6 @@
 //! Complete window proofs after routing, when every child has one transfer
 //! owner. Publish a history only if all getter sites in both scripts agree.
+mod anchors;
 mod factories;
 use super::{strings, surface::Dialog, ui, Analysis, Module, Names, Output, Schedule, Setup};
 use factories::{constructor, staged_window, tokens};
@@ -417,16 +418,22 @@ impl Dialogs {
         let artwork = recipes["art_windows"]
             .as_object()
             .ok_or("Missing artwork windows")?;
-        let art: Vec<_> = artwork.keys().filter(|p| {
+        let mut art: Vec<_> = artwork.keys().filter(|p| {
             let proof = format!("DialogLifetime\tDialog\t{p}\tPrivate constructor, 0 children, explicit absence");
             closed.available.contains(*p) && evidence.contains(&proof)
         }).cloned().collect();
+        let anchors = anchors::candidates(m, ast, &graph, &out)?;
         let pair_extent = ui.pairs.members.values().map(|(_, n)| *n).sum::<usize>();
-        if art.len() == artwork.len()
-            && (!art.is_empty() || !recurring.is_empty())
-            && (!ui.pairs.history || pair_extent + art.len() + recurring.len() <= 64)
-        {
-            out.history(m, ast, art, recurring, &evidence, ui.pairs.history)?;
+        if art.len() == artwork.len() {
+            if pair_extent + art.len() + recurring.len() + anchors.len() <= 64 {
+                art.extend(anchors.keys().cloned());
+            }
+            if (!art.is_empty() || !recurring.is_empty())
+                && (!ui.pairs.history || pair_extent + art.len() + recurring.len() <= 64)
+            {
+                out.history(m, ast, art, recurring, &evidence, ui.pairs.history)?;
+                out.attach(anchors, &graph, &evidence)?;
+            }
         }
         Ok(out)
     }

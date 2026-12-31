@@ -255,6 +255,7 @@ impl Module {
         };
         let branches = ui.builders.bind_branches(self, &mut schedule)?;
         let dialogs = dialog_proofs::Dialogs::collect(self, ast, &ui, &schedule)?;
+        dialogs.order_roots(&mut schedule)?;
         ui.existing.bind_startup(
             self,
             ast,
@@ -447,6 +448,9 @@ impl Module {
         };
         for cursor in cursors {
             schema.add("wait-dialog-cursor-70", &[Value::Text(cursor)]);
+        }
+        for family in dialogs.anchor_signatures() {
+            schema.add("relative-root-71", &[Value::Text(family)]);
         }
         ui.clicks.sign_delayed(&mut schema);
         schema.append(&registered.surface_schema);

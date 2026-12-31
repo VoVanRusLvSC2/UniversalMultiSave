@@ -2,6 +2,14 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3437c
+
+The Rust compiler can recognize a control-free layout root followed by a fixed sequence of attached panels. Recovery must identify each publication, and the script must have an uninterrupted creation path with no unknown calls or escaping root references. Preparation recreates the root first. Rolling back past its creation hides and detaches surviving panels before the root is released. Preflight checks the saved relationship by binding key. After restoration the runtime checks the actual parent, anchors, offsets and window state. Child properties still need their own proofs.
+
+Both native compilation and the independent archive check now run the private-window verifier. On an extracted Probes vs Zealot 2 copy it rejected five separate changes to owner identity, creation order, detach, offset and the readback target. A JavaScript simulation of the extracted helpers with mock engine calls exercised 100 cycles per panel. It covered remapped IDs, stale relationships, incorrect geometry and visibility after detaching. Native SC2 compilation, gameplay and multiplayer were not tested.
+
+Probes vs Zealot 2 went from 17 to 16 Partial fields. Its profile window requires a fresh checkpoint because the binding signature changed. The other 11 maps produced byte-identical Galaxy scripts to R3436. The 12 packed builds retained 9,291 fields, with 94 → 93 Partial, zero missing or downgraded fields and zero new Partial, Blocked, Unsupported or Unstable entries. All 48 supplemental checks, 982 Rust library and example tests, seven selected integration tests and Clippy passed.
+
 ## Native Windows batch R3436
 
 A notification can expire while a newer one occupies its slot. A resumed callback used to compare the slot to the engine's last created dialog, which could belong to another invocation. Recovery now identifies a single cursor publication to a retained window. Rust matches the delayed equality guard, integer index spills and hide operation in the generated worker. Capture records whether that invocation still owns the cell. The handle and generation stamp stay local. Load checks the indices and state tag, then binds only the current invocation to the restored handle. A superseded worker skips the entire guarded block, including release of the slot.

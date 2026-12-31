@@ -326,7 +326,10 @@ impl<'a> Script<'a> {
             + 1
             + usize::from(indexed + conditional != 0)
             + conditional
-            + 2 * histories.len();
+            + 2 * histories.len()
+            // The relative panel verifier shares one fixed-root readback.
+            // private::verify separately checks the exact helper and edges.
+            + usize::from(self.rows.iter().any(|r| r.starts_with("RelativeRoot71\t")));
         let source = galaxy!("FixedWindow49");
         let packed = source.replace(
             "DataTableSetString(true,error,",

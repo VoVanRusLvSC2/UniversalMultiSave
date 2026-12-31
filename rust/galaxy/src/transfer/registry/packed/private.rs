@@ -364,6 +364,7 @@ fn phases(
     group: &str,
     image: bool,
     history: bool,
+    panels: &[&str],
 ) -> Check<()> {
     let k = binding_key(parent, "Dialog");
     let mut checks = String::new();
@@ -386,6 +387,9 @@ fn phases(
         r#"{addr}UMS_SaveBool(k+"Live",{parent}>0);if({parent}<=0){{UMS_SaveInt(k+"Life",1);}}else{{UMS_SaveInt(k+"Life",2);}}"#
     );
     let mut prep = addr.clone();
+    for panel in panels.iter().rev() {
+        prep += &format!("UMSF71_Detach(k,{panel});");
+    }
     let mut restore = format!("{addr}if(!UMSF49_PrivateWindow(k,{parent})){{return;}}");
     if history {
         let recipe = galaxy!("ArtPrepare49")
@@ -432,7 +436,16 @@ pub fn verify(words: &[&str], rows: &[String]) -> Check<()> {
     } else if !exact(words, galaxy!("ImageWindow50"))? {
         return Err("Missing staged window factory".into());
     }
+    let edges = rows_of::<3>(rows, "RelativeRoot71")?;
+    let links = words.iter().filter(|&&w| w == "UMSF71_Link").count();
+    let detach = words.iter().filter(|&&w| w == "UMSF71_Detach").count();
+    if edges.is_empty() && (links != 0 || detach != 0) {
+        return Err("Unreported relative panels".into());
+    }
     if plan.windows.is_empty() {
+        if !edges.is_empty() {
+            return Err("Relative panels without a private owner".into());
+        }
         if words.contains(&"UMSF49_PrivateRecord") || words.contains(&"UMSF49_PrivateWindow") {
             return Err("Unreported private window".into());
         }
@@ -446,6 +459,49 @@ pub fn verify(words: &[&str], rows: &[String]) -> Check<()> {
         sequence(words, &index)?;
     }
     families(&plan, words, rows)?;
+    let mut roots = HashMap::new();
+    let mut members = HashSet::new();
+    for [kind, parent, names] in edges {
+        let panels: Vec<_> = names.split(',').collect();
+        if kind != "Dialog"
+            || !plan.art.contains_key(parent)
+            || panels
+                .iter()
+                .any(|&p| p.is_empty() || p == parent || !members.insert(p))
+        {
+            return Err(format!("Invalid anchor group {parent}"));
+        }
+        let key = binding_key(parent, "Dialog");
+        let prep = index.get(RESET)?;
+        let mut last = locate(prep, &format!("UMSX_UI{key}();"))?.ok_or("Missing root creation")?;
+        for panel in &panels {
+            let item = binding_key(panel, "Dialog");
+            let at = locate(prep, &format!("UMSX_UI{item}();"))?.ok_or("Missing attached panel")?;
+            if at <= last
+                || !exact(
+                    index.get(CHECK)?,
+                    &format!(r#"if(!UMSF71_Link("{key}",0,"{item}",0,true)){{return false;}}"#),
+                )?
+                || !exact(
+                    index.get(RESTORE)?,
+                    &format!(r#"if(!UMSF71_Link(k,{parent},"{item}",{panel},false)){{return;}}"#),
+                )?
+            {
+                return Err(format!("Invalid layout edge {parent} -> {panel}"));
+            }
+            last = at;
+        }
+        if roots.insert(parent, panels).is_some() {
+            return Err(format!("Duplicate anchor {parent}"));
+        }
+    }
+    if !roots.is_empty() {
+        dependency(words, "RelativeWindows71", galaxy!("RelativeWindows71"))?;
+        // Each panel has one detach and two link checks, plus the helper definitions.
+        if links != 1 + 2 * members.len() || detach != 1 + members.len() {
+            return Err("Incorrect relative panel transfer count".into());
+        }
+    }
     for (&parent, &group) in &plan.windows {
         if let Some(digest) = plan.art.get(parent) {
             artwork(&index, words, rows, parent, digest)?;
@@ -457,6 +513,7 @@ pub fn verify(words: &[&str], rows: &[String]) -> Check<()> {
             group,
             plan.images.contains_key(parent),
             plan.histories.contains(parent),
+            roots.get(parent).map_or(&[], Vec::as_slice),
         )?;
     }
     Ok(())

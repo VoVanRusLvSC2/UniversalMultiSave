@@ -1,0 +1,62 @@
+// A layout root has no controls. Its panels own independent controls and
+// may survive an earlier checkpoint. Detach hidden panels before releasing
+// the root, including the deferred visibility kept by the save menu.
+void UMSF71_Detach(string key,int id) {
+    int p=1;
+    int slot;
+    if (UMS_LoadBool(key+"Live") || id<=0) { return; }
+    slot=UMSX_OverlayIndex(id);
+    DialogSetVisible(id,PlayerGroupAll(),false);
+    while (p<c_maxPlayers) {
+        UMSX_WindowVisibility(id,slot,p,false,false);
+        p+=1;
+    }
+    if (DialogGetRelativeDialog(id)>0) { UMSX_DialogSetPosition(id,c_anchorCenter,0,0); }
+}
+
+// GUI rows use column 10 for the anchor on the parent. Resolve that parent
+// by its binding key, never by the engine ID from the source session.
+bool UMSF71_Link(string key,int rootId,string panel,int id,bool before) {
+    string error="UMS.VerifyError";
+    string live=libA55E0401_gf_GuiGet("B"+panel+"Live");
+    string layout=libA55E0401_gf_GuiGet("layoutdialog_"+panel);
+    string row=libA55E0401_gf_GuiGet("dialog_"+panel);
+    int slot;
+    int p=1;
+    if (before) { error="UMS.Block"; }
+    if ((live!="0" && live!="1") || UMS_LoadBool(panel+"Live")!=(live=="1") ||
+        !UMSF49_WindowRecord(panel)) {
+        DataTableSetString(true,error,"Invalid panel record "+panel);
+        return false;
+    }
+    if (!UMS_LoadBool(key+"Live")) {
+        // A retained panel can appear in the next snapshot, detached and
+        // invisible. It must never become interactive without its root.
+        if (live=="1" && (layout!="0 absolute" || StringWord(row,1)!="0")) {
+            DataTableSetString(true,error,"Orphan panel "+panel);
+            return false;
+        }
+        if (before || id<=0) { return true; }
+        slot=UMSX_OverlayIndex(id);
+        while (p<c_maxPlayers) {
+            if (UMSX_WindowVisibility(id,slot,p,true,false)) {
+                DataTableSetString(true,error,"Unexpected panel audience "+panel);
+                return false;
+            }
+            p+=1;
+        }
+        if (DialogGetRelativeDialog(id)<=0) { return true; }
+    }
+    else if (live=="1" && layout=="0 relative "+key &&
+        libA55E0401_gf_GuiGet("layoutdialog_"+key)=="0 absolute") {
+        if (before) { return true; }
+        if (rootId>0 && id>0 && id!=rootId && !DialogIsFullscreen(id) &&
+            DialogGetRelativeDialog(id)==rootId && DialogGetAnchor(id)==StringToInt(StringWord(row,5)) &&
+            DialogGetRelativeAnchor(id)==StringToInt(StringWord(row,10)) &&
+            DialogGetOffsetX(id)==StringToInt(StringWord(row,6)) &&
+            DialogGetOffsetY(id)==StringToInt(StringWord(row,7)) &&
+            UMSF49_FixedSurface(key,rootId,false) && UMSF49_VerifyWindow(panel,id)) { return true; }
+    }
+    DataTableSetString(true,error,"Window attachment mismatch "+key+" "+panel);
+    return false;
+}

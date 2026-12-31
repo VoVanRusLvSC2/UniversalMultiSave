@@ -19,6 +19,7 @@ pub struct Dialog {
     pub staged: Option<crate::transfer::builder_surfaces::records::stages::Stage>,
     pub conditional: Vec<String>,
     pub private_children: Option<Vec<String>>,
+    pub panels: Vec<String>,
     pub fixed_cell: Option<(String, String)>,
     pub fixed: bool,
 }
@@ -294,6 +295,23 @@ impl Dialog {
             Phase::Save if plan.expanded => self.capture(row, pair, &mut out),
             Phase::Restore => out.code = pair.unwrap_or_else(|| self.restore(row)),
             _ => out.code = super::refresh(row, false),
+        }
+        for panel in &self.panels {
+            let key = binding_key(panel, "Dialog");
+            let root = &row.field;
+            match row.phase {
+                Phase::Save => out.checks.push(format!(
+                    r#"    if (!UMSF71_Link("{}",0,"{key}",0,true)) {{ return false; }}"#,
+                    row.key
+                )),
+                Phase::Prepare => out.code = format!("UMSF71_Detach(k,{panel}); {}", out.code),
+                Phase::Restore => {
+                    out.code += &format!(
+                        r#" if (!UMSF71_Link(k,{root},"{key}",{panel},false)) {{ return; }}"#
+                    )
+                }
+                _ => {}
+            }
         }
         Ok(out)
     }
