@@ -131,10 +131,11 @@ impl Index<'_> {
             }
             if self.at(i - 1) == "=" {
                 let alias = destination(&self.terms, i - 1)?;
-                let verified=selected.as_array()?.iter().any(|v|{
-                    let Some(line)=v.as_str() else{return false};
-                    let cols=line.split('\t').collect::<Vec<_>>();
-                    matches!(cols.as_slice(),["SelectionReadback50","Dialog",a,p,_] if *p==path && declaration(a)==alias)
+                let verified = selected.as_array()?.iter().any(|v| {
+                    let Some(line) = v.as_str() else { return false };
+                    let cols = line.split('\t').collect::<Vec<_>>();
+                    matches!(cols.as_slice(), ["SelectionReadback50", "Dialog", a, p, _]
+                        if *p == path && declaration(a) == alias)
                 });
                 if !verified || self.at(end) != ";" {
                     return None;
@@ -158,7 +159,10 @@ impl Index<'_> {
         // A selected page can be read as an anchor. It must not be moved,
         // destroyed, or handed to an opaque consumer through the selection.
         for alias in aliases {
-            let root = alias.split('[').next()?;
+            let root = alias.strip_suffix("[]")?;
+            if root.contains(['[', '.']) {
+                return None;
+            }
             for (i, _) in self
                 .terms
                 .iter()
@@ -168,20 +172,29 @@ impl Index<'_> {
                 if i < 2 || self.at(i - 1) == "]" && self.at(i + 1) == ";" {
                     continue;
                 }
-                let close = (i + 1..self.terms.len()).find(|&j| self.at(j) == "]")?;
+                if self.at(i + 1) != "[" {
+                    return None;
+                }
+                let close = (i + 2..self.terms.len()).find(|&j| self.at(j) == "]")?;
                 if self.at(close + 1) == "=" {
                     continue;
+                }
+                if self.at(close + 1) != "," {
+                    return None;
                 }
                 if self.at(i - 1) == "("
                     && matches!(self.at(i - 2), "DialogSetVisible" | "DialogIsVisible")
                 {
                     continue;
                 }
-                if self.at(i - 1) == ","
-                    && (0..i)
-                        .rev()
-                        .take_while(|&j| self.at(j) != ";")
-                        .any(|j| self.at(j) == "DialogSetPositionRelative")
+                // The selected page must be the third argument itself. A call
+                // inside an offset expression can consume or destroy a page.
+                if i >= 6
+                    && self.at(i - 6) == "DialogSetPositionRelative"
+                    && self.at(i - 5) == "("
+                    && self.at(i - 3) == ","
+                    && self.at(i - 1) == ","
+                    && self.calls.get(&self.terms[i - 6].start)?[4] == 6
                 {
                     continue;
                 }
@@ -368,6 +381,11 @@ impl Index<'_> {
             }
         }
         let last = axis_end?;
+        // A trailing statement in an outer loop can skip the next row by
+        // changing its counter, even when the inner loop is well formed.
+        if (1..axes.len()).any(|n| self.at(last + n) != "}") {
+            return None;
+        }
         let mut anchor = None;
         for (&pos, call) in self.calls.range(offset(&owner[0])?..self.terms[last].start) {
             let action = call[3].as_str()?;

@@ -78,7 +78,7 @@ fn prove(source: &str) -> Option<Window> {
         &[("i0".into(), "4".into())],
         &BTreeMap::from([("parent".into(), parent)]),
         &imports,
-        &json!([]),
+        &json!(["SelectionReadback50\tDialog\tactive[i0]\tpanels[i0]\tparent"]),
     )
 }
 
@@ -106,6 +106,23 @@ fn prove_immutable_page_range_and_reject_unsafe_writers() {
         ("Populate();", "Wait(1.0,1);Populate();"),
     ] {
         assert!(prove(&SCRIPT.replace(a, b)).is_none(), "{a}");
+    }
+}
+
+#[test]
+fn only_a_direct_page_reference_can_supply_the_anchor() {
+    let source = SCRIPT.replace("int parent;", "int parent; int[4] active; int follower;")
+        .replace("Populate();", "Populate(); active[1]=panels[1]; DialogSetPositionRelative(follower,1,active[1],1,0,0);");
+    assert!(prove(&source).is_some());
+    for expr in [
+        "parent,1,Opaque(0,active[1],0),0",
+        "active[1]+1,1,0,0",
+        "parent,1,0,active[1]",
+    ] {
+        assert!(
+            prove(&source.replace("active[1],1,0,0", expr)).is_none(),
+            "{expr}"
+        );
     }
 }
 
