@@ -2,6 +2,7 @@
 //! Only the compiler sees the authored AST. The verifier derives the callback
 //! bodies, subscriptions and continuation slots again from shipped tokens.
 pub mod dispatch;
+pub mod helpers;
 pub mod packed;
 mod selection;
 #[cfg(test)]

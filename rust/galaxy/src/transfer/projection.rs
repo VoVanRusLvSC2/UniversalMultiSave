@@ -57,7 +57,8 @@ pub fn routes(rows: &[String], projected_only: bool) -> RouteSet {
             let category = r.next()?;
             let include = match category {
                 "ClickRoute48" | "LocalClick49" | "IndexedClick49" | "ReverseClick49"
-                | "ExcludedClick49" | "PredicateClick49" | "ProjectedPointer49" => true,
+                | "ExcludedClick49" | "PredicateClick49" | "ProjectedPointer49"
+                | "HelperClick74" => true,
                 "ChildClick49" | "ChildChecked49" | "ChildPointer50" => !projected_only,
                 _ => false,
             };

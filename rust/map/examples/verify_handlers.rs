@@ -321,6 +321,8 @@ fn main() -> io::Result<()> {
                 includes.push(fs::read_to_string(file)?);
             }
         }
+        ums_galaxy::clicks::helpers::verify(&words, &rows, includes.iter().map(String::as_str))
+            .map_err(invalid)?;
         ums_galaxy::transfer::delegated::verify(&words, &rows).map_err(invalid)?;
         ums_galaxy::transfer::seat_windows::verify(&words, &rows).map_err(invalid)?;
         ums_galaxy::transfer::cursor_copies::verify(

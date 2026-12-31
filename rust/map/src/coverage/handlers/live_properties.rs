@@ -215,6 +215,15 @@ pub(super) fn compile(
         false,
     )?;
     let s = sites(input)?;
+    let fixed: Vec<(String, String)> =
+        serde_json::from_value(input.triggers["fixed"].clone()).map_err(invalid)?;
+    report.extend(ums_galaxy::clicks::helpers::collect(
+        input.source,
+        &s,
+        &g,
+        &fixed.into_iter().collect(),
+        &report,
+    ));
     anchors(&mut g, &s);
     let mut families = groups(&input.projection["widgets"], &g, &s)?;
     if !families.is_empty() {

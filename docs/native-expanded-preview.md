@@ -2,6 +2,14 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3440b
+
+Projected buttons can now use synchronous helper functions to compare the event control with a stored cell. Recovery identifies the readers. The Rust compiler traces unique direct calls back to the subscribed startup trigger and records the exact comparisons. The linked and packed checks follow generated immediate workers and reject resumed workers, ambiguous calls and escaped function references. Uncalled helpers require a separate check for incoming references, including those from map libraries.
+
+Zombie Fallen went from six Partial fields to five. One three-dimensional button array has 35 live comparisons across six helpers, one comparison in an uncalled function and separate pointer events. Generated preflight and post-restore checks now cover this array. The binding signature stayed unchanged. Across 12 packed maps, 9,291 fields were retained and Partial fell from 89 to 88. No Blocked, Unsupported, Unstable or downgraded fields were found. The other 11 scripts were byte-identical.
+
+An extracted map passed verification before six independent changes to the calls, subscription, index or worker were rejected. A QuickJS simulation exercised the actual property codec and button checks with 100 replacement IDs, swapped seats, a sparse grid and invalid references. The engine boundary and fade samples were simulated. SC2 compilation, gameplay and multiplayer were not run.
+
 ## Native Windows batch R3439d
 
 Replaying active sounds in slot order can leave the engine pointing at a different last sound. For proven scalar and indexed assignments, the Rust compiler saves the script's last playback and rebinds it to the replayed voice until another native playback takes over. The proof requires tracked producers and a closed set of null-safe consumers. Expired voices may resolve to null for these commands. Playback position remains approximate. Ordered player rows now locate their creation statements again after worker edits and reject ambiguous matches.

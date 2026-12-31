@@ -11,7 +11,9 @@ const UMS_SaveText=(k,t)=>bank.set("NameT"+k,t), UMS_LoadText=k=>bank.get("NameT
 const UMS_LoadBool=k=>!!bank.get(k), UMSX_BankKeyExists=(b,s,k)=>bank.has(k);
 const DataTableValueExists=(_,k)=>live.has(k), DataTableGetInt=(_,k)=>live.get(k)??0;
 const DataTableGetText=(_,k)=>live.get(k), DataTableSetString=(_,k,v)=>live.set(k,v);
-const DialogControlGetDialog=id=>7, DialogControlGetType=id=>c_triggerControlTypeLabel;
+const owners=new Map();
+const DialogControlGetDialog=id=>owners.get(id)??7;
+const DialogControlGetType=id=>owners.has(id)?c_triggerControlTypeButton:c_triggerControlTypeLabel;
 const UMSF50_MeterRange=()=>true, UMSX_StockPosition47=()=>{}, UMSX_CheckStock47=()=>{}, UMSX_FadePayload=()=>true;
 const prefix=(id,p)=>"UMS.ui."+id+"."+p;
 function UMSX_DialogControlSetPropertyAsText(id,prop,p,text) {
@@ -49,3 +51,49 @@ live.delete(prefix(101,2)+"Prop16");
 check(!phase(2));
 bank.delete("NameT"+key+"u1Prop16");
 check(!phase(1));
+
+// Recreate an indexed button under a new parent and swap player seats.
+// Missing cells in the same grid must stay empty. Re-run the actual graph
+// guards, including the saved caption and the per-seat fade journal.
+const UMS_LoadReal=UMS_LoadInt, DataTableGetFixed=DataTableGetInt;
+const target="grid_1_2_0", empty="grid_2_1_0", kind=c_triggerControlTypeButton;
+bank.set(target+"Raw48",kind+2);
+bank.set(target+"Seats48",7);
+bank.set(empty+"Raw48",1);
+for(let p=1;p<=2;p++) {
+    const k=target+"u"+p;
+    bank.set(k+"Type",kind+1);
+    bank.set(k+"Flags",10);
+    bank.set(k+"full",2);
+    bank.set(k+"F",100);
+    bank.set(k+"left",3);
+    bank.set(k+"now",25*p);
+    UMSX_DialogControlSetPropertyAsText(201,1,p,"Option "+p);
+    UMSX_Properties(k,prefix(201,p),201,p,p,true);
+}
+for(let id=202;id<302;id++) {
+    live.clear();
+    const parent=id+500;
+    owners.set(id,parent);
+    check(UMSF49_GraphControl(target,0,0,kind,true));
+    check(UMSF49_GraphControl(empty,0,parent,kind,false));
+    check(!UMSF49_GraphControl(empty,id,parent,kind,false));
+    for(let p=1;p<=2;p++){
+        const q=UMS_GetMappedPlayer(p), base=prefix(id,q);
+        UMSX_DialogControlSetPropertyAsText(id,1,q,"changed");
+        UMSX_Properties(target+"u"+p,base,id,q,q,false);
+        check(live.get(base+"Prop16")==="Option "+p);
+        const fade="UMS.fade."+id+"."+q;
+        live.set(fade,100);
+        live.set(fade+"S",25*p);
+        live.set(fade+"D",3);
+        live.set(fade+"E",10);
+    }
+    check(UMSF49_GraphControl(target,id,parent,kind,false));
+    check(!UMSF49_GraphControl(target,id,parent+1,kind,false));
+    live.set("UMS.fade."+id+".1D",2);
+    check(!UMSF49_GraphControl(target,id,parent,kind,false));
+    owners.delete(id);
+}
+bank.delete("NameT"+target+"u1Prop16");
+check(!UMSF49_GraphControl(target,0,0,kind,true));

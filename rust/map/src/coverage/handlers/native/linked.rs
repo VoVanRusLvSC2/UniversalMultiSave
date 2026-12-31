@@ -23,6 +23,12 @@ pub(super) fn verify(
         ast.verify_doodad_actions(compiled.code.trim_start_matches('\u{feff}'), &rows)
             .map_err(super::super::failed)?;
     }
+    ums_galaxy::clicks::helpers::verify(
+        &words,
+        &rows,
+        compiled.locals.values().map(String::as_str),
+    )
+    .map_err(invalid)?;
     ums_galaxy::transfer::delegated::verify(&words, &rows).map_err(invalid)?;
     ums_galaxy::transfer::seat_windows::verify(&words, &rows).map_err(invalid)?;
     ums_galaxy::transfer::cursor_copies::verify(

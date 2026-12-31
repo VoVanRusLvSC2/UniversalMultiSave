@@ -104,7 +104,7 @@ fn captions_require_a_complete_retained_family() {
 }
 
 // Execute the actual history, property codec and preflight bodies with an
-// in-memory engine boundary. Only label text is exercised by this fixture.
+// in-memory engine boundary for historical labels and projected buttons.
 #[test]
 fn archived_labels_restore_the_saved_seat_text() {
     use rquickjs::{CatchResultExt, Context, Runtime};
@@ -121,6 +121,7 @@ fn archived_labels_restore_the_saved_seat_text() {
                 "UMSF49_FadeMatches",
                 "UMSF50_SeatProperties",
                 "UMSF49_SeatRecord",
+                "UMSF49_GraphControl",
             ][..],
         ),
         (
