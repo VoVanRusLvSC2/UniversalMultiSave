@@ -2,6 +2,14 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3439d
+
+Replaying active sounds in slot order can leave the engine pointing at a different last sound. For proven scalar and indexed assignments, the Rust compiler saves the script's last playback and rebinds it to the replayed voice until another native playback takes over. The proof requires tracked producers and a closed set of null-safe consumers. Expired voices may resolve to null for these commands. Playback position remains approximate. Ordered player rows now locate their creation statements again after worker edits and reject ambiguous matches.
+
+The 12 packed maps retained all 9,291 fields. Partial fell from 92 to 89 with no new Partial, Blocked, Unsupported or Unstable rows. Boss went from 21 to 19 and Roleplaying from 1 to 0 across 37 assignment sites. Only those two scripts and binding signatures changed. Create fresh checkpoints for those maps.
+
+QuickJS exercised 100 rollbacks with deliberately reversed playback order, followed by new plays. The packed verifier rejected seven independent changes to the Boss script, including removal of the forward declaration. These checks cover emitted code and simulated engine calls. SC2 compilation, gameplay and multiplayer remain untested in this batch.
+
 ## Native Windows batch R3438b
 
 Some menus copy the last clicked ID into a scalar for a waiting trigger. Treating that value as a widget owner could snapshot a destroyed or reused control. Recovery now identifies a single click publisher, its registration and a reader that waits on the same trigger and uses the result only for comparisons. The bank stores the integer with a checked decimal copy. No property access or event registration is performed through the stale ID. The packed verifier checks the producer, both wait paths, generation checks, the consumer and the bank operations.

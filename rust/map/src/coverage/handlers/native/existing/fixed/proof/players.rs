@@ -308,7 +308,6 @@ impl Index<'_> {
             columns,
             updates,
             signature,
-            markers: vec![],
         })
     }
 

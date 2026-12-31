@@ -89,6 +89,15 @@ fn delayed_rows_require_one_worker_and_a_closed_constructor_sequence() {
         "UMSX_libNtve_gf_CreateDialogItemLabel",
     );
     let mut projected = Projected::default();
+    let locate = |s: &str| table.locate(&ums_galaxy::calls::Syntax::parse(s).unwrap());
+    let prefix = "// 🎧\nvoid f(){sound last=SoundLastPlayed();}\n";
+    let before = locate(&script).unwrap();
+    let after = locate(&format!("{prefix}{script}")).unwrap();
+    assert_eq!(before.len(), after.len());
+    for ((a, left), (b, right)) in before.iter().zip(after.iter()) {
+        assert_eq!((*a + prefix.chars().count(), left), (*b, right));
+    }
+    assert!(locate(&format!("{script}\n{script}")).is_none());
     assert!(projected.bind_player_rows(table, &script).unwrap());
     assert_eq!(projected.kind("values[i0]"), Some("Control"));
     assert_eq!(projected.kind("board"), Some("Dialog"));

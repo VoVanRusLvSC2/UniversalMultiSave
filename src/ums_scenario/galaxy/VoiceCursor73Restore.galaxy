@@ -1,0 +1,13 @@
+// Read the replay table only after scene restoration. A retired reference
+// is null for the closed set of null-safe commands that can consume it.
+bool UMSF73_RestoreCursor() {
+    sound value=UMSX_ReplayedSound(UMS_LoadInt("LastVoice73"));
+    if (!UMSF57_VoiceRestored("LastVoice73",value)) {
+        DataTableSetString(true,"UMS.VerifyError","Last sound replay mismatch");
+        return false;
+    }
+    umsv73Engine=SoundLastPlayed();
+    umsv73Saved=value;
+    umsv73Bound=true;
+    return UMSF73_Last()==value;
+}

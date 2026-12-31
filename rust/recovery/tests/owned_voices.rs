@@ -33,6 +33,14 @@ fn active_retired_and_unregistered_voices_are_distinct() {
                 "UMSF57_VoiceRestored",
             ][..],
         ),
+        (
+            include_str!("../../../src/ums_scenario/galaxy/VoiceCursor73.galaxy"),
+            &["UMSF73_Last"][..],
+        ),
+        (
+            include_str!("../../../src/ums_scenario/galaxy/VoiceCursor73Restore.galaxy"),
+            &["UMSF73_RestoreCursor"][..],
+        ),
     ] {
         galaxy_functions::append(&mut script, source, names);
     }

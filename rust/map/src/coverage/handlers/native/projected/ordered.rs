@@ -632,11 +632,22 @@ impl Ordered {
                 layout.children.iter().filter(|m| !m.alternate).count()
             ));
         }
-        for table in &self.1 {
-            families.push(table.install(lines, report));
-            for (pos, mark) in &table.markers {
-                edits.push((source.slice(0, *pos).len(), mark));
+        // A table can be discovered before audio or other passes edit the
+        // workers. Bind against the final tokens, never an old byte offset
+        // that might happen to land on an unrelated semicolon.
+        let mut table_marks = vec![];
+        if !self.1.is_empty() {
+            let frames = Syntax::parse(workers)?;
+            for table in &self.1 {
+                let found = table
+                    .locate(&frames)
+                    .ok_or_else(|| format!("Changed ordered worker publication {}", table.owner))?;
+                table_marks.extend(found);
+                families.push(table.install(lines, report));
             }
+        }
+        for (pos, mark) in &table_marks {
+            edits.push((source.slice(0, *pos).len(), mark));
         }
         link_phases(&families, lines, checks, hooks);
         edits.sort_unstable_by_key(|e| e.0);

@@ -16,20 +16,18 @@ pub(in crate::coverage::handlers::native) struct PlayerRows {
     pub width: usize,
     pub titles: usize,
     pub signature: Vec<String>,
-    pub markers: Vec<(usize, String)>,
 }
 
 impl Projected {
     pub(in crate::coverage::handlers::native) fn bind_player_rows(
         &mut self,
-        mut table: PlayerRows,
+        table: PlayerRows,
         script: &str,
     ) -> Result<bool, String> {
         let frames = Syntax::parse(script)?;
-        let Some(marks) = table.locate(&frames) else {
+        if table.locate(&frames).is_none() {
             return Ok(false);
-        };
-        table.markers = marks;
+        }
         let parent = &table.owner;
         if self.kind(parent).is_some() || table.columns.iter().any(|c| self.kind(c).is_some()) {
             return Ok(false);
@@ -113,7 +111,10 @@ impl PlayerRows {
         };
         format!(r#""{owner}m{index}"{suffix}"#)
     }
-    fn locate(&self, frames: &Syntax<'_>) -> Option<Vec<(usize, String)>> {
+    pub(in crate::coverage::handlers::native) fn locate(
+        &self,
+        frames: &Syntax<'_>,
+    ) -> Option<Vec<(usize, String)>> {
         let items = &frames.items;
         let mut starts = items.iter().enumerate().filter(|(i, t)| {
             t.text == "DialogCreate"

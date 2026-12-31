@@ -1,7 +1,9 @@
 //! Prove that a sound field only observes a particular live playback.
 //! Identity tests, opaque calls, indirect publications and crossing a wait
 //! invalidate the proof. Re-run it against the delivered code and includes.
+pub mod cursor;
 use super::handles::{ident, once, Tree};
+type Publications = (Vec<(usize, usize)>, usize);
 use super::{pipeline::Field, Names, Phase, Plan};
 use crate::packed::{tokens, Words};
 use std::collections::{BTreeMap, BTreeSet};
@@ -89,13 +91,23 @@ impl<'a> Tree<'a> {
     }
 
     fn field(&self, path: &str, skip: &[Range<usize>]) -> Option<(usize, usize)> {
+        let (writes, reads) = self.voice_uses(path, skip, "SoundLastPlayed")?;
+        for &(at, _) in &writes {
+            self.producer(at)?;
+        }
+        Some((writes.len(), reads))
+    }
+
+    fn voice_uses(&self, path: &str, skip: &[Range<usize>], getter: &str) -> Option<Publications> {
         let w = self.w;
-        let mut writes = 0;
+        let mut writes = vec![];
         let mut reads = 0;
         for (i, j) in self.uses(path, "sound", skip, index)? {
-            if w.get(j..j + 5) == Some(&["=", "SoundLastPlayed", "(", ")", ";"]) {
-                self.producer(i)?;
-                writes += 1;
+            if w.get(j..j + 5) == Some(&["=", getter, "(", ")", ";"]) {
+                if i == 0 || !matches!(w[i - 1], ";" | "{" | "}") {
+                    return None;
+                }
+                writes.push((i, j + 1));
             } else if i >= 2
                 && w[i - 1] == "("
                 && w.get(j) == Some(&",")
@@ -110,7 +122,7 @@ impl<'a> Tree<'a> {
                 return None;
             }
         }
-        (writes > 0 && reads > 0).then_some((writes, reads))
+        (!writes.is_empty() && reads > 0).then_some((writes, reads))
     }
 }
 fn index(w: Words) -> bool {
@@ -159,7 +171,10 @@ pub fn collect<'a>(
             [(index, n)] if index == "i0" && n.parse::<u32>().is_ok_and(|v| v > 0) => n,
             _ => continue,
         };
-        if let Some(stats) = tree.field(&f.path, &[]) {
+        if let Some(stats) = tree
+            .field(&f.path, &[])
+            .or_else(|| cursor::stats(&tree, &f.path, &[]))
+        {
             result.insert(f.path.clone(), proof(&f.path, size, stats));
         }
     }
@@ -175,7 +190,12 @@ pub fn verify<'a>(
         .iter()
         .filter_map(|s| s.strip_prefix(TAG))
         .collect::<Vec<_>>();
-    if proofs.is_empty() && !words.contains(&"UMSF57_SaveVoice") {
+    let mut routes = cursor::registrations(rows)?;
+    if routes.is_empty()
+        && proofs.is_empty()
+        && !words.contains(&"UMSF57_SaveVoice")
+        && !words.contains(&"UMSF73_Last")
+    {
         return Ok(());
     }
     if proofs.is_empty()
@@ -183,7 +203,7 @@ pub fn verify<'a>(
             .windows(2)
             .filter(|p| *p == ["UMSF57_SaveVoice", "("])
             .count()
-            != proofs.len() + 1
+            != proofs.len() + 1 + usize::from(!routes.is_empty())
     {
         return Err("Missing or orphaned sound ownership checks".into());
     }
@@ -194,6 +214,7 @@ pub fn verify<'a>(
     for file in includes {
         all.extend(tokens(file.trim_start_matches('\u{feff}'))?);
     }
+    cursor::verify(&all, &routes)?;
     let tree = Tree::new(&all, true)?;
     let mut seen = BTreeSet::new();
     for s in proofs {
@@ -237,12 +258,18 @@ pub fn verify<'a>(
                 skip.push(section(&readback(path))?);
             }
         }
-        let stats = tree
-            .field(path, &skip)
-            .ok_or_else(|| format!("Unknown packed voice use {path}"))?;
+        let stats = if let Some(expected) = routes.remove(path) {
+            cursor::stats(&tree, path, &skip).filter(|(writes, _)| *writes == expected)
+        } else {
+            tree.field(path, &skip)
+        }
+        .ok_or_else(|| format!("Unknown packed voice use {path}"))?;
         if proof(path, width, stats) != format!("{TAG}{s}") {
             return Err(format!("Changed sound ownership {path}"));
         }
+    }
+    if !routes.is_empty() {
+        return Err("Unbound sound cursor".into());
     }
     Ok(())
 }

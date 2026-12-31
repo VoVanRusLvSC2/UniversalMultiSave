@@ -32,6 +32,41 @@ function save(value){
     UMSX_SceneIO(true);
     UMSF57_SaveVoice("x",value);
 }
+// Reuse the lowest slot last. Scene replay walks slots in ascending order,
+// making the engine's last playback deliberately different from the map's.
+let umsv73Bound=false, umsv73Engine=null, umsv73Saved=null;
+const gone=play(), other=play();
+UMSX_SoundStop(gone,false);
+const newest=play();
+check(uxSound[0]===newest && uxSound[1]===other && UMSF73_Last()===newest);
+save(newest);
+UMSF57_SaveVoice("LastVoice73",UMSF73_Last());
+for(let j=0;j<100;j++){
+    UMSX_SceneIO(false);
+    const expected=UMSX_ReplayedSound(1), distractor=UMSX_ReplayedSound(2);
+    check(SoundLastPlayed()===distractor && expected!==distractor);
+    check(UMSF73_RestoreCursor() && UMSF73_Last()===expected);
+    UMSF57_SaveVoice("again",UMSF73_Last());
+    check(UMS_LoadInt("again")===1);
+    UMSX_SoundStop(UMSF73_Last(),false);
+    check(uxSound[0]===null && uxSound[1]===distractor);
+    const next=play();
+    check(UMSF73_Last()===next);
+}
+UMSX_SceneIO(false);
+const first=uxReplayedSound[0];
+uxReplayedSound[0]=null;
+check(!UMSF73_RestoreCursor() && errors.pop()[0]==="UMS.VerifyError");
+uxReplayedSound[0]=first;
+UMSX_SoundStop(uxSound[0],false);
+UMSX_SoundStop(uxSound[1],false);
+const retired=play();
+UMSX_SoundStop(retired,false);
+save(retired);
+UMSF57_SaveVoice("LastVoice73",UMSF73_Last());
+UMSX_SceneIO(false);
+check(UMSF73_RestoreCursor() && UMSF73_Last()===null);
+check(errors.length===0);
 const expired=play();
 UMSX_SoundDone(true,true);
 save(expired);

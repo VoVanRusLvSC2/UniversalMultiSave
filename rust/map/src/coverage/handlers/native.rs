@@ -272,6 +272,24 @@ impl Module {
             docs.extend(self.includes.iter_mut().map(|(_, code)| code));
             ui.existing.observe_rosters(&mut docs)?;
         }
+        // This lowering changes worker body lengths. Finish it before
+        // ordered UI publications retain insertion offsets into those bodies.
+        let sound_cursors = {
+            let silent = strings(&self.media["absent"])?.into_iter().collect();
+            let mut docs = vec![
+                &mut self.output.code,
+                &mut self.output.runtime.frames.script,
+            ];
+            docs.extend(self.includes.iter_mut().map(|(_, code)| code));
+            ums_galaxy::transfer::voices::cursor::lower(&schedule.fields, &silent, &mut docs)?
+        };
+        if !sound_cursors.is_empty() {
+            self.output
+                .runtime
+                .frames
+                .script
+                .insert_str(0, ums_galaxy::transfer::voices::cursor::CODE);
+        }
         let ordered = ui
             .projected
             .ordered(self, ast, &schedule, &mut ui.existing)?;
@@ -755,6 +773,16 @@ impl Module {
                 }
                 if let Some(receipt) = voices.get(&f.path) {
                     plan.owned_sounds.insert(f.path.clone());
+                    if sound_cursors.contains(&f.path) {
+                        let writes = receipt.split('\t').nth(4).ok_or("Missing voice writes")?;
+                        let entry = format!(
+                            "{}{}\t{writes}",
+                            ums_galaxy::transfer::voices::cursor::TAG,
+                            f.path
+                        );
+                        schema.add("last-voice-73", &[Value::Text(entry.clone())]);
+                        report.push(entry);
+                    }
                     schema.add("owned-sound-57", &[Value::Text(receipt.clone())]);
                     report.push(receipt.clone());
                     defaults.push(format!("Supported\tsound\t{}\tOwned playback. Publication, retirement, mapped audience, link, pause and volume checked. Playback cursor estimated.",f.path));
@@ -1086,6 +1114,30 @@ impl Module {
         report.extend(provider.verify(&pipeline, &body)?);
         dialogs.verify(&pipeline, &body)?;
         sounds::install(&pipeline, &mut body, &mut lines, &mut hooks)?;
+        if !sound_cursors.is_empty() {
+            use ums_galaxy::transfer::voices::cursor;
+            if !sound_cursors.iter().all(|p| plan.owned_sounds.contains(p)) {
+                return Err("Lost last sound ownership".into());
+            }
+            // Some library functions appear before the generated workers.
+            // Declare the getter before includes, preserving a possible BOM.
+            let prefix = if self.output.code.starts_with('\u{feff}') {
+                '\u{feff}'.len_utf8()
+            } else {
+                0
+            };
+            self.output.code.insert_str(prefix, cursor::DECLARATION);
+            lines.push(cursor::BIND.into());
+            hooks
+                .entry("capture".into())
+                .or_default()
+                .push(cursor::CAPTURE.into());
+            body.checks.push(cursor::CHECK.into());
+            hooks
+                .entry("restore".into())
+                .or_default()
+                .push(cursor::RESTORE.into());
+        }
         report.extend(ui.staged.verify_slots(&pipeline, &body, &checks)?);
         report.extend(control_proofs::verified(self, &ui, &pipeline, &body)?);
         ui.certify_delayed(self, &dialogs, &pipeline, &body, &mut report)?;

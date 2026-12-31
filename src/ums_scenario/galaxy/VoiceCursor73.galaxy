@@ -1,0 +1,14 @@
+// Replaying active voices in slot order can change SoundLastPlayed().
+// Preserve the script-visible register until a new native playback replaces it.
+// Never infer that the last replayed voice was the last one played by the map.
+bool umsv73Bound=false;
+sound umsv73Engine;
+sound umsv73Saved;
+sound UMSF73_Last() {
+    sound current=SoundLastPlayed();
+    if (umsv73Bound && current==umsv73Engine) { return umsv73Saved; }
+    umsv73Bound=false;
+    umsv73Engine=null;
+    umsv73Saved=null;
+    return current;
+}
