@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3418a
+
+Recovery now tracks labels whose initial text combines localized literals with integer globals. Only a contiguous, non-yielding construction with known setters and a unique publication can qualify. Rust checks the retained parent and all siblings together, including conflicts with imported symbols. When a missing child needs its own constructor, the saved seat journal supplies its text. Older window generations use their own records. Readback checks for a caption entry. The engine does not expose a safe comparison of the rendered localized text.
+
+Run `cargo test -p ums-recovery --test retained_captions` for the AST rejection cases and a QuickJS simulation of the Galaxy history, property and validation functions. The simulation covers 100 rebindings with swapped seats, empty and localized captions, incorrect ownership and missing records. The engine and bank are simulated.
+
+All 12 Windows builds passed startup checks and the four supplemental audits for handlers, native fields, empty UI and clocks. Across 9,291 fields, partial coverage fell from 141 to 140. No fields disappeared or regressed. No blocked, unsupported or unstable fields were reported. Ice Baneling Escape 2 retained 13 partial fields and 411 verified wait sites. These checks do not establish gameplay or network behavior.
+
+**Start a new checkpoint in the rebuilt Probes vs Zealot 2 map.** Its market window now retains both price labels across generations. Its UMS12 binding signature changed. The other eleven signatures stayed the same.
+
 ## Native Windows batch R3417
 
 A library can publish a fresh label after destroying all dialogs. The old external-widget path treated every later control as retired. Recovery now identifies a single-label panel in a proven publisher, including a constant border applied through the implicit last-control cursor after the next dialog is created. The Rust linker requires a unique publication and matching tracked text writes. It leaves the global retirement guard in place for unrelated controls.
