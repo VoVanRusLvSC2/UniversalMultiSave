@@ -426,6 +426,28 @@ impl Module {
             &mut checks,
             &mut hooks,
         )?;
+        // Bind wait cursors only to windows whose existing-handle codec
+        // validates the per-session generation before the frames are resumed.
+        let frames = &mut self.output.runtime.frames.script;
+        let cursor_windows: Vec<_> = schedule
+            .fields
+            .iter()
+            .filter(|f| ui.existing.kind(&f.path) == Some("Dialog"))
+            .collect();
+        let cursors = if !cursor_windows.is_empty()
+            && frames.contains("DialogLastCreated")
+            && frames.contains("UMSL47_HideDialog")
+        {
+            let tree = ast
+                .project_tree(&self.linking.marker_origin)
+                .map_err(|e| format!("Wait dialog publication tree: {e:?}"))?;
+            ums_galaxy::frames::dialog_cursor::install(frames, &tree, &cursor_windows)?
+        } else {
+            vec![]
+        };
+        for cursor in cursors {
+            schema.add("wait-dialog-cursor-70", &[Value::Text(cursor)]);
+        }
         ui.clicks.sign_delayed(&mut schema);
         schema.append(&registered.surface_schema);
         ui.projected.sign_owners(&mut schema);

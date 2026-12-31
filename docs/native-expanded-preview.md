@@ -2,6 +2,14 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3436
+
+A notification can expire while a newer one occupies its slot. A resumed callback used to compare the slot to the engine's last created dialog, which could belong to another invocation. Recovery now identifies a single cursor publication to a retained window. Rust matches the delayed equality guard, integer index spills and hide operation in the generated worker. Capture records whether that invocation still owns the cell. The handle and generation stamp stay local. Load checks the indices and state tag, then binds only the current invocation to the restored handle. A superseded worker skips the entire guarded block, including release of the slot.
+
+Both reward handlers in Ultimate Boss Battles use this path. Its binding signature changed, so start with a fresh checkpoint on that build. The two window fields still count as Partial because recreating a missing window with its anonymous children remains unproven. The other 11 maps produced byte-identical Galaxy scripts to R3435.
+
+All 12 packed maps retained 9,291 fields, with 94 Partial, zero Blocked, Unsupported or Unstable and no missing or downgraded fields. All 48 supplemental checks passed, along with 980 Rust library and example tests, seven selected integration tests and Clippy. A separate JavaScript simulation ran the extracted save, validation and load branches with mock engine calls for 100 rollbacks per handler. It covered slot compaction, changed IDs, reused IDs, replacement windows and damaged records. Native SC2 compilation, gameplay and multiplayer remain untested in this batch.
+
 ## Native Windows batch R3435
 
 The compiler resolves nested XML frames across map and provider descriptors. Recovery checks all available scripts for a unique hookup, escaping handles, replacement setters and dynamic input. An isolated panel can inherit a hidden template with local Show/Hide controllers. A label can replay its fixed localization key if assignment is unconditional after hookup, including the first statement of an initialization helper. The player's client resolves the localized text. The verifier checks the setter, binding, type and vacancy. It cannot compare rendered glyphs or certify a parent from a child's scroll state.

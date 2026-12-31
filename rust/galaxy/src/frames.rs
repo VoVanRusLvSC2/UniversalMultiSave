@@ -16,6 +16,7 @@ pub mod cinema;
 pub mod continuation;
 pub mod control_slots;
 pub mod cursor;
+pub mod dialog_cursor;
 pub mod dynamic;
 pub mod editor;
 pub mod entry;

@@ -1,0 +1,48 @@
+// Local generation witnesses never cross the session boundary.
+// @helpers
+string UMSF59_WindowStamp(int id);
+int[@slots] uwDialog70;
+string[@slots] uwBirth70;
+void UMSW70_Pin(int i,int id) {
+    if (i<=0) { return; }
+    uwDialog70[i]=id;
+    uwBirth70[i]=UMSF59_WindowStamp(id);
+}
+
+bool UMSW70_Owns(int i,int id) {
+    if (i==0) { return id==DialogLastCreated(); }
+    return id>0 && id==uwDialog70[i] && uwBirth70[i]==UMSF59_WindowStamp(id);
+}
+// @park
+if (uwSlot>0) { UMSW70_Pin(uwSlot,DialogLastCreated()); }
+// @guard
+UMSW70_Owns(uwSlot,@cell)
+// @save
+            if (uwOwner[i]==@owner) {
+                if (uwStep[i]!=1@liveBounds) {
+                    DataTableSetString(true,"UMS.Block","Invalid live dialog wait "+IntToString(i));
+                    return false;
+                }
+                if (UMSW70_Owns(i,@cell)) { UMS_SaveInt(k+"dialog70",2); }
+                else { UMS_SaveInt(k+"dialog70",1); }
+            }
+// @validate
+        if (owner==@owner && (step!=1 || (UMS_LoadInt(k+"dialog70")!=1 && UMS_LoadInt(k+"dialog70")!=2)@bounds)) {
+            DataTableSetString(true,"UMS.Block","Invalid dialog wait "+IntToString(i));
+            return false;
+        }
+// @load
+                if (owner==@owner) {
+                    if (UMS_LoadInt(k+"dialog70")==2) {
+                        if (@cell<=0) {
+                            DataTableSetString(true,"UMS.Block","Missing dialog for wait "+IntToString(i));
+                            return false;
+                        }
+                        UMSW70_Pin(i,@cell);
+                    }
+                    else { UMSW70_Pin(i,0); }
+                }
+// @liveBounds
+ || @col[i]<0 || @col[i]>=@limit
+// @bounds
+ || UMS_LoadInt(k+"int@spill")<0 || UMS_LoadInt(k+"int@spill")>=@limit
