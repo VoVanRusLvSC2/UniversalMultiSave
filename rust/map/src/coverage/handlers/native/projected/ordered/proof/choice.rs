@@ -462,5 +462,6 @@ pub(super) fn recover(
         repeat: None,
         children,
         markers: vec![],
+        helper: None,
     })
 }

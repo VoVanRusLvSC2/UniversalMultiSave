@@ -1,6 +1,7 @@
 use super::*;
 use serde_json::json;
 mod choice;
+mod grid;
 
 const SRC: &str = r#"
 trigger open;

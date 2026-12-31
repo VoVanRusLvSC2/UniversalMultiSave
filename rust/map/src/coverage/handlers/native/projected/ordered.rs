@@ -35,6 +35,7 @@ struct Layout {
     repeat: Option<(String, usize)>,
     children: Vec<Member>,
     markers: Vec<(usize, String)>,
+    helper: Option<proof::Helper>,
 }
 
 struct Member {
@@ -88,6 +89,8 @@ impl Projected {
         let source = Syntax::parse(src)?;
         let frames = Syntax::parse(&module.output.runtime.frames.script)?;
         let mut positions = BTreeSet::new();
+        let mut script_positions = BTreeSet::new();
+        let mut script = None;
         for field in &schedule.fields {
             let path = &field.path;
             if field.kind != "Dialog"
@@ -132,15 +135,28 @@ impl Projected {
                     members.clear();
                     break;
                 };
-                let [(axis, n)] = child.axes.as_slice() else {
-                    members.clear();
-                    break;
+                let n = match child.axes.as_slice() {
+                    [(axis, n)]
+                        if axis == "i0" && p.ends_with("[i0]") && p.matches('[').count() == 1 =>
+                    {
+                        n
+                    }
+                    [(outer, rows), (inner, n)]
+                        if outer == "i0"
+                            && inner == "i1"
+                            && rows.parse::<usize>().ok() == Some(width)
+                            && p.contains("[i0][i1].")
+                            && p.matches('[').count() == 2 =>
+                    {
+                        n
+                    }
+                    _ => {
+                        members.clear();
+                        break;
+                    }
                 };
                 if !approved
                     || binding.displaced
-                    || axis != "i0"
-                    || !p.ends_with("[i0]")
-                    || p.matches('[').count() != 1
                     || !matches!(n.parse::<usize>(), Ok(2..=64))
                     || module.linking.sparse.contains(p)
                     || schedule.branches.contains_key(p)
@@ -171,10 +187,21 @@ impl Projected {
             ) else {
                 continue;
             };
-            let Some(markers) = layout.locate(&frames) else {
-                continue;
+            let (markers, used) = if let Some(helper) = &layout.helper {
+                if script.is_none() {
+                    script = Some(Syntax::parse(&module.output.code)?);
+                }
+                (
+                    script
+                        .as_ref()
+                        .and_then(|s| helper.locate(&layout, s, &frames)),
+                    &mut script_positions,
+                )
+            } else {
+                (layout.locate(&frames), &mut positions)
             };
-            if markers.is_empty() || markers.iter().any(|(p, _)| !positions.insert(*p)) {
+            let Some(markers) = markers else { continue };
+            if markers.is_empty() || markers.iter().any(|(p, _)| !used.insert(*p)) {
                 continue;
             }
             layout.markers = markers;
@@ -198,7 +225,12 @@ impl Projected {
                 .iter()
                 .position(|s| *s == expected)
                 .ok_or("Missing ordered dialog verdict")?;
-            self.notes[index]=format!("Supported\tDialog\t{path}\tOrdered stock roster. Parent, vacancy, anonymous artwork and projected child assignments checked.");
+            let scope = if layout.helper.is_some() {
+                " Delegated rows."
+            } else {
+                ""
+            };
+            self.notes[index]=format!("Supported\tDialog\t{path}\tOrdered stock roster.{scope} Parent, vacancy, anonymous artwork and projected child assignments checked.");
             result.0.push(layout);
         }
         Ok(result)
@@ -387,10 +419,21 @@ impl Layout {
                     "umsOrderedIndex".to_owned()
                 };
                 let (key, field) = if let Some(path) = &c.path {
-                    (
-                        address(path, "Control", &index),
-                        path.replace("[i0]", &format!("[{index}]")),
-                    )
+                    if self.helper.is_some() {
+                        let base = binding_key(path, "Control");
+                        (
+                            format!(
+                                r#""{base}"+"_"+IntToString(umsOrderedIndex)+"_"+IntToString({index})"#
+                            ),
+                            path.replace("[i0]", "[umsOrderedIndex]")
+                                .replace("[i1]", &format!("[{index}]")),
+                        )
+                    } else {
+                        (
+                            address(path, "Control", &index),
+                            path.replace("[i0]", &format!("[{index}]")),
+                        )
+                    }
                 } else {
                     (self.private("umsOrderedKey", i, c, &index), "0".to_owned())
                 };
@@ -488,6 +531,27 @@ fn link_phases(
 }
 
 impl Ordered {
+    // Helper bodies live in the author's script. Apply their offsets before
+    // other passes can move them, independently of lowered worker positions.
+    pub(in super::super) fn mark_helpers(&self, script: &mut String) -> Result<(), String> {
+        let source = ScalarText::new(script);
+        let mut edits = self
+            .0
+            .iter()
+            .filter(|l| l.helper.is_some())
+            .flat_map(|l| &l.markers)
+            .map(|(p, s)| (source.slice(0, *p).len(), s))
+            .collect::<Vec<_>>();
+        edits.sort_unstable_by_key(|e| e.0);
+        for (byte, mark) in edits.into_iter().rev() {
+            if script.as_bytes().get(byte.saturating_sub(1)) != Some(&b';') {
+                return Err("Lost delegated control cursor".into());
+            }
+            script.insert_str(byte, mark);
+        }
+        Ok(())
+    }
+
     pub(in super::super) fn signatures(&self) -> impl Iterator<Item = String> + '_ {
         self.0
             .iter()
@@ -514,8 +578,12 @@ impl Ordered {
             let name = format!("UMSF50_Ordered{}", layout.key());
             lines.push(layout.code());
             families.push(name);
-            for (pos, mark) in &layout.markers {
-                edits.push((source.slice(0, *pos).len(), mark));
+            if let Some(helper) = &layout.helper {
+                report.push(helper.receipt(layout));
+            } else {
+                for (pos, mark) in &layout.markers {
+                    edits.push((source.slice(0, *pos).len(), mark));
+                }
             }
             report.push(format!(
                 "OrderedWindow50\tDialog\t{}\t{}\t{}",

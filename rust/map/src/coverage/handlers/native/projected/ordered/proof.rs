@@ -4,6 +4,8 @@
 use super::{declaration, BTreeMap, Layout, Member, Syntax, Value};
 use ums_galaxy::{transfer::Names, Token};
 mod choice;
+mod grid;
+pub(super) use grid::Helper;
 
 pub(super) fn kind(method: &str) -> Option<&'static str> {
     match method {
@@ -135,8 +137,9 @@ pub(super) fn recover(
     let w = &tree["widgets"];
     let family = declaration(path);
     let summary = single(w, "windowEffects", &family)?;
+    let grid = expected.keys().any(|name| name.contains("[i1]"));
     if summary[1] != 1
-        || !summary[4].as_array()?.is_empty()
+        || (!grid && !summary[4].as_array()?.is_empty())
         || !summary[2]
             .as_array()?
             .iter()
@@ -189,6 +192,24 @@ pub(super) fn recover(
     let target = path.replace("[i0]", &format!("[{}]", axis.as_deref().unwrap_or("")));
     if words(t.get(rhs..getter + 4)?) != format!(";{target}=DialogLastCreated();") {
         return None;
+    }
+    if grid {
+        return grid::recover(
+            syntax,
+            tree,
+            path,
+            width,
+            expected,
+            imports,
+            grid::Site {
+                axis: axis?,
+                begin,
+                start,
+                getter,
+                finish,
+                consumers: summary[4].as_array()?,
+            },
+        );
     }
     let prefix = t.get(begin..start)?;
     if let Some(counter) = &axis {
@@ -373,5 +394,6 @@ pub(super) fn recover(
         repeat,
         children,
         markers: vec![],
+        helper: None,
     })
 }

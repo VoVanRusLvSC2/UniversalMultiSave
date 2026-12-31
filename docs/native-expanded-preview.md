@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3431
+
+A dialog constructor can delegate a row of controls to another function. Recovery now joins the parent's publication, single-use handler, nested loop bounds and control assignments across the call. The Rust compiler checks that the lowered helper still has the same creation sequence. It records anonymous images at their actual creation sites, then restores each row in draw order with separate window and row indices. No authored callback is invoked during replay. Ambiguous owners, conditional rows, unknown calls and animated captions keep the fallback.
+
+In Mercs the achievement panel has four windows with three rows each. Each row has five named controls and one anonymous image. The additional image sits between the background and icon. The packed verifier checks the private capture, both indices on each named publication and the ordered replay sequence. Three modified copies were rejected after the owner, replay row or anonymous key was changed.
+
+The generated grid and production child routine ran in QuickJS using simulated engine calls. The test exercised a fresh session, 100 rollbacks, an absent image record and removal of later windows. All 967 library and example tests, seven selected integration tests and Clippy passed.
+
+All four archive audits passed on each of 12 rebuilt maps. The comparison retained all 9,291 fields, with 102 → 101 Partial and zero downgrades, new Partial, Blocked, Unsupported or Unstable entries. Mercs retained all 889 fields, with 15 → 14 Partial. Only Mercs changed its binding signature. Use a new checkpoint for that build. SC2 rendering and multiplayer remain untested in this batch.
+
 ## Native Windows batch R3430
 
 A last-created control ID copied during an unrelated click can point to an expired or reused widget. The Rust compiler now treats an array of such copies as integer storage when the full script proves that no code reads the copies. Each non-initializing assignment must use a constant in-range slot in a click handler with a closed set of calls. An alias, a reader in a library or a constructor in the handler prevents this specialization.

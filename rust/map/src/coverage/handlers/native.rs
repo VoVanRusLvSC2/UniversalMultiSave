@@ -274,6 +274,7 @@ impl Module {
         let ordered = ui
             .projected
             .ordered(self, ast, &schedule, &mut ui.existing)?;
+        ordered.mark_helpers(&mut self.output.code)?;
         let provider = provider_windows::Linked::bind(self, &schedule, &ui)?;
         let inv = &self.inventory;
         let mut clocks = Clocks::from_inventory(inv).map_err(|e| format!("{e:?}"))?;
