@@ -7,6 +7,8 @@
     if (UMSL48_OwnsChild(@key,@field,panel)) { mask+= @bit; }
 // @check
     if ((mask & @bit)!=0 && !UMS_LoadBool(@key+"UILive")) { return false; }
+// @reuse
+            if ((mask & @bit)!=0 && !UMSW55_Reusable(@key,@field)) { reuse=false; }
 // @clear
         if (UMSL48_OwnsChild(@key,@field,panel)) { @field=c_invalidDialogControlId; }
 // @named

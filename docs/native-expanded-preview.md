@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3416
+
+The compiler now tracks literal cells in a control array even when their parent dialogs have different lifetimes. A cell owned by a suspended worker uses the worker's saved child mask and generation. Cells with independent constructors keep their own keys. An ambiguous index, owner or callback prevents the split. The packed audit checks the capture, restore, preflight and readback branches against the worker, mask and constructor inventory.
+
+In Star Party, `gv_mGDescriptionTexts[1]` belongs to a suspended dialog. Cells 3 and 4 retain separate constructors. Cell 2 still depends on a surviving dialog. The array therefore remains partial. **Start a new checkpoint in the rebuilt Star Party map.** The UMS12 signature now includes the mixed cells and their ownership because older checkpoints lack the per-cell slot records.
+
+Before reusing a matching window, the runtime compares saved and current style and render-priority overrides for each mapped active seat. If a later override cannot be cleared with a setter, it recreates the window in the original layer order. Run `cargo test -p ums-recovery --test window_reuse` to exercise the Galaxy predicate with simulated engine calls. The test covers all 16 pairs of override masks for 100 cycles, including seat changes and inactive players.
+
+R3416c rebuilt all 12 maps and matched all 9,291 fields from R3415. The comparison found 141 partial fields in both runs, zero downgrades, zero new partial fields, zero missing fields and zero blocked, unsupported or unstable results. Only Star Party changed its field signature. All 12 packages passed the startup, handler, native field, empty UI and clock checks. These are compiler and simulation results. In-game rollback and multiplayer behavior remain unverified.
+
 ## Native Windows batch R3415
 
 Ice Baneling Escape 2 now has 13 partial fields out of 582, down from 14. The compiler joins tint and opacity for one 21-slot field with 12 possible placements. Two placements also have constant opacity commands. Each constructor for those placements must immediately establish an observed value. The packed audit verifies the corresponding literal replay arms and their registration. Other aliases, dynamic messages and unobserved writes still fail the proof.

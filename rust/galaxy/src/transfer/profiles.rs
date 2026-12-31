@@ -137,6 +137,11 @@ pub fn registered(kind: &str, writes: &Names, baseline: &Names) -> Names {
     ops
 }
 
+/// Paired with the window reuse predicate (bits 256 and 8192).
+pub(crate) fn window_resets() -> Names {
+    item(&["Style", "RenderPriority"])
+}
+
 /// The numeric flags are part of the UMS12 property bank layout.
 fn bit(kind: &str, op: &str) -> u32 {
     match (kind, op.strip_prefix(ITEM).unwrap_or_default()) {

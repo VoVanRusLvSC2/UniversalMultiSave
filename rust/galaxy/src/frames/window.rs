@@ -41,6 +41,7 @@ fn arguments(value: &Value, count: usize) -> Result<String, String> {
 fn emit(value: &Value, owner: u32, cell: &str, keys: [&str; 2]) -> Result<(usize, String), String> {
     let entries = value["children"].as_array().ok_or_else(invalid)?;
     let (mut samples, mut checks, mut clears, mut builds) = (vec![], vec![], vec![], vec![]);
+    let mut reuse = Vec::new();
     let pair = keys.map(|key| format!("\"{key}\""));
     let site = owner.to_string();
     let mut required = 0u32;
@@ -84,6 +85,7 @@ fn emit(value: &Value, owner: u32, cell: &str, keys: [&str; 2]) -> Result<(usize
         ];
         samples.push(render(PARTS["sample"], &data));
         checks.push(render(PARTS["check"], &data));
+        reuse.push(render(PARTS["reuse"], &data));
         clears.push(render(PARTS["clear"], &data));
         builds.push(render(PARTS["named"], &data));
         bit <<= 1;
@@ -103,6 +105,7 @@ fn emit(value: &Value, owner: u32, cell: &str, keys: [&str; 2]) -> Result<(usize
             ("visible", text(&value["visible"])?),
             ("sample", &samples.join("\n")),
             ("check", &checks.join("\n")),
+            ("reuse", &reuse.join("\n")),
             ("clear", &clears.join("\n")),
             ("build", &builds.join("\n")),
         ],

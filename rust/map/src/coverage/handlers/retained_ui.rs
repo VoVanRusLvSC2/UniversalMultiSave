@@ -105,6 +105,11 @@ pub(super) fn compile(
         plan.slots,
         evidence.borrowed.clone(),
     );
+    let occupied: Names = projection
+        .cells
+        .iter()
+        .filter_map(|(_, id)| id.clone())
+        .collect();
     let mut steps = vec![];
     for i in indices {
         let (path, kind, axes) = &selected[i];
@@ -144,7 +149,27 @@ pub(super) fn compile(
         } else {
             frame
         };
+        // Only direct, generation-checked references may share a declaration
+        // with a frame. Factory cells keep their existing literal keys.
+        let subset = if frame.is_none()
+            && kind == "Control"
+            && projection.fallback.contains_key(path)
+            && evidence.direct.contains(&key)
+            && !isolated.contains_key(path)
+            && !evidence.borrowed.contains(&key)
+            && !p.subscriptions.bindings.contains_key(&key)
+        {
+            p.subscriptions
+                .origins
+                .get(&key)
+                .and_then(|origin| p.frame_windows.subset(path, axes, origin, &occupied))
+        } else {
+            None
+        };
+        let frame_subset = subset.is_some();
+        let frame = frame.or(subset);
         steps.push(emitter.emit(&field, &mut notes, None, |_| Widget {
+            frame_subset,
             frame: frame.clone(),
             ..Default::default()
         })?);

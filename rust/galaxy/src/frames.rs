@@ -405,6 +405,7 @@ pub fn compile(mut input: Input) -> Result<(String, Vec<String>), String> {
         lines.push(galaxy!("WaitWindow49").into());
     }
     if !input.window_factories.is_empty() {
+        lines.push(galaxy!("WindowReuse55").into());
         lines.push("@windowFactories".into());
     }
     // Alias and join edits are linkage, not part of the persisted schema.

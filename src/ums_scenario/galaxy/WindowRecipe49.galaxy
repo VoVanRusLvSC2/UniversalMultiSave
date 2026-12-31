@@ -17,6 +17,7 @@ bool UMSW49_PrepareWindow@site(bool testConds,bool runActions) {
     int panel;
     int child;
     int mask=0;
+    bool reuse=true;
     string tag;
     string key;
     if (!runActions) { return true; }
@@ -37,7 +38,10 @@ bool UMSW49_PrepareWindow@site(bool testConds,bool runActions) {
     if (panel>0 && UMSL47_Epoch("UMS49.window.site."+tag)==@site
         && UMSL47_Epoch("UMS49.window.birth."+tag)==UMSL47_Epoch("UMS47.DG."+tag)
         && DataTableGetBool(true,"UMS47.D."+tag)) {
-        if (mask>0 && UMSW49_Members@site(panel)==mask) { return true; }
+        if (mask>0 && UMSW49_Members@site(panel)==mask) {
+@reuse
+            if (reuse) { return true; }
+        }
 @clear
         UMSL47_DialogDestroy(panel);
     }

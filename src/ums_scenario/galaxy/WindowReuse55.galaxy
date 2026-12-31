@@ -1,0 +1,25 @@
+// Style and priority have setters but no portable reset. Recreate the
+// original layer stack if a mapped player would keep a future override.
+bool UMSW55_Reusable(string key,int id) {
+    int seats=UMS_LoadInt(key+"Seats48");
+    int p=1;
+    int q;
+    int current;
+    int saved;
+    string prop;
+    while (p<c_maxPlayers) {
+        if ((seats&(1<<p))!=0) {
+            q=UMS_GetMappedPlayer(p);
+            if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                prop="UMS.ui."+IntToString(id)+"."+IntToString(q)+"Prop";
+                if (DataTableValueExists(true,prop)) {
+                    current=DataTableGetInt(true,prop)&8448;
+                    saved=UMS_LoadInt(key+"u"+IntToString(p)+"Prop");
+                    if ((saved&current)!=current) { return false; }
+                }
+            }
+        }
+        p+=1;
+    }
+    return true;
+}

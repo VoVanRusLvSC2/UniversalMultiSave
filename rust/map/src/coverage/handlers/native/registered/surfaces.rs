@@ -26,9 +26,41 @@ pub(super) fn signature(shells: &[String], code: &[String]) -> Result<Schema, St
     Ok(schema)
 }
 
+// A direct claim has no Slot47/WasZero49 payload. Changing even one
+// index to a frame transfer must reject older banks before world mutation.
+pub(super) fn sign_cells(schema: &mut Schema, notes: &[String]) {
+    let mut cells: Vec<_> = notes
+        .iter()
+        .filter_map(|s| s.strip_prefix("FrameCells55\t"))
+        .map(|s| Value::Text(s.to_owned()))
+        .collect();
+    if !cells.is_empty() {
+        cells.sort_unstable();
+        schema.add("window-cells-v1", &[Value::List(cells)]);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_mixed_cell_contracts_change_the_schema() {
+        let key = |notes: &[String]| {
+            let mut s = Schema::default();
+            sign_cells(&mut s, notes);
+            s.key()
+        };
+        let row = "FrameCells55\tControl\tx[i0]\t7\tint1\tc_triggerControlTypeLabel\t0\tx[1]=2"
+            .to_string();
+        let other = row.replace("x[1]", "x[2]");
+        assert_eq!(key(&[]), key(&["DirectClaim48\tControl\tx[i0]".into()]));
+        let first = key(std::slice::from_ref(&row));
+        assert_ne!(first, key(&[]));
+        assert_ne!(first, key(std::slice::from_ref(&other)));
+        assert_ne!(first, key(&[row.replace("=2", "=4")]));
+        assert_eq!(key(&[row.clone(), other.clone()]), key(&[other, row]));
+    }
 
     #[test]
     fn layout_is_part_of_the_binding_even_if_the_handles_are_unchanged() {

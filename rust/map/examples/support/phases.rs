@@ -546,7 +546,7 @@ pub(super) fn verify_with_layouts(
                         refresh.insert(path);
                     }
                 }
-                "FrameField50" => {
+                "FrameField50" | "FrameCells55" => {
                     if !framed.insert(path) {
                         return Err(invalid(format!("Duplicate frame evidence {path}")));
                     }
@@ -943,10 +943,17 @@ fn retained_children_follow_their_parent_and_each_other() {
 
 #[test]
 fn suspended_controls_require_links_in_both_directions_and_separate_guards() {
+    for tag in ["FrameField50", "FrameCells55"] {
+        verify_suspended_control(tag);
+    }
+}
+
+#[cfg(test)]
+fn verify_suspended_control(tag: &str) {
     let descriptor = serde_json::json!({
         "steps":[], "checks":[], "readback":[],
         "scalar":{"steps":[], "guards":[], "report":[], "retained":{
-        "report":["DirectClaim48\tControl\tbadge\tOwner","FrameField50\tControl\tbadge\t7\tint1\tImage\t0\tbadge=1"],
+        "report":["DirectClaim48\tControl\tbadge\tOwner",format!("{tag}\tControl\tbadge\t7\tint1\tImage\t0\tbadge=1")],
         "steps":[["badge","Capture();","Rebind();","","Validate();","Readback();","Link();",""]],
         "isolated":{}, "checks":[], "verification":[], "links":[], "surfaces":[]
     }}});

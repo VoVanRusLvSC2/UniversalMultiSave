@@ -12,8 +12,12 @@ use crate::{
 };
 use std::collections::{BTreeMap, HashMap};
 
+mod mixed;
+
 #[derive(Default)]
 pub struct Windows {
+    split: HashMap<String, mixed::Split>,
+    partial: HashMap<String, Member>,
     sources: HashMap<String, (String, Names)>,
     bound: HashMap<String, Member>,
     borrowers: HashMap<String, Vec<(String, String, String)>>,
@@ -100,6 +104,7 @@ impl Windows {
         });
         Self {
             sources,
+            split: mixed::candidates(syntax),
             borrowers,
             ..Default::default()
         }
@@ -111,6 +116,8 @@ impl Windows {
 
     pub fn bind_with_workers(&mut self, notes: &[String], local: &[String]) {
         self.bound.clear();
+        self.partial.clear();
+        let mut parents = HashMap::<String, String>::new();
         // Local callbacks and projected workers are published separately.
         // Every borrowed field needs a unique control codec for each reader.
         let mut waits = HashMap::new();
@@ -142,7 +149,14 @@ impl Windows {
                 continue;
             };
             let f = declaration(field);
-            let Some((source, cells)) = self.sources.get(&f) else {
+            let (source, cells, target) = if let Some((source, cells)) = self.sources.get(&f) {
+                (source, cells, &mut self.bound)
+            } else if let Some(split) = self.split.get(&f) {
+                let source = parents
+                    .entry(f.clone())
+                    .or_insert_with(|| parent.to_string());
+                (&*source, &split.cells, &mut self.partial)
+            } else {
                 continue;
             };
             let id = owner.parse::<u32>();
@@ -154,7 +168,7 @@ impl Windows {
             };
             let expected = member_key(field);
             let kind = format!("c_triggerControlType{native}");
-            let m = self.bound.entry(f.clone()).or_insert_with(|| Member {
+            let m = target.entry(f.clone()).or_insert_with(|| Member {
                 site,
                 slot,
                 kind: kind.clone(),
@@ -178,6 +192,9 @@ impl Windows {
                 rejected.insert(f);
             }
         }
+        self.partial.retain(|f, m| {
+            !rejected.contains(f) && self.split[f].parents.get(&parents[f]) == Some(&m.bits.len())
+        });
         self.bound.retain(|f, m| {
             !rejected.contains(f)
                 && self.sources[f].1.len() == m.bits.len()
@@ -218,17 +235,40 @@ impl Windows {
         origin: &Origin,
     ) -> Option<Member> {
         let key = declaration(path);
-        let m = self.bound.get(&key)?;
+        Self::typed(path, axes, origin, self.bound.get(&key)?)
+    }
+
+    pub fn subset(
+        &self,
+        path: &str,
+        axes: &[(String, String)],
+        origin: &Origin,
+        occupied: &Names,
+    ) -> Option<Member> {
+        let key = declaration(path);
+        let m = self.partial.get(&key)?;
+        if !self.split.get(&key)?.eligible(path, axes, occupied)
+            || m.bits.keys().any(|id| occupied.contains(id))
+        {
+            return None;
+        }
+        Self::typed(path, axes, origin, m)
+    }
+
+    fn typed(path: &str, axes: &[(String, String)], origin: &Origin, m: &Member) -> Option<Member> {
         let (native, changes, initial) = origin;
         if native != &m.kind {
             return None;
         }
         let writes: Names = changes.iter().cloned().collect();
-        let supported = profiles::registered(
+        let mut supported = profiles::registered(
             native.strip_prefix("c_triggerControlType")?,
             &writes,
             &initial.iter().cloned().collect(),
         );
+        // Only stamped factory children have a reset path for these
+        // setter-only properties when the checkpoint has no override.
+        supported.extend(profiles::window_resets());
         let mut result = m.clone();
         if !writes.is_subset(&supported) {
             let kind = native.strip_prefix("c_triggerControlType")?;
@@ -271,6 +311,11 @@ pub fn member_key(field: &str) -> String {
 
 impl Member {
     pub fn dispatch(&self, action: impl Fn(u32) -> String) -> String {
+        let fallback = action(0);
+        self.dispatch_or(action, &fallback)
+    }
+
+    pub fn dispatch_or(&self, action: impl Fn(u32) -> String, fallback: &str) -> String {
         let mut code = String::new();
         for (id, bit) in &self.bits {
             let Some(i) = index(id) else {
@@ -278,7 +323,7 @@ impl Member {
             };
             code.push_str(&format!("if (i0=={i}) {{ {} }} else ", action(*bit)));
         }
-        format!("{code}{{ {} }}", action(0))
+        format!("{code}{{ {fallback} }}")
     }
 }
 
@@ -347,6 +392,54 @@ mod tests {
             plan.borrow_record("gv_badges[i0]", |_, _| true).unwrap(),
             "FrameBorrow50\tControl\tgv_badges[i0]\t2\tmove:arg:mail_move,hide:arg:mail_hide"
         );
+    }
+
+    #[test]
+    fn split_cells_require_unique_bounded_writers_and_disjoint_factories() {
+        let path = "gv_badges[i0]";
+        let origin: Origin = (
+            "c_triggerControlTypeImage".into(),
+            vec!["DialogControlFadeTransparency".into()],
+            vec![],
+        );
+        let mut syntax = source();
+        syntax.owners[1].2 = "window".into();
+        let occupied = Names::from(["gv_badges[2]".into()]);
+        let axes = [("i0".into(), "3".into())];
+        let bind = |s: &Syntax| {
+            let mut windows = Windows::from_syntax(s);
+            windows.bind(&rows()[..1]);
+            assert!(windows.resolve(path, &axes, &origin).is_none());
+            windows
+        };
+        let plan = bind(&syntax);
+        let mut overrides = origin.clone();
+        overrides.1.extend([
+            "libNtve_gf_SetDialogItemStyle".into(),
+            "libNtve_gf_SetDialogItemRenderPriority".into(),
+        ]);
+        let picked = plan.subset(path, &axes, &overrides, &occupied).unwrap();
+        assert_eq!(
+            picked.dispatch_or(|bit| bit.to_string(), "live"),
+            "if (i0==1) { 1 } else { live }"
+        );
+        assert!(plan
+            .subset(path, &axes, &origin, &Names::from(["gv_badges[1]".into()]))
+            .is_none());
+        assert!(plan
+            .subset(path, &[("i0".into(), "2".into())], &origin, &occupied)
+            .is_none());
+        let mut unknown = origin.clone();
+        unknown.1.push("UnknownAction".into());
+        assert!(plan.subset(path, &axes, &unknown, &occupied).is_none());
+        syntax.literals[1].1 = "1".into();
+        assert!(bind(&syntax)
+            .subset(path, &axes, &origin, &occupied)
+            .is_none());
+        syntax.literals.pop();
+        assert!(bind(&syntax)
+            .subset(path, &axes, &origin, &occupied)
+            .is_none());
     }
 
     #[test]

@@ -124,6 +124,7 @@ fn members(index: &Bodies, rows: &[String]) -> Check<()> {
     use crate::transfer::{owners::grid_key, registry::layout::declaration};
     use std::collections::BTreeMap;
     let fields = rows_of::<7>(rows, "FrameField50")?;
+    let mixed = rows_of::<7>(rows, "FrameCells55")?;
     let approved: HashSet<_> = rows
         .iter()
         .filter_map(|row| {
@@ -135,7 +136,7 @@ fn members(index: &Bodies, rows: &[String]) -> Check<()> {
     if fields.len() != approved.len() {
         return Err("Missing frame control evidence".into());
     }
-    if fields.is_empty() {
+    if fields.is_empty() && mixed.is_empty() {
         return if index.words.contains(&"UMSL50_FrameTransfer") {
             Err("Orphan window transfer".into())
         } else {
@@ -144,12 +145,17 @@ fn members(index: &Bodies, rows: &[String]) -> Check<()> {
     }
     if count(index.words, galaxy!("WindowMember50"))? != 1
         || count(index.words, galaxy!("StockSample49"))? != 1
+        || count(index.words, galaxy!("WindowReuse55"))? != 1
     {
         return Err("Missing or altered local window member helpers".into());
     }
     let mut seen = HashSet::new();
     let mut calls = 0usize;
-    for [role, path, owner, cell, native, flags, csv] in fields {
+    for ([role, path, owner, cell, native, flags, csv], subset) in fields
+        .into_iter()
+        .map(|r| (r, false))
+        .chain(mixed.into_iter().map(|r| (r, true)))
+    {
         let failure = || format!("Unverified local window child {path}");
         let slot = cell
             .strip_prefix("int")
@@ -165,7 +171,7 @@ fn members(index: &Bodies, rows: &[String]) -> Check<()> {
             || (kind == "Image" && flags & !(32768 | 524288) != 0)
             || (kind == "Label" && flags > 1)
             || !seen.insert(path)
-            || !approved.contains(path)
+            || approved.contains(path) == subset
             || slot == 0
             || site == 0
             || !rows
@@ -176,6 +182,10 @@ fn members(index: &Bodies, rows: &[String]) -> Check<()> {
         }
         let recipe = index.get(&format!("UMSW49_PrepareWindow{owner}"))?;
         let sample = index.get(&format!("UMSW49_Members{owner}"))?;
+        let reuse = format!("if(mask>0 && UMSW49_Members{owner}(panel)==mask){{");
+        let start = locate(recipe, &reuse)?.ok_or_else(failure)?;
+        let end = locate(recipe, "if(reuse){return true;}")?.ok_or_else(failure)?;
+        let checks = recipe.get(start..end).ok_or_else(failure)?;
         let mut bits = BTreeMap::new();
         for pair in csv.split(',') {
             let (field, raw) = pair.split_once('=').ok_or_else(failure)?;
@@ -189,6 +199,12 @@ fn members(index: &Bodies, rows: &[String]) -> Check<()> {
                 || count(
                     index.worker(owner)?,
                     &format!("{field}=UMSL47_Claim({id},true,UMSL47_DialogControlLastCreated());"),
+                )? != 1
+                || count(
+                    checks,
+                    &format!(
+                        "if((mask&{bit})!=0 && !UMSW55_Reusable({id},{field})){{reuse=false;}}"
+                    ),
                 )? != 1
                 || count(
                     sample,
@@ -215,7 +231,48 @@ fn members(index: &Bodies, rows: &[String]) -> Check<()> {
             bits,
             sample: flags,
         };
-        calls += dispatch.bits.len() + usize::from(path.contains('['));
+        let guard = if subset {
+            let base = path.strip_suffix("[i0]").ok_or_else(failure)?;
+            let mut cells = std::collections::BTreeSet::new();
+            for row in rows {
+                let Some((id, _)) = row
+                    .strip_prefix("ScalarWidgetFactory\tControl\t")
+                    .and_then(|r| r.split_once('\t'))
+                else {
+                    continue;
+                };
+                if declaration(id) != declaration(path) {
+                    continue;
+                }
+                let n = id
+                    .strip_prefix(base)
+                    .and_then(|s| s.strip_prefix('['))
+                    .and_then(|s| s.strip_suffix(']'))
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .ok_or_else(failure)?;
+                if format!("{base}[{n}]") != id
+                    || dispatch.bits.contains_key(id)
+                    || !cells.insert(n)
+                {
+                    return Err(failure());
+                }
+            }
+            if cells.is_empty()
+                || !rows
+                    .iter()
+                    .any(|r| r.starts_with(&format!("Partial\tControl\t{path}\t")))
+            {
+                return Err(failure());
+            }
+            cells
+                .iter()
+                .map(|n| format!("i0!={n}"))
+                .collect::<Vec<_>>()
+                .join(" && ")
+        } else {
+            String::new()
+        };
+        calls += dispatch.bits.len() + usize::from(!subset && path.contains('['));
         let key = if path.contains('[') {
             grid_key(path)?
         } else {
@@ -227,18 +284,36 @@ fn members(index: &Bodies, rows: &[String]) -> Check<()> {
             } else {
                 format!("{path}=")
             };
-            let body = dispatch.dispatch(|bit| {
+            let transfer = |bit| {
                 format!(
                     "{assign}UMSL50_FrameTransfer(k,{path},{site},{bit},{native},{flags},{save});"
                 )
-            });
+            };
+            let body = if subset {
+                let fallback=format!("if (UMSL47_Owns(k,true,{path})) {{ UMSL47_Widget(k,{path},true,{save}); }} else {{ UMSL47_Widget(k,0,true,{save}); }}");
+                format!(
+                    "if ({guard}) {{ {} }}",
+                    dispatch.dispatch_or(transfer, &fallback)
+                )
+            } else {
+                dispatch.dispatch(transfer)
+            };
             if count(index.get(phase)?, &format!("k={key};{body}"))? != 1 {
                 return Err(failure());
             }
         }
         for (phase, before) in [("UMS_AutoCheckFields", true), ("UMSX_Prepare", false)] {
             let id = if before { "0" } else { path };
-            let body=dispatch.dispatch(|bit|format!(r#"if(!UMSL50_FrameRecord(k,{id},{site},"{cell}",{bit},{native},{flags},{before})){{return false;}}"#));
+            let record = |bit| {
+                format!(
+                    r#"if(!UMSL50_FrameRecord(k,{id},{site},"{cell}",{bit},{native},{flags},{before})){{return false;}}"#
+                )
+            };
+            let body = if subset {
+                dispatch.dispatch_or(record, "")
+            } else {
+                dispatch.dispatch(record)
+            };
             let words = index.get(phase)?;
             let pos = locate(words, &format!("k={key};{body}"))?.ok_or_else(failure)?;
             if !before && !has(&words[..pos], "UMSX_EndLayout();")? {
@@ -267,9 +342,25 @@ mod tests {
     };
     #[test]
     fn packed_window_requires_consistent_bank_key_type_mask_and_readback() {
-        let field = "gv_lines";
+        packed(false);
+    }
+
+    #[test]
+    fn mixed_slots_keep_other_owners_out_of_the_worker() {
+        packed(true);
+    }
+
+    fn packed(subset: bool) {
+        let field = if subset { "gv_lines[1]" } else { "gv_lines" };
+        let path = if subset { "gv_lines[i0]" } else { field };
+        let axes = if subset {
+            vec![("i0".into(), "4".into())]
+        } else {
+            vec![]
+        };
         let id = member_key(field);
         let target = Target::Observed(Box::new(Widget {
+            frame_subset: subset,
             frame: Some(Member {
                 site: 5,
                 slot: 2,
@@ -280,46 +371,80 @@ mod tests {
             ..Default::default()
         }));
         let plan = Plan::default();
-        let row = plan.row(field, "Control", vec![], Phase::Save).unwrap();
+        let row = plan
+            .row(path, "Control", axes.clone(), Phase::Save)
+            .unwrap();
         let claim = Slot {
             kind: "Control".into(),
             ..Default::default()
         };
         let save = target.emit(&row, &row.key_line, Some(&claim)).unwrap();
-        let loadrow = plan.row(field, "Control", vec![], Phase::Prepare).unwrap();
+        let loadrow = plan.row(path, "Control", axes, Phase::Prepare).unwrap();
         let load = target
             .emit(&loadrow, &loadrow.key_line, Some(&claim))
             .unwrap();
+        let slot = if subset {
+            crate::transfer::owners::grid_key(path).unwrap()
+        } else {
+            id.clone()
+        };
+        let wrap = |code: String| {
+            if subset {
+                format!("if(i0!=3) {{ {code} }}")
+            } else {
+                code
+            }
+        };
         let text = format!(
-            r#"{} {}
+            r#"{} {} {}
            void UMSW_Run5() {{ {field}=UMSL47_Claim({id},true,UMSL47_DialogControlLastCreated()); }}
            int UMSW49_Members5(int panel) {{ if(UMSL48_OwnsChild({id},{field},panel)) {{ mask+=4; }} }}
-           void UMSW49_PrepareWindow5() {{ if((mask&4)!=0) {{ child=UMSX_libNtve_gf_CreateDialogItemImage(panel,1);
+           void UMSW49_PrepareWindow5() {{
+                if(mask>0 && UMSW49_Members5(panel)==mask){{
+                    if((mask&4)!=0 && !UMSW55_Reusable({id},{field})){{ reuse=false; }}
+                    if(reuse){{return true;}}
+                }}
+                if((mask&4)!=0) {{ child=UMSX_libNtve_gf_CreateDialogItemImage(panel,1);
                 {field}=UMSL47_Claim({id},true,UMSL47_RegisterControl(child)); }} }}
-           void UMS_AutoSave() {{ k={id}; {} }}
-           void UMS_AutoPrepareFields() {{ k={id}; {} }}
+           void UMS_AutoSave() {{ k={slot}; {} }}
+           void UMS_AutoPrepareFields() {{ k={slot}; {} }}
            bool UMS_AutoCheckFields() {{ {} }}
            bool UMSX_Prepare() {{ UMSX_EndLayout(); {} }}"#,
             galaxy!("WindowMember50"),
             galaxy!("StockSample49"),
-            save.code,
-            load.code,
+            galaxy!("WindowReuse55"),
+            wrap(save.code),
+            wrap(load.code),
             save.checks.join("\n"),
             save.readback.join("\n")
         );
         let mut rows = save.report;
         rows.extend([
             "WindowRecipe49\t5\tuwDataint2\t3".into(),
-            "Supported\tControl\tgv_lines\tLocal window member.".into(),
+            if subset {
+                "Partial\tControl\tgv_lines[i0]\tAST registered instances.".into()
+            } else {
+                "Supported\tControl\tgv_lines\tLocal window member.".into()
+            },
         ]);
+        if subset {
+            rows.push("ScalarWidgetFactory\tControl\tgv_lines[3]\tFactory".into());
+        }
         let verify = |script: &str| {
             let words = lex(script).unwrap();
             let index = Bodies::new(&words, &endpoints(&words).unwrap());
             members(&index, &rows)
         };
         verify(&text).unwrap();
+        if subset {
+            assert!(verify(&text.replace("i0!=3", "i0!=1")).is_err());
+            assert!(verify(&text.replace("UMSL47_Owns(k", "Always(k")).is_err());
+            assert!(verify(&text.replace("i0==1", "i0==2")).is_err());
+        }
         for bad in [
             text.replace("mask+=4", "mask+=8"),
+            text.replace("reuse=false", "reuse=true"),
+            text.replace("8448", "256"),
             text.replace("k=", "k=wrong+"),
             text.replace("UMSX_EndLayout();", ""),
             text.replace("CreateDialogItemImage", "CreateDialogItemLabel"),

@@ -395,6 +395,7 @@ impl Registered {
             self.surface_schema = surfaces::signature(&self.shells, &code)?;
             self.modules.extend(code);
         }
+        surfaces::sign_cells(&mut self.surface_schema, &self.notes);
         Ok(())
     }
 
