@@ -1,0 +1,5 @@
+@field=UMS_LoadInt(k+"UMS.Event72");
+if (IntToString(@field)!=UMS_LoadString(k+"UMS.EventText72")) {
+    DataTableSetString(true,"UMS.VerifyError","Inconsistent click value "+k);
+    return;
+}

@@ -15,6 +15,7 @@ use ums_galaxy::{
 
 #[derive(Default)]
 pub(super) struct Existing {
+    events: BTreeMap<String, ums_galaxy::transfer::event_cursor::Event>,
     copies: BTreeMap<String, ums_galaxy::transfer::cursor_copies::Copy>,
     rosters: BTreeMap<String, fixed::Roster>,
     active: BTreeMap<String, fixed::Active>,
@@ -151,6 +152,7 @@ fn origins(
 impl Existing {
     pub(super) fn take_ordinary_control(&mut self, path: &str) -> bool {
         if self.kind(path) != Some("Control")
+            || self.events.contains_key(path)
             || self.copies.contains_key(path)
             || self.active.contains_key(path)
             || self.rosters.contains_key(path)
@@ -161,7 +163,11 @@ impl Existing {
         }
         self.handles.remove(path).is_some()
     }
-    pub(super) fn collect(m: &Module, routes: &super::ui::Routes) -> Result<Self, String> {
+    pub(super) fn collect(
+        m: &Module,
+        routes: &super::ui::Routes,
+        ast: &mut Analysis<'_>,
+    ) -> Result<Self, String> {
         let hints = &m.inventory.handles.hints;
         let roots: Names = hints
             .iter()
@@ -195,6 +201,21 @@ impl Existing {
             }
         }
         out.project_owners(m);
+        let source = &m.linking.marker_origin;
+        if source.contains("EventDialogControl") && source.contains("TriggerWaitForTrigger") {
+            let tree = ast
+                .project_tree(source)
+                .map_err(|e| format!("Event value ownership: {e:?}"))?;
+            out.events = ums_galaxy::transfer::event_cursor::collect(
+                out.handles
+                    .iter()
+                    .filter(|(p, k)| **k == "Control" && !out.checked_children.contains_key(*p))
+                    .map(|(p, _)| p.as_str()),
+                source,
+                &tree,
+                m.includes.iter().map(|(_, code)| code.as_str()),
+            )?;
+        }
         out.copies = ums_galaxy::transfer::cursor_copies::collect(
             out.handles
                 .iter()
@@ -213,7 +234,9 @@ impl Existing {
         self.handles.get(path).copied()
     }
     pub(super) fn codec(&self, path: &str) -> &'static str {
-        if self.copies.contains_key(path) {
+        if self.events.contains_key(path) {
+            "click-event-72"
+        } else if self.copies.contains_key(path) {
             "click-cursor-64"
         } else if self.rosters.contains_key(path) {
             "existing-roster-v1"
@@ -279,6 +302,9 @@ impl Existing {
     pub(super) fn step(&self, plan: &Plan, row: &Row, index: bool) -> Result<Output, String> {
         if self.kind(&row.path) != Some(row.kind.as_str()) {
             return Err(format!("Missing existing UI origin for {}", row.path));
+        }
+        if let Some(event) = self.events.get(&row.path) {
+            return event.step(row);
         }
         if let Some(entry) = self.copies.get(&row.path) {
             return entry.step(row);

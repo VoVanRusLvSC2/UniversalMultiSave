@@ -2,6 +2,14 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3438b
+
+Some menus copy the last clicked ID into a scalar for a waiting trigger. Treating that value as a widget owner could snapshot a destroyed or reused control. Recovery now identifies a single click publisher, its registration and a reader that waits on the same trigger and uses the result only for comparisons. The bank stores the integer with a checked decimal copy. No property access or event registration is performed through the stale ID. The packed verifier checks the producer, both wait paths, generation checks, the consumer and the bank operations.
+
+The Mercs menu field moved from Partial to Supported. In a QuickJS simulation the emitted statements completed 100 rollback cycles including zero, a sentinel and subsequent clicks. An independent archive check rejected six separate mutations to wait paths, producer, consumer, storage and preflight. This covers the event value only. Recreating the complete menu in another session still needs live SC2 testing.
+
+Mercs now has 13 Partial fields and requires a fresh checkpoint because the binding signature changed. The other 11 maps produced byte-identical Galaxy scripts to R3437c. The 12 packed builds retained 9,291 fields, with 93 → 92 Partial, zero missing or downgraded fields and zero new Partial, Blocked, Unsupported or Unstable entries. All 48 supplemental checks, 983 Rust library and example tests, eight selected integration tests and Clippy passed. Native SC2 compilation, gameplay and multiplayer were not tested.
+
 ## Native Windows batch R3437c
 
 The Rust compiler can recognize a control-free layout root followed by a fixed sequence of attached panels. Recovery must identify each publication, and the script must have an uninterrupted creation path with no unknown calls or escaping root references. Preparation recreates the root first. Rolling back past its creation hides and detaches surviving panels before the root is released. Preflight checks the saved relationship by binding key. After restoration the runtime checks the actual parent, anchors, offsets and window state. Child properties still need their own proofs.

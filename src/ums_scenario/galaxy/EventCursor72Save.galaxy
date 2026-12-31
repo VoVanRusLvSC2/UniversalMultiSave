@@ -1,0 +1,2 @@
+UMS_SaveInt(k+"UMS.Event72",@field);
+UMS_SaveString(k+"UMS.EventText72",IntToString(@field));

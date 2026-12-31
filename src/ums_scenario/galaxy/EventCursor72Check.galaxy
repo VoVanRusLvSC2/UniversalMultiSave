@@ -1,0 +1,6 @@
+if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"UMS.Event72") ||
+    !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+k+"UMS.EventText72") ||
+    IntToString(UMS_LoadInt(k+"UMS.Event72"))!=UMS_LoadString(k+"UMS.EventText72")) {
+    DataTableSetString(true,"UMS.Block","Damaged click value "+k);
+    return false;
+}

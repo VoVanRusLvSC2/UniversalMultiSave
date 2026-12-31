@@ -16,6 +16,7 @@ pub mod cursor_copies;
 pub mod delegated;
 pub mod dialogs;
 pub mod dispatch;
+pub mod event_cursor;
 pub mod events;
 pub mod grids;
 pub mod lifecycle;

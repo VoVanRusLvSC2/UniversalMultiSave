@@ -59,7 +59,7 @@ impl Routes {
             staged,
         };
         routes.pairs = super::pairs::Pairs::collect(module, ast, &routes)?;
-        routes.existing = super::existing::Existing::collect(module, &routes)?;
+        routes.existing = super::existing::Existing::collect(module, &routes, ast)?;
         Ok(routes)
     }
     fn resolve(&self, path: &str) -> Option<(Owner, &str)> {

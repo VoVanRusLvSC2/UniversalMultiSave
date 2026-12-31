@@ -167,7 +167,7 @@ impl Copy {
     }
 }
 
-fn inside(
+pub(super) fn inside(
     words: Words,
     ends: &[usize],
     phase: &str,
@@ -195,6 +195,8 @@ pub fn verify<'a>(
     rows: &[String],
     includes: impl Iterator<Item = &'a str>,
 ) -> Result<(), String> {
+    let includes = includes.collect::<Vec<_>>();
+    super::event_cursor::verify(words, rows, includes.iter().copied())?;
     let proofs = rows
         .iter()
         .filter(|s| s.starts_with(TAG))
