@@ -56,7 +56,8 @@ pub fn verify(words: Words, rows: &[String]) -> Result<(), String> {
         .filter(|s| s.split('\t').next() == Some(TAG))
         .collect::<Vec<_>>();
     let (variants, sites) = super::variants::verify(words, rows)?;
-    if entries.is_empty() && variants == 0 {
+    let grids = super::grids::verify(words, rows)?;
+    if entries.is_empty() && variants == 0 && grids == 0 {
         if words
             .iter()
             .any(|t| t.starts_with("UMSW75_") || t.starts_with("UMSF75_"))
@@ -118,10 +119,16 @@ pub fn verify(words: Words, rows: &[String]) -> Result<(), String> {
     }
     let forward = usize::from(variants > 0);
     for (name, total) in [
-        ("UMSW75_Start", entries.len() + 2 + variants + forward),
-        ("UMSW75_Publish", publications + 2 + sites + forward),
+        (
+            "UMSW75_Start",
+            entries.len() + 2 + variants + forward + grids,
+        ),
+        ("UMSW75_Publish", publications + 2 + sites + forward + grids),
         ("UMSF75_Replace", entries.len() + 1 + variants),
-        ("UMSF75_Children", 3 * entries.len() + 2 + forward),
+        (
+            "UMSF75_Children",
+            3 * entries.len() + 2 + forward + 2 * grids,
+        ),
         ("UMSF76_Children", 3 * variants + forward),
     ] {
         if words.iter().filter(|&&w| w == name).count() != total {

@@ -1,0 +1,23 @@
+// A helper may also be used by a different panel. Record only during
+// the matched synchronous build and only for this actual parent.
+void UMSW77_Open(int id) {
+    if (id<=0) { return; }
+    UMSW75_Start(id);
+    DataTableSetString(true,UMSW75_Panel(id)+"shape","");
+    DataTableSetBool(true,UMSW75_Panel(id)+"building",true);
+}
+void UMSW77_Add(int id,int child,string kind) {
+    string addr=UMSW75_Panel(id);
+    string shape;
+    if (id<=0 || !DataTableValueExists(true,addr+"building")) { return; }
+    shape=DataTableGetString(true,addr+"shape");
+    if (StringLength(shape)>=24) {
+        DataTableSetInt(true,addr+"bits",-1);
+        return;
+    }
+    UMSW75_Publish(id,child,StringLength(shape));
+    DataTableSetString(true,addr+"shape",shape+kind);
+}
+void UMSW77_Close(int id) {
+    if (id>0) { DataTableValueRemove(true,UMSW75_Panel(id)+"building"); }
+}

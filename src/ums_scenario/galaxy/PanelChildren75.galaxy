@@ -5,6 +5,7 @@ int UMSF75_Type(string recipe,int n) {
     if (symbol=="I") { return c_triggerControlTypeImage; }
     if (symbol=="L") { return c_triggerControlTypeLabel; }
     if (symbol=="B") { return c_triggerControlTypeButton; }
+    if (symbol=="M") { return c_triggerControlTypeUnitModel; }
     return -1;
 }
 

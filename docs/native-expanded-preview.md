@@ -2,6 +2,12 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows build R3443
+
+The Rust compiler now recognizes indexed dialogs with multiple constructors, bounded rows and optional decoration helpers. The runtime records the executed control sequence, checks cell positions and restores the contents without rerunning profile reads. It checks model cameras, unit links and button listeners separately.
+
+Mercs went from ten Partial fields to seven. The portable Windows wizard passed its smoke test and the packaged Mercs script passed verification. Simulations exercised 300 grid replacements with alternate layouts and stale bindings. Use a fresh Mercs checkpoint. This targeted run did not cover all twelve maps, SC2 gameplay or multiplayer.
+
 ## Native Windows batch R3442c
 
 A dialog created by a helper can gain extra controls in the calling trigger. The Rust host now derives the base and optional extension sequences for indexed records with checked owners. It records which creation sites actually ran, checks every public button against its click listener and rebinds the last published instance. This preserves a replacement button even when the previous instance survives hidden. The saved path must match a complete observed sequence before the runtime changes the window.

@@ -1,0 +1,102 @@
+// Save a compact type sequence, never the transient engine handles.
+// The compiler resolves each admitted sequence to an unambiguous layout.
+string UMSF77_Shape(string key,int id,int phase) {
+    if (phase==0) {
+        if (id<=0) { return "-"; }
+        return DataTableGetString(true,UMSW75_Panel(id)+"shape");
+    }
+    return UMS_LoadString(key+"shape77");
+}
+
+int UMSF77_Cell(int id,string mapping,int column) {
+    string letter=StringSub(mapping,column+1,column+1);
+    int position;
+    if (id<=0 || letter=="-") { return c_invalidDialogControlId; }
+    position=StringFind("ABCDEFGHIJKLMNOPQRSTUVWX",letter,true);
+    if (position<=0) { return c_invalidDialogControlId; }
+    return DataTableGetInt(true,UMSW75_Panel(id)+IntToString(position-1));
+}
+
+bool UMSF77_Model(string key,int id,int phase) {
+    int p=1;
+    int q;
+    string seat;
+    string model;
+    while (p<c_maxPlayers) {
+        if ((UMS_LoadInt(key+"Seats48")&(1<<p))!=0) {
+            seat=key+"u"+IntToString(p);
+            if ((UMS_LoadInt(seat+"Prop")&(65536|4194304))!=(65536|4194304)) {
+                return UMSF75_Error(key,phase,"model camera or unit link");
+            }
+            if (phase==2) {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                    model="UMS.ui."+IntToString(id)+"."+IntToString(q)+"Prop";
+                    if (!DataTableValueExists(true,model+"65536") || DataTableGetString(true,model+"65536")!=UMS_LoadString(seat+"Prop65536") ||
+                        !DataTableValueExists(true,model+"4194304") || DataTableGetString(true,model+"4194304")!=UMS_LoadString(seat+"Prop4194304")) {
+                        return UMSF75_Error(key,phase,"model readback "+seat);
+                    }
+                }
+            }
+        }
+        p+=1;
+    }
+    return true;
+}
+
+bool UMSF77_Grid(string key,int id,string shape,string mapping,int phase) {
+    int count=StringLength(shape);
+    int i=0;
+    int child=0;
+    string addr=UMSW75_Panel(id);
+    if (mapping=="" || count<1 || count>24) { return UMSF75_Error(key,phase,"invalid layout"); }
+    if (phase==0) {
+        if (id>0 && DataTableValueExists(true,addr+"building")) { return UMSF75_Error(key,phase,"unfinished layout"); }
+        UMS_SaveBool(key+"Live",id>0);
+        UMS_SaveString(key+"shape77",shape);
+        UMS_SaveString(key+"cells77",mapping);
+    }
+    else {
+        if (mapping!=UMS_LoadString(key+"cells77") || UMS_LoadBool(key+"Live")!=(shape!="-") || UMS_LoadInt(key+"link75")!=1) {
+            return UMSF75_Error(key,phase,"corrupt layout");
+        }
+        if (phase==2 && id>0 && DataTableGetString(true,addr+"shape")!=shape) { return UMSF75_Error(key,phase,"layout readback"); }
+    }
+    if (!UMSF75_Children(key,id,c_invalidDialogControlId,shape,(1<<count)-1,phase)) { return false; }
+    while (phase>0 && i<count) {
+        if (StringSub(shape,i+1,i+1)=="M") {
+            if (phase==2) { child=DataTableGetInt(true,addr+IntToString(i)); }
+            if (!UMSF77_Model(key+"c75_"+IntToString(i),child,phase)) { return false; }
+        }
+        i+=1;
+    }
+    return true;
+}
+
+bool UMSF77_Link(string key,int id,string mapping,int column,int actual,int phase) {
+    int expected=UMSF77_Cell(id,mapping,column);
+    if (phase==0 && expected==c_invalidDialogControlId) { return true; }
+    if (expected==actual) { return true; }
+    return UMSF75_Error(key,phase,"grid cell "+IntToString(column));
+}
+
+int UMSF77_Replace(string key,int previous) {
+    string shape=UMS_LoadString(key+"shape77");
+    int count=StringLength(shape);
+    int next=c_invalidDialogId;
+    if (shape!="-") {
+        next=UMSF49_ResolveWindow(key,0);
+        if (next<=0) { return previous; }
+        if (!UMSF75_Children(key,next,0,shape,(1<<count)-1,3)) {
+            UMSF75_Retire(next,count);
+            return previous;
+        }
+        DataTableSetString(true,"UMS.surface75."+IntToString(next)+".shape",shape);
+    }
+    if (previous>0) {
+        count=StringLength(DataTableGetString(true,UMSW75_Panel(previous)+"shape"));
+        DataTableValueRemove(true,UMSW75_Panel(previous)+"shape");
+        UMSF75_Retire(previous,count);
+    }
+    return next;
+}

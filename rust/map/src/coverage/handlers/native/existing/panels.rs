@@ -43,7 +43,7 @@ impl Existing {
     }
 
     pub(super) fn panel_helpers(&self, lines: &mut Vec<String>) {
-        if self.panels.is_empty() && self.variants.is_empty() {
+        if self.panels.is_empty() && self.variants.is_empty() && self.grids.is_empty() {
             return;
         }
         for body in [
@@ -54,6 +54,7 @@ impl Existing {
         ] {
             super::super::install_helper(lines, body);
         }
+        self.grid_helpers(lines);
         if !self.variants.is_empty() {
             super::super::install_helper(lines, panels::variants::HELPERS);
         }

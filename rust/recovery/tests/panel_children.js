@@ -129,3 +129,54 @@ const incomplete=observe(7);
 check(!UMSF76_Children(key,incomplete,kinds,3,allowed,0));
 UMSF75_Retire(incomplete,kinds.length);
 check(table.get("UMS.Block").includes("unknown extension"));
+
+// Branch-dependent artwork shifts the ordinal of the next row's button.
+table.clear();
+const UMS_LoadString=k=>bank.get(k)??"",UMS_SaveString=UMS_SaveInt,UMS_SaveBool=(k,v)=>bank.set("B"+k,+v);
+const DataTableSetBool=DataTableSetInt,c_triggerControlTypeUnitModel=4;
+const c_maxPlayers=2,UMS_GetMappedPlayer=p=>p,PlayerType=()=>1,PlayerStatus=()=>1;
+const c_playerTypeUser=1,c_playerStatusActive=1;
+function grid(shape){
+    const id=UMSF49_ResolveWindow();
+    UMSW77_Open(id);
+    for(let n=0;n<shape.length;n++){
+        const c=UMSX_DialogControlCreate(id,UMSF75_Type(shape,n));
+        UMSW77_Add(id,c,shape[n]);
+        children.get(c).value="row"+n;
+    }
+    UMSW77_Close(id);
+    return id;
+}
+for(const [shape,map] of [["IBIB","BD"],["IBLILIB","BG"],["LMIB","D-"]]){
+    bank.clear();
+    let id=grid(shape);
+    check(UMSF77_Grid(key,id,UMSF77_Shape(key,id,0),map,0));
+    const first=UMSF77_Cell(id,map,0);
+    check(UMSF77_Link(key,id,map,0,first,0));
+    for(let n=0;n<100;n++){
+        check(UMSF77_Grid(key,0,UMSF77_Shape(key,0,1),map,1));
+        id=UMSF77_Replace(key,id);
+        check(UMSF77_Grid(key,id,UMSF77_Shape(key,id,2),map,2));
+        const active=UMSF77_Cell(id,map,0);
+        check(active!==first&&UMSF77_Link(key,id,map,0,active,2));
+        check(children.get(active).kind===c_triggerControlTypeButton);
+        children.get(active).value="changed";
+        check(!UMSF77_Grid(key,id,shape,map,2));
+        table.delete("UMS.VerifyError");
+    }
+    check(!UMSF77_Grid(key,0,shape,"--",1));
+    table.delete("UMS.Block");
+    table.delete(UMSW75_Panel(id)+"shape");
+    UMSF75_Retire(id,shape.length);
+    check(!windows.size&&!children.size&&!table.size);
+}
+bank.set("modelSeats48",2);
+check(!UMSF77_Model("model",0,1));
+bank.set("modelu1Prop",65536|4194304);
+check(UMSF77_Model("model",0,1));
+check(!UMSF77_Model("model",7,2));
+for(const prop of [65536,4194304]){
+    bank.set("modelu1Prop"+prop,"value"+prop);
+    table.set("UMS.ui.7.1Prop"+prop,"value"+prop);
+}
+check(UMSF77_Model("model",7,2));

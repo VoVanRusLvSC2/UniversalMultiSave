@@ -489,6 +489,16 @@ impl Module {
             schema.add("panel-variants-76", &[Value::Text(entry.clone())]);
             report.push(entry);
         }
+        for entry in ui.existing.panel_grids(
+            &mut self.output.code,
+            frames,
+            &self.entry.source,
+            &schedule,
+            &excluded,
+        )? {
+            schema.add("panel-grid-77", &[Value::Text(entry.clone())]);
+            report.push(entry);
+        }
         for cursor in cursors {
             schema.add("wait-dialog-cursor-70", &[Value::Text(cursor)]);
         }

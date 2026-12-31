@@ -98,7 +98,7 @@ type Shape = Vec<(char, Option<String>)>;
 fn shape(sites: &[Site]) -> Shape {
     sites.iter().map(|s| (s.symbol, s.button.clone())).collect()
 }
-fn slot<'a>(p: &Program<'a>, start: usize, base: &str) -> Option<(&'a str, usize)> {
+pub(super) fn slot<'a>(p: &Program<'a>, start: usize, base: &str) -> Option<(&'a str, usize)> {
     let w = p.w;
     if w.get(start..start + 2)? != [base, "["] {
         return None;
@@ -112,7 +112,7 @@ fn slot<'a>(p: &Program<'a>, start: usize, base: &str) -> Option<(&'a str, usize
 fn field(base: &str, name: &str) -> String {
     format!("{base}[i0].{name}")
 }
-fn call_end(p: &Program<'_>, i: usize) -> Option<usize> {
+pub(super) fn call_end(p: &Program<'_>, i: usize) -> Option<usize> {
     if p.w.get(i + 1) != Some(&"(") {
         return None;
     }

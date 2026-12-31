@@ -29,6 +29,23 @@ fn slot_replacement_and_sparse_clicks() {
         include_str!("../../../src/ums_scenario/galaxy/PanelVariants76.galaxy"),
         &["UMSF76_Button", "UMSF76_Children", "UMSF76_Binding"],
     );
+    galaxy_functions::append(
+        &mut script,
+        include_str!("../../../src/ums_scenario/galaxy/GridPublish77.galaxy"),
+        &["UMSW77_Open", "UMSW77_Add", "UMSW77_Close"],
+    );
+    galaxy_functions::append(
+        &mut script,
+        include_str!("../../../src/ums_scenario/galaxy/PanelGrid77.galaxy"),
+        &[
+            "UMSF77_Shape",
+            "UMSF77_Cell",
+            "UMSF77_Model",
+            "UMSF77_Grid",
+            "UMSF77_Link",
+            "UMSF77_Replace",
+        ],
+    );
     script.push_str(include_str!("panel_children.js"));
     let vm = Runtime::new().unwrap();
     let ctx = Context::full(&vm).unwrap();

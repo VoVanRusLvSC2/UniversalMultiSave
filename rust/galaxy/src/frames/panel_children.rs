@@ -11,6 +11,7 @@ use crate::{
 use std::collections::BTreeMap;
 
 mod check;
+pub mod grids;
 #[cfg(test)]
 mod tests;
 pub mod variants;
