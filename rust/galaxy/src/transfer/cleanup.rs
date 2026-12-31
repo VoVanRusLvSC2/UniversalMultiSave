@@ -1,6 +1,8 @@
 //! Cleanup-only actor arrays have no observable identity once destroyed.
 //! Check every use before clearing a slot, including reads in lifted workers.
 //! A copied reference, identity test or dynamic index keeps the normal codec.
+mod shared;
+pub const SHARED_CODE: &str = galaxy!("SharedActors63");
 use super::{
     handles::{ident, once, Tree},
     pipeline::Field,
@@ -45,11 +47,29 @@ fn static_transform(message: &str) -> bool {
             (0..3).all(|_| rgb.next().is_some_and(|s| s.parse::<u8>().is_ok()))
                 && rgb.next().is_none()
         }
+        "SetHeight" => values.parse::<f64>().is_ok_and(f64::is_finite),
         "SetScale" => values
             .parse::<f64>()
             .is_ok_and(|v| v.is_finite() && v > 0.0),
         _ => false,
     }
+}
+
+fn transform(args: Words) -> bool {
+    if let [msg] = args {
+        return static_transform(msg);
+    }
+    let [name, "(", numbers @ .., ")"] = args else {
+        return false;
+    };
+    let count = match *name {
+        "libNtve_gf_SetHeight" => 1,
+        "libNtve_gf_SetScale" => 4,
+        "libNtve_gf_SetRotation" => 6,
+        _ => return false,
+    };
+    let mut parts = numbers.split(|v| *v == ",");
+    (0..count).all(|_| matches!(parts.next(), Some([n] | ["-", n]) if n.parse::<f64>().is_ok_and(f64::is_finite))) && parts.next().is_none()
 }
 
 // Walk backwards through immediate transforms of the same last-created
@@ -78,23 +98,10 @@ fn factory(tree: &Tree, mut pos: usize) -> Option<u8> {
                 pos = open - 1;
             }
             SEND => {
-                if let [LAST, "(", ")", ",", message] = args {
-                    if !static_transform(message) {
-                        return None;
-                    }
-                    pos = open - 1;
-                    continue;
-                }
-                let [LAST, "(", ")", ",", "libNtve_gf_SetHeight" | "libNtve_gf_SetScale", "(", numbers @ .., ")"] =
-                    args
-                else {
+                let [LAST, "(", ")", ",", message @ ..] = args else {
                     return None;
                 };
-                if numbers.is_empty()
-                    || numbers
-                        .iter()
-                        .any(|n| !matches!(*n, "," | "-") && n.parse::<f64>().is_err())
-                {
+                if !transform(message) {
                     return None;
                 }
                 pos = open - 1;
@@ -135,13 +142,14 @@ struct Proof {
     explicit: usize,
     // Token index of each callee and the side-effect-free lvalue to clear.
     releases: Vec<(usize, String)>,
+    workers: Vec<shared::Worker>,
 }
 impl Proof {
     fn line(&self, path: &str, width: &str) -> String {
         format!(
             "{TAG}{path}\t{width}\t{}\t{}\t{}",
             self.kind,
-            self.writes,
+            shared::signature(self.writes, &self.workers),
             self.releases.len() + self.explicit
         )
     }
@@ -150,6 +158,7 @@ impl Proof {
 fn prove(tree: &Tree, path: &str, skip: &[Range<usize>]) -> Option<Proof> {
     let w = tree.w;
     let mut uses = tree.uses(path, "actor", skip, tracked_index)?.into_iter();
+    let mut workers = vec![];
     let mut kind = None;
     let mut writes = 0;
     let mut releases = vec![];
@@ -161,11 +170,36 @@ fn prove(tree: &Tree, path: &str, skip: &[Range<usize>]) -> Option<Proof> {
             continue;
         }
         if w.get(end..end + 5) == Some(&["=", LAST, "(", ")", ";"]) {
-            let k = factory(tree, i)?;
+            let k = if let Some(k) = factory(tree, i) {
+                k
+            } else {
+                let worker = shared::worker(tree, i, end)?;
+                if tree.packed {
+                    for expected in &worker.finish_refs {
+                        if uses.next()? != *expected {
+                            return None;
+                        }
+                    }
+                }
+                workers.push(worker);
+                2
+            };
             if kind.replace(k).is_some_and(|prior| prior != k) {
                 return None;
             }
             writes += 1;
+            continue;
+        }
+        // Default-channel loops and their cancellation are journaled by ActorOwners.
+        // Never replay one-shot animations, which may have already finished.
+        if i >= 3
+            && matches!(w[i - 3], "{" | "}" | ";")
+            && w[i - 2..i] == ["UMSV47_libNtve_gf_PlayAnimation", "("]
+        {
+            if !matches!(w.get(end..end+10),Some([",","c_animNameDefault",",",props,",","c_animFlagPlayForever"|"c_animFlagNonLooping",",","c_animTimeDefault",")",";"]) if props.starts_with('"') && props.len()>2)
+            {
+                return None;
+            }
             continue;
         }
         let direct = i >= 3 && matches!(w[i - 3], "{" | "}" | ";") && w[i - 2..i] == [SEND, "("];
@@ -173,7 +207,7 @@ fn prove(tree: &Tree, path: &str, skip: &[Range<usize>]) -> Option<Proof> {
             let (rhs, after) = uses.next()?;
             if !matches!(w[i - 1], "{" | "}" | ";")
                 || rhs != end + 3
-                || w[end..rhs] != ["=", END, "("]
+                || !matches!(&w[end..rhs], ["=", END | shared::DETACH, "("])
                 || w[i..end] != w[rhs..after]
             {
                 return None;
@@ -224,7 +258,23 @@ fn prove(tree: &Tree, path: &str, skip: &[Range<usize>]) -> Option<Proof> {
     if matches!(kind, Some(4 | 5)) && !releases.is_empty() {
         return None;
     }
+    if !workers.is_empty() && (explicit > 0 || workers.len() != writes) {
+        return None;
+    }
+    if tree.packed
+        && releases.iter().any(|(i, _)| {
+            w[*i]
+                != if workers.is_empty() {
+                    END
+                } else {
+                    shared::DETACH
+                }
+        })
+    {
+        return None;
+    }
     Some(Proof {
+        workers,
         kind: kind?,
         writes,
         explicit,
@@ -242,6 +292,8 @@ pub fn lower(
         return Ok(result);
     }
     let mut edits = vec![vec![]; docs.len()];
+    let mut owners = std::collections::BTreeSet::new();
+    let mut changes = vec![];
     let mut w = vec![];
     let mut locations = vec![];
     for (doc, s) in docs.iter().enumerate() {
@@ -269,10 +321,29 @@ pub fn lower(
             continue;
         };
         result.insert(path.clone(), (p.kind, p.line(path, width)));
+        let end = if p.workers.is_empty() {
+            END
+        } else {
+            shared::DETACH
+        };
         for (i, lvalue) in p.releases {
-            let (doc, start, end) = locations[i];
-            edits[doc].push((start, end, format!("{lvalue}={END}")));
+            changes.push((i..i + 1, format!("{lvalue}={end}")));
         }
+        for worker in p.workers {
+            if !owners.insert(worker.owner) {
+                return Err("Overlapping actor frame transfers".into());
+            }
+            changes.extend(worker.changes);
+        }
+    }
+    changes.extend(shared::hooks(&tree, &owners)?);
+    for (r, code) in changes {
+        let (doc, start, _) = locations[r.start];
+        let (last, _, end) = locations[r.end - 1];
+        if doc != last {
+            return Err("Actor transfer crosses module boundary".into());
+        }
+        edits[doc].push((start, end, code));
     }
     for (src, edits) in docs.iter_mut().zip(edits) {
         if !edits.is_empty() {
@@ -291,11 +362,12 @@ pub fn verify<'a>(
         .iter()
         .filter_map(|s| s.strip_prefix(TAG))
         .collect::<Vec<_>>();
-    if proofs.is_empty() && !words.contains(&"UMSV58_Capture") {
+    if proofs.is_empty() && !words.contains(&"UMSV58_Capture") && !words.contains(&"UMSV63_Owner") {
         return Ok(());
     }
     if proofs.is_empty()
-        || words.iter().filter(|&&s| s == "UMSV58_Capture").count() != proofs.len() + 1
+        || words.iter().filter(|&&s| s == "UMSV58_Capture").count()
+            != proofs.len() + 1 + usize::from(words.contains(&"UMSV63_Owner"))
     {
         return Err("Missing or orphaned effect capture".into());
     }
@@ -311,6 +383,8 @@ pub fn verify<'a>(
         expanded: true,
         ..Default::default()
     };
+    let mut owners = std::collections::BTreeSet::new();
+    let mut shared_releases = 0;
     let mut releases = 0;
     for proof in proofs {
         let cols = proof.split('\t').collect::<Vec<_>>();
@@ -345,7 +419,23 @@ pub fn verify<'a>(
         if p.line(path, width) != format!("{TAG}{proof}") {
             return Err(format!("Changed cleanup lifetime {path}"));
         }
-        releases += p.releases.len();
+        if p.workers.is_empty() {
+            releases += p.releases.len();
+        } else {
+            shared_releases += p.releases.len();
+            for worker in p.workers {
+                if !owners.insert(worker.owner) {
+                    return Err("Duplicate worker actor receipt".into());
+                }
+            }
+        }
+    }
+    shared::hooks(&tree, &owners)?;
+    if !owners.is_empty() {
+        releases += 2;
+        if all.iter().filter(|&&s| s == shared::DETACH).count() != shared_releases + 2 {
+            return Err("Unreported shared model release".into());
+        }
     }
     if all.iter().filter(|&&s| s == END).count() != releases + 1 {
         return Err("Unreported effect release".into());
@@ -365,6 +455,86 @@ mod tests {
         }
         void finish(int i) {UMSV47_ActorSend(scene.pool[i],"Destroy Immediate");}
     "#;
+    #[test]
+    fn journaled_rotation_and_animation_only() {
+        let src = BODY.replace(
+            "libNtve_gf_SetHeight(-10.0)",
+            "libNtve_gf_SetRotation(-1.0,0,0,0,0,1.0)",
+        ) + r#"void play(int i){UMSV47_libNtve_gf_PlayAnimation(scene.pool[i],c_animNameDefault,"Work",c_animFlagPlayForever,c_animTimeDefault);}"#;
+        assert!(lower_test(&src).is_some());
+        assert!(lower_test(&src.replace("PlayForever", "NonLooping")).is_some());
+        for bad in [
+            src.replace("0,0,0,0", "0,0"),
+            src.replace("-1.0", "get()"),
+            src.replace("c_animNameDefault", "channel"),
+            src.replace("c_animTimeDefault", "3.0"),
+        ] {
+            assert!(lower_test(&bad).is_none());
+        }
+    }
+
+    #[test]
+    fn published_model_requires_a_closed_worker_and_constant_slot() {
+        let src = r#"
+            bool UMSW_Run64(){
+                actor beam;
+                uwSlot=UMSW_Claim(64);
+                if (uwSlot>0){
+                    beam=uwDataactor1[uwSlot];
+                    if (uwDataactor1Saved[uwSlot] && p!=null) {
+                        libNtve_gf_CreateModelAtPoint(asset,p);
+                        beam=libNtve_gf_ActorLastCreated();
+                        uwDataactor1[uwSlot]=beam;
+                    }
+                }
+                if (uwPc==0){
+                    UMSV47_libNtve_gf_CreateModelAtPoint(asset,p);
+                    beam=libNtve_gf_ActorLastCreated();
+                    scene.pool[2]=libNtve_gf_ActorLastCreated();
+                    UMSV47_ActorSend(beam,libNtve_gf_SetRotation(0,0,-1,0,0,-1));
+                    UMSV47_ActorSend(beam,"SetHeight 4.8");
+                    UMSV47_ActorSend(beam,libNtve_gf_SetScale(4.0,1.5,0.1,0.0));
+                    uwDataactor1[uwSlot]=beam;
+                }
+                UMSV47_ActorSend(beam,libNtve_gf_Destroy());
+                return true;
+            }
+            void clear(int i){UMSV47_ActorSend(scene.pool[i],"Destroy");}
+        "#;
+        let script = format!("State scene;{src}");
+        let proof = |src: &str, packed| {
+            let w = tokens(src).unwrap();
+            prove(&Tree::new(&w, packed).unwrap(), PATH, &[])
+        };
+        let p = proof(&script, false).unwrap();
+        assert_eq!(p.workers[0].owner, 64);
+        let mut words = tokens(&script)
+            .unwrap()
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        let (i, value) = &p.releases[0];
+        words[*i] = format!("{value}=UMSV63_Detach");
+        for (r, code) in p.workers[0].changes.iter().rev() {
+            words.splice(r.clone(), [code.clone()]);
+        }
+        let packed = words.join(" ");
+        assert_eq!(
+            p.line(PATH, "9"),
+            proof(&packed, true).unwrap().line(PATH, "9")
+        );
+        assert!(proof(&packed.replace("UMSV63_Detach", "UMSV58_End"), true).is_none());
+        for bad in [
+            script.replace("pool[2]", "pool[j]"),
+            script.replace("return true", "copy(beam);return true"),
+            script.replace("Claim(64)", "Claim(65)"),
+            script.replace("4.8", "dynamic"),
+            script.replace("pool[2]", "alias=beam;scene.pool[2]"),
+        ] {
+            assert!(proof(&bad, false).is_none());
+        }
+    }
+
     fn lower_test(code: &str) -> Option<String> {
         let field = Field {
             kind: "actor".into(),

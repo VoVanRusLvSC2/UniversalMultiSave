@@ -199,6 +199,8 @@ void UMSV47_libNtve_gf_MakeModelFaceAngle(actor value,fixed angle) {
 }
 void UMSV47_libNtve_gf_PlayAnimation(actor value,string name,string props,int flags,fixed duration) {
     int i=UMSV47_Find(value);
+    // A proven cleanup slot can have been retired before the animation callback.
+    if (value==null) { return; }
     libNtve_gf_PlayAnimation(value,name,props,flags,duration);
     if (i==0 || name!=c_animNameDefault) { return; }
     UMSV47_CancelNamed(i,"AnimPlay",name);

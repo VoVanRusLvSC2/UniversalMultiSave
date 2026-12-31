@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3428
+
+An effect may be referenced by a map array and a suspended worker. Previously, a worker could recreate a second model from its point and asset while the map restored the first model from its journal. The Rust pass now follows the factory, publication, worker local, frame column and destruction sites together. It requires a constant publication index and rejects escaped aliases, unknown transforms and ambiguous frame writes. Linked and packed checks repeat the analysis and verify the owner set, transfer sites and hook order.
+
+Eligible invocations store a journal slot in the frame. Loading the same slot twice returns the same actor. A newer invocation may replace the array entry without losing the older invocation's effect. Finishing an older invocation leaves its replacement alone. Early removal clears matching parked references. The cleanup pass also recognizes literal rotations and default-channel animation changes. A one-shot cancels the previous loop without replaying a completion event. Rendered phase, elapsed one-shots and engine-internal asset lifetime remain estimates.
+
+The QuickJS test in `cargo test -p ums-recovery --test cleanup_actors` runs the Galaxy helpers through 100 rollbacks with overlapping invocation lifetimes. It also checks retirement, missing keys and cancelled loops. The packed verifier rejected three modified Star Party scripts with a swapped release index, an incorrect worker owner or a different preflight key.
+
+R3428 rebuilt all 12 maps and checked startup, handler and field transfers, empty UI replay and clock replay. Against R3427, 9,291 fields were compared. Star Party moved from 20 to 18 Partial fields, reducing the total from 106 to 104. No fields were missing, downgraded, newly partial, unsupported, unstable or blocked. Only Star Party changed binding signature. **Start a new checkpoint in rebuilt Star Party.** No SC2 gameplay or Battle.net test was run in this batch.
+
 ## Native Windows batch R3427
 
 The native compiler checks point actors that are created at a fixed map point and used only to send an explicit destroy command. It ties each literal cell to one creation recipe, one journal property, its absence marker and the corresponding repaint branch. The transfer pass rejects whole-record aliases, dynamic indices, unpaired releases, mismatched factories and extra consumers. It repeats the checks on the linked script and in the archive verifier.

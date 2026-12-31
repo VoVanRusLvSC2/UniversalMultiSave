@@ -1,0 +1,34 @@
+// The map and a parked invocation can hold the very same effect. Both
+// references use Visual47's snapshot slot, even if a newer invocation has
+// replaced the array element. Only proven worker owners use this codec.
+void UMSV63_Field(int i,string key,bool save) {
+    if (save) {
+        UMSV58_Capture(key,uwDataactor1[i],2);
+        return;
+    }
+    uwDataactor1Saved[i]=false;
+    uwDataactor1[i]=UMSV47_Load(key);
+    if (!UMSV47_Matches(key,uwDataactor1[i])) {
+        DataTableSetString(true,"UMS.VerifyError","Worker actor mismatch "+key);
+    }
+}
+bool UMSV63_Check(string key) {
+    if (UMSV58_Closed(key,2) && UMSV47_Record(key)) { return true; }
+    DataTableSetString(true,"UMS.Block","Invalid worker actor "+key);
+    return false;
+}
+actor UMSV63_Detach(actor value,string msg) {
+    int i=uwFirst;
+    if (value==null) { return null; }
+    while (i>0) {
+        if (UMSV63_Owner(uwOwner[i]) && uwDataactor1[i]==value) { uwDataactor1[i]=null; }
+        i=uwNextPark[i];
+    }
+    return UMSV58_End(value,msg);
+}
+actor UMSV63_Finish(actor current,actor localEffect,string msg) {
+    // An external cleanup may have run while the original Galaxy thread slept.
+    if (UMSV47_Find(localEffect)>0) { UMSV58_End(localEffect,msg); }
+    if (current==localEffect) { return null; }
+    return current;
+}

@@ -40,6 +40,15 @@ fn rollback_before_and_after_removal() {
             include_str!("../../../src/ums_scenario/galaxy/CleanupActors58.galaxy"),
             &["UMSV58_Capture", "UMSV58_Closed"][..],
         ),
+        (
+            include_str!("../../../src/ums_scenario/galaxy/SharedActors63.galaxy"),
+            &[
+                "UMSV63_Field",
+                "UMSV63_Check",
+                "UMSV63_Detach",
+                "UMSV63_Finish",
+            ][..],
+        ),
     ] {
         galaxy_functions::append(&mut script, source, names);
     }

@@ -949,6 +949,9 @@ impl Module {
         lines.extend(modules.lines);
         if !plan.cleanup_actors.is_empty() {
             lines.push(ums_galaxy::transfer::cleanup::CODE.into());
+            if self.output.runtime.frames.script.contains("UMSV63_Owner(") {
+                lines.push(ums_galaxy::transfer::cleanup::SHARED_CODE.into());
+            }
         }
         lines.extend(placement_helpers);
         registered.install_modules(&mut lines);

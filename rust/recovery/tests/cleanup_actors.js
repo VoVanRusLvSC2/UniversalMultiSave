@@ -95,5 +95,56 @@ for(const kind of [4,5]){
     UMSV58_Capture("invalid",attach(host,"Orb","Origin"),kind);
     check(!bank.has("Iinvalid")&&errors.length===1&&errors.pop()[0]==="UMS.Block");
 }
+// The older invocation and the newer invocation initially share an array
+// index, but only the newer one shares its handle with the current field.
+const uwFirst=1,uwNextPark=[0,2,3,0],uwOwner=[0,11,11,99];
+const uwDataactor1=[],uwDataactor1Saved=[],UMSV63_Owner=n=>n===11;
+UMSV47_Begin(false);
+const makeBeam=()=>UMSV47_libNtve_gf_CreateModelAtPoint("Beam",Point(1,2));
+uwDataactor1[1]=makeBeam();
+uwDataactor1[2]=makeBeam();
+UMSV47_ActorSend(uwDataactor1[2],"SetRotation 0 0 -1 0 0 -1");
+UMSV47_Begin(true);
+UMSV58_Capture("shared",uwDataactor1[2],2);
+UMSV63_Field(1,"old",true);
+UMSV63_Field(2,"new",true);
+check(UMSV63_Check("old")&&UMSV63_Check("new")&&bank.get("Inew")===bank.get("Ishared"));
+for(let n=0;n<100;n++){
+    UMSV47_Begin(false);
+    let active=UMSV47_Load("shared");
+    UMSV63_Field(1,"old",false);
+    UMSV63_Field(2,"new",false);
+    check(live.size===2 && active===uwDataactor1[2] && active!==uwDataactor1[1]);
+    check(active.messages.length===1 && active.messages[0].startsWith("SetRotation"));
+    active=UMSV63_Finish(active,uwDataactor1[1],"Destroy");
+    check(live.size===1&&live.has(active));
+    const local=active;
+    if(n%2===0){
+        uwDataactor1[3]=local;
+        active=UMSV63_Detach(active,"Destroy");
+        check(uwDataactor1[2]===null&&uwDataactor1[3]===local);
+        UMSV47_Begin(true);
+        UMSV63_Field(2,"gone",true);
+        check(UMSV63_Check("gone")&&bank.get("Igone")===0);
+    }
+    active=UMSV63_Finish(active,local,"Destroy");
+    check(active===null && live.size===0 && errors.length===0);
+}
+bank.delete("Inew");
+check(!UMSV63_Check("new")&&errors.pop()[0]==="UMS.Block");
+// A non-looping animation cancels the loop, and must not fire again on load.
+let animated=makeBeam();
+UMSV47_libNtve_gf_PlayAnimation(animated,"Default","Work",1,0);
+UMSV47_Begin(true);
+UMSV58_Capture("loop",animated,2);
+UMSV47_Begin(false);
+animated=UMSV47_Load("loop");
+check(animated.animation==="Work");
+UMSV47_libNtve_gf_PlayAnimation(animated,"Default","End",0,0);
+UMSV47_Begin(true);
+UMSV58_Capture("end",animated,2);
+UMSV47_Begin(false);
+animated=UMSV47_Load("end");
+check(!animated.animation && UMSV47_Matches("end",animated) && errors.length===0);
 UMSV58_Capture("lost",{},1);
 check(!bank.has("Ilost") && errors.length===1 && errors[0][0]==="UMS.Block");
