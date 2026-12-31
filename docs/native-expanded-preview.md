@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3430
+
+A last-created control ID copied during an unrelated click can point to an expired or reused widget. The Rust compiler now treats an array of such copies as integer storage when the full script proves that no code reads the copies. Each non-initializing assignment must use a constant in-range slot in a click handler with a closed set of calls. An alias, a reader in a library or a constructor in the handler prevents this specialization.
+
+The field keeps its Control inventory entry and gets a distinct UMS12 schema tag. Every slot has a physical record, including zero. Preparation restores and checks each number without registering the ID, calling a widget native or modifying the actual owner. The linked and archive checks repeat the use analysis, including local scripts, and verify the loops in their respective phases. This proof covers the stored numbers only. It grants no coverage to the widgets they may have referred to.
+
+Zombie Fallen retained all 750 fields. One six-slot array moved from Partial to Supported, leaving 10 Partial. A QuickJS test ran the emitted loops through 100 rollbacks, another click and a second save, and rejected a missing zero record. Rust tests also reject a new reader, an altered slot, a shortened loop and misplaced transfers. Three edits to a separate extracted map were rejected independently, covering a newly introduced read, a changed vote slot and a wrong preflight key.
+
+The 12 packed builds retained 9,291 fields, with 103 → 102 Partial and zero missing, downgraded, new Partial, Blocked, Unsupported or Unstable entries. Only Fallen changed its binding signature. Use a new checkpoint for that build. All four archive audits passed on each map. These checks cover generated code and simulated state, with no SC2 or multiplayer run.
+
 ## Native Windows batch R3429
 
 The Rust compiler connects stock form membership from the live UI pass to per-control coverage. A form qualifies only when its guarded constructor matches an uninterrupted sequence in the lowered worker, including every anonymous caption and localized argument. The packed verifier checks the same sequence, the publication key and the full roster. A different parent, a missing child, a yield or an extra consumer of the last-created handle prevents this proof.

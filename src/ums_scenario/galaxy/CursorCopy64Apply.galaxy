@@ -1,0 +1,2 @@
+@field=UMS_LoadInt(k+"UMS.Cursor64");
+if (@field!=UMS_LoadInt(k+"UMS.Cursor64")) { DataTableSetString(true,"UMS.Block","Control cursor mismatch "+k); return; }

@@ -1,0 +1,1 @@
+if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"UMS.Cursor64")) { return false; }

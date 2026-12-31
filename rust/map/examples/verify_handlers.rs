@@ -318,6 +318,12 @@ fn main() -> io::Result<()> {
                 includes.push(fs::read_to_string(file)?);
             }
         }
+        ums_galaxy::transfer::cursor_copies::verify(
+            &words,
+            &rows,
+            includes.iter().map(String::as_str),
+        )
+        .map_err(invalid)?;
         ums_galaxy::transfer::cleanup::verify(&words, &rows, includes.iter().map(String::as_str))
             .map_err(invalid)?;
         ums_galaxy::transfer::point_actors::verify(
