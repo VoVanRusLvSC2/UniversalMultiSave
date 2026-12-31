@@ -5,8 +5,66 @@ use super::{published_members, Candidate, Graph, Origin};
 use crate::{calls::Syntax, observers::TARGETS, Kind};
 use std::collections::{HashMap, HashSet};
 
+pub mod forms;
 pub mod indexed;
 pub mod stages;
+
+impl Graph {
+    /// A concrete worker family, regardless of how its member list was
+    /// proved, has exactly one retirement path and journal publication.
+    fn attach_worker(
+        &mut self,
+        parent: &str,
+        worker: &str,
+        children: Vec<String>,
+        keys: &crate::transfer::Routes,
+        guards: Vec<String>,
+        out: &mut super::Output,
+    ) -> Option<()> {
+        let slot = *self.pending.get(parent)?;
+        if self.private.contains(parent)
+            || self.reserved.contains(parent)
+            || self.surfaces.contains(parent)
+            || !self.builders.contains(parent)
+            || children.is_empty()
+            || children.len() != guards.len()
+        {
+            return None;
+        }
+        let removed = crate::transfer::dialogs::retirement(
+            vec![(parent.into(), children.clone())],
+            &children.iter().cloned().collect(),
+            &self.imports,
+            keys,
+            false,
+        );
+        if !removed.owners.contains(parent) {
+            return None;
+        }
+        out.code.extend(removed.code);
+        out.notes.extend(removed.notes);
+        self.surface(parent, out);
+        self.private.insert(parent.into());
+        for template in [galaxy!("ConditionalChild50"), galaxy!("ConditionalRaw57")] {
+            if !out.code.iter().any(|s| s == template) {
+                out.code.push(template.into());
+            }
+        }
+        for guard in guards {
+            out.checks
+                .push(format!("    if (!{guard}) {{ return false; }}"));
+        }
+        out.notes.push(format!(
+            "RetainedWindow50\tDialog\t{parent}\t{worker}\t1\t{}",
+            children.join(",")
+        ));
+        out.edits.push((
+            slot,
+            format!("Partial\tDialog\t{parent}\tRetained dialog. Generation history pending."),
+        ));
+        Some(())
+    }
+}
 
 pub struct Index<'s> {
     tree: Syntax<'s>,

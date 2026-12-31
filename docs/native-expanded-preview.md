@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3429
+
+The Rust compiler connects stock form membership from the live UI pass to per-control coverage. A form qualifies only when its guarded constructor matches an uninterrupted sequence in the lowered worker, including every anonymous caption and localized argument. The packed verifier checks the same sequence, the publication key and the full roster. A different parent, a missing child, a yield or an extra consumer of the last-created handle prevents this proof.
+
+Stock forms and indexed families share the retirement and history path. On rollback, UMS checks each raw child record against the saved window, trims later generations, restores the original handles and checks ownership. Rolling back to before creation clears the child bindings and retires the window. Reconstruction never runs the original profile or click actions. Localized text is checked for presence. External profile contents remain live.
+
+In Probes vs Zealot 2 the options form has 36 controls, including 17 named fields. Its archive has 17 preflight guards and 34 capture and restore ownership checks. Only the parent was newly covered. The verifier rejected independently changed worker coordinates, a removed publication and incorrect preflight keys. `cargo test -p ums-recovery --test stock_form` runs generated Galaxy helpers through 100 simulated generation changes, a missing key, a mismatched child owner and rollback to absence.
+
+R3429 rebuilt all 12 maps and checked startup, handler and field transfers, empty UI replay and clock replay. Against R3428, 9,291 fields were compared. Partial fields decreased from 104 to 103, with no missing, downgraded, newly partial, unsupported, unstable or blocked fields. Only Probes vs Zealot 2 changed binding signature. **Start a new checkpoint in rebuilt Probes vs Zealot 2.** SC2 gameplay and Battle.net were outside this batch.
+
 ## Native Windows batch R3428
 
 An effect may be referenced by a map array and a suspended worker. Previously, a worker could recreate a second model from its point and asset while the map restored the first model from its journal. The Rust pass now follows the factory, publication, worker local, frame column and destruction sites together. It requires a constant publication index and rejects escaped aliases, unknown transforms and ambiguous frame writes. Linked and packed checks repeat the analysis and verify the owner set, transfer sites and hook order.

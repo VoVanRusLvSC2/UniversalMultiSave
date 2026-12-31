@@ -73,6 +73,17 @@ fn family(
         {
             return Err(format!("Missing family publication {parent}"));
         }
+        if rows
+            .iter()
+            .any(|s| s.starts_with(&format!("StockForm49\tDialog\t{parent}\t")))
+        {
+            let form =
+                crate::transfer::builder_surfaces::records::forms::Form::from_rows(parent, rows)
+                    .filter(|f| f.names().join(",") == children)
+                    .ok_or_else(|| format!("Invalid stock form journal {parent}"))?;
+            groups.insert(parent.to_string(), form.cells);
+            continue;
+        }
         if children.contains('[') {
             let callback = rows_of::<5>(rows, "RetainedWindow50")?
                 .into_iter()

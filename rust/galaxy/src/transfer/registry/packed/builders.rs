@@ -170,6 +170,40 @@ impl<'a> Script<'a> {
         let [kind, parent, callback, trigger, roster] = *record;
         let key = binding_key(parent, kind);
         let children = roster.split(',').collect::<Vec<_>>();
+        if self
+            .rows
+            .iter()
+            .any(|r| r.starts_with(&format!("StockForm49\tDialog\t{parent}\t")))
+        {
+            let form = crate::transfer::builder_surfaces::records::forms::Form::from_rows(
+                parent, self.rows,
+            )
+            .ok_or_else(|| format!("Incomplete form membership {parent}"))?;
+            let published = self
+                .rows
+                .iter()
+                .any(|r| r.starts_with(&format!("FamilyHistory50\tDialog\t{parent}\t")));
+            if tag != "RetainedWindow50"
+                || kind != "Dialog"
+                || trigger != "1"
+                || !callback.starts_with("UMSW_Run")
+                || form.names().join(",") != roster
+                || !form.matches(
+                    parent,
+                    builder(&self.index, self.words, &key, false)?,
+                    self.index.get(callback)?,
+                    published,
+                )
+            {
+                return Err(format!("Changed stock form worker {parent}"));
+            }
+            dependency(self.words, "form family guard", galaxy!("ConditionalRaw57"))?;
+            retirement(self.words, self.rows, parent, form.names(), &Routes::new())?;
+            for guard in form.guards(parent) {
+                self.require(CHECK, &format!("if(!{guard}){{return false;}}"), parent)?;
+            }
+            return self.family_calls(parent, &key, &children);
+        }
         if roster.contains('[') {
             if tag != "RetainedWindow50"
                 || kind != "Dialog"

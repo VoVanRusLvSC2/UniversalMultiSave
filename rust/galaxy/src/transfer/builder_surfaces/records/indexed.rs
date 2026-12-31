@@ -566,48 +566,20 @@ impl Graph {
         out: &mut super::super::Output,
     ) -> Option<()> {
         let slot = *self.pending.get(parent)?;
-        if self.private.contains(parent)
-            || self.reserved.contains(parent)
-            || self.surfaces.contains(parent)
-            || !rows
-                .get(slot)?
-                .starts_with(&format!("Partial\tDialog\t{parent}\t"))
+        if !rows
+            .get(slot)?
+            .starts_with(&format!("Partial\tDialog\t{parent}\t"))
             || !roster.checked(parent, rows)
         {
             return None;
         }
-        let children = roster.names();
-        let removed = crate::transfer::dialogs::retirement(
-            vec![(parent.into(), children.clone())],
-            &children.iter().cloned().collect(),
-            &self.imports,
+        self.attach_worker(
+            parent,
+            worker,
+            roster.names(),
             &roster.keys(),
-            false,
-        );
-        if !removed.owners.contains(parent) {
-            return None;
-        }
-        out.code.extend(removed.code);
-        out.notes.extend(removed.notes);
-        self.surface(parent, out);
-        self.private.insert(parent.into());
-        for template in [galaxy!("ConditionalChild50"), galaxy!("ConditionalRaw57")] {
-            if !out.code.iter().any(|s| s == template) {
-                out.code.push(template.into());
-            }
-        }
-        for guard in roster.guards(parent) {
-            out.checks
-                .push(format!("    if (!{guard}) {{ return false; }}"));
-        }
-        out.notes.push(format!(
-            "RetainedWindow50\tDialog\t{parent}\t{worker}\t1\t{}",
-            children.join(",")
-        ));
-        out.edits.push((
-            slot,
-            format!("Partial\tDialog\t{parent}\tRetained dialog. Indexed history pending."),
-        ));
-        Some(())
+            roster.guards(parent),
+            out,
+        )
     }
 }

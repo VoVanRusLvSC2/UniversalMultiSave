@@ -125,6 +125,16 @@ impl Dialogs {
         let mut evidence = strings(&data["report"])?;
         evidence.extend(strings(&m.triggers["report"])?);
         evidence.extend_from_slice(ui.builders.verdicts());
+        // The split-owner pass keeps the original form order in the live
+        // inventory. Its verdicts contain the per-control checks only.
+        if let Some(live) = data["live"]["report"].as_array() {
+            evidence.extend(
+                live.iter()
+                    .filter_map(Value::as_str)
+                    .filter(|s| s.starts_with("StockForm49\t") || s.starts_with("SplitChild48\t"))
+                    .map(str::to_owned),
+            );
+        }
         let mut graph = Graph {
             private: strings(&data["private"])?.into_iter().collect(),
             imports: m.linking.imports.clone(),
@@ -233,9 +243,25 @@ impl Dialogs {
         let mut sites = candidates(recipes)?;
         let mut staged = BTreeMap::new();
         let mut indexed = BTreeMap::new();
-        if graph.pending.keys().any(|p| p.contains('.')) {
+        let mut forms = BTreeMap::new();
+        if graph.pending.keys().any(|p| p.contains('.'))
+            || evidence.iter().any(|s| s.starts_with("StockForm49\t"))
+        {
             let script = format!("{}\n{}", m.output.code, m.output.runtime.frames.script);
             if let Ok(index) = builder_surfaces::records::Index::parse(&script) {
+                for path in graph.pending.keys().filter(|p| !p.contains('.')) {
+                    if evidence
+                        .iter()
+                        .any(|s| s.starts_with(&format!("StockForm49\tDialog\t{path}\t")))
+                    {
+                        if let Some(plan) = constructor(data, path)
+                            .ok()
+                            .and_then(|body| index.stock_form(path, &body, &evidence, &graph))
+                        {
+                            forms.insert(path.clone(), plan);
+                        }
+                    }
+                }
                 for path in graph.pending.keys().filter(|p| p.contains('.')) {
                     let Some(recipe) = recipes["dialogs"][path].as_str() else {
                         continue;
@@ -335,6 +361,24 @@ impl Dialogs {
                 },
             );
             recurring.insert(path, roster.cells);
+        }
+        for (path, (worker, form)) in forms {
+            if graph
+                .attach_form(&path, &worker, &form, &mut result)
+                .is_some()
+            {
+                out.windows.insert(
+                    path.clone(),
+                    Dialog {
+                        builder: true,
+                        builder_surface: true,
+                        private: true,
+                        conditional: form.names(),
+                        ..Default::default()
+                    },
+                );
+                recurring.insert(path, form.cells);
+            }
         }
         for (index, note) in result.edits.drain(..) {
             out.edits.push((evidence[index].clone(), note));

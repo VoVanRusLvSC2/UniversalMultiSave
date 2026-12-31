@@ -98,6 +98,11 @@ fn heterogeneous_cells_use_actual_addresses_and_order() {
     ];
     graph.pending.insert(WINDOW.into(), 0);
     let mut out = Output::default();
+    assert!(graph
+        .attach_indexed(WINDOW, &name, &plan.roster, &rows, &mut out)
+        .is_none());
+    assert!(out.code.is_empty() && out.edits.is_empty());
+    graph.builders.insert(WINDOW.into());
     graph
         .attach_indexed(WINDOW, &name, &plan.roster, &rows, &mut out)
         .unwrap();
