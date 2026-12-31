@@ -38,6 +38,8 @@ use phases::stream;
 mod active;
 #[path = "support/camera.rs"]
 mod camera;
+#[path = "support/captions.rs"]
+mod captions;
 #[path = "support/dialogs.rs"]
 mod dialogs;
 #[path = "support/library.rs"]
@@ -277,6 +279,7 @@ fn main() -> io::Result<()> {
                 .map_err(invalid)?;
         }
         camera::verify(&data, &words, &rows)?;
+        captions::verify(&words, &rows)?;
         ums_galaxy::transfer::registry::packed::speed::verify(&words, &rows).map_err(invalid)?;
         persistent::verify(&words, &rows)?;
         library::grid_handlers(&data, &words, &rows)?;

@@ -236,6 +236,18 @@ bool UMSX_ControlPayload(string key) {
         DataTableSetString(true,"UMS.VerifyError","Invalid control mask "+field+" "+IntToString(bits));
         return false;
     }
+    // Older UMS12 captions have neither field. Never turn a truncated
+    // running record into a completed writeout by defaulting its time to zero.
+    if ((bits&67108864)!=0 && (UMS_LoadBool(field+"Timed55") ||
+        UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+field+"Left55"))) {
+        if ((bits&(16|134217728))!=(16|134217728) || !UMS_LoadBool(field+"67108864") ||
+            !UMS_LoadBool(field+"Timed55") ||
+            !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+field+"Left55") ||
+            UMS_LoadReal(field+"Left55")<0.0 || UMS_LoadReal(field+"Left55")>UMS_LoadReal(field+"134217728")) {
+            DataTableSetString(true,"UMS.VerifyError","Invalid caption time "+field);
+            return false;
+        }
+    }
     // Zero inherits the initial state, one and two are explicit off/on.
     if (gray<0 || gray>2) {
         DataTableSetString(true,"UMS.VerifyError","Invalid desaturation "+key+" "+IntToString(gray));
@@ -368,6 +380,8 @@ void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) 
     string edit;
     bool expectedChecked;
     int expectedBlend;
+    fixed writeDuration;
+    fixed writeLeft;
     bool liveEdit=DialogControlGetType(id)==c_triggerControlTypeEditBox && UMSX_StandardControl(id);
     m=m+"Prop";
     if (save) {
@@ -467,7 +481,39 @@ void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) 
         else { UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyTextWriteout,pg,UMS_LoadBool(k+"67108864")); }
     }
     if ((bits&16)!=0) {
-        if (save) { UMS_SaveText(k+"16",DataTableGetText(true,m+"16")); }
+        if (save) {
+            UMS_SaveText(k+"16",DataTableGetText(true,m+"16"));
+            if ((bits&(67108864|134217728))==(67108864|134217728) &&
+                DataTableGetBool(true,m+"67108864") && DataTableValueExists(true,m+"Write55")) {
+                writeDuration=DataTableGetFixed(true,m+"134217728");
+                writeLeft=writeDuration-(UMSX_WriteoutTime()-DataTableGetFixed(true,m+"Write55"));
+                if (writeLeft<0.0) { writeLeft=0.0; }
+                if (writeLeft>writeDuration) { writeLeft=writeDuration; }
+                UMS_SaveBool(k+"Timed55",true);
+                UMS_SaveReal(k+"Left55",writeLeft);
+            }
+        }
+        else if ((bits&(67108864|134217728))==(67108864|134217728) && UMS_LoadBool(k+"Timed55")) {
+            writeDuration=UMS_LoadReal(k+"134217728");
+            writeLeft=UMS_LoadReal(k+"Left55");
+            // Temporary native settings apply only to this replay. Keep the
+            // author's journal intact for the next text assignment.
+            if (writeLeft==0.0) {
+                DialogControlSetPropertyAsBool(id,c_triggerControlPropertyTextWriteout,pg,false);
+            }
+            else if (writeLeft<writeDuration) {
+                DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyTextWriteoutDuration,pg,writeLeft);
+                uxUnknown+=1;
+            }
+            UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,UMS_LoadText(k+"16"));
+            if (writeLeft==0.0) {
+                DialogControlSetPropertyAsBool(id,c_triggerControlPropertyTextWriteout,pg,true);
+            }
+            else if (writeLeft<writeDuration) {
+                DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyTextWriteoutDuration,pg,writeDuration);
+            }
+            DataTableSetFixed(true,m+"Write55",UMSX_WriteoutTime()-(writeDuration-writeLeft));
+        }
         else { UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,UMS_LoadText(k+"16")); }
     }
     if ((bits&32)!=0) {

@@ -27,6 +27,7 @@ export function stockControls() {
         for (const p of group) seat(id, p)[key] = value;
     };
     const game = vm.createContext({
+        uxSceneFrozen: false, uxSceneStamp: 0, uxWriteoutHeld55: 0, GameGetMissionTime: () => 0,
         pages: [], picks: [], c_invalidDialogId: -1, c_invalidDialogControlId: -1,
         c_maxPlayers: 3, c_playerTypeUser: 1, c_playerStatusActive: 1,
         libA55E0401_gv_ums_src: 1, libA55E0401_gv_ums_sec: "live",
@@ -92,7 +93,7 @@ export function stockControls() {
         }
     }
     load(trackedSource, [
-        "UMSX_FadeIO UMSX_FadePayload UMSX_ControlPayload UMSX_UIFlags UMSX_ApplyFlags UMSX_Mismatch",
+        "UMSX_SceneNow UMSX_WriteoutTime UMSX_FadeIO UMSX_FadePayload UMSX_ControlPayload UMSX_UIFlags UMSX_ApplyFlags UMSX_Mismatch",
         "UMSX_ObserveText UMSX_ObserveColor UMSX_ObserveString UMSX_RememberImage UMSX_RememberText",
         "UMSX_ObserveInt UMSX_ObserveFixed UMSX_ObserveBool",
         "UMSX_DialogControlSetPropertyAsInt UMSX_DialogControlSetPropertyAsFixed UMSX_DialogControlSetPropertyAsBool",

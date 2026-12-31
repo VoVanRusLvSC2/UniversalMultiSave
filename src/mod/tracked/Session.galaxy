@@ -175,9 +175,15 @@ unit[uxSoundCapacity] uxSoundHost;
 // Keep author pauses independent of the temporary checkpoint hold.
 bool uxSceneFrozen;
 fixed uxSceneStamp;
+fixed uxWriteoutHeld55;
 fixed UMSX_SceneNow() {
     if (uxSceneFrozen) { return uxSceneStamp; }
     return GameGetMissionTime();
+}
+
+// Unlike per-sound slots, labels have no bounded registry to walk at release.
+fixed UMSX_WriteoutTime() {
+    return UMSX_SceneNow()-uxWriteoutHeld55;
 }
 
 void UMSX_SoundSetVolume(sound value,fixed volume) {
@@ -297,6 +303,7 @@ void UMSX_HoldScene(bool pause) {
     }
     else if (!pause && uxSceneFrozen) {
         shift=GameGetMissionTime()-uxSceneStamp;
+        uxWriteoutHeld55+=shift;
         uxSceneFrozen=false;
     }
     while (i<uxSoundCapacity) {

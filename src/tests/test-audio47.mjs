@@ -12,7 +12,7 @@ const src=trackedSource;
 let last;
 const bank=new Map();
 const a={
-  uxSoundCapacity:Number(src.match(/const int uxSoundCapacity=(\d+);/)[1]),uxHeld:true,uxSceneFrozen:false,uxSceneStamp:0,uxSkipped:0,c_maxPlayers:3,uxSoundWatch:1,uxNewSound:-1,
+  uxSoundCapacity:Number(src.match(/const int uxSoundCapacity=(\d+);/)[1]),uxHeld:true,uxSceneFrozen:false,uxSceneStamp:0,uxWriteoutHeld55:0,uxSkipped:0,c_maxPlayers:3,uxSoundWatch:1,uxNewSound:-1,
   GameGetMissionTime:()=>20,IntToString:String,UMS_GetMappedPlayer:p=>3-p,
   PlayerGroupEmpty:()=>[],PlayerGroupCopy:p=>p.slice(),PlayerGroupHasPlayer:(pg,p)=>pg.includes(p),
   PlayerGroupAdd:(pg,p)=>pg.push(p),SoundLastPlayed:()=>last,TriggerExecute(){},
@@ -33,7 +33,7 @@ for(const [type,def] of [["Unit",null],["Point",null],["Real",0],["SoundLink",nu
   a["UMS_Save"+type]=(k,v)=>bank.set(k,v);
   a["UMS_Load"+type]=k=>bank.get(k)??def;
 }
-for(const name of ["SceneNow","SoundStop","SoundStopAllTriggerSounds","SoundDone","SoundPause","SoundSetVolume","SoundSetOffset","SoundSetPosition","SoundAttachUnit","HoldScene","RecordSound","SoundPlayOnUnit","SoundPlayOnUnitForPlayer","SoundPlayAtPoint","SoundPlayAtPointForPlayer","SoundSlot","ReplayedSound","SoundPlayForPlayer","SoundPlay","SceneIO"]){
+for(const name of ["SceneNow","WriteoutTime","SoundStop","SoundStopAllTriggerSounds","SoundDone","SoundPause","SoundSetVolume","SoundSetOffset","SoundSetPosition","SoundAttachUnit","HoldScene","RecordSound","SoundPlayOnUnit","SoundPlayOnUnitForPlayer","SoundPlayAtPoint","SoundPlayAtPointForPlayer","SoundSlot","ReplayedSound","SoundPlayForPlayer","SoundPlay","SceneIO"]){
   const body=src.match(new RegExp("^\\w+ UMSX_"+name+"\\(([^)]*)\\) \\{[^]*?^\\}","m"));
   assert(body,name);
   if(packed) assert.equal(packed.split(normalize(body[0])).length,2,"Missing or duplicate packed "+name);
@@ -167,7 +167,9 @@ a.UMSX_SoundPlay("paused",[1],1,8);
 a.UMSX_SoundPause(last,true);
 a.uxHeld=true;
 a.UMSX_HoldScene(true);
+const frozenWriteout=a.UMSX_WriteoutTime();
 a.GameGetMissionTime=()=>54;
+assert.equal(a.UMSX_WriteoutTime(),frozenWriteout);
 bank.clear();bank.set("Audio25",1);
 a.UMSX_SceneIO(true);
 assert.equal(bank.get("Fx25_0t"),2);
@@ -180,6 +182,7 @@ a.UMSX_HoldScene(false);
 assert.deepEqual(messages,[[[2],1,"Ready"]]);
 assert.equal(a.uxCaptionEnd[2],72);
 a.GameGetMissionTime=()=>68;
+assert.equal(a.UMSX_WriteoutTime(),frozenWriteout+3);
 bank.clear();
 a.UMSX_SceneIO(true);
 assert.equal(bank.get("Fx25_0t"),5);

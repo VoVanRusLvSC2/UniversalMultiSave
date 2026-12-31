@@ -17943,6 +17943,7 @@
                             if (DataTableValueExists(true,k)) { DataTableSetInt(true,k,DataTableGetInt(true,k)|bit); }
                             else { DataTableSetInt(true,k,bit); }
                             DataTableSetBool(true,k+IntToString(bit),value);
+                            if (bit==67108864) { DataTableValueRemove(true,k+"Write55"); }
                         }
                         p+=1;
                     }
@@ -17981,6 +17982,7 @@
                             if (DataTableValueExists(true,k)) { DataTableSetInt(true,k,DataTableGetInt(true,k)|bit); }
                             else { DataTableSetInt(true,k,bit); }
                             DataTableSetFixed(true,k+IntToString(bit),value);
+                            if (bit==134217728) { DataTableValueRemove(true,k+"Write55"); }
                         }
                         p+=1;
                     }
@@ -18028,6 +18030,7 @@
                         p+=1;
                     }
                 }
+                fixed UMSX_WriteoutTime();
                 void UMSX_ObserveText(int id,int property,playergroup pg,text value) {
                     int p=1;
                     int bit=0;
@@ -18040,6 +18043,11 @@
                             if (DataTableValueExists(true,k)) { DataTableSetInt(true,k,DataTableGetInt(true,k)|bit); }
                             else { DataTableSetInt(true,k,bit); }
                             DataTableSetText(true,k+IntToString(bit),value);
+                            // A new caption replaces the old timing, including a cleared caption.
+                            if ((DataTableGetInt(true,k)&amp;(67108864|134217728))==(67108864|134217728)
+                                &amp;&amp; DataTableGetBool(true,k+"67108864") &amp;&amp; DataTableGetFixed(true,k+"134217728")&gt;=0.0) {
+                                DataTableSetFixed(true,k+"Write55",UMSX_WriteoutTime());
+                            }
                         }
                         p+=1;
                     }
@@ -18266,10 +18274,10 @@
                     if (id&gt;0) {
                         ums_resetControl(id);
                         UMSX_InitialLayout(id,w,h,anchor,dx,dy,tint!=ColorWithAlpha(0,0,0,0),tint);
-                        UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),caption);
-                        // NativeLib writes the duration only when the effect is enabled.
+                        // Record the constructor settings before timestamping the first caption.
                         UMSX_ObserveBool(id,c_triggerControlPropertyTextWriteout,PlayerGroupAll(),writeout);
                         if (writeout) { UMSX_ObserveFixed(id,c_triggerControlPropertyTextWriteoutDuration,PlayerGroupAll(),duration); }
+                        UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),caption);
                     }
                     return id;
                 }
@@ -18807,6 +18815,18 @@
                         DataTableSetString(true,"UMS.VerifyError","Invalid control mask "+field+" "+IntToString(bits));
                         return false;
                     }
+                    // Older UMS12 captions have neither field. Never turn a truncated
+                    // running record into a completed writeout by defaulting its time to zero.
+                    if ((bits&amp;67108864)!=0 &amp;&amp; (UMS_LoadBool(field+"Timed55") ||
+                        UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+field+"Left55"))) {
+                        if ((bits&amp;(16|134217728))!=(16|134217728) || !UMS_LoadBool(field+"67108864") ||
+                            !UMS_LoadBool(field+"Timed55") ||
+                            !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+field+"Left55") ||
+                            UMS_LoadReal(field+"Left55")&lt;0.0 || UMS_LoadReal(field+"Left55")&gt;UMS_LoadReal(field+"134217728")) {
+                            DataTableSetString(true,"UMS.VerifyError","Invalid caption time "+field);
+                            return false;
+                        }
+                    }
                     // Zero inherits the initial state, one and two are explicit off/on.
                     if (gray&lt;0 || gray&gt;2) {
                         DataTableSetString(true,"UMS.VerifyError","Invalid desaturation "+key+" "+IntToString(gray));
@@ -18939,6 +18959,8 @@
                     string edit;
                     bool expectedChecked;
                     int expectedBlend;
+                    fixed writeDuration;
+                    fixed writeLeft;
                     bool liveEdit=DialogControlGetType(id)==c_triggerControlTypeEditBox &amp;&amp; UMSX_StandardControl(id);
                     m=m+"Prop";
                     if (save) {
@@ -19038,7 +19060,39 @@
                         else { UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyTextWriteout,pg,UMS_LoadBool(k+"67108864")); }
                     }
                     if ((bits&amp;16)!=0) {
-                        if (save) { UMS_SaveText(k+"16",DataTableGetText(true,m+"16")); }
+                        if (save) {
+                            UMS_SaveText(k+"16",DataTableGetText(true,m+"16"));
+                            if ((bits&amp;(67108864|134217728))==(67108864|134217728) &amp;&amp;
+                                DataTableGetBool(true,m+"67108864") &amp;&amp; DataTableValueExists(true,m+"Write55")) {
+                                writeDuration=DataTableGetFixed(true,m+"134217728");
+                                writeLeft=writeDuration-(UMSX_WriteoutTime()-DataTableGetFixed(true,m+"Write55"));
+                                if (writeLeft&lt;0.0) { writeLeft=0.0; }
+                                if (writeLeft&gt;writeDuration) { writeLeft=writeDuration; }
+                                UMS_SaveBool(k+"Timed55",true);
+                                UMS_SaveReal(k+"Left55",writeLeft);
+                            }
+                        }
+                        else if ((bits&amp;(67108864|134217728))==(67108864|134217728) &amp;&amp; UMS_LoadBool(k+"Timed55")) {
+                            writeDuration=UMS_LoadReal(k+"134217728");
+                            writeLeft=UMS_LoadReal(k+"Left55");
+                            // Temporary native settings apply only to this replay. Keep the
+                            // author's journal intact for the next text assignment.
+                            if (writeLeft==0.0) {
+                                DialogControlSetPropertyAsBool(id,c_triggerControlPropertyTextWriteout,pg,false);
+                            }
+                            else if (writeLeft&lt;writeDuration) {
+                                DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyTextWriteoutDuration,pg,writeLeft);
+                                uxUnknown+=1;
+                            }
+                            UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,UMS_LoadText(k+"16"));
+                            if (writeLeft==0.0) {
+                                DialogControlSetPropertyAsBool(id,c_triggerControlPropertyTextWriteout,pg,true);
+                            }
+                            else if (writeLeft&lt;writeDuration) {
+                                DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyTextWriteoutDuration,pg,writeDuration);
+                            }
+                            DataTableSetFixed(true,m+"Write55",UMSX_WriteoutTime()-(writeDuration-writeLeft));
+                        }
                         else { UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,UMS_LoadText(k+"16")); }
                     }
                     if ((bits&amp;32)!=0) {
@@ -19983,11 +20037,17 @@
                 // Keep author pauses independent of the temporary checkpoint hold.
                 bool uxSceneFrozen;
                 fixed uxSceneStamp;
+                fixed uxWriteoutHeld55;
                 fixed UMSX_SceneNow() {
                     if (uxSceneFrozen) { return uxSceneStamp; }
                     return GameGetMissionTime();
                 }
                 
+                // Unlike per-sound slots, labels have no bounded registry to walk at release.
+                fixed UMSX_WriteoutTime() {
+                    return UMSX_SceneNow()-uxWriteoutHeld55;
+                }
+
                 void UMSX_SoundSetVolume(sound value,fixed volume) {
                     int i=UMSX_SoundSlot(value)-1;
                     if (value==null) { return; }
@@ -20105,6 +20165,7 @@
                     }
                     else if (!pause &amp;&amp; uxSceneFrozen) {
                         shift=GameGetMissionTime()-uxSceneStamp;
+                        uxWriteoutHeld55+=shift;
                         uxSceneFrozen=false;
                     }
                     while (i&lt;uxSoundCapacity) {

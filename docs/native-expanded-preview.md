@@ -2,6 +2,14 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3414
+
+Four hero-selection captions in Zombie Fallen start with a 0.2-second writeout. Loading a completed caption used to submit it with the original animation enabled again. UMS now timestamps caption assignments separately for each player when both writeout settings are known. Checkpoint I/O is excluded from that clock. Completed captions are submitted with writeout disabled, then the authored mode returns for the next text change. Active captions use the remaining interval for the replay and restore the original duration for subsequent assignments. Character position is still estimated. A mid-animation change to the mode or duration invalidates the timestamp until another text assignment.
+
+UMS12 reads older captions without timing metadata using the prior behavior. The optional time and presence fields are checked together. The 12 rebuilt maps kept their R3413 binding signatures. All 9,291 fields matched. Partial stayed at 142, with no missing fields, downgrades, new Partial, Blocked, Unsupported or Unstable results. Escape retained 14 Partial and zero blocked handlers.
+
+All packages passed startup, handler and field checks, empty UI replay and clock replay. The Rust audit checks the delivered writeout routines for maps reporting animated captions. The previous Zombie Fallen package failed the new check on the outdated caption observer and the rebuilt package passed. From `src`, run `node tests/test-writeout55.mjs` to simulate 100 rollbacks with seat swaps, empty captions, resaves, missing timing data and subsequent text changes. All 938 Rust tests and 12 JavaScript test scripts passed. The native renderer and Battle.net remain untested.
+
 ## Native Windows batch R3413
 
 The Rust startup proof now follows a native unit-model control from its creator to a literal array slot in a permanent window. It requires both the camera and the unit link to be set for all seats before publication. It rejects ambiguous cursor consumers, unverified listeners, unknown calls and destructive writes. Native models use the stock geometry and flag path. XML controls remain excluded. The loader requires both string payloads and compares the mapped setter journals after replay. This verifies the selected unit and camera. The engine's rendered pose remains unverified.
