@@ -815,7 +815,7 @@ pub(super) fn verify_with_layouts(
             let kind = facts
                 .split('\t')
                 .nth(1)
-                .filter(|k| matches!(*k, "1" | "2"))
+                .filter(|k| matches!(*k, "1" | "2" | "4" | "5"))
                 .ok_or_else(|| invalid(format!("Unknown actor factory for {path}")))?;
             Some((
                 format!("UMSV47_Save(k,{path});"),

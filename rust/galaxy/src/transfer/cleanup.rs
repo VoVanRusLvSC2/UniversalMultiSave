@@ -26,6 +26,32 @@ fn index(w: Words) -> bool {
     }
 }
 
+// A unit owner may be used as an index only on the explicit-clear path.
+// There we retain the original expressions and their evaluation count.
+fn tracked_index(w: Words) -> bool {
+    index(w) || matches!(w, ["UnitGetOwner", "(", unit, ")"] if ident(unit))
+}
+
+fn static_transform(message: &str) -> bool {
+    let Some(command) = message.strip_prefix('"').and_then(|s| s.strip_suffix('"')) else {
+        return false;
+    };
+    let Some((op, values)) = command.split_once(' ') else {
+        return false;
+    };
+    match op {
+        "SetTintColor" => {
+            let mut rgb = values.split(',');
+            (0..3).all(|_| rgb.next().is_some_and(|s| s.parse::<u8>().is_ok()))
+                && rgb.next().is_none()
+        }
+        "SetScale" => values
+            .parse::<f64>()
+            .is_ok_and(|v| v.is_finite() && v > 0.0),
+        _ => false,
+    }
+}
+
 // Walk backwards through immediate transforms of the same last-created
 // actor. Do not follow a cursor over a branch, a helper, or a yield.
 fn factory(tree: &Tree, mut pos: usize) -> Option<u8> {
@@ -40,7 +66,25 @@ fn factory(tree: &Tree, mut pos: usize) -> Option<u8> {
         }
         let args = &w[open + 1..pos - 2];
         match w[open - 1] {
+            "UMSV47_libNtve_gf_PlayAnimation" => {
+                let [LAST, "(", ")", ",", "c_animNameDefault", ",", props, ",", "c_animFlagPlayForever", ",", "c_animTimeDefault"] =
+                    args
+                else {
+                    return None;
+                };
+                if !props.starts_with('"') || props.len() < 3 {
+                    return None;
+                }
+                pos = open - 1;
+            }
             SEND => {
+                if let [LAST, "(", ")", ",", message] = args {
+                    if !static_transform(message) {
+                        return None;
+                    }
+                    pos = open - 1;
+                    continue;
+                }
                 let [LAST, "(", ")", ",", "libNtve_gf_SetHeight" | "libNtve_gf_SetScale", "(", numbers @ .., ")"] =
                     args
                 else {
@@ -56,6 +100,19 @@ fn factory(tree: &Tree, mut pos: usize) -> Option<u8> {
                 pos = open - 1;
             }
             name => {
+                if let [host, ",", link, ",", socket] = args {
+                    if ident(host)
+                        && [link, socket]
+                            .iter()
+                            .all(|v| v.starts_with('"') && v.len() > 2)
+                    {
+                        match name {
+                            "UMSV47_libNtve_gf_AttachActorToUnit" => return Some(4),
+                            "UMSV47_libNtve_gf_AttachModelToUnit" => return Some(5),
+                            _ => {}
+                        }
+                    }
+                }
                 let [link, ",", point @ ..] = args else {
                     return None;
                 };
@@ -75,6 +132,7 @@ fn factory(tree: &Tree, mut pos: usize) -> Option<u8> {
 struct Proof {
     kind: u8,
     writes: usize,
+    explicit: usize,
     // Token index of each callee and the side-effect-free lvalue to clear.
     releases: Vec<(usize, String)>,
 }
@@ -84,18 +142,24 @@ impl Proof {
             "{TAG}{path}\t{width}\t{}\t{}\t{}",
             self.kind,
             self.writes,
-            self.releases.len()
+            self.releases.len() + self.explicit
         )
     }
 }
 
 fn prove(tree: &Tree, path: &str, skip: &[Range<usize>]) -> Option<Proof> {
     let w = tree.w;
-    let mut uses = tree.uses(path, "actor", skip, index)?.into_iter();
+    let mut uses = tree.uses(path, "actor", skip, tracked_index)?.into_iter();
     let mut kind = None;
     let mut writes = 0;
     let mut releases = vec![];
+    let mut explicit = 0;
+    let mut needs_clear = false;
     while let Some((i, end)) = uses.next() {
+        if w[i - 1] == "(" && matches!(w.get(end..end + 3), Some(["==" | "!=", "null", ")"])) {
+            needs_clear = true;
+            continue;
+        }
         if w.get(end..end + 5) == Some(&["=", LAST, "(", ")", ";"]) {
             let k = factory(tree, i)?;
             if kind.replace(k).is_some_and(|prior| prior != k) {
@@ -104,7 +168,8 @@ fn prove(tree: &Tree, path: &str, skip: &[Range<usize>]) -> Option<Proof> {
             writes += 1;
             continue;
         }
-        let (call, after) = if tree.packed {
+        let direct = i >= 3 && matches!(w[i - 3], "{" | "}" | ";") && w[i - 2..i] == [SEND, "("];
+        let (call, after) = if tree.packed && !direct {
             let (rhs, after) = uses.next()?;
             if !matches!(w[i - 1], "{" | "}" | ";")
                 || rhs != end + 3
@@ -115,7 +180,7 @@ fn prove(tree: &Tree, path: &str, skip: &[Range<usize>]) -> Option<Proof> {
             }
             (end + 1, after)
         } else {
-            if i < 3 || !matches!(w[i - 3], "{" | "}" | ";") || w[i - 2..i] != [SEND, "("] {
+            if !direct {
                 return None;
             }
             (i - 2, end)
@@ -131,14 +196,38 @@ fn prove(tree: &Tree, path: &str, skip: &[Range<usize>]) -> Option<Proof> {
         {
             return None;
         }
+        // Never introduce an earlier clear if the map observes nullness.
+        // Consume an existing clear only for the identical, adjacent lvalue.
+        if direct {
+            let next = close + 2;
+            let eq = next + end - i;
+            if w.get(next..eq) == Some(&w[i..end]) && w.get(eq..eq + 3) == Some(&["=", "null", ";"])
+            {
+                if uses.next()? != (next, eq) {
+                    return None;
+                }
+                explicit += 1;
+                continue;
+            }
+            if tree.packed {
+                return None;
+            }
+        }
+        if w[i..end].contains(&"(") {
+            return None;
+        }
         releases.push((call, w[i..end].concat()));
     }
-    if releases.is_empty() {
+    if (releases.is_empty() && explicit == 0) || (needs_clear && !releases.is_empty()) {
+        return None;
+    }
+    if matches!(kind, Some(4 | 5)) && !releases.is_empty() {
         return None;
     }
     Some(Proof {
         kind: kind?,
         writes,
+        explicit,
         releases,
     })
 }
@@ -229,7 +318,7 @@ pub fn verify<'a>(
             return Err("Invalid effect proof".into());
         };
         let k = kind.parse::<u8>().map_err(|e| e.to_string())?;
-        if !matches!(k, 1 | 2)
+        if !matches!(k, 1 | 2 | 4 | 5)
             || !width.parse::<usize>().is_ok_and(|n| n > 0)
             || !path.ends_with("[i0]")
             || !plan.visual_paths.insert(path.replace("[i0]", "[]"))
@@ -291,12 +380,55 @@ mod tests {
         )
         .unwrap();
         let (kind, line) = all.get(PATH)?;
-        assert_eq!(*kind, 2);
+        assert_eq!(
+            *kind,
+            if code.contains("AttachModelToUnit") {
+                5
+            } else {
+                2
+            }
+        );
         let packed = format!("{module}\n{worker}");
         let words = tokens(&packed).unwrap();
         let tree = Tree::new(&words, true).unwrap();
         assert_eq!(&prove(&tree, PATH, &[]).unwrap().line(PATH, "9"), line);
         Some(worker)
+    }
+    #[test]
+    fn guarded_destruction_preserves_explicit_clear_and_checks_every_use() {
+        let template = r#"
+          void publish(int i) {
+            UMSV47_libNtve_gf_CreateModelAtPoint("Orb",p);
+            UMSV47_ActorSend(libNtve_gf_ActorLastCreated(),"SetTintColor 255,255,0");
+            scene.pool[scene.count]=libNtve_gf_ActorLastCreated();
+          }
+          void finish(int i) {
+            if ((scene.pool[i]!=null)) {
+                UMSV47_ActorSend(scene.pool[i],"Destroy Immediate");
+                scene.pool[i]=null;
+            }
+          }"#;
+        assert!(lower_test(template).unwrap().ends_with(template));
+        let attached = template.replace("CreateModelAtPoint(\"Orb\",p)", "AttachModelToUnit(u,\"Glow\",\"Origin\")")
+            .replace("SetTintColor 255,255,0","SetScale 0.3")
+            .replace("scene.pool[scene.count]", "UMSV47_libNtve_gf_PlayAnimation(libNtve_gf_ActorLastCreated(),c_animNameDefault,\"Stand\",c_animFlagPlayForever,c_animTimeDefault);scene.pool[UnitGetOwner(u)]")
+            .replace("pool[i]", "pool[UnitGetOwner(u)]");
+        assert!(lower_test(&attached).unwrap().ends_with(&attached));
+        for bad in [
+            template.replace("pool[i]=null", "pool[j]=null"),
+            template.replace("scene.pool[i]=null;", ""),
+            template.replace(
+                "scene.pool[i]=null",
+                "Wait(1,c_timeGame);scene.pool[i]=null",
+            ),
+            template.replace("255,255,0", "256,0,1"),
+            template.replace("!=null", "==other"),
+            attached.replace("c_animFlagPlayForever", "c_animFlagNonLooping"),
+            attached.replace("UnitGetOwner", "NextIndex"),
+            attached.replace("AttachModelToUnit(u,", "AttachModelToUnit(Choose(),"),
+        ] {
+            assert!(lower_test(&bad).is_none(), "{bad}");
+        }
     }
     #[test]
     fn release_is_exact_and_preserves_opaque_uses() {

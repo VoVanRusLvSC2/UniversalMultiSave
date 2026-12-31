@@ -1910,6 +1910,12 @@ void UMSX_UnmountDialog(int id) {
     DataTableValueRemove(true,k+"args");
 }
 void UMSX_DialogDestroy(int id) {
+    string key="UMS47.DG."+IntToString(id);
+    int generation=0;
+    if (id>0) {
+        if (DataTableValueExists(true,key)) { generation=DataTableGetInt(true,key); }
+        DataTableSetInt(true,key,generation+1);
+    }
     UMSX_UnmountDialog(id);
     DialogDestroy(id);
 }
@@ -1975,6 +1981,7 @@ void UMSX_DialogMountIO(string key,int id,bool save) {
 }
 void UMSX_DialogDestroyAll() {
     uxDialogEpoch+=1;
+    DataTableSetInt(true,"UMS.ui.reset59",uxDialogEpoch);
     DataTableSetBool(true,"UMS47.ExternalUIRetired",true);
     DialogDestroyAll();
 }

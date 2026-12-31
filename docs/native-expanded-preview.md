@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3423
+
+Existing dialogs and their controls now compare a session-local generation witness before querying an old handle. The mod advances the dialog generation on observed destruction and the global epoch on a reset. A child additionally checks the control generation and the parent's child generation. A fresh game verifies portable state with its own IDs. Hidden retained dialogs keep their original generation. These checks do not provide a missing constructor or cover opaque third-party destruction.
+
+The Rust reference analysis also accepts a guarded effect when every destruction is immediately followed by clearing that exact slot. The original statements and their evaluation order are preserved. Supported actions include static tint and scale, attachment to a tracked unit, and the default looping animation. The unit is recovered from the bank and checked against the restored binding. An invalid attachment host fails capture before writing a misleading empty slot. Rendered animation phase is approximate.
+
+Run `cargo test -p ums-galaxy --lib transfer::cleanup` and `cargo test -p ums-recovery --test existing_ui --test cleanup_actors --test owned_voices`. The UI simulation covers repeated rollback, reuse of IDs, unrelated destruction, clearing children and changing session. The actor simulation tests 100 rollbacks per factory with a replacement host for attachments. The packed verifier checks the observed library and the transformed helper bodies. A test copy of KSP with a disabled dialog generation increment was rejected. A separate Star Party copy with an altered clear index also failed verification.
+
+All 12 packed maps retained 9,291 fields. Partial fields fell from 116 to 114. The two newly covered arrays in Star Party contain 21 point effects and 7 unit attachments at capacity. Only its binding signature changed. **Start a new checkpoint in the rebuilt Star Party map.** All 81 partial UI fields remain visible in the report. The batch covers script verification and simulations. SC2 gameplay and Battle.net remain untested.
+
 ## Native Windows batch R3422
 
 The Rust compiler now tracks actor arrays used only to hold point effects until removal. A shared reference walker checks array indices and record paths in the map, lifted workers and includes. Each assignment must follow a tracked factory. Copies, identity checks and unknown consumers keep the conservative path. Generated cleanup clears the exact slot after destruction. Saving rejects an unregistered live handle. Loading checks the factory type and the restored binding.

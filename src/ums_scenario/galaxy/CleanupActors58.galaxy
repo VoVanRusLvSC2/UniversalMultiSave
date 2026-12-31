@@ -1,10 +1,10 @@
 // A cleanup-only slot must either be explicitly empty or have a complete
-// point factory. A missing registry entry never represents a saved removal.
+// point or attachment factory. A missing registry entry never represents a saved removal.
 bool UMSV58_Closed(string key,int expected) {
     int slot=UMS_LoadInt(key);
     if (libA55E0401_gf_GuiGet("I"+key)!=IntToString(slot)) { return false; }
     if (slot==0) { return true; }
-    if (slot<1 || slot>2048 || (expected!=1 && expected!=2)) { return false; }
+    if (slot<1 || slot>2048 || (expected!=1 && expected!=2 && expected!=4 && expected!=5)) { return false; }
     return UMS_LoadInt("Visual47_"+IntToString(slot))==expected;
 }
 
@@ -12,6 +12,10 @@ void UMSV58_Capture(string key,actor value,int expected) {
     int i=UMSV47_Find(value);
     if (umsv47Lost || (value!=null && (i==0 || umsv47Kind[i]!=expected))) {
         DataTableSetString(true,"UMS.Block","Missing active effect "+key);
+        return;
+    }
+    if ((expected==4 || expected==5) && i>0 && (umsv47Host[i]==null || !UnitIsValid(umsv47Host[i]))) {
+        DataTableSetString(true,"UMS.Block","Missing effect host "+key);
         return;
     }
     UMSV47_Save(key,value);

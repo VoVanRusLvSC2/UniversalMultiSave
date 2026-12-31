@@ -675,7 +675,7 @@ impl Module {
                     plan.cleanup_actors.insert(f.path.clone(), *kind);
                     schema.add("cleanup-actor-58", &[Value::Text(receipt.clone())]);
                     report.push(receipt.clone());
-                    defaults.push(format!("Supported\tactor\t{}\tCleanup-only actor. Point factory, transform journal, explicit removal and replay handle checked. Rendered animation phase estimated.", f.path));
+                    defaults.push(format!("Supported\tactor\t{}\tCleanup-only actor. Factory, host or point, transform journal, removal and replay handle checked. Rendered animation phase estimated.", f.path));
                     continue;
                 }
                 if let Some(receipt) = voices.get(&f.path) {

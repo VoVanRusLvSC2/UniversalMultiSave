@@ -1,3 +1,20 @@
+// A recycled handle can have the same number, type, and parent. Keep this
+// generation witness in the local session only. A fresh game has new IDs.
+int UMSF59_Generation(string key) {
+    if (!DataTableValueExists(true,key)) { return 0; }
+    return DataTableGetInt(true,key);
+}
+
+string UMSF59_WindowStamp(int id) {
+    return IntToString(UMSF59_Generation("UMS.ui.reset59"))+"."+IntToString(UMSF59_Generation("UMS47.DG."+IntToString(id)));
+}
+
+string UMSF59_Binding(int parent,int control) {
+    string stamp=UMSF59_WindowStamp(parent);
+    if (control<=0) { return stamp; }
+    return stamp+"."+IntToString(UMSF59_Generation("UMS48.Children."+IntToString(parent)))+"."+IntToString(UMSF59_Generation("UMS47.G."+IntToString(control)));
+}
+
 // Only ordinary dialog slots opt in during refresh. More specialized
 // constructors can share a declaration hint and own a different binding.
 void UMSF50_ExistingWindow(string key,int id,bool check) {
@@ -18,12 +35,18 @@ bool UMSF50_Existing(string key,int id,bool control,int phase) {
     string parentKey="";
     string address;
     int parent=0;
+    int child=0;
     int state=1;
     bool valid=stamp!="" && revision!="";
+    if (control) { child=id; }
     // The control reset hook retires this anchor when an ID is reused.
     // Check the previous generation before querying any child properties.
     if (valid && phase!=0 && id>0 && DataTableValueExists(true,item)) {
-        valid=DataTableGetInt(true,item)==id;
+        parent=DataTableGetInt(true,item+".owner");
+        valid=DataTableGetInt(true,item)==id && parent>0
+            && DataTableValueExists(true,item+".birth")
+            && DataTableGetString(true,item+".birth")==UMSF59_Binding(parent,child)
+            && !DataTableValueExists(true,"UMS.ui.retired."+IntToString(parent));
         if (control) {
             address="UMS.anchor."+IntToString(id);
             valid=valid && DataTableValueExists(true,address)
@@ -52,6 +75,7 @@ bool UMSF50_Existing(string key,int id,bool control,int phase) {
         if (id>0) {
             DataTableSetInt(true,item,id);
             DataTableSetInt(true,item+".owner",parent);
+            DataTableSetString(true,item+".birth",UMSF59_Binding(parent,child));
         }
         if (control && id>0) {
             UMSX_LayoutParent(item+".anchor",id);

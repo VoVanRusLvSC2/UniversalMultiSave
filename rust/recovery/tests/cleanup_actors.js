@@ -25,6 +25,7 @@ for (const kind of [1,2]) {
     const pos=Point(3,5);
     let value=make("effect",pos);
     pos.x=11;
+    UMSV47_ActorSend(value,"SetTintColor 255,255,0");
     UMSV47_ActorSend(value,"SetScale 2");
     UMSV47_ActorSend(value,"SetHeight -10");
     UMSV47_Begin(true);
@@ -40,7 +41,7 @@ for (const kind of [1,2]) {
         check(UMSV47_Record("before") && UMSV58_Closed("before",kind));
         value=UMSV47_Load("before");
         check(UMSV47_Matches("before",value) && value===UMSV47_Load("before"));
-        check(live.size===1 && value.point.x===3 && value.messages.join()==="SetScale 2,SetHeight -10");
+        check(live.size===1 && value.point.x===3 && value.messages.join()==="SetTintColor 255,255,0,SetScale 2,SetHeight -10");
         if(n%2===0)value=UMSV58_End(value,"Destroy");
         UMSV47_Begin(false);
         value=UMSV47_Load("after");
@@ -52,6 +53,47 @@ for (const kind of [1,2]) {
     bank.delete("Iafter");
     check(!UMSV58_Closed("after",kind));
     check(errors.length===0);
+}
+const c_animNameDefault="Default", c_animFlagPlayForever=1, c_animTimeDefault=0;
+const libNtve_gf_PlayAnimation=(actor,name,props)=>actor.animation=props;
+const libNtve_gf_AttachActorToUnit=(host,model,socket)=>Object.assign(create(model,null),{host,socket});
+const libNtve_gf_AttachModelToUnit=libNtve_gf_AttachActorToUnit;
+const StringToInt=Number,UnitIsValid=u=>u.valid;
+let restored;
+const UMS_SaveUnit=(key,u)=>bank.set("R"+key,u.stable);
+const UMS_LoadUnit=key=>bank.get("R"+key)===restored.stable?restored:null;
+for(const kind of [4,5]){
+    const attach=kind===4?UMSV47_libNtve_gf_AttachActorToUnit:UMSV47_libNtve_gf_AttachModelToUnit;
+    const host={stable:7,valid:true};
+    UMSV47_Begin(false);
+    let value=attach(host,"Orb","Origin");
+    UMSV47_ActorSend(value,"SetScale 0.3");
+    UMSV47_libNtve_gf_PlayAnimation(value,"Default","Stand",1,0);
+    UMSV47_Begin(true);
+    UMSV58_Capture("attached",value,kind);
+    const key="Visual47_"+bank.get("Iattached");
+    check(UMSV47_Record("attached")&&UMSV58_Closed("attached",kind));
+    check(!UMSV58_Closed("attached",9-kind));
+    UMSV47_ActorSend(value,"Destroy Immediate");
+    value=null;
+    UMSV47_Begin(true);
+    UMSV58_Capture("cleared",value,kind);
+    for(let n=0;n<100;n++){
+        restored={stable:7,valid:true};
+        UMSV47_Begin(false);
+        value=UMSV47_Load("attached");
+        check(UMSV47_Matches("attached",value)&&UMSV47_Load("attached")===value);
+        check(live.size===1&&value.host===restored&&value.socket==="Origin");
+        check(value.animation==="Stand"&&value.messages.join()==="SetScale 0.3");
+        UMSV47_Begin(false);
+        check(UMSV47_Load("cleared")===null&&live.size===0);
+    }
+    bank.delete("R"+key);
+    check(!UMSV47_Record("attached")&&errors.length===0);
+    UMSV47_Begin(true);
+    host.valid=false;
+    UMSV58_Capture("invalid",attach(host,"Orb","Origin"),kind);
+    check(!bank.has("Iinvalid")&&errors.length===1&&errors.pop()[0]==="UMS.Block");
 }
 UMSV58_Capture("lost",{},1);
 check(!bank.has("Ilost") && errors.length===1 && errors[0][0]==="UMS.Block");

@@ -15,7 +15,10 @@ fn check(words: &[&str], source: &str, name: &str) -> io::Result<()> {
         .find_map(|(i, head)| {
             if head[1] != name
                 || head[2] != "("
-                || !matches!(head[0], "void" | "int" | "bool" | "fixed" | "sound")
+                || !matches!(
+                    head[0],
+                    "void" | "int" | "bool" | "fixed" | "sound" | "string"
+                )
             {
                 return None;
             }
@@ -34,6 +37,27 @@ fn check(words: &[&str], source: &str, name: &str) -> io::Result<()> {
 }
 
 pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
+    if words.contains(&"UMSF50_Existing") {
+        for name in ["UMSX_DialogDestroy", "UMSX_DialogDestroyAll"] {
+            check(words, CONTROLS, name)?;
+        }
+        // Map helpers pass through table observation, the bundled mod does not.
+        use ums_galaxy::presentation::{rewrite, Pass};
+        let template = rewrite(
+            include_str!("../../../../src/ums_scenario/galaxy/ExistingWidget50.galaxy"),
+            Pass::Table,
+        )
+        .map_err(invalid)?;
+        for name in [
+            "UMSF59_Generation",
+            "UMSF59_WindowStamp",
+            "UMSF59_Binding",
+            "UMSF50_ExistingWindow",
+            "UMSF50_Existing",
+        ] {
+            check(words, &template, name)?;
+        }
+    }
     if rows
         .iter()
         .any(|r| r.starts_with(ums_galaxy::transfer::voices::TAG))
