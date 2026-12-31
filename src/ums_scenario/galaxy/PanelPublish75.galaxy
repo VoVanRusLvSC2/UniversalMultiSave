@@ -1,0 +1,21 @@
+// Publication runs inside the existing, non-yielding builder. Session
+// handles are indexed by parent and site and never serialized to the bank.
+string UMSW75_Panel(int id) {
+    return "UMS.surface75."+IntToString(id)+".";
+}
+
+void UMSW75_Start(int id) {
+    if (id<=0) { return; }
+    DataTableSetInt(true,UMSW75_Panel(id)+"bits",0);
+}
+
+void UMSW75_Publish(int id,int child,int site) {
+    string addr=UMSW75_Panel(id);
+    int bits=DataTableGetInt(true,addr+"bits");
+    if (id<=0 || child<=0 || (bits&(1<<site))!=0 || DialogControlGetDialog(child)!=id) {
+        DataTableSetInt(true,addr+"bits",-1);
+        return;
+    }
+    DataTableSetInt(true,addr+IntToString(site),child);
+    DataTableSetInt(true,addr+"bits",bits|(1<<site));
+}

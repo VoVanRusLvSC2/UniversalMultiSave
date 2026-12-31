@@ -1,0 +1,123 @@
+// A recipe lists the possible child sites in source order. The saved
+// bitmap selects the path actually taken, without running any user code.
+int UMSF75_Type(string recipe,int n) {
+    string symbol=StringSub(recipe,n+1,n+1);
+    if (symbol=="I") { return c_triggerControlTypeImage; }
+    if (symbol=="L") { return c_triggerControlTypeLabel; }
+    if (symbol=="B") { return c_triggerControlTypeButton; }
+    return -1;
+}
+
+bool UMSF75_Error(string key,int phase,string reason) {
+    string message="Panel "+key+" "+reason;
+    if (phase<=1) { DataTableSetString(true,"UMS.Block",message); }
+    else { DataTableSetString(true,"UMS.VerifyError",message); }
+    return false;
+}
+
+int UMSF75_Button(string key,int id,int count) {
+    if (id<=0 || UMS_LoadInt(key+"link75")!=2) { return c_invalidDialogControlId; }
+    return DataTableGetInt(true,UMSW75_Panel(id)+IntToString(count-1));
+}
+
+bool UMSF75_Children(string key,int id,int button,string recipe,int required,int phase) {
+    int count=StringLength(recipe);
+    int bits=0;
+    int link=1;
+    int site=0;
+    int child=0;
+    int kind;
+    string slot;
+    string addr=UMSW75_Panel(id);
+    bool present=id>0;
+    if (phase==0) {
+        if (present) {
+            if (id<=0 || !DataTableValueExists(true,addr+"bits")) { return UMSF75_Error(key,phase,"missing publication"); }
+            bits=DataTableGetInt(true,addr+"bits");
+            if (button>0 && button==DataTableGetInt(true,addr+IntToString(count-1))) { link=2; }
+        }
+        UMS_SaveInt(key+"bits75",bits+1);
+        UMS_SaveInt(key+"link75",link);
+        UMS_SaveInt(key+"copy75",bits*2+link);
+    }
+    else {
+        if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+key+"Live")) { return UMSF75_Error(key,phase,"missing presence"); }
+        present=UMS_LoadBool(key+"Live");
+        bits=UMS_LoadInt(key+"bits75")-1;
+        link=UMS_LoadInt(key+"link75");
+        if (link<1 || link>2 || UMS_LoadInt(key+"copy75")!=bits*2+link) {
+            return UMSF75_Error(key,phase,"invalid membership");
+        }
+    }
+    if (!present) {
+        if (bits!=0 || link!=1 || (phase==2 && (id>0 || button>0))) { return UMSF75_Error(key,phase,"unexpected child"); }
+        return true;
+    }
+    if (bits<1 || bits>=(1<<count) || (bits&required)!=required) { return UMSF75_Error(key,phase,"invalid sites"); }
+    if (phase==1 && !UMSF49_WindowRecord(key)) { return UMSF75_Error(key,phase,"invalid constructor"); }
+    if (phase==2 && (id<=0 || button!=UMSF75_Button(key,id,count) || DataTableGetInt(true,addr+"bits")!=bits || !UMSF49_VerifyWindow(key,id))) {
+        return UMSF75_Error(key,phase,"window or event target");
+    }
+    if (phase==3) { UMSW75_Start(id); }
+    while (site<count) {
+        if ((bits&(1<<site))!=0) {
+            slot=key+"c75_"+IntToString(site);
+            kind=UMSF75_Type(recipe,site);
+            if (phase==3) {
+                child=UMSX_DialogControlCreate(id,kind);
+                if (child<=0) { return UMSF75_Error(slot,phase,"allocation"); }
+                UMSW75_Publish(id,child,site);
+                UMSX_Control(slot,child,false);
+                if (DataTableGetString(true,"UMS.VerifyError")!="") { return false; }
+            }
+            else if (phase==1) {
+                if (UMS_LoadInt(slot+"Raw48")!=kind+2 || !UMSF49_GraphControl(slot,0,0,kind,true)) {
+                    return UMSF75_Error(slot,phase,"incomplete record");
+                }
+            }
+            else {
+                child=DataTableGetInt(true,addr+IntToString(site));
+                if (child<=0 || DialogControlGetDialog(child)!=id || DialogControlGetType(child)!=kind) {
+                    return UMSF75_Error(slot,phase,"wrong child");
+                }
+                if (phase==0) {
+                    UMS_SaveInt(slot+"Raw48",kind+2);
+                    UMSX_StockPosition47(child);
+                    UMSX_Control(slot,child,true);
+                }
+                else {
+                    UMSX_CheckStock47(slot,child);
+                    if (!UMSF49_GraphControl(slot,child,id,kind,false)) { return false; }
+                }
+            }
+        }
+        site+=1;
+    }
+    return true;
+}
+
+void UMSF75_Retire(int id,int count) {
+    while (count>0) {
+        count-=1;
+        DataTableValueRemove(true,UMSW75_Panel(id)+IntToString(count));
+    }
+    DataTableValueRemove(true,UMSW75_Panel(id)+"bits");
+    UMSX_DialogDestroy(id);
+}
+
+// Stage a replacement before retiring the current instance. If construction
+// fails, leave the original in place for the emergency restore.
+int UMSF75_Replace(string key,int previous,string recipe,int required) {
+    int next=0;
+    if (UMS_LoadBool(key+"Live")) {
+        next=UMSF49_ResolveWindow(key,0);
+        if (next<=0) { return previous; }
+        if (!UMSF75_Children(key,next,0,recipe,required,3)) {
+            UMSF75_Retire(next,StringLength(recipe));
+            return previous;
+        }
+    }
+    if (previous>0) { UMSF75_Retire(previous,StringLength(recipe)); }
+    if (next<=0) { return c_invalidDialogId; }
+    return next;
+}

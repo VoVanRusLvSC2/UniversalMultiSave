@@ -290,6 +290,7 @@ fn local_alias_can_only_reach_a_factory_parent() {
 fn fixed_builder_still_calls_the_factory_only_for_a_missing_live_dialog() {
     let panel = "shop";
     let entries = Existing {
+        panels: BTreeMap::new(),
         events: Default::default(),
         copies: Default::default(),
         rosters: BTreeMap::new(),
@@ -338,6 +339,7 @@ fn fixed_builder_still_calls_the_factory_only_for_a_missing_live_dialog() {
 fn occupancy_survives_all_transfer_phases_without_duplicate_factories() {
     let path = "panels[i0]";
     let entries = Existing {
+        panels: BTreeMap::new(),
         events: Default::default(),
         copies: Default::default(),
         rosters: BTreeMap::new(),

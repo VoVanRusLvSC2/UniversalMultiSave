@@ -2,6 +2,14 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3441c
+
+The Rust compiler now links indexed windows to the stock controls created inside a waiting worker. It checks the owning slot, constructor calls, button assignment and wildcard click listener. A compact mask records which optional sites ran. A separate flag tracks whether the button was published to the script. On load, the worker gets the replacement window and the click handler sees the new button ID. The previous window survives an allocation failure. Other readers, unknown factories and incompatible indices prevent this optimization.
+
+Boss went from 19 Partial fields to 15 across two notification families. The 12 packaged maps went from 88 to 84 across 9,291 fields. No fields disappeared and no new Partial, Blocked, Unsupported or Unstable entries appeared. Only Boss changed its scenario schema, so start a fresh checkpoint for that build.
+
+The Galaxy simulation used mock engine calls for 400 repeated replacements, optional labels, unpublished buttons, invalid records, allocation failure and cleanup. The packed verifier rejected eight independently modified Boss scripts. Fade timing remains approximate. These checks do not cover editor compilation, SC2 gameplay or multiplayer.
+
 ## Native Windows batch R3440b
 
 Projected buttons can now use synchronous helper functions to compare the event control with a stored cell. Recovery identifies the readers. The Rust compiler traces unique direct calls back to the subscribed startup trigger and records the exact comparisons. The linked and packed checks follow generated immediate workers and reject resumed workers, ambiguous calls and escaped function references. Uncalled helpers require a separate check for incoming references, including those from map libraries.

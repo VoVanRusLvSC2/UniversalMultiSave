@@ -4,6 +4,7 @@
 use super::{surface, Analysis, Module, Output, Schedule};
 mod fixed;
 mod owners;
+mod panels;
 pub(super) use fixed::Window;
 use std::collections::BTreeMap;
 use ums_galaxy::{
@@ -15,6 +16,7 @@ use ums_galaxy::{
 
 #[derive(Default)]
 pub(super) struct Existing {
+    panels: BTreeMap<String, ums_galaxy::frames::panel_children::Panel>,
     events: BTreeMap<String, ums_galaxy::transfer::event_cursor::Event>,
     copies: BTreeMap<String, ums_galaxy::transfer::cursor_copies::Copy>,
     rosters: BTreeMap<String, fixed::Roster>,
@@ -234,7 +236,9 @@ impl Existing {
         self.handles.get(path).copied()
     }
     pub(super) fn codec(&self, path: &str) -> &'static str {
-        if self.events.contains_key(path) {
+        if self.panels.contains_key(path) {
+            "indexed-panel-75"
+        } else if self.events.contains_key(path) {
             "click-event-72"
         } else if self.copies.contains_key(path) {
             "click-cursor-64"
@@ -261,6 +265,7 @@ impl Existing {
             return Ok(());
         }
         lines.push(VALIDATE.into());
+        self.panel_helpers(lines);
         if self
             .checked_children
             .keys()
@@ -289,6 +294,7 @@ impl Existing {
             if f.kind != "Dialog"
                 || self.kind(&f.path) != Some("Dialog")
                 || self.builders.contains(&f.path)
+                || self.panels.contains_key(&f.path)
                 || self.rosters.contains_key(&f.path)
             {
                 continue;
@@ -302,6 +308,9 @@ impl Existing {
     pub(super) fn step(&self, plan: &Plan, row: &Row, index: bool) -> Result<Output, String> {
         if self.kind(&row.path) != Some(row.kind.as_str()) {
             return Err(format!("Missing existing UI origin for {}", row.path));
+        }
+        if let Some(panel) = self.panels.get(&row.path) {
+            return panels::step(panel, row, index);
         }
         if let Some(event) = self.events.get(&row.path) {
             return event.step(row);

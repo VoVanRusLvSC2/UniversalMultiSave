@@ -464,6 +464,17 @@ impl Module {
         } else {
             vec![]
         };
+        let excluded = &self.linking.imports | &plan.conflicts;
+        for entry in ui.existing.panel_workers(
+            frames,
+            &self.linking.marker_origin,
+            &cursors,
+            &schedule,
+            &excluded,
+        )? {
+            schema.add("panel-children-75", &[Value::Text(entry.clone())]);
+            report.push(entry);
+        }
         for cursor in cursors {
             schema.add("wait-dialog-cursor-70", &[Value::Text(cursor)]);
         }
