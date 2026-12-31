@@ -482,7 +482,7 @@ function umsRetainedWindows(sites,ctx) {
     if(!borrowed) return windows;
     for(const [key,[fn,members,body,stable,bars,seated]] of sites) {
         if(!recipes.has(key) || activations.get(text(fn.name))!==1 ||
-           members.some(id=>children.get(id)?.[0]!==key)) continue;
+           members.some(id=>(children.get(id) ?? ctx.pendingLabels.get(id))?.[0]!==key)) continue;
         const end=body.at(-1), outer=fn.body.statements;
         if(!outer.includes(end)) continue;
         // An implicit reference after publication can leak either handle.
@@ -497,12 +497,13 @@ function umsRetainedWindows(sites,ctx) {
         if(body.some((s,index)=>{
             if(seated && (seated.has(s) || seated.has(body[index+1]))) return false;
             if(bars && bars.settings.has(s)) return false;
+            if(ctx.labelSetup.has(expr(s))) return false;
             const e=expr(s);
             if(bindings.has(e)) {
                 if(binary(e)==="=") return ![key,...members].includes(text(e.left)) ||
                     call(e.right)!==(text(e.left)===key?"DialogLastCreated":"DialogControlLastCreated");
                 return !["libNtve_gf_CreateDialogItemButton","libNtve_gf_CreateDialogItemLabel","libNtve_gf_CreateDialogItemCheckBox"].includes(call(e)) ||
-                    !parent(e.arguments[0]) || !e.arguments.slice(1).every(stable) ||
+                    !parent(e.arguments[0]) || !e.arguments.slice(1).every(arg=>stable(arg) || ctx.journalCaptions.has(arg)) ||
                     (call(e)==="libNtve_gf_CreateDialogItemLabel" && text(e.arguments[8])!=="false");
             }
             if(create.has(call(e))) {

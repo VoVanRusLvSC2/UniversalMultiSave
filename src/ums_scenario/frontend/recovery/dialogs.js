@@ -65,6 +65,9 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     let destructive=false, rawDestroy=false;
     const destroys=[];
     let obtainsParent=false;
+    const journalCaptions=new Set(), labelSetup=new Set(), pendingLabels=new Map();
+    const captionInputs=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" &&
+        text(n.type)==="int" && !imports.has(text(n.name))).map(n=>text(n.name)));
     const eventReads=[], segmentSites=new Map(), conditionalSites=new Map(), retainedSites=new Map();
     let genericEvents=true;
     const lastReads=new Set();
@@ -338,6 +341,19 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             return value && value.end<=arg.pos ? constantInteger(value,{left:128},literalLocals) : null;
         }
         const stable=umsStableArgument({tag,text,locals,scalar,reads,call,available,pure});
+        // Only the caption is a replay input. Its journal is keyed by seat and
+        // window generation. Never substitute the live price on reconstruction.
+        function savedCaption(ctor) {
+            if (stamped || !withChildren || call(ctor)!=="libNtve_gf_CreateDialogItemLabel" ||
+                ctor.arguments.length!==10 || tag(ctor.arguments[8])!=="FalseKeyword" ||
+                !["StringExternal","StringToText","IntToText"].every(name=>available(name) && !imports.has(name) && !collisions.has(name))) return null;
+            const caption=ctor.arguments[6];
+            if (!umsCaptionTerm(caption,tag,text) || stable(caption)) return null;
+            return umsEveryNode(caption,n=>call(n)!=="IntToText" ||
+                (tag(n.arguments[0])==="Identifier" && !locals.has(text(n.arguments[0])) &&
+                 !collisions.has(text(n.arguments[0])) && captionInputs.has(text(n.arguments[0])))) ? caption : null;
+        }
+
         if(stamped && withChildren && genericEvents && !branch && !profileOnly)
             journalRows.push(...umsJournalRows(original,{tag,text,expr,call,binary,last,stable,locals,
                 available,collisions,constants:loopConstants,layerRows}));
@@ -784,10 +800,12 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                         const id=text(bind.left);
                         if (locals.has(id.split(".")[0]) || !bindable(id) || writes.get(id)!==1) continue;
                         if (text(ctor.arguments[0])!==key && !last(ctor.arguments[0],"DialogLastCreated")) continue;
+                        const stored=!suspends && !aliases.size && !assigned && !branch &&
+                            scalar.has(key) && scalar.has(id) && savedCaption(ctor);
                         const prior=block[j-1];
                         const exit=stamped && position.get(prior)+1===position.get(block[j]) && footprints.get(prior);
                         const argsAfterParent=ctor.arguments.slice(1).map(arg=>
-                            captions.has(arg) ? 'StringToText("")' : stable(arg) ? text(arg) :
+                            captions.has(arg) || stored===arg ? 'StringToText("")' : stable(arg) ? text(arg) :
                             dimension(arg) ?? literalArgument(arg) ?? umsLoopCoordinate(arg,prior,exit,original,locals,loopConstants,{tag,text,binary}));
                         if (argsAfterParent.some(value=>value===null)) continue;
                         // A direct LastCreated parent is the same dialog only
@@ -815,6 +833,19 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                             bindings.add(bind);
                             bindings.add(ctor);
                             members.push(id);
+                            if (stored) journalCaptions.add(stored);
+                            if (call(ctor)==="libNtve_gf_CreateDialogItemLabel" && !assigned) {
+                                // bindingAfter checked the cursor and consecutive stable arguments.
+                                for (const stmt of block.slice(j+1,childAt)) {
+                                    const action=expr(stmt), name=call(action);
+                                    if (!["libNtve_gf_SetDialogItemStyle","DialogControlSetEnabled",
+                                          "libNtve_gf_SetDialogItemBackgroundVisible"].includes(name) ||
+                                        action.arguments.length!==3 || imports.has(name) || collisions.has(name)) continue;
+                                    const group=action.arguments[name==="DialogControlSetEnabled" ? 1 : 2];
+                                    if (call(group)==="PlayerGroupAll" && !group.arguments.length &&
+                                        available("PlayerGroupAll") && !imports.has("PlayerGroupAll")) labelSetup.add(action);
+                                }
+                            }
                             const button=call(ctor)==="libNtve_gf_CreateDialogItemButton" && ctor.arguments.length===9;
                             const label=call(ctor)==="libNtve_gf_CreateDialogItemLabel" &&
                                 ctor.arguments.length===10 && text(ctor.arguments[8])==="false";
@@ -832,7 +863,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                                         available("PlayerGroupAll") && stable(value)) initialArt.add(handle);
                                 }
                             }
-                            closed=previouslyClosed && privateField(id);
+                            closed=!stored && previouslyClosed && privateField(id);
                         }
                         const args=[key,...argsAfterParent].join(", ");
                         const invoke=call(ctor)+"("+args+");";
@@ -842,13 +873,13 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                                 return "UMSX_Fade("+action.arguments.map(text).join(", ")+"); ";
                             return (placements.get(stmt) || text(action))+"; ";
                         });
-                        children.set(id,[key,assigned ? id+"="+invoke : invoke+" "+setters.join("")+id+"=DialogControlLastCreated();"]);
+                        (stored ? pendingLabels : children).set(id,[key,assigned ? id+"="+invoke : invoke+" "+setters.join("")+id+"=DialogControlLastCreated();"]);
                     }
                     // Retention is different from single-shot construction.
                     // Preserve the actual publication order for reverse cleanup.
                     if(!stamped && !aliases.size && members.length &&
                        position.get(block[stop-1])-position.get(block[i])===stop-1-i &&
-                       members.every(id=>children.get(id)?.[0]===key)) {
+                       members.every(id=>(children.get(id) ?? pendingLabels.get(id))?.[0]===key)) {
                         const family=block.slice(i,stop);
                         const bars=refresh && block[stop]===refresh.loop &&
                             umsMeterFamily(family,members,refresh,stable,locals,{tag,text,call,expr,binary,last,available});
@@ -1184,7 +1215,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const retainedWindows=initOnce && retainedSites.size && !obtainsParent && genericEvents &&
         destroys.every(n=>umsLocalDestroy(n,{tag,text,call,binary,expr,shadow,collisions})) ?
         umsRetainedWindows(retainedSites,{tag,text,call,binary,expr,refs,bindings,init:init[0],recipes,
-            activations,scalar,collisions,shadow,graphWrite,children,implicit,create,eventReads,functions}) : {};
+            activations,scalar,collisions,shadow,graphWrite,children,implicit,create,eventReads,functions,
+            journalCaptions,labelSetup,pendingLabels}) : {};
     const scrollWindows=scrollClaims!=="{}" && initOnce && !obtainsParent && genericEvents &&
         !collisions.has("c_invalidDialogControlId") && !collisions.has("c_invalidDialogId") ?
         umsStartupScroll(JSON.parse(scrollClaims),{tag,text,call,binary,expr,refs,init:init[0],recipes,
@@ -1246,5 +1278,5 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     for(const key of Object.keys(artPrivate)) {
         if(publishedArt.has(key)) dialogs[key]=artRecipes.get(key);
     }
-    return JSON.stringify({windowInputs:Object.fromEntries(windowInputs),scrollWindows,retainedWindows,conditionalWindows,layerRows,journalRows,detachedRows,selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
+    return JSON.stringify({journalLabels:Object.fromEntries(pendingLabels),windowInputs:Object.fromEntries(windowInputs),scrollWindows,retainedWindows,conditionalWindows,layerRows,journalRows,detachedRows,selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
 }

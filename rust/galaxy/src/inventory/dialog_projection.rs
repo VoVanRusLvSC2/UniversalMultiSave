@@ -103,6 +103,43 @@ pub fn normalize(json: &str, imports: &Names, hide: bool, scroll: bool) -> Resul
                 .filter(|(_, row)| row.as_array().is_some_and(|v| v.len() == 3)),
         );
     }
+    // A standalone label recipe has an empty caption. Install it only when
+    // the owner survived the cross-library checks and its journal covers
+    // the complete family. Otherwise retain the original live-only route.
+    let pending = take(&mut result, "journalLabels")?;
+    let mut families = std::collections::BTreeMap::<&str, Names>::new();
+    for (child, recipe) in &pending {
+        let owner = recipe[0].as_str().ok_or("Missing journal label owner")?;
+        families.entry(owner).or_default().insert(child.clone());
+    }
+    for (owner, mut labels) in families {
+        let Some(row) = safe.get(owner) else {
+            continue;
+        };
+        let members = row[2].as_array().ok_or("Missing retained members")?;
+        let mut seen = Names::new();
+        let complete = dialogs.contains_key(owner)
+            && !imports.contains(owner)
+            && !imports.contains("c_invalidDialogControlId")
+            && members.iter().all(|member| {
+                member.as_str().is_some_and(|id| {
+                    seen.insert(id.to_owned())
+                        && !imports.contains(id)
+                        && match children.get(id) {
+                            Some(recipe) => recipe[0] == owner,
+                            None => labels.remove(id),
+                        }
+                })
+            });
+        if !complete || !labels.is_empty() {
+            safe.shift_remove(owner);
+        }
+    }
+    children.extend(pending.into_iter().filter(|(_, recipe)| {
+        recipe[0]
+            .as_str()
+            .is_some_and(|owner| safe.contains_key(owner))
+    }));
     let mut conditional = take(&mut result, "conditionalWindows")?;
     if hide && scroll {
         conditional.extend(take(&mut result, "scrollWindows")?);

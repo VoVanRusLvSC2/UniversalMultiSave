@@ -1,0 +1,32 @@
+int panel;
+int first;
+int second;
+int amount;
+trigger started;
+
+void InitGlobals(){
+    panel=c_invalidDialogId;
+    first=c_invalidDialogControlId;
+    second=c_invalidDialogControlId;
+}
+bool Setup(bool check,bool run){
+    DialogCreate(150,80,c_anchorCenter,0,0,true);
+    panel=DialogLastCreated();
+    DialogSetVisible(DialogLastCreated(),PlayerGroupAll(),false);
+    libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),150,40,c_anchorCenter,0,0,(StringExternal("title")+IntToText(amount)),ColorWithAlpha(0,0,0,0),false,2.0);
+    libNtve_gf_SetDialogItemStyle(DialogControlLastCreated(),"Style",PlayerGroupAll());
+    DialogControlSetEnabled(DialogControlLastCreated(),PlayerGroupAll(),false);
+    libNtve_gf_SetDialogItemBackgroundVisible(DialogControlLastCreated(),false,PlayerGroupAll());
+    first=DialogControlLastCreated();
+    libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),150,40,c_anchorCenter,0,40,IntToText(amount),ColorWithAlpha(0,0,0,0),false,2.0);
+    second=DialogControlLastCreated();
+    return true;
+}
+void Check(){
+    UMSL47_HideDialog(panel);
+}
+void InitMap(){
+    InitGlobals();
+    started=TriggerCreate("Setup");
+    TriggerAddEventMapInit(started);
+}
