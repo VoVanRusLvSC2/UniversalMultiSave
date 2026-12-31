@@ -13,6 +13,7 @@ macro_rules! trace {
     };
 }
 mod active;
+mod anchored_grid;
 pub(super) use active::Group;
 mod borrows;
 mod children;

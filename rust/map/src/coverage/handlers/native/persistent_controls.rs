@@ -281,6 +281,18 @@ impl Projected {
             .any(|r| r == &format!("Partial\tDialog\t{path}\tExisting window"))
     }
 
+    pub(in super::super) fn page_helper(
+        &mut self,
+        child: &str,
+        parent: &str,
+        slots: &[Vec<usize>],
+    ) {
+        self.modules
+            .push(ums_galaxy::transfer::window_slots::page_template(
+                child, parent, slots,
+            ));
+    }
+
     pub(in super::super) fn bind_window(
         &mut self,
         path: String,
@@ -312,6 +324,12 @@ impl Projected {
         if proof.anchored() && !self.retained.values().any(|w| w.anchored()) {
             self.modules.push(
                 include_str!("../../../../../../src/ums_scenario/galaxy/StartupRelative50.galaxy")
+                    .into(),
+            );
+        }
+        if proof.anchored_cells() && !self.retained.values().any(|w| w.anchored_cells()) {
+            self.modules.push(
+                include_str!("../../../../../../src/ums_scenario/galaxy/StartupGrid67.galaxy")
                     .into(),
             );
         }

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 impl Index<'_> {
     // Cursor ownership is local to the original factory. Resolve its direct
     // MapInit invocation so two startup callbacks cannot be ordered by accident.
-    fn startup_point(&self, getter: usize) -> Option<(usize, usize)> {
+    pub(super) fn startup_point(&self, getter: usize) -> Option<(usize, usize)> {
         let owner = offset(&self.calls.get(&getter)?[2])?;
         let name = self.functions.get(owner)?[2].as_str()?;
         if self.init.contains_key(name) {
@@ -22,7 +22,7 @@ impl Index<'_> {
         .then_some((handler, pos))
     }
 
-    fn publication(&self, path: &str) -> Option<usize> {
+    pub(super) fn publication(&self, path: &str) -> Option<usize> {
         let mut sites = rows(self.widgets, "assignmentAxes").filter(|r| r[0] == path);
         let getter = offset(&sites.next()?[2])?;
         sites.next().is_none().then_some(getter)

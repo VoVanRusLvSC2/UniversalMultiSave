@@ -101,7 +101,7 @@ impl Inventory {
                 continue;
             };
             match tag {
-                "StartupRelative50" => {
+                "StartupRelative50" | "StartupGrid67" | "StartupPages68" => {
                     let Some((child, parent)) = tail
                         .strip_prefix("Dialog\t")
                         .and_then(|r| r.split_once('\t'))
@@ -109,8 +109,9 @@ impl Inventory {
                         return Err("Malformed relative startup layout".into());
                     };
                     if child == parent
-                        || child.contains('[')
-                        || parent.contains(['[', '\t'])
+                        || child.contains('[') != (tag == "StartupGrid67")
+                        || parent.contains('\t')
+                        || parent.contains('[') != (tag == "StartupPages68")
                         || inventory
                             .relative
                             .insert(child.into(), parent.into())
@@ -307,9 +308,21 @@ impl Inventory {
         }
         for (child, parent) in &inventory.relative {
             if !inventory.roots.contains_key(child)
-                || inventory.relative.contains_key(parent)
-                || inventory.persistent.get(child).map(String::as_str) != Some("true")
-                || inventory.persistent.get(parent).map(String::as_str) != Some("true")
+                || inventory.relative.contains_key(parent) != parent.contains('[')
+                || !inventory.persistent.get(child).is_some_and(|mask| {
+                    if child.contains('[') {
+                        startup::grid_mask(child, mask)
+                    } else {
+                        mask == "true"
+                    }
+                })
+                || !inventory.persistent.get(parent).is_some_and(|mask| {
+                    if parent.contains('[') {
+                        startup::grid_mask(parent, mask)
+                    } else {
+                        mask == "true"
+                    }
+                })
             {
                 return Err(format!("Unproved startup anchor {child} -> {parent}"));
             }

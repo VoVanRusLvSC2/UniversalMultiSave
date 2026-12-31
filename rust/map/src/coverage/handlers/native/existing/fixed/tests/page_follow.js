@@ -1,0 +1,35 @@
+const StringToInt=Number;
+const StringWord=(s,i)=>s.split(" ")[i-1];
+const DialogIsFullscreen=()=>false;
+const DialogGetRelativeDialog=i=>parent;
+const DialogGetAnchor=i=>1;
+const DialogGetRelativeAnchor=i=>2;
+const DialogGetOffsetX=i=>4;
+const DialogGetOffsetY=i=>5;
+const UMS_LoadBool=k=>bank[k]==="1";
+const UMSF49_WindowRecord=k=>!!bank["dialog_"+k];
+const libA55E0401_gf_GuiGet=k=>bank[k];
+let parent=0,error="";
+const DataTableSetString=(_,k,v)=>{error=k;};
+const pages=[[],[6,7]];
+const bank={menuLive:"1",dialog_menu:"0 1 4 4 1 4 5 0 1 2",layoutdialog_menu:"0 absolute"};
+const run=phase=>@name("menu",5,phase);
+if(!run(0)||!run(1)||!run(2))throw Error("initial absolute layout");
+for(let n=0;n<100;n++){
+    const slot=n%2,other=1-slot;
+    const target="@base_1_"+slot;
+    parent=pages[1][slot];
+    if(!run(0))throw Error("capture");
+    bank.layoutdialog_menu="0 relative "+target;
+    bank[target+"Live"]="1";
+    bank["dialog_"+target]="page";
+    parent=pages[1][other];
+    if(!run(1)||run(2)||error!=="UMS.VerifyError")throw Error("did not distinguish preflight from restore");
+    parent=pages[1][slot];
+    if(!run(2))throw Error("correct page rejected");
+    delete bank[target+"Live"];
+    if(run(1)||error!=="UMS.Block")throw Error("missing page");
+}
+parent=99;
+bank.layoutdialog_menu="0 relative foreign";
+!run(0)&&!run(1)&&!run(2);

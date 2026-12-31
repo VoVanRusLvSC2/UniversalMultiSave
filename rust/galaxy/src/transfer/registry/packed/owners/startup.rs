@@ -16,6 +16,10 @@ use crate::{
 use std::collections::{HashMap, HashSet};
 mod families;
 
+pub(super) fn grid_mask(path: &str, mask: &str) -> bool {
+    crate::transfer::window_slots::grid_slots(path, mask).is_some()
+}
+
 type Words<'a> = &'a [&'a str];
 type Result<T> = std::result::Result<T, String>;
 const RESTORE: &str = "UMS_AutoRestore";
@@ -487,15 +491,73 @@ pub fn verify(words: Words, rows: &[String], mut roots: Names, packed: bool) -> 
             return Err(format!("Unverified startup anchor for {child}"));
         }
     }
+    let grids = rows_of::<3>(rows, "StartupGrid67")?;
+    for &[kind, child, parent] in &grids {
+        if kind != "Dialog"
+            || !projected.contains(child)
+            || child == parent
+            || parent.contains('[')
+            || !persistent.contains(&["Dialog", parent, "true"])
+            || !persistent
+                .iter()
+                .any(|[k, p, m]| *k == "Dialog" && *p == child && grid_mask(child, m))
+            || anchors.insert(child, parent).is_some()
+        {
+            return Err(format!("Unverified startup grid {child}"));
+        }
+    }
+    if !grids.is_empty() {
+        let source = galaxy!("StartupGrid67");
+        let packed = source.replace(
+            "DataTableSetString(true,error,",
+            "DataTableSetString(true,UMSX_TableKey(error),",
+        );
+        script.template(
+            "UMSF67_AnchoredCell",
+            &[source, &packed],
+            1 + grids.len() * 3,
+        )?;
+    } else if words.contains(&"UMSF67_AnchoredCell") {
+        return Err("Unreported startup grid".into());
+    }
     if !anchors.is_empty() {
         let source = galaxy!("StartupRelative50");
         let packed = source.replace(
             "DataTableSetString(true,error,",
             "DataTableSetString(true,UMSX_TableKey(error),",
         );
-        script.template("UMSF50_Relative", &[source, &packed], 1 + anchors.len() * 3)?;
+        script.template(
+            "UMSF50_Relative",
+            &[source, &packed],
+            1 + (anchors.len() - grids.len()) * 3 + usize::from(!grids.is_empty()),
+        )?;
     } else if words.contains(&"UMSF50_Relative") {
         return Err("Unreported relative startup guard".into());
+    }
+    for [kind, child, parent] in rows_of::<3>(rows, "StartupPages68")? {
+        if kind != "Dialog"
+            || !projected.contains(child)
+            || !persistent.contains(&["Dialog", child, "true"])
+            || !grids.iter().any(|r| r[1] == parent)
+            || anchors.insert(child, parent).is_some()
+        {
+            return Err(format!("Invalid page target for {child}"));
+        }
+        let slots = persistent
+            .iter()
+            .find(|r| r[1] == parent)
+            .and_then(|r| crate::transfer::window_slots::grid_slots(parent, r[2]))
+            .ok_or("Missing page slots")?;
+        let source = crate::transfer::window_slots::page_template(child, parent, &slots);
+        let packed = source.replace(
+            "DataTableSetString(true,error,",
+            "DataTableSetString(true,UMSX_TableKey(error),",
+        );
+        script.template(
+            &crate::transfer::window_slots::page_name(child),
+            &[&source, &packed],
+            4,
+        )?;
     }
     if !persistent.is_empty() {
         let save = script.phase(SAVE)?;
@@ -521,6 +583,38 @@ pub fn verify(words: Words, rows: &[String], mut roots: Names, packed: bool) -> 
             )?;
             if let Some(parent) = anchors.get(path) {
                 let addr = super::key(parent, "Dialog");
+                if path.contains('[') || parent.contains('[') {
+                    let call = |phase: u8| {
+                        if parent.contains('[') {
+                            let name = crate::transfer::window_slots::page_name(path);
+                            format!("{name}(k,{path},{phase})")
+                        } else {
+                            format!("UMSF67_AnchoredCell(k,{path},{addr},{parent},{phase},{mask})")
+                        }
+                    };
+                    once(
+                        &save,
+                        &format!(
+                            r#"k={key};if(!UMSF50_StartupPresence(k,{path},{mask})){{return;}}UMS_SaveBool(k+"Live",{path}>0);if(!{}){{return;}}"#,
+                            call(0)
+                        ),
+                        path,
+                    )?;
+                    once(
+                        &check,
+                        &format!("k={key};if(!{}){{return false;}}", call(1)),
+                        path,
+                    )?;
+                    once(
+                        &script.phase(RESTORE)?,
+                        &format!(
+                            "k={key};if(!UMSF49_VerifyWindow(k,{path})||!{}){{return;}}",
+                            call(2)
+                        ),
+                        path,
+                    )?;
+                    continue;
+                }
                 once(
                     &script.phase(RESTORE)?,
                     &format!("k={key};if(!UMSF49_VerifyWindow(k,{path})||!UMSF50_Relative(k,{path},{addr},{parent},2)){{return;}}"),

@@ -33,9 +33,24 @@ impl Window {
         self.anchor.is_some()
     }
 
-    fn relative(&self, id: &str, phase: u8) -> Option<String> {
+    pub(in super::super) fn anchored_cells(&self) -> bool {
+        self.anchored() && self.slots.keys().any(|slot| !slot.is_empty())
+    }
+
+    fn relative(&self, row: &Row, phase: u8) -> Option<String> {
+        let id = &row.field;
         let parent = self.anchor.as_ref()?;
+        if parent.contains('[') {
+            let helper = ums_galaxy::transfer::window_slots::page_name(&row.path);
+            return Some(format!("{helper}(k,{id},{phase})"));
+        }
         let key = ums_galaxy::keys::binding_key(parent, "Dialog");
+        if self.anchored_cells() {
+            let mask = self.occupied(row);
+            return Some(format!(
+                r#"UMSF67_AnchoredCell(k,{id},"{key}",{parent},{phase},{mask})"#
+            ));
+        }
         Some(format!(
             r#"UMSF50_Relative(k,{id},"{key}",{parent},{phase})"#
         ))
@@ -71,15 +86,22 @@ impl Window {
         );
         out.checks.extend(row.begin());
         let check = self
-            .relative(id, 1)
+            .relative(row, 1)
             .unwrap_or_else(|| format!("UMSF49_FixedCell(k,{id},{expected},true)"));
         out.checks
             .extend(row.finish(&format!("if (!{check}) {{ return false; }}"))?);
         if let Some(parent) = &self.anchor {
-            let capture = self.relative(id, 0).unwrap();
+            let capture = self.relative(row, 0).unwrap();
             out.code += &format!(" if (!{capture}) {{ return; }}");
+            let tag = if parent.contains('[') {
+                "StartupPages68"
+            } else if self.anchored_cells() {
+                "StartupGrid67"
+            } else {
+                "StartupRelative50"
+            };
             out.report
-                .push(format!("StartupRelative50\tDialog\t{}\t{parent}", row.path));
+                .push(format!("{tag}\tDialog\t{}\t{parent}", row.path));
         }
         let sites = self
             .slots
@@ -101,7 +123,7 @@ impl Window {
         let id = &row.field;
         let expected = self.occupied(row);
         let check = self
-            .relative(id, 2)
+            .relative(row, 2)
             .unwrap_or_else(|| format!("UMSF49_FixedCell(k,{id},{expected},false)"));
         format!("if (!UMSF49_VerifyWindow(k,{id}) || !{check}) {{ return; }}")
     }
@@ -288,12 +310,37 @@ impl Existing {
         }
         // Resolve anchors after direct roots regardless of declaration order.
         // This path uses the projected graph's own live child registrations.
+        for field in &fields {
+            if projected.pending_window(&field.path) && !fixed.contains_key(&field.path) {
+                let proof = if field.axes.is_empty() {
+                    facts.relative(&field.path, &fixed, &module.linking.imports)
+                } else {
+                    let selected = &module.inventory.dialogs["live"]["selected"]["report"];
+                    facts.anchored_grid(
+                        &field.path,
+                        &field.axes,
+                        &fixed,
+                        &module.linking.imports,
+                        selected,
+                    )
+                };
+                if let Some(window) = proof {
+                    fixed.insert(field.path.clone(), window);
+                }
+            }
+        }
+        // A movable child can only reference an already proven page family.
         for field in fields {
             if field.axes.is_empty()
                 && projected.pending_window(&field.path)
                 && !fixed.contains_key(&field.path)
             {
-                if let Some(window) = facts.relative(&field.path, &fixed, &module.linking.imports) {
+                let selected = &module.inventory.dialogs["live"]["selected"]["report"];
+                if let Some((window, pages)) =
+                    facts.page_follower(&field.path, &fixed, &module.linking.imports, selected)
+                {
+                    let slots = fixed[&pages].slots.keys().cloned().collect::<Vec<_>>();
+                    projected.page_helper(&field.path, &pages, &slots);
                     fixed.insert(field.path.clone(), window);
                 }
             }

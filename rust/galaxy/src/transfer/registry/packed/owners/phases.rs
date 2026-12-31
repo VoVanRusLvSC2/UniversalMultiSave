@@ -123,7 +123,14 @@ impl Script<'_> {
             if let Some(mask) = inventory.persistent.get(&parent) {
                 let check = if let Some(anchor) = inventory.relative.get(&parent) {
                     let address = key(anchor, "Dialog");
-                    format!("UMSF50_Relative(k,{parent},{address},{anchor},2)")
+                    if anchor.contains('[') {
+                        let name = crate::transfer::window_slots::page_name(&parent);
+                        format!("{name}(k,{parent},2)")
+                    } else if parent.contains('[') {
+                        format!("UMSF67_AnchoredCell(k,{parent},{address},{anchor},2,{mask})")
+                    } else {
+                        format!("UMSF50_Relative(k,{parent},{address},{anchor},2)")
+                    }
                 } else {
                     format!("UMSF49_FixedCell(k,{parent},{mask},false)")
                 };

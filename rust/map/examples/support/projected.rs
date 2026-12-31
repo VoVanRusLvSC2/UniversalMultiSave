@@ -139,17 +139,42 @@ pub(super) fn linked_window(
     if steps[0].matches(&live).count() != 1 || steps[2].matches(&readback).count() != 1 {
         return Err(invalid(format!("Missing projected transfer for {path}")));
     }
-    let prefix = format!("StartupRelative50\tDialog\t{path}\t");
+    let pages = format!("StartupPages68\tDialog\t{path}\t");
+    let indexed = path.contains('[');
+    let tag = if indexed {
+        "StartupGrid67"
+    } else {
+        "StartupRelative50"
+    };
+    let prefix = format!("{tag}\tDialog\t{path}\t");
     let mut anchors = rows.iter().filter_map(|row| row.strip_prefix(&prefix));
-    let (capture, verify) = if let Some(parent) = anchors.next() {
-        if parent == path || mask != "true" || anchors.next().is_some() {
+    let (capture, verify) = if rows.iter().any(|r| r.starts_with(&pages)) {
+        if indexed || mask != "true" || anchors.next().is_some() {
+            return Err(invalid("Invalid selected page"));
+        }
+        let name = ums_galaxy::transfer::window_slots::page_name(path);
+        (
+            format!(" if (!{name}(k,{path},0)) {{ return; }}"),
+            format!("{name}(k,{path},2)"),
+        )
+    } else if let Some(parent) = anchors.next() {
+        if parent == path || (mask == "true") == indexed || anchors.next().is_some() {
             return Err(invalid(format!("Invalid projected relation for {path}")));
         }
         let key = ums_galaxy::keys::binding_key(parent, "Dialog");
-        (
-            format!(r#" if (!UMSF50_Relative(k,{path},"{key}",{parent},0)) {{ return; }}"#),
-            format!(r#"UMSF50_Relative(k,{path},"{key}",{parent},2)"#),
-        )
+        if indexed {
+            (
+                format!(
+                    r#" if (!UMSF67_AnchoredCell(k,{path},"{key}",{parent},0,{mask})) {{ return; }}"#
+                ),
+                format!(r#"UMSF67_AnchoredCell(k,{path},"{key}",{parent},2,{mask})"#),
+            )
+        } else {
+            (
+                format!(r#" if (!UMSF50_Relative(k,{path},"{key}",{parent},0)) {{ return; }}"#),
+                format!(r#"UMSF50_Relative(k,{path},"{key}",{parent},2)"#),
+            )
+        }
     } else {
         (
             String::new(),

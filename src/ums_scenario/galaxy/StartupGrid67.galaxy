@@ -1,0 +1,10 @@
+// The same startup factory runs in each session. A spare array slot must
+// have an explicit vacancy record, never a missing or stale window.
+bool UMSF67_AnchoredCell(string key,int id,string anchorKey,int parent,int phase,bool occupied) {
+    string error="UMS.Block";
+    if (occupied) { return UMSF50_Relative(key,id,anchorKey,parent,phase); }
+    if (id<=0 && (phase==0 || libA55E0401_gf_GuiGet("B"+key+"Live")=="0")) { return true; }
+    if (phase==2) { error="UMS.VerifyError"; }
+    DataTableSetString(true,error,"Unexpected relative window "+key);
+    return false;
+}

@@ -1,0 +1,37 @@
+// Capture accepts an absolute dialog or one of its proven parent pages.
+// Preflight checks the stored target even when another page is open now.
+// The mod applies the saved registry relation before the phase-2 readback.
+bool @name(string key,int id,int phase) {
+    string error="UMS.Block";
+    string layout="";
+    string owner="";
+    string row;
+    int actual=0;
+    int target=0;
+    int matches=0;
+    bool valid=id>0 && !DialogIsFullscreen(id);
+    if (phase==2) { error="UMS.VerifyError"; }
+    if (valid) { actual=DialogGetRelativeDialog(id); }
+    if (phase!=0) {
+        layout=libA55E0401_gf_GuiGet("layoutdialog_"+key);
+        valid=valid && UMS_LoadBool(key+"Live") && UMSF49_WindowRecord(key);
+    }
+    @cases
+    if ((phase==0 && actual<=0) || (phase!=0 && layout=="0 absolute")) {
+        valid=valid && matches==0 && (phase==1 || actual<=0);
+    }
+    else {
+        valid=valid && matches==1 && target>0 && target!=id &&
+            (phase==0 || (UMS_LoadBool(owner+"Live") && UMSF49_WindowRecord(owner))) &&
+            (phase==1 || actual==target);
+    }
+    if (valid && phase==2) {
+        row=libA55E0401_gf_GuiGet("dialog_"+key);
+        valid=DialogGetAnchor(id)==StringToInt(StringWord(row,5)) &&
+            DialogGetOffsetX(id)==StringToInt(StringWord(row,6)) &&
+            DialogGetOffsetY(id)==StringToInt(StringWord(row,7)) &&
+            (target==0 || DialogGetRelativeAnchor(id)==StringToInt(StringWord(row,10)));
+    }
+    if (!valid) { DataTableSetString(true,error,"Page anchor mismatch "+key); }
+    return valid;
+}
