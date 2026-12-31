@@ -58,6 +58,11 @@ if (UMS_LoadInt("BoardSlots")>0) { $v=UMSX_BoardHandle(UMS_LoadInt(k+"Board")); 
 if (UMS_LoadString(k)!="") { $stmt } else { $v=umsEmptySound; }
 // @absent
 if ($v!=null) { DataTableSetString(true,"UMS.Block","Unknown vision handle $path"); return; }
+// @filmSave61
+UMS_SaveInt(k,UMS_FilmSlot(UMSF61_Current(k,$v)));
+// @filmLoad61
+$v=UMSF61_Bind(k,UMS_FilmHandle(UMS_LoadInt(k)));
+if (!UMSF61_Matches(k,$v,$path)) { DataTableSetString(true,"UMS.VerifyError","Cutscene binding mismatch "+k); return; }
 // @filmLoad
 if (UMS_LoadInt(k)!=0) { $v=UMS_FilmHandle(UMS_LoadInt(k)); }
 // @click

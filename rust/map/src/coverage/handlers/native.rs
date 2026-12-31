@@ -290,6 +290,17 @@ impl Module {
             plan.sparse.remove(field);
         }
         let absent = absent::Absent::bind(self, plan, &schedule.fields)?;
+        if self.cinema.is_some() {
+            let mut docs = vec![
+                &mut self.output.code,
+                &mut self.output.runtime.frames.script,
+            ];
+            docs.extend(self.includes.iter_mut().map(|(_, code)| code));
+            plan.owned_films =
+                ums_galaxy::transfer::films::lower(&schedule.fields, &plan.absent, &mut docs)?
+                    .into_iter()
+                    .collect();
+        }
         plan.static_refs = serde_json::from_value(self.triggers["staticRefs"].clone())
             .map_err(|e| e.to_string())?;
         plan.clock_ages = self.clock_ages.clone().into_iter().collect();
@@ -684,6 +695,14 @@ impl Module {
                     schema.add("cleanup-actor-58", &[Value::Text(receipt.clone())]);
                     report.push(receipt.clone());
                     defaults.push(format!("Supported\tactor\t{}\tCleanup-only actor. Factory, host or point, transform journal, removal and replay handle checked. Rendered animation phase estimated.", f.path));
+                    continue;
+                }
+                if let Some(film) = plan.owned_films.get(&f.path) {
+                    let receipt = film.receipt(&f.path);
+                    schema.add("film-binding-61", &[Value::Text(receipt.clone())]);
+                    report.push(receipt);
+                    report.push(format!("EstimatedVisual\tCutscene\t{}\tNumeric seek from mission clock. No native playhead readback.",f.path));
+                    defaults.push(format!("Supported\tCutscene\t{}\tOwned film reference. Origin, generation, retirement, audience, visibility, play state and requested seek checked. Playback cursor estimated.",f.path));
                     continue;
                 }
                 if let Some(receipt) = voices.get(&f.path) {

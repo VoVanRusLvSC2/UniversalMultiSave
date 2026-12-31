@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3425
+
+The Rust compiler now follows scalar cutscene references from a literal map-space constructor or a parked campaign continuation through stop and show operations. The pass uses the common handle tree across source, workers and includes. Aliases, unknown consumers, additional publications and intervening effects invalidate this proof.
+
+The game tracks a generation for each native movie. A finished movie becomes an explicit empty reference even when its native ID has since been reused. Load validates the slot, asset and mode, rebinds the reference and checks the requested seek, play state, visibility and mapped viewers against the reconstructed player. Each verified field also has an `EstimatedVisual` entry. **The requested millisecond offset is observable in the journal. The actual rendered playhead is still estimated.** The existing runtime capacity is 15 ordinary slots and one campaign overlay.
+
+Run `cargo test -p ums-galaxy --lib transfer::films` and `cargo test -p ums-recovery --test films`. The latter runs production Galaxy functions with simulated natives and bank storage. It tests ID reuse, a missing player, invalid input and 100 repeated restores of occupied and empty snapshots. Two packed KSP 3 mutations disabled generation advancement and bypassed current-handle validation. The independent audit rejected both.
+
+All 12 packed maps passed startup validation and four checks per map. Partial fields fell from 112 to 108 across 9,291 fields. Only KSP 3 changed, from six to two. No missing, downgraded, newly partial, blocked, unsupported or unstable fields were found. **Start a new checkpoint in rebuilt KSP 3.** Its binding signature changed. Neither gameplay nor Battle.net was tested in this batch.
+
 ## Native Windows batch R3424
 
 A conditional startup dialog and its player buttons now share a Rust restore plan. The Recovery tree must prove the constructor sequence, loop bounds, empty slots, label expression and all uses of the published handles. The compiler looks for the actual publication across the lowered map, workers and includes. A click handler reads the rebound array. There is no second subscription and no replay of the trigger that originally decided whether to create the window.

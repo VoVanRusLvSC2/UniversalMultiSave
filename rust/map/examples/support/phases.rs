@@ -10,6 +10,18 @@ pub(super) fn stream(code: &str) -> io::Result<Vec<&str>> {
         .collect()
 }
 
+fn stream_prefix_film<'a>(words: &'a [&'a str], key: &str) -> io::Result<&'a str> {
+    let literal = format!("\"{key}\"");
+    let mut published = words
+        .windows(5)
+        .filter(|w| w[..4] == ["UMSF61_Publish", "(", &literal, ","]);
+    published
+        .next()
+        .filter(|_| published.next().is_none())
+        .map(|w| w[4])
+        .ok_or_else(|| invalid(format!("Unknown film key {key}")))
+}
+
 /// Link only calls made by the generated fragment. The packed reference
 /// stays untouched, so a missing observer remains a verification failure.
 pub(super) fn linked(source: &str) -> io::Result<String> {
@@ -825,6 +837,35 @@ pub(super) fn verify_with_layouts(
             None
         };
         for (phase, (mut statement, check)) in names[1..3].iter().zip(steps) {
+            // The inventory has the original handle codec. Compare its
+            // complete statement first, then resolve the literal from the
+            // publication independently checked by films::verify.
+            if proof(ums_galaxy::transfer::films::TAG).is_some() {
+                let key = ums_galaxy::keys::binding_key(path, "Cutscene");
+                let prefix = format!("k=\"{key}\";");
+                let save = *phase == "UMS_AutoSave";
+                let old = if save {
+                    format!("{prefix}UMS_SaveInt(k,UMS_FilmSlot({path}));")
+                } else {
+                    format!(
+                        r#"{prefix}if(UMS_LoadInt(k)!=0){{{path}=UMS_FilmHandle(UMS_LoadInt(k));}}"#
+                    )
+                };
+                if !check.is_empty() || stream(&statement)? != stream(&old)? {
+                    return Err(invalid(format!(
+                        "Missing original film transfer for {path}"
+                    )));
+                }
+                let publication = stream_prefix_film(&words, &key)?;
+                statement = if save {
+                    format!("{prefix}UMS_SaveInt(k,UMS_FilmSlot(UMSF61_Current(k,{path})));")
+                } else {
+                    format!(
+                        r#"{prefix}{path}=UMSF61_Bind(k,UMS_FilmHandle(UMS_LoadInt(k)));
+                    if(!UMSF61_Matches(k,{path},{publication})){{DataTableSetString(true,"UMS.VerifyError","Cutscene binding mismatch "+k);return;}}"#
+                    )
+                };
+            }
             if let Some((original, owned)) = capture.as_ref().filter(|_| *phase == "UMS_AutoSave") {
                 if statement.matches(original).count() != 1 {
                     return Err(invalid(format!(

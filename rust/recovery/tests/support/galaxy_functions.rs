@@ -34,6 +34,7 @@ pub fn append(script: &mut String, source: &str, names: &[&str]) {
             "point",
             "sound",
             "actor",
+            "trigger",
         ] {
             body = body.replace(&format!("    {ty} "), "    let ");
         }

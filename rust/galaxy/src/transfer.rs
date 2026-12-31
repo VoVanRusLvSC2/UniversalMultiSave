@@ -55,6 +55,7 @@ pub mod validation;
 pub mod window_slots;
 pub use arrays::DEFAULTS;
 pub mod cleanup;
+pub mod films;
 mod handles;
 pub mod references;
 pub mod region_arguments;
@@ -109,6 +110,7 @@ pub struct Plan {
     pub sparse: Names,
     pub absent: Names,
     pub owned_sounds: Names,
+    pub owned_films: HashMap<String, films::Film>,
     pub cleanup_actors: HashMap<String, u8>,
     pub static_refs: HashMap<String, Vec<String>>,
     pub derived: Routes,

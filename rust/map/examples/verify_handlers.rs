@@ -300,6 +300,7 @@ fn main() -> io::Result<()> {
                 || r.starts_with("TintField52\t")
                 || r.starts_with("AnimationField56\t")
                 || r.starts_with(ums_galaxy::transfer::cleanup::TAG)
+                || r.starts_with(ums_galaxy::transfer::films::TAG)
                 || r.starts_with(ums_galaxy::transfer::voices::TAG)
                 || r.starts_with("TableShell51\t")
         }) {
@@ -318,6 +319,8 @@ fn main() -> io::Result<()> {
             }
         }
         ums_galaxy::transfer::cleanup::verify(&words, &rows, includes.iter().map(String::as_str))
+            .map_err(invalid)?;
+        ums_galaxy::transfer::films::verify(&words, &rows, includes.iter().map(String::as_str))
             .map_err(invalid)?;
         ums_galaxy::transfer::voices::verify(&words, &rows, includes.iter().map(String::as_str))
             .map_err(invalid)?;

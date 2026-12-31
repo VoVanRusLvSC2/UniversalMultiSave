@@ -2,6 +2,8 @@
 // Slots are checkpoint keys. Native cutscene IDs only live in this session.
 // Slot 16 is reserved for the single skippable full-screen campaign player.
 int[17] ufId;
+int[17] ufSerial61;
+int ufGeneration61;
 int[17] ufControl;
 string[17] ufPath;
 point[17] ufPos;
@@ -88,6 +90,8 @@ bool UMS_FilmEnd(bool testConds,bool runActions) {
 // Record the exact audience, geometry and initial clock of a new scene.
 int UMS_FilmTrack(int slot,int id,string path,point pos,fixed facing,playergroup viewers,bool play) {
     if (slot<=0 || id==c_cutsceneNone) { ufOverflow+=1; ufFocus=0; return id; }
+    ufGeneration61+=1;
+    ufSerial61[slot]=ufGeneration61;
     ufId[slot]=id;
     ufControl[slot]=0;
     ufPath[slot]=path;
@@ -293,6 +297,78 @@ void UMS_FilmStop(int id) {
     int slot=UMS_FilmSlot(id);
     if (slot>0) { UMS_FilmRelease(slot,true); }
     else if (id!=c_cutsceneNone) { CutsceneStop(id); }
+}
+// A field can outlive the movie and its native integer can be reused.
+// Only the closed stop/show use set reaches these operations. The stamp is
+// session-local. The bank only contains a slot or explicit absence.
+int UMSF61_Bind(string key,int id) {
+    int slot=UMS_FilmSlot(id);
+    int stamp=0;
+    if (slot>0) { stamp=ufSerial61[slot]; }
+    DataTableSetInt(true,"UMS.film61."+key,stamp);
+    return id;
+}
+int UMSF61_Current(string key,int id) {
+    int slot=UMS_FilmSlot(id);
+    string name="UMS.film61."+key;
+    if (slot<1 || !DataTableValueExists(true,name) || ufSerial61[slot]!=DataTableGetInt(true,name)) {
+        return c_cutsceneNone;
+    }
+    return id;
+}
+int UMSF61_Publish(string key,string path,bool overlay) {
+    int slot=ufFocus;
+    if (overlay) { slot=16; }
+    if (slot<1 || slot>16 || (slot==16)!=overlay || ufPath[slot]!=path) {
+        return UMSF61_Bind(key,c_cutsceneNone);
+    }
+    return UMSF61_Bind(key,ufId[slot]);
+}
+bool UMSF61_Record(string key,bool overlay,string path) {
+    int slot=UMS_LoadInt(key);
+    string scene;
+    string mask;
+    if (libA55E0401_gf_GuiGet("I"+key)!=IntToString(slot)) { return false; }
+    if (slot==-1) { return true; }
+    if (slot<1 || slot>16 || (slot==16)!=overlay || (UMS_LoadInt("Film21Mask")&(1<<slot))==0) { return false; }
+    scene="Film21_"+IntToString(slot);
+    if (UMS_LoadString(scene)!=path || UMS_LoadString(scene+"control")!="" ||
+        UMS_LoadString(scene+"mark")!="" || UMS_LoadString(scene+"range")!="" ||
+        !UMS_LoadBool(scene+"absolute") || UMS_LoadInt(scene+"ms")<0) { return false; }
+    mask=libA55E0401_gf_GuiGet("B"+scene+"play");
+    if (mask!="0" && mask!="1") { return false; }
+    mask=libA55E0401_gf_GuiGet("B"+scene+"show");
+    return (mask=="0" || mask=="1") &&
+        libA55E0401_gf_GuiGet("I"+scene+"ms")==IntToString(UMS_LoadInt(scene+"ms")) &&
+        libA55E0401_gf_GuiGet("I"+scene+"aud")==IntToString(UMS_LoadInt(scene+"aud"));
+}
+bool UMSF61_Matches(string key,int id,string path) {
+    int slot=UMS_LoadInt(key);
+    string scene;
+    int p=1;
+    int q;
+    int audience=0;
+    int saved;
+    if (slot==-1) { return id==c_cutsceneNone; }
+    if (slot<1 || slot>16 || id==c_cutsceneNone || UMSF61_Current(key,id)!=id || UMS_FilmSlot(id)!=slot) { return false; }
+    scene="Film21_"+IntToString(slot);
+    if (ufPath[slot]!=path || ufPath[slot]!=UMS_LoadString(scene) ||
+        ufPlaying[slot]!=UMS_LoadBool(scene+"play") || ufVisible[slot]!=UMS_LoadBool(scene+"show") ||
+        ufOffset[slot]!=UMS_LoadInt(scene+"ms") || ufControl[slot]!=0) { return false; }
+    saved=UMS_LoadInt(scene+"aud");
+    while (p<c_maxPlayers) {
+        if ((saved&(1<<p))!=0) {
+            q=UMS_GetMappedPlayer(p);
+            if (q>=1 && q<c_maxPlayers) { audience=audience|(1<<q); }
+        }
+        p+=1;
+    }
+    p=1;
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(ufAudience[slot],p)!=((audience&(1<<p))!=0)) { return false; }
+        p+=1;
+    }
+    return true;
 }
 // Only occupied slots consume per-scene bank records.
 void UMS_FilmSave() {

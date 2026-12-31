@@ -19,7 +19,20 @@ impl Plan {
             fill(PARTS[if save { capture } else { restore }], &[("v", v)])
         };
         out.code = if t == "Cutscene" {
-            if save {
+            if let Some(film) = self.owned_films.get(path) {
+                if save {
+                    row.check(
+                        &mut out.checks,
+                        [record(
+                            &format!("UMSF61_Record(k,{},{})", film.overlay, film.path),
+                            "Invalid cutscene record",
+                        )],
+                    );
+                    fill(PARTS["filmSave61"], &[("v", v)])
+                } else {
+                    fill(PARTS["filmLoad61"], &[("v", v), ("path", &film.path)])
+                }
+            } else if save {
                 format!("UMS_SaveInt(k,UMS_FilmSlot({v}));")
             } else {
                 fill(PARTS["filmLoad"], &[("v", v)])
