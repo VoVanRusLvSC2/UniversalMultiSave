@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 mod check;
 #[cfg(test)]
 mod tests;
+pub mod variants;
 pub use check::verify;
 
 pub const PUBLISH: &str = galaxy!("PanelPublish75");

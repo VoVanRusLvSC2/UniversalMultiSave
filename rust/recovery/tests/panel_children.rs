@@ -24,6 +24,11 @@ fn slot_replacement_and_sparse_clicks() {
             "UMSF75_Replace",
         ],
     );
+    galaxy_functions::append(
+        &mut script,
+        include_str!("../../../src/ums_scenario/galaxy/PanelVariants76.galaxy"),
+        &["UMSF76_Button", "UMSF76_Children", "UMSF76_Binding"],
+    );
     script.push_str(include_str!("panel_children.js"));
     let vm = Runtime::new().unwrap();
     let ctx = Context::full(&vm).unwrap();

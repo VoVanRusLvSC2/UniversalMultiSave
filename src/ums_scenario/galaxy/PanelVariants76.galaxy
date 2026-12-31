@@ -1,0 +1,42 @@
+// One constructor can be followed by different synchronous extensions.
+// Only a complete, witnessed path may be restored. An earlier button may
+// still exist (hidden) after a later site published its replacement.
+int UMSF76_Button(int id,int sites) {
+    string addr=UMSW75_Panel(id);
+    int index=0;
+    int bits;
+    if (id<=0) { return c_invalidDialogControlId; }
+    bits=DataTableGetInt(true,addr+"bits")&sites;
+    if (bits<=0) { return c_invalidDialogControlId; }
+    while (bits>1) {
+        bits=bits>>1;
+        index+=1;
+    }
+    return DataTableGetInt(true,addr+IntToString(index));
+}
+
+bool UMSF76_Children(string key,int id,string recipe,int required,string variants,int phase) {
+    int bits;
+    if (!UMSF75_Children(key,id,c_invalidDialogControlId,recipe,required,phase)) { return false; }
+    if (phase==0) {
+        bits=0;
+        if (id>0) { bits=DataTableGetInt(true,UMSW75_Panel(id)+"bits"); }
+    }
+    else {
+        bits=UMS_LoadInt(key+"bits75")-1;
+        if (UMS_LoadInt(key+"link75")!=1) { return UMSF75_Error(key,phase,"unknown button source"); }
+    }
+    if (StringFind(variants,"/"+IntToString(bits)+"/",true)<1) {
+        return UMSF75_Error(key,phase,"unknown extension");
+    }
+    return true;
+}
+
+bool UMSF76_Binding(string key,int id,int sites,int button,int phase) {
+    int expected=UMSF76_Button(id,sites);
+    // Closed windows and omitted extensions can leave a stale numeric
+    // value in a click-only cell. It must not be rebound in a new session.
+    if (phase==0 && expected==c_invalidDialogControlId) { return true; }
+    if (expected==button) { return true; }
+    return UMSF75_Error(key,phase,"button publication "+IntToString(sites));
+}

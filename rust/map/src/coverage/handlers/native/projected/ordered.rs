@@ -569,19 +569,28 @@ fn link_phases(
 impl Ordered {
     // Helper bodies live in the author's script. Apply their offsets before
     // other passes can move them, independently of lowered worker positions.
-    pub(in super::super) fn mark_helpers(&self, script: &mut String) -> Result<(), String> {
+    pub(in super::super) fn mark_layouts(
+        &self,
+        script: &mut String,
+        workers: &mut String,
+    ) -> Result<(), String> {
+        self.mark_source(script, true)?;
+        self.mark_source(workers, false)
+    }
+
+    fn mark_source(&self, script: &mut String, in_script: bool) -> Result<(), String> {
         let source = ScalarText::new(script);
         let mut edits = self
             .0
             .iter()
-            .filter(|l| l.in_script)
+            .filter(|l| l.in_script == in_script)
             .flat_map(|l| &l.markers)
             .map(|(p, s)| (source.slice(0, *p).len(), s))
             .collect::<Vec<_>>();
         edits.sort_unstable_by_key(|e| e.0);
         for (byte, mark) in edits.into_iter().rev() {
             if script.as_bytes().get(byte.saturating_sub(1)) != Some(&b';') {
-                return Err("Lost delegated control cursor".into());
+                return Err("Lost ordered control cursor".into());
             }
             script.insert_str(byte, mark);
         }
@@ -619,11 +628,6 @@ impl Ordered {
             }
             if let Some(seats) = &layout.seats {
                 report.push(seats.receipt());
-            }
-            if !layout.in_script {
-                for (pos, mark) in &layout.markers {
-                    edits.push((source.slice(0, *pos).len(), mark));
-                }
             }
             report.push(format!(
                 "OrderedWindow50\tDialog\t{}\t{}\t{}",

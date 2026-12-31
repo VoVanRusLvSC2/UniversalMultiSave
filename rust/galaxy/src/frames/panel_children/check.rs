@@ -39,7 +39,7 @@ pub(super) fn click<'a>(
     Some(())
 }
 
-fn once(w: Words, text: &str) -> Result<(), String> {
+pub(super) fn once(w: Words, text: &str) -> Result<(), String> {
     let needle = tokens(text)?;
     if single(positions(w, &needle)).is_none() {
         return Err(format!(
@@ -55,7 +55,8 @@ pub fn verify(words: Words, rows: &[String]) -> Result<(), String> {
         .iter()
         .filter(|s| s.split('\t').next() == Some(TAG))
         .collect::<Vec<_>>();
-    if entries.is_empty() {
+    let (variants, sites) = super::variants::verify(words, rows)?;
+    if entries.is_empty() && variants == 0 {
         if words
             .iter()
             .any(|t| t.starts_with("UMSW75_") || t.starts_with("UMSF75_"))
@@ -115,11 +116,13 @@ pub fn verify(words: Words, rows: &[String]) -> Result<(), String> {
             once(words, &format!("{prefix} {text}"))?;
         }
     }
+    let forward = usize::from(variants > 0);
     for (name, total) in [
-        ("UMSW75_Start", entries.len() + 2),
-        ("UMSW75_Publish", publications + 2),
-        ("UMSF75_Replace", entries.len() + 1),
-        ("UMSF75_Children", 3 * entries.len() + 2),
+        ("UMSW75_Start", entries.len() + 2 + variants + forward),
+        ("UMSW75_Publish", publications + 2 + sites + forward),
+        ("UMSF75_Replace", entries.len() + 1 + variants),
+        ("UMSF75_Children", 3 * entries.len() + 2 + forward),
+        ("UMSF76_Children", 3 * variants + forward),
     ] {
         if words.iter().filter(|&&w| w == name).count() != total {
             return Err(format!("Unexpected calls to {name}"));

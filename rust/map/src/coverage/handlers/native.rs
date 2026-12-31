@@ -293,7 +293,12 @@ impl Module {
         let ordered = ui
             .projected
             .ordered(self, ast, &schedule, &mut ui.existing)?;
-        ordered.mark_helpers(&mut self.output.code)?;
+        // Apply both sets of offsets against the same source revision.
+        // Wait cursors and UI observers may prepend new worker functions.
+        ordered.mark_layouts(
+            &mut self.output.code,
+            &mut self.output.runtime.frames.script,
+        )?;
         let provider = provider_windows::Linked::bind(self, &schedule, &ui)?;
         let inv = &self.inventory;
         let mut clocks = Clocks::from_inventory(inv).map_err(|e| format!("{e:?}"))?;
@@ -473,6 +478,15 @@ impl Module {
             &excluded,
         )? {
             schema.add("panel-children-75", &[Value::Text(entry.clone())]);
+            report.push(entry);
+        }
+        for entry in ui.existing.panel_variants(
+            &mut self.output.code,
+            frames,
+            &self.entry.source,
+            &excluded,
+        )? {
+            schema.add("panel-variants-76", &[Value::Text(entry.clone())]);
             report.push(entry);
         }
         for cursor in cursors {

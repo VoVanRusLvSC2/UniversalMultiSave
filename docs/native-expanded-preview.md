@@ -2,6 +2,14 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3442c
+
+A dialog created by a helper can gain extra controls in the calling trigger. The Rust host now derives the base and optional extension sequences for indexed records with checked owners. It records which creation sites actually ran, checks every public button against its click listener and rebinds the last published instance. This preserves a replacement button even when the previous instance survives hidden. The saved path must match a complete observed sequence before the runtime changes the window.
+
+The compiler compares button sets by membership and emits a sorted receipt. It places ordered worker markers before later passes can move their insertion points. Two independent Mercs builds produced identical MapScript.galaxy files. The packed verifier rejected ten altered scripts. Mock Galaxy tests exercised another 300 replacements across three layouts, including repeated rollback and stale button IDs.
+
+Mercs went from 13 Partial fields to 10. The full batch went from 84 to 81 across 9,291 fields, with no missing, downgraded, new Partial, Blocked, Unsupported or Unstable entries. Only Mercs changed its scenario schema, so it requires a fresh checkpoint. The checks cover packaged scripts and simulated calls. Editor compilation, SC2 gameplay and multiplayer remain unverified.
+
 ## Native Windows batch R3441c
 
 The Rust compiler now links indexed windows to the stock controls created inside a waiting worker. It checks the owning slot, constructor calls, button assignment and wildcard click listener. A compact mask records which optional sites ran. A separate flag tracks whether the button was published to the script. On load, the worker gets the replacement window and the click handler sees the new button ID. The previous window survives an allocation failure. Other readers, unknown factories and incompatible indices prevent this optimization.

@@ -1,5 +1,86 @@
 use super::*;
 
+#[test]
+fn guarded_factory_with_replacement_button_and_sparse_artwork() {
+    let source = r#"
+    void Build(int seat) {
+        if (menu[seat].window == c_invalidDialogId) {
+            DialogCreate(1,2,3,4,5,true);
+            menu[seat].window=DialogLastCreated();
+            libNtve_gf_CreateDialogItemImage(DialogLastCreated(),1);
+            libNtve_gf_CreateDialogItemButton(DialogLastCreated(),2);
+            menu[seat].close=DialogControlLastCreated();
+            DialogSetVisible(DialogLastCreated(),PlayerGroupSingle(seat),true);
+        }
+    }
+    void WithAction(int seat) {
+        Build(seat);
+        DialogControlDestroy(menu[seat].close);
+        libNtve_gf_CreateDialogItemButton(DialogLastCreated(),3);
+        menu[seat].close=DialogControlLastCreated();
+        libNtve_gf_CreateDialogItemLabel(menu[seat].window,4,false,0.0);
+    }
+    void WithArt(int seat) {
+        Build(seat);
+        libNtve_gf_CreateDialogItemImage(menu[seat].window,5);
+    }
+    void Init(){
+        hook=TriggerCreate("OnPress");
+        TriggerAddEventDialogControl(hook,c_playerAny,c_invalidDialogControlId,c_triggerControlEventTypeClick);
+    }
+    bool OnPress(bool a,bool b){
+        if(EventDialogControl()==menu[EventPlayer()].close){Take();}
+        return true;
+    }"#;
+    let inspect = |text: &str| {
+        let words = tokens(text).unwrap();
+        variants::derive(&Program::parse(&words).unwrap(), "menu[i0].window", true)
+    };
+    let (f, edits) = inspect(source).unwrap();
+    assert_eq!(f.signature(), r#""IBBLI",3,"/0/3/15/19/""#);
+    assert_eq!(f.buttons["menu[i0].close"], 6);
+    assert_eq!(edits.len(), 6);
+    // The eligibility set comes from a hash table. The insertion order of
+    // names must not influence the emitted journal or its schema.
+    let dual = source.replace("menu[seat].close=DialogControlLastCreated();\n        libNtve_gf_CreateDialogItemLabel",
+        "menu[seat].accept=DialogControlLastCreated();\n        libNtve_gf_CreateDialogItemLabel")
+        .replace("Take();","Take();} if(EventDialogControl()==menu[EventPlayer()].accept){Buy();");
+    let build = |names: &[&str]| {
+        let eligible = BTreeMap::from([(
+            "menu[i0].window".to_owned(),
+            names.iter().map(|n| format!("menu[i0].{n}")).collect(),
+        )]);
+        let mut map = dual.clone();
+        let mut workers = String::new();
+        let result = variants::install(&mut map, &mut workers, &dual, &eligible, false).unwrap();
+        (
+            map,
+            workers,
+            result
+                .values()
+                .map(variants::Family::note)
+                .collect::<Vec<_>>(),
+        )
+    };
+    let expected = build(&["accept", "close"]);
+    assert_eq!(expected.2.len(), 3);
+    for _ in 0..16 {
+        assert_eq!(expected, build(&["close", "accept"]));
+    }
+    assert!(build(&["accept", "different"]).2.is_empty());
+    assert!(build(&["close"]).2.is_empty());
+    for (a, b) in [
+        ("DialogCreate(", "Opaque("),
+        ("menu[seat].window,4,false", "menu[seat].window,4,true"),
+        ("Take();", "Take(menu[0].window);"),
+        ("menu[EventPlayer()].close", "menu[1].close"),
+        ("c_playerAny", "3"),
+        ("DialogControlDestroy(menu[seat].close);", "Wait(1,0);"),
+    ] {
+        assert!(inspect(&source.replace(a, b)).is_none(), "{a}");
+    }
+}
+
 const WIN: &str = "ui.pages[i0][i1]";
 const BUTTON: &str = "ui.commands[i0][i1]";
 const RAW: &str = r#"

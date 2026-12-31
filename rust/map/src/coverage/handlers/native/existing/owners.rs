@@ -13,8 +13,8 @@ pub(super) const GUARD: &str =
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Child {
-    owner: String,
-    native: &'static str,
+    pub(super) owner: String,
+    pub(super) native: &'static str,
 }
 
 fn previous(words: &[&str], at: usize) -> Option<usize> {

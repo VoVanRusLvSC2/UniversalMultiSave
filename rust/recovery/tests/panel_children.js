@@ -84,3 +84,48 @@ for(const optional of [false,true])for(const linked of [true,false]){
     check(UMSF75_Replace(key,id,recipe,5)===0&&phase(2));
     check(!windows.size&&!children.size&&!table.size);
 }
+
+// The same button field is assigned twice in one extension. Restoring it
+// must select the later site, even when the previous child is still alive.
+const StringFind=(value,needle)=>value.indexOf(needle)+1;
+const kinds="IBBLIL", allowed="/0/3/15/51/";
+function observe(mask) {
+    const id=UMSF49_ResolveWindow();
+    UMSW75_Start(id);
+    for(let i=0;i<kinds.length;i++) if(mask & (1<<i)) {
+        const c=UMSX_DialogControlCreate(id,UMSF75_Type(kinds,i));
+        children.get(c).value="item"+i;
+        UMSW75_Publish(id,c,i);
+    }
+    return id;
+}
+for(const saved of [3,15,51]){
+    bank.clear();
+    let id=observe(saved);
+    const original=UMSF76_Button(id,6);
+    check(children.get(original).value===(saved===15?"item2":"item1"));
+    bank.set("B"+key+"Live",1);
+    check(UMSF76_Children(key,id,kinds,3,allowed,0));
+    check(UMSF76_Binding(key,id,6,original,0));
+    UMSF75_Retire(id,kinds.length);
+    id=observe(saved===15?51:15);
+    for(let i=0;i<100;i++){
+        check(UMSF76_Children(key,0,kinds,3,allowed,1));
+        id=UMSF75_Replace(key,id,kinds,3);
+        check(UMSF76_Children(key,id,kinds,3,allowed,2));
+        const active=UMSF76_Button(id,6);
+        check(active!==original&&UMSF76_Binding(key,id,6,active,2));
+        check(children.get(active).value===(saved===15?"item2":"item1"));
+        check(!UMSF76_Binding(key,id,6,original,2));
+        table.delete("UMS.VerifyError");
+        children.get(active).value="changed";
+    }
+    UMSF75_Retire(id,kinds.length);
+    check(!windows.size&&!children.size&&!table.size);
+}
+bank.clear();
+bank.set("B"+key+"Live",1);
+const incomplete=observe(7);
+check(!UMSF76_Children(key,incomplete,kinds,3,allowed,0));
+UMSF75_Retire(incomplete,kinds.length);
+check(table.get("UMS.Block").includes("unknown extension"));

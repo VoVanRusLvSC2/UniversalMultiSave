@@ -43,7 +43,7 @@ impl Existing {
     }
 
     pub(super) fn panel_helpers(&self, lines: &mut Vec<String>) {
-        if self.panels.is_empty() {
+        if self.panels.is_empty() && self.variants.is_empty() {
             return;
         }
         for body in [
@@ -53,6 +53,9 @@ impl Existing {
             panels::RESTORE,
         ] {
             super::super::install_helper(lines, body);
+        }
+        if !self.variants.is_empty() {
+            super::super::install_helper(lines, panels::variants::HELPERS);
         }
     }
 }
