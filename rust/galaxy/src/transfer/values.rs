@@ -55,7 +55,11 @@ impl Plan {
                 };
                 out.report
                     .push(format!("SoundRecord50\tsound\t{path}\t{sizes}"));
-                format!("UMS_SaveInt(k,UMSX_SoundSlot({v}));")
+                if self.owned_sounds.contains(path) {
+                    format!("UMSF57_SaveVoice(k,{v});")
+                } else {
+                    format!("UMS_SaveInt(k,UMSX_SoundSlot({v}));")
+                }
             } else {
                 format!("{v}=UMSX_ReplayedSound(UMS_LoadInt(k));")
             }

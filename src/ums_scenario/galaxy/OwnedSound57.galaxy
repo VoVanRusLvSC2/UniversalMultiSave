@@ -1,0 +1,41 @@
+// For these fields the only observations are null-safe sound commands.
+// A completed voice has no remaining commands. An unregistered live one
+// cannot be treated as completed, even if it is missing from uxSound.
+void UMSF57_SaveVoice(string key,sound value) {
+    int slot=0;
+    int state=1;
+    int i=0;
+    if (value!=null) {
+        while (i<uxSoundLimit57 && uxSound[i]!=value) { i+=1; }
+        if (i<uxSoundLimit57) {
+            slot=i+1;
+            state=slot+2;
+        }
+        else {
+            if (uxSoundExcess57!=0) {
+                DataTableSetString(true,"UMS.Block","Sound registry full "+key);
+                return;
+            }
+            state=2;
+        }
+    }
+    UMS_SaveInt(key,slot);
+    UMS_SaveInt(key+"Voice57",state);
+}
+
+bool UMSF57_VoiceRecord(string key) {
+    int slot=UMS_LoadInt(key);
+    int state=UMS_LoadInt(key+"Voice57");
+    int limit=UMS_LoadInt("AudioLimit57");
+    if (limit==0) { limit=128; }
+    if (limit<128 || limit>uxSoundCapacity || slot<0 || slot>limit ||
+        libA55E0401_gf_GuiGet("I"+key+"Voice57")!=IntToString(state)) { return false; }
+    if (slot==0) { return state==1 || state==2; }
+    return state==slot+2 && UMSF50_SoundAudience(key);
+}
+
+// A missing active handle is a failed restore. Never count that as an
+// expired reference or let a worker resume against a different sound.
+bool UMSF57_VoiceRestored(string key,sound value) {
+    return UMSF57_VoiceRecord(key) && UMSF50_SoundState(key,value)==0;
+}

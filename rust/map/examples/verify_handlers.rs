@@ -299,6 +299,8 @@ fn main() -> io::Result<()> {
                 || r.starts_with("VisionRetired50\t")
                 || r.starts_with("PlacementField51\t")
                 || r.starts_with("TintField52\t")
+                || r.starts_with("AnimationField56\t")
+                || r.starts_with(ums_galaxy::transfer::voices::TAG)
                 || r.starts_with("TableShell51\t")
         }) {
             for entry in data["includes"]
@@ -315,6 +317,8 @@ fn main() -> io::Result<()> {
                 includes.push(fs::read_to_string(file)?);
             }
         }
+        ums_galaxy::transfer::voices::verify(&words, &rows, includes.iter().map(String::as_str))
+            .map_err(invalid)?;
         ums_galaxy::presentation::doodads::fields::verify(
             &words,
             &rows,

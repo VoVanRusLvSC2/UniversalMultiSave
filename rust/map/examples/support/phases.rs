@@ -798,7 +798,23 @@ pub(super) fn verify_with_layouts(
             return Err(invalid(format!("Duplicate value transfer {path}")));
         }
         let steps: [(String, String); 2] = serde_json::from_value(row[2].clone())?;
-        for (phase, (statement, check)) in names[1..3].iter().zip(steps) {
+        // Handler inventories precede the ownership pass. Only replace the
+        // exact scalar write after the packed verifier has checked its proof.
+        let owned = receipts.iter().any(|r| {
+            r.strip_prefix(ums_galaxy::transfer::voices::TAG)
+                .and_then(|v| v.split_once('\t'))
+                .is_some_and(|(p, _)| p == path)
+        });
+        for (phase, (mut statement, check)) in names[1..3].iter().zip(steps) {
+            if owned && *phase == "UMS_AutoSave" {
+                let original = format!("UMS_SaveInt(k,UMSX_SoundSlot({path}));");
+                if statement.matches(&original).count() != 1 {
+                    return Err(invalid(format!(
+                        "Missing original voice transfer for {path}"
+                    )));
+                }
+                statement = statement.replace(&original, &format!("UMSF57_SaveVoice(k,{path});"));
+            }
             if !matches_once(phase, &stream(&linked(&statement)?)?) {
                 return Err(invalid(format!(
                     "Value transfer differs in {phase} for {path}"

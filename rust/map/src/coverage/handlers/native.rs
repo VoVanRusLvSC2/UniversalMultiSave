@@ -565,6 +565,11 @@ impl Module {
         report.extend(self.timers.output.diagnostics.lines().map(String::from));
         let vacancies = transfer_paths(&self.empty_ui)?;
         let mut defaults = Vec::new();
+        let voices = ums_galaxy::transfer::voices::collect(
+            &schedule.fields,
+            &plan.absent,
+            self.effect_sources(),
+        );
         let profiles = ums_galaxy::transfer::banks::inspect(
             &schedule.fields,
             &self.references.banks,
@@ -655,6 +660,13 @@ impl Module {
                 }
                 if f.kind == "doodad" {
                     defaults.push(format!("Partial\t{}\t{}\tReference by map identity only. External state stays live.",f.kind,f.path));
+                    continue;
+                }
+                if let Some(receipt) = voices.get(&f.path) {
+                    plan.owned_sounds.insert(f.path.clone());
+                    schema.add("owned-sound-57", &[Value::Text(receipt.clone())]);
+                    report.push(receipt.clone());
+                    defaults.push(format!("Supported\tsound\t{}\tOwned playback. Publication, retirement, mapped audience, link, pause and volume checked. Playback cursor estimated.",f.path));
                     continue;
                 }
                 if let Some(notes) = absent.describe(&f.path) {

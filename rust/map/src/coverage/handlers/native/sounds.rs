@@ -5,7 +5,7 @@ use ums_galaxy::transfer::{
     lifecycle::Hooks,
     names::rename,
     pipeline::{Pipeline, Program},
-    Output, Phase,
+    voices, Output, Phase,
 };
 
 const REPLAY: &str = include_str!("../../../../../../src/ums_scenario/galaxy/SoundReplay50.galaxy");
@@ -41,7 +41,15 @@ pub(super) fn install(
             if !body.confirms(pipeline, &row, &expected)? {
                 return Err(format!("Incomplete sound {phase:?} transfer for {path}"));
             }
-            if row.save() {
+            if pipeline.plan.owned_sounds.contains(path) {
+                if row.save() {
+                    checks.extend(row.begin());
+                    checks.extend(row.finish(voices::CHECK)?);
+                } else {
+                    restore.extend(row.begin());
+                    restore.extend(row.finish(&voices::readback(&row.field))?);
+                }
+            } else if row.save() {
                 checks.extend(row.begin());
                 checks.extend(row.finish(r#"if (!UMSF50_SoundAudience(k)) { DataTableSetString(true,"UMS.Block","Invalid sound audience "+k); return false; }"#)?);
             } else {
@@ -70,6 +78,9 @@ pub(super) fn install(
     verify.extend(["    return true;".into(), "}".into()]);
     let source = rename(&verify.join("\n"), &pipeline.closing.labels)?;
     lines.push(REPLAY.into());
+    if !pipeline.plan.owned_sounds.is_empty() {
+        lines.push(voices::CODE.into());
+    }
     lines.push(source);
     body.checks.extend(checks);
     body.report.extend(report);

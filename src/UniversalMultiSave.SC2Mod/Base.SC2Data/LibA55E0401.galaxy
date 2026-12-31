@@ -4055,7 +4055,10 @@ void UMSX_Hold(bool pause) {
     }
 }
 // A waiter retires completed sounds. A replaced handle cannot retire its successor.
-const int uxSoundCapacity=128;
+// Scan the legacy range until a scene actually needs more voices.
+const int uxSoundCapacity=512;
+int uxSoundLimit57=128;
+int uxSoundExcess57=0;
 sound[uxSoundCapacity] uxSound;
 // Saved slot -> new playback handle. Sparse source slots compact differently
 // when some sounds finish between two consecutive checkpoints.
@@ -4090,7 +4093,19 @@ trigger uxSoundWatch;
 int uxNewSound;
 bool UMSX_SoundDone(bool testConds,bool runActions) {
     int i=uxNewSound;
-    sound playingSound=uxSound[i];
+    sound playingSound;
+    if (i<0) {
+        // A live voice outside the registry is not an expired reference.
+        // Keep its lifetime visible to the checkpoint guard until it ends.
+        playingSound=SoundLastPlayed();
+        if (runActions && playingSound!=null) {
+            uxSoundExcess57+=1;
+            SoundWait(playingSound,0.0,c_soundOffsetEnd);
+            uxSoundExcess57-=1;
+        }
+        return true;
+    }
+    playingSound=uxSound[i];
     if (runActions && playingSound!=null) {
         SoundWait(playingSound,0.0,c_soundOffsetEnd);
         if (playingSound==uxSound[i]) { uxSound[i]=null; }
@@ -4168,7 +4183,13 @@ void UMSX_SoundSetOffset(sound value,fixed offset,int origin) {
 void UMSX_RecordSound(soundlink link,int owner,playergroup pg,unit host,point where,fixed height,fixed volume,fixed offset) {
     int i=0;
     while (i<uxSoundCapacity && uxSound[i]!=null) { i+=1; }
-    if (i>=uxSoundCapacity) { uxSkipped+=1; return; }
+    if (i>=uxSoundCapacity) {
+        uxSkipped+=1;
+        uxNewSound=-1;
+        if (uxSoundWatch!=null) { TriggerExecute(uxSoundWatch,true,false); }
+        return;
+    }
+    if (i>=uxSoundLimit57) { uxSoundLimit57=i+1; }
     uxSound[i]=SoundLastPlayed();
     if (uxSound[i]==null) { return; }
     uxSoundPaused[i]=false;
@@ -4296,7 +4317,16 @@ void UMSX_SceneIO(bool save) {
         }
     }
     i=0;
-    while (i<uxSoundCapacity) {
+    if (save && uxSoundLimit57>128) { UMS_SaveInt("AudioLimit57",uxSoundLimit57); }
+    if (!save) {
+        uxSoundLimit57=UMS_LoadInt("AudioLimit57");
+        if (uxSoundLimit57<128) { uxSoundLimit57=128; }
+        if (uxSoundLimit57>uxSoundCapacity) {
+            DataTableSetString(true,"UMS.VerifyError","Invalid voice registry size");
+            return;
+        }
+    }
+    while (i<uxSoundLimit57) {
         k="Fx25_"+IntToString(i);
         if (save && uxSound[i]!=null) {
             UMS_SaveBool(k,true);

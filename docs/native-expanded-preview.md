@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3420b
+
+Rust tracks a sound field when every assignment follows an observed play with a literal link and the only consumers are guarded pause, volume and stop commands. The compiler checks the complete field path, including record members and player indices, then repeats the check on the packed script and its includes. Aliases, opaque calls, identity checks and a wait between play and assignment invalidate the proof.
+
+The checkpoint distinguishes an empty field, a retired voice and an active slot. Loading maps a saved slot to its new handle and checks the playback journal, including audience remapping, link, pause and volume. A missing active voice fails verification. The registry grows from 128 to 512 slots. An unregistered live voice cannot be silently saved as retired when the registry overflows. **The playback cursor remains an estimate.** Journal checks cannot confirm the exact waveform heard by a player.
+
+Run `cargo test -p ums-galaxy --lib transfer::voices` for ownership checks, `cargo test -p ums-map --example verify_handlers captions::` for the packed runtime checks and `cargo test -p ums-recovery --test owned_voices` for 100 simulated rollbacks with mocked engine calls, changed player slots, a damaged marker and registry exhaustion.
+
+The 12-map Windows batch retained 9,291 fields. Partial fields fell from 139 to 120, including 19 of 22 sound fields. No fields regressed, and none were blocked, unsupported or unstable. Startup checks and four supplemental audits passed per packed map. **Start a new checkpoint in the rebuilt copies of Unitazophobia, Star Party, Ultimate Boss Battles, Mercs and Roleplaying.** The new field markers change their binding signatures. Keep earlier checkpoints with the corresponding earlier builds. The other seven signatures were unchanged. This batch did not include SC2 gameplay or Battle.net.
+
 ## Native Windows batch R3419
 
 Rust follows a doodad argument from each call of a record constructor to its array member and the compiled animation commands. The proof requires a closed set of literal placements and rejects untracked aliases or mixed writers. Each placement keeps a separate presence marker, including when a record slot is null. A restore clears a later default-channel override only if the checkpoint explicitly records its absence. The preflight checks the action against the marker and compiled command set. Readback checks the journal. **Animation phase remains approximate** and the engine's rendered pose was not measured.

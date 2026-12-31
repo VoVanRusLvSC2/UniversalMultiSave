@@ -60,6 +60,7 @@ pub mod region_helpers;
 mod regions;
 pub mod retirements;
 mod values;
+pub mod voices;
 pub mod window_owners;
 pub mod window_recipes;
 mod windows;
@@ -105,6 +106,7 @@ pub struct Plan {
     pub conflicts: Names,
     pub sparse: Names,
     pub absent: Names,
+    pub owned_sounds: Names,
     pub static_refs: HashMap<String, Vec<String>>,
     pub derived: Routes,
     pub literal_handles: Routes,
