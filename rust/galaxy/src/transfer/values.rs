@@ -32,7 +32,18 @@ impl Plan {
                     &mut out.checks,
                     [record("UMSV47_Record(k)", "Invalid actor record")],
                 );
-                format!("UMSV47_Save(k,{v});")
+                if let Some(kind) = self.cleanup_actors.get(path) {
+                    row.check(
+                        &mut out.checks,
+                        [record(
+                            &format!("UMSV58_Closed(k,{kind})"),
+                            "Invalid effect lifetime",
+                        )],
+                    );
+                    format!("UMSV58_Capture(k,{v},{kind});")
+                } else {
+                    format!("UMSV47_Save(k,{v});")
+                }
             } else {
                 format!(
                     "{v}=UMSV47_Load(k); if (!UMSV47_Matches(k,{v})) {{ DataTableSetString(true,\"UMS.VerifyError\",\"Actor binding mismatch \"+k); return; }}"

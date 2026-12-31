@@ -244,6 +244,15 @@ impl Module {
         let panel_proofs = ui.projected.bind_native_panels(self, ast)?;
         let registered = &ui.registered;
         let (mut schedule, mut ownership) = self.schedule(&ui)?;
+        let cleanup = {
+            let tracked = strings(&self.media["actors"])?;
+            let mut docs = vec![
+                &mut self.output.code,
+                &mut self.output.runtime.frames.script,
+            ];
+            docs.extend(self.includes.iter_mut().map(|(_, code)| code));
+            ums_galaxy::transfer::cleanup::lower(&schedule.fields, &tracked, &mut docs)?
+        };
         let branches = ui.builders.bind_branches(self, &mut schedule)?;
         let dialogs = dialog_proofs::Dialogs::collect(self, ast, &ui, &schedule)?;
         ui.existing.bind_startup(
@@ -662,6 +671,13 @@ impl Module {
                     defaults.push(format!("Partial\t{}\t{}\tReference by map identity only. External state stays live.",f.kind,f.path));
                     continue;
                 }
+                if let Some((kind, receipt)) = cleanup.get(&f.path) {
+                    plan.cleanup_actors.insert(f.path.clone(), *kind);
+                    schema.add("cleanup-actor-58", &[Value::Text(receipt.clone())]);
+                    report.push(receipt.clone());
+                    defaults.push(format!("Supported\tactor\t{}\tCleanup-only actor. Point factory, transform journal, explicit removal and replay handle checked. Rendered animation phase estimated.", f.path));
+                    continue;
+                }
                 if let Some(receipt) = voices.get(&f.path) {
                     plan.owned_sounds.insert(f.path.clone());
                     schema.add("owned-sound-57", &[Value::Text(receipt.clone())]);
@@ -895,6 +911,9 @@ impl Module {
         let modules = world.emit(bindings, strings(&self.region_fields["helpers"])?);
         report.extend(modules.report);
         lines.extend(modules.lines);
+        if !plan.cleanup_actors.is_empty() {
+            lines.push(ums_galaxy::transfer::cleanup::CODE.into());
+        }
         lines.extend(placement_helpers);
         registered.install_modules(&mut lines);
         if self.event_runtime.is_empty() && self.output.runtime.frames.script.is_empty() {

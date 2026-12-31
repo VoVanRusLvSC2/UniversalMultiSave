@@ -2,6 +2,14 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3422
+
+The Rust compiler now tracks actor arrays used only to hold point effects until removal. A shared reference walker checks array indices and record paths in the map, lifted workers and includes. Each assignment must follow a tracked factory. Copies, identity checks and unknown consumers keep the conservative path. Generated cleanup clears the exact slot after destruction. Saving rejects an unregistered live handle. Loading checks the factory type and the restored binding.
+
+Run `cargo test -p ums-galaxy --lib transfer::cleanup` and `cargo test -p ums-recovery --test cleanup_actors --test owned_voices`. The simulation rolls back before and after removal 100 times for each factory. A separate negative test on a copy of the packed Star Party script changed the index passed to cleanup. The verifier rejected the mismatched reference.
+
+All 12 packed maps passed all four checks and retained 9,291 fields. Partial fields fell from 119 to 116, including a change from 25 to 22 in Star Party. No fields were downgraded, blocked, unsupported or unstable. **Start a new checkpoint in the rebuilt Star Party map.** Only its binding signature changed. These checks cover script-driven lifetimes. Engine-driven expiry, animation timing, gameplay and Battle.net remain unverified.
+
 ## Native Windows batch R3421
 
 The Rust compiler now joins direct and projected controls in the same record-backed dialog. Each projected control must have a verified parent, native type and matching publication order. The bank check compares its raw type marker with the parent lifetime before changing the UI. Recreating the complete window preserves the order of buttons, static labels and images. A local position variable must be declared in both functions and assigned a literal in the same uninterrupted construction sequence. A choice, a pause or an escaping decoration handle invalidates this proof.

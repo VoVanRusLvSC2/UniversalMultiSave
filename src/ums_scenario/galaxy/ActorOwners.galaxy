@@ -217,3 +217,12 @@ void UMSV47_libNtve_gf_ClearAnimation(actor value,string name) {
     if (i>0) { UMSV47_CancelNamed(i,"AnimPlay",name); }
     if (i>0 && name==c_animNameDefault) { UMSV47_Remember(i,"@Loop",true); }
 }
+
+// Only lowered for fields whose entire use set is creation and removal.
+// Other fields may still compare the handle after sending a destroy message.
+actor UMSV58_End(actor value,string msg) {
+    if (value==null) { return null; }
+    UMSV47_ActorSend(value,msg);
+    if (StringWord(msg,1)=="Destroy") { return null; }
+    return value;
+}

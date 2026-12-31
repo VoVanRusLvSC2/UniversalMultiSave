@@ -1,0 +1,46 @@
+//! Run the actual actor registry, serialization, replay and release routines.
+#[path = "support/galaxy_functions.rs"]
+mod galaxy_functions;
+use rquickjs::{CatchResultExt, Context, Runtime};
+
+#[test]
+fn rollback_before_and_after_removal() {
+    let mut script = String::new();
+    for (source, names) in [
+        (
+            include_str!("../../../src/ums_scenario/galaxy/ActorOwners.galaxy"),
+            &[
+                "UMSV47_Find",
+                "UMSV47_Add",
+                "UMSV47_libNtve_gf_CreateActorAtPoint",
+                "UMSV47_libNtve_gf_CreateModelAtPoint",
+                "UMSV47_Property",
+                "UMSV47_RecipeProperty",
+                "UMSV47_Remember",
+                "UMSV47_ActorSend",
+                "UMSV58_End",
+            ][..],
+        ),
+        (
+            include_str!("../../../src/ums_scenario/galaxy/ActorState.galaxy"),
+            &[
+                "UMSV47_Begin",
+                "UMSV47_Record",
+                "UMSV47_Save",
+                "UMSV47_Load",
+                "UMSV47_SamePoint",
+                "UMSV47_Matches",
+            ][..],
+        ),
+        (
+            include_str!("../../../src/ums_scenario/galaxy/CleanupActors58.galaxy"),
+            &["UMSV58_Capture", "UMSV58_Closed"][..],
+        ),
+    ] {
+        galaxy_functions::append(&mut script, source, names);
+    }
+    script.push_str(include_str!("cleanup_actors.js"));
+    let vm = Runtime::new().unwrap();
+    let ctx = Context::full(&vm).unwrap();
+    ctx.with(|ctx| ctx.eval::<(), _>(script).catch(&ctx).unwrap());
+}

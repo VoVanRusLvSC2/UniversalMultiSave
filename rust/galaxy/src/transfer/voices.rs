@@ -1,8 +1,9 @@
 //! Prove that a sound field only observes a particular live playback.
 //! Identity tests, opaque calls, indirect publications and crossing a wait
 //! invalidate the proof. Re-run it against the delivered code and includes.
+use super::handles::{ident, once, Tree};
 use super::{pipeline::Field, Names, Phase, Plan};
-use crate::packed::{delimiters, positions, tokens, Words};
+use crate::packed::{tokens, Words};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
@@ -15,24 +16,7 @@ pub fn readback(field: &str) -> String {
     )
 }
 
-struct Tree<'a> {
-    w: Words<'a>,
-    pairs: Vec<usize>,
-    packed: bool,
-}
-
 impl<'a> Tree<'a> {
-    fn new(w: Words<'a>, packed: bool) -> Result<Self, String> {
-        let mut pairs = delimiters(w)?;
-        for i in 0..pairs.len() {
-            let end = pairs[i];
-            if end > i {
-                pairs[end] = i;
-            }
-        }
-        Ok(Self { w, pairs, packed })
-    }
-
     fn observed(&self, name: &'a str) -> Option<&'a str> {
         name.strip_prefix("UMSX_")
             .or_else(|| (!self.packed).then_some(name))
@@ -106,62 +90,9 @@ impl<'a> Tree<'a> {
 
     fn field(&self, path: &str, skip: &[Range<usize>]) -> Option<(usize, usize)> {
         let w = self.w;
-        let path = tokens(path).ok()?;
-        let root = *path.first()?;
-        let mut declared = false;
         let mut writes = 0;
         let mut reads = 0;
-        for (i, &word) in w.iter().enumerate() {
-            if word != root || skip.iter().any(|r| r.contains(&i)) {
-                continue;
-            }
-            if i == 0 || w[i - 1] == "." {
-                return None;
-            }
-            // Declarations occur once. A local shadow, address escape or a
-            // write to the containing record would otherwise hide an alias.
-            if w.get(i + 1) == Some(&";") && !declared {
-                let mut before = i.checked_sub(1)?;
-                while w[before] == "]" {
-                    before = self.pairs[before].checked_sub(1)?;
-                }
-                let record = path.contains(&".");
-                if (!record && w[before] != "sound")
-                    || (record && !ident(w[before]))
-                    || (before > 0 && !matches!(w[before - 1], ";" | "}"))
-                {
-                    return None;
-                }
-                declared = true;
-                continue;
-            }
-            let mut j = i + 1;
-            let mut k = 1;
-            let mut sibling = false;
-            while k < path.len() {
-                match path[k] {
-                    "." if w.get(j) == Some(&".") => {
-                        if *w.get(j + 1)? != *path.get(k + 1)? {
-                            sibling = true;
-                            break;
-                        }
-                        k += 2;
-                        j += 2;
-                    }
-                    "[" if w.get(j) == Some(&"[") => {
-                        let end = self.pairs[j];
-                        if !index(&w[j + 1..end]) {
-                            return None;
-                        }
-                        k += 3;
-                        j = end + 1;
-                    }
-                    _ => return None,
-                }
-            }
-            if sibling {
-                continue;
-            }
+        for (i, j) in self.uses(path, "sound", skip, index)? {
             if w.get(j..j + 5) == Some(&["=", "SoundLastPlayed", "(", ")", ";"]) {
                 self.producer(i)?;
                 writes += 1;
@@ -179,14 +110,8 @@ impl<'a> Tree<'a> {
                 return None;
             }
         }
-        (declared && writes > 0 && reads > 0).then_some((writes, reads))
+        (writes > 0 && reads > 0).then_some((writes, reads))
     }
-}
-fn ident(s: &str) -> bool {
-    s.as_bytes()
-        .first()
-        .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_')
-        && s.chars().all(crate::word)
 }
 fn index(w: Words) -> bool {
     match w {
@@ -239,21 +164,6 @@ pub fn collect<'a>(
         }
     }
     result
-}
-
-fn once(words: Words, fragment: &str) -> Result<Range<usize>, String> {
-    let needle = tokens(fragment)?;
-    let mut found = positions(words, &needle);
-    let at = found
-        .next()
-        .filter(|_| found.next().is_none())
-        .ok_or_else(|| {
-            format!(
-                "Missing or duplicate sound transfer: {}",
-                fragment.chars().take(90).collect::<String>()
-            )
-        })?;
-    Ok(at..at + needle.len())
 }
 
 pub fn verify<'a>(
