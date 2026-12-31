@@ -1,0 +1,23 @@
+struct Hud { int panel; int caption; };
+Hud hud;
+void Ui_InitVariables() {
+    hud.panel=c_invalidDialogId;
+    hud.caption=c_invalidDialogControlId;
+}
+void Publish() {
+    DialogCreate(300,90,c_anchorTop,0,0,true);
+    DialogSetImageVisible(DialogLastCreated(),false);
+    libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),80,20,c_anchorTop,0,-1,StringExternal("Param/Title"),ColorWithAlpha(0,0,0,0),false,1.0);
+    libNtve_gf_SetDialogItemStyle(DialogControlLastCreated(),"Caption",PlayerGroupAll());
+    hud.caption=DialogControlLastCreated();
+    DialogCreate(600,60,c_anchorTop,1,0,false);
+    DialogSetImage(DialogLastCreated(),"base.dds");
+    hud.panel=DialogLastCreated();
+    DialogCreate(50,60,c_anchorTop,0,0,false);
+    libNtve_gf_SetDialogItemBorderImage(DialogControlLastCreated(),"edge.dds",PlayerGroupAll());
+    libNtve_gf_CreateDialogItemButton(DialogLastCreated(),40,30,c_anchorTop,0,0,StringToText(""),StringToText(""),"");
+}
+void Tick() {
+    DialogSetVisible(hud.panel,PlayerGroupAll(),true);
+    libNtve_gf_SetDialogItemText(hud.caption,StringToText(""),PlayerGroupAll());
+}

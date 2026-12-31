@@ -10,7 +10,17 @@ pub type ByName = BTreeMap<String, String>;
 /// Target, publisher, arguments, image, and constructor counts by publication
 /// order (same call, strict predecessor, independent or unknown), and direct
 /// publishers covering every independent creation if such a cut exists.
-pub type ProviderWindow = (String, String, [String; 6], String, [usize; 3], Vec<String>);
+pub type ProviderWindow = (
+    String,
+    String,
+    [String; 6],
+    String,
+    [usize; 3],
+    Vec<String>,
+    Vec<ProviderCaption>,
+);
+/// Field, anonymous panel arguments, label arguments, style, text setters and optional border.
+pub type ProviderCaption = (String, [String; 6], [String; 9], String, usize, String);
 
 #[derive(Default, Debug)]
 pub struct Targets {

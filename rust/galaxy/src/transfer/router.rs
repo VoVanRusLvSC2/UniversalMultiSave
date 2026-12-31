@@ -153,7 +153,10 @@ impl Router {
             Route::Native
         } else if w.aliases.contains(p) {
             Route::Alias
-        } else if external && t == "Dialog" && w.provider_windows.contains_key(p) {
+        } else if external
+            && matches!(t, "Dialog" | "Control")
+            && w.provider_windows.contains_key(p)
+        {
             let name = &w.provider_windows[p];
             let stage = if save { 0 } else { 2 };
             out.code = format!("if (!{name}Window({stage})) {{ return; }}");

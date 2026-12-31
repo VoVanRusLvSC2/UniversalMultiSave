@@ -21,7 +21,7 @@ void UMSP51@keyPublish() {
     @entry();
     if (epoch==uxDialogEpoch) {
         umsp51@keyEpoch=epoch;
-        umsp51@keyId=@field;
+        umsp51@keyId=@field;@adopt
         umsp51@keyPublishing=-1;
     }
 }

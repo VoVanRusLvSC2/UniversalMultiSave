@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3417
+
+A library can publish a fresh label after destroying all dialogs. The old external-widget path treated every later control as retired. Recovery now identifies a single-label panel in a proven publisher, including a constant border applied through the implicit last-control cursor after the next dialog is created. The Rust linker requires a unique publication and matching tracked text writes. It leaves the global retirement guard in place for unrelated controls.
+
+The new record stores the parent visibility, caption, enabled and visible flags and offsets per active seat. Restore checks the roster and required keys, removes a future panel or recreates a missing one, then checks the label type, parent, flags and geometry. This still counts as partial. The engine cannot confirm the rendered localized string here, and a recreated panel may have a different position in the layer stack. Start a new checkpoint for the rebuilt Ice Baneling Escape 2 map.
+
+Run `cargo test -p ums-recovery --test provider_caption` for the AST rejection cases and a 100-cycle simulation of the Galaxy template. The simulation includes exchanged seats, empty text, loss of a live generation, future-window removal, damaged records and a readback mismatch.
+
+All 12 packages passed the R3417 startup, handler, native field, empty UI and clock checks. The comparison against R3416c matched all 9,291 fields. Partial stayed at 141. There were no missing fields, downgrades, new partial fields, blocked, unsupported or unstable results. Only Escape changed its UMS12 signature. The packed script contains all four caption phases. The audit verified 165 workers and 411 wait sites there. Actual SC2 rendering and multiplayer playback still need in-game testing.
+
 ## Native Windows batch R3416
 
 The compiler now tracks literal cells in a control array even when their parent dialogs have different lifetimes. A cell owned by a suspended worker uses the worker's saved child mask and generation. Cells with independent constructors keep their own keys. An ambiguous index, owner or callback prevents the split. The packed audit checks the capture, restore, preflight and readback branches against the worker, mask and constructor inventory.

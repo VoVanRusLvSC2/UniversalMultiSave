@@ -188,7 +188,11 @@ impl Imports {
             let windows = result
                 .widgets
                 .iter()
-                .filter(|(p, k)| k.as_str() == "Dialog" && p.contains('.') && !p.contains('['))
+                .filter(|(p, k)| {
+                    matches!(k.as_str(), "Dialog" | "Control")
+                        && p.contains('.')
+                        && !p.contains('[')
+                })
                 .map(|(p, _)| p.clone())
                 .collect::<Vec<_>>();
             if !windows.is_empty() {

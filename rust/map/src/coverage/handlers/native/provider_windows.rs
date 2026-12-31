@@ -1,5 +1,6 @@
 //! Adopt only field publications verified in the installed library closure.
 //! The caller's source is unchanged in the original editor map.
+mod captions;
 use super::{ui, Module};
 use std::collections::{BTreeMap, HashSet};
 use ums_galaxy::{
@@ -47,6 +48,7 @@ pub(super) struct Linked {
     pub signatures: Vec<String>,
     pub readback: Vec<String>,
     windows: BTreeMap<String, (String, [usize; 3])>,
+    captions: BTreeMap<String, String>,
 }
 
 fn symbol(path: &str) -> String {
@@ -54,7 +56,7 @@ fn symbol(path: &str) -> String {
 }
 
 fn helper(recipe: &Recipe, observed: bool) -> String {
-    let (field, entry, args, image, _, _) = recipe;
+    let (field, entry, args, image, ..) = recipe;
     include_str!("../../../../../../src/ums_scenario/galaxy/ProviderWindow51.galaxy")
         .replace("@unknown", if observed { "false" } else { "true" })
         .replace(
@@ -167,13 +169,15 @@ impl Linked {
                 guards.push((call[0].start, call[0].end, observer));
             }
             let watched = !guards.is_empty() && guards.len() == row.5.len();
-            prelude.push_str(&helper(row, row.4[2] == 0 || watched));
+            prelude.push_str(&out.publish(m, schedule, ui, row, &items, row.4[2] == 0 || watched));
             prelude.push('\n');
             if watched {
                 edits.extend(guards);
                 prelude.push_str(&observers);
             }
-            out.signatures.push(format!("{row:?} watched={watched}"));
+            // Keep the original six-part window signature when no new codec is linked.
+            let host = (&row.0, &row.1, &row.2, &row.3, &row.4, &row.5);
+            out.signatures.push(format!("{host:?} watched={watched}"));
             out.readback
                 .push(format!("    if (!{name}Window(3)) {{ return false; }}"));
             out.windows.insert(field.clone(), (name, row.4));
@@ -185,6 +189,10 @@ impl Linked {
     }
 
     pub(super) fn configure(&self, router: &mut Router) {
+        router
+            .widgets
+            .provider_windows
+            .extend(self.captions.clone());
         router.widgets.provider_windows.extend(
             self.windows
                 .iter()
@@ -198,9 +206,16 @@ impl Linked {
         body: &Program,
     ) -> Result<Vec<String>, String> {
         let mut report = vec![];
-        for (field, (symbol, counts)) in &self.windows {
+        let windows = self.windows.iter().map(|(f, (s, c))| (f, s, Some(*c)));
+        let captions = self.captions.iter().map(|(f, s)| (f, s, None));
+        for (field, symbol, counts) in windows.chain(captions) {
+            let role = if counts.is_some() {
+                "Dialog"
+            } else {
+                "Control"
+            };
             for (phase, id) in [(Phase::Save, 0), (Phase::Prepare, 2)] {
-                let row = pipeline.plan.row(field, "Dialog", vec![], phase)?;
+                let row = pipeline.plan.row(field, role, vec![], phase)?;
                 let expected = Output {
                     code: format!("if (!{symbol}Window({id})) {{ return; }}"),
                     ..Default::default()
@@ -218,7 +233,11 @@ impl Linked {
             {
                 return Err(format!("Missing external dialog validation {field}"));
             }
-            report.push(verdict(field, *counts));
+            if let Some(counts) = counts {
+                report.push(verdict(field, counts));
+            } else {
+                report.push(format!("Partial\tControl\t{field}\tProvider caption. Checked publication, parent, per-seat flags, position and caption journal. Cross-epoch layer order and rendered text unverified."));
+            }
         }
         Ok(report)
     }

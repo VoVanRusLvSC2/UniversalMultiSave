@@ -1,0 +1,152 @@
+// The provider owns the real dialog. Do not clear the global retirement
+// flag, or an unrelated external ID could start referring to a new widget.
+int umsp56@keyEpoch=-1;
+int umsp56@keyPanel;
+int umsp56@keyId;
+
+void UMSP56@keyAdopt() {
+    int id=@field;
+    umsp56@keyEpoch=uxDialogEpoch;
+    umsp56@keyId=id;
+    umsp56@keyPanel=0;
+    if (id>0) {
+        umsp56@keyPanel=DialogControlGetDialog(id);
+        UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),@caption);
+    }
+}
+
+bool UMSP56@keyValid() {
+    int id=umsp56@keyId;
+    int panel=umsp56@keyPanel;
+    if (umsp56@keyEpoch!=uxDialogEpoch || id<=0 || panel<=0 || @field!=id) { return false; }
+    return DialogControlGetDialog(id)==panel && DialogControlGetType(id)==c_triggerControlTypeLabel
+        && DialogGetWidth(panel)==@width && DialogGetHeight(panel)==@height
+        && !DialogIsImageVisible(panel) && DialogIsModal(panel)==@modal;
+}
+
+int UMSP56@keyFlags(int id,int panel,int p) {
+    int flags=8;
+    if (DialogIsVisible(panel,p)) { flags+=1; }
+    if (DialogControlIsVisible(id,p)) { flags+=2; }
+    if (DialogControlIsEnabled(id,p)) { flags+=4; }
+    return flags;
+}
+
+// One child and no public parent. Restore only this layout, never invoke
+// the provider's game initialization just to recover the display.
+bool UMSP56@keyWindow(int phase) {
+    string key="@key";
+    string k;
+    string prop;
+    int id=umsp56@keyId;
+    int panel=umsp56@keyPanel;
+    int seats=1;
+    int p=1;
+    int q;
+    int flags;
+    int x;
+    int y;
+    bool live=umsp56@keyEpoch==uxDialogEpoch;
+    playergroup pg;
+    string error="UMS.Block";
+    if (phase>=2) { error="UMS.VerifyError"; }
+    if (phase!=1 && live && !UMSP56@keyValid()) {
+        DataTableSetString(true,error,"External caption identity "+key);
+        return false;
+    }
+    if (phase==0 && !live) {
+        UMS_SaveInt(key+"caption56",-1);
+        return true;
+    }
+    if (phase!=0) {
+        seats=UMS_LoadInt(key+"caption56");
+        if (seats==-1) {
+            if (phase==2) {
+                if (live) { UMSX_DialogDestroy(panel); }
+                umsp56@keyEpoch=-1;
+                @field=c_invalidDialogControlId;
+            }
+            if (phase==3 && (live || @field!=c_invalidDialogControlId)) {
+                DataTableSetString(true,error,"Future external caption "+key);
+                return false;
+            }
+            return true;
+        }
+        if (seats<1 || (seats&1)==0 || (seats>>c_maxPlayers)!=0) {
+            DataTableSetString(true,error,"Invalid caption roster "+key);
+            return false;
+        }
+    }
+    if (phase==2 && !live) {
+        panel=DialogCreate(@panel);
+        if (panel<=0) {
+            DataTableSetString(true,error,"Cannot recreate external caption dialog "+key);
+            return false;
+        }
+        DialogSetImageVisible(panel,false);
+        id=UMSX_libNtve_gf_CreateDialogItemLabel(panel,@args);
+        if (id<=0 || DialogControlGetDialog(id)!=panel || DialogControlGetType(id)!=c_triggerControlTypeLabel) {
+            UMSX_DialogDestroy(panel);
+            DataTableSetString(true,error,"Cannot recreate external caption "+key);
+            return false;
+        }
+        UMSX_libNtve_gf_SetDialogItemStyle(id,@style,PlayerGroupAll());
+        @border
+        @field=id;
+        UMSP56@keyAdopt();
+    }
+    if (phase>=2 && !UMSP56@keyValid()) {
+        DataTableSetString(true,error,"Missing external caption "+key);
+        return false;
+    }
+    while (p<c_maxPlayers) {
+        k=key+"u"+IntToString(p);
+        if (phase==0) {
+            if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+                prop="UMS.ui."+IntToString(id)+"."+IntToString(p)+"Prop16";
+                if (!DataTableValueExists(true,prop) || DialogControlGetAnchor(id,p)!=@anchor) {
+                    DataTableSetString(true,error,"Unobserved caption "+k);
+                    return false;
+                }
+                seats=seats|(1<<p);
+                UMS_SaveText(k,DataTableGetText(true,prop));
+                UMS_SaveInt(k+"flags",UMSP56@keyFlags(id,panel,p));
+                UMS_SaveInt(k+"x",DialogControlGetOffsetX(id,p));
+                UMS_SaveInt(k+"y",DialogControlGetOffsetY(id,p));
+            }
+        }
+        else if ((seats&(1<<p))!=0) {
+            flags=UMS_LoadInt(k+"flags");
+            if (flags<8 || flags>15 ||
+                !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k) ||
+                !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"x") ||
+                !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"y")) {
+                DataTableSetString(true,error,"Incomplete external caption "+k);
+                return false;
+            }
+            if (phase>=2) {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                    x=UMS_LoadInt(k+"x");
+                    y=UMS_LoadInt(k+"y");
+                    if (phase==2) {
+                        pg=PlayerGroupSingle(q);
+                        UMSX_libNtve_gf_SetDialogItemText(id,UMS_LoadText(k),pg);
+                        UMSX_DialogControlSetPosition(id,pg,@anchor,x,y);
+                        UMSX_DialogControlSetEnabled(id,pg,(flags&4)!=0);
+                        UMSX_DialogControlSetVisible(id,pg,(flags&2)!=0);
+                        DialogSetVisible(panel,pg,(flags&1)!=0);
+                    }
+                    else if (UMSP56@keyFlags(id,panel,q)!=flags || DialogControlGetAnchor(id,q)!=@anchor ||
+                        DialogControlGetOffsetX(id,q)!=x || DialogControlGetOffsetY(id,q)!=y) {
+                        DataTableSetString(true,error,"External caption readback "+k);
+                        return false;
+                    }
+                }
+            }
+        }
+        p+=1;
+    }
+    if (phase==0) { UMS_SaveInt(key+"caption56",seats); }
+    return true;
+}

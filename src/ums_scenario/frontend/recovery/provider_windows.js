@@ -116,6 +116,76 @@ function umsProviderWindows(source, requested, map) {
         return [groups,groups[2]===guards.length ? [...new Set(guards)].sort() : []];
     }
 
+    // A provider can publish a control without exporting its parent dialog.
+    // Accept only an isolated, single-label panel from this exact publisher.
+    function caption(field, fn) {
+        const [root, member]=field.split(".");
+        if(!member || field.split(".").length!==2) return null;
+        let init=false, published=null, writes=0;
+        const anchors=new Set();
+        for(const ref of ids.get(root)||[]) {
+            const a=ref.parent;
+            if(kind(a)==="VariableDeclaration" && a.name===ref && a.parent===file && !a.initializer) continue;
+            if(kind(a)!=="PropertyAccessExpression" || a.expression!==ref) return null;
+            if(text(a.name)!==member) continue;
+            const u=a.parent, op=call(u);
+            if(op && u.arguments[0]===a) {
+                if(op==="DialogControlGetDialog" && u.arguments.length===1 &&
+                    call(u.parent)==="DialogSetVisible" && u.parent.arguments[0]===u && direct(u.parent)) continue;
+                if(!direct(u)) return null;
+                if(op==="DialogControlSetVisible" && u.arguments.length===3) continue;
+                if(op==="DialogControlSetPosition" && u.arguments.length===5 &&
+                    /^c_anchor[A-Za-z]+$/.test(text(u.arguments[2]))) { anchors.add(text(u.arguments[2])); continue; }
+                if(op==="libNtve_gf_SetDialogItemText" && u.arguments.length===3) {writes++;continue;}
+                return null;
+            }
+            if(kind(u)!=="BinaryExpression" || u.left!==a || text(u.operatorToken)!=="=" ||
+                !direct(u) || u.pos<map.length) return null;
+            if(text(u.right)==="c_invalidDialogControlId" && !init &&
+                text(owner(u)?.name).endsWith("_InitVariables")) {init=true;continue;}
+            if(call(u.right)!=="DialogControlLastCreated" || u.right.arguments.length!==0 ||
+                published || u.parent.parent!==fn.body) return null;
+            published=u.parent;
+        }
+        if(!init || !published || !writes) return null;
+        const steps=fn.body.statements, i=steps.indexOf(published);
+        if(i<4 || steps.slice(0,i).some(s=>!["ExpressionStatement","VariableDeclaration"].includes(kind(s)))) return null;
+        const [panel,bg,label,style]=steps.slice(i-4,i).map(s=>s.expression);
+        const first=(n,name,k,handle)=>call(n)===name && n.arguments.length===k &&
+            call(n.arguments[0])===handle && n.arguments[0].arguments.length===0;
+        if(call(panel)!=="DialogCreate" || panel.arguments.length!==6 ||
+            !first(bg,"DialogSetImageVisible",2,"DialogLastCreated") || text(bg.arguments[1])!=="false" ||
+            !first(label,"libNtve_gf_CreateDialogItemLabel",10,"DialogLastCreated") ||
+            !first(style,"libNtve_gf_SetDialogItemStyle",3,"DialogControlLastCreated") ||
+            call(style.arguments[2])!=="PlayerGroupAll" || style.arguments[2].arguments.length ||
+            !/^"[A-Za-z0-9_ -]+"$/.test(text(style.arguments[1]))) return null;
+        // Don't capture a sibling through an implicit last-created cursor.
+        const next=steps[i+1]?.expression;
+        if(call(next)!=="DialogCreate" || next.arguments.some(a=>call(a))) return null;
+        const later=calls.filter(c=>owner(c)===fn && c.pos>=next.pos);
+        const overwrite=later.find(c=>call(c).startsWith("libNtve_gf_CreateDialogItem") && direct(c));
+        if(!overwrite || overwrite.parent.parent!==fn.body) return null;
+        // Creating another dialog does not consume the control cursor. A
+        // trailing constant border still applies to the preceding label.
+        let border="";
+        for(const c of later) {
+            if(c.pos>=overwrite.end || call(c)!=="DialogControlLastCreated") continue;
+            const op=c.parent;
+            if(border || !first(op,"libNtve_gf_SetDialogItemBorderImage",3,"DialogControlLastCreated") ||
+                !direct(op) || op.parent.parent!==fn.body || call(op.arguments[2])!=="PlayerGroupAll" ||
+                op.arguments[2].arguments.length || !/^"[A-Za-z0-9_./\\ -]+"$/.test(text(op.arguments[1]))) return null;
+            border=text(op.arguments[1]);
+        }
+        const geometry=a=>a.slice(0,2).every(v=>/^[1-9]\d*$/.test(v)) && /^c_anchor[A-Za-z]+$/.test(a[2]) &&
+            a.slice(3,5).every(v=>/^-?\d+$/.test(v));
+        const args=panel.arguments.map(text), child=label.arguments.slice(1).map(text);
+        if([...anchors].some(anchor=>anchor!==child[2]) || !geometry(args) || !geometry(child) || !["false","true"].includes(args[5]) ||
+            !/^StringExternal\("[A-Za-z0-9_/.-]+"\)$/.test(child[5]) ||
+            !/^ColorWithAlpha\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/.test(child[6]) ||
+            child[7]!=="false" || !/^\d+(\.\d+)?$/.test(child[8])) return null;
+        return [field,args,child,text(style.arguments[1]),writes,border];
+    }
+    const requestedFields=JSON.parse(requested);
     function inspect(field) {
         const path=field.split(".");
         if(path.length!==2 || !path.every(s=>/^[A-Za-z_]\w*$/.test(s))) return null;
@@ -159,7 +229,8 @@ function umsProviderWindows(source, requested, map) {
             !args.slice(3,5).every(v=>/^-?\d+$/.test(v)) || !["false","true"].includes(args[5])) return null;
         const entry=chain(fn), texture=text(image.arguments[1]);
         if(!entry || !/^"[A-Za-z0-9_./\\ -]+"$/.test(texture)) return null;
-        return [field,entry,args,texture,...order(entry)];
+        const labels=requestedFields.map(f=>caption(f,fn)).filter(Boolean);
+        return [field,entry,args,texture,...order(entry),labels];
     }
-    return JSON.stringify(JSON.parse(requested).map(inspect).filter(Boolean));
+    return JSON.stringify(requestedFields.map(inspect).filter(Boolean));
 }
