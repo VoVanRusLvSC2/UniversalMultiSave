@@ -319,6 +319,7 @@ fn main() -> io::Result<()> {
             }
         }
         ums_galaxy::transfer::delegated::verify(&words, &rows).map_err(invalid)?;
+        ums_galaxy::transfer::seat_windows::verify(&words, &rows).map_err(invalid)?;
         ums_galaxy::transfer::cursor_copies::verify(
             &words,
             &rows,

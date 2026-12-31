@@ -37,6 +37,7 @@ pub mod publications;
 pub mod registered;
 pub mod registry;
 pub mod router;
+pub mod seat_windows;
 pub mod selections;
 pub mod selectors;
 pub mod shared;

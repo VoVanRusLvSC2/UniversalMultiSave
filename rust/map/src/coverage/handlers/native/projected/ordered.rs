@@ -36,6 +36,8 @@ struct Layout {
     children: Vec<Member>,
     markers: Vec<(usize, String)>,
     helper: Option<proof::Helper>,
+    seats: Option<ums_galaxy::transfer::seat_windows::Family>,
+    in_script: bool,
 }
 
 struct Member {
@@ -187,7 +189,24 @@ impl Projected {
             ) else {
                 continue;
             };
-            let (markers, used) = if let Some(helper) = &layout.helper {
+            let (markers, used) = if let Some(seats) = &layout.seats {
+                if script.is_none() {
+                    script = Some(Syntax::parse(&module.output.code)?);
+                }
+                let locate = |s: &Syntax<'_>| {
+                    let words = s.items.iter().map(|t| t.text).collect::<Vec<_>>();
+                    let pos = seats.publication(&words, true, false)?;
+                    Some(vec![(s.items[pos].end, format!("\n{}", seats.marker()))])
+                };
+                match (script.as_ref().and_then(locate), locate(&frames)) {
+                    (Some(m), None) => {
+                        layout.in_script = true;
+                        (Some(m), &mut script_positions)
+                    }
+                    (None, Some(m)) => (Some(m), &mut positions),
+                    _ => continue,
+                }
+            } else if let Some(helper) = &layout.helper {
                 if script.is_none() {
                     script = Some(Syntax::parse(&module.output.code)?);
                 }
@@ -225,12 +244,18 @@ impl Projected {
                 .iter()
                 .position(|s| *s == expected)
                 .ok_or("Missing ordered dialog verdict")?;
-            let scope = if layout.helper.is_some() {
+            let scope = if layout.seats.is_some() {
+                " Active player slots."
+            } else if layout.helper.is_some() {
                 " Delegated rows."
             } else {
                 ""
             };
-            self.notes[index]=format!("Supported\tDialog\t{path}\tOrdered stock roster.{scope} Parent, vacancy, anonymous artwork and projected child assignments checked.");
+            self.notes[index] = if layout.seats.is_some() {
+                format!("Supported\tDialog\t{path}\tOrdered stock roster.{scope} Per-slot occupancy, draw order and event lookup checked. Visible orphan prevents transfer.")
+            } else {
+                format!("Supported\tDialog\t{path}\tOrdered stock roster.{scope} Parent, vacancy, anonymous artwork and projected child assignments checked.")
+            };
             result.0.push(layout);
         }
         Ok(result)
@@ -476,8 +501,19 @@ impl Layout {
         } else {
             (String::new(), "")
         };
+        // Keep the original line count for ordinary layouts. Bank signatures
+        // include the raw helper text, even when a line is blank.
+        let setup = self.seats.as_ref().map(|s| s.guard());
         template!("OrderedPanel50")
-            .replace("// @choice_decl", decl)
+            .replace("// @setup", setup.as_deref().unwrap_or(decl))
+            .replace(
+                "@complete",
+                if self.seats.is_some() {
+                    "true"
+                } else {
+                    "@width==1 || umsOrderedCount==0 || umsOrderedCount==@width-1"
+                },
+            )
             .replace(
                 "// @choice_seen",
                 if self.choice().is_some() {
@@ -538,7 +574,7 @@ impl Ordered {
         let mut edits = self
             .0
             .iter()
-            .filter(|l| l.helper.is_some())
+            .filter(|l| l.in_script)
             .flat_map(|l| &l.markers)
             .map(|(p, s)| (source.slice(0, *p).len(), s))
             .collect::<Vec<_>>();
@@ -580,7 +616,11 @@ impl Ordered {
             families.push(name);
             if let Some(helper) = &layout.helper {
                 report.push(helper.receipt(layout));
-            } else {
+            }
+            if let Some(seats) = &layout.seats {
+                report.push(seats.receipt());
+            }
+            if !layout.in_script {
                 for (pos, mark) in &layout.markers {
                     edits.push((source.slice(0, *pos).len(), mark));
                 }

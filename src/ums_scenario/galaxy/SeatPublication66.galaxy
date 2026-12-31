@@ -1,0 +1,5 @@
+// A script can run the same player loop again. Old hidden windows are
+// unreachable. A still-visible orphan has no restorable address.
+if (@previous>0 && (@visible)) {
+    DataTableSetBool(true,"UMS.unowned."+@key,true);
+}

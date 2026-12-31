@@ -338,6 +338,10 @@ fn rejects_partial_installation_and_child_aliases() {
         )
     };
     let code = include_str!("../../../../src/ums_scenario/galaxy/OrderedPanel50.galaxy")
+        .replace(
+            "@complete",
+            "3==1 || umsOrderedCount==0 || umsOrderedCount==3-1",
+        )
         .replace("@width", "3")
         .replace("@count", "2")
         .replace("@key", &key)

@@ -24,6 +24,7 @@ pub(super) fn verify(
             .map_err(super::super::failed)?;
     }
     ums_galaxy::transfer::delegated::verify(&words, &rows).map_err(invalid)?;
+    ums_galaxy::transfer::seat_windows::verify(&words, &rows).map_err(invalid)?;
     ums_galaxy::transfer::cursor_copies::verify(
         &words,
         &rows,

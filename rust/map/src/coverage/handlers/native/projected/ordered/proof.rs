@@ -5,6 +5,7 @@ use super::{declaration, BTreeMap, Layout, Member, Syntax, Value};
 use ums_galaxy::{transfer::Names, Token};
 mod choice;
 mod grid;
+mod seats;
 pub(super) use grid::Helper;
 
 pub(super) fn kind(method: &str) -> Option<&'static str> {
@@ -140,10 +141,12 @@ pub(super) fn recover(
     let grid = expected.keys().any(|name| name.contains("[i1]"));
     if summary[1] != 1
         || (!grid && !summary[4].as_array()?.is_empty())
-        || !summary[2]
-            .as_array()?
-            .iter()
-            .all(|v| matches!(v.as_str(), Some("DialogSetVisible" | "DialogIsVisible")))
+        || !summary[2].as_array()?.iter().all(|v| {
+            matches!(
+                v.as_str(),
+                Some("DialogSetVisible" | "DialogIsVisible" | "DialogSetPosition")
+            )
+        })
         || ["destroyed", "invalidWrites"].iter().any(|k| {
             w[*k]
                 .as_array()
@@ -155,6 +158,18 @@ pub(super) fn recover(
                 .is_some_and(|a| a.iter().any(|r| r[0] == family))
         })
         || imports.contains(path.split(['.', '[']).next()?)
+    {
+        return None;
+    }
+    if !grid && width >= 17 {
+        if let Some(layout) = seats::recover(syntax, tree, path, width, &expected, imports) {
+            return Some(layout);
+        }
+    }
+    if summary[2]
+        .as_array()?
+        .iter()
+        .any(|v| v == "DialogSetPosition")
     {
         return None;
     }
@@ -395,5 +410,7 @@ pub(super) fn recover(
         children,
         markers: vec![],
         helper: None,
+        seats: None,
+        in_script: false,
     })
 }

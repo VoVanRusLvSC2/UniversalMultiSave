@@ -257,6 +257,8 @@ pub(super) fn recover(
         children,
         markers: vec![],
         helper: Some(helper),
+        seats: None,
+        in_script: true,
     })
 }
 

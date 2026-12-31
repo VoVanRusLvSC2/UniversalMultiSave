@@ -161,7 +161,7 @@ fn apply_the_generated_grid_in_a_new_session() {
         &layout.code(),
         &[&format!("UMSF50_Ordered{}", layout.key())],
     );
-    script += &include_str!("grid.js")
+    script += &concat!(include_str!("panel.js"), include_str!("grid.js"))
         .replace("@panel", &layout.key())
         .replace(
             "@caption",

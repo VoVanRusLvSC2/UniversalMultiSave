@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3432
+
+Player windows built in a loop over the active group can have gaps. For a closed sequence of named stock controls, the compiler now checks Recovery ownership, matching array slots, creation order and each use of the IDs. Direct comparisons with the current event control are allowed. Cached aliases, conditional children and waits in the constructor keep the old fallback. The generated replay uses each saved slot's occupancy, so loading does not reevaluate the current player group.
+
+If a script overwrites the only reference to a still-visible window, its former contents have no stable address. The generated guard records this condition for the session and prevents further transfers for the family. An earlier hidden instance does not trigger this guard. This check is separate from the static Blocked count.
+
+Probes vs Zealot 2 retained 966 fields, with 18 → 17 Partial. The affected field is `gv_voteKickDialogKickType[i0]`. Simulation covered changed membership, a fresh session, 100 rollbacks, an inconsistent child record and the visible-orphan guard. The archive verifier rejected three altered scripts with a wrong parent slot, a wrong button slot or an altered guard. All 970 library and example tests, seven selected integration tests and Clippy passed.
+
+All four archive audits passed for each of the 12 rebuilt maps. The comparison retained all 9,291 fields, with 101 → 100 Partial and zero new Partial, missing, downgraded, Blocked, Unsupported or Unstable entries. Only Zealot changed its binding signature. Use a new checkpoint for that build. The Mercs script matches R3431 byte for byte. SC2 gameplay and multiplayer were not tested in this batch.
+
 ## Native Windows batch R3431
 
 A dialog constructor can delegate a row of controls to another function. Recovery now joins the parent's publication, single-use handler, nested loop bounds and control assignments across the call. The Rust compiler checks that the lowered helper still has the same creation sequence. It records anonymous images at their actual creation sites, then restores each row in draw order with separate window and row indices. No authored callback is invoked during replay. Ambiguous owners, conditional rows, unknown calls and animated captions keep the fallback.

@@ -3,7 +3,7 @@ bool UMSF50_Ordered@key(int umsOrderedPass) {
     int umsOrderedCount=0;
     bool umsOrderedLive;
     string umsOrderedKey;
-    // @choice_decl
+    // @setup
     umsOrderedIndex=0;
     while (umsOrderedIndex<@width) {
         umsOrderedKey=@address;
@@ -42,5 +42,5 @@ bool UMSF50_Ordered@key(int umsOrderedPass) {
         }
         umsOrderedIndex+=1;
     }
-    return @width==1 || umsOrderedCount==0 || umsOrderedCount==@width-1;
+    return @complete;
 }
