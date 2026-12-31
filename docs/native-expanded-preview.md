@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3426
+
+The Rust transfer pass now follows one-dimensional arrays published by bounded record builders. It compares the checked reconstruction helper with the fresh-entry arm of the lowered wait worker. This includes the loop bounds, initial offsets, increments, per-cell constructors and property writes. It expands only the proof. Gameplay still runs the original loop. Only contiguous, uniquely owned cells with supported property and event routes qualify. Unknown calls, a suspension inside the loop, escaping handles and holes leave the dialog unverified.
+
+The shared family journal stores concrete slot keys in creation order, including interleaved arrays and scalar siblings. It retires future generations and rebinds the previous one. The packed audit reconstructs the roster independently from the delivered helper and worker and checks it against the transfer extents, mixed-type selector evidence and parent/child guards.
+
+Run `cargo test -p ums-galaxy --lib transfer::builder_surfaces::records::indexed` and `cargo test -p ums-recovery --test indexed_family`. The latter runs generated retirement and history code with simulated engine handles for 100 successive rollbacks. It checks every array entry and key after each rollback. This does not measure rendered fade timing or actual mouse delivery in SC2.
+
+R3426 compared 9,291 fields on all 12 repacked maps against R3425. Partial fields decreased from 108 to 107, with no missing, downgraded, newly partial, unstable, blocked or unsupported entries. KSP 3 now has one remaining partial actor array. Its six-control dialog includes a scalar background, a label sharing an array with buttons and a second label array. The audit rejected two mutations of the delivered script, one shortening the creation loop and one swapping a button's preflight key. Startup, handler verification, native field verification, empty UI replay and clock replay passed for all twelve maps. **Use a fresh checkpoint on rebuilt KSP 3.** Only that map changed binding signature. No SC2 or Battle.net run is claimed here.
+
 ## Native Windows batch R3425
 
 The Rust compiler now follows scalar cutscene references from a literal map-space constructor or a parked campaign continuation through stop and show operations. The pass uses the common handle tree across source, workers and includes. Aliases, unknown consumers, additional publications and intervening effects invalidate this proof.

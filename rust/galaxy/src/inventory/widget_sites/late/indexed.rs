@@ -251,11 +251,13 @@ mod tests {
     #[test]
     fn preserve_only_the_nonfactory_keys_for_parked_references() {
         use crate::inventory::widget_sites::{address, Claims, State};
-        let mut syntax = Syntax::default();
-        syntax.literals = vec![
-            ("labels[]".into(), "1".into(), 10),
-            ("labels[]".into(), "3".into(), 30),
-        ];
+        let syntax = Syntax {
+            literals: vec![
+                ("labels[]".into(), "1".into(), 10),
+                ("labels[]".into(), "3".into(), 30),
+            ],
+            ..Syntax::default()
+        };
         let mut state = State::default();
         state.observed.insert("labels[]".into(), "Control".into());
         let mut claims = Claims::from([(10, (12, "old".into())), (30, (32, "literal".into()))]);

@@ -232,6 +232,7 @@ impl Dialogs {
         out.private(&closed, recipes, &evidence, m)?;
         let mut sites = candidates(recipes)?;
         let mut staged = BTreeMap::new();
+        let mut indexed = BTreeMap::new();
         if graph.pending.keys().any(|p| p.contains('.')) {
             let script = format!("{}\n{}", m.output.code, m.output.runtime.frames.script);
             if let Ok(index) = builder_surfaces::records::Index::parse(&script) {
@@ -240,7 +241,13 @@ impl Dialogs {
                         continue;
                     };
                     if !sites.contains_key(path) {
-                        if let Some(site) = index.candidate(path, recipe, &graph) {
+                        if let Some(plan) = constructor(data, path)
+                            .ok()
+                            .filter(|body| body.contains(&"for"))
+                            .and_then(|body| index.indexed(path, &body, &graph))
+                        {
+                            indexed.insert(path.clone(), plan);
+                        } else if let Some(site) = index.candidate(path, recipe, &graph) {
                             sites.insert(path.clone(), site);
                         } else if let Some(stage) =
                             staged_window(data, &index, path, &graph, &evidence)
@@ -297,6 +304,37 @@ impl Dialogs {
                     ..Default::default()
                 },
             );
+        }
+        for (path, (worker, roster)) in indexed {
+            if !roster.fields.iter().all(|(field, n)| {
+                schedule.fields.iter().any(|f| {
+                    f.kind == "Control"
+                        && f.path == *field
+                        && match f.axes.as_slice() {
+                            [] => !field.contains('[') && *n == 1,
+                            [(axis, size)] => {
+                                axis == "i0" && field.ends_with("[i0]") && size == &n.to_string()
+                            }
+                            _ => false,
+                        }
+                })
+            }) || graph
+                .attach_indexed(&path, &worker, &roster, &evidence, &mut result)
+                .is_none()
+            {
+                continue;
+            }
+            out.windows.insert(
+                path.clone(),
+                Dialog {
+                    builder: true,
+                    builder_surface: true,
+                    private: true,
+                    conditional: roster.names(),
+                    ..Default::default()
+                },
+            );
+            recurring.insert(path, roster.cells);
         }
         for (index, note) in result.edits.drain(..) {
             out.edits.push((evidence[index].clone(), note));

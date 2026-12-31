@@ -170,6 +170,43 @@ impl<'a> Script<'a> {
         let [kind, parent, callback, trigger, roster] = *record;
         let key = binding_key(parent, kind);
         let children = roster.split(',').collect::<Vec<_>>();
+        if roster.contains('[') {
+            if tag != "RetainedWindow50"
+                || kind != "Dialog"
+                || trigger != "1"
+                || !callback.starts_with("UMSW_Run")
+            {
+                return Err(format!("Invalid indexed window {parent}"));
+            }
+            let cells = crate::transfer::builder_surfaces::records::indexed::replay(
+                parent,
+                builder(&self.index, self.words, &key, false)?,
+                self.index.get(callback)?,
+            )
+            .filter(|r| {
+                r.names().join(",") == roster
+                    && r.checked(parent, self.rows)
+                    && r.slots_match(self.rows)
+            })
+            .ok_or_else(|| format!("Indexed constructor mismatch {parent}"))?;
+            dependency(
+                self.words,
+                "indexed family guard",
+                galaxy!("ConditionalRaw57"),
+            )?;
+            retirement(self.words, self.rows, parent, cells.names(), &cells.keys())?;
+            for guard in cells.guards(parent) {
+                self.require(CHECK, &format!("if(!{guard}){{return false;}}"), parent)?;
+            }
+            for (field, size) in &cells.fields {
+                if field.ends_with("[i0]") {
+                    let ck = binding_key(field, "Control");
+                    let head = format!(r#"i0=0;while(i0<{size}){{k="{ck}"+"_"+IntToString(i0);"#);
+                    self.require(SAVE, &head, field)?;
+                }
+            }
+            return self.family_calls(parent, &key, &children);
+        }
         let rows = rows_of::<6>(self.rows, "BuilderControl49")?;
         let mut raw = HashMap::new();
         for r in rows
@@ -254,6 +291,9 @@ impl<'a> Script<'a> {
             };
             self.require(CHECK, &format!("if(!{guard}){{return false;}}"), child)?;
         }
+        self.family_calls(parent, &key, &children)
+    }
+    fn family_calls(&self, parent: &str, key: &str, children: &[&str]) -> Check<()> {
         self.require(RESET,&format!(r#"else if(!UMS_LoadBool(k+"Live")&&UMS_LoadInt(k+"Life")==1&&{parent}>0){{UMSX_Retire{key}();}}"#),parent)?;
         for (phase, mode) in [(SAVE, "true"), (RESTORE, "false")] {
             let code = children

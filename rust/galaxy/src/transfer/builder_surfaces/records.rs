@@ -5,6 +5,7 @@ use super::{published_members, Candidate, Graph, Origin};
 use crate::{calls::Syntax, observers::TARGETS, Kind};
 use std::collections::{HashMap, HashSet};
 
+pub mod indexed;
 pub mod stages;
 
 pub struct Index<'s> {

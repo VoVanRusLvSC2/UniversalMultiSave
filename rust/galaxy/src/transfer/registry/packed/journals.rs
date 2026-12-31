@@ -73,6 +73,21 @@ fn family(
         {
             return Err(format!("Missing family publication {parent}"));
         }
+        if children.contains('[') {
+            let callback = rows_of::<5>(rows, "RetainedWindow50")?
+                .into_iter()
+                .find(|r| r[1] == parent)
+                .ok_or_else(|| format!("Missing indexed worker {parent}"))?[2];
+            let cells = crate::transfer::builder_surfaces::records::indexed::replay(
+                parent,
+                builder(index, words, &key, false)?,
+                index.get(callback)?,
+            )
+            .filter(|r| r.names().join(",") == children && r.checked(parent, rows))
+            .ok_or_else(|| format!("Changed indexed family {parent}"))?;
+            groups.insert(parent.to_string(), cells.cells);
+            continue;
+        }
         let mut controls = vec![];
         for child in children.split(',') {
             let kind = kinds.get(&(parent, child)).copied().unwrap_or_default();
