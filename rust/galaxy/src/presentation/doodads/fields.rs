@@ -8,7 +8,7 @@ use crate::{
 use std::collections::{BTreeMap, BTreeSet};
 
 mod tints;
-pub use tints::{tint_code, Code as TintCode};
+pub use tints::{record_code, Code as RecordCode, ANIMATION};
 
 type Ids = BTreeSet<i32>;
 
@@ -172,7 +172,12 @@ pub fn collect<'a>(
     let mut result = BTreeMap::new();
     let defaults = baseline(report);
     let tint = report.lines().any(|r| r.starts_with("DoodadTint50\t"));
-    if defaults.is_empty() && !tint {
+    let animated = report.lines().any(|r| {
+        r.strip_prefix("DoodadJournal50\t")
+            .and_then(|n| n.parse::<usize>().ok())
+            .is_some_and(|n| n > 0)
+    });
+    if defaults.is_empty() && !tint && !animated {
         return result;
     }
     let sources = sources.collect::<Vec<_>>().join("\n");
@@ -192,8 +197,10 @@ pub fn collect<'a>(
         {
             continue;
         }
-        if tint {
-            if let Some(receipt) = view.tint(&field.path, width, &[]) {
+        if let Some(receipt) = view.record(&field.path, width, &[]) {
+            if (tint && receipt.starts_with(tints::TAG))
+                || (animated && receipt.starts_with(ANIMATION))
+            {
                 result.insert(field.path.clone(), receipt);
                 continue;
             }
@@ -237,7 +244,7 @@ pub fn verify<'a>(
         .collect();
     let receipts: Vec<_> = rows
         .iter()
-        .filter(|r| r.starts_with(TAG) || r.starts_with(tints::TAG))
+        .filter(|r| r.starts_with(TAG) || r.starts_with(tints::TAG) || r.starts_with(ANIMATION))
         .collect();
     let tints = receipts
         .iter()
@@ -247,6 +254,16 @@ pub fn verify<'a>(
         .windows(2)
         .filter(|p| p[0].starts_with("UMSF52_Tint") && p[1] == "(")
         .count();
+    let animation_calls = words
+        .windows(2)
+        .filter(|p| p[0].starts_with("UMSF56_Anim") && !p[0].ends_with("Slot") && p[1] == "(")
+        .count();
+    let animated = receipts.iter().filter(|s| s.starts_with(ANIMATION)).count();
+    if animation_calls != 4 * animated
+        || (animated > 0 && !rows.iter().any(|s| s.starts_with("DoodadJournal50\t")))
+    {
+        return Err("Missing or orphaned animation checks".into());
+    }
     if helpers != 4 * tints {
         return Err("Missing or orphaned tint checks".into());
     }
@@ -270,7 +287,9 @@ pub fn verify<'a>(
         let [_, _, path, width, ..] = cols.as_slice() else {
             return Err("Invalid placement receipt".into());
         };
-        let valid_width = if row.starts_with(tints::TAG) {
+        let valid_width = if row.starts_with(ANIMATION) {
+            cols.len() == 8
+        } else if row.starts_with(tints::TAG) {
             matches!(cols.len(), 7 | 8)
         } else {
             cols.len() == 6
@@ -303,8 +322,8 @@ pub fn verify<'a>(
                 r#"if (!UMS47_doodadValid(k)) { DataTableSetString(true,"UMS.Block","Invalid doodad reference "+k); return false; }"#,
             ),
         )?;
-        let ids = if let Some(code) = tint_code(row)? {
-            if !tint {
+        let ids = if let Some(code) = record_code(row)? {
+            if !tint && row.starts_with(tints::TAG) {
                 return Err("Missing tint journal".into());
             }
             tints::verify(&view, words, row, code, path, width, [save, load])?

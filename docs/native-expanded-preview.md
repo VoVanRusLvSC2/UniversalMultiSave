@@ -2,6 +2,14 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3419
+
+Rust follows a doodad argument from each call of a record constructor to its array member and the compiled animation commands. The proof requires a closed set of literal placements and rejects untracked aliases or mixed writers. Each placement keeps a separate presence marker, including when a record slot is null. A restore clears a later default-channel override only if the checkpoint explicitly records its absence. The preflight checks the action against the marker and compiled command set. Readback checks the journal. **Animation phase remains approximate** and the engine's rendered pose was not measured.
+
+Run `cargo test -p ums-galaxy --lib presentation::doodads` for the placement and packed-script checks. Run `cargo test -p ums-recovery --test placed_animation` for 100 simulated rollbacks, repeated loads, a clean session and damaged bank records. The simulation runs the emitted Galaxy functions with mocked engine calls.
+
+The 12-map Windows batch retained all 9,291 fields. Partial fields fell from 140 to 139 with no new partial, blocked, unsupported or unstable fields. Startup checks and four supplemental audits passed on each packed map. **Start a new checkpoint in the rebuilt Ice Baneling Escape 2 map.** One array now covers six switch placements and two commands, reducing the map's partial count from 13 to 12. Only this map's binding signature changed from R3418a. Gameplay and Battle.net have not been tested in this batch.
+
 ## Native Windows batch R3418a
 
 Recovery now tracks labels whose initial text combines localized literals with integer globals. Only a contiguous, non-yielding construction with known setters and a unique publication can qualify. Rust checks the retained parent and all siblings together, including conflicts with imported symbols. When a missing child needs its own constructor, the saved seat journal supplies its text. Older window generations use their own records. Readback checks for a caption entry. The engine does not expose a safe comparison of the rendered localized text.

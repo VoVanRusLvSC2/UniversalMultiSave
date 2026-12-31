@@ -1,0 +1,43 @@
+// The action token selects a compiled command. Marker 1 explicitly means
+// that this placement had no animation override at the checkpoint.
+bool @nameSlot(string journal,int phase) {
+    int action=0;
+    bool present;
+    if (phase==0) {
+        present=DataTableValueExists(true,journal+"A");
+        if (present) { action=DataTableGetInt(true,journal+"A"); }
+        if (present!=(action>0)) { return false; }
+        UMS_SaveInt(journal+"Anim56",action+1);
+    }
+    else {
+        action=UMS_LoadInt(journal+"Anim56")-1;
+        if (action<0 || UMS_LoadInt(journal+"A")!=action ||
+            UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+journal+"A")!=(action>0)) { return false; }
+        if (phase==2 && (DataTableValueExists(true,journal+"A")!=(action>0) ||
+            (action>0 && DataTableGetInt(true,journal+"A")!=action))) { return false; }
+    }
+    return action==0 || @actions;
+}
+
+bool @name(int phase) {
+    int index=0;
+    string slot;
+    doodad value;
+    // Cover every possible placement, even when a live array slot was
+    // cleared or replaced since an animation was dispatched.
+@placements
+    while (index<@width) {
+        slot="@key"+"_"+IntToString(index);
+        if (phase==1) {
+            if (!UMS47_doodadValid(slot)) { return false; }
+            value=UMS47_doodadLoad(slot,null);
+        }
+        else {
+            value=@path;
+            if (phase==2 && !UMS47_doodadMatches(slot,value)) { return false; }
+        }
+        if (value!=null && (ActorFromDoodad(value)==null || !(@allowed))) { return false; }
+        index+=1;
+    }
+    return true;
+}

@@ -1,11 +1,13 @@
 //! Follow a doodad parameter through every call of a record constructor.
-//! A nullable slot can only be promoted if all non-null targets participate
-//! in the tint journal, and every read goes to the same guarded operation.
+//! A nullable slot requires a closed placement set and a single kind of
+//! writer. Tints require synchronous initialization. Animations can also
+//! restore the explicit absence of a default-channel override.
 use super::{binding_key, once, tokens, Ids, View, Words};
 use std::ops::Range;
 mod opacity;
 use opacity::Opacity;
 
+pub const ANIMATION: &str = "AnimationField56\tdoodad\t";
 pub(super) const TAG: &str = "TintField52\tdoodad\t";
 
 fn positive(word: &str) -> Option<i32> {
@@ -236,7 +238,7 @@ impl<'a> View<'a> {
         namespace
     }
 
-    pub(super) fn tint(&self, path: &str, width: &str, skip: &[Range<usize>]) -> Option<String> {
+    pub(super) fn record(&self, path: &str, width: &str, skip: &[Range<usize>]) -> Option<String> {
         let want = tokens(path).ok()?;
         let &[root, "[", "i0", "]", ".", leaf] = want.as_slice() else {
             return None;
@@ -250,6 +252,7 @@ impl<'a> View<'a> {
         let mut reads = Vec::new();
         let mut assignment = None;
         let mut wrapper = None;
+        let mut commands = Ids::new();
         for (i, &word) in w.iter().enumerate() {
             if word != root || skip.iter().any(|r| r.contains(&i)) {
                 continue;
@@ -282,9 +285,19 @@ impl<'a> View<'a> {
                     if i >= 2 && w[i - 1] == "(" && w.get(self.pairs[i - 1] + 1) == Some(&";") =>
                 {
                     let helper = w[i - 2];
-                    if self.arguments(i - 1)?.len() != 3
-                        || wrapper.replace(helper).is_some_and(|v| v != helper)
-                    {
+                    if wrapper.replace(helper).is_some_and(|v| v != helper) {
+                        return None;
+                    }
+                    let args = self.arguments(i - 1)?;
+                    if helper == "UMSD47_Animation" {
+                        let [_, action] = args.as_slice() else {
+                            return None;
+                        };
+                        let &[id] = &w[action.clone()] else {
+                            return None;
+                        };
+                        commands.insert(positive(id)?);
+                    } else if args.len() != 3 {
                         return None;
                     }
                     reads.push(i);
@@ -295,15 +308,32 @@ impl<'a> View<'a> {
         if !declared {
             return None;
         }
-        self.tint_action(wrapper?)?;
-        once(w, galaxy!("DoodadTint")).ok()?;
         let (write, param) = assignment?;
-        self.initializes(write, &reads)?;
+        if commands.is_empty() {
+            self.tint_action(wrapper?)?;
+            once(w, galaxy!("DoodadTint")).ok()?;
+            self.initializes(write, &reads)?;
+        }
         let actions = reads.len();
         let mut opacity = Opacity::default();
         let ids = self.origins(param, skip, &mut opacity)?;
         let namespace = self.tint_namespace(&ids)?;
         let csv = ids.iter().map(i32::to_string).collect::<Vec<_>>().join(",");
+        if !commands.is_empty() {
+            // Animated fields may start with no override. Reject other literal
+            // writers, including opacity commands belonging to a tint family.
+            if !opacity.suffix().is_empty() {
+                return None;
+            }
+            let allowed = commands
+                .iter()
+                .map(i32::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            return Some(format!(
+                "{ANIMATION}{path}\t{width}\t{csv}\t{actions}\t{namespace}\t{allowed}"
+            ));
+        }
         Some(format!(
             "{TAG}{path}\t{width}\t{csv}\t{actions}\t{namespace}{}",
             opacity.suffix()
@@ -322,8 +352,12 @@ pub struct Code {
     pub restore: String,
 }
 
-pub fn tint_code(row: &str) -> Result<Option<Code>, String> {
-    let Some(data) = row.strip_prefix(TAG) else {
+pub fn record_code(row: &str) -> Result<Option<Code>, String> {
+    let animation = row.starts_with(ANIMATION);
+    let Some(data) = row
+        .strip_prefix(ANIMATION)
+        .or_else(|| row.strip_prefix(TAG))
+    else {
         return Ok(None);
     };
     let fields = data.split('\t').collect::<Vec<_>>();
@@ -338,7 +372,12 @@ pub fn tint_code(row: &str) -> Result<Option<Code>, String> {
         return Err("Invalid tint path".into());
     }
     let key = binding_key(path, "doodad");
-    let name = format!("UMSF52_Tint{key}");
+    let (prefix, property) = if animation {
+        ("UMSF56_Anim", "animation")
+    } else {
+        ("UMSF52_Tint", "tint")
+    };
+    let name = format!("{prefix}{key}");
     let mut cases = Vec::new();
     let mut previous = 0;
     let mut domain = Ids::new();
@@ -351,18 +390,49 @@ pub fn tint_code(row: &str) -> Result<Option<Code>, String> {
         domain.insert(id);
         cases.push(format!(r#"            if (value==DoodadFromId({id})) {{ journal="UMS.DD47.{namespace}.{id}"; }}"#));
     }
-    let opacity = Opacity::parse(extra, &domain).ok_or("Invalid opacity placement")?;
-    let prelude = opacity.emit(&key, namespace, &mut cases);
-    let body = prelude
-        + &galaxy!("DoodadTintField52")
-            .replace("@name", &name)
-            .replace("@width", width)
-            .replace("@path", &path.replace("[i0]", "[index]"))
-            .replace("@key", &key)
-            .replace("@cases", &cases.join("\n"));
+    let template = if animation {
+        let &[list] = extra else {
+            return Err("Missing placed actions".into());
+        };
+        let mut actions = Vec::new();
+        let mut prior = 0;
+        for token in list.split(',') {
+            let action = positive(token).ok_or("Invalid placed action")?;
+            if action <= prior {
+                return Err("Invalid placed action order".into());
+            }
+            prior = action;
+            actions.push(format!("action=={action}"));
+        }
+        let allowed = domain
+            .iter()
+            .map(|id| format!("value==DoodadFromId({id})"))
+            .collect::<Vec<_>>();
+        let places = domain
+            .iter()
+            .map(|id| {
+                format!(
+                    r#"    if (!{name}Slot("UMS.DD47.{namespace}.{id}",phase)) {{ return false; }}"#
+                )
+            })
+            .collect::<Vec<_>>();
+        galaxy!("DoodadAnimationField56")
+            .replace("@placements", &places.join("\n"))
+            .replace("@allowed", &allowed.join(" || "))
+            .replace("@actions", &actions.join(" || "))
+    } else {
+        let opacity = Opacity::parse(extra, &domain).ok_or("Invalid opacity placement")?;
+        opacity.emit(&key, namespace, &mut cases) + galaxy!("DoodadTintField52")
+    };
+    let body = template
+        .replace("@name", &name)
+        .replace("@width", width)
+        .replace("@path", &path.replace("[i0]", "[index]"))
+        .replace("@key", &key)
+        .replace("@cases", &cases.join("\n"));
     let call = |phase, flag| {
         format!(
-            r#"if (!{name}({phase})) {{ DataTableSetString(true,"UMS.{flag}","Invalid placed tint {key}"); return false; }}"#
+            r#"if (!{name}({phase})) {{ DataTableSetString(true,"UMS.{flag}","Invalid placed {property} {key}"); return false; }}"#
         )
     };
     Ok(Some(Code {
@@ -421,10 +491,12 @@ pub(super) fn verify(
     let mut skipped = vec![save, load, helper];
     let parts = row.split('\t').collect::<Vec<_>>();
     let domain = parts[4].split(',').filter_map(positive).collect();
-    let opacity = Opacity::parse(&parts[7..], &domain).ok_or("Invalid opacity proof")?;
-    skipped.extend(opacity.replay(words, &view.pairs)?);
-    if view.tint(path, width, &skipped).as_deref() != Some(row) {
-        return Err(format!("Untracked tint placement {path}"));
+    if !row.starts_with(ANIMATION) {
+        let opacity = Opacity::parse(&parts[7..], &domain).ok_or("Invalid opacity proof")?;
+        skipped.extend(opacity.replay(words, &view.pairs)?);
+    }
+    if view.record(path, width, &skipped).as_deref() != Some(row) {
+        return Err(format!("Untracked record placement {path}"));
     }
     hook(
         view,

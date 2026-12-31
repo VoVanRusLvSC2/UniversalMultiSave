@@ -268,7 +268,7 @@ impl Module {
             &self.presentation.placement_report,
             self.effect_sources(),
         );
-        let mut tint_helpers = Vec::new();
+        let mut placement_helpers = Vec::new();
         for field in placements.keys() {
             plan.sparse.remove(field);
         }
@@ -604,10 +604,19 @@ impl Module {
                 if let Some(receipt) = placements.get(&f.path) {
                     report.push(receipt.clone());
                     if let Some(code) =
-                        ums_galaxy::presentation::doodads::fields::tint_code(receipt)?
+                        ums_galaxy::presentation::doodads::fields::record_code(receipt)?
                     {
-                        schema.add("tint-field-52", &[Value::Text(receipt.clone())]);
-                        tint_helpers.push(code.body);
+                        let animation = receipt
+                            .starts_with(ums_galaxy::presentation::doodads::fields::ANIMATION);
+                        schema.add(
+                            if animation {
+                                "animation-field-56"
+                            } else {
+                                "tint-field-52"
+                            },
+                            &[Value::Text(receipt.clone())],
+                        );
+                        placement_helpers.push(code.body);
                         checks.push(code.check);
                         hooks
                             .entry("capture".into())
@@ -617,6 +626,10 @@ impl Module {
                             .entry("restore".into())
                             .or_default()
                             .push(code.restore);
+                        if animation {
+                            defaults.push(format!("Supported\tdoodad\t{}\tPlaced animation. Nullable identity, command, explicit absence and default-channel journal checked. Playback phase estimated. No native rendered-state readback.", f.path));
+                            continue;
+                        }
                         let opacity = if receipt.split('\t').count() == 8 {
                             " Active opacity tokens and replay dispatch checked."
                         } else {
@@ -870,7 +883,7 @@ impl Module {
         let modules = world.emit(bindings, strings(&self.region_fields["helpers"])?);
         report.extend(modules.report);
         lines.extend(modules.lines);
-        lines.extend(tint_helpers);
+        lines.extend(placement_helpers);
         registered.install_modules(&mut lines);
         if self.event_runtime.is_empty() && self.output.runtime.frames.script.is_empty() {
             lines.extend(self.cinema.iter().cloned());

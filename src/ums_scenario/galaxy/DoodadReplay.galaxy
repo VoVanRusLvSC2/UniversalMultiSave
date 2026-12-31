@@ -23,8 +23,13 @@ void UMSD47_One(int placed,bool save) {
             DataTableSetInt(true,k+"A",action);
         }
         else if (DataTableValueExists(true,k+"A")) {
+            // Only a proven default-channel writer may release its future
+            // override. Never clear other named tracks or ambient animations.
+            if (UMS_LoadInt(k+"Anim56")==1) {
+                ActorSend(ActorFromDoodad(DoodadFromId(placed)),"AnimClear "+c_animNameDefault);
+            }
+            else { DataTableSetString(true,"UMS.FieldReport","Unknown earlier animation "+k); }
             DataTableValueRemove(true,k+"A");
-            DataTableSetString(true,"UMS.FieldReport","Unknown earlier animation "+k);
         }
         if (UMS_LoadBool(k+"V")) {
             amount=UMS_LoadReal(k+"Z");

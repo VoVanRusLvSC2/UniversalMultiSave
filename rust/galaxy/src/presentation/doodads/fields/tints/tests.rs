@@ -2,6 +2,7 @@ use super::super::{collect, verify, Field};
 use super::*;
 const FIELD: &str = "lights[i0].lamp";
 const REPORT: &str = "DoodadTint50\t-";
+const ANIM_REPORT: &str = "DoodadJournal50\t2";
 const SOURCE: &str = r#"
     switches[6] lights;
     string UMSD47_Key(doodad site) {
@@ -30,7 +31,12 @@ fn derive(script: &str) -> Option<String> {
         path: FIELD.into(),
         axes: vec![("i0".into(), "6".into())],
     }];
-    collect(&fields, REPORT, [script, galaxy!("DoodadTint")].into_iter()).remove(FIELD)
+    collect(
+        &fields,
+        &format!("{REPORT}\n{ANIM_REPORT}"),
+        [script, galaxy!("DoodadTint")].into_iter(),
+    )
+    .remove(FIELD)
 }
 #[test]
 fn tint_follows_only_one_argument_and_its_synchronous_initializer() {
@@ -112,9 +118,38 @@ fn opacity_requires_immediate_observation_and_a_bound_replay_arm() {
     }
 }
 
+#[test]
+fn animation_requires_a_closed_set_of_placements_and_commands() {
+    let source = SOURCE
+        .replace(
+            "paint(lights[row].lamp,Color(100,100,100),1.0);",
+            "UMSD47_Animation(lights[row].lamp,1); UMSD47_Animation(lights[row].lamp,2);",
+        )
+        .replace("off(next);", "");
+    assert_eq!(
+        derive(&source).unwrap(),
+        format!("{ANIMATION}{FIELD}\t6\t17,31\t2\t123456789abc\t1,2")
+    );
+    round_trip(&source, "", false);
+    for broken in [
+        source.replace("lamp,2", "lamp,n"),
+        source.replace("lamp,2", "lamp,0"),
+        source.replace("lamp,1", "lamp,1,2"),
+        source.replace("add(1,null,null)", "add(1,null,dynamic)"),
+        source.replace(
+            "lights[next].lamp=target;",
+            "lights[next].lamp=target; observe(target);",
+        ),
+        format!("{source} void alias(){{change(DoodadFromId(17));}}"),
+        format!("{source} void overwrite(){{lights[4].lamp=null;}}"),
+    ] {
+        assert!(derive(&broken).is_none());
+    }
+}
+
 fn round_trip(source: &str, replay: &str, opacity: bool) {
     let receipt = derive(source).unwrap();
-    let code = tint_code(&receipt).unwrap().unwrap();
+    let code = record_code(&receipt).unwrap().unwrap();
     let presentation = if opacity {
         "UMSX_SavePresentation();"
     } else {
@@ -147,9 +182,10 @@ fn round_trip(source: &str, replay: &str, opacity: bool) {
         code.check,
         code.restore
     );
+    let animated = receipt.starts_with(ANIMATION);
     let rows = vec![
         receipt,
-        REPORT.into(),
+        if animated { ANIM_REPORT } else { REPORT }.into(),
         format!("Supported\tdoodad\t{FIELD}\ttint"),
     ];
     let valid = |script: &str| verify(&tokens(script).unwrap(), &rows, std::iter::empty()).is_ok();
@@ -170,18 +206,28 @@ fn round_trip(source: &str, replay: &str, opacity: bool) {
             assert!(!valid(&bad));
         }
     }
-    for (needle, bad) in [
+    let specific = if animated {
+        [
+            ("action==2", "action==3"),
+            ("Anim56", "OldMarker"),
+            ("action+1", "action+2"),
+        ]
+    } else {
+        [
+            ("journal+\"H\"", "journal+\"C\""),
+            ("DataTableGetFixed", "fake"),
+            ("DataTableSetColor", "wrong"),
+        ]
+    };
+    for (needle, bad) in specific.into_iter().chain([
         ("index<6", "index<5"),
-        ("journal+\"H\"", "journal+\"C\""),
-        ("DataTableGetFixed", "fake"),
         ("UMS47_doodadMatches", "other"),
         ("UMSD47_One(31,save);", ""),
-        ("DataTableSetColor", "wrong"),
         ("UMSD47_IO(false);", ""),
         (code.check.as_str(), ""),
         (code.restore.as_str(), ""),
         (code.capture.as_str(), ""),
-    ] {
+    ]) {
         assert!(!valid(&script.replacen(needle, bad, 1)), "{needle}");
     }
     let late = script

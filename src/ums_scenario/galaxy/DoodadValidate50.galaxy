@@ -19,10 +19,11 @@ bool UMSD50_Valid(int placed,bool moving) {
         DataTableSetString(true,"UMS.VerifyError","Invalid doodad animation "+k);
         return false;
     }
-    if (action>0 || UMS_LoadBool(k+"V") || (@heightReset)) {
+    if (action>0 || UMS_LoadBool(k+"V") || (@heightReset) ||
+        (UMS_LoadInt(k+"Anim56")==1 && DataTableValueExists(true,k+"A"))) {
         site=DoodadFromId(placed);
         if (site==null || ActorFromDoodad(site)==null) {
-            if (action>0) { DataTableSetString(true,"UMS.VerifyError","Missing animation target "+k); }
+            if (action>0 || UMS_LoadInt(k+"Anim56")==1) { DataTableSetString(true,"UMS.VerifyError","Missing animation target "+k); }
             else { DataTableSetString(true,"UMS.VerifyError","Missing height target "+k); }
             return false;
         }
