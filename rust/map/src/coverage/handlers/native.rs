@@ -417,6 +417,14 @@ impl Module {
             &mut hooks,
             &mut report,
         )?;
+        let point_actors = ums_galaxy::transfer::point_actors::plan(
+            self.effect_sources(),
+            &self.presentation.repaint,
+            &mut report,
+            &mut schema,
+            &mut checks,
+            &mut hooks,
+        )?;
         ui.clicks.sign_delayed(&mut schema);
         schema.append(&registered.surface_schema);
         ui.projected.sign_owners(&mut schema);
@@ -822,6 +830,7 @@ impl Module {
         let mut lines = startup.output.lines.clone();
         lines.extend(generated.lines);
         lines.extend(speed);
+        lines.extend(point_actors);
         if !plan.clock_ages.is_empty() || !plan.provider_clocks.is_empty() {
             lines.push(ums_galaxy::transfer::PROVIDER_TIME.into());
         }

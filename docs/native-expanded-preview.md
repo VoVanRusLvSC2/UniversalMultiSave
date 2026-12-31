@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3427
+
+The native compiler checks point actors that are created at a fixed map point and used only to send an explicit destroy command. It ties each literal cell to one creation recipe, one journal property, its absence marker and the corresponding repaint branch. The transfer pass rejects whole-record aliases, dynamic indices, unpaired releases, mismatched factories and extra consumers. It repeats the checks on the linked script and in the archive verifier.
+
+Each observed slot now has a separate presence record. Capture checks the handle against the live commands. Preflight checks that the saved property and command agree with the slot. The phase 18 callback verifies the reconstructed references and the loaded command sequence after repaint, including during emergency rollback. This verifies the script-owned references. The rendered animation phase and asset-internal lifetime remain estimates and have their own `EstimatedVisual` entry.
+
+Run `cargo test -p ums-galaxy --lib transfer::point_actors` and `cargo test -p ums-recovery --test point_actors`. The simulation runs the Galaxy slot helper for 100 cycles with empty, active and retired snapshots, different engine IDs and damaged records. The verifier rejected extracted KSP 3 scripts with a changed absence token or a removed rebound hook.
+
+All 12 rebuilt maps passed startup, handler and field checks, empty UI replay and clock replay. R3427 compared 9,291 fields against R3426. Partial fields decreased from 107 to 106, with no missing, downgraded, newly partial, unstable, blocked or unsupported entries. KSP 3 now has zero Partial fields in this static audit. Its three actor cells form one field. **Start a new checkpoint in rebuilt KSP 3.** Only that map changed binding signature. This batch did not include SC2 gameplay or Battle.net.
+
 ## Native Windows batch R3426
 
 The Rust transfer pass now follows one-dimensional arrays published by bounded record builders. It compares the checked reconstruction helper with the fresh-entry arm of the lowered wait worker. This includes the loop bounds, initial offsets, increments, per-cell constructors and property writes. It expands only the proof. Gameplay still runs the original loop. Only contiguous, uniquely owned cells with supported property and event routes qualify. Unknown calls, a suspension inside the loop, escaping handles and holes leave the dialog unverified.

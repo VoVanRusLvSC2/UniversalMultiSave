@@ -29,6 +29,12 @@ pub(super) fn verify(
         compiled.locals.values().map(String::as_str),
     )
     .map_err(invalid)?;
+    ums_galaxy::transfer::point_actors::verify(
+        &words,
+        &rows,
+        compiled.locals.values().map(String::as_str),
+    )
+    .map_err(invalid)?;
     ums_galaxy::transfer::films::verify(
         &words,
         &rows,

@@ -57,6 +57,7 @@ pub use arrays::DEFAULTS;
 pub mod cleanup;
 pub mod films;
 mod handles;
+pub mod point_actors;
 pub mod references;
 pub mod region_arguments;
 pub mod region_helpers;

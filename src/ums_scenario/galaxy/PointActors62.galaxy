@@ -1,0 +1,68 @@
+// A checkpoint stores the field's presence independently of the visual
+// journal. Check both directions before retiring any live actor.
+bool UMSF62_PointSlot(int phase,string slot,string property,string token,actor value) {
+    int i=0;
+    int count=1024;
+    int state=1;
+    int actual=1;
+    bool seen=false;
+    string prefix;
+    string command;
+    string owner;
+    string error="UMS.Block";
+    if (value!=null) { actual=2; }
+    if (phase==0) {
+        state=actual;
+        UMS_SaveInt(slot,state);
+    }
+    else {
+        state=UMS_LoadInt(slot);
+        count=UMS_LoadInt("XCount");
+        if (count<0 || count>1024 || (state!=1 && state!=2)) {
+            DataTableSetString(true,error,"Invalid actor record "+slot);
+            return false;
+        }
+    }
+    while (i<count) {
+        if (phase==0) {
+            command=UMSX_Read(i);
+            if (command=="") { break; }
+        }
+        else {
+            prefix="X"+IntToString(i);
+            command=UMS_LoadString(prefix+"V");
+            owner=UMS_LoadString(prefix+"K");
+            if (command=="" || owner=="" || (command==token && owner!=property) ||
+                (owner==property && command!=token && command!="absent") ||
+                (phase==2 && UMSX_Read(i)!=command)) {
+                DataTableSetString(true,error,"Invalid actor command "+slot);
+                return false;
+            }
+        }
+        if (command==token || (phase!=0 && owner==property)) {
+            if (seen || (command==token)!=(state==2)) {
+                DataTableSetString(true,error,"Conflicting actor commands "+slot);
+                return false;
+            }
+            seen=true;
+        }
+        i+=1;
+    }
+    if ((!seen && state==2) || (phase==2 && (actual!=state || UMSX_Read(count)!=""))) {
+        DataTableSetString(true,error,"Actor presence mismatch "+slot);
+        return false;
+    }
+    return true;
+}
+
+bool UMSF62_PointActors(int phase) {
+@checks
+    return true;
+}
+
+// The regular world-restored hook is skipped during emergency rollback.
+// Phase 18 follows the repaint hook during both restore paths.
+bool UMSF62_Rebound(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    return UMSF62_PointActors(2);
+}

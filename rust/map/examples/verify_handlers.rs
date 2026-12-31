@@ -320,6 +320,12 @@ fn main() -> io::Result<()> {
         }
         ums_galaxy::transfer::cleanup::verify(&words, &rows, includes.iter().map(String::as_str))
             .map_err(invalid)?;
+        ums_galaxy::transfer::point_actors::verify(
+            &words,
+            &rows,
+            includes.iter().map(String::as_str),
+        )
+        .map_err(invalid)?;
         ums_galaxy::transfer::films::verify(&words, &rows, includes.iter().map(String::as_str))
             .map_err(invalid)?;
         ums_galaxy::transfer::voices::verify(&words, &rows, includes.iter().map(String::as_str))
