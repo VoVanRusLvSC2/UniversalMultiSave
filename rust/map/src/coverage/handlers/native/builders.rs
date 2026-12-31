@@ -263,6 +263,19 @@ impl Builders {
         Ok(())
     }
 
+    /// Only scalar controls checked by link_split can share a family journal.
+    pub(super) fn projected_member(&self, path: &str) -> Option<(&str, &str)> {
+        let (owner, control) = self.split.get(path)?;
+        let (kind, parent, codec) = control.built.as_ref()?;
+        (codec == "Raw48"
+            && owner.parent == *parent
+            && !owner.displaced
+            && !owner.decoration
+            && !path.contains('[')
+            && !parent.contains('['))
+        .then_some((parent, kind))
+    }
+
     pub(super) fn verdicts(&self) -> &[String] {
         &self.notes
     }

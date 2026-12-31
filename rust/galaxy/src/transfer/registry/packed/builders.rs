@@ -170,9 +170,33 @@ impl<'a> Script<'a> {
         let [kind, parent, callback, trigger, roster] = *record;
         let key = binding_key(parent, kind);
         let children = roster.split(',').collect::<Vec<_>>();
-        let mut bindings = rows_of::<6>(self.rows, "BuilderControl49")?
+        let rows = rows_of::<6>(self.rows, "BuilderControl49")?;
+        let mut raw = HashMap::new();
+        for r in rows
+            .iter()
+            .filter(|r| r[0] == "Control" && r[2] == parent && r[4] == "Raw48")
+        {
+            if tag != "RetainedWindow50"
+                || !parent.contains('.')
+                || !self
+                    .rows
+                    .contains(&format!("ProjectedChild48\tControl\t{}\t{parent}", r[1]))
+                || !crate::transfer::art_order::HISTORY_KINDS.contains(&r[3])
+                || raw.insert(r[1], r[3]).is_some()
+            {
+                return Err(format!("Invalid projected family member {}", r[1]));
+            }
+        }
+        if !raw.is_empty() {
+            dependency(
+                self.words,
+                "projected family guard",
+                galaxy!("ConditionalRaw57"),
+            )?;
+        }
+        let mut bindings = rows
             .into_iter()
-            .filter(|r| r[0] == "Control" && r[2] == parent && r[4] == "Child")
+            .filter(|r| r[0] == "Control" && r[2] == parent && matches!(r[4], "Child" | "Raw48"))
             .map(|r| r[1])
             .collect::<Vec<_>>();
         let recurring = tag != "ConditionalWindow50";
@@ -223,11 +247,12 @@ impl<'a> Script<'a> {
                 return Err(format!("Missing conditional child proof {child}"));
             }
             let ck = binding_key(child, "Control");
-            self.require(
-                CHECK,
-                &format!(r#"if(!UMSF50_ConditionalChild("{key}","{ck}")){{return false;}}"#),
-                child,
-            )?;
+            let guard = if let Some(kind) = raw.get(child) {
+                format!(r#"UMSF57_ConditionalRaw("{key}","{ck}",{kind})"#)
+            } else {
+                format!(r#"UMSF50_ConditionalChild("{key}","{ck}")"#)
+            };
+            self.require(CHECK, &format!("if(!{guard}){{return false;}}"), child)?;
         }
         self.require(RESET,&format!(r#"else if(!UMS_LoadBool(k+"Live")&&UMS_LoadInt(k+"Life")==1&&{parent}>0){{UMSX_Retire{key}();}}"#),parent)?;
         for (phase, mode) in [(SAVE, "true"), (RESTORE, "false")] {
@@ -705,8 +730,54 @@ pub fn inputs(words: &[&str], rows: &[String]) -> Check<()> {
 pub fn scroll(words: &[&str], rows: &[String], packed: bool) -> Check<()> {
     Script::new(words, rows, packed)?.scroll(&rows_of(rows, "ConditionalWindow50")?)
 }
+/// Share the trigger for final validation between the compiler and the
+/// independent archive audit. A map can own a journal without a staged image.
+pub fn verify_linked(words: &[&str], rows: &[String]) -> Check<()> {
+    if rows.iter().any(|row| {
+        matches!(
+            row.split('\t').next(),
+            Some(
+                "ImagePair"
+                    | "StagedWindow53"
+                    | "ConditionalWindow50"
+                    | "RetainedWindow50"
+                    | "PresenceWindow50"
+                    | "FamilyHistory50"
+                    | "PairHistory50"
+            )
+        )
+    }) || words.iter().any(|w| {
+        matches!(
+            *w,
+            "UMSF53_StagedWindow"
+                | "UMSF57_ConditionalRaw"
+                | "UMSF50_Publish"
+                | "UMSF50_ConditionalChild"
+        )
+    }) {
+        verify(words, rows, true)?;
+    }
+    Ok(())
+}
+
 pub fn verify(words: &[&str], rows: &[String], packed: bool) -> Check<()> {
     Script::new(words, rows, packed)?.verify()
+}
+
+#[test]
+fn retained_only_maps_cannot_skip_archive_validation() {
+    verify_linked(&[], &[]).unwrap();
+    for row in [
+        "RetainedWindow50\tDialog\ts.win\tBuild\t1\ts.btn",
+        "FamilyHistory50\tDialog\ts.win\ts.btn\tmissing",
+        "ConditionalWindow50\tDialog\ts.win\tStart\tstartup\ts.btn",
+    ] {
+        assert!(verify_linked(&[], &[row.into()]).is_err(), "{row}");
+    }
+    let body = galaxy!("ConditionalRaw57");
+    let changed = body.replace("kind+2", "kind+1");
+    assert_ne!(body, changed);
+    assert!(dependency(&lex(&changed).unwrap(), "projected family guard", body).is_err());
 }
 
 #[test]

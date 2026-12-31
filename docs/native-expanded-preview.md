@@ -2,6 +2,14 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3421
+
+The Rust compiler now joins direct and projected controls in the same record-backed dialog. Each projected control must have a verified parent, native type and matching publication order. The bank check compares its raw type marker with the parent lifetime before changing the UI. Recreating the complete window preserves the order of buttons, static labels and images. A local position variable must be declared in both functions and assigned a literal in the same uninterrupted construction sequence. A choice, a pause or an escaping decoration handle invalidates this proof.
+
+The linked-script check and the independent archive audit now share the same activation rules. A negative test on an extracted copy of Mercs changed the raw marker expression from `kind+2` to `kind+1`. The old audit skipped this window. The updated audit accepts the original and rejects the altered guard. Run `cargo test -p ums-galaxy --lib builder_surfaces::records`, `cargo test -p ums-galaxy --lib retained_only_maps` and `cargo test -p ums-recovery --test mixed_history` to check constructor ownership, validation dispatch and simulated repeated rollbacks.
+
+The 12-map batch retained all 9,291 fields. Partial fields fell from 120 to 119, with no new partial, blocked, unsupported or unstable fields. Only Mercs changed binding signature in this batch. **Start a new checkpoint in the rebuilt Mercs map.** The control selection window and its three buttons now share a generation history. Verification covers packed scripts and simulated state transitions. Gameplay and Battle.net remain untested.
+
 ## Native Windows batch R3420b
 
 Rust tracks a sound field when every assignment follows an observed play with a literal link and the only consumers are guarded pause, volume and stop commands. The compiler checks the complete field path, including record members and player indices, then repeats the check on the packed script and its includes. Aliases, opaque calls, identity checks and a wait between play and assignment invalidate the proof.

@@ -49,7 +49,10 @@ fn family(
     }
     let mut kinds = HashMap::new();
     for [role, path, parent, kind, codec, _] in rows_of(rows, "BuilderControl49")? {
-        if role == "Control" && codec == "Child" && kinds.insert((parent, path), kind).is_some() {
+        if role == "Control"
+            && matches!(codec, "Child" | "Raw48")
+            && kinds.insert((parent, path), kind).is_some()
+        {
             return Err(format!("Ambiguous history member {path}"));
         }
     }

@@ -416,6 +416,7 @@ impl<'s> Index<'s> {
             parent,
             &[first.clone(), late.clone()],
             graph.unwrap_or(&empty),
+            None,
         )? != 0
         {
             return None;

@@ -64,6 +64,8 @@ pub struct Graph {
     pub pending: Pending,
     pub isolated: Pending,
     pub controls: Routes,
+    /// Native kind for a projected child whose only constructor is the parent.
+    pub projected_kinds: Routes,
     pub children: Routes,
     pub triggers: Routes,
     pub scroll: HashMap<String, (String, String)>,
@@ -222,6 +224,7 @@ impl Graph {
         for parent in self.controls.values() {
             *counts.entry(parent.clone()).or_insert(0usize) += 1;
         }
+        let mut raw_installed = false;
         for (path, c) in candidates {
             let Some(slot) = self.eligible(path, c, report) else {
                 continue;
@@ -265,9 +268,19 @@ impl Graph {
             let key = binding_key(path, "Dialog");
             for child in members {
                 let ck = binding_key(child, "Control");
-                out.checks.push(format!(
-                    r#"    if (!UMSF50_ConditionalChild("{key}","{ck}")) {{ return false; }}"#
-                ));
+                if let Some(kind) = self.projected_kinds.get(child) {
+                    if !raw_installed {
+                        out.code.push(galaxy!("ConditionalRaw57").into());
+                        raw_installed = true;
+                    }
+                    out.checks.push(format!(
+                        r#"    if (!UMSF57_ConditionalRaw("{key}","{ck}",{kind})) {{ return false; }}"#
+                    ));
+                } else {
+                    out.checks.push(format!(
+                        r#"    if (!UMSF50_ConditionalChild("{key}","{ck}")) {{ return false; }}"#
+                    ));
+                }
             }
             let (tag, owner, verdict) = match &c.origin {
                 Origin::Startup { trigger, scroll } => {

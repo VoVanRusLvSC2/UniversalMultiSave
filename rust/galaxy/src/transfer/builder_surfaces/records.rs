@@ -48,6 +48,28 @@ fn stable(name: &str) -> bool {
     )
 }
 
+// Generated colour channels often use integer literals such as 149*100/255.
+fn literal_ratio(tree: &Syntax<'_>, offset: usize) -> bool {
+    let i = tree.items.partition_point(|t| t.start < offset);
+    i > 0
+        && tree.items[i - 1].kind == Kind::Number
+        && tree
+            .items
+            .get(i + 1)
+            .is_some_and(|t| t.kind == Kind::Number && t.text.parse::<u32>().is_ok_and(|n| n != 0))
+}
+
+// Position temporaries are safe only if local in both functions and assigned
+// a signed literal in the uninterrupted segment. Keep the actual assignments
+// in the byte-for-byte comparison, including changes between two children.
+fn local_int(prefix: &[&str], name: &str) -> bool {
+    prefix.windows(3).enumerate().any(|(i, part)| {
+        part == ["int", name, ";"]
+            && (i == 0 || prefix[i - 1] == ";")
+            && !prefix[..i].iter().any(|v| matches!(*v, "{" | "}"))
+    })
+}
+
 // Unlike evaluating a constructor twice, comparing the original tokens
 // preserves localized literals, argument order and the actual parent.
 fn valid_recipe(
@@ -56,10 +78,13 @@ fn valid_recipe(
     parent: &str,
     members: &[String],
     graph: &Graph,
+    source_prefix: Option<&[&str]>,
 ) -> Option<usize> {
     let start = words.iter().position(|&w| w == "DialogCreate")?;
 
-    let mut created = 0;
+    let mut current = None;
+    let mut anonymous_allowed = false;
+    let mut locals = HashSet::new();
     let mut claimed = 0;
     let mut parent_claim = false;
     let mut pos = start;
@@ -67,6 +92,28 @@ fn valid_recipe(
     while pos < words.len() {
         let end = pos + words[pos..].iter().position(|&w| w == ";")?;
         let statement = &words[pos..end];
+        if let [name, "=", value @ ..] = statement {
+            if !matches!(
+                value,
+                ["DialogLastCreated" | "DialogControlLastCreated", "(", ")"]
+            ) {
+                let prefix = source_prefix?;
+                let literal = match value {
+                    ["-", n] | [n] => n,
+                    _ => return None,
+                };
+                if literal.parse::<u32>().is_err()
+                    || !local_int(prefix, name)
+                    || !local_int(&words[..start], name)
+                    || graph.imports.contains(*name)
+                {
+                    return None;
+                }
+                locals.insert(*name);
+                pos = end + 1;
+                continue;
+            }
+        }
         let op = calls.next()?;
         let name = words[op.index];
         if graph.imports.contains(name) || op.after != end {
@@ -83,7 +130,7 @@ fn valid_recipe(
             if name == "DialogLastCreated" && !parent_claim && field.concat() == parent {
                 parent_claim = true;
             } else if name == "DialogControlLastCreated"
-                && created == claimed + 1
+                && current == Some(claimed)
                 && members.get(claimed)? == &field.concat()
             {
                 claimed += 1;
@@ -98,17 +145,26 @@ fn valid_recipe(
                 .map(|t| t.text)
                 .collect::<String>();
             let owner = parent_claim && (a == parent || a == "DialogLastCreated()");
-            let child = created > 0
-                && (a == "DialogControlLastCreated()" || members.get(created - 1) == Some(&a));
+            let child = current.is_some_and(|id| {
+                a == "DialogControlLastCreated()" || (id < claimed && members.get(id) == Some(&a))
+            });
             match name {
                 "DialogCreate" if pos == start && op.spans.len() == 6 => {}
                 "libNtve_gf_CreateDialogItemLabel"
                 | "libNtve_gf_CreateDialogItemButton"
                 | "libNtve_gf_CreateDialogItemCheckBox"
                 | "libNtve_gf_CreateDialogItemImage"
-                    if owner && created == claimed =>
+                    if owner && (current != Some(claimed) || anonymous_allowed) =>
                 {
-                    created += 1;
+                    // A decorative label or image may have no field. It must
+                    // lose the implicit cursor to another constructor inside
+                    // this same segment. Buttons and checkboxes always bind.
+                    anonymous_allowed = source_prefix.is_some()
+                        && matches!(
+                            name,
+                            "libNtve_gf_CreateDialogItemLabel" | "libNtve_gf_CreateDialogItemImage"
+                        );
+                    current = Some(claimed);
                 }
                 "DialogSetVisible" | "DialogSetImageVisible" | "DialogSetFullscreen" if owner => {}
                 "UMSX_Fade"
@@ -131,10 +187,16 @@ fn valid_recipe(
                         Kind::Name => {
                             !(matches!(v, "true" | "false")
                                 || stable(v)
+                                || locals.contains(v)
                                 || v.starts_with("c_anchor")
                                 || v.starts_with("c_trigger"))
                         }
-                        Kind::Operator => !matches!(v, "," | "(" | ")" | "-"),
+                        Kind::Operator => {
+                            !matches!(v, "," | "(" | ")" | "-")
+                                && !(source_prefix.is_some()
+                                    && matches!(v, "*" | "/")
+                                    && literal_ratio(tree, token.start))
+                        }
                         _ => false,
                     }
                 {
@@ -152,7 +214,7 @@ fn valid_recipe(
         }
         pos = end + 1;
     }
-    (parent_claim && created == claimed && created == members.len()).then_some(start)
+    (parent_claim && current != Some(claimed) && claimed == members.len()).then_some(start)
 }
 
 impl<'s> Index<'s> {
@@ -377,7 +439,7 @@ impl<'s> Index<'s> {
         {
             return None;
         }
-        let start = valid_recipe(&tree, &words, parent, &members, graph)?;
+
         let w = &self.words;
         let mut sites = self
             .references(parent)?
@@ -395,6 +457,14 @@ impl<'s> Index<'s> {
         if !matches!(w[from - 1], "{" | "}" | ";") {
             return None;
         }
+        let start = valid_recipe(
+            &tree,
+            &words,
+            parent,
+            &members,
+            graph,
+            Some(&w[lo + 1..from]),
+        )?;
         let mut at = from;
         let mut new_control = false;
         for &token in &words[start..] {
@@ -496,6 +566,30 @@ mod tests {
             .children
             .insert("panel.buy".into(), "panel.win".into());
         index.candidate("panel.win", recipe, &graph).is_some()
+    }
+
+    #[test]
+    fn static_decoration_and_literal_offsets_preserve_publication_order() {
+        let recipe = format!("int x; {}", RECIPE.replace(
+            "libNtve_gf_CreateDialogItemButton(panel.win,10,20,c_anchorTop,0,0",
+            r#"libNtve_gf_CreateDialogItemLabel(panel.win,30,10,c_anchorTop,0,0,StringExternal("a"),Color(149*100/255,0,0),false,2.0);
+            libNtve_gf_SetDialogItemStyle(DialogControlLastCreated(),"style",PlayerGroupAll());
+            x=-20;
+            libNtve_gf_CreateDialogItemButton(panel.win,10,20,c_anchorTop,x,0"#));
+        assert!(accepts("", &recipe, &recipe));
+        for change in [
+            recipe.replace("int x;", ""),
+            recipe.replace("x=-20;", "x=amount;"),
+            recipe.replace("x=-20;", "x=Other();"),
+            recipe.replace("x=-20;", "x=-20; Alias(DialogControlLastCreated());"),
+            recipe.replace("ItemLabel", "ItemCheckBox"),
+            recipe.replace("/255", "/0"),
+            recipe.replace("panel.win,30", "peer.win,30"),
+        ] {
+            assert!(!accepts("", &change, &change), "{change}");
+        }
+        assert!(!accepts("", &recipe.replace("int x;", ""), &recipe));
+        assert!(!accepts("", &recipe.replace("x=-20;", "x=-19;"), &recipe));
     }
 
     #[test]

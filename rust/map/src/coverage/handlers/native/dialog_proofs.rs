@@ -183,6 +183,31 @@ impl Dialogs {
         {
             graph.controls.insert(path.clone(), read(&recipe[0])?);
         }
+        // Projected buttons with local offsets are replayed by the containing
+        // builder. They have a Raw48 record instead of an independent recipe.
+        for f in &schedule.fields {
+            let path = &f.path;
+            if f.kind != "Control" || !f.axes.is_empty() || ui.codec(m, path) != "builder" {
+                continue;
+            }
+            let Some((parent, kind)) = ui.builders.projected_member(path) else {
+                continue;
+            };
+            if !parent.contains('.')
+                || !graph.builders.contains(parent)
+                || graph.controls.contains_key(path)
+                || graph.children.contains_key(path)
+                || !art_order::HISTORY_KINDS.contains(&kind)
+                || !evidence
+                    .iter()
+                    .any(|r| r.starts_with(&format!("Supported\tControl\t{path}\t")))
+            {
+                continue;
+            }
+            graph.children.insert(path.clone(), parent.into());
+            graph.controls.insert(path.clone(), parent.into());
+            graph.projected_kinds.insert(path.clone(), kind.into());
+        }
         for (i, line) in evidence.iter().enumerate() {
             let fields = line.split('\t').collect::<Vec<_>>();
             match fields.as_slice() {
@@ -249,7 +274,10 @@ impl Dialogs {
                     .members
                     .iter()
                     .map(|name| {
-                        let kind = &closed.built[name].0;
+                        let kind = graph
+                            .projected_kinds
+                            .get(name)
+                            .or_else(|| closed.built.get(name).map(|item| &item.0))?;
                         art_order::HISTORY_KINDS
                             .contains(&kind.as_str())
                             .then(|| (name.clone(), kind.clone(), binding_key(name, "Control")))

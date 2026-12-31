@@ -1,0 +1,10 @@
+// A projected control saves its native kind, not the direct child's 1/2 flag.
+// Match its actual record to the parent before the current UI is mutated.
+bool UMSF57_ConditionalRaw(string key,string child,int kind) {
+    string life=libA55E0401_gf_GuiGet("I"+key+"Life");
+    string raw=libA55E0401_gf_GuiGet("I"+child+"Raw48");
+    if (life=="1" && !UMS_LoadBool(key+"Live") && raw=="1") { return true; }
+    if (life=="2" && UMS_LoadBool(key+"Live") && raw==IntToString(kind+2)) { return true; }
+    DataTableSetString(true,"UMS.Block","Inconsistent dialog and projected control "+key+" "+child);
+    return false;
+}

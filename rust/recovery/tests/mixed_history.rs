@@ -57,7 +57,11 @@ fn same_leaf_different_roots_and_interleaved_indexed_dialogs() {
             ],
         ),
     ]);
-    let code = pair_history::render_with(plans, family).unwrap().join("\n");
+    let mut code = pair_history::render_with(plans, family).unwrap().join("\n");
+    code.push('\n');
+    code.push_str(include_str!(
+        "../../../src/ums_scenario/galaxy/ConditionalRaw57.galaxy"
+    ));
     let test = include_str!("fixtures/mixed_history.js")
         .replace("@panel", &binding_key("panel.menu", "Dialog"))
         .replace("@art", &binding_key("overlay.art", "Dialog"))

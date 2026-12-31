@@ -55,6 +55,17 @@ function UMSX_Retire@panel() {
 }
 function UMSX_Retire@art() { UMSX_DialogDestroy(overlay.art); overlay.art=-1; }
 // @journal
+function libA55E0401_gf_GuiGet(k) { return String(bank[k.slice(1)] ?? ""); }
+for (const present of [false,true]) {
+    bank={windowLive:present,windowLife:present?2:1,buttonRaw48:present?8:1};
+    require(UMSF57_ConditionalRaw("window","button",6),"raw family");
+    for (const corrupt of [present?1:8,6,0,"08",undefined]) {
+        bank.buttonRaw48=corrupt;
+        require(!UMSF57_ConditionalRaw("window","button",6) && error!=="","raw mismatch");
+        error="";
+    }
+}
+bank={};
 function publish(order) {
     for (const tag of order) {
         const [key,owner,field,create] = tag==="P" ? ["@panel",panel,"menu",UMSX_UI@panel] :

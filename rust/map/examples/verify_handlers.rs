@@ -286,12 +286,8 @@ fn main() -> io::Result<()> {
         ordered::verify(&words, &rows)?;
         player_rows::verify(&words, &rows)?;
         ordered::handoff(&words, &rows)?;
-        if rows.iter().any(|row| row.starts_with("StagedWindow53\t"))
-            || words.contains(&"UMSF53_StagedWindow")
-        {
-            ums_galaxy::transfer::registry::packed::builders::verify(&words, &rows, true)
-                .map_err(invalid)?;
-        }
+        ums_galaxy::transfer::registry::packed::builders::verify_linked(&words, &rows)
+            .map_err(invalid)?;
         let root = folder.canonicalize()?;
         let mut includes = Vec::new();
         if rows.iter().any(|r| {

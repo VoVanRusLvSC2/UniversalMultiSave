@@ -47,14 +47,8 @@ pub(super) fn verify(
         compiled.locals.values().map(String::as_str),
     )
     .map_err(invalid)?;
-    if rows
-        .iter()
-        .any(|r| r.starts_with("ImagePair\t") || r.starts_with("StagedWindow53\t"))
-        || words.contains(&"UMSF53_StagedWindow")
-    {
-        ums_galaxy::transfer::registry::packed::builders::verify(&words, &rows, true)
-            .map_err(invalid)?;
-    }
+    ums_galaxy::transfer::registry::packed::builders::verify_linked(&words, &rows)
+        .map_err(invalid)?;
     if verify_batches {
         ums_galaxy::transfer::listeners::packed::verify(&words, &rows, true).map_err(invalid)?;
     }
