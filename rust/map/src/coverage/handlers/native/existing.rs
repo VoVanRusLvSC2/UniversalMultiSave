@@ -15,6 +15,7 @@ use ums_galaxy::{
 
 #[derive(Default)]
 pub(super) struct Existing {
+    rosters: BTreeMap<String, fixed::Roster>,
     active: BTreeMap<String, fixed::Active>,
     checked_children: BTreeMap<String, owners::Child>,
     handles: BTreeMap<String, &'static str>,
@@ -150,6 +151,7 @@ impl Existing {
     pub(super) fn take_ordinary_control(&mut self, path: &str) -> bool {
         if self.kind(path) != Some("Control")
             || self.active.contains_key(path)
+            || self.rosters.contains_key(path)
             || self.grid.contains_key(path)
             || self.static_children.contains_key(path)
         {
@@ -197,7 +199,9 @@ impl Existing {
         self.handles.get(path).copied()
     }
     pub(super) fn codec(&self, path: &str) -> &'static str {
-        if self.active.contains_key(path) {
+        if self.rosters.contains_key(path) {
+            "existing-roster-v1"
+        } else if self.active.contains_key(path) {
             "existing-active-group-v1"
         } else if self.grid.contains_key(path) {
             "existing-startup-cell-v1"
@@ -232,6 +236,11 @@ impl Existing {
         if !self.grid.is_empty() {
             fixed::GridCell::install(lines);
         }
+        for (path, r) in &self.rosters {
+            if path == &r.owner {
+                r.install(lines);
+            }
+        }
         for entry in self.active.values() {
             entry.install(lines);
         }
@@ -241,6 +250,7 @@ impl Existing {
             if f.kind != "Dialog"
                 || self.kind(&f.path) != Some("Dialog")
                 || self.builders.contains(&f.path)
+                || self.rosters.contains_key(&f.path)
             {
                 continue;
             }
@@ -253,6 +263,9 @@ impl Existing {
     pub(super) fn step(&self, plan: &Plan, row: &Row, index: bool) -> Result<Output, String> {
         if self.kind(&row.path) != Some(row.kind.as_str()) {
             return Err(format!("Missing existing UI origin for {}", row.path));
+        }
+        if let Some(entry) = self.rosters.get(&row.path) {
+            return entry.step(row, index);
         }
         if let Some(entry) = self.active.get(&row.path) {
             return entry.step(row, index);

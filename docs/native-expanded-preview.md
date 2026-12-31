@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3424
+
+A conditional startup dialog and its player buttons now share a Rust restore plan. The Recovery tree must prove the constructor sequence, loop bounds, empty slots, label expression and all uses of the published handles. The compiler looks for the actual publication across the lowered map, workers and includes. A click handler reads the rebound array. There is no second subscription and no replay of the trigger that originally decided whether to create the window.
+
+The checkpoint records the window and occupied slots. Loading removes a future group, retains an intact one or runs only the extracted constructor. Native checks cover type, ownership, unique IDs, layout and seat flags. Localized text uses a per-seat journal. It cannot verify the final rendered glyphs. Escaped references, extra writes, dynamic labels or unproven loops retain the previous route.
+
+Run `cargo test -p ums-map --lib fixed::tests::roster` and `cargo test -p ums-recovery --test roster`. The latter runs production Galaxy group functions in QuickJS with simulated engine and seat APIs. It covers 100 rollback cycles, stale clicks, missing buttons, failed constructors and corrupt presence markers. Two independent mutations of a copy of the packed map changed the occupancy check and the original caption target. The verifier rejected both.
+
+All 12 packed maps passed startup validation and four independent checks per map. Across 9,291 fields, partial support fell from 114 to 112. Zombie Fallen went from 13 to 11. No other map changed coverage. There were no missing, downgraded, newly partial, blocked, unsupported or unstable fields. **Use a fresh checkpoint on rebuilt Zombie Fallen.** Only that map changed its binding signature. This batch did not include SC2 gameplay or Battle.net.
+
 ## Native Windows batch R3423
 
 Existing dialogs and their controls now compare a session-local generation witness before querying an old handle. The mod advances the dialog generation on observed destruction and the global epoch on a reset. A child additionally checks the control generation and the parent's child generation. A fresh game verifies portable state with its own IDs. Hidden retained dialogs keep their original generation. These checks do not provide a missing constructor or cover opaque third-party destruction.

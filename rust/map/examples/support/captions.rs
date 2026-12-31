@@ -6,7 +6,7 @@ const CONTROLS: &str = include_str!("../../../../src/mod/tracked/DialogControls.
 const PROPERTIES: &str = include_str!("../../../../src/mod/tracked/ControlProperties.galaxy");
 const SESSION: &str = include_str!("../../../../src/mod/tracked/Session.galaxy");
 
-fn check(words: &[&str], source: &str, name: &str) -> io::Result<()> {
+pub(super) fn check(words: &[&str], source: &str, name: &str) -> io::Result<()> {
     let template = stream(source)?;
     // A module may forward-declare the routine or call it before its body.
     let header = template

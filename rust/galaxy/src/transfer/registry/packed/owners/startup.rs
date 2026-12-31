@@ -232,6 +232,72 @@ impl<'a> Script<'a> {
         Ok(paths.len())
     }
 
+    // Each group has separate save, prepare and readback calls. There is
+    // exactly one shared window helper, with one surface and one cell call.
+    fn conditional_windows(&self) -> Result<usize> {
+        let mut owners = HashSet::new();
+        let mut buttons = HashSet::new();
+        let mut claims = HashMap::new();
+        for [kind, path, owner, button, lo, hi, width, handler] in
+            rows_of::<8>(self.rows, "Roster60")?
+        {
+            let mask = match kind {
+                "Dialog" if path == owner && owners.insert(owner) => 1,
+                "Control" if path == format!("{button}[i0]") && buttons.insert(button) => 2,
+                _ => return Err("Invalid conditional button group".into()),
+            };
+            let parse = |s: &str| {
+                s.parse::<usize>()
+                    .map_err(|_| "Invalid button group extent")
+            };
+            let (low, high, size) = (parse(lo)?, parse(hi)?, parse(width)?);
+            if low == 0
+                || low > high
+                || high > 15
+                || high >= size
+                || size > 64
+                || handler.is_empty()
+            {
+                return Err("Invalid conditional button bounds".into());
+            }
+            *claims
+                .entry((owner, button, low, high, size, handler))
+                .or_insert(0) |= mask;
+        }
+        let count = owners.len();
+        if claims.values().any(|&v| v != 3)
+            || self.words.iter().filter(|&&w| w == "UMSF60_Window").count()
+                != 3 * count + usize::from(count > 0)
+            || self.words.iter().filter(|&&w| w == "UMSF60_Cell").count()
+                != 3 * count + usize::from(count > 0)
+        {
+            return Err("Incomplete conditional button inventory".into());
+        }
+        if count == 0 {
+            return Ok(0);
+        }
+        let raw = galaxy!("RosterCheck60");
+        let packed = crate::presentation::rewrite(raw, crate::presentation::Pass::Table)?;
+        if once(self.words, raw, "button group").is_err() {
+            once(self.words, &packed, "packed button group")?;
+        }
+        let check = self.phase(CHECK)?;
+        let restore = self.phase(RESTORE)?;
+        for owner in owners {
+            once(
+                &check,
+                &format!("if(!UMSF60_Window(k,{owner},true)){{return false;}}"),
+                owner,
+            )?;
+            once(
+                &restore,
+                &format!("if(!UMSF60_Window(k,{owner},false)){{return;}}"),
+                owner,
+            )?;
+        }
+        Ok(1)
+    }
+
     fn surfaces(&self, fixed: usize, cells: usize, atomic: usize) -> Result<()> {
         let histories: HashSet<_> = self
             .rows
@@ -250,19 +316,24 @@ impl<'a> Script<'a> {
             return Err("Conflicting window history modes".into());
         }
         let active = self.active_windows()?;
+        let conditional = self.conditional_windows()?;
         let indexed = cells + atomic + active;
-        let expected = 2 * (fixed - cells) + 1 + usize::from(indexed != 0) + 2 * histories.len();
+        let expected = 2 * (fixed - cells)
+            + 1
+            + usize::from(indexed + conditional != 0)
+            + conditional
+            + 2 * histories.len();
         let source = galaxy!("FixedWindow49");
         let packed = source.replace(
             "DataTableSetString(true,error,",
             "DataTableSetString(true,UMSX_TableKey(error),",
         );
         self.template(SURFACE, &[source, &packed], expected)?;
-        if indexed != 0 {
+        if indexed + conditional != 0 {
             self.template(
                 CELL,
                 &[galaxy!("FixedCell49")],
-                2 * indexed + 1 + usize::from(active != 0),
+                2 * indexed + 1 + usize::from(active != 0) + conditional,
             )?;
         } else if self.words.contains(&CELL) {
             return Err("Unreported fixed cell guard".into());
@@ -488,7 +559,7 @@ pub fn verify(words: Words, rows: &[String], mut roots: Names, packed: bool) -> 
         && persistent.is_empty()
         && !rows
             .iter()
-            .any(|r| r.starts_with("ActiveGroup51\tDialog\t"))
+            .any(|r| r.starts_with("ActiveGroup51\tDialog\t") || r.starts_with("Roster60\t"))
     {
         return Ok(());
     }

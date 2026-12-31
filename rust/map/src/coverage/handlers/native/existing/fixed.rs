@@ -14,7 +14,9 @@ use ums_galaxy::transfer::{
 mod active;
 pub(super) use active::Active;
 mod grid;
+mod roster;
 pub(super) use grid::GridCell;
+pub(super) use roster::Roster;
 mod proof;
 mod static_child;
 pub(super) use static_child::StaticChild;
@@ -622,6 +624,41 @@ impl Existing {
                 self.grid.extend(cells);
             }
         }
+        // Claim both fields together, only if the owner is prepared first.
+        if source.contains("libCamp_gf_CreateDialogItemInGrid") {
+            for (pos, f) in schedule.fields.iter().enumerate() {
+                let eligible = |p: &str| {
+                    !self.active.contains_key(p)
+                        && !self.rosters.contains_key(p)
+                        && !self.static_children.contains_key(p)
+                        && !self.grid.contains_key(p)
+                        && !schedule.branches.contains_key(p)
+                        && !module.linking.sparse.contains(p)
+                        && !fixed.contains_key(p)
+                        && !self.builders.contains(p)
+                        && dialogs.get(p).is_none()
+                        && module.empty_ui["external"].get(declaration(p)).is_none()
+                };
+                if f.kind != "Dialog"
+                    || !f.axes.is_empty()
+                    || self.kind(&f.path) != Some("Dialog")
+                    || !eligible(&f.path)
+                    || projected.pending_window(&f.path)
+                {
+                    continue;
+                }
+                let Some(group) = facts.roster(&f.path, &module.linking.imports) else {
+                    continue;
+                };
+                let button = format!("{}[i0]", group.button);
+                if self.kind(&button)==Some("Control") && eligible(&button)
+                && schedule.fields[pos+1..].iter().any(|g|g.path==button && g.kind=="Control"
+                   && matches!(g.axes.as_slice(),[(i,n)] if i=="i0" && n.parse::<usize>()==Ok(group.width))) {
+                self.rosters.insert(button,group.clone());
+                self.rosters.insert(f.path.clone(),group);
+            }
+            }
+        }
         // Projected roots retain their dependency graph and window lookup.
         // Transfer only the presence proof to the route emitting the row.
         for (path, window) in fixed {
@@ -639,13 +676,14 @@ impl Existing {
         router.widgets.dialogs.extend(
             self.active
                 .keys()
+                .chain(self.rosters.keys())
                 .filter(|p| self.kind(p) == Some("Dialog"))
                 .cloned(),
         );
     }
 
     pub(super) fn install_fixed(&self, lines: &mut Vec<String>) {
-        if self.fixed.is_empty() && self.active.is_empty() {
+        if self.fixed.is_empty() && self.active.is_empty() && self.rosters.is_empty() {
             return;
         }
         macro_rules! module {
@@ -675,7 +713,10 @@ impl Existing {
         program: &Program,
     ) -> Result<(), String> {
         for field in &pipeline.schedule.fields {
-            if self.active.contains_key(&field.path) || self.grid.contains_key(&field.path) {
+            if self.rosters.contains_key(&field.path)
+                || self.active.contains_key(&field.path)
+                || self.grid.contains_key(&field.path)
+            {
                 self.verify_group(field, pipeline, program)?;
                 continue;
             }

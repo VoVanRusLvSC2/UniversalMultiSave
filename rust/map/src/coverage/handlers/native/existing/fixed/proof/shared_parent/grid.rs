@@ -5,6 +5,8 @@
 use super::super::super::{GridCell, Window};
 use super::{declaration, offset, rows, BTreeMap, Index, Names};
 
+mod roster;
+
 const PANEL: &str = "c_triggerControlTypePanel";
 const LIST: &str = "c_triggerControlTypeListBox";
 

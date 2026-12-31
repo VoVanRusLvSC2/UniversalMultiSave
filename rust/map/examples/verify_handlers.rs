@@ -50,6 +50,8 @@ mod ordered;
 mod persistent;
 #[path = "support/player_rows.rs"]
 mod player_rows;
+#[path = "support/roster.rs"]
+mod roster;
 
 /// Compare full helper bodies. Whitespace and comments can change when a
 /// script is packed, but branch order, literals and call targets must agree.
@@ -280,6 +282,7 @@ fn main() -> io::Result<()> {
         }
         camera::verify(&data, &words, &rows)?;
         captions::verify(&words, &rows)?;
+        roster::verify(&words, &rows)?;
         ums_galaxy::transfer::registry::packed::speed::verify(&words, &rows).map_err(invalid)?;
         persistent::verify(&words, &rows)?;
         library::grid_handlers(&data, &words, &rows)?;

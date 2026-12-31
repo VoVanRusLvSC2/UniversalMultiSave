@@ -1,0 +1,65 @@
+// This factory runs only after bank validation. Never execute the enclosing
+// trigger, its roster condition, or player-specific actions during rollback.
+bool UMSF60_Build@key() {
+    int @axis;
+    @local
+    @owner=@dialog
+    if (@owner<=0) { return false; }
+    @image
+    @axis=@low;
+    while (@axis<=@high) {
+        @create
+        if (!UMSF60_Button(DialogControlLastCreated(),@owner) ||
+            (@axis>@low && DialogControlLastCreated()==@button[@axis-1])) { return false; }
+        @style
+        @claim
+        @observe
+        @step
+        @axis+=1;
+    }
+    return true;
+}
+
+void UMSF60_Clear@key() {
+    int slot=0;
+    while (slot<@width) {
+        if (UMSF60_Button(@button[slot],@owner)) { UMSL47_ForgetControl(@button[slot]); }
+        @button[slot]=c_invalidDialogControlId;
+        slot+=1;
+    }
+    if (@owner>0) { UMSX_DialogDestroy(@owner); }
+    @owner=c_invalidDialogId;
+}
+
+bool UMSF60_Intact@key() {
+    int slot=0;
+    int prior;
+    if (@owner<=0) { return false; }
+    while (slot<@width) {
+        if (slot>=@low && slot<=@high) {
+            if (!UMSF60_Button(@button[slot],@owner)) { return false; }
+            prior=@low;
+            while (prior<slot) {
+                if (@button[slot]==@button[prior]) { return false; }
+                prior+=1;
+            }
+        }
+        else if (@button[slot]!=c_invalidDialogControlId) { return false; }
+        slot+=1;
+    }
+    return true;
+}
+
+bool UMSF60_Ensure@key(string key) {
+    bool want=UMS_LoadBool(key+"Live");
+    if (want && !UMSF60_Intact@key()) {
+        UMSF60_Clear@key();
+        if (!UMSF60_Build@key() || !UMSF60_Intact@key()) {
+            UMSF60_Clear@key();
+            DataTableSetString(true,"UMS.VerifyError","Cannot rebuild button group "+key);
+            return false;
+        }
+    }
+    else if (!want && @owner>0) { UMSF60_Clear@key(); }
+    return true;
+}

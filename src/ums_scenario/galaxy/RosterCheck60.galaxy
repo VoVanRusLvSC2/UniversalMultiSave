@@ -1,0 +1,54 @@
+bool UMSF60_Window(string key,int id,bool before) {
+    string saved=libA55E0401_gf_GuiGet("B"+key+"Live");
+    bool live=UMS_LoadBool(key+"Live");
+    if ((live && saved!="1") || (!live && saved!="0")) {
+        if (before) { DataTableSetString(true,"UMS.Block","Missing button window "+key); }
+        else { DataTableSetString(true,"UMS.VerifyError","Invalid button window "+key); }
+        return false;
+    }
+    if (before) { return !live || UMSF49_FixedSurface(key,0,true); }
+    return UMSF49_VerifyWindow(key,id) && UMSF49_FixedCell(key,id,live,false);
+}
+
+// A button can be absent because the entire window was skipped at startup,
+// or because the array extends beyond the loop. Neither case may inherit
+// a button, control flags or a click target from a different checkpoint.
+bool UMSF60_Button(int id,int owner) {
+    return owner>0 && id>0 && DialogControlGetDialog(id)==owner &&
+        DialogControlGetType(id)==c_triggerControlTypeButton &&
+        !DataTableValueExists(true,"UMS.xml."+IntToString(id));
+}
+
+bool UMSF60_Cell(string key,int id,string root,int owner,bool inside,int phase) {
+    bool live=owner>0;
+    int state=1;
+    string error="UMS.Block";
+    if (phase==2) { error="UMS.VerifyError"; }
+    if (phase!=0) { live=UMS_LoadBool(root+"Live"); }
+    if (live && inside) { state=2; }
+    if (phase!=0 && libA55E0401_gf_GuiGet("I"+key+"Roster60")!=IntToString(state)) {
+        DataTableSetString(true,error,"Incomplete button group "+key);
+        return false;
+    }
+    if (phase!=1 && ((state==2 && !UMSF60_Button(id,owner)) ||
+        (state==1 && id!=c_invalidDialogControlId))) {
+        DataTableSetString(true,error,"Unexpected button or owner "+key);
+        return false;
+    }
+    if (phase==0) {
+        UMS_SaveInt(key+"Roster60",state);
+        if (state==2) {
+            UMSX_StockPosition47(id);
+            UMSX_Control(key,id,true);
+        }
+        return true;
+    }
+    if (state==1) {
+        if (UMS_LoadInt(key+"Seats48")==0) { return true; }
+        DataTableSetString(true,error,"Unexpected button data "+key);
+        return false;
+    }
+    if (!UMSF49_SeatRecord(key,id,owner,c_triggerControlTypeButton,phase==1,c_triggerControlTypeButton+2)) { return false; }
+    if (phase==2) { UMSX_CheckStock47(key,id); }
+    return true;
+}

@@ -263,6 +263,14 @@ impl Module {
             &dialogs,
             &schedule,
         )?;
+        {
+            let mut docs = vec![
+                &mut self.output.code,
+                &mut self.output.runtime.frames.script,
+            ];
+            docs.extend(self.includes.iter_mut().map(|(_, code)| code));
+            ui.existing.observe_rosters(&mut docs)?;
+        }
         let ordered = ui
             .projected
             .ordered(self, ast, &schedule, &mut ui.existing)?;
