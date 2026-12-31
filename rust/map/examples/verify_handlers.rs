@@ -42,6 +42,8 @@ mod camera;
 mod captions;
 #[path = "support/dialogs.rs"]
 mod dialogs;
+#[path = "support/layouts.rs"]
+mod layouts;
 #[path = "support/library.rs"]
 mod library;
 #[path = "support/ordered.rs"]
@@ -282,6 +284,7 @@ fn main() -> io::Result<()> {
         }
         camera::verify(&data, &words, &rows)?;
         captions::verify(&words, &rows)?;
+        layouts::verify(&words, &rows)?;
         roster::verify(&words, &rows)?;
         ums_galaxy::transfer::registry::packed::speed::verify(&words, &rows).map_err(invalid)?;
         persistent::verify(&words, &rows)?;

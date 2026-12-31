@@ -18,6 +18,8 @@ use ums_galaxy::{
     },
 };
 
+#[cfg(test)]
+mod replay;
 mod transitions;
 
 /// Retain the constructor proof for native emission. Slot and attachment
@@ -25,6 +27,7 @@ mod transitions;
 #[derive(Default)]
 pub(super) struct Linked {
     pub controls: BTreeMap<String, Control>,
+    pub initial_frames: crate::library::layout::Constants,
     // The pipeline emits per-field bindings during capture and preparation.
     // Keep only family-level evidence here to avoid publishing each binding twice.
     pub notes: Vec<String>,
@@ -38,6 +41,7 @@ pub(super) struct External {
     pub rules: crate::library::projection::LayoutRows,
     pub verified: crate::library::layout::Verified,
     pub transitions: crate::library::layout::Transitions,
+    pub constants: crate::library::layout::Constants,
 }
 
 #[derive(Default)]
@@ -176,11 +180,22 @@ impl Facts {
     ) -> Result<(Value, Linked), String> {
         let mut external = Names::new();
         let mut passive = Names::new();
+        let mut constants = BTreeMap::new();
         let mut transparent = Names::new();
         for (field, rules) in imported.rules {
             if let [(indices, ty, layout)] = rules.as_slice() {
                 if indices.is_empty() && !field.contains('[') {
                     external.insert(field.clone());
+                    if let Some(recipe) = imported.constants.get(&field) {
+                        if recipe.kind == *ty
+                            && recipe.layout == *layout
+                            && !shared.contains(&field)
+                            && !imported.transitions.contains_key(&field)
+                        {
+                            passive.insert(field.clone());
+                            constants.insert(field.clone(), recipe.caption.clone());
+                        }
+                    }
                     if imported
                         .verified
                         .1
@@ -279,7 +294,11 @@ impl Facts {
             let prefix = format!("Partial\tControl\t{path}\tStock layout with 1 binding rules.");
             let mut candidates = report.iter_mut().filter(|line| line.starts_with(&prefix));
             if let (Some(row), None) = (candidates.next(), candidates.next()) {
-                *row = format!("Supported\tControl\t{path}\tPassive XML binding. Script isolation, vacancy, path and engine type checked.");
+                *row = match constants.get(path) {
+                    Some(Some(_)) => format!("Supported\tControl\t{path}\tImmutable XML label. Localized initializer replayed. Script isolation, vacancy, path and type checked. Rendered text is not readable."),
+                    Some(None) => format!("Supported\tControl\t{path}\tHidden XML panel. Local Show/Hide controllers have no script activation. Vacancy, path and type checked. Children tracked separately."),
+                    None => format!("Supported\tControl\t{path}\tPassive XML binding. Script isolation, vacancy, path and engine type checked."),
+                };
                 approvals.insert(path.clone(), row.clone());
             }
         }
@@ -329,6 +348,11 @@ impl Facts {
             attached.insert(change.value.path);
         }
         let mut linked = Linked {
+            initial_frames: imported
+                .constants
+                .into_iter()
+                .filter(|(path, _)| constants.contains_key(path))
+                .collect(),
             notes: notes.clone(),
             approvals,
             checks: checks.clone(),
@@ -379,6 +403,7 @@ impl Facts {
                 panel,
                 position: positioned.then(Position::default),
                 passive: passive.contains(&path),
+                initial_caption: constants.remove(&path).flatten(),
                 transition: imported.transitions.contains_key(&path),
                 external: external.contains(&path),
                 transparent: transparent.contains(&path),

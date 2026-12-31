@@ -49,6 +49,8 @@ pub struct Control {
     pub list: Option<String>,
     pub surface: Option<(String, String)>,
     pub passive: bool,
+    /// Quoted localization key proven by the provider initializer.
+    pub initial_caption: Option<String>,
     pub slot: Option<String>,
 }
 
@@ -135,6 +137,9 @@ impl Control {
                 out.report.push(format!(
                     "LayoutBinding\t{kind}\t{path}\t{condition} {layout}"
                 ));
+            }
+            if let Some(literal) = &self.initial_caption {
+                stmt.push_str(&format!(" libNtve_gf_SetDialogItemText({v},StringExternal({literal}),PlayerGroupAll());"));
             }
             stmt = format!(
                 r#"if (UMS_LoadBool(k+"Live")) {{ {} if ({v}<=0) {{ DataTableSetString(true,"UMS.VerifyError","Layout binding missing "+k); }} else {{ {stmt} }} }} else {{ {v}=c_invalidDialogControlId; }}"#,
@@ -349,6 +354,16 @@ impl Control {
                 );
                 out.code.push(' ');
                 out.code += &capture;
+            }
+            if let Some(literal) = &self.initial_caption {
+                if !self.passive
+                    || !self.external
+                    || external()?.kind != "c_triggerControlTypeLabel"
+                {
+                    return Err(format!("Missing immutable label binding for {path}"));
+                }
+                out.report
+                    .push(format!("InitialCaption69\tControl\t{path}\t{literal}"));
             }
             if self.passive {
                 let Frame { kind, layout, .. } = external()?;

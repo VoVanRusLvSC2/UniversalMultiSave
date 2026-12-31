@@ -234,7 +234,8 @@ impl Imports {
                 providers,
                 project,
             ) {
-                Ok((verified, transitions)) => {
+                Ok((verified, transitions, constants)) => {
+                    result.xml.constants = constants;
                     result.xml.verified = verified;
                     result.xml.transitions = transitions;
                 }

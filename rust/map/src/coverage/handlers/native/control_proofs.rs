@@ -97,6 +97,18 @@ mod tests {
 
     #[test]
     fn missing_preflight_readback_or_prepare_cannot_certify_a_passive_binding() {
+        exercise_binding("c_triggerControlTypePanel", None);
+    }
+
+    #[test]
+    fn caption_recipe_must_survive_lowering_to_the_correct_control() {
+        exercise_binding(
+            "c_triggerControlTypeLabel",
+            Some("\"Param/Value/Test\"".into()),
+        );
+    }
+
+    fn exercise_binding(kind: &str, initial_caption: Option<String>) {
         let schedule = Schedule {
             fields: vec![Field {
                 path: "hud".into(),
@@ -126,9 +138,10 @@ mod tests {
         let control = Control {
             external: true,
             passive: true,
+            initial_caption,
             frames: Some(vec![Frame {
                 axes: vec![],
-                kind: "c_triggerControlTypePanel".into(),
+                kind: kind.into(),
                 layout: "\"GameUI/Test\"".into(),
             }]),
             ..Default::default()
@@ -148,6 +161,17 @@ mod tests {
         assert!(body.lines.iter().any(|s| s.contains("umsLocal_k=")));
         verify(&body).unwrap();
         let saved = body.lines.clone();
+        if control.initial_caption.is_some() {
+            let item = body
+                .lines
+                .iter_mut()
+                .find(|line| line.contains("libNtve_gf_SetDialogItemText(hud,StringExternal("))
+                .unwrap();
+            assert!(item.contains("\"Param/Value/Test\""));
+            *item = item.replace("Param/Value/Test", "Param/Value/Wrong");
+            assert!(verify(&body).is_err());
+            body.lines.clone_from(&saved);
+        }
         // Keep every original line present but move the capture outside its
         // assigned phase. Searching the whole program would still pass.
         body.lines.splice(0..0, vec![String::new(); saved.len()]);

@@ -5,6 +5,10 @@ use roxmltree::Node;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 
+mod constants;
+pub use constants::Constant;
+pub type Constants = BTreeMap<String, Constant>;
+
 pub type Source = (String, String); // file stem and descriptor body
 pub type Hooks = Vec<(String, Vec<(bool, String, String)>)>;
 pub type Candidates = Vec<(String, (String, String))>;
@@ -34,16 +38,18 @@ pub(crate) fn resolve(
     code: String,
     providers: Sources,
     transitions: bool,
-) -> Result<(Verified, Transitions), ums_recovery::Failure> {
+) -> Result<(Verified, Transitions, Constants), ums_recovery::Failure> {
     use ums_recovery::Failure;
     let docs = reader
         .descriptors(roots)
         .map_err(|e| Failure::InvalidPlan(e.to_string()))?;
-    let (transparent, candidates) =
-        routes(hooks, &docs).map_err(|e| Failure::InvalidPlan(e.to_string()))?;
+    let mut constants = Constants::new();
+    let mut initialized = BTreeMap::new();
+    let (transparent, candidates) = collect_routes(hooks, &docs, &mut initialized)
+        .map_err(|e| Failure::InvalidPlan(e.to_string()))?;
     let mut passive = BTreeMap::new();
     let mut fades = BTreeMap::new();
-    if !providers.is_empty() && !candidates.is_empty() {
+    if !providers.is_empty() && (!candidates.is_empty() || !initialized.is_empty()) {
         let mut names = HashSet::new();
         let mut scripts = vec![code];
         for (name, (header, body)) in providers {
@@ -63,9 +69,24 @@ pub(crate) fn resolve(
                 fades = ast.fading_layouts(&scripts, &eligible)?;
             }
             passive = ast.isolated_layouts(&scripts, candidates)?;
+            if transitions {
+                initialized
+                    .retain(|name, _| !passive.contains_key(name) && !fades.contains_key(name));
+                for (field, caption) in ast.initial_layouts(&scripts, &initialized)? {
+                    let (kind, layout) = initialized[&field].clone();
+                    constants.insert(
+                        field,
+                        Constant {
+                            kind,
+                            layout,
+                            caption,
+                        },
+                    );
+                }
+            }
         }
     }
-    Ok(((transparent, passive), fades))
+    Ok(((transparent, passive), fades, constants))
 }
 
 pub fn members(index: &str) -> io::Result<Vec<Source>> {
@@ -101,6 +122,7 @@ struct Index<'a> {
     children: Frames<'a>,
     templates: Frames<'a>,
     refs: HashSet<String>,
+    dynamic_refs: HashSet<String>,
     props: HashSet<String>,
 }
 
@@ -150,6 +172,11 @@ impl<'a> Index<'a> {
                 }
                 if !node.has_tag_name("Frame") || attr.name() != "name" {
                     self.refs.insert(folded(attr.value()));
+                    // An anchor can read a sibling's dimensions but cannot
+                    // change that sibling's flags or write its caption.
+                    if !(node.has_tag_name("Anchor") && attr.name() == "relative") {
+                        self.dynamic_refs.insert(folded(attr.value()));
+                    }
                 }
             }
         }
@@ -252,6 +279,14 @@ impl<'a> Index<'a> {
 }
 
 pub fn routes(hooks: Hooks, sources: &[Source]) -> io::Result<Routes> {
+    collect_routes(hooks, sources, &mut BTreeMap::new())
+}
+
+fn collect_routes(
+    hooks: Hooks,
+    sources: &[Source],
+    initialized: &mut BTreeMap<String, (String, String)>,
+) -> io::Result<Routes> {
     if sources.len() > LIMIT
         || sources
             .iter()
@@ -275,6 +310,15 @@ pub fn routes(hooks: Hooks, sources: &[Source]) -> io::Result<Routes> {
         let [(false, kind, literal)] = recipes.as_slice() else {
             continue;
         };
+        if field.matches('.').count() == 1
+            && matches!(
+                kind.as_str(),
+                "c_triggerControlTypePanel" | "c_triggerControlTypeLabel"
+            )
+            && index.constant_frame(literal.trim_matches('"'), kind)
+        {
+            initialized.insert(field.clone(), (kind.clone(), literal.clone()));
+        }
         if !matches!(
             kind.as_str(),
             "c_triggerControlTypePanel" | "c_triggerControlTypeImage"

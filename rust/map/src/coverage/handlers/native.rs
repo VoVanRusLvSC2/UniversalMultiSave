@@ -442,6 +442,19 @@ impl Module {
         for signature in ordered.signatures() {
             schema.add("ordered-widgets-50", &[Value::Text(signature)]);
         }
+        // These slots now require Hook49. Include the immutable recipe so
+        // earlier banks fail the schema gate before any XML handle is touched.
+        for (path, recipe) in &self.linking.xml_owners.initial_frames {
+            schema.add(
+                "xml-initial-69",
+                &[
+                    Value::Text(path.clone()),
+                    Value::Text(recipe.kind.clone()),
+                    Value::Text(recipe.layout.clone()),
+                    Value::Text(recipe.caption.clone().unwrap_or_default()),
+                ],
+            );
+        }
         for (path, control) in &self.linking.xml_owners.controls {
             if control.transition {
                 schema.add("xml-transition-50", &[Value::Text(path.clone())]);

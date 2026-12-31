@@ -80,6 +80,75 @@ impl External {
 mod tests {
     use super::*;
     #[test]
+    fn only_a_single_non_escaping_startup_caption_is_deterministic() {
+        use crate::coverage::handlers::{frontend, Analysis, Compiler};
+        use ums_recovery::query::Policy;
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let tools = frontend(&root).unwrap();
+        let mut compiler = Compiler::new(&tools).unwrap();
+        let mut ast = Analysis {
+            frontend: &tools,
+            worker: &mut compiler.worker,
+            cache: &compiler.cache,
+            policy: Policy::Memory,
+        };
+        let hooks = BTreeMap::from([
+            (
+                "hud.panel".into(),
+                ("c_triggerControlTypePanel".into(), "\"HUD/Shell\"".into()),
+            ),
+            (
+                "hud.name".into(),
+                (
+                    "c_triggerControlTypeLabel".into(),
+                    "\"HUD/Shell/Name\"".into(),
+                ),
+            ),
+        ]);
+        let label = r#"libNtve_gf_SetDialogItemText(hud.name,StringExternal("Param/Value/Name"),PlayerGroupAll());"#;
+        let provider = format!(
+            r#"UI hud;
+            string SetTitle(){{ {label} return ""; }}
+            void Init(){{
+                hud.panel=DialogControlHookupStandard(c_triggerControlTypePanel,"HUD/Shell");
+                hud.name=DialogControlHookupStandard(c_triggerControlTypeLabel,"HUD/Shell/Name");
+                hud.message=SetTitle();
+            }}"#
+        );
+        let empty = "void Extra(){}";
+        let result = ast
+            .initial_layouts(&[empty.into(), provider.clone()], &hooks)
+            .unwrap();
+        assert_eq!(
+            result.get("hud.name"),
+            Some(&Some("\"Param/Value/Name\"".into()))
+        );
+        assert_eq!(result.get("hud.panel"), Some(&None));
+        for change in [
+            provider.replace("PlayerGroupAll()", "PlayerGroupSingle(2)"),
+            provider.replace("hud.message=", "Wait(1,1);hud.message="),
+            provider.replace("hud.message=", "if(flag)hud.message="),
+            provider.replace(label, &format!("{label} {label}")),
+            provider.replace("\"Param/Value/Name\"", "dynamicKey"),
+            provider.replace("SetTitle(){", "SetTitle(){ if(flag)return \"\";"),
+            provider.replace("hud.message=", "Opaque(hud.name);hud.message="),
+            provider.replace("hud.message=", "Alias(hud);hud.message="),
+        ] {
+            assert!(
+                !ast.initial_layouts(&[empty.into(), change.clone()], &hooks)
+                    .unwrap()
+                    .contains_key("hud.name"),
+                "{change}"
+            );
+        }
+        let map = r#"void Extra(){ DialogControlSetVisible(hud.panel,PlayerGroupAll(),true); }"#;
+        assert!(!ast
+            .initial_layouts(&[map.into(), provider], &hooks)
+            .unwrap()
+            .contains_key("hud.panel"));
+    }
+
+    #[test]
     fn recovery_accepts_only_map_owned_fades_and_no_escaping_handle() {
         use crate::coverage::handlers::{frontend, Analysis, Compiler};
         use ums_recovery::query::Policy;

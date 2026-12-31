@@ -2,6 +2,14 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3435
+
+The compiler resolves nested XML frames across map and provider descriptors. Recovery checks all available scripts for a unique hookup, escaping handles, replacement setters and dynamic input. An isolated panel can inherit a hidden template with local Show/Hide controllers. A label can replay its fixed localization key if assignment is unconditional after hookup, including the first statement of an initialization helper. The player's client resolves the localized text. The verifier checks the setter, binding, type and vacancy. It cannot compare rendered glyphs or certify a parent from a child's scroll state.
+
+Unitazophobia went from 7 to 5 Partial fields. Its two new bindings require a fresh checkpoint. The UMS12 schema includes their paths, types and localization recipe. The other 11 maps produced byte-identical Galaxy scripts to R3433. The 12 rebuilds retained all 9,291 fields, with 96 → 94 Partial and zero missing, downgraded, new Partial, Blocked, Unsupported or Unstable entries. All 48 supplemental checks passed.
+
+978 library and example tests, seven selected integration tests and Clippy passed. A QuickJS simulation exercised 100 rollbacks with remapped control IDs, a locale change, stale paths, wrong types, absent fields and damaged records. The packed-script verifier rejected separate edits to the localization key, hookup path and readback phase. These checks do not cover live SC2, rendering or multiplayer.
+
 ## Native Windows batch R3433
 
 The Rust compiler can now prove the occupied cells of a one- or two-dimensional startup dialog array when a helper creates the window and its background together. It checks the initialization loop, both cursor assignments, the parent and the consumers of selected pages. An empty slot needs an explicit vacancy record. A movable dialog resolves its target from the saved layout, even if a different page is open just before loading. These checks reuse the existing bank keys. Missing pages or changed anchors fail validation.

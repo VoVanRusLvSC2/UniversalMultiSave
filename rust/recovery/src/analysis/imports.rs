@@ -161,6 +161,56 @@ impl Analysis<'_> {
         Ok(unique)
     }
 
+    /// A constant is a scoped provider recipe, never an arbitrary Galaxy expression.
+    pub fn initial_layouts(
+        &mut self,
+        sources: &[String],
+        hooks: &BTreeMap<String, (String, String)>,
+    ) -> Result<BTreeMap<String, Option<String>>, Failure> {
+        if sources.len() < 2 || hooks.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let rows = hooks.iter().collect::<Vec<_>>();
+        let result = self.result(
+            "umsPassiveLayouts",
+            &[
+                Scalar::Text(input(sources.join("\n"))),
+                Scalar::Text(literal(&json!(rows))),
+                Scalar::Null,
+                Scalar::Boolean(true),
+            ],
+        )?;
+        let fields: Vec<(String, Option<String>)> = serde_json::from_value(result)
+            .map_err(|_| invalid("Invalid XML initialization proof"))?;
+        let mut output = BTreeMap::new();
+        for (field, caption) in fields {
+            let Some((kind, _)) = hooks.get(&field) else {
+                return Err(invalid("Unknown XML initialization target"));
+            };
+            match (kind.as_str(), caption.as_deref()) {
+                ("c_triggerControlTypePanel", None) => {}
+                ("c_triggerControlTypeLabel", Some(literal)) => {
+                    let Some(key) = literal.strip_prefix('"').and_then(|v| v.strip_suffix('"'))
+                    else {
+                        continue;
+                    };
+                    if key.is_empty()
+                        || !key
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"/_-.".contains(&b))
+                    {
+                        continue;
+                    }
+                }
+                _ => return Err(invalid("Mismatched XML initialization recipe")),
+            }
+            if output.insert(field, caption).is_some() {
+                return Err(invalid("Ambiguous XML initialization target"));
+            }
+        }
+        Ok(output)
+    }
+
     pub fn fading_layouts(
         &mut self,
         sources: &[String],
