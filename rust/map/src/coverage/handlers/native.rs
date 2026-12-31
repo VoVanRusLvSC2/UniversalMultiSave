@@ -617,7 +617,12 @@ impl Module {
                             .entry("restore".into())
                             .or_default()
                             .push(code.restore);
-                        defaults.push(format!("Supported\tdoodad\t{}\tPlaced tint. Nullable identity, bound placement IDs and immediate color/HDR journal checked. No native rendered-color readback.", f.path));
+                        let opacity = if receipt.split('\t').count() == 8 {
+                            " Active opacity tokens and replay dispatch checked."
+                        } else {
+                            ""
+                        };
+                        defaults.push(format!("Supported\tdoodad\t{}\tPlaced tint. Nullable identity, bound placement IDs and immediate color/HDR journal checked.{opacity} No native rendered-color readback.", f.path));
                         continue;
                     }
                     defaults.push(format!("Supported\tdoodad\t{}\tPlaced height. Identity, original Z and override journal checked. Rendered height has no native readback.", f.path));

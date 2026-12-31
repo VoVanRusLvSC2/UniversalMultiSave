@@ -3,6 +3,8 @@
 //! in the tint journal, and every read goes to the same guarded operation.
 use super::{binding_key, once, tokens, Ids, View, Words};
 use std::ops::Range;
+mod opacity;
+use opacity::Opacity;
 
 pub(super) const TAG: &str = "TintField52\tdoodad\t";
 
@@ -61,7 +63,12 @@ impl<'a> View<'a> {
 
     // Only the argument at the identified parameter position is a source.
     // Other positions on this same call often initialize adjacent members.
-    fn origins(&self, assignment: usize, skip: &[Range<usize>]) -> Option<Ids> {
+    fn origins(
+        &self,
+        assignment: usize,
+        skip: &[Range<usize>],
+        opacity: &mut Opacity,
+    ) -> Option<Ids> {
         let w = self.w;
         let (name, body) = self.functions().find(|(_, b)| b.contains(&assignment))?;
         let params = self.arguments(name + 1)?;
@@ -74,6 +81,8 @@ impl<'a> View<'a> {
         }
         let mut origins = Ids::new();
         let mut accepted = std::collections::BTreeSet::new();
+        let mut calls = Vec::new();
+        let mut writers = std::collections::BTreeSet::new();
         for (i, &word) in w.iter().enumerate() {
             if word != w[name] || i == name {
                 continue;
@@ -101,6 +110,11 @@ impl<'a> View<'a> {
                         return None;
                     }
                     accepted.insert(arg.start);
+                    let end = self.pairs[i + 1] + 1;
+                    if w.get(end) != Some(&";") {
+                        return None;
+                    }
+                    calls.push((positive(n)?, end + 1));
                 }
                 _ => return None,
             }
@@ -108,8 +122,8 @@ impl<'a> View<'a> {
         if origins.is_empty() {
             return None;
         }
-        // Any other literal alias, dynamic lookup or opacity/animation
-        // change invalidates this field, even when it occurs in a worker.
+        // Only a jointly witnessed presentation command may use another
+        // literal alias. Include generated wait workers in the check.
         for (i, &word) in w.iter().enumerate() {
             if word != "DoodadFromId"
                 || self.journal[i]
@@ -121,10 +135,12 @@ impl<'a> View<'a> {
             let ["DoodadFromId", "(", n, ")", ..] = w[i..] else {
                 return None;
             };
-            if origins.contains(&positive(n)?) {
-                return None;
+            let id = positive(n)?;
+            if origins.contains(&id) {
+                writers.insert((id, opacity.observe(w, i, id)?));
             }
         }
+        opacity.complete(&writers, &calls)?;
         Some(origins)
     }
 
@@ -284,11 +300,13 @@ impl<'a> View<'a> {
         let (write, param) = assignment?;
         self.initializes(write, &reads)?;
         let actions = reads.len();
-        let ids = self.origins(param, skip)?;
+        let mut opacity = Opacity::default();
+        let ids = self.origins(param, skip, &mut opacity)?;
         let namespace = self.tint_namespace(&ids)?;
         let csv = ids.iter().map(i32::to_string).collect::<Vec<_>>().join(",");
         Some(format!(
-            "{TAG}{path}\t{width}\t{csv}\t{actions}\t{namespace}"
+            "{TAG}{path}\t{width}\t{csv}\t{actions}\t{namespace}{}",
+            opacity.suffix()
         ))
     }
 }
@@ -309,7 +327,7 @@ pub fn tint_code(row: &str) -> Result<Option<Code>, String> {
         return Ok(None);
     };
     let fields = data.split('\t').collect::<Vec<_>>();
-    let &[path, width, ids, actions, namespace] = fields.as_slice() else {
+    let &[path, width, ids, actions, namespace, ref extra @ ..] = fields.as_slice() else {
         return Err("Invalid tint receipt".into());
     };
     if !valid_namespace(namespace) || positive(width).is_none() || positive(actions).is_none() {
@@ -323,20 +341,25 @@ pub fn tint_code(row: &str) -> Result<Option<Code>, String> {
     let name = format!("UMSF52_Tint{key}");
     let mut cases = Vec::new();
     let mut previous = 0;
+    let mut domain = Ids::new();
     for token in ids.split(',') {
         let id = positive(token).ok_or("Invalid tint placement")?;
         if id <= previous {
             return Err("Invalid tint ordering".into());
         }
         previous = id;
+        domain.insert(id);
         cases.push(format!(r#"            if (value==DoodadFromId({id})) {{ journal="UMS.DD47.{namespace}.{id}"; }}"#));
     }
-    let body = galaxy!("DoodadTintField52")
-        .replace("@name", &name)
-        .replace("@width", width)
-        .replace("@path", &path.replace("[i0]", "[index]"))
-        .replace("@key", &key)
-        .replace("@cases", &cases.join("\n"));
+    let opacity = Opacity::parse(extra, &domain).ok_or("Invalid opacity placement")?;
+    let prelude = opacity.emit(&key, namespace, &mut cases);
+    let body = prelude
+        + &galaxy!("DoodadTintField52")
+            .replace("@name", &name)
+            .replace("@width", width)
+            .replace("@path", &path.replace("[i0]", "[index]"))
+            .replace("@key", &key)
+            .replace("@cases", &cases.join("\n"));
     let call = |phase, flag| {
         format!(
             r#"if (!{name}({phase})) {{ DataTableSetString(true,"UMS.{flag}","Invalid placed tint {key}"); return false; }}"#
@@ -395,7 +418,12 @@ pub(super) fn verify(
 ) -> Result<Ids, String> {
     let helper = once(words, &code.body)?;
     let [save, load] = skips;
-    if view.tint(path, width, &[save, load, helper]).as_deref() != Some(row) {
+    let mut skipped = vec![save, load, helper];
+    let parts = row.split('\t').collect::<Vec<_>>();
+    let domain = parts[4].split(',').filter_map(positive).collect();
+    let opacity = Opacity::parse(&parts[7..], &domain).ok_or("Invalid opacity proof")?;
+    skipped.extend(opacity.replay(words, &view.pairs)?);
+    if view.tint(path, width, &skipped).as_deref() != Some(row) {
         return Err(format!("Untracked tint placement {path}"));
     }
     hook(

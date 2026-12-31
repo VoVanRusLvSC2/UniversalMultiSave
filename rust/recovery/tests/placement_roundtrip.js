@@ -19,6 +19,10 @@ const FixedToString=n=>n.toFixed(6), IntToString=String;
 const libNtve_gf_SetPosition2DH=(x,y)=>"XY "+x+","+y;
 const libNtve_gf_SetTintColor=(c,h)=>"Color "+c+" "+h;
 
+const tokens=[];
+const UMSX_Read=i=>tokens[i]??"";
+const UMS_LoadString=k=>bank.get("S"+k)??"";
+
 /* JOURNAL */
 
 function expect(ok,what){
@@ -87,7 +91,30 @@ for(let n=0;n<100;n++){
     UMSD47_Tint(8,c,h);
     for(let i=0;i<2;i++) UMS47_doodadSave(slot(i),lamps[i].site);
     UMSD47_IO(true);
+    // The visual callback restores tokens before the field apply hook.
+    const expected=n%2?"1111111111111111":"2222222222222222";
+    const channel="aaaa0000aaaa0000";
+    tokens.length=0;
+    expect(!tintField(0),"no opacity observation");
+    tokens.push("unrelated",expected);
+    UMS_SaveInt("XCount",2);
+    bank.set("SX0K","other");
+    bank.set("SX0V","unrelated");
+    bank.set("SX1K",channel);
+    bank.set("SX1V",expected);
     expect(tintField(0) && tintField(1),"capture/preflight");
+    tokens.push(expected);
+    expect(!tintField(0),"duplicate opacity token");
+    tokens.pop();
+    for(const k of ["SX1K","SX1V"]){
+        const prior=bank.get(k);
+        bank.delete(k);
+        expect(!tintField(1),"missing opacity pair "+k);
+        bank.set(k,prior);
+    }
+    bank.set("SX0K",channel);
+    expect(!tintField(1),"other message on tracked channel");
+    bank.set("SX0K","other");
     for(const k of ["B"+j+"T","C"+j+"C","F"+j+"H"]){
         const prior=bank.get(k);
         bank.delete(k);
@@ -107,6 +134,9 @@ for(let n=0;n<100;n++){
     for(let i=0;i<2;i++) lamps[i].site=UMS47_doodadLoad(slot(i),lamps[i].site);
     expect(!tintField(2),"missing restored journal");
     UMSD47_IO(false);
+    tokens[1]=n%2?"2222222222222222":"1111111111111111";
+    expect(!tintField(2),"stale restored opacity");
+    tokens[1]=expected;
     expect(tintField(2) && !errors.length && lamps[0].site===null && lamps[1].site===8 &&
            messages.length===1 && messages[0][1]==="Color "+c+" "+h,"restored tint and empty reference");
     live.set(j+"H",h+1);

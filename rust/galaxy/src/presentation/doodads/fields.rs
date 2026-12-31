@@ -270,7 +270,12 @@ pub fn verify<'a>(
         let [_, _, path, width, ..] = cols.as_slice() else {
             return Err("Invalid placement receipt".into());
         };
-        if cols.len() != 6 + usize::from(row.starts_with(tints::TAG))
+        let valid_width = if row.starts_with(tints::TAG) {
+            matches!(cols.len(), 7 | 8)
+        } else {
+            cols.len() == 6
+        };
+        if !valid_width
             || !seen.insert(*path)
             || !paths.contains(*path)
             || !width.parse::<usize>().is_ok_and(|n| n > 0)

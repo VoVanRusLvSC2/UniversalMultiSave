@@ -2,6 +2,16 @@
 
 This is a local Windows build from the pre-1.0 branch. It adds a Rust host for an Expanded build, including the GUI and CLI entry points. The reference Python host remains in the repository. The native executable loads the bundled Recovery JavaScript through QuickJS. The player runs Galaxy.
 
+## Native Windows batch R3415
+
+Ice Baneling Escape 2 now has 13 partial fields out of 582, down from 14. The compiler joins tint and opacity for one 21-slot field with 12 possible placements. Two placements also have constant opacity commands. Each constructor for those placements must immediately establish an observed value. The packed audit verifies the corresponding literal replay arms and their registration. Other aliases, dynamic messages and unobserved writes still fail the proof.
+
+For each active placement with an opacity rule, capture checks for one permitted visual token. Preflight checks the token against its saved property key. Apply checks the reloaded registry against the saved entries. This verifies replay instructions and the tint journal. Galaxy provides no rendered opacity readback here. The other partial doodad field uses animations whose original pose and playback cursor remain unknown.
+
+The UMS12 field signature changed for Escape. Start a new checkpoint with this build. The older layout is rejected before world mutation. The R3414 archive failed the new report check for missing tint checks. The new archive passed it. The placement simulation covered 100 rollbacks with missing entries, duplicate tokens, incorrect channels and stale replay state. Run `cargo test -p ums-recovery --test placement_roundtrip` to repeat it.
+
+All 12 packages passed startup, handler, native field, empty UI and clock checks. Across 9,291 fields, partial coverage fell from 142 to 141 with no missing fields, downgrades, new partials or blocked, unsupported or unstable entries. The other 11 binding signatures stayed unchanged. All 939 Rust library and example tests passed. These checks do not include SC2 or Battle.net gameplay.
+
 ## Native Windows batch R3414
 
 Four hero-selection captions in Zombie Fallen start with a 0.2-second writeout. Loading a completed caption used to submit it with the original animation enabled again. UMS now timestamps caption assignments separately for each player when both writeout settings are known. Checkpoint I/O is excluded from that clock. Completed captions are submitted with writeout disabled, then the authored mode returns for the next text change. Active captions use the remaining interval for the replay and restore the original duration for subsequent assignments. Character position is still estimated. A mid-animation change to the mode or duration invalidates the timestamp until another text assignment.

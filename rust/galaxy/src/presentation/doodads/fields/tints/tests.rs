@@ -74,8 +74,52 @@ fn tint_follows_only_one_argument_and_its_synchronous_initializer() {
 
 #[test]
 fn packed_tint_matches_each_phase_and_preserves_journal_order() {
-    let receipt = derive(SOURCE).unwrap();
+    round_trip(SOURCE, "", false);
+}
+
+const SET: &str = r#"ActorSend(ActorFromDoodad(DoodadFromId(17)), "SetOpacity 0.750000");"#;
+const OBSERVE: &str = r#"UMSX_Observe("1234567890abcdef","0123456789abcdef");"#;
+
+#[test]
+fn opacity_requires_immediate_observation_and_a_bound_replay_arm() {
+    let source = SOURCE.replace(
+        "DoodadFromId(17));",
+        &format!("DoodadFromId(17));{SET} {OBSERVE}"),
+    );
+    let replay = format!(
+        r#"bool UMSX_Repaint(bool testConds,bool runActions) {{
+        int i=0; int n; string key; bool matched;
+        n=UMSX_LoadPresentation();
+        while(i<n) {{
+            key=UMSX_Read(i); matched=false;
+            if(key=="0123456789abcdef") {{ {SET} matched=true; }}
+            UMSX_Result(matched); i+=1;
+        }}
+        return true;
+    }}
+    void bind() {{ UMSX_Bind(17,TriggerCreate("UMSX_Repaint")); }}"#
+    );
+    round_trip(&source, &replay, true);
+    for broken in [
+        source.replace(OBSERVE, ""),
+        source.replace(SET, &format!("Wait(1); {SET}")),
+        source.replace("0.750000", "1.1"),
+        source.replace("0.750000", "0.5 2.0"),
+        source.replace("SetOpacity", "SetSomething"),
+        source.replace(OBSERVE, &format!("if(p) {OBSERVE}")),
+    ] {
+        assert!(derive(&broken).is_none());
+    }
+}
+
+fn round_trip(source: &str, replay: &str, opacity: bool) {
+    let receipt = derive(source).unwrap();
     let code = tint_code(&receipt).unwrap().unwrap();
+    let presentation = if opacity {
+        "UMSX_SavePresentation();"
+    } else {
+        ""
+    };
     let key = binding_key(FIELD, "doodad");
     let bank = |action: &str| {
         format!(r#"i0=0; while(i0<6) {{ k="{key}"+"_"+IntToString(i0); {action} i0+=1; }}"#)
@@ -90,11 +134,11 @@ fn packed_tint_matches_each_phase_and_preserves_journal_order() {
         r#"if (!UMS47_doodadValid(k)) { DataTableSetString(true,"UMS.Block","Invalid doodad reference "+k); return false; }"#,
     );
     let script = format!(
-        r#"{SOURCE} {} {}
+        r#"{source} {replay} {} {}
     int UMS47_doodadKey(doodad value){{if(value==DoodadFromId(17)){{return 1;}}if(value==DoodadFromId(31)){{return 2;}}}}
     doodad UMS47_doodadLoad(){{if(key==1){{return DoodadFromId(17);}}if(key==2){{return DoodadFromId(31);}}}}
     void UMSD47_IO(bool save){{UMSD47_One(17,save);UMSD47_One(31,save);}}
-    bool UMS_AutoCapture(){{ {save} UMSD47_IO(true);{} }}
+    bool UMS_AutoCapture(){{ {save} UMSD47_IO(true);{} {presentation} }}
     bool UMS_AutoCheckFields(){{ {check} {} }}
     bool UMS_AutoApply(){{ {load} UMSD47_IO(false);{} }}"#,
         galaxy!("DoodadTint"),
@@ -110,6 +154,22 @@ fn packed_tint_matches_each_phase_and_preserves_journal_order() {
     ];
     let valid = |script: &str| verify(&tokens(script).unwrap(), &rows, std::iter::empty()).is_ok();
     assert!(valid(&script));
+    if opacity {
+        assert!(code.body.contains("UMSF55_Opacity"));
+        for bad in [
+            script.replace(replay, ""),
+            script.replace(replay, &replay.replace("0.750000", "0.8")),
+            script.replace(
+                replay,
+                &replay.replace("0123456789abcdef", "1123456789abcdef"),
+            ),
+            script.replace(presentation, ""),
+            script.replace("UMSX_Bind(17", "UMSX_Bind(18"),
+            script.replace("found==1", "found>=0"),
+        ] {
+            assert!(!valid(&bad));
+        }
+    }
     for (needle, bad) in [
         ("index<6", "index<5"),
         ("journal+\"H\"", "journal+\"C\""),

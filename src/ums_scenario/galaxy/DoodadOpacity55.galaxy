@@ -1,0 +1,34 @@
+// Cross-check the visual registry for active placements. A constant
+// actor message is selected only by the generated repaint dispatcher.
+bool @name(int phase,string journal) {
+    int i=0;
+    int count=1024;
+    int found=0;
+    string slot;
+    string token;
+    string channel;
+    bool allowed;
+    if (phase!=0) {
+        count=UMS_LoadInt("XCount");
+        if (count<1 || count>1024) { return false; }
+    }
+    while (i<count) {
+        slot="X"+IntToString(i);
+        if (phase==0) {
+            token=UMSX_Read(i);
+            if (token==null || token=="") { break; }
+        }
+        else {
+            token=UMS_LoadString(slot+"V");
+            if (phase==2 && token!=UMSX_Read(i)) { return false; }
+        }
+        channel="";
+        allowed=false;
+@rules
+        if (channel=="") { return false; }
+        if (phase!=0 && allowed!=(UMS_LoadString(slot+"K")==channel)) { return false; }
+        if (allowed) { found+=1; }
+        i+=1;
+    }
+    return found==1;
+}
