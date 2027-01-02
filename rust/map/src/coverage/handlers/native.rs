@@ -466,6 +466,12 @@ impl Module {
         let mut checks = strings(&self.triggers["callbackChecks"])?;
         let mut hooks = Hooks::new();
         let mut schema = Schema::default();
+        ums_galaxy::events::players::install(
+            &mut self.output.code,
+            &mut self.event_runtime,
+            &report,
+            &mut schema,
+        )?;
         if !self.timers.ai_clocks.is_empty() {
             // GuiHold pauses AI for IO. Save its pre-hold value and let
             // GuiHold(false) release the domain only after all timers load.

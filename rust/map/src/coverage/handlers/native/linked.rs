@@ -23,6 +23,7 @@ pub(super) fn verify(
     ums_galaxy::transfer::provider_clock::verify(&words, &rows).map_err(invalid)?;
     ums_galaxy::transfer::banks::verify(&words, &rows).map_err(invalid)?;
     ums_galaxy::transfer::objectives::verify(&words, &rows).map_err(invalid)?;
+    ums_galaxy::events::players::verify(&words, &rows).map_err(invalid)?;
     ums_galaxy::transfer::private_phase::verify(&words, &rows).map_err(invalid)?;
     ums_galaxy::transfer::region_helpers::effects::verify(&words, &rows).map_err(invalid)?;
     if verify_placements {

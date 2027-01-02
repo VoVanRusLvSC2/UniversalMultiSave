@@ -1,6 +1,7 @@
 {
   "constructors": [
     "EventKeyPressed",
+    "EventPlayer",
     "EventUnit",
     "UnitRefFromUnit",
     "GameIsTestMap",

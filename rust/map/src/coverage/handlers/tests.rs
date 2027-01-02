@@ -2,6 +2,81 @@ use super::*;
 use ums_recovery::query::Policy;
 
 #[test]
+fn event_player_requires_a_unique_startup_listener_and_fixed_filters() {
+    use ums_recovery::analysis::triggers::Startup;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+    let tools = frontend(&root).unwrap();
+    let mut compiler = Compiler::new(&tools).unwrap();
+    let mut ast = Analysis {
+        frontend: &tools,
+        worker: &mut compiler.worker,
+        cache: &compiler.cache,
+        policy: Policy::Memory,
+    };
+    let src = r#"trigger gt_Notice;
+bool gt_Notice_Func(bool testConds,bool runActions){return true;}
+void InitMap(){
+    gt_Notice=TriggerCreate("gt_Notice_Func");
+    TriggerAddEventPlayerPropChange(gt_Notice,EventPlayer(),c_playerPropMinerals);
+    TriggerAddEventPlayerEffectUsed(gt_Notice,EventPlayer(),"sample");
+    TriggerAddEventKeyPressed(gt_Notice,EventPlayer(),c_keyB,true,0,0,0);
+}"#;
+    let mut proof = |source: &str, enabled| {
+        ast.startup(
+            source.into(),
+            Startup {
+                observe_players: true,
+                observe_event_player: enabled,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
+    let value = proof(src, true);
+    assert_eq!(
+        value["players"]["gt_Notice"],
+        json!([
+            [
+                "TriggerAddEventPlayerPropChange",
+                "EventPlayer()",
+                "c_playerPropMinerals"
+            ],
+            [
+                "TriggerAddEventPlayerEffectUsed",
+                "EventPlayer()",
+                "\"sample\""
+            ],
+            [
+                "TriggerAddEventKeyPressed",
+                "EventPlayer()",
+                "c_keyB|true|0|0|0"
+            ]
+        ]),
+        "{value}"
+    );
+    assert!(proof(src, false)["triggers"].get("gt_Notice").is_none());
+    for bad in [
+        src.replace("c_keyB", "RandomInt(1,2)"),
+        src.replace("EventPlayer()", "EventPlayer(1)"),
+        src.replace("\"sample\"", "GetFilter()"),
+        src.replace("TriggerAddEventKey", "if (true) TriggerAddEventKey"),
+        format!("int EventPlayer(){{return 1;}}{src}"),
+        format!("int c_keyB;{src}"),
+        src.replace(
+            "gt_Notice=TriggerCreate",
+            "gt_Notice=null;gt_Notice=TriggerCreate",
+        ),
+    ] {
+        let value = proof(&bad, true);
+        assert!(
+            value["triggers"].get("gt_Notice").is_none(),
+            "{bad}: {value}"
+        );
+        assert!(value["players"].get("gt_Notice").is_none());
+    }
+}
+
+#[test]
 fn group_selector_is_observed_only_after_unconditional_empty_initialization() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
     let tools = frontend(&root).unwrap();

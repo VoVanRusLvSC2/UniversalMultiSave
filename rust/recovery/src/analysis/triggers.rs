@@ -114,6 +114,7 @@ pub struct Startup {
     pub observe_timers: bool,
     pub observe_ranges: bool,
     pub observe_players: bool,
+    pub observe_event_player: bool,
     pub observe_bounds: bool,
     pub library: bool,
     pub modes: bool,
@@ -162,6 +163,9 @@ impl Startup {
         options["RegionFromName"] = json!(self.names);
         options["observeBounds"] = flag(self.observe_bounds);
         options["observePlayers"] = flag(self.observe_players);
+        if self.observe_players && self.observe_event_player {
+            options["observeEventPlayer"] = flag(true);
+        }
         if self.filters && self.observe_timers {
             options["timerFilters"] = flag(true);
         }

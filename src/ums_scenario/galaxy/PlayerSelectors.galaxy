@@ -1,0 +1,10 @@
+// The original arguments have already been evaluated at this point.
+// Keep the subscription in place across restores. Record its seat once.
+void UMSX_TriggerAddEventKeyPressed(trigger handler,int seat,int keyCode,bool down,int shift,int control,int alt) {
+    TriggerAddEventKeyPressed(handler,seat,keyCode,down,shift,control,alt);
+    UMSX_RecordPlayerEvent(handler,seat);
+}
+void UMSX_TriggerAddEventPlayerEffectUsed(trigger handler,int seat,string effectName) {
+    TriggerAddEventPlayerEffectUsed(handler,seat,effectName);
+    UMSX_RecordPlayerEvent(handler,seat);
+}

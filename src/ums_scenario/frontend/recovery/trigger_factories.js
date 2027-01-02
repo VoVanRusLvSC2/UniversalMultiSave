@@ -336,6 +336,26 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     // Only the player parameter is dynamic. Store the integer returned at
     // registration, never re-evaluate a mutable player group at checkpoint time.
     function samplePlayer(event,node,key) {
+        // An event-context read can return a specific player or a wildcard.
+        // Preserve the result of the original evaluation, never guess which.
+        if(ids.has("observeEventPlayer") && tag(node)==="CallExpression" &&
+           spell(node.expression)==="EventPlayer" && !node.arguments.length) {
+            const name=spell(event.expression);
+            if(functions.has("EventPlayer") || shadowedSelectors.has("EventPlayer") ||
+               constructors.get("EventPlayer")?.join()!=="int" || shadowedSelectors.has(name)) return false;
+            const signature=events.get(name)?.join();
+            if(!((name==="TriggerAddEventKeyPressed" && signature==="int,int,bool,int,int,int") ||
+                 (name==="TriggerAddEventPlayerPropChange" && signature==="int,int") ||
+                 (name==="TriggerAddEventPlayerEffectUsed" && signature==="int,string"))) return false;
+            const tail=event.arguments.slice(2);
+            if(!tail.every(arg=>["Identifier","StringLiteral","NumericLiteral","TrueKeyword","FalseKeyword"].includes(tag(arg))
+                && !/[,;|\t\r\n]/.test(spell(arg)))) return false;
+            // fixedArgument still checks every remaining argument against
+            // the SDK and the unshadowed immutable declarations.
+            if(!playerSelectors.has(key)) playerSelectors.set(key,[]);
+            playerSelectors.get(key).push([event.pos,name,"EventPlayer()",tail.map(spell).join("|")]);
+            return true;
+        }
         if(!ids.get("observePlayers")?.size || tag(node)!=="CallExpression" ||
            spell(node.expression)!=="PlayerGroupPlayer" || node.arguments.length!==2 ||
            functions.has("PlayerGroupPlayer") || shadowedSelectors.has("PlayerGroupPlayer") ||

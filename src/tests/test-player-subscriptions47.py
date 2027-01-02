@@ -77,6 +77,35 @@ for old,new in [
         raise AssertionError(old)
 print("PASS packed player subscription proof rejects altered group, slot, wrapper, count and missing preflight")
 
+# Native Expanded can mix a sampled group member and an event-context read.
+# Exercise the independent packed check using the same two-slot transfer.
+def check_context(event, filters, changed):
+    claim = next(line for line in report.splitlines() if line.startswith("PlayerBinding\t"))
+    rows = [claim.split(";")[0] + ";" + event + ",EventPlayer()," + filters]
+    registration = "UMSX_" + event + "(gt_Shop,EventPlayer()," + filters.replace("|", ",") + ");"
+    script = re.sub(r"UMSX_TriggerAddEventDialogControl\(gt_Shop,[^;]*;", lambda _: registration, compiled)
+    def verify(text):
+        stream = list(tokens(text))
+        return verify_player_bindings(stream, pairs(stream), rows)
+    assert verify(script) == 2
+    for replacement in [
+        registration.replace("EventPlayer()", "1"),
+        registration.replace("UMSX_", ""),
+        registration.replace(filters.replace("|", ","), changed),
+        registration * 2,
+    ]:
+        try:
+            verify(script.replace(registration, replacement))
+        except ValueError as exc:
+            assert "player event" in str(exc)
+        else:
+            raise AssertionError(replacement)
+
+check_context("TriggerAddEventKeyPressed", "c_keyB|true|0|1|0", "c_keyB,true,0,0,1")
+check_context("TriggerAddEventPlayerEffectUsed", '"Heal"', '"Damage"')
+check_context("TriggerAddEventPlayerPropChange", "c_playerPropMinerals", "0")
+print("PASS mixed player selectors preserve ordered key, effect and property filters")
+
 from tempfile import TemporaryDirectory
 from check_unit_events import game_source
 with TemporaryDirectory() as work:

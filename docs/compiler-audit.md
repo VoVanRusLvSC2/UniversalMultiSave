@@ -61,7 +61,7 @@ Run `cargo test --locked --offline --no-fail-fast` with the pinned Rust dependen
 
 For each eligible local input, pin the archive and script digest, run native `--prepare --expanded`, `--check-startup`, `--compare-reports` and the Python archive audit. Reject duplicate field keys, missing fields, downgraded fields, unsupported and blocked results. A failed build has no coverage denominator. Keep local maps, proprietary scripts and generated archives outside the repository.
 
-## Expansion cohort
+## Expansion cohort at `c6e0cae2`
 
 The fixed regression cohort contains 20 maps with 10,318 typed paths. The
 additional cohort below includes the two largest successful scripts in the
@@ -107,7 +107,7 @@ children across replacements, followed by registration-time player selectors.
 A dynamic selector must be sampled at registration and checked against the
 restored listener. Re-evaluating the event context on load would change it.
 
-## Final offline measurements
+## Offline baseline at `c6e0cae2`
 
 All 30 selected archives passed generation, startup validation, field comparison
 and archive inspection with distinct source script digests. All 10,318 original
@@ -134,3 +134,98 @@ only after successful persistence. The separate installer executable test was
 not run. No SC2 or Battle.net session was started. Actual save size, bank key
 usage, VM load, active frame counts, save/load latency and gameplay equivalence
 remain unmeasured.
+
+## Startup event player selectors
+
+The listener analysis could prove fixed players and observe group members,
+but a registration such as
+`TriggerAddEventKeyPressed(t, EventPlayer(), c_keyB, true, 0, 0, 0)`
+left the player unresolved. A later event context could yield a different
+player. Even an apparent wildcard needs to be observed.
+
+The native Expanded compiler now enables a narrow extension of the existing
+[startup proof](../src/ums_scenario/frontend/recovery/trigger_factories.js).
+It requires a unique callback owner, a single unconditional startup path,
+the native SDK signature and immutable filters. It rejects shadowed names,
+conditional registrations, reassignments and dynamic filters. The Python
+bridge leaves this option disabled because its generator lacks these wrappers.
+
+The [Rust pass](../rust/galaxy/src/events/players.rs) checks operands and
+order after lowering. It redirects the key and effect calls to
+[Galaxy observers](../src/ums_scenario/galaxy/PlayerSelectors.galaxy).
+Property changes already have an observer. Each call passes the original
+arguments once, registers the listener and records the evaluated player.
+The existing player journal verifies the live owner, callback, count,
+ordered seats and player routing before restore. A missing or mismatched
+registration fails preflight. Loading never repeats the registration.
+`startup-player-v1` adds the ordered binding to the field schema for affected
+maps. The linked verifier checks the emitted wrappers and snapshots. The
+archive audit independently matches each registration, filter, key and phase.
+
+City of Tempest has now been used for development. Project [DELETED] remains
+the independent control. On City of Tempest, all 770 field paths survived and
+Partial dropped from 100 to 76. The 24 resolved triggers include ten effect
+events, eight property changes and six key events. Mutating a copy of the
+packed token stream to bypass a wrapper, substitute the player, alter a key
+filter, remove preflight or change the owner caused all five checks to fail
+as expected.
+
+The final Rust suite passed 1,054 tests, including a
+[simulation](../rust/recovery/tests/player_selectors.rs) exercised the
+production Galaxy helpers against deterministic engine doubles. Both opt-in
+native archive tests, the five Python regression tests and the player
+subscription script passed. The latter covers mixed group and event selectors
+and 100 journal cycles. The installer executable test remains unrun.
+
+## Stable window ordering
+
+Comparing Probes vs Zealot 2 with the baseline exposed a second problem.
+The same seven ordered dialog streams could be emitted in a different
+sequence. This changed the `Bindings19` fingerprint despite identical field
+coverage. The [builder registry](../rust/map/src/coverage/handlers/native/builders.rs)
+now iterates candidate windows by field path for both stream and sequence
+generation. This preserves construction order inside each window. A unit
+test varies insertion order. Two separate Expanded builds of the same input
+produced byte-identical scripts and reports and the same schema fingerprint.
+The repeat is excluded from coverage totals. Existing saves with a different
+fingerprint still fail compatibility checks. No schema guard was relaxed.
+
+## Current offline results
+
+The final native build passed generation, startup validation, comparison
+and independent archive inspection on all 30 distinct scripts. All 10,318
+original paths remain Supported. The ten additional maps have 1,674 Supported
+and 153 Partial paths. Across both groups 11,992 of 12,145 paths are Supported
+(98.74%). Twenty-one maps have zero Partial. Compared with `c6e0cae2` the
+only status changes are the 24 resolved triggers described above. No field
+was lost, downgraded, blocked or unsupported. The archive checks covered
+11,312 wait sites and 81,680,658 bytes of MapScript.galaxy.
+
+| Remaining type | Partial |
+|---|---:|
+| Control | 86 |
+| Dialog | 25 |
+| Trigger | 24 |
+| Revealer | 6 |
+| Integer handle | 3 |
+| Timer, timer window and bank | 2 each |
+| Objective, cutscene and sound | 1 each |
+
+With the warmed Recovery cache, the native CLI took a median of 24.2 seconds
+per map and a maximum of 116.5 seconds. Peak process working set was 519.4 MiB.
+The median handler and dependency interval was 6.1 seconds and the linking
+interval was 1.5 seconds. Cache state and concurrent load differ across runs,
+so these measurements cannot isolate a speedup. SC2 and Battle.net were not
+started. These results cover static checks and simulations only.
+
+## Next investigation
+
+Controls and dialogs account for 111 remaining paths. City of Tempest alone
+has 70. One repeated pattern publishes `DialogLastCreated()` to both a local
+array element and a global record member, creates children via helpers,
+then destroys the parent after a wait. Track a shared identity through the
+two assignments and the suspended frame. Before dropping a destroyed handle,
+prove that later consumers cannot distinguish its identity or observe reuse.
+In Sunya 02, thirteen trigger fields use a variable unit reference with a
+placed range target. These require checking both ends of a subscription,
+including replacement of the variable unit. They remain Partial.

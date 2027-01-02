@@ -601,6 +601,8 @@ impl RecoveryAnalysis {
             observe_timers,
             observe_ranges,
             observe_players,
+            // Only the native map compiler installs the EventPlayer wrappers.
+            observe_event_player: false,
             observe_bounds,
             filters,
             variable_units,

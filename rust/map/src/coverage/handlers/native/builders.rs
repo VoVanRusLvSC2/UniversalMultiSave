@@ -5,7 +5,7 @@ mod streams;
 
 use super::{projected::Projected, strings, surface, Module, Names, Output, Router};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ums_galaxy::frames::panel_children::grids::sequence;
 use ums_galaxy::transfer::{
     contracts::{self, Change},
@@ -16,7 +16,9 @@ use ums_galaxy::transfer::{
 
 #[derive(Default)]
 pub(super) struct Builders {
-    windows: Names,
+    // Both streams and sequences feed ordered schema entries. Hash iteration
+    // can otherwise change Bindings19 between builds of the same script.
+    windows: BTreeSet<String>,
     direct: Names,
     split: BTreeMap<String, (Owner, surface::Control)>,
     modules: Vec<&'static str>,
@@ -554,6 +556,23 @@ mod tests {
             .notes
             .iter()
             .any(|r| r == "StockPosition\tControl\tbuttons[i0]"));
+    }
+
+    #[test]
+    fn builder_window_candidates_keep_a_stable_schema_order() {
+        let paths = ["popup", "panel.info", "help", "panel.actions"];
+        for offset in 0..paths.len() {
+            let mut builders = Builders::default();
+            for path in paths.iter().cycle().skip(offset).take(paths.len()) {
+                builders.windows.insert((*path).into());
+            }
+            assert!(builders.windows.iter().map(String::as_str).eq([
+                "help",
+                "panel.actions",
+                "panel.info",
+                "popup"
+            ]));
+        }
     }
 
     #[test]

@@ -326,13 +326,20 @@ def _verify_registrations(stream, ends, rows, regions):
                     expected[4] = actual[4]
             else:
                 kind, group, slot = claims[field][1][order]
-                expected = [v.text for v in tokens(field+",PlayerGroupPlayer("+group+","+slot+"),")]
-                if kind=="TriggerAddEventDialogControl":
-                    expected.extend(["c_invalidDialogControlId",","])
-                # Only a single literal or immutable event/property constant may follow.
-                if len(actual)!=len(expected)+1:
-                    raise ValueError(f"Unexpected {label} arguments {field}")
-                actual = actual[:-1]
+                if group == "EventPlayer()":
+                    arity = {"TriggerAddEventKeyPressed": 5, "TriggerAddEventPlayerPropChange": 1,
+                             "TriggerAddEventPlayerEffectUsed": 1}.get(kind)
+                    if len(slot.split("|")) != arity:
+                        raise ValueError(f"Unknown player registration {field}")
+                    expected = [v.text for v in tokens(field + ",EventPlayer()," + slot.replace("|", ","))]
+                else:
+                    expected = [v.text for v in tokens(field+",PlayerGroupPlayer("+group+","+slot+"),")]
+                    if kind=="TriggerAddEventDialogControl":
+                        expected.extend(["c_invalidDialogControlId",","])
+                    # Only a single literal or immutable event/property constant may follow.
+                    if len(actual)!=len(expected)+1:
+                        raise ValueError(f"Unexpected {label} arguments {field}")
+                    actual = actual[:-1]
             if t.text!="UMSX_"+kind or actual!=expected:
                 raise ValueError(f"Wrong {label} selector {field}")
             seen[field, "event"]+=1

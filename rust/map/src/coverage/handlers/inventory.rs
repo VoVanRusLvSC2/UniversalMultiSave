@@ -290,6 +290,7 @@ impl Inputs<'_> {
                 observe_timers: true,
                 observe_ranges: true,
                 observe_players: true,
+                observe_event_player: !self.included.contains("EventPlayer"),
                 observe_bounds: true,
                 filters: true,
                 ..Default::default()
