@@ -50,7 +50,7 @@ assert "WindowRecipe49\t1\tuwDataint1\t4" in rows
 assert '"@art"' in code
 vm = quickjs.Context()
 from ums_scenario.templates import galaxy
-for name in ("WidgetIdentity", "WidgetSlot", "WaitWindow49"):
+for name in ("WidgetIdentity", "WidgetSlot", "WaitWindow49", "WindowReuse55"):
     install(vm, galaxy(name))
 for fn in ("int UMSW49_Members1", "bool UMSW49_CheckMembers1", "bool UMSW49_PrepareWindow1", "void UMSW_Fields"):
     start = code.index(fn+"(")
@@ -60,6 +60,8 @@ let state=new Map(),bank=new Map(),panels=new Set(),children=new Map(),seq=0;
 let gv_first,gv_second,gv_more=[],uwDataint1=[0,0],uwOwner=[0,1],fades=0;
 const IntToString=String,Color=()=>1,StringToText=String,PlayerGroupAll=()=>1;
 const c_invalidDialogControlId=-1,c_anchorCenter=1;
+const c_maxPlayers=3,c_playerTypeUser=1,c_playerStatusActive=1;
+const UMS_GetMappedPlayer=p=>3-p,PlayerType=()=>1,PlayerStatus=()=>1;
 function DataTableValueExists(_,k){return state.has(k)}
 function DataTableSetInt(_,k,v){state.set(k,v)}
 function DataTableGetInt(_,k){return state.get(k)||0}
@@ -83,6 +85,11 @@ function UMSX_libNtve_gf_CreateDialogItemImage(p){children.set(++seq,p);return s
 const UMSX_libNtve_gf_CreateDialogItemLabel=UMSX_libNtve_gf_CreateDialogItemImage;
 const a="A1111111111111111", b="A2222222222222222", c="A3333333333333333_1";
 const k="UW18_1_", mask=k+"int1children";
+bank.set("probeSeats48",2);
+state.set("UMS.ui.777.2Prop",8448);
+if(UMSW55_Reusable("probe",777))throw Error("future style leaked into restored seat");
+bank.set("probeu1Prop",8448);
+if(!UMSW55_Reusable("probe",777))throw Error("matching style was rejected");
 bank.set("UW18Count",1);bank.set(k+"owner",1);
 for(let key of [a,b,c])bank.set(key+"UILive",true);
 bank.set(mask,3);

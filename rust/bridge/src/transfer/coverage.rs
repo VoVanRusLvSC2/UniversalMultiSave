@@ -60,7 +60,31 @@ fn verify_registered(
     }
     Ok(result)
 }
+#[pyfunction]
+fn verify_owned_sounds(
+    rows: Vec<String>,
+    words: &Bound<'_, pyo3::types::PyList>,
+    includes: Vec<String>,
+) -> PyResult<()> {
+    let objects: Vec<_> = words.iter().collect();
+    let text = objects
+        .iter()
+        .map(|t| t.extract::<&str>())
+        .collect::<PyResult<Vec<_>>>()?;
+    ums_galaxy::transfer::voices::verify(&text, &rows, includes.iter().map(String::as_str))
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn checked_phase_parts(source: &str) -> PyResult<String> {
+    ums_galaxy::transfer::phase_parts::checked(source)
+        .map(|code| code.into_owned())
+        .map_err(PyValueError::new_err)
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(checked_phase_parts, module)?)?;
+    module.add_function(wrap_pyfunction!(verify_owned_sounds, module)?)?;
     module.add_function(wrap_pyfunction!(verify_registered, module)?)?;
     module.add_function(wrap_pyfunction!(registered_report, module)?)?;
     module.add_function(wrap_pyfunction!(registered_families, module)?)?;

@@ -1,6 +1,8 @@
 //! Bounded record builders. Expand only the proof, never the map's loop.
 //! The chronological journal needs concrete addresses in publication order,
 //! while normal transfers keep one field and one key prefix per array.
+mod grid;
+mod literal;
 #[cfg(test)]
 mod tests;
 use super::{Graph, Index};
@@ -19,6 +21,11 @@ pub struct Roster {
 
 pub fn address(name: &str) -> (String, String) {
     if let Some((base, n)) = name.strip_suffix(']').and_then(|s| s.rsplit_once('[')) {
+        if let Some((root, i)) = base.strip_suffix(']').and_then(|s| s.rsplit_once('[')) {
+            let field = format!("{root}[i0][i1]");
+            let key = format!("{}_{i}_{n}", binding_key(&field, "Control"));
+            return (field, key);
+        }
         let field = format!("{base}[i0]");
         let key = format!("{}_{n}", binding_key(&field, "Control"));
         (field, key)
@@ -183,7 +190,7 @@ struct Factory<'a> {
     roster: Roster,
 }
 
-fn factory<'a>(parent: &str, words: &[&'a str]) -> Option<Factory<'a>> {
+pub(crate) fn unguard<'a>(words: &[&'a str]) -> Option<Vec<&'a str>> {
     // Remove only the compiler's checked constructor wrappers.
     let mut w = Vec::new();
     let mut at = 0;
@@ -196,7 +203,9 @@ fn factory<'a>(parent: &str, words: &[&'a str]) -> Option<Factory<'a>> {
         let ["if", "(", name, "(", ..] = &words[at..] else {
             return None;
         };
-        if *name != "DialogCreate" && kind(normal(name)).is_none() {
+        if !matches!(normal(name), "DialogCreate" | "DialogControlCreate")
+            && kind(normal(name)).is_none()
+        {
             return None;
         }
         let pos = at + words[at..].iter().position(|&s| s == "<=")?;
@@ -212,6 +221,31 @@ fn factory<'a>(parent: &str, words: &[&'a str]) -> Option<Factory<'a>> {
         w.push(";");
         at = pos + 16;
     }
+    Some(w)
+}
+
+// A replayable record builder must publish the new window immediately.
+// Both dense and sparse loops use the same test for constant geometry.
+fn dialog_start<'s, 'a>(
+    parent: &str,
+    setup: &'s [&'a str],
+) -> Option<(&'a str, &'a str, &'s [&'a str])> {
+    let stop = setup.iter().position(|&s| s == ";")?;
+    if !matches!(&setup[..stop],["DialogCreate","(",width,",",height,",",anchor,",",x,",",y,",","true"|"false",")"]
+        if [width,height,x,y].iter().all(|n|scalar(n).is_some()) && anchor.starts_with("c_anchor"))
+    {
+        return None;
+    }
+    let [root, ".", field, "=", "DialogLastCreated", "(", ")", ";", other @ ..] =
+        &setup[stop + 1..]
+    else {
+        return None;
+    };
+    (format!("{root}.{field}") == parent).then_some((root, field, other))
+}
+
+fn factory<'a>(parent: &str, words: &[&'a str]) -> Option<Factory<'a>> {
+    let w = unguard(words)?;
     let start = w.iter().position(|&s| s == "DialogCreate")?;
     let [decl @ .., local, "=", value, ";"] = &w[..start] else {
         return None;
@@ -247,20 +281,7 @@ fn factory<'a>(parent: &str, words: &[&'a str]) -> Option<Factory<'a>> {
     if v != var || hi >= 64 || lo > hi {
         return None;
     }
-    let stop = setup.iter().position(|&s| s == ";")?;
-    if !matches!(&setup[..stop],["DialogCreate","(",width,",",height,",",anchor,",",x,",",y,",","true"|"false",")"]
-        if [width,height,x,y].iter().all(|n|scalar(n).is_some()) && anchor.starts_with("c_anchor"))
-    {
-        return None;
-    }
-    let [root, ".", field, "=", "DialogLastCreated", "(", ")", ";", other @ ..] =
-        &setup[stop + 1..]
-    else {
-        return None;
-    };
-    if format!("{root}.{field}") != parent {
-        return None;
-    }
+    let (_, _, other) = dialog_start(parent, setup)?;
     let end = w.iter().position(|&s| s == "}")?;
     let body = w.get(idx + 13..end)?;
     let tail = &w[end + 1..];
@@ -369,7 +390,12 @@ impl Factory<'_> {
 }
 
 impl Index<'_> {
-    fn array_uses(&self, base: &str, seg: std::ops::Range<usize>) -> Option<()> {
+    fn array_uses(
+        &self,
+        base: &str,
+        seg: std::ops::Range<usize>,
+        cells: Option<&Roster>,
+    ) -> Option<()> {
         let w = &self.words;
         let mut clears = 0;
         for (i, end) in self.references(base)? {
@@ -391,6 +417,42 @@ impl Index<'_> {
                 && self.owner(i)?.2 == "InitGlobals"
             {
                 clears += 1;
+            } else if let Some(roster) = cells {
+                // Every consumer outside a literal factory must read an
+                // actual published cell. A gap must stay unobservable.
+                if roster.has_list() && j == end + 3 && i >= 2 {
+                    if scalar(w[end + 1]).is_some() {
+                        if !roster.cells.iter().any(|c| c.0 == w[i..j].concat()) {
+                            return None;
+                        }
+                        if w[i - 1] == "("
+                            && rhs.starts_with(&["==", "EventDialogControl", "(", ")", ")"])
+                            || w[i - 1] == "("
+                                && w[j] == ","
+                                && matches!(
+                                    normal(w[i - 2]),
+                                    "DialogControlFadeTransparency"
+                                        | "libNtve_gf_SetDialogItemColor"
+                                )
+                        {
+                            continue;
+                        }
+                    } else if self.bounded_effect(i, base, roster).is_some() {
+                        continue;
+                    }
+                }
+                if i < 2
+                    || j != end + 3
+                    || w[i - 1] != "("
+                    || w[j] != ","
+                    || normal(w[i - 2]) != "libNtve_gf_SetDialogItemText"
+                    || !roster
+                        .cells
+                        .iter()
+                        .any(|(name, _, _)| *name == w[i..j].concat())
+                {
+                    return None;
+                }
             } else if !(self.event_read(i)
                 || rhs.starts_with(&["==", "EventDialogControl", "(", ")"])
                 || (w[i - 1] == "("
@@ -411,43 +473,138 @@ impl Index<'_> {
         {
             return None;
         }
-        let plan = factory(parent, body)?;
         let mut sites = self.references(parent)?.into_iter().filter(|&(_, end)| {
             self.words[end..].starts_with(&["=", "DialogLastCreated", "(", ")", ";"])
         });
         let (lo, hi, name) = self.owner(sites.next()?.0)?;
         if sites.next().is_some()
             || graph.imports.contains(name)
-            || !name.starts_with("UMSW_Run")
             || body
                 .iter()
                 .any(|t| graph.imports.contains(*t) || graph.imports.contains(normal(t)))
         {
             return None;
         }
-        let seg = plan.matches(parent, &self.words[lo..hi], false)?;
+        let literal = !body.contains(&"for");
+        if !literal && !name.starts_with("UMSW_Run") {
+            let (part, roster) = grid::matched(parent, body, &self.words[lo..hi], false)?;
+            let seg = lo + part.start..lo + part.end;
+            if !self.owned(parent, parent, seg.clone(), graph) || !self.closed_cursor(seg.end, hi) {
+                return None;
+            }
+            for field in roster.fields.keys() {
+                self.grid_uses(field, seg.clone())?;
+            }
+            return Some((name.into(), roster));
+        }
+        let (seg, roster) = if literal {
+            literal::matched(parent, body, &self.words[lo..hi], false, |field, ty| {
+                graph
+                    .direct_lists
+                    .get(field)
+                    .filter(|p| p.kind == ty)
+                    .cloned()
+            })?
+        } else {
+            if !name.starts_with("UMSW_Run") {
+                return None;
+            }
+            let plan = factory(parent, body)?;
+            (
+                plan.matches(parent, &self.words[lo..hi], false)?,
+                plan.roster,
+            )
+        };
         let seg = lo + seg.start..lo + seg.end;
+        if roster.has_list()
+            && (!name.starts_with("UMSW_Run")
+                || [
+                    "DialogControlAddItem",
+                    "UMSX_AddItem",
+                    "StringExternal",
+                    "PlayerGroupAll",
+                    "DialogControlSelectItem",
+                    "EventDialogControl",
+                    "DialogControlSetVisible",
+                    "DialogControlFadeTransparency",
+                    "libNtve_gf_SetDialogItemColor",
+                ]
+                .iter()
+                .any(|n| graph.imports.contains(*n) || self.functions.iter().any(|f| f.2 == *n)))
+        {
+            return None;
+        }
         if !self.owned(parent, parent, seg.clone(), graph) {
             return None;
         }
-        for field in plan.roster.fields.keys() {
+        for field in roster.fields.keys() {
             if let Some(base) = field.strip_suffix("[i0]") {
-                self.array_uses(base, seg.clone())?;
+                self.array_uses(base, seg.clone(), literal.then_some(&roster))?;
             } else if !self.owned(field, parent, seg.clone(), graph) {
                 return None;
             }
         }
-        Some((name.into(), plan.roster))
+        Some((name.into(), roster))
     }
 }
 
-pub fn replay(parent: &str, body: &[&str], worker: &[&str]) -> Option<Roster> {
+pub fn replay(parent: &str, body: &[&str], worker: &[&str], rows: &[String]) -> Option<Roster> {
+    if !body.contains(&"for") {
+        return literal::matched(parent, body, worker, true, |field, ty| {
+            super::lists::StaticList::from_rows(rows, field, ty)
+        })
+        .map(|(_, cells)| cells);
+    }
+    if let Some((_, roster)) = grid::matched(parent, body, worker, true) {
+        return Some(roster);
+    }
     let plan = factory(parent, body)?;
     plan.matches(parent, worker, true)?;
     Some(plan.roster)
 }
 
 impl Roster {
+    // The highest literal index gives a lower bound. The declaration may
+    // reserve more slots. Guard each trailing hole exactly like a gap
+    // between two writers, without generating a constructor for it.
+    pub fn literal_extent(&mut self, field: &str, extent: usize) -> Option<()> {
+        let current = self.fields.get_mut(field)?;
+        if !field.ends_with("[i0]") || extent < *current || extent > 64 {
+            return None;
+        }
+        *current = extent;
+        Some(())
+    }
+
+    fn has_list(&self) -> bool {
+        self.cells.last().is_some_and(|c| {
+            matches!(
+                c.1.as_str(),
+                "c_triggerControlTypePulldown" | "c_triggerControlTypeListBox"
+            )
+        })
+    }
+
+    pub fn shape(&self, field: &str) -> Option<(usize, usize)> {
+        let base = field.strip_suffix("[i0][i1]")?;
+        let mut width = 0;
+        let mut height = 0;
+        for (name, _, _) in &self.cells {
+            if address(name).0 != field {
+                continue;
+            }
+            let (i, j) = name
+                .strip_prefix(base)?
+                .strip_prefix('[')?
+                .strip_suffix(']')?
+                .split_once("][")?;
+            height = height.max(scalar(i)?.checked_add(1)?);
+            width = width.max(scalar(j)?.checked_add(1)?);
+        }
+        (width > 0 && height.checked_mul(width)? == *self.fields.get(field)?)
+            .then_some((height, width))
+    }
+
     pub fn names(&self) -> Vec<String> {
         self.cells.iter().map(|c| c.0.clone()).collect()
     }
@@ -466,7 +623,7 @@ impl Roster {
                 if *p != parent {
                     continue;
                 }
-                let raw = path.ends_with("[i0]");
+                let raw = path.ends_with("[i0]") || self.shape(path).is_some();
                 if *codec != if raw { "Raw48" } else { "Child" }
                     || !found.insert(path.to_string())
                     || !rows
@@ -481,6 +638,7 @@ impl Roster {
                     }
                     if *kind != actual
                         && (!raw
+                            || path.ends_with("[i1]")
                             || *kind != format!("UMSF48_Cell{}(i0)", binding_key(path, "Control")))
                     {
                         return false;
@@ -554,6 +712,33 @@ impl Roster {
             })
             .collect()
     }
+
+    pub fn unused_guards(&self) -> Vec<String> {
+        let mut guards = vec![];
+        for (field, n) in &self.fields {
+            if let Some((height, width)) = self.shape(field) {
+                let prefix = binding_key(field, "Control");
+                for i in 0..height {
+                    for j in 0..width {
+                        let key = format!("{prefix}_{i}_{j}");
+                        if !self.cells.iter().any(|(_, _, k)| k == &key) {
+                            guards.push(format!(r#"UMSF57_UnusedRaw("{key}")"#));
+                        }
+                    }
+                }
+            }
+            if let Some(base) = field.strip_suffix("[i0]") {
+                for i in 0..*n {
+                    let name = format!("{base}[{i}]");
+                    if !self.cells.iter().any(|(cell, _, _)| *cell == name) {
+                        let key = address(&name).1;
+                        guards.push(format!(r#"UMSF57_UnusedRaw("{key}")"#));
+                    }
+                }
+            }
+        }
+        guards
+    }
 }
 
 impl Graph {
@@ -570,6 +755,10 @@ impl Graph {
             .get(slot)?
             .starts_with(&format!("Partial\tDialog\t{parent}\t"))
             || !roster.checked(parent, rows)
+            // The per-index type map for loop builders is linked later and
+            // verified in the packed program. Sparse literal families cannot
+            // use that dense type map to claim an unwritten slot.
+            || (!roster.unused_guards().is_empty() && !roster.slots_match(rows))
         {
             return None;
         }
@@ -580,6 +769,11 @@ impl Graph {
             &roster.keys(),
             roster.guards(parent),
             out,
-        )
+        )?;
+        for guard in roster.unused_guards() {
+            out.checks
+                .push(format!("    if (!{guard}) {{ return false; }}"));
+        }
+        Some(())
     }
 }

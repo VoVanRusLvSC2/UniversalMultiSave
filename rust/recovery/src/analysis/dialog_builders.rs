@@ -5,7 +5,7 @@ use crate::projection::{name, number, rows};
 use std::collections::{BTreeMap, HashMap};
 use ums_galaxy::{
     frames::scroll::Claims,
-    inventory::dialog_projection,
+    inventory::{dialog_projection, widget_sites::dimensions},
     transfer::{registry::cursor::External, Names},
 };
 
@@ -18,6 +18,47 @@ struct Candidates {
     scalar: Vec<String>,
     records: Vec<String>,
     prefixes: BTreeMap<String, Vec<String>>,
+    list_siblings: BTreeMap<String, Vec<String>>,
+}
+
+// Keep a fixed array atomic. The branch must publish every claimed cell
+// exactly once, with an in-range literal and no other dynamic writer.
+fn list_siblings(
+    facts: &Value,
+    types: &dimensions::Handles,
+    external: &Names,
+    counts: &dimensions::Counts,
+) -> Result<BTreeMap<String, Vec<String>>, Failure> {
+    let mut literals = vec![];
+    let mut targets = Names::new();
+    let mut sites = std::collections::HashSet::new();
+    for r in rows(facts, "registrations")? {
+        if r[1] == "Control" {
+            sites.insert((name(&r[0])?, number(&r[2])?));
+        }
+    }
+    for claim in rows(facts, "literalSlots")? {
+        let path = name(&claim[0])?;
+        let pos = number(&claim[2])?;
+        if !path.ends_with("[]")
+            || !path.contains('.')
+            || external.contains(path.split('.').next().unwrap())
+            || !sites.remove(&(path.clone(), pos))
+        {
+            continue;
+        }
+        targets.insert(path.clone());
+        literals.push((path, name(&claim[1])?, pos));
+    }
+    let (dims, _) = types
+        .resolve(&targets, false)
+        .map_err(Failure::InvalidPlan)?;
+    Ok(
+        dimensions::literal_cells(literals, &dims, counts, &Default::default())
+            .into_iter()
+            .map(|(field, slots)| (field, slots.into_keys().collect()))
+            .collect(),
+    )
 }
 
 fn candidates(tree: &Value, external: &Names, lists: bool) -> Result<Candidates, Failure> {
@@ -32,11 +73,11 @@ fn candidates(tree: &Value, external: &Names, lists: bool) -> Result<Candidates,
         *counts.entry(path).or_insert(0usize) += 1;
     }
     let unique: Names = counts
-        .into_iter()
+        .iter()
         .filter(|(path, n)| {
-            *n == 1 && !external.contains(path.split('.').next().unwrap_or_default())
+            **n == 1 && !external.contains(path.split('.').next().unwrap_or_default())
         })
-        .map(|(path, _)| path)
+        .map(|(path, _)| path.clone())
         .collect();
     if unique.is_empty() {
         return Ok(Candidates::default());
@@ -71,6 +112,10 @@ fn candidates(tree: &Value, external: &Names, lists: bool) -> Result<Candidates,
         .cloned()
         .collect();
     result.prefixes = list_prefixes(facts, &targets, &External::Symbols(external.clone()))?;
+    // A list published before its first item has no prefix.
+    if !rows(facts, "registeredLists")?.is_empty() {
+        result.list_siblings = list_siblings(facts, &types, external, &counts)?;
+    }
     Ok(result)
 }
 
@@ -116,6 +161,7 @@ impl Analysis<'_> {
                     Scalar::Text(serde_json::to_string(&imports).map_err(error)?),
                     Scalar::Text(serde_json::to_string(&fields.prefixes).map_err(error)?),
                     Scalar::Text(serde_json::to_string(scroll).map_err(error)?),
+                    Scalar::Text(serde_json::to_string(&fields.list_siblings).map_err(error)?),
                 ],
             )?
             .ok_or_else(|| Failure::Query("Missing dialog constructor analysis".into()))?
@@ -125,6 +171,31 @@ impl Analysis<'_> {
         let normalized = dialog_projection::normalize(&raw, external, hidden, !scroll.is_empty())
             .map_err(Failure::InvalidPlan)?;
         serde_json::from_str(&normalized).map_err(error)
+    }
+}
+
+#[test]
+fn list_sibling_cells_require_exact_coverage() {
+    let mut tree = serde_json::json!({"widgets":{"registrations":[["ui.icons[]","Control",10],["ui.icons[]","Control",20]],
+        "literalSlots":[["ui.icons[]","1",10],["ui.icons[]","3",20]],"invalidWrites":[],"unsafeScalar":[]},
+        "state":{"globals":[["ui","Panel",[]]],"records":[["Panel",[["icons","int",["4"]]]]]}});
+    let check = |t: &Value, imports: &Names| {
+        list_siblings(
+            &t["widgets"],
+            &handles(t).unwrap(),
+            imports,
+            &[("ui.icons[]".into(), 2)].into(),
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        check(&tree, &Names::new())["ui.icons[]"],
+        ["ui.icons[1]", "ui.icons[3]"]
+    );
+    assert!(check(&tree, &["ui".to_string()].into()).is_empty());
+    for bad in ["4", "1", "03", "i"] {
+        tree["widgets"]["literalSlots"][1][1] = serde_json::json!(bad);
+        assert!(check(&tree, &Names::new()).is_empty());
     }
 }
 

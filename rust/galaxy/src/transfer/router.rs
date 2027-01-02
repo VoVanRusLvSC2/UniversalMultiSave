@@ -160,6 +160,9 @@ impl Router {
             let name = &w.provider_windows[p];
             let stage = if save { 0 } else { 2 };
             out.code = format!("if (!{name}Window({stage})) {{ return; }}");
+            if !row.axes.is_empty() {
+                out.code = format!("if (i0==0 && !{name}Window({stage})) {{ return; }}");
+            }
             if save {
                 out.checks
                     .push(format!("    if (!{name}Window(1)) {{ return false; }}"));

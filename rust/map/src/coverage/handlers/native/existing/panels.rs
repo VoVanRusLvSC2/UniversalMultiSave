@@ -43,7 +43,13 @@ impl Existing {
     }
 
     pub(super) fn panel_helpers(&self, lines: &mut Vec<String>) {
-        if self.panels.is_empty() && self.variants.is_empty() && self.grids.is_empty() {
+        if self.panels.is_empty()
+            && self.variants.is_empty()
+            && self.grids.is_empty()
+            && self.suspended.is_empty()
+            && self.portraits.is_empty()
+            && self.boards.is_empty()
+        {
             return;
         }
         for body in [

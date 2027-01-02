@@ -1,10 +1,7 @@
 //! A once-only outer dialog loop can delegate construction of its children
 //! to a second, bounded loop. A row is atomic: publish every named child
 //! and remember each anonymous sibling at its actual creation point.
-use super::{
-    at, bound, declaration, kind, single, words, BTreeMap, Layout, Member, Names, Syntax, Token,
-    Value,
-};
+use super::{at, declaration, kind, single, words, BTreeMap, Layout, Member, Names, Syntax, Value};
 
 pub(super) struct Site<'a> {
     pub axis: String,
@@ -20,17 +17,6 @@ pub(in super::super) struct Helper {
     outer: String,
     body: Vec<String>,
     ends: Vec<usize>,
-}
-
-fn no_write(t: &[Token], name: &str) -> bool {
-    t.iter().enumerate().all(|(i,x)|{
-        if x.text!=name{return true}
-        let before=i.checked_sub(1).map(|p|t[p].text);
-        let after=t.get(i+1).map(|p|p.text);
-        !matches!(after, Some("="|"+="|"-="|"*="|"/="|"++"|"--")) &&
-        !matches!(before,Some("++"|"--")) &&
-        !matches!(after,Some("+"|"-"|"*"|"/"|"%"|"|"|"&"|"^") if t.get(i+2).is_some_and(|p|matches!(p.text,"="|"+"|"-")))
-    })
 }
 
 pub(super) fn recover(
@@ -55,39 +41,18 @@ pub(super) fn recover(
     let name = consumer.as_str()?;
     let target = path.replace("[i0]", &format!("[{axis}]"));
     let call = getter + 4;
+    let next = syntax.closing_token(call + 1)? + 2;
     if width < 2
         || imports.contains(name)
         || t.get(call)?.text != name
-        || words(t.get(call..finish)?) != format!("{name}({target},{axis});}}returntrue;}}")
+        || t.get(call + 1)?.text != "("
+        || words(t.get(call..next)?) != format!("{name}({target},{axis});")
     {
         return None;
     }
-    // Prove the loop enclosing this publication, not an earlier loop
-    // reusing the same index. It can contain unrelated sibling windows.
-    let mut stack = vec![];
-    for (i, x) in t[begin..start].iter().enumerate() {
-        match x.text {
-            "{" => stack.push(begin + i),
-            "}" => {
-                stack.pop()?;
-            }
-            _ => (),
-        }
-    }
-    let &[_, open] = stack.as_slice() else {
-        return None;
-    };
-    bound(t, &t[begin..=open], &axis, width - 1)?;
-    let segment = &t[open + 1..start];
-    if !no_write(segment, &axis)
-        || segment.iter().any(|v| {
-            matches!(
-                v.text,
-                "break" | "continue" | "return" | "Wait" | "TriggerExecute"
-            )
-        })
-    {
-        return None;
+    super::outer_loop(syntax, begin, start, &axis, width)?;
+    if words(t.get(next..finish)?) != "}returntrue;}" {
+        super::boundary::adjacent(syntax, tree, imports, next, &axis)?;
     }
 
     let funcs = tree["functions"].as_array()?;
@@ -155,7 +120,7 @@ pub(super) fn recover(
         .skip(9)
         .find(|(_, x)| x.text == "{")?
         .0;
-    bound(t, &body[..=for_open], &inner, limit)?;
+    super::bound(t, &body[..=for_open], &inner, limit)?;
     let loop_body = body.get(for_open + 1..body.len().checked_sub(2)?)?;
     if words(&body[body.len() - 2..]) != "}}"
         || body.iter().filter(|v| v.text == "for").count() != 1
@@ -168,9 +133,9 @@ pub(super) fn recover(
         || loop_body
             .iter()
             .any(|v| matches!(v.text, "{" | "}" | "&&" | "||"))
-        || !no_write(&body[9..], outer)
-        || !no_write(&body[9..], host)
-        || !no_write(loop_body, &inner)
+        || super::writes_counter(&body[9..], outer)
+        || super::writes_counter(&body[9..], host)
+        || super::writes_counter(loop_body, &inner)
     {
         return None;
     }
@@ -258,6 +223,7 @@ pub(super) fn recover(
         markers: vec![],
         helper: Some(helper),
         seats: None,
+        rows: None,
         in_script: true,
     })
 }

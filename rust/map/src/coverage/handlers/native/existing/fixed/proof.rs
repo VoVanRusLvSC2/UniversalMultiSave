@@ -14,11 +14,13 @@ macro_rules! trace {
 }
 mod active;
 mod anchored_grid;
+mod anonymous;
 pub(super) use active::Group;
 mod borrows;
 mod children;
 mod consumers;
 mod custom;
+mod image;
 mod indexed;
 mod loop_cells;
 mod players;
@@ -37,6 +39,7 @@ use ums_galaxy::{
 };
 
 pub(super) struct Index<'a> {
+    pub(super) menu_handler: Option<&'a str>,
     terms: Vec<Token<'a>>,
     widgets: &'a Value,
     functions: &'a [Value],
@@ -183,6 +186,7 @@ impl<'a> Index<'a> {
             writes,
             suspended,
             retained: !hides.is_empty(),
+            menu_handler: None,
             anchor_site: None,
         })
     }
@@ -221,6 +225,15 @@ impl<'a> Index<'a> {
     // Reject a second registration, explicit run, copied trigger, shadowed
     // callback or bypass of the normal map-initializer path.
     fn init_handler(&self, handler: &str, imports: &Names) -> Option<()> {
+        self.init_except(handler, imports, None)
+    }
+
+    fn init_except(
+        &self,
+        handler: &str,
+        imports: &Names,
+        retired_run: Option<usize>,
+    ) -> Option<()> {
         let trigger = *self.init.get(handler)?;
         if trigger.is_empty() || imports.contains(trigger) || imports.contains(handler) {
             return None;
@@ -229,6 +242,9 @@ impl<'a> Index<'a> {
         let callback = format!("\"{handler}\"");
         for (i, t) in self.terms.iter().enumerate() {
             if t.text == trigger {
+                if retired_run == Some(i) {
+                    continue;
+                }
                 if i > 0 && self.at(i - 1) == "trigger" && self.at(i + 1) == ";" {
                     continue;
                 }
@@ -246,6 +262,17 @@ impl<'a> Index<'a> {
                     && self.at(i + 1) == ")"
                 {
                     counts[1] += 1;
+                } else if self.menu_handler == Some(handler)
+                    && i > 1
+                    && self.at(i - 2) == "TriggerEnable"
+                    && self.at(i - 1) == "("
+                    && self.at(i + 1) == ","
+                    && self.at(i + 2) == "false"
+                    && self.at(i + 3) == ")"
+                    && self.at(i + 4) == ";"
+                {
+                    // This private MapInit can only be disabled after startup.
+                    continue;
                 } else {
                     return None;
                 }
@@ -336,14 +363,66 @@ impl<'a> Index<'a> {
         }
         // Reject e.g. a second constructor or a helper between publication
         // and the getter even when both were in the same basic block.
-        for (_, nested) in self.calls.range(origin + 1..getter) {
+        for (&pos, nested) in self.calls.range(origin + 1..getter) {
             let name = nested[3].as_str()?;
+            if matches!(name, "PlayerGroupCount" | "PlayerGroupActive")
+                && self.active_measure(origin, pos, imports).is_some()
+            {
+                continue;
+            }
             if !simple_setup(name) || imports.contains(name) {
                 trace!("{handler}: interposed call {name} before {getter}");
                 return None;
             }
         }
         Some(origin)
+    }
+
+    // Both calls finish before DialogCreate publishes the window. They
+    // neither yield nor change the creation cursor. The fixed-window codec
+    // still saves and verifies actual width/height, never a recomputed count.
+    fn active_measure(&self, origin: usize, pos: usize, imports: &Names) -> Option<()> {
+        let ctor = self.calls.get(&origin)?;
+        if ctor[3] != "DialogCreate" || ctor[4] != 6 {
+            return None;
+        }
+        let mut start = self.position(pos)?;
+        if self.at(start) == "PlayerGroupActive" {
+            start = start.checked_sub(2)?;
+        }
+        let pair = self.terms.get(start..start + 6)?;
+        if !pair.iter().map(|t| t.text).eq([
+            "PlayerGroupCount",
+            "(",
+            "PlayerGroupActive",
+            "(",
+            ")",
+            ")",
+        ]) || pair[5].end >= offset(&ctor[1])?
+            || self
+                .terms
+                .get(self.position(origin)? + 2..start)?
+                .iter()
+                .filter(|t| t.text == ",")
+                .count()
+                > 1
+        {
+            return None;
+        }
+        for (index, close, arity) in [(0, 5, 1), (2, 4, 0)] {
+            let token = &pair[index];
+            let call = self.calls.get(&token.start)?;
+            if call[3] != token.text
+                || call[4] != arity
+                || call[2] != ctor[2]
+                || offset(&call[1])? != pair[close].end
+                || imports.contains(token.text)
+                || self.functions.iter().any(|f| f[2] == token.text)
+            {
+                return None;
+            }
+        }
+        Some(())
     }
 
     fn init_prefix(
@@ -476,6 +555,61 @@ impl<'a> Index<'a> {
     }
 
     pub(super) fn prove(&self, path: &str, sizes: &[usize], imports: &Names) -> Option<Window> {
+        let (window, aliases) = self.classify(path, sizes, imports)?;
+        aliases.is_empty().then_some(window)
+    }
+
+    // Two consecutive getters can publish one native window under a scalar
+    // and a menu slot. This identifies a candidate only. The roster pass
+    // must independently claim the scalar and every publication of the slot.
+    fn mirror(
+        &self,
+        path: &str,
+        getter: usize,
+        owners: &HashSet<usize>,
+    ) -> Option<(usize, String)> {
+        let base = path.strip_suffix("[i0]")?;
+        let i = self.position(getter)?;
+        let statement = self.terms.get(i.checked_sub(12)?..i)?;
+        let owner = statement[1].text;
+        if !statement[..7].iter().map(|t| t.text).eq([
+            ";",
+            owner,
+            "=",
+            "DialogLastCreated",
+            "(",
+            ")",
+            ";",
+        ]) || statement[7].text != base
+        {
+            return None;
+        }
+        let (&origin, ctor) = self
+            .calls
+            .range(..getter)
+            .rev()
+            .find(|(pos, _)| owners.contains(*pos))?;
+        if ctor[3] != "DialogCreate"
+            || ctor[4] != 6
+            || offset(&ctor[1])? != self.terms[i.checked_sub(13)?].end
+        {
+            return None;
+        }
+        for at in [statement[3].start, getter] {
+            let call = self.calls.get(&at)?;
+            if call[3] != "DialogLastCreated" || call[4] != 0 || call[2] != ctor[2] {
+                return None;
+            }
+        }
+        Some((origin, owner.to_owned()))
+    }
+
+    pub(super) fn classify(
+        &self,
+        path: &str,
+        sizes: &[usize],
+        imports: &Names,
+    ) -> Option<(Window, BTreeMap<usize, String>)> {
         let family = declaration(path);
         let w = self.widgets;
         trace!("{path}: testing {sizes:?}");
@@ -512,8 +646,19 @@ impl<'a> Index<'a> {
                 None
             })?;
         }
+        // The event-owner comparison never retains the ID. It is valid
+        // only for an unshadowed synchronous event and the same startup
+        // window. The surface codec saves and verifies background flag 9.
+        let native =
+            |name: &str| !imports.contains(name) && !self.functions.iter().any(|f| f[2] == name);
         if effects.next().is_some()
             || record[2].as_array()?.iter().any(|n| {
+                if n == "EventDialogOwnerRead" {
+                    return !native("DialogControlGetDialog") || !native("EventDialogControl");
+                }
+                if n == "DialogSetImageVisible" {
+                    return !native("DialogSetImageVisible") || !native("DialogIsImageVisible");
+                }
                 !matches!(
                     n.as_str(),
                     Some(
@@ -567,6 +712,9 @@ impl<'a> Index<'a> {
             .map(|r| r[2].as_str()?.strip_prefix('#')?.parse().ok())
             .collect::<Option<HashSet<usize>>>()?;
         let mut used = HashSet::new();
+        let mut mirrored = HashSet::new();
+        let mut aliases = BTreeMap::new();
+        let mut direct = true;
         let mut assignments = HashSet::new();
         let mut slots = BTreeMap::new();
         for site in sites {
@@ -590,10 +738,28 @@ impl<'a> Index<'a> {
                 trace!("{path}: assignment offset {at} does not match axes {axes:?}");
                 None
             })?;
+            if let [slot] = axes.as_slice() {
+                if let Some((origin, owner)) = self.mirror(path, at, &owners) {
+                    if !mirrored.insert(origin)
+                        || aliases.entry(*slot).or_insert_with(|| owner.clone()) != &owner
+                    {
+                        return None;
+                    }
+                    continue;
+                }
+            }
             let origin = self.site(at, &owners, imports).or_else(|| {
                 trace!("{path}: unresolved publication at {at}");
                 None
             })?;
+            if axes.len() == 1 {
+                let i = self.position(at)?;
+                direct &= i >= 7
+                    && self.at(i - 5) == path.strip_suffix("[i0]").unwrap_or("")
+                    && self.at(i - 6) == ";"
+                    && self.calls[&origin][3] == "DialogCreate"
+                    && offset(&self.calls[&origin][1])? == self.terms[i - 7].end;
+            }
             if let Some(previous) = slots.insert(axes, origin) {
                 if previous != origin {
                     trace!("{path}: conflicting constructors {previous} and {origin}");
@@ -602,7 +768,15 @@ impl<'a> Index<'a> {
             }
             used.insert(origin);
         }
-        if owners != used || used.len() != slots.len() {
+        if slots.is_empty()
+            || used.len() != slots.len()
+            || (!aliases.is_empty() && (!direct || assignments.len() != owners.len()))
+            || !used.is_disjoint(&mirrored)
+            || owners.len() != used.len() + mirrored.len()
+            || aliases
+                .keys()
+                .any(|&slot| slots.contains_key([slot].as_slice()))
+        {
             trace!(
                 "{path}: inconsistent publications, {} owners, {} slots",
                 owners.len(),
@@ -613,7 +787,7 @@ impl<'a> Index<'a> {
         // A proven one-create wrapper also replaces LastCreated. Stop at
         // the next proved invocation in this same family, just as for a
         // native constructor. An unrelated helper is not a boundary.
-        let mut ordered = owners.into_iter().collect::<Vec<_>>();
+        let mut ordered = used.into_iter().collect::<Vec<_>>();
         ordered.sort_unstable();
         for (i, &origin) in ordered.iter().enumerate() {
             let function = self.functions.get(offset(&self.calls[&origin][2])?)?;
@@ -654,9 +828,12 @@ impl<'a> Index<'a> {
             *origin = self.terms[self.position(*origin)?].line;
         }
         trace!("{path}: verified {slots:?}");
-        Some(Window {
-            slots,
-            anchor: None,
-        })
+        Some((
+            Window {
+                slots,
+                anchor: None,
+            },
+            aliases,
+        ))
     }
 }

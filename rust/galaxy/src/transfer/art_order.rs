@@ -117,10 +117,20 @@ pub fn family(members: &[Member], children: &Children) -> Result<Vec<String>, St
     }
     const DECL: &str = "bool UMSF50_FamilyHistory(";
     let (a, b) = galaxy!("FamilyHistory50").split_once(DECL).unwrap();
-    let mut code = vec![
-        history(members.len(), true),
-        a.replace("    // @keep", &keep.join("\n")),
-    ];
+    let mut capture = a.replace("    // @keep", &keep.join("\n"));
+    if children.values().flatten().any(|(_, kind, _)| {
+        matches!(
+            kind.as_str(),
+            "c_triggerControlTypePulldown" | "c_triggerControlTypeListBox"
+        )
+    }) {
+        let save = "UMSX_Control(address,id,true);";
+        if capture.matches(save).count() != 1 {
+            return Err("Missing archived list capture site".into());
+        }
+        capture=capture.replace(save, &format!("if (kind==c_triggerControlTypeListBox || kind==c_triggerControlTypePulldown) {{ UMSF50_ListCapture(address,id,kind); }}\n        {save}"));
+    }
+    let mut code = vec![history(members.len(), true), capture];
     code.extend(trims);
     code.push(order(members, true));
     code.push(format!(
@@ -177,17 +187,84 @@ pub const HISTORY_KINDS: &[&str] = &[
 /// Before packing, constructors can be raw or fully instrumented. A
 /// mixture would cause the journal to silently miss part of the writes.
 pub fn matches(body: &[&str], digest: &str, packed: bool) -> bool {
+    match_constructor(body, digest, packed, false)
+}
+
+/// At least one publication must be in a lowered worker. The second can
+/// be a retained source function or another independently lowered trigger.
+/// Use the same canonical order when producing and checking the evidence.
+pub(crate) fn factory_pair<'a>(a: &'a str, b: &'a str) -> Option<(&'a str, &'a str)> {
+    let worker = |s: &str| {
+        s.strip_prefix("UMSW_Run")
+            .and_then(|n| n.parse::<usize>().ok())
+    };
+    if a == b || a.is_empty() || b.is_empty() {
+        return None;
+    }
+    match (worker(a), worker(b)) {
+        (Some(i), Some(j)) if i < j => Some((a, b)),
+        (Some(i), Some(j)) if j < i => Some((b, a)),
+        (Some(_), None) if !b.starts_with("UMSW_Run") => Some((a, b)),
+        (None, Some(_)) if !a.starts_with("UMSW_Run") => Some((b, a)),
+        _ => None,
+    }
+}
+
+// A lowered worker may already use the short fade observer while its
+// original map function is still in the native phase.
+pub fn repeated_matches(body: &[&str], digest: &str, packed: bool) -> bool {
+    match_constructor(body, digest, packed, true)
+}
+
+/// A stock image may consume the window cursor before the window is
+/// published. The journal must run on its first owner argument, before
+/// any child global can lose the ID of the previous generation.
+pub fn early_owner<'a>(body: &[&'a str], parent: &str) -> Option<(Vec<&'a str>, usize)> {
+    let bind = body
+        .windows(6)
+        .position(|w| w == [parent, "=", "DialogLastCreated", "(", ")", ";"])?;
+    let start = body[..bind].iter().rposition(|w| *w == "DialogCreate")?;
+    let start = if body[..start].ends_with(&["if", "("]) {
+        start - 2
+    } else {
+        start
+    };
+    // The replay factory checks allocation failures. The map worker
+    // retains the original native calls without the generated guards.
+    let prefix = super::builder_surfaces::records::indexed::unguard(&body[start..bind + 6])?;
+    let arg = prefix.windows(6).position(|w| {
+        matches!(
+            w[0],
+            "libNtve_gf_CreateDialogItemImage" | "UMSX_libNtve_gf_CreateDialogItemImage"
+        ) && w[1..] == ["(", "DialogLastCreated", "(", ")", ","]
+    })? + 2;
+    Some((prefix, arg))
+}
+
+/// The same operation may be encountered before observer insertion, after
+/// lowering to a worker, or in the packed script. Keep the observer bit
+/// separate from the canonical name used for recipe comparisons.
+pub(super) fn constructor_call(op: &str, repeated: bool) -> Option<(&str, bool)> {
+    let raw = op.strip_prefix("UMSX_");
+    let name = raw.unwrap_or(op);
+    if repeated && (op == "UMSX_Fade" || name == "DialogControlFadeTransparency") {
+        return Some(("UMSX_Fade", raw.is_some()));
+    }
+    crate::observers::TARGETS
+        .contains(&name)
+        .then_some((name, raw.is_some()))
+}
+
+fn match_constructor(body: &[&str], digest: &str, packed: bool, repeated: bool) -> bool {
     let mut wrapped = packed.then_some(true);
     let mut original = body.to_vec();
     for (i, pair) in body.windows(2).enumerate() {
         if pair[1] != "(" {
             continue;
         }
-        let name = pair[0].strip_prefix("UMSX_").unwrap_or(pair[0]);
-        if !crate::observers::TARGETS.contains(name) {
+        let Some((name, observed)) = constructor_call(pair[0], repeated) else {
             continue;
-        }
-        let observed = name != pair[0];
+        };
         if wrapped.is_some_and(|mode| mode != observed) {
             return false;
         }
@@ -200,6 +277,27 @@ pub fn matches(body: &[&str], digest: &str, packed: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn both_packed_fade_adapters_preserve_the_same_constructor() {
+        let body = [
+            "UMSX_libNtve_gf_CreateDialogItemButton",
+            "(",
+            ")",
+            ";",
+            "UMSX_Fade",
+            "(",
+            ")",
+            ";",
+        ];
+        let digest = fingerprint(&body);
+        let mut copy = body;
+        copy[4] = "UMSX_DialogControlFadeTransparency";
+        assert!(repeated_matches(&copy, &digest, true));
+        assert!(repeated_matches(&body, &digest, true));
+        copy[4] = "DialogControlFadeTransparency";
+        assert!(!repeated_matches(&copy, &digest, true));
+        assert!(!repeated_matches(&copy, &digest, false));
+    }
     #[test]
     fn fingerprint_preserves_utf16_and_only_normalizes_calls() {
         let mut words = [

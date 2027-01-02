@@ -8,12 +8,45 @@ pub struct Update {
     pub edits: Vec<(usize, String)>,
     pub records: Vec<String>,
     pub built: HashMap<String, (String, String, String)>,
+    pub absolute: Names,
     pub grids: Routes,
     pub anchors: Routes,
     pub inherited: Names,
     pub samples: HashMap<String, u32>,
     pub lists: HashMap<String, usize>,
     pub scroll: Names,
+}
+
+// NativeLib initializes these three stock controls with absolute offsets.
+// Only use those defaults when every operation preserves the attachment.
+fn absolute_layout(ops: &Effects, native: &str) -> bool {
+    let [maker] = ops.makers.as_slice() else {
+        return false;
+    };
+    matches!(
+        (maker.as_str(), native),
+        (
+            "libNtve_gf_CreateDialogItemLabel",
+            "c_triggerControlTypeLabel"
+        ) | (
+            "libNtve_gf_CreateDialogItemButton",
+            "c_triggerControlTypeButton"
+        ) | (
+            "libNtve_gf_CreateDialogItemImage",
+            "c_triggerControlTypeImage"
+        )
+    ) && ops.escapes.is_empty()
+        && ops.baseline.is_empty()
+        && ops.writes.iter().all(|op| {
+            matches!(
+                op.as_str(),
+                "DialogControlSetVisible"
+                    | "DialogControlFadeTransparency"
+                    | "libNtve_gf_SetDialogItemImage"
+                    | "libNtve_gf_SetDialogItemTooltip"
+                    | "libNtve_gf_SetDialogItemText"
+            )
+        })
 }
 
 impl Source {
@@ -105,6 +138,22 @@ impl Source {
                     .push(format!("StagedInheritance49\tControl\t{path}\t{parent}"));
             }
             let staged = links.staged.get(&path);
+            if staged.is_none()
+                && !proof.inherited
+                && !proof.archived
+                && !proof.journal
+                && proof.sample == 0
+                && !self.scroll.contains_key(&path)
+                && !out.anchors.contains_key(&path)
+                && !out.grids.contains_key(&path)
+                && !facts.guarded.contains(&path)
+                && !facts.branches.contains(&path)
+                && absolute_layout(ops, &native)
+            {
+                out.absolute.insert(path.clone());
+                out.records
+                    .push(format!("AbsoluteLayout47\tControl\t{path}"));
+            }
             if let Some((host, trigger, owner, step, maker)) = staged {
                 out.records.push(format!(
                     "StagedChild49\tControl\t{path}\t{host}\t{trigger}\t{owner}\t{step}\t{maker}"

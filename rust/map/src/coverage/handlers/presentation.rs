@@ -51,6 +51,13 @@ impl Plan {
     }
 
     pub fn camera(&mut self, sites: usize) {
+        // Dynamic bounds can be observed even without a constant camera
+        // action to replace. Both cases need an exact observer inventory.
+        if sites > 0 {
+            self.report.push_str(&format!(
+                "CameraBounds49\t{sites}\tObserved camera bounds\n"
+            ));
+        }
         if let Some(repaint) = self.per_player_repaint.take().filter(|_| sites > 0) {
             self.repaint = repaint;
             self.report.push_str(&format!(
@@ -92,9 +99,11 @@ impl Plan {
         let mut source = std::mem::take(&mut self.original);
         source.push('\n');
         source.push_str(&out.runtime.frames.script);
-        self.facts = ast.rewind_facts(
+        self.facts = ast.rewind_with_placements(
             &source,
             refs.points.iter().copied().map(i64::from).collect(),
+            refs.regions.ids.iter().copied().map(i64::from).collect(),
+            refs.units.iter().copied().map(i64::from).collect(),
         )?;
         let verified = refs.units.iter().map(i32::to_string).collect();
         self.placed = ums_galaxy::events::rewind::placed(&self.facts, &verified);
@@ -165,6 +174,11 @@ mod tests {
             plan.camera(sites);
             assert_eq!(plan.repaint.contains("void UMSR_Stage()"), !covered);
             assert_eq!(plan.report.contains("CameraStage49\t"), covered);
+            assert_eq!(plan.report.contains("CameraBounds49\t3\t"), covered);
+            let mut dynamic = Plan::default();
+            dynamic.camera(sites);
+            assert_eq!(dynamic.report.contains("CameraBounds49\t3\t"), covered);
+            assert!(!dynamic.report.contains("CameraStage49\t"));
             assert!(plan.repaint.contains("CameraSetBounds("));
         }
     }

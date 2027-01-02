@@ -2,7 +2,7 @@
 let table = {}, bank = {}, error = "", next = 0;
 const live = new Map(), buttons = new Map();
 const IntToString = String, c_invalidDialogId = -1, c_invalidDialogControlId = -1;
-const c_triggerControlTypeButton = 6, c_triggerControlTypeImage = 4;
+const c_triggerControlTypeButton = 6, c_triggerControlTypeImage = 4, c_triggerControlTypeEditBox = 7;
 const panel = {menu:-1}, left = {action:-1}, right = {action:-1}, overlay = {art:-1};
 const seats = [{window:-1,image:-1}, {window:-1,image:-1}];
 function require(value, message) { if (!value) throw Error(message + " " + error); }
@@ -56,6 +56,13 @@ function UMSX_Retire@panel() {
 function UMSX_Retire@art() { UMSX_DialogDestroy(overlay.art); overlay.art=-1; }
 // @journal
 function libA55E0401_gf_GuiGet(k) { return String(bank[k.slice(1)] ?? ""); }
+bank={gapRaw48:1};
+require(UMSF57_UnusedRaw("gap"),"explicitly vacant index");
+for (const value of [0,2,8,"01","1 ",undefined]) {
+    bank.gapRaw48=value;
+    require(!UMSF57_UnusedRaw("gap") && error!=="","bad unused index");
+    error="";
+}
 for (const present of [false,true]) {
     bank={windowLive:present,windowLife:present?2:1,buttonRaw48:present?8:1};
     require(UMSF57_ConditionalRaw("window","button",6),"raw family");

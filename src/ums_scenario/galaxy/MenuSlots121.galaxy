@@ -1,0 +1,79 @@
+// @groups
+
+bool UMSF121_Record(string key,int rank,int id,string shape,int phase) {
+    string group=UMSF121_Group(key);
+    string field="MenuTags121_"+IntToString(rank);
+    string addr=UMSW75_Panel(id)+"tags121";
+    string tags;
+    int j=1;
+    int n=StringLength(shape);
+    if (group=="") { return true; }
+    if (phase==0) { tags=DataTableGetString(true,addr); }
+    else { tags=UMS_LoadString(field); }
+    if (n<1 || n>96 || StringLength(tags)!=n || (phase==2 && DataTableGetString(true,addr)!=tags)) {
+        return UMSF75_Error(key,phase,"menu tags");
+    }
+    while (j<=n) {
+        if (!UMSF121_Allowed(group,StringSub(shape,j,j),StringSub(tags,j,j))) {
+            return UMSF75_Error(key,phase,"menu destination");
+        }
+        j+=1;
+    }
+    if (phase==0) { UMS_SaveString(field,tags); }
+    return true;
+}
+
+// The latest assignment wins across the entire family, including a
+// replacement of a button by a label in the same generation.
+int UMSF121_Last(string group,string tag,int phase,int count) {
+    string base;
+    string key;
+    string tags;
+    int j;
+    int id;
+    while (count>0) {
+        base="UMS.layers95."+IntToString(count);
+        if (phase==1) { key=UMS_LoadString("Layer95_"+IntToString(count)); }
+        else { key=DataTableGetString(true,base+".key"); }
+        if (UMSF121_Group(key)==group) {
+            if (phase==1) { tags=UMS_LoadString("MenuTags121_"+IntToString(count)); }
+            else {
+                id=DataTableGetInt(true,base);
+                tags=DataTableGetString(true,UMSW75_Panel(id)+"tags121");
+            }
+            j=StringLength(tags);
+            while (j>0) {
+                if (StringSub(tags,j,j)==tag) {
+                    if (phase==1) { return 1; }
+                    return DataTableGetInt(true,UMSW75_Panel(id)+IntToString(j-1));
+                }
+                j-=1;
+            }
+        }
+        count-=1;
+    }
+    return c_invalidDialogControlId;
+}
+
+int UMSF121_Value(string group,string tag,int count) {
+    if (UMS_LoadInt(group+"Ref121_"+tag)==1) { return c_invalidDialogControlId; }
+    return UMSF121_Last(group,tag,3,count);
+}
+
+bool UMSF121_Ref(string group,string tag,int actual,int phase,int count) {
+    string field=group+"Ref121_"+tag;
+    int state;
+    int child;
+    if (phase==0) {
+        state=1;
+        if (actual>0) { state=2; }
+        UMS_SaveInt(field,state);
+    }
+    else { state=UMS_LoadInt(field); }
+    if (state==1 && (phase==1 || actual==c_invalidDialogControlId)) { return true; }
+    if (state==2) {
+        child=UMSF121_Last(group,tag,phase,count);
+        if (child>0 && (phase==1 || actual==child)) { return true; }
+    }
+    return UMSF75_Error(group,phase,"menu reference "+tag);
+}

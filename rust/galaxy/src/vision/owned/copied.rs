@@ -6,6 +6,7 @@ use std::ops::Range;
 #[derive(PartialEq)]
 struct Pair {
     player: String,
+    cursor: String,
     region: String,
     group: String,
     id: String,
@@ -34,7 +35,7 @@ fn unique(mut range: Range<usize>, check: impl Fn(usize) -> bool) -> Option<usiz
     (!range.any(check)).then_some(i)
 }
 
-fn pair(index: &Index<'_>, range: Range<usize>, root: &str) -> Option<Pair> {
+fn pair(index: &Index<'_>, range: Range<usize>, root: &str, worker: bool) -> Option<Pair> {
     let mut uses = range.clone().filter(|&i| index.at(i) == root);
     let first = uses.next()?;
     let second = uses.next()?;
@@ -86,23 +87,85 @@ fn pair(index: &Index<'_>, range: Range<usize>, root: &str) -> Option<Pair> {
     // Both cursors must walk the same group, not just use similarly named
     // integers. A later assignment can invalidate either value.
     let step = unique(init + 7..first, |i| {
-        index.matches(i, &[player, "=", "PlayerGroupNextPlayer", "("])
+        index.matches(i + 1, &["=", "PlayerGroupNextPlayer", "("])
+            && (index.at(i) == player
+                || index.matches(
+                    i + 9,
+                    &[
+                        "if",
+                        "(",
+                        index.at(i),
+                        "<",
+                        "0",
+                        ")",
+                        "{",
+                        "break",
+                        ";",
+                        "}",
+                        player,
+                        "=",
+                        index.at(i),
+                        ";",
+                    ],
+                ))
     })?;
+    let cursor = index.at(step);
+    let ready = if cursor == player {
+        step + 9
+    } else {
+        step + 23
+    };
     let group = index.at(step + 4);
     let start = unique(init + 7..step, |i| {
         index.matches(i, &[group, "=", "PlayerGroupActive", "(", ")", ";"])
     })?;
-    if !index.matches(step + 5, &[",", player, ")", ";"])
-        || !index.matches(start + 6, &[player, "=", "-", "1", ";"])
+    // The continuation compiler wraps an uninterrupted loop in PC guards.
+    // Nothing else may change the cursor between initialization and next.
+    let loop_start = start + 11;
+    let simple = ["while", "(", "true", ")", "{"];
+    let wrapped = [
+        "}", "if", "(", "uwPc", "==", "0", "||", "false", ")", "{", "while", "(", "false", "||",
+        "(", "uwPc", "==", "0", "&&", "(", "true", ")", ")", ")", "{", "if", "(", "uwPc", "==",
+        "0", ")", "{",
+    ];
+    let iteration = (step == loop_start + simple.len() && index.matches(loop_start, &simple))
+        || (worker && step == loop_start + wrapped.len() && index.matches(loop_start, &wrapped));
+    if ready > first - 2
+        || !index.matches(step + 5, &[",", cursor, ")", ";"])
+        || !index.matches(start + 6, &[cursor, "=", "-", "1", ";"])
+        || (cursor != player
+            && (!iteration
+                || index.tree.closes[step - 1] <= second + 8
+                || (ready..first).any(|i| {
+                    index.at(i) == cursor
+                        || (index.at(i) == player
+                            && !index.matches(i - 2, &["PlayerGroupSingle", "(", player, ")"]))
+                })))
         || (init + 7..first).any(|i| index.at(i) == region && index.at(i + 1) == "=")
-        || (step + 9..first).any(|i| {
-            index.at(i) == player && matches!(index.at(i + 1), "=" | "+=" | "-=" | "++" | "--")
+        || (ready..first).any(|i| {
+            (index.at(i) == player || index.at(i) == cursor)
+                && (matches!(
+                    index.at(i + 1),
+                    "=" | "+="
+                        | "-="
+                        | "*="
+                        | "/="
+                        | "%="
+                        | "++"
+                        | "--"
+                        | "&="
+                        | "|="
+                        | "^="
+                        | "<<="
+                        | ">>="
+                ) || matches!(index.at(i - 1), "++" | "--"))
         })
     {
         return None;
     }
     Some(Pair {
         player: player.into(),
+        cursor: cursor.into(),
         region: region.into(),
         group: group.into(),
         id: id.into(),
@@ -113,6 +176,7 @@ fn pair(index: &Index<'_>, range: Range<usize>, root: &str) -> Option<Pair> {
 // single slot, regardless of the number of tokens in the dimension.
 fn frame(index: &Index<'_>, mut start: usize, pair: &Pair) -> Option<Pair> {
     let mut player = None;
+    let mut cursor = None;
     let mut region = None;
     let mut group = None;
     for ordinal in 0.. {
@@ -130,15 +194,19 @@ fn frame(index: &Index<'_>, mut start: usize, pair: &Pair) -> Option<Pair> {
         if name == start + 1 && ty.text == "int" && index.at(name) == pair.player {
             player = Some(format!("uwFrame1v{ordinal}"));
         }
+        if name == start + 1 && ty.text == "int" && index.at(name) == pair.cursor {
+            cursor = Some(format!("uwFrame1v{ordinal}"));
+        }
         if name == start + 1 && ty.text == "region" && index.at(name) == pair.region {
             region = Some(format!("uwFrame1v{ordinal}"));
         }
         if name == start + 1 && ty.text == "playergroup" && index.at(name) == pair.group {
             group = Some(format!("uwFrame1v{ordinal}"));
         }
-        if player.is_some() && region.is_some() && group.is_some() {
+        if player.is_some() && cursor.is_some() && region.is_some() && group.is_some() {
             return Some(Pair {
                 player: player?,
+                cursor: cursor?,
                 region: region?,
                 group: group?,
                 id: pair.id.clone(),
@@ -185,7 +253,7 @@ pub(super) fn origins(
                 return None;
             }
             let range = body(index, "void", helper)?;
-            let original = pair(index, range.clone(), root)?;
+            let original = pair(index, range.clone(), root, false)?;
             let frame = frame(index, range.start, &original)?;
             Some(Origin {
                 worker: *worker,
@@ -204,7 +272,8 @@ pub(super) fn matches(
     new: &Trace,
     origins: &[Origin],
 ) -> bool {
-    if new.guards != old.guards
+    if new.enables != old.enables
+        || new.guards != old.guards
         || new.creates != old.creates + 1
         || new.destroys != old.destroys + 1
     {
@@ -218,8 +287,8 @@ pub(super) fn matches(
         .filter_map(|entry| {
             let original = body(index, "void", &entry.helper)?;
             let worker = body(index, "bool", &format!("UMSW_Run{}", entry.worker))?;
-            if pair(index, original, root)? != entry.original
-                || pair(index, worker.clone(), root)? != entry.frame
+            if pair(index, original, root, false)? != entry.original
+                || pair(index, worker.clone(), root, true)? != entry.frame
             {
                 return None;
             }
@@ -233,6 +302,9 @@ pub(super) fn matches(
             unique(worker.clone(), |i| {
                 index.matches(i, &["playergroup", &entry.frame.group, ";"])
             })?;
+            unique(worker.clone(), |i| {
+                index.matches(i, &["int", &entry.frame.cursor, ";"])
+            })?;
             unique(worker, |i| {
                 index.matches(i, &["int", &entry.frame.player, ";"])
             })
@@ -245,6 +317,59 @@ pub(super) fn matches(
 mod tests {
     use super::*;
     use crate::vision::owned::discover_with_entries;
+
+    #[test]
+    fn copied_iteration_requires_the_same_cursor_guard_and_player_slot() {
+        let body = |p: &str, c: &str, r: &str, g: &str| {
+            format!(
+                "int {p}; region {r}; playergroup {g}; int {c}; {r}=RegionFromId(23);
+             {g}=PlayerGroupActive(); {c}=-1; while(true){{
+             {c}=PlayerGroupNextPlayer({g},{c}); if({c}<0){{break;}} {p}={c};
+             VisRevealerDestroy(lights[{p}]); VisRevealerCreate({p},{r});
+             lights[{p}]=VisRevealerLastCreated();}}"
+            )
+        };
+        let source = format!(
+            "revealer[8] lights; void Open(){{{}}}",
+            body("p", "c", "r", "g")
+        );
+        let worker = format!(
+            "bool UMSW_Run17(){{int uwSlot; uwSlot=UMSW_Claim(17); {} return true;}}",
+            body("uwFrame1v0", "uwFrame1v3", "uwFrame1v1", "uwFrame1v2")
+        );
+        let verify = |job: &str| {
+            discover_with_entries(
+                &source,
+                &[&source, job],
+                &super::super::tests::fields(),
+                &[],
+                &[(17, "Open".into())],
+            )
+        };
+        assert_eq!(verify(&worker)[0].1, 2);
+        let guarded = worker
+            .replace(
+                "uwFrame1v2=PlayerGroupActive",
+                "if(uwPc==0){uwFrame1v2=PlayerGroupActive",
+            )
+            .replace(
+                "while(true){",
+                "} if(uwPc==0 || false){while(false || (uwPc==0 && (true))){if(uwPc==0){",
+            )
+            .replace("return true;", "}} return true;");
+        assert_eq!(verify(&guarded)[0].1, 2);
+        for bad in [
+            guarded.replace("(true)", "(false)"),
+            worker.replace("uwFrame1v0=uwFrame1v3;", "uwFrame1v0=other;"),
+            worker.replace("uwFrame1v3<0", "uwFrame1v3<=0"),
+            worker.replace("uwFrame1v3", "uwFrame1v4"),
+            worker.replace("VisRevealerDestroy", "++uwFrame1v0; VisRevealerDestroy"),
+            worker.replace("VisRevealerDestroy", "uwFrame1v3 += 1; VisRevealerDestroy"),
+            worker.replace("while(true)", "while(other)"),
+        ] {
+            assert!(verify(&bad).is_empty(), "{bad}");
+        }
+    }
 
     #[test]
     fn only_a_registered_copy_of_the_same_helper_can_add_a_pair() {

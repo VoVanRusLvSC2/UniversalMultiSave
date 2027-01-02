@@ -340,12 +340,20 @@ impl Index<'_> {
     fn decorations(&self, i: usize) -> Option<usize> {
         let (_, var, mut j) = self.active_loop(i)?;
         while self.at(j) == "if" {
-            let left = self.at(j + 3);
-            let right = self.at(j + 5);
-            if !matches!(left, "true" | "false") || !matches!(right, "true" | "false") {
-                return None;
-            }
-            j = self.eat(j, &format!("if(({left}=={right})){{"))?;
+            // Both literal forms are emitted by the editor. Do not admit
+            // a dynamic predicate, even if both image branches look alike.
+            j = match self.at(j + 2) {
+                literal @ ("true" | "false") => self.eat(j, &format!("if({literal}){{"))?,
+                "(" => {
+                    let left = self.at(j + 3);
+                    let right = self.at(j + 5);
+                    if !matches!(left, "true" | "false") || !matches!(right, "true" | "false") {
+                        return None;
+                    }
+                    self.eat(j, &format!("if(({left}=={right})){{"))?
+                }
+                _ => return None,
+            };
             for branch in 0..2 {
                 if branch == 1 {
                     j = self.eat(j, "else{")?;

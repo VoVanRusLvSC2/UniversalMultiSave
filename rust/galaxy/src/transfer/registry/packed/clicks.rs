@@ -8,16 +8,63 @@ use crate::keys::binding_key;
 use std::collections::{HashMap, HashSet};
 type Check<T> = Result<T, String>;
 
+// Derive the obligation from the window graph. Removing the guard and
+// its evidence together must not make a supported choice pass the audit.
+fn required_owner(rows: &[String], target: &str) -> Check<Option<String>> {
+    let (path, index) = match target.strip_suffix(']').and_then(|s| s.rsplit_once('[')) {
+        Some((base, slot)) => (format!("{base}[i0]"), Some(slot)),
+        None => (target.to_owned(), None),
+    };
+    let edge = format!("WindowEdge49\tControl\t{path}\t");
+    let mut edges = rows.iter().filter_map(|s| s.strip_prefix(&edge));
+    let Some(value) = edges.next() else {
+        return Ok(None);
+    };
+    let (parent, actual) = value.split_once('\t').ok_or("Malformed choice window")?;
+    if edges.next().is_some() || parent != actual {
+        return Err(format!("Ambiguous choice window {target}"));
+    }
+    let supported = format!("Supported\tDialog\t{parent}\t");
+    if rows.iter().any(|s| s.starts_with(&supported)) {
+        return Ok(None);
+    }
+    let live = format!("LiveOwnerCheck\tControl\t{path}\t{parent}");
+    let root = format!("WindowRoot49\tDialog\t{parent}\t");
+    if !rows.contains(&live) || !rows.iter().any(|s| s.starts_with(&root)) {
+        return Err(format!("Unverified choice window {target}"));
+    }
+    Ok(Some(match index {
+        Some(slot) => parent.replace("[i0]", &format!("[{slot}]")),
+        None => parent.to_owned(),
+    }))
+}
+
 pub fn check(words: &[&str], rows: &[String]) -> Check<()> {
     verify(words, &endpoints(words)?, rows)
 }
 
 pub(super) fn verify(words: &[&str], ends: &[usize], rows: &[String]) -> Check<()> {
+    let mut owners = HashMap::new();
+    for row in rows
+        .iter()
+        .filter_map(|s| s.strip_prefix("ChoiceOwner52\t"))
+    {
+        let parts = row.split('\t').collect::<Vec<_>>();
+        let [field, button, parent] = parts.as_slice() else {
+            return Err("Invalid click owner evidence".into());
+        };
+        if owners.insert((*field, *button), *parent).is_some() {
+            return Err(format!("Duplicate click owner {button}"));
+        }
+    }
     let entries: Vec<_> = rows
         .iter()
         .filter_map(|row| row.strip_prefix("DelayedClick49\t"))
         .collect();
-    if entries.is_empty() && !words.iter().any(|w| w.starts_with("UMSF49_ChoiceA")) {
+    if entries.is_empty()
+        && owners.is_empty()
+        && !words.iter().any(|w| w.starts_with("UMSF49_ChoiceA"))
+    {
         return Ok(());
     }
     let mut functions = HashMap::new();
@@ -118,6 +165,23 @@ pub(super) fn verify(words: &[&str], ends: &[usize], rows: &[String]) -> Check<(
                 return Err(format!("Missing or invalid event branch {target}"));
             }
             let bit = 1u32 << i;
+            let owner = owners.remove(&(field, target));
+            let supported = format!("Supported\tControl\t{field}\t");
+            if rows.iter().any(|s| s.starts_with(&supported))
+                && owner != required_owner(rows, target)?.as_deref()
+            {
+                return Err(format!("Missing or changed click owner {target}"));
+            }
+            if let Some(parent) = owner {
+                let guard = crate::transfer::clicks::owner_guard(&id, target, parent);
+                let prep = functions[PREP];
+                if count(prep, &guard)? != 1
+                    || !matches!((locate(prep,"UMSX_EndLayout();")?,locate(prep,&guard)?,locate(prep,&format!("if(!{choice}(false))"))?),
+                         (Some(layout),Some(at),Some(bind)) if layout<at && at<bind)
+                {
+                    return Err(format!("Missing or misplaced click owner check {target}"));
+                }
+            }
             if count(
                 functions[matcher.as_str()],
                 &format!("if(value=={target}){{bits+={bit};}}"),
@@ -131,7 +195,7 @@ pub(super) fn verify(words: &[&str], ends: &[usize], rows: &[String]) -> Check<(
             }
         }
     }
-    if !pending.is_empty() {
+    if !pending.is_empty() || !owners.is_empty() {
         return Err("Missing delayed event evidence".into());
     }
     Ok(())
@@ -166,6 +230,24 @@ fn verify_wrapper(words: &[&str]) -> Check<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn incomplete_window_requires_the_actual_projected_click_parent() {
+        let mut rows = vec![
+            "WindowEdge49\tControl\tbutton[i0]\tmenu[i0]\tmenu[i0]".to_string(),
+            "LiveOwnerCheck\tControl\tbutton[i0]\tmenu[i0]".to_string(),
+            "WindowRoot49\tDialog\tmenu[i0]\t1".to_string(),
+        ];
+        assert_eq!(
+            required_owner(&rows, "button[3]").unwrap().as_deref(),
+            Some("menu[3]")
+        );
+        assert_eq!(required_owner(&rows, "other[3]").unwrap(), None);
+        rows.pop();
+        assert!(required_owner(&rows, "button[3]").is_err());
+        rows.push("Supported\tDialog\tmenu[i0]\tAll transfers".to_string());
+        assert_eq!(required_owner(&rows, "button[3]").unwrap(), None);
+    }
+
     #[test]
     fn only_a_real_forwarding_call_can_witness_a_tracked_subscription() {
         verify_wrapper(&lex(SUBSCRIPTIONS).unwrap()).unwrap();

@@ -20,6 +20,29 @@ fn control(suffixes: &[&str]) -> Names {
     group("DialogControl", suffixes)
 }
 
+// UMSX_StockPosition47 samples absolute geometry for each active player.
+// CheckStock47 reads it and the enabled flag after deferred placement.
+pub(crate) fn projected_reads(kind: &str, maker: &str, ops: &Names) -> Names {
+    let mut reads = Names::new();
+    if !matches!((kind, maker), ("Image", IMAGE) | ("Button", BUTTON)) {
+        return reads;
+    }
+    if kind == "Button" {
+        reads.insert("DialogControlIsEnabled".into());
+    }
+    if !ops.contains("DialogControlSetFullDialog")
+        && !ops.contains("DialogControlSetPositionRelative")
+    {
+        reads.extend(control(&[
+            "GetWidth",
+            "GetHeight",
+            "GetOffsetX",
+            "GetOffsetY",
+        ]));
+    }
+    reads
+}
+
 static LAYOUT: LazyLock<Names> = LazyLock::new(|| {
     control(&[
         "SetSize",
@@ -99,8 +122,38 @@ pub fn covered(kind: &str, makers: &[String], baseline: &Names) -> Names {
 
 static LIST_REQUIRED: LazyLock<Names> =
     LazyLock::new(|| control(&["SetSize", "SetPosition", "AddItem"]));
-static LIST_ALLOWED: LazyLock<Names> =
-    LazyLock::new(|| &*LIST_REQUIRED | &control(&["SelectItem", "SetVisible", "GetSelectedItem"]));
+static LIST_ALLOWED: LazyLock<Names> = LazyLock::new(|| {
+    &*LIST_REQUIRED
+        | &control(&[
+            "SelectItem",
+            "SetVisible",
+            "GetSelectedItem",
+            "FadeTransparency",
+        ])
+});
+pub fn literal_edit_owner(child: &str, parent: &str) -> bool {
+    let Some((base, slot)) = parent.strip_suffix(']').and_then(|s| s.rsplit_once('[')) else {
+        return false;
+    };
+    !base.is_empty()
+        && !base.contains('[')
+        && !child.contains('[')
+        && slot
+            .parse::<usize>()
+            .is_ok_and(|value| value.to_string() == slot)
+}
+
+pub fn direct_edit_contract(writes: &Names) -> bool {
+    writes.len() == 3
+        && [
+            "DialogControlSetSize",
+            "DialogControlSetPosition",
+            "libNtve_gf_SetDialogItemEditorValue",
+        ]
+        .iter()
+        .all(|op| writes.contains(*op))
+}
+
 pub fn list_contract(writes: &Names, dynamic: bool) -> bool {
     LIST_REQUIRED.is_subset(writes)
         && writes

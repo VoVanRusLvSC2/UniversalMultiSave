@@ -267,6 +267,14 @@ impl Projected {
         }
     }
 
+    pub(in super::super) fn menu_edges<'a>(
+        &self,
+        path: &str,
+        slots: impl Iterator<Item = &'a Vec<usize>>,
+    ) -> bool {
+        ums_galaxy::transfer::window_slots::menu_edges(&self.edge_records(), path, slots)
+    }
+
     pub(in super::super) fn pending_window(&self, path: &str) -> bool {
         self.windows.get(path).is_some_and(|dialog| {
             dialog.window

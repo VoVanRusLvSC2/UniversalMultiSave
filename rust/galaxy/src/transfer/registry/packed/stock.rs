@@ -119,12 +119,14 @@ fn forms(words: &[&str], ends: &[usize], rows: &[String], raw: &Raw, split: &Rou
 
 const SAMPLE: &str = "UMSF49_SampleRecord";
 const LIVE: &str = "UMSF49_SampleLive";
+const ACTIVE: &str = "UMSF66_ActiveImage";
 const HISTORY: &str = "UMSF49_GraphHistory";
 const PANEL: &str = "UMSF49_PanelAnchor";
 const NAMED: &str = "UMSF49_NamedAnchor";
 const FIXED: &str = "UMSF50_FixedMeter";
 const METER: &str = "UMSF50_Meter";
 const DECOR: &str = "UMSF49_Decoration";
+const TIMED: &str = "UMSF96_Caption";
 const GRAPH: &str = "UMSF49_GraphControl";
 
 #[derive(Default, Clone)]
@@ -133,6 +135,7 @@ struct Plan {
     registered: Names,
     require_graph: bool,
     require_sample: bool,
+    require_clock: bool,
 }
 impl Plan {
     fn add(&mut self, phase: &'static str, k: &str, op: &'static str, args: String) -> Check<()> {
@@ -234,11 +237,18 @@ impl Plan {
         let layout = self.anchors(rows, raw, &edges)?;
         let mut required = Names::new();
         let routes = projection::routes(rows, true);
+        let checked: HashSet<_> = records(rows, "ProjectedChecked49")
+            .filter_map(|row| match row.as_slice() {
+                ["Control", field, _, handler, _, _] => Some((*field, *handler)),
+                _ => None,
+            })
+            .collect();
         let cursor: HashSet<_> = records(rows, "CursorGuard49")
             .filter_map(|r| r.get(1).copied())
             .collect();
         let mut available = HashSet::new();
         let mut animated = HashSet::new();
+        let mut timed = HashSet::new();
         for row in rows {
             let mut fields = row.splitn(4, '\t');
             let (Some(status), Some("Control"), Some(child), Some(desc)) =
@@ -260,6 +270,10 @@ impl Plan {
             if status == "Partial" && stock && desc.contains("Character position unavailable") {
                 animated.insert(child);
                 available.insert(child);
+            }
+            if stock && desc.contains("Caption deadline checked") {
+                timed.insert(child);
+                animated.insert(child);
             }
         }
         let mut fixed = HashMap::new();
@@ -297,7 +311,19 @@ impl Plan {
             let k = key(child, role);
             let makers = [maker.to_owned()];
             let ops = csv(writes);
+            let reads = profiles::projected_reads(kind, maker, &ops);
+            if ops.iter().any(|op| {
+                (op.starts_with("DialogControlGet") || op == "DialogControlIsEnabled")
+                    && !reads.contains(op)
+            }) {
+                return Err(format!("Unverified projected read for {child}"));
+            }
             let checkbox = kind == "CheckBox" && maker == "libNtve_gf_CreateDialogItemCheckBox";
+            let edit = kind == "EditBox"
+                && maker == "DialogControlCreate"
+                && profiles::literal_edit_owner(child, parent)
+                && events == "-"
+                && profiles::direct_edit_contract(&ops);
             let progress = kind == "ProgressBar" && events == "-";
             let meter = if let Some((slot, baseline)) = fixed.remove(child) {
                 if !progress || !Meter::Fixed.accepts(&makers, &ops, false, false, &baseline) {
@@ -316,7 +342,7 @@ impl Plan {
                 progress && Meter::Seat.accepts(&makers, &ops, false, false, &Names::new())
             };
             if role != "Control"
-                || !checkbox && !meter && !matches!(kind, "Image" | "Label" | "Button")
+                || !checkbox && !meter && !edit && !matches!(kind, "Image" | "Label" | "Button")
                 || !available.remove(child)
                 || edges.get(child) != Some(&parent)
                 || !guards.insert(k.clone())
@@ -330,7 +356,9 @@ impl Plan {
                     &format!("c_triggerControlType{kind}"),
                 )
                 || events.split(',').any(|event| {
-                    event != "-" && !routes.contains(&(child.to_owned(), event.to_owned()))
+                    event != "-"
+                        && (!routes.contains(&(child.to_owned(), event.to_owned()))
+                            || checkbox && !checked.contains(&(child, event)))
                 })
             {
                 return Err(format!("Unproven projected control {child}"));
@@ -357,7 +385,9 @@ impl Plan {
         for row in records(rows, "Decoration49") {
             let [role, child, parent, kind, effects] = columns(&row, "Decoration49")?;
             let k = key(child, role);
-            if animated.contains(child) != effects.split(',').any(|e| e == "AnimatedWriteout") {
+            if animated.contains(child) != effects.split(',').any(|e| e == "AnimatedWriteout")
+                || timed.contains(child) != (profile(kind, effects) == "TimedLabel")
+            {
                 return Err(format!("Incorrect writeout evidence {child}"));
             }
             if role != "Control"
@@ -388,6 +418,9 @@ impl Plan {
                 METER
             } else if projected.contains(&k) {
                 GRAPH
+            } else if timed.contains(child.as_str()) {
+                self.require_clock = true;
+                TIMED
             } else {
                 DECOR
             };
@@ -415,10 +448,18 @@ impl Plan {
         history: &Names,
     ) -> Check<()> {
         let mut builders = HashMap::new();
+        let mut direct = HashMap::new();
         for row in records(rows, "BuilderControl49") {
-            let [_, field, parent, native, codec, _] = columns(&row, "BuilderControl49")?;
+            let [_, field, parent, native, codec, writes] = columns(&row, "BuilderControl49")?;
             if codec == "Raw48" {
                 builders.insert(field, (parent, native));
+            } else if codec == "Child"
+                && native == "c_triggerControlTypeImage"
+                && !field.contains('[')
+                && csv(writes).contains("libNtve_gf_SetDialogItemDesaturationColor")
+                && rows.contains(&format!("ChildPresence48\tControl\t{field}\t{parent}"))
+            {
+                direct.insert(field, native);
             }
         }
         let mut registered = HashMap::new();
@@ -434,6 +475,21 @@ impl Plan {
                 let k = key(child, role);
                 let native = format!("c_triggerControlType{kind}");
                 let bits = flags.parse::<u32>().unwrap_or_default();
+                if tag == "StockSample49" && direct.contains_key(child) {
+                    if role != "Control"
+                        || direct[child] != native
+                        || flags != "32768"
+                        || raw.contains_key(&k)
+                        || history.contains(&k)
+                    {
+                        return Err(format!("Invalid direct stock sample {child}"));
+                    }
+                    self.add(SAVE, &k, ACTIVE, format!("k,{child},0"))?;
+                    self.add(CHECK, &k, ACTIVE, "k,0,1".into())?;
+                    self.add(PREP, &k, ACTIVE, format!("k,{child},2"))?;
+                    self.require_sample = true;
+                    continue;
+                }
                 let proven = if tag == "RegisteredSample50" {
                     self.registered.insert(k.clone());
                     let maker = format!("libNtve_gf_CreateDialogItem{kind}");
@@ -474,6 +530,7 @@ impl Plan {
 
     fn verify(mut self, words: &[&str], ends: &[usize]) -> Check<()> {
         for (needed, src, label) in [
+            (self.require_clock, galaxy!("Decoration49"), "caption clock"),
             (
                 self.require_sample,
                 galaxy!("StockSample49"),
@@ -525,7 +582,7 @@ impl Plan {
                     layout = true;
                 }
                 let Some(op) = [
-                    METER, FIXED, DECOR, GRAPH, PANEL, NAMED, HISTORY, LIVE, SAMPLE,
+                    METER, FIXED, DECOR, TIMED, GRAPH, PANEL, NAMED, HISTORY, LIVE, SAMPLE, ACTIVE,
                 ]
                 .into_iter()
                 .find(|op| *op == word) else {
@@ -594,6 +651,31 @@ pub fn verify(
 // Recovery reports paths from the primary AST. A split child may only
 // inherit the stock recipe if neither endpoint escapes through an include.
 pub type Decoration = (String, String, Vec<String>);
+pub fn profile<'a>(kind: &'a str, effects: &str) -> &'a str {
+    if kind == "Label" {
+        let ops = csv(effects);
+        if [
+            "AnimatedWriteout",
+            "CaptionClock",
+            "libNtve_gf_SetDialogItemText",
+        ]
+        .iter()
+        .all(|op| ops.contains(*op))
+            && ops.iter().all(|op| {
+                matches!(
+                    op.as_str(),
+                    "AnimatedWriteout"
+                        | "CaptionClock"
+                        | "libNtve_gf_SetDialogItemText"
+                        | "DialogControlSetPositionRelative"
+                )
+            })
+        {
+            return "TimedLabel";
+        }
+    }
+    kind
+}
 pub fn bind(
     facts: Vec<Decoration>,
     rows: &[String],
@@ -630,7 +712,7 @@ pub fn bind(
         evidence.push(format!(
             "Decoration49\tControl\t{path}\t{parent}\t{kind}\t{effects}"
         ));
-        profiles.insert(path, kind);
+        profiles.insert(path, profile(&kind, &effects).to_owned());
     }
     Ok((profiles, evidence))
 }
@@ -654,7 +736,8 @@ pub fn describe(rows: &[String], profiles: &Routes) -> Vec<(usize, String)> {
         let checkbox=kind=="CheckBox";
         let writeout=!checkbox && animated.contains(path);
         let cursor=guarded.contains(path);
-        let status=if cursor || writeout{"Partial"}else{"Supported"};
+        let clock=writeout && kind=="TimedLabel";
+        let status=if cursor || writeout && !clock{"Partial"}else{"Supported"};
         let mut detail=if checkbox{
             "Stock checkbox with ordered form factory. Mapped checked flag, layout and wildcard callback checked. External bank excluded.".to_owned()
         }else{
@@ -662,7 +745,8 @@ pub fn describe(rows: &[String], profiles: &Routes) -> Vec<(usize, String)> {
             format!("Stock decoration with separate window and child factories. {journal}, per-seat flags, geometry and owner checked. No direct event bindings.")
         };
         if cursor{detail.push_str(" External call may change dialog cursor.")}
-        if writeout{detail.push_str(" Writeout settings checked. Character position unavailable.")}
+        if clock{detail.push_str(" Caption deadline checked per seat. Text may redraw from the start over the remaining duration.")}
+        else if writeout{detail.push_str(" Writeout settings checked. Character position unavailable.")}
         Some((i,format!("{status}\tControl\t{path}\t{detail}")))
     }).collect()
 }

@@ -97,6 +97,20 @@ impl Evidence {
         let literal = counts(&self.events.scalar);
         let locals = counts(&self.local);
         if children {
+            // Both operand orders name the same direct field. Keep the
+            // actual direction so a packed comparison must match the AST.
+            for ((f, field), n) in counts(&self.events.reverse) {
+                if field.contains('[') || !controls.contains(field) {
+                    continue;
+                }
+                if let Some((id, event)) = hover(f) {
+                    out.push(format!("ChildPointer50\tControl\t{field}\t{id}\t{f}\t{field}\t{n}\t{event}\tReverse"));
+                } else if let Some(id) = click(f) {
+                    out.push(format!(
+                        "ChildReverseClick57\tControl\t{field}\t{id}\t{f}\t{field}\t{n}"
+                    ));
+                }
+            }
             for ((f, field, slot), n) in &literal {
                 if let Some((id, event)) =
                     hover(f).filter(|_| slot.is_empty() && controls.contains(field))
@@ -116,6 +130,7 @@ impl Evidence {
             for (category, subscriptions) in [
                 ("ChildClick49", &self.listeners),
                 ("ChildChecked49", self.events.checks.as_ref()),
+                ("ChildSelection69", self.events.selections.as_ref()),
             ] {
                 for ((f, field, slot), n) in &literal {
                     if let Some(id) = owners
@@ -171,6 +186,16 @@ impl Evidence {
                     out.push(format!(
                         "{category}\tControl\t{path}\t{id}\t{f}\t{target}\t{n}"
                     ));
+                } else if category == "IndexedClick49" && selected(&path) {
+                    // A change can have its own Checked subscription.
+                    if let Some(id) = owners
+                        .listener(f, self.events.checks.as_ref())
+                        .filter(|id| !self.listeners.contains_key(*id))
+                    {
+                        out.push(format!(
+                            "ProjectedChecked49\tControl\t{path}\t{id}\t{f}\t{target}\t{n}"
+                        ));
+                    }
                 }
             }
         }

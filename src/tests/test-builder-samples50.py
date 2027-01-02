@@ -65,3 +65,27 @@ raw=button.replace(next(line for line in button.splitlines() if 'CreateDialogIte
                    '    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeButton);')
 assert "StockSample49" not in generate(raw,[],[],expanded=True)[1]
 print("PASS stock button mode capture and remapped reads, raw factory excluded")
+
+# A direct child is initialized on the active seats only. It needs a
+# separate capture guard before the first typed property read.
+active=source.replace("int[3] gv_banner","int gv_banner").replace("gv_banner[slot]","gv_banner").replace(
+    "gv_banner[1]","gv_banner").replace("SetDialogItemTintColor","SetDialogItemDesaturationColor")
+seed="libNtve_gf_SetDialogItemDesaturationColor(gv_banner,Color(100,100,100),PlayerGroupActive());"
+active=active.replace("gv_banner=DialogControlLastCreated();","gv_banner=DialogControlLastCreated();"+seed)
+code,report=generate(active,[],[],expanded=True)
+assert "StockSample49\tControl\tgv_banner\tImage\t32768" in report,report
+assert "Supported\tControl\tgv_banner\t" in report
+verify(code)
+for args in ("k,gv_banner,0","k,0,1","k,gv_banner,2"):
+    token="UMSF66_ActiveImage("+args+")"
+    assert token in code,token
+    try:
+        verify(code.replace(token,"true"))
+    except ValueError:
+        continue
+    raise AssertionError(token)
+for bad in (active.replace(seed,""),active.replace(seed,"if(enabled){"+seed+"}"),
+            active.replace("PlayerGroupActive()","PlayerGroupSingle(2)"),
+            active.replace(seed,seed+"Foreign(gv_banner);")):
+    assert "StockSample49\tControl\tgv_banner\t" not in generate(bad,[],[],expanded=True)[1]
+print("PASS direct stock image requires a typed active group seed and all three binding checks")

@@ -684,7 +684,29 @@ def verify_external_layouts(stream, ends, rows):
     entries=[r.split("\t") for r in rows if r.startswith("ExternalLayout49\t")]
     transparent=[r.split("\t")[2] for r in rows if r.startswith("TransparentLayout49\t")]
     passive=[r.split("\t") for r in rows if r.startswith("PassiveLayout49\t")]
-    claims={r.split("\t")[2] for r in rows if r.startswith("Supported\tControl\t") and "\tPassive XML binding." in r}
+    claims=set()
+    panels=set()
+    labels=set()
+    initial={}
+    for line in rows:
+        if line.startswith("InitialCaption69\t"):
+            _,role,path,literal=line.split("\t")
+            if role!="Control" or path in initial or not re.fullmatch(r'"[^"\r\n;]*"',literal):
+                raise ValueError("Invalid XML caption initializer")
+            initial[path]=literal
+        if line.startswith("Supported\tControl\t"):
+            _,_,path,note=line.split("\t",3)
+            if note.startswith("Hidden XML panel."):
+                panels.add(path)
+            elif note.startswith("Immutable XML label."):
+                labels.add(path)
+            elif not note.startswith("Passive XML binding."):
+                continue
+            if path in claims:
+                raise ValueError("Duplicate passive XML claim")
+            claims.add(path)
+    if labels!=initial.keys():
+        raise ValueError("Unverified XML caption initializer")
     if (claims!={r[2] for r in passive} or len(passive)!=len(claims) or
             not {tuple(r[1:]) for r in passive}<={tuple(r[1:]) for r in entries}):
         raise ValueError("Unverified passive layout source")
@@ -700,7 +722,7 @@ def verify_external_layouts(stream, ends, rows):
         helper="".join(t.text for t in tokens(galaxy("PassiveLayout49")))
         if compact.count(helper)!=1:
             raise ValueError("Altered passive layout check")
-        phases=("UMS_AutoSave","UMS_AutoCheckFields","UMSX_Prepare")
+        phases=("UMS_AutoSave","UMS_AutoCheckFields","UMSX_Prepare","UMS_AutoPrepareFields")
         bodies={}
         for i,name in enumerate(words):
             if name in phases and words[i+1:i+2]==["("]:
@@ -709,7 +731,18 @@ def verify_external_layouts(stream, ends, rows):
                     bodies[name]="".join(words[start+1:ends[start]])
         for _,kind,field,layout in passive:
             key=binding_key(field,"Control")
-            for phase,name in enumerate(phases):
+            prepare=bodies.get("UMS_AutoPrepareFields","")
+            hookup=f'{field}=UMSX_DialogControlHookupStandard({kind},{layout});'
+            if prepare.count(hookup)!=1:
+                raise ValueError(f"Incorrect passive layout hookup {field}")
+            if field in panels and kind!="c_triggerControlTypePanel":
+                raise ValueError(f"Incorrect hidden panel type {field}")
+            if field in labels:
+                setter=f'UMSX_libNtve_gf_SetDialogItemText({field},StringExternal({initial[field]}),PlayerGroupAll());'
+                if (kind!="c_triggerControlTypeLabel" or prepare.count(setter)!=1
+                        or prepare.index(setter)<prepare.index(hookup)):
+                    raise ValueError(f"Incorrect XML caption replay {field}")
+            for phase,name in enumerate(phases[:3]):
                 call=f'if(!UMSF49_PassiveLayout("{key}",{field},{kind},{layout},{phase}))'
                 if bodies.get(name,"").count(call)!=1:
                     raise ValueError(f"Missing layout check {field} in {name}")
@@ -750,10 +783,13 @@ def verify_external_layouts(stream, ends, rows):
 def verify_stock_panels(stream, ends, rows):
     """Match live sampling and deferred readback to the same checkpoint key."""
     from ums_scenario.verification.stock_slots import verify_stock_slots
+    from ums_scenario.verification.roster import stock_buttons
+    delegated = stock_buttons(stream, ends, rows)
     verify_external_layouts(stream, ends, rows)
     verify_stock_slots(stream, ends, rows)
     owned={line.split("\t")[2] for line in rows if line.startswith("OwnedPosition\tControl\t")}
     claimed=[line.split("\t")[2] for line in rows if line.startswith(("StockPosition\tControl\t","StagedPosition\tControl\t","OwnedPosition\tControl\t"))]
+    absolute={line.split("\t")[2] for line in rows if line.startswith("AbsoluteLayout47\tControl\t")}
     native={line.split("\t")[2] for line in rows if line.startswith("LiveControl48\tControl\t")}
     missing=native.difference(claimed)
     if missing:
@@ -775,10 +811,18 @@ def verify_stock_panels(stream, ends, rows):
         raise ValueError("Missing stock position claim for startup panel")
     words=[t.text for t in stream]
     from ums_scenario.templates import galaxy
-    check = "void UMSX_CheckStock47"
-    expected = [t.text for t in tokens(check + galaxy("StockPosition").split(check,1)[1])]
-    starts = [i-1 for i,w in enumerate(words) if w=="UMSX_CheckStock47" and i and words[i-1]=="void"]
-    if len(starts)!=1 or words[starts[0]:starts[0]+len(expected)]!=expected:
+    template = galaxy("StockPosition")
+    variants = [template]
+    if "UMSX_TableKey" in words:
+        # Indexed maps wrap only the dynamic setter keys. Check all four
+        # writes together, preserving their suffixes and the complete body.
+        mapped = template
+        for key in ('sizeKey+"W"', 'sizeKey+"H"', 'key+"F"', 'key'):
+            mapped=mapped.replace(f'(true,{key},',f'(true,UMSX_TableKey({key}),')
+        variants.append(mapped)
+    starts = [i-1 for i,w in enumerate(words) if w=="UMSX_StockLayout47" and i and words[i-1]=="void"]
+    if len(starts)!=1 or not any(words[starts[0]:starts[0]+len(expected)]==expected
+                                 for expected in ([t.text for t in tokens(v)] for v in variants)):
         raise ValueError("Missing or altered stock control readback")
     seen=Counter()
     links={}
@@ -797,7 +841,7 @@ def verify_stock_panels(stream, ends, rows):
         field=None
         started=False
         for j in range(brace+1,ends[brace]):
-            if words[j]=="UMSX_StockPosition47":
+            if words[j] in ("UMSX_StockPosition47","UMSX_StockLayout47"):
                 started=True
             if words[j]=="UMSX_Key" and fn!="UMSX_Prepare" and words[j+1]=="(":
                 binding=links.get("".join(words[j+2:ends[j+1]]))
@@ -826,15 +870,23 @@ def verify_stock_panels(stream, ends, rows):
                         or f"UMSL47_ChildLive({field}," not in args or seen[field,"check"]):
                     raise ValueError(f"Incorrect final ownership check for {field}")
                 seen[field,"ownership"]+=1
-            if not field or words[j] not in ("UMSX_StockPosition47","UMSX_Control","UMSL47_Widget","UMSX_CheckStock47"):
+            if not field or words[j] not in ("UMSX_StockPosition47","UMSX_StockLayout47","UMSX_Control","UMSL47_Widget","UMSX_CheckStock47","UMSX_CheckStockLayout47"):
                 continue
             args="".join(words[j+2:ends[j+1]])
-            if words[j]=="UMSX_StockPosition47" and fn=="UMS_AutoSave" and args==field:
+            sample=("UMSX_StockLayout47",field+",true") if field in absolute else ("UMSX_StockPosition47",field)
+            readback=("UMSX_CheckStockLayout47","k,"+field+",true") if field in absolute else ("UMSX_CheckStock47","k,"+field)
+            if words[j] in ("UMSX_StockPosition47","UMSX_StockLayout47") and (
+                    fn!="UMS_AutoSave" or (words[j],args)!=sample):
+                raise ValueError(f"Incorrect stock panel sample for {field}")
+            if words[j] in ("UMSX_CheckStock47","UMSX_CheckStockLayout47") and (
+                    fn!="UMSX_Prepare" or not drained or (words[j],args)!=readback):
+                raise ValueError(f"Incorrect stock panel readback for {field}")
+            if (words[j],args)==sample and fn=="UMS_AutoSave":
                 seen[field,"sample"]+=1
             writer=("UMSL47_Widget",f"k,{field},true,true") if field in owned else ("UMSX_Control",f"k,{field},true")
             if fn=="UMS_AutoSave" and (words[j],args)==writer and seen[field,"sample"]==1:
                 seen[field,"write"]+=1
-            if words[j]=="UMSX_CheckStock47" and fn=="UMSX_Prepare" and drained and args==f"k,{field}":
+            if (words[j],args)==readback and fn=="UMSX_Prepare" and drained:
                 seen[field,"check"]+=1
     if panels:
         phases = {"UMS_AutoSave": 0, "UMS_AutoCheckFields": 1, "UMSX_Prepare": 2}
@@ -867,6 +919,6 @@ def verify_stock_panels(stream, ends, rows):
             raise ValueError(f"Missing final ownership check for {field}")
     for field in claimed:
         for phase in ("sample","write","check"):
-            if seen[field,phase]!=1:
+            if seen[field,phase] != (0 if field in delegated else 1):
                 raise ValueError(f"Expected one stock panel {phase} for {field}")
     return len(keys)

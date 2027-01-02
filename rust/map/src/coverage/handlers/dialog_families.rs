@@ -429,6 +429,7 @@ pub(super) fn compile(
         .map(|(_, line)| line)
         .collect::<Vec<_>>());
     live["constructed"]["bindings"] = json!(bindings.built);
+    live["constructed"]["absolute"] = json!(bindings.absolute);
     live["constructed"]["grids"] = json!(bindings.grids);
     live["constructed"]["samples"] = json!(bindings.samples);
     notes.extend(bindings.records);
@@ -514,9 +515,26 @@ pub(super) fn compile(
             anchor: bindings.anchors.get(child).cloned(),
             inherited: bindings.inherited.contains(child),
             stage: stages.get(child).map(|(name, _)| name.clone()),
-            position: Some(Position::default()),
+            position: Some(Position {
+                sample: bindings.samples.get(child).map(u32::to_string),
+                // Recovery's direct private children are literal NativeLib
+                // buttons or labels. Only flag and caption writes survive
+                // that proof. Do not extend it to staged worker bindings.
+                absolute: bindings.absolute.contains(child)
+                    || policy.direct.iter().any(|(path, (kind, _))| {
+                        path == child && matches!(kind.as_str(), "label" | "button")
+                    }),
+                ..Default::default()
+            }),
             ..Default::default()
         };
+        // The builder already reports its fixed children. Private startup
+        // labels and buttons use the same sampling mode without a builder.
+        if widget.position.as_ref().is_some_and(|p| p.absolute)
+            && !bindings.absolute.contains(child)
+        {
+            notes.push(format!("AbsoluteLayout47\tControl\t{child}"));
+        }
         emit(child, widget, &mut notes)?;
     }
     let mut recipes_for_startup = Vec::new();

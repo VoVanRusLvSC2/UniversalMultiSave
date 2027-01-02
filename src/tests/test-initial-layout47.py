@@ -46,6 +46,7 @@ function UMSX_ApplyFlags(){}
 const UMS_SaveInt=(k,v)=>bank.set(k,v),UMS_SaveBool=UMS_SaveInt,UMS_SaveString=UMS_SaveInt;
 const UMS_LoadInt=k=>bank.get(k)||0,UMS_LoadBool=UMS_LoadInt,UMS_LoadString=k=>bank.get(k)||"";
 const UMSX_DialogControlSetPosition=remember,UMSX_DialogControlSetSize=remember;
+const UMSX_StandardControl=id=>!table.has("UMS.xml."+id),UMSX_DialogControlSetFullDialog=remember;
 """+"\n".join(function(n) for n in names)+"""
 for(let i=0;i<100;i++){
     bank.clear();table.clear();writes=[];made=0;
@@ -61,6 +62,7 @@ for(let i=0;i<100;i++){
     next=9;
     UMSX_libNtve_gf_CreateDialogItemLabel(10,16,11,3,7,-4,"label",transparent,false,0);
     for(const id of [7,8,9]){
+        if(table.get("UMS.ctor."+id)!==2)throw Error("missing NativeLib origin");
         if(table.has('UMS.xml.'+id)||table.has('UMS.ui.'+id+'.1Gray'))throw Error("stale "+id);
     }
     if(made!==3 || table.has("UMS.ui.9.1C") || table.get("UMS.ui.8.3C")!==transparent)
@@ -81,7 +83,8 @@ for(let i=0;i<100;i++){
         writes=[];
         UMSX_State("k",id+100,3,3,false);
         UMSX_Layout("k",id+100,3,false);
-        if(JSON.stringify(writes)!==JSON.stringify([[id+100,3,w,h],[id+100,3,a,x,y]]))
+        if(bank.get("kfull")!==1)throw Error("missing default stretch");
+        if(JSON.stringify(writes)!==JSON.stringify([[id+100,3,w,h],[id+100,3,false],[id+100,3,a,x,y]]))
             throw Error("future geometry survived "+JSON.stringify(writes));
     }
 }

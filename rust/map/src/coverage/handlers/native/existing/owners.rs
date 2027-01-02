@@ -15,6 +15,9 @@ pub(super) const GUARD: &str =
 pub(super) struct Child {
     pub(super) owner: String,
     pub(super) native: &'static str,
+    // A single-site sibling is eligible only inside a complete set of
+    // variants. It cannot establish a replaceable owner by itself.
+    variant_only: bool,
 }
 
 fn previous(words: &[&str], at: usize) -> Option<usize> {
@@ -61,9 +64,14 @@ fn window<'a>(body: &[&'a str]) -> Option<(&'a str, &'a str, &'a str, usize)> {
         return None;
     }
     let i = create + body[create..].iter().position(|v| *v == ";")? + 1;
-    match body.get(i..i + 11)? {
-        [root, "[", axis, "]", ".", field, "=", "DialogLastCreated", "(", ")", ";"] => {
+    match body.get(i..)? {
+        [root, "[", axis, "]", ".", field, "=", "DialogLastCreated", "(", ")", ";", ..] => {
             Some((root, axis, field, i))
+        }
+        [root, "[", "EventPlayer", "(", ")", "]", ".", field, "=", "DialogLastCreated", "(", ")", ";", ..] =>
+        {
+            let seat = ums_galaxy::frames::panel_children::grids::event_seat(&body[..i])?;
+            Some((root, seat, field, i))
         }
         _ => None,
     }
@@ -91,6 +99,14 @@ fn uninterrupted(body: &[&str], axis: &str) -> bool {
                 | "for"
                 | "Color"
                 | "ColorWithAlpha"
+                | "IntToText"
+                | "EventPlayer"
+                | "UnitGroupSelect"
+                | "UnitGroupSelected"
+                | "UnitSelect"
+                | "UnitFromId"
+                | "UISetButtonHighlighted"
+                | "AbilityCommand"
                 | "DialogControlCreate"
                 | "DialogControlFadeTransparency"
                 | "DialogControlLastCreated"
@@ -110,6 +126,7 @@ fn uninterrupted(body: &[&str], axis: &str) -> bool {
                 | "libNtve_gf_SetDialogItemCamera"
                 | "libNtve_gf_SetDialogItemColor"
                 | "libNtve_gf_SetDialogItemRotation"
+                | "libNtve_gf_SetDialogItemRenderPriority"
                 | "libNtve_gf_SetDialogItemStyle"
                 | "libNtve_gf_SetDialogItemTeamColor"
                 | "libNtve_gf_SetDialogItemTooltip"
@@ -174,6 +191,7 @@ fn view<'a>(body: &[&'a str], at: usize, helpers: &Helpers<'a>) -> Option<Child>
     Some(Child {
         owner: format!("{base}[i0].{owner}"),
         native,
+        variant_only: false,
     })
 }
 
@@ -261,7 +279,11 @@ fn project(source: &str, candidates: &BTreeMap<String, String>) -> BTreeMap<Stri
         }
         blocked.insert(path.clone());
     }
-    found.retain(|p, _| !blocked.contains(p) && counts[p] > 1);
+    found.retain(|p, _| !blocked.contains(p));
+    found.retain(|p, c| {
+        c.variant_only = counts[p] == 1;
+        !c.variant_only || (c.native == "c_triggerControlTypeButton" && !p.ends_with("[i1]"))
+    });
     found
 }
 
@@ -308,6 +330,9 @@ impl Existing {
         }
     }
     pub(super) fn checked_child(&self, path: &str) -> Option<&Child> {
+        self.eligible_child(path).filter(|c| !c.variant_only)
+    }
+    pub(super) fn eligible_child(&self, path: &str) -> Option<&Child> {
         let edge = self.checked_children.get(path)?;
         if [path, edge.owner.as_str()].iter().any(|p| {
             self.active.contains_key(*p)

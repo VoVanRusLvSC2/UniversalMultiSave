@@ -79,7 +79,10 @@ void UMSX_RemoveItem(int id,playergroup audience,int index) {
 // Keep template bindings out of the ordinary property reader.
 int UMSX_DialogControlHookupStandard(int kind,string path) {
     int id=DialogControlHookupStandard(kind,path);
-    if (id>0) { DataTableSetString(true,"UMS.xml."+IntToString(id),path); }
+    if (id>0) {
+        DataTableSetString(true,"UMS.xml."+IntToString(id),path);
+        if (kind==c_triggerControlTypePanel || kind==c_triggerControlTypeButton) { DataTableSetInt(true,"UMS.ctor."+IntToString(id),3); }
+    }
     return id;
 }
 // Keep template bindings out of the ordinary property reader.
@@ -456,7 +459,10 @@ void UMSX_DialogControlSetFullDialog(int id,playergroup pg,bool value) {
     if (id<=0) { uxSkipped+=1; return; }
     DialogControlSetFullDialog(id,pg,value);
     while (p<c_maxPlayers) {
-        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) { DataTableSetBool(true,UMSX_LayoutKey(id,p)+"F",value); }
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+            DataTableSetBool(true,UMSX_LayoutKey(id,p)+"F",value);
+            DataTableSetBool(true,UMSX_LayoutKey(id,p)+"FullSet",true);
+        }
         p+=1;
     }
 }
@@ -490,6 +496,14 @@ void UMSX_Position(int id,playergroup pg,int anchor,int parent,int rel,int x,int
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
             m=UMSX_LayoutKey(id,p);
             UMSX_LayoutParent(m,parent);
+            // A placement setter establishes the anchor for this seat on a
+            // native panel or a standard hookup. Sampling alone cannot.
+            if (DataTableValueExists(true,"UMS.ctor."+IntToString(id)) &&
+                (DataTableGetInt(true,"UMS.ctor."+IntToString(id))==3 ||
+                (DataTableGetInt(true,"UMS.ctor."+IntToString(id))==1 && !DataTableValueExists(true,"UMS.xml."+IntToString(id)) &&
+                    DialogControlGetType(id)==c_triggerControlTypePanel))) {
+                DataTableSetBool(true,m+"PanelSet",true);
+            }
             DataTableSetString(true,m,IntToString(anchor)+" "+IntToString(rel)+" "+IntToString(x)+" "+IntToString(y));
         }
         p+=1;
@@ -503,6 +517,9 @@ void UMSX_InitialLayout(int id,int w,int h,int anchor,int dx,int dy,bool colored
     string pos;
     string value=IntToString(anchor)+" 0 "+IntToString(dx)+" "+IntToString(dy);
     if (id<=0) { return; }
+    // Constructor origin belongs to this generation. 1 is a raw control,
+    // 2 is a NativeLib control, 3 is a standard panel or button hookup.
+    DataTableSetInt(true,"UMS.ctor."+IntToString(id),2);
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
             m="UMS.ui."+IntToString(id)+"."+IntToString(p);
@@ -521,7 +538,8 @@ bool UMSX_StandardControl(int id) {
     if (DataTableValueExists(true,"UMS.xml."+IntToString(id))) { return false; }
     return t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeImage || t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown || t==c_triggerControlTypeEditBox || t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar || t==c_triggerControlTypeCheckBox || t==c_triggerControlTypeUnitModel;
 }
-// Native controls can be saved before the first explicit placement.
+// Fresh native controls do not expose geometry or blend until configured.
+// A caller sampling an already materialized control can still capture both.
 void UMSX_RawGeometry(int id) {
     int p=1;
     int parent;
@@ -529,6 +547,7 @@ void UMSX_RawGeometry(int id) {
     string m;
     string pos;
     bool blank=DialogControlGetType(id)==c_triggerControlTypeImage;
+    bool fresh=DataTableValueExists(true,"UMS.ctor."+IntToString(id)) && DataTableGetInt(true,"UMS.ctor."+IntToString(id))==1;
     if (!UMSX_StandardControl(id)) { return; }
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
@@ -543,15 +562,20 @@ void UMSX_RawGeometry(int id) {
             // XML controls inherit art and never enter this path.
             if (blank) {
                 DataTableSetString(true,m+"Image","");
-                // Capture before the first setter, including a zero-tick wait
-                // between creation and the script's first blend override.
+            }
+            pos=UMSX_LayoutKey(id,p);
+            if (fresh) {
+                UMSX_LayoutParent(pos,0);
+                p+=1;
+                continue;
+            }
+            if (blank) {
                 if (DataTableValueExists(true,m+"Prop")) { DataTableSetInt(true,m+"Prop",DataTableGetInt(true,m+"Prop")|2048); }
                 else { DataTableSetInt(true,m+"Prop",2048); }
                 DataTableSetInt(true,m+"Prop2048",DialogControlGetPropertyAsInt(id,c_triggerControlPropertyBlendMode,p));
             }
             DataTableSetInt(true,m+"W",DialogControlGetWidth(id,p));
             DataTableSetInt(true,m+"H",DialogControlGetHeight(id,p));
-            pos=UMSX_LayoutKey(id,p);
             parent=DialogControlGetRelativeControl(id,p);
             relative=0;
             if (parent>0) { relative=DialogControlGetRelativeAnchor(id,p); }
@@ -568,6 +592,7 @@ int UMSX_DialogControlCreate(int panel,int kind) {
     int id=DialogControlCreate(panel,kind);
     if (id>0) {
         ums_resetControl(id);
+        DataTableSetInt(true,"UMS.ctor."+IntToString(id),1);
         UMSX_RawGeometry(id);
         if (kind==c_triggerControlTypeButton || kind==c_triggerControlTypeLabel) {
             UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(""));
@@ -579,6 +604,7 @@ int UMSX_DialogControlCreateInPanel(int panel,int kind) {
     int id=DialogControlCreateInPanel(panel,kind);
     if (id>0) {
         ums_resetControl(id);
+        DataTableSetInt(true,"UMS.ctor."+IntToString(id),1);
         UMSX_RawGeometry(id);
         if (kind==c_triggerControlTypeButton || kind==c_triggerControlTypeLabel) {
             UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(""));

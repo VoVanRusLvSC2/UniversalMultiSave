@@ -1,5 +1,7 @@
 //! A region alias saves a stable placement ordinal and a separate origin
 //! witness. Never certify a provider without checking all map consumers.
+pub(super) mod cuts;
+mod vacant;
 use super::{Analysis, Failure};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -7,6 +9,7 @@ use ums_galaxy::{
     inventory::projection::alias_notes,
     transfer::{Names, Phase, Plan},
 };
+pub(super) use vacant::vacant;
 
 #[derive(Default)]
 pub(super) struct Candidates {
@@ -127,7 +130,22 @@ pub(super) fn witnesses(
             [i] => (Some(*i), &includes[*i].1),
             _ => continue,
         };
-        let edits = ast.rectangles(source, body, path, Default::default())?;
+        // A GUI action can move a constructor out of the map and into
+        // the generated workers. Match the complete executable against
+        // the original count, retaining one declaration in the map.
+        let workers = if index.is_none() {
+            output.runtime.frames.script.as_str()
+        } else {
+            ""
+        };
+        let joined;
+        let executable = if workers.contains(path) {
+            joined = format!("{body}\n{workers}");
+            &joined
+        } else {
+            body
+        };
+        let edits = ast.rectangles(source, executable, path, Default::default())?;
         if edits.is_empty() {
             continue;
         }
@@ -136,19 +154,24 @@ pub(super) fn witnesses(
             rectangles: vec![reserved[0].clone()],
             ..Default::default()
         };
-        let (mut changed, _) =
-            publications::render(body, "", edits, &declarations).map_err(Failure::InvalidPlan)?;
+        let (mut changed, mut rendered_workers) =
+            publications::render(body, workers, edits, &declarations)
+                .map_err(Failure::InvalidPlan)?;
         let linked = vision
             && effects.iter().any(|e| e == "VisRevealerCreate/2/1")
             && !std::iter::once(&output.code)
                 .chain([&output.runtime.frames.script])
                 .chain(includes.iter().map(|(_, text)| text))
                 .any(|s| s.contains(&format!("UMSF50_VisionRect{key}")))
-            && region_helpers::vision::bind(&mut changed, path);
+            // The observer header follows the map declarations in a
+            // generated action module, or lives in the owning include.
+            && (region_helpers::vision::bind(&mut changed, path)
+                || region_helpers::vision::bind(&mut rendered_workers, path));
         if let Some(i) = index {
             super::replace_include(includes, &mut output.files, i, changed)?;
         } else {
             output.code = changed;
+            output.runtime.frames.script = rendered_workers;
         }
         counts.insert(
             path.clone(),
@@ -162,6 +185,9 @@ pub(super) fn witnesses(
 }
 
 pub(super) struct Fields<'a> {
+    pub cuts: BTreeMap<String, cuts::Cuts>,
+    pub invalid_calls: Names,
+    pub missing_lookups: Names,
     pub witnesses: BTreeMap<String, Witness>,
     pub aliases: Names,
     pub origins: &'a Origins,
@@ -235,6 +261,17 @@ impl Fields<'_> {
                 continue;
             }
             let path = field.path.clone();
+            if let Some(cut) = self.cuts.get(&path) {
+                let recipe = format!("Cuts52:{}:{}", cut.id, cut.radius);
+                report.push(format!(
+                    "RegionCuts52\t{path}\t{}\t{}\t{}",
+                    cut.id, cut.radius, cut.lookups
+                ));
+                report.push(format!("Supported\tregion\t{path}\tPrivate placed copy with ordered circular exclusions. Direct references routed together. Capture rejects untracked changes or more than 512 cuts."));
+                plan.geometries.insert(path, recipe);
+                rows.push(field);
+                continue;
+            }
             if let Some(life) =
                 self.lifetime
                     .select(self.declarations, &widgets, &field, "region", false)
@@ -242,8 +279,17 @@ impl Fields<'_> {
                 if life.storage != Storage::Absent {
                     return Err(format!("Unexpected region lifetime for {path}"));
                 }
+                let mut notes = life.notes;
+                if self.missing_lookups.contains(&path) {
+                    notes=vec![format!("Supported\tregion\t{path}\tAST invariant null. RegionFromId(0) has no placement in the manifest. Null required at capture and preflight, marker checked on restore. Original null reads may raise trigger errors.")];
+                }
+                if self.invalid_calls.contains(&path) {
+                    for line in &mut notes {
+                        line.push_str(" Warning. The original RegionAddRegion call receives a null destination and can raise a trigger error. The call is preserved.");
+                    }
+                }
                 plan.absent.insert(path);
-                report.extend(life.notes);
+                report.extend(notes);
                 rows.push(field);
                 continue;
             }
@@ -370,8 +416,97 @@ pub(super) fn summary(fields: &Value, aliases: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rectangle_witnesses_follow_actions_moved_to_workers() {
+        use crate::coverage::{frontend, Compiler};
+        use crate::gui::{assembly, expanded, runtime};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+        let tools = frontend(&root).unwrap();
+        let mut compiler = Compiler::new(&tools).unwrap();
+        let mut ast = Analysis {
+            frontend: &tools,
+            worker: &mut compiler.worker,
+            cache: &compiler.cache,
+            policy: ums_recovery::query::Policy::Memory,
+        };
+        let mut origins = Origins::default();
+        origins.rectangles.insert(
+            "grid".into(),
+            (vec![7], vec!["VisRevealerCreate/2/1".into()], vec![8]),
+        );
+        let fields = [Field {
+            path: "grid".into(),
+            kind: "region".into(),
+            axes: vec![],
+        }];
+        let source = "region grid; void Make(){grid=RegionFromId(8);grid=RegionRect(1,2,3,4);VisRevealerCreate(1,grid);}";
+        let map = "region grid; // зона\nvoid Init(){grid=RegionFromId(8);}";
+        for (worker, valid) in [
+            ("void Action(){grid=UMSR47_RegionRect(1,2,3,4);}", true),
+            (
+                "void Action(){grid=RegionRect(1,2,3,4);grid=RegionRect(1,2,3,4);}",
+                false,
+            ),
+            (
+                "void Action(){region grid;grid=RegionRect(1,2,3,4);}",
+                false,
+            ),
+            ("void Action(){grid=null;}", false),
+        ] {
+            let worker = format!("int UMSR47_Recipe(region area) {{\n    return 0;\n}}\nregion UMSR47_Placed(int recipe) {{ return null; }}\n{worker}");
+            let mut out = expanded::Output {
+                xml: String::new(),
+                edits: vec![],
+                code: map.into(),
+                files: vec![],
+                routes: Default::default(),
+                receipts: vec![],
+                notes: vec![],
+                runtime: assembly::ResultSet {
+                    owners: vec![],
+                    frames: runtime::Published {
+                        workers: vec![],
+                        script: worker.clone(),
+                        notes: vec![],
+                        screen: None,
+                        sites: Default::default(),
+                    },
+                },
+            };
+            let result =
+                witnesses(&mut ast, &origins, &fields, true, source, &mut out, &mut []).unwrap();
+            if valid {
+                assert_eq!(result["grid"].sites, 1);
+                assert!(result["grid"].vision);
+                assert_eq!(
+                    out.runtime
+                        .frames
+                        .script
+                        .matches("UMSF50_VisionRect")
+                        .count(),
+                    2
+                );
+                assert_eq!(out.code.matches("UMSF50_RecordRect").count(), 1);
+                assert!(out.code.ends_with(map));
+                assert!(out.runtime.frames.script.contains("grid=UMSF50_RecordRect"));
+                assert!(out
+                    .runtime
+                    .frames
+                    .script
+                    .ends_with("(UMSR47_RegionRect(1,2,3,4));}"));
+            } else {
+                assert!(result.is_empty());
+                assert_eq!(out.code, map);
+                assert_eq!(out.runtime.frames.script, worker);
+            }
+        }
+    }
+
     fn compile(origins: Origins, paths: &[&str]) -> Result<Value, String> {
         Fields {
+            cuts: BTreeMap::new(),
+            invalid_calls: ["gv_state.empty".into()].into(),
+            missing_lookups: Default::default(),
             witnesses: Default::default(),
             aliases: ["provided".into()].into(),
             origins: &origins,
@@ -380,6 +515,7 @@ mod tests {
             includes: &Names::new(),
             declarations: &Declarations::default(),
             lifetime: Handles {
+                reset: [("gv_state.empty".into(), "region".into())].into(),
                 empty: [("vacant".to_string(), "region".to_string())].into(),
                 ..Default::default()
             },
@@ -395,6 +531,16 @@ mod tests {
                 .collect(),
         )
         .map(|(artifact, _)| artifact)
+    }
+
+    #[test]
+    fn warn_when_a_null_handle_is_passed_to_a_mutator() {
+        let data = compile(Origins::default(), &["gv_state.empty", "vacant"]).unwrap();
+        let report = data["report"].as_array().unwrap();
+        assert_eq!(report.len(), 2);
+        assert!(report[0].as_str().unwrap().contains("RegionAddRegion"));
+        assert!(!report[1].as_str().unwrap().contains("RegionAddRegion"));
+        assert_eq!(data["steps"].as_array().unwrap().len(), 2);
     }
 
     #[test]

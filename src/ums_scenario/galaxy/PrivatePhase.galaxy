@@ -18,7 +18,8 @@ bool @idCheck(bool testConds,bool runActions) {
     if (!runActions) { return true; }
     if (!@idObserve()) { return false; }
     phase=UMS_LoadInt("@id");
-    if (phase!=1 && (phase!=2 || !@idKnown)) {
+    if (libA55E0401_gf_GuiGet("I@id")!=IntToString(phase) ||
+        (phase!=1 && (phase!=2 || !@idKnown))) {
         DataTableSetString(true,"UMS.Block","Private library initialization is incomplete");
         return false;
     }
@@ -30,8 +31,16 @@ void @idIO(bool save) {
         if (@var==@idBase) { UMS_SaveInt("@id",1); }
         else { UMS_SaveInt("@id",2); }
     }
-    else if (!@idObserve()) { return; }
-    else if (UMS_LoadInt("@id")==1) { @var=@idBase; }
-    else if (UMS_LoadInt("@id")==2 && @idKnown) { @var=@idActive; }
-    else { DataTableSetString(true,"UMS.Block","Invalid private library phase"); }
+    else {
+        if (!@idCheck(false,true)) {
+            DataTableSetString(true,"UMS.VerifyError","Invalid private library phase");
+            return;
+        }
+        if (UMS_LoadInt("@id")==1) { @var=@idBase; }
+        else { @var=@idActive; }
+        if ((@var==@idBase)!=(UMS_LoadInt("@id")==1) ||
+            (@var!=@idBase && @var!=@idActive)) {
+            DataTableSetString(true,"UMS.VerifyError","Provider phase readback failed");
+        }
+    }
 }

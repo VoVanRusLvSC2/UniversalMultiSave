@@ -124,8 +124,9 @@ pub fn empty(phase: &str, kind: &str, value: &str) -> Result<String, String> {
     Ok(template.trim().replace("@field", value).replace(
         "@empty",
         match kind {
-            "TimerWindow" => "0",
+            "TimerWindow" => "c_timerWindowNone",
             "Cutscene" => "c_cutsceneNone",
+            "Objective" => "c_invalidObjectiveId",
             _ => "null",
         },
     ))
@@ -139,7 +140,10 @@ impl Plan {
         let kind = row.kind.as_str();
         let mut out = Statement::default();
         if self.absent.contains(path)
-            && matches!(kind, "sound" | "region" | "TimerWindow" | "Cutscene")
+            && matches!(
+                kind,
+                "sound" | "region" | "TimerWindow" | "Cutscene" | "Objective"
+            )
         {
             if save {
                 row.check(&mut out.checks, [empty("Check", kind, v)?]);

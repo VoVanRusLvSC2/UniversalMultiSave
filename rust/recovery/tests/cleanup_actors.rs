@@ -12,6 +12,7 @@ fn rollback_before_and_after_removal() {
             &[
                 "UMSV47_Find",
                 "UMSV47_Add",
+                "UMSV65_Publish",
                 "UMSV47_libNtve_gf_CreateActorAtPoint",
                 "UMSV47_libNtve_gf_CreateModelAtPoint",
                 "UMSV47_libNtve_gf_AttachActorToUnit",
@@ -23,6 +24,8 @@ fn rollback_before_and_after_removal() {
                 "UMSV47_Remember",
                 "UMSV47_ActorSend",
                 "UMSV58_End",
+                "UMSV47_libNtve_gf_KillModel",
+                "UMSV58_EndModel",
             ][..],
         ),
         (
@@ -39,6 +42,15 @@ fn rollback_before_and_after_removal() {
         (
             include_str!("../../../src/ums_scenario/galaxy/CleanupActors58.galaxy"),
             &["UMSV58_Capture", "UMSV58_Closed"][..],
+        ),
+        (
+            include_str!("../../../src/ums_scenario/galaxy/AttachedModels65.galaxy"),
+            &[
+                "UMSV65_Entry",
+                "UMSV65_Closed",
+                "UMSV65_Capture",
+                "UMSV65_Load",
+            ][..],
         ),
         (
             include_str!("../../../src/ums_scenario/galaxy/SharedActors63.galaxy"),

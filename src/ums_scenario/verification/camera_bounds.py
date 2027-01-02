@@ -4,12 +4,15 @@ from ..templates import galaxy
 
 
 def verify(stream, ends, rows):
-    entries=[row.split("\t") for row in rows if row.startswith("CameraBounds49\t")]
+    # The native compiler records the number of instrumented sites on the
+    # per-seat stage. When both inventories are present they must agree.
+    entries=[row.split("\t") for row in rows if row.startswith(("CameraBounds49\t","CameraStage49\t"))]
     if not entries:
         if any(t.text=="UMS49_CameraSetBounds" for t in stream):
             raise ValueError("Unreported camera bounds observer")
         return
-    if len(entries)!=1 or not entries[0][1].isdigit() or int(entries[0][1])<1:
+    if (len({r[0] for r in entries})!=len(entries) or len({r[1] for r in entries})!=1
+            or not entries[0][1].isdecimal() or int(entries[0][1])<1):
         raise ValueError("Invalid camera bounds inventory")
     words=[t.text for t in stream]
     # One definition and one internal replay, in addition to the author sites.

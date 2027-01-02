@@ -1,6 +1,7 @@
 """Verify the window bank key and slot separately for each emitted phase."""
 import hashlib
 import json
+import re
 from ..parser.lexer import tokens
 
 
@@ -17,9 +18,17 @@ def verify_windows(stream, ends, rows, *, packed=False):
                and r.split("\t",3)[3].startswith(("Startup timer array.", "Single startup timer."))}
     layouts = {r.split("\t")[2]:r.split("\t")[3].split(",") for r in rows
                if r.startswith("WindowLayout49\tTimerWindow\t")}
-    records = {r.split("\t")[2]:json.loads(r.split("\t")[3]) for r in rows
-               if r.startswith("WindowRecord50\tTimerWindow\t")}
-    if records.keys() != {path for path in clocks if "." in path}:
+    records = {}
+    for r in rows:
+        if not r.startswith("WindowRecord50\tTimerWindow\t"):
+            continue
+        _, _, path, raw = r.split("\t")
+        recipe = json.loads(raw)
+        if (path in records or not isinstance(recipe, str) or not recipe.startswith("TimerWindowCreate(")
+                or ("." not in path and not re.fullmatch(r"[a-zA-Z_]\w*\[i0\]", path))):
+            raise ValueError("Invalid timer window record recipe")
+        records[path] = recipe
+    if not {path for path in clocks if "." in path} <= records.keys() <= clocks.keys():
         raise ValueError("Missing or unexpected timer window record recipe")
     if layouts.keys() - clocks.keys():
         raise ValueError("Missing layout owner")
@@ -50,7 +59,7 @@ def verify_windows(stream, ends, rows, *, packed=False):
                 from ..source import arguments
                 head, tail = records[path].split("); "+path+" = TimerWindowLastCreated();", 1)
                 args = arguments(head[len("TimerWindowCreate("):])
-                if args[0] != clocks[path]:
+                if len(args) != 4 or args[0] != clocks[path]:
                     raise ValueError("Wrong timer window record source")
                 if phase == "PrepareFields":
                     checks.append(path+"="+head+");")
@@ -83,6 +92,8 @@ def verify_windows(stream, ends, rows, *, packed=False):
             if not checks:
                 raise ValueError(f"Duplicate timer window binding {t.text} {by_key[key]}")
             body = tuple(token.text for token in stream[j:end])
+            if t.text == "UMS_AutoCheckFields" and body.count("UMSF50_WindowTitle") != int(by_key[key] in records):
+                raise ValueError(f"Unmatched timer window title check {by_key[key]}")
             for check in checks:
                 tracked = {"TimerWindowCreate", "TimerWindowSetTitle", "TimerWindowShowBorder"}
                 expected = tuple("UMSX_"+token.text if packed and token.text in tracked else token.text

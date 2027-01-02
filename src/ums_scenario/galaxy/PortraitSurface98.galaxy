@@ -1,0 +1,155 @@
+// Only completed portraits need a visual replay. An interrupted constructor
+// resumes its own model wait and performs its original post-load actions.
+trigger umsPortrait98;
+bool umsPortraitBusy98;
+int umsPortraitNext98;
+int umsPortraitEnd98;
+
+bool UMSF98_Drain(bool testConds,bool runActions) {
+    string job;
+    string stamp;
+    string command;
+    color tint;
+    int id;
+    int child;
+    if (!runActions) { return true; }
+    while (umsPortraitNext98<umsPortraitEnd98) {
+        job="UMS.portrait98."+IntToString(umsPortraitNext98);
+        umsPortraitNext98+=1;
+        id=DataTableGetInt(true,job+"id");
+        child=DataTableGetInt(true,job+"child");
+        stamp=DataTableGetString(true,job+"stamp");
+        command=DataTableGetString(true,job+"scale");
+        tint=DataTableGetColor(true,job+"color");
+        DataTableValueRemove(true,job+"id");
+        DataTableValueRemove(true,job+"child");
+        DataTableValueRemove(true,job+"stamp");
+        DataTableValueRemove(true,job+"scale");
+        DataTableValueRemove(true,job+"color");
+        if (stamp==UMSF59_Binding(id,child)) {
+            PortraitWaitForLoad(PortraitGetTriggerControl(child));
+            if (stamp==UMSF59_Binding(id,child) && DialogControlGetDialog(child)==id) {
+                ActorSend(ActorFromDialogControl(child),command);
+                PortraitSetTeamColor(PortraitGetTriggerControl(child),tint);
+            }
+        }
+    }
+    umsPortraitNext98=0;
+    umsPortraitEnd98=0;
+    umsPortraitBusy98=false;
+    return true;
+}
+
+void UMSF98_Queue(int id,int child,string command,color tint) {
+    string job="UMS.portrait98."+IntToString(umsPortraitEnd98);
+    umsPortraitEnd98+=1;
+    DataTableSetInt(true,job+"id",id);
+    DataTableSetInt(true,job+"child",child);
+    DataTableSetString(true,job+"stamp",UMSF59_Binding(id,child));
+    DataTableSetString(true,job+"scale",command);
+    DataTableSetColor(true,job+"color",tint);
+    if (!umsPortraitBusy98) {
+        if (umsPortrait98==null) { umsPortrait98=TriggerCreate("UMSF98_Drain"); }
+        umsPortraitBusy98=true;
+        TriggerExecute(umsPortrait98,false,false);
+    }
+}
+
+bool UMSF98_Model(string key,int child,bool ready,int phase) {
+    int p=1;
+    int q;
+    int flags;
+    int mask=1;
+    string k;
+    string m;
+    string pos;
+    if (ready) { mask+=2097152; }
+    while (p<c_maxPlayers) {
+        if ((UMS_LoadInt(key+"Seats48")&(1<<p))!=0) {
+            k=key+"u"+IntToString(p);
+            flags=UMS_LoadInt(k+"Flags");
+            pos=UMS_LoadString(k+"pos");
+            if (UMS_LoadInt(k+"Prop")!=mask || UMS_LoadString(k+"Prop1")=="" ||
+                UMS_LoadInt(k+"W")<=0 || UMS_LoadInt(k+"H")<=0 ||
+                (ready && flags!=2 && flags!=3) || (!ready && flags!=0)) {
+                return UMSF75_Error(k,phase,"portrait settings");
+            }
+            if (phase==2) {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                    m="UMS.ui."+IntToString(child)+"."+IntToString(q);
+                    if (DataTableGetString(true,m+"Prop1")!=UMS_LoadString(k+"Prop1") ||
+                        DataTableGetInt(true,m+"W")!=UMS_LoadInt(k+"W") ||
+                        DataTableGetInt(true,m+"H")!=UMS_LoadInt(k+"H") ||
+                        DataTableGetString(true,UMSX_LayoutKey(child,q))!=pos ||
+                        (ready && (DataTableGetInt(true,m+"Prop2097152")!=UMS_LoadInt(k+"Prop2097152") ||
+                         !DataTableValueExists(true,m+"V") || DataTableGetBool(true,m+"V")!=(flags==3)))) {
+                        return UMSF75_Error(k,phase,"portrait readback");
+                    }
+                }
+            }
+        }
+        p+=1;
+    }
+    return true;
+}
+
+bool UMSF98_Surface(string key,int id,int portrait,int caption,string recipe,int site,int phase) {
+    string shape=UMSF77_Shape(key,id,phase);
+    string addr=UMSW75_Panel(id);
+    int child=0;
+    int branch;
+    bool ready=shape==recipe;
+    if (!ready && shape!="-" && shape!=StringSub(recipe,1,site+1)) {
+        return UMSF75_Error(key,phase,"portrait sequence");
+    }
+    if (!UMSF77_Grid(key,id,shape,"A",phase)) { return false; }
+    if (phase!=1) {
+        if (ready && (portrait!=UMSW98_Cell(id,site) || caption!=UMSW98_Cell(id,StringLength(recipe)-1))) {
+            return UMSF75_Error(key,phase,"portrait bindings");
+        }
+        if (!ready && (portrait>0 || caption>0)) { return UMSF75_Error(key,phase,"premature portrait bindings"); }
+        if (shape!="-") { child=UMSW98_Cell(id,site); }
+    }
+    if (shape=="-") { return true; }
+    if (phase==0) {
+        branch=DataTableGetInt(true,addr+"scale98");
+        if (ready!=DataTableValueExists(true,addr+"team98")) { return UMSF75_Error(key,phase,"team color"); }
+        UMS_SaveInt(key+"branch98",branch+1);
+        if (ready) { UMS_SaveColor(key+"team98",DataTableGetColor(true,addr+"team98")); }
+    }
+    else {
+        branch=UMS_LoadInt(key+"branch98")-1;
+        if (ready && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"C"+key+"team98")) {
+            return UMSF75_Error(key,phase,"missing team color");
+        }
+        if (phase==2 && (DataTableGetInt(true,addr+"scale98")!=branch ||
+            ready!=DataTableValueExists(true,addr+"team98") ||
+            (ready && DataTableGetColor(true,addr+"team98")!=UMS_LoadColor(key+"team98")))) {
+            return UMSF75_Error(key,phase,"portrait appearance");
+        }
+        if (!UMSF98_Model(key+"c75_"+IntToString(site),child,ready,phase)) { return false; }
+    }
+    if ((ready && branch!=1 && branch!=2) || (!ready && branch!=0)) {
+        return UMSF75_Error(key,phase,"portrait scale branch");
+    }
+    return true;
+}
+
+// The checkpoint selects a branch. Actor commands come only from the
+// validated, literal SetScale statements in the authored constructor.
+void UMSF98_Visual(string key,int id,int site,string first,string second) {
+    int branch;
+    string addr;
+    color tint;
+    if (id<=0) { return; }
+    addr=UMSW75_Panel(id);
+    branch=UMS_LoadInt(key+"branch98")-1;
+    DataTableSetInt(true,addr+"scale98",branch);
+    DataTableValueRemove(true,addr+"team98");
+    if (branch==0) { return; }
+    tint=UMS_LoadColor(key+"team98");
+    DataTableSetColor(true,addr+"team98",tint);
+    if (branch==2) { first=second; }
+    UMSF98_Queue(id,UMSW98_Cell(id,site),first,tint);
+}

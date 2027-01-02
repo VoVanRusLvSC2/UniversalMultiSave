@@ -1,0 +1,36 @@
+// Keep the local identity witness out of the bank. Only a verified step
+// can use the newly constructed owner when a worker is resumed.
+string UMSW108_Stamp(int id);
+
+void UMSW108_Pin(int slot,int id) {
+    if (slot>0) { DataTableSetString(true,"UMS.cursor108."+IntToString(slot),UMSW108_Stamp(id)); }
+}
+
+string UMSW108_Read(int slot) {
+    if (slot<=0) { return ""; }
+    return DataTableGetString(true,"UMS.cursor108."+IntToString(slot));
+}
+
+int UMSW108_Parent(string saved,int owner,int nativeId) {
+    if (saved=="") { return nativeId; }
+    if (owner>0 && saved==UMSW108_Stamp(owner)) { return owner; }
+    DataTableSetString(true,"UMS.Block","Replaced waiting window");
+    return c_invalidDialogId;
+}
+
+void UMSW108_Field(int i,string key,bool save,int step,int owner) {
+    if (save) {
+        if (owner<=0 || UMSW108_Read(i)!=UMSW108_Stamp(owner)) {
+            DataTableSetString(true,"UMS.Block","Unknown waiting window "+key);
+            return;
+        }
+        UMS_SaveInt(key+"step108",step);
+    }
+    else { UMSW108_Pin(i,owner); }
+}
+
+bool UMSW108_Valid(string key,int step,string parent) {
+    if (UMS_LoadInt(key+"step108")==step && UMS_LoadBool(parent+"Live")) { return true; }
+    DataTableSetString(true,"UMS.Block","Missing waiting window "+key);
+    return false;
+}

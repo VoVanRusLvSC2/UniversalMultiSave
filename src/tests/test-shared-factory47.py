@@ -143,6 +143,7 @@ def execute(text,extra="",setup="",clear=""):
         const DialogControlGetRelativeControl=()=>0, DialogControlGetAnchor=()=>2;
         const DialogControlGetOffsetX=()=>5,DialogControlGetOffsetY=()=>0;
         const UMSX_LayoutParent=(key,id)=>layoutData[key+"P"]=id;
+        function DataTableValueExists(_,k){return k in layoutData;}
         const DataTableSetInt=(_,k,v)=>layoutData[k]=v,DataTableSetBool=DataTableSetInt;
         function DataTableSetString(_,k,msg){
             if(k.startsWith("Layout."))layoutData[k]=msg;

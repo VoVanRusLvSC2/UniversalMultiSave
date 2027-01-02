@@ -314,7 +314,23 @@ pub fn transaction_with_includes<'a>(
         table: inventory.table,
         ..Default::default()
     };
-    if !once(words, &context.state(&inventory.entries, codec))? {
+    let mut state = context.state(&inventory.entries, codec);
+    let mut linked = std::collections::BTreeSet::new();
+    for path in rows
+        .iter()
+        .filter_map(|row| row.strip_prefix("VisionField54\t"))
+    {
+        if !linked.insert(path) {
+            return Err(format!("Duplicate vision field {path}"));
+        }
+    }
+    if !linked.is_empty()
+        && linked != super::rectangles::candidates(rows.iter().map(String::as_str))
+    {
+        return Err("Incomplete vision field inventory".into());
+    }
+    super::rectangles::attach(&mut state, &linked)?;
+    if !once(words, &state)? {
         return Err("Altered vision capture, preflight, commit or readback".into());
     }
     Ok(true)

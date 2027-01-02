@@ -23,6 +23,10 @@ function umsCursorFlow(file,{linked,controlParent,tag,spell,call,defs,hiddenCall
     // Even calls already known to the older flow tables need the same
     // external shadow check as a newly reviewed cursor-independent native.
     const reviewed=new Map(umsCursorNatives);
+    // A silent game result is only admissible as a statement. Keep the old
+    // UI cursor live across it and never use this action as a replay step.
+    const gameResult=reviewed.get("GameOver")===4;
+    reviewed.delete("GameOver");
     const imports=new Set(file.statements.filter(d=>tag(d)==="IncludeStatement").map(d=>d.path?.value));
     const swarm=imports.has("TriggerLibs/SwarmLib");
     const globals=new Map(), refs=new Map(), callbacks=new Map();
@@ -379,6 +383,12 @@ function umsCursorFlow(file,{linked,controlParent,tag,spell,call,defs,hiddenCall
         const name=call(e);
         if(!name) return safe(e,ctx,depth) ? NEXT : BAD;
         if(hiddenCalls.has(name) || !e.arguments.every(a=>safe(a,ctx,depth))) return BAD;
+        if(name==="GameOver") {
+            if(!gameResult || defs.has(name) || localNames.has(name) || e.arguments.length!==4 ||
+               !e.arguments.slice(2).every(arg=>spell(arg)==="false")) return BAD;
+            ctx.add(name);
+            return NEXT;
+        }
         // Imported actions are allowed only as statements. Never infer a
         // replacement cursor from another thread or replay its side effects.
         // Arguments have already been checked for reads of the old cursor.

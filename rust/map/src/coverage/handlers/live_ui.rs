@@ -561,7 +561,11 @@ pub(super) fn compile(
     };
     let publications = children::Publications {
         registrations: facts.registered.clone(),
-        cells: facts.cells.clone(),
+        cells: if w.get("projectedSlots").is_some() {
+            read(w, "projectedSlots")?
+        } else {
+            facts.cells.clone()
+        },
     };
     let parents = facts
         .resolve(candidates.clone(), dims.clone())

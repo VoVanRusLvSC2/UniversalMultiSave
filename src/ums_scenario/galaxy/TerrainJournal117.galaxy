@@ -1,0 +1,32 @@
+// A full-map operation supersedes all previous terrain overrides.
+// Keep actual geometry, since the calling field may be rebound later.
+bool ums117Base=true;
+bool ums117Lost;
+int ums117Count;
+region[256] ums117Area;
+point[256] ums117Lo;
+point[256] ums117Hi;
+bool[256] ums117Show;
+
+void UMS117_All(region area,bool visible) {
+    TerrainShowRegion(area,visible);
+    ums117Base=visible;
+    ums117Lost=false;
+    ums117Count=0;
+}
+
+void UMS117_Part(region area,bool visible) {
+    int i=ums117Count;
+    point lo;
+    point hi;
+    TerrainShowRegion(area,visible);
+    if (area==null) { return; }
+    lo=RegionGetBoundsMin(area);
+    hi=RegionGetBoundsMax(area);
+    if (lo==null || hi==null || i>=256) { ums117Lost=true; return; }
+    ums117Area[i]=area;
+    ums117Lo[i]=Point(PointGetX(lo),PointGetY(lo));
+    ums117Hi[i]=Point(PointGetX(hi),PointGetY(hi));
+    ums117Show[i]=visible;
+    ums117Count+=1;
+}

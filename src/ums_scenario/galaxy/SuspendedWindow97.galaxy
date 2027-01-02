@@ -1,0 +1,140 @@
+int UMSF97_Outside(int child,bool local) {
+    if (local) { return c_invalidDialogControlId; }
+    return child;
+}
+
+// Each saved surface is an actual prefix of a straight-line worker, ending
+// at a legal suspension point. Nested workers use the same parent token.
+bool UMSF97_Surface(string key,string recipe,int stops,int phase) {
+    string addr=UMSW97_Base(key);
+    int prior=UMSW97_Get(addr+"last");
+    int offset=UMSW97_Get(addr+"offset");
+    int n=prior;
+    int count=0;
+    int i=1;
+    int id=0;
+    int state;
+    int length;
+    string slot;
+    string shape;
+    if (phase==0) {
+        UMS_SaveInt(key+"N",n+1);
+        UMS_SaveInt(key+"offset",offset+1);
+    }
+    else {
+        n=UMS_LoadInt(key+"N")-1;
+        offset=UMS_LoadInt(key+"offset")-1;
+    }
+    if (n<0 || n>2048 || offset<0 || offset>2147483646-n || DataTableValueExists(true,addr+"invalid") ||
+        (phase==2 && (n!=prior || offset!=UMSW97_Get(addr+"offset")))) {
+        return UMSF75_Error(key,phase,"window count");
+    }
+    while (i<=n) {
+        slot=UMSW97_Slot(key,i);
+        if (phase!=1) { id=UMSW97_Window(key,i); }
+        if (phase==0) {
+            state=1+BoolToInt(id>0);
+            UMS_SaveInt(slot+"state",state);
+        }
+        else { state=UMS_LoadInt(slot+"state"); }
+        if (state<1 || state>2 || (phase!=1 && ((id>0)!=(state==2) || (id>0 && UMSW97_Token(key,id)!=i)))) {
+            return UMSF75_Error(slot,phase,"window identity");
+        }
+        if (state==2) {
+            count+=1;
+            shape=UMSF77_Shape(slot,id,phase);
+            length=StringLength(shape);
+            if (length<1 || length>StringLength(recipe) || (stops&(1<<length))==0 ||
+                StringSub(recipe,1,length)!=shape) { return UMSF75_Error(slot,phase,"suspended layout"); }
+            if (!UMSF77_Grid(slot,id,shape,"A",phase)) { return false; }
+        }
+        i+=1;
+    }
+    if (phase==0) { UMS_SaveInt(key+"live",count+1); }
+    else if (count+1!=UMS_LoadInt(key+"live")) { return UMSF75_Error(key,phase,"live count"); }
+    if ((count==0)!=(n==0) || (phase!=1 && count!=UMSW97_Get(addr+"live"))) {
+        return UMSF75_Error(key,phase,"live windows");
+    }
+    return true;
+}
+
+bool UMSF97_CheckLink(string key,int site,int child,int phase,bool exclusive) {
+    string field=key+"ref"+IntToString(site);
+    int token;
+    string slot;
+    if (phase==0) {
+        token=UMSW97_Borrow(key,child,site);
+        UMS_SaveInt(field,token+1);
+    }
+    else {
+        token=UMS_LoadInt(field)-1;
+        if (token<0 || token>=UMS_LoadInt(key+"N")) { return UMSF75_Error(field,phase,"binding range"); }
+        if (token>0) {
+            slot=UMSW97_Slot(key,token);
+            if (UMS_LoadInt(slot+"state")!=2 || StringLength(UMS_LoadString(slot+"shape77"))<=site) {
+                return UMSF75_Error(field,phase,"missing child");
+            }
+        }
+    }
+    if (phase!=1 && ((exclusive && child>0 && token==0) ||
+        (token>0 && UMSW97_Cell(UMSW97_Window(key,token),site)!=child) ||
+        (token==0 && UMSW97_Borrow(key,child,site)>0))) { return UMSF75_Error(field,phase,"binding"); }
+    return true;
+}
+
+bool UMSF97_Stage(string key) {
+    string addr=UMSW97_Base(key);
+    int old=UMSW97_Get(addr+"last");
+    int n=UMS_LoadInt(key+"N")-1;
+    int i=1;
+    int id;
+    string slot;
+    bool ok=true;
+    while (ok && i<=n) {
+        slot=UMSW97_Slot(key,i);
+        if (UMS_LoadInt(slot+"state")==2) {
+            id=UMSF77_Replace(slot,0);
+            if (id>0) { DataTableSetInt(true,addr+"new"+IntToString(i),id); }
+            if (id<=0 || DataTableGetString(true,"UMS.VerifyError")!="") { ok=false; }
+        }
+        i+=1;
+    }
+    if (!ok) {
+        while (i>1) {
+            i-=1;
+            slot=UMSW97_Slot(key,i);
+            if (UMS_LoadInt(slot+"state")==2) {
+                UMS_RegisterDialog(slot,UMSW97_Window(key,i));
+                id=UMSW97_Get(addr+"new"+IntToString(i));
+                if (id>0) {
+                    UMSF75_Retire(id,StringLength(UMS_LoadString(slot+"shape77")));
+                    DataTableValueRemove(true,UMSW75_Panel(id)+"shape");
+                    DataTableValueRemove(true,addr+"new"+IntToString(i));
+                }
+            }
+        }
+        return UMSF75_Error(key,3,"window allocation");
+    }
+    i=1;
+    while (i<=old) {
+        id=UMSW97_Window(key,i);
+        if (id>0) {
+            UMSW97_Clear(key,id);
+            UMSX_DialogDestroy(id);
+        }
+        i+=1;
+    }
+    i=1;
+    while (i<=n) {
+        id=UMSW97_Get(addr+"new"+IntToString(i));
+        if (id>0) {
+            UMSW97_Register(key,i,id);
+            DataTableValueRemove(true,addr+"new"+IntToString(i));
+        }
+        i+=1;
+    }
+    DataTableSetInt(true,addr+"last",n);
+    DataTableSetInt(true,addr+"offset",UMS_LoadInt(key+"offset")-1);
+    DataTableSetInt(true,addr+"live",UMS_LoadInt(key+"live")-1);
+    return true;
+}

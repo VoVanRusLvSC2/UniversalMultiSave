@@ -1,0 +1,73 @@
+// Only closed fields with no external aliases or release commands use
+// this path. Animation messages do not prove native destruction.
+string UMSV112_Key(string key,int depth) {
+    if (depth==0) { return key; }
+    return key+"Prior112_"+IntToString(depth);
+}
+
+void UMSV112_Capture(string key,actor value) {
+    int i=UMSV47_Find(value);
+    int n=0;
+    string target;
+    if (umsv47Lost || (value!=null && i==0)) {
+        DataTableSetString(true,"UMS.Block","Unknown point actor "+key);
+        return;
+    }
+    if (i==0) { UMS_SaveInt(key,0); }
+    while (i>0) {
+        if (n>=umsv47Top || i>umsv47Top || umsv65Owner[i]!=key ||
+            umsv47Kind[i]!=1 || umsv47Live[i]==null || umsv47Written[i]!=0) {
+            DataTableSetString(true,"UMS.Block","Invalid actor generation "+key);
+            return;
+        }
+        target=UMSV112_Key(key,n);
+        UMS_SaveString("Owner112_"+IntToString(i),target);
+        UMSV47_Save(target,umsv47Live[i]);
+        i=umsv112Prior[i];
+        n+=1;
+    }
+    UMS_SaveInt(key+"Count112",n);
+}
+
+bool UMSV112_Closed(string key) {
+    int n=UMS_LoadInt(key+"Count112");
+    int j=0;
+    int slot;
+    string target;
+    if (n<0 || n>2048 || libA55E0401_gf_GuiGet("I"+key+"Count112")!=IntToString(n)) { return false; }
+    if (n==0) { return UMS_LoadInt(key)==0 && UMSV47_Record(key); }
+    while (j<n) {
+        target=UMSV112_Key(key,j);
+        slot=UMS_LoadInt(target);
+        if (slot<=0 || !UMSV47_Record(target) || !UMSV58_Closed(target,1) ||
+            UMS_LoadString("Owner112_"+IntToString(slot))!=target) { return false; }
+        j+=1;
+    }
+    return true;
+}
+
+actor UMSV112_Load(string key) {
+    int remaining=UMS_LoadInt(key+"Count112");
+    int prior=0;
+    int i;
+    actor value=null;
+    string target;
+    if (!UMSV112_Closed(key)) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid actor generations "+key);
+        return null;
+    }
+    while (remaining>0) {
+        remaining-=1;
+        target=UMSV112_Key(key,remaining);
+        value=UMSV47_Load(target);
+        i=UMSV47_Find(value);
+        if (i==0 || umsv65Owner[i]!="" || !UMSV47_Matches(target,value)) {
+            DataTableSetString(true,"UMS.VerifyError","Actor generation mismatch "+target);
+            return null;
+        }
+        umsv65Owner[i]=key;
+        umsv112Prior[i]=prior;
+        prior=i;
+    }
+    return value;
+}

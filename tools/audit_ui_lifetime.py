@@ -10,8 +10,88 @@ import re
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
-from ums_scenario.frontend.recovery_ast import index, _parser_input, _query
+from ums_scenario.frontend.recovery_ast import index, _parser_input, _query, _tree_vm
 from ums_scenario.parser.lexer import tokens
+
+
+def dialog_trace(sources):
+    """Resolve implicit uses to source-local allocation sites, including unnamed children.
+
+    An array path identifies a family. Multiple publications at the same
+    allocation are left as alternatives, never selected by source order.
+    """
+    result=[]
+    for name,source in sorted(sources.items()):
+        if "DialogLastCreated" not in source:
+            continue
+        text=_parser_input(source)
+        raw=_tree_vm().get("umsDialogTrace")(text)
+        if raw is None:
+            raise ValueError(f"Cannot trace invalid Galaxy in {name}")
+        facts=json.loads(raw)
+        names=defaultdict(set)
+        for path,kind,owner in facts["owners"]:
+            if kind=="Dialog" and owner and owner.startswith("#"):
+                names[owner].add(path)
+        # A wrapper may produce a known cursor without being safe to replay.
+        # Keep observed assignments distinct from registered constructors.
+        origins={offset:owner for offset,owner,op,_ in facts["reads"]
+                 if op=="=" and owner.startswith("#")}
+        assigned=defaultdict(set)
+        for path,offset in facts["publications"]:
+            if offset in origins:
+                assigned[origins[offset]].add(path)
+        # Both getter and constructor positions come from the same JS AST.
+        extra=[m.start()+i+1 for i,m in enumerate(re.finditer(r"[^\u0000-\uffff]",text))]
+        lines=[i for i,c in enumerate(text) if c=="\n"]
+        def line(pos):
+            return bisect_right(lines,pos-bisect_right(extra,pos))+1
+        for offset,owner,op,fn in sorted(facts["reads"]):
+            site=int(owner[1:]) if owner.startswith("#") else None
+            result.append(dict(file=name,function=fn,line=line(offset),operation=op,
+                               constructorLine=None if site is None else line(site),
+                               constructorOffsetUTF16=site,fields=sorted(names[owner]),
+                               assignments=sorted(assigned[owner])))
+    return result
+
+
+def dialog_families(rows, reads):
+    """Group unresolved windows by explicit report edges, never by name prefix."""
+    controls={}
+    links=defaultdict(set)
+    dialogs={}
+    for row in rows:
+        parts=row.split("\t")
+        if len(parts)<4:
+            continue
+        tag,kind,field,value=parts[:4]
+        if kind=="Dialog" and tag=="Partial":
+            dialogs[field]=value
+        if kind!="Control":
+            continue
+        if tag in {"Supported","Partial","Blocked","Unsupported"}:
+            if field in controls:
+                raise ValueError(f"Duplicate control status for {field}")
+            controls[field]=tag
+        if tag in {"LiveOwnerCheck","LiveControl48","BuilderControl49","WindowEdge49",
+                   "ChildPresence48","ProjectedChild48","CursorOwner49","BranchOwner49",
+                   "SplitChild48","ExistingOwner52","SharedOwnerCheck","GraphControl49"}:
+            links[value].add(field)
+    uses=defaultdict(list)
+    for read in reads:
+        candidates=set(read["fields"]) | set(read["assignments"])
+        if len(candidates)==1 and read["constructorOffsetUTF16"] is not None:
+            uses[next(iter(candidates))].append(read)
+    result=[]
+    for field,reason in sorted(dialogs.items()):
+        sites=uses[re.sub(r"\[i[0-9]+\]","[]",field)]
+        origins={(s["file"],s["constructorOffsetUTF16"]) for s in sites}
+        good=sorted(k for k in links[field] if controls.get(k)=="Supported")
+        pending=sorted(links[field].difference(good))
+        result.append(dict(field=field,reason=reason,sites=len(origins),reads=len(sites),
+                           operations=sorted({s["operation"] for s in sites if s["operation"]!="="}),
+                           supportedChildren=good,unverifiedChildren=pending))
+    return result
 
 
 def ui_evidence(sources, rows):
@@ -196,9 +276,17 @@ if __name__=="__main__":
     parser.add_argument("report",type=Path)
     parser.add_argument("sources",nargs="+",type=Path,help="Original script and optional resolved includes")
     parser.add_argument("--packed-script",type=Path,help="Generated MapScript.galaxy from the same build")
+    parser.add_argument("--dialog-trace",type=Path,help="Write implicit dialog reads and their constructor sites as JSON")
+    parser.add_argument("--dialog-families",type=Path,help="Write unresolved windows, implicit uses and linked control status as JSON")
     args=parser.parse_args()
     sources={str(path):path.read_text("utf-8-sig") for path in args.sources}
     rows=args.report.read_text("utf-8-sig").splitlines()
+    if args.dialog_trace or args.dialog_families:
+        reads=dialog_trace(sources)
+        if args.dialog_trace:
+            args.dialog_trace.write_text(json.dumps(reads,indent=2,ensure_ascii=False),encoding="utf-8")
+        if args.dialog_families:
+            args.dialog_families.write_text(json.dumps(dialog_families(rows,reads),indent=2,ensure_ascii=False),encoding="utf-8")
     evidence=ui_evidence(sources,rows)
     if args.packed_script:
         total,targets=staged_destinations(args.packed_script.read_text("utf-8-sig"))

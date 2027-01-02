@@ -181,6 +181,11 @@ void UMSX_Layout(string k,int id,int p,bool save) {
             if (DataTableGetBool(true,m+"F")) { UMS_SaveInt(k+"full",2); }
             else { UMS_SaveInt(k+"full",1); }
         }
+        // A stock child with a tracked constructor and explicit placement
+        // starts unstretched. An unset native FullDialog is not readable.
+        else if (DataTableValueExists(true,m) && DataTableValueExists(true,"UMS.ctor."+IntToString(id)) && UMSX_StandardControl(id)) {
+            UMS_SaveInt(k+"full",1);
+        }
         if (!DataTableValueExists(true,m)) { uxUnknown+=1; return; }
         parent=DataTableGetInt(true,m+"P");
         v=DataTableGetString(true,m);

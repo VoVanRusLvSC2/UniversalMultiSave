@@ -25,3 +25,16 @@ pub(crate) fn delimiters(words: Words) -> Result<Vec<usize>, String> {
     stack.finish().map_err(|e| e.to_string())?;
     Ok(pairs)
 }
+
+// Constructor discovery starts at a publication and walks back from
+// the closing parenthesis. Keep forward-only scans on delimiters().
+pub(crate) fn paired_delimiters(words: Words) -> Result<Vec<usize>, String> {
+    let mut pairs = delimiters(words)?;
+    for i in 0..pairs.len() {
+        let close = pairs[i];
+        if close > i {
+            pairs[close] = i;
+        }
+    }
+    Ok(pairs)
+}

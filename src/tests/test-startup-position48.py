@@ -102,6 +102,7 @@ install(vm,galaxy("StartupPosition48"))
 install(vm,galaxy("StockPosition"))
 vm.eval("""
 let c_maxPlayers=5,c_triggerControlTypePanel=6,c_playerTypeUser=1,c_playerStatusActive=1;
+globalThis.c_triggerControlTypeButton=12;
 let bag={}, bank={}, kind=6, x=10;
 const IntToString=String,StringToInt=v=>parseInt(v)||0,StringWord=(s,i)=>s.split(" ")[i-1]||"";
 const PlayerType=p=>1,PlayerStatus=p=>p===2?0:1,DialogControlGetType=()=>kind;
@@ -110,6 +111,7 @@ const UMS_LoadBool=k=>!!bank[k],UMS_LoadString=k=>bank[k]||"";
 const DataTableGetString=(_,k)=>bag[k],DataTableSetString=(_,k,v)=>bag[k]=v;
 const DataTableValueExists=(_,k)=>k in bag,UMS_GetMappedPlayer=p=>p===3?4:p===4?3:p;
 const DialogControlIsFullDialog=(_,p)=>p===3,UMSX_StandardControl=()=>false;
+function UMSX_LayoutKey(id,p){return id+"-"+p;}
 const DialogControlGetRelativeControl=()=>0, DialogControlGetAnchor=()=>0;
 const DialogControlGetOffsetX=(_,p)=>p===4?x:0,DialogControlGetOffsetY=()=>-20;
 function expect(v,msg){if(!v)throw Error(msg)}
@@ -162,7 +164,9 @@ else:
     raise AssertionError("Missing size checks")
 vm.eval("""
 bag["UMS.xml.44"]="UI/Body";
-const DialogControlGetWidth=(_,p)=>p*10,DialogControlGetHeight=(_,p)=>p+1;
+const DataTableGetInt=(_,k)=>bag[k]||0;
+const DialogControlGetWidth=(id,p)=>{if(id===72)throw Error("inherited width");return p*10;};
+const DialogControlGetHeight=(id,p)=>{if(id===72)throw Error("inherited height");return p+1;};
 function DataTableSetInt(_,k,v){bag[k]=v}
 function sizeTest(phase){return UMSF49_SizedPanel("A",44,"UI/Body",phase)}
 bank={ALive:true,ASeats48:27,Au1Type:7,Au3Type:7,Au4Type:7,
@@ -180,6 +184,28 @@ bank.Au3W=30;
 expect(!sizeTest(2),"wrong seat");
 """)
 print("PASS record field size, computed sibling paths, alias rejection and mapped readback")
+
+vm.eval("""
+const savedPanel=bank;
+kind=12;bag["UMS.xml.72"]="UI/Slot";bag["UMS.ctor.72"]=3;
+function slotSize(phase){return UMSF50_SizedControl("S",72,"UI/Slot",phase,12)}
+for(let i=0;i<100;i++){
+    bank={SLive:true,SSeats48:27,Su1Type:13,Su3Type:13,Su4Type:13,
+        Su1full:1,Su3full:1,Su4full:2,Su1pos:"0 0 0 -20",Su3pos:"0 0 10 -20"};
+    expect(slotSize(0)&&slotSize(1)&&slotSize(2),"inherited dimensions");
+    expect(bank.Su3Size53===1&&!bank.Su2Size53,"seat membership");
+    delete bank.Su3Size53;
+    expect(!slotSize(1),"lost inheritance");
+    bank.Su3Size53=1;bank.Su3HasW=true;
+    expect(!slotSize(1),"conflicting explicit size");
+    delete bank.Su3HasW;
+    bag["UMS.ui.72.4W"]=0;
+    expect(!slotSize(2)&&!slotSize(0),"new or incomplete dimensions");
+    delete bag["UMS.ui.72.4W"];
+}
+bank=savedPanel;kind=6;
+""")
+print("PASS inherited stock button dimensions, partial writes and mapped overrides x100")
 
 # Native factories use the same roster but have no XML path and cannot
 # legitimately be missing, even before restore starts.
@@ -221,7 +247,6 @@ except ValueError:
 else:
     raise AssertionError("button accepted panel guard")
 vm.eval("""
-globalThis.c_triggerControlTypeButton=12;
 kind=12;bag["UMS.xml.44"]="UI/Body";
 bank={ALive:true,ASeats48:27,Au1Type:13,Au3Type:13,Au4Type:13,
       Au1full:1,Au3full:1,Au4full:2,Au1pos:"0 0 0 -20",Au3pos:"0 0 10 -20"};
@@ -240,7 +265,6 @@ expect(!UMSF49_ButtonState("A",44,"UI/Body",1),"panel in button record");
 
 vm.eval("""
 function DataTableSetBool(_,key,v){bag[key]=v;}
-function UMSX_LayoutKey(id,p){return id+"-"+p;}
 function UMSX_LayoutParent(key,parent){bag[key+"P"]=parent;}
 x=0;
 UMSX_StockPosition47(44);

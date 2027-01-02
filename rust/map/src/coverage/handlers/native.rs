@@ -63,7 +63,9 @@ mod staged;
 pub(super) mod startup;
 mod ui;
 pub(super) struct Linking {
+    pub menu: Option<crate::gui::document::menu::Menu>,
     pub provider_windows: Vec<provider_windows::Recipe>,
+    pub provider_scripts: Vec<String>,
     pub startup: startup::Startup,
     pub dispatched: HashSet<String>,
     pub xml_owners: super::layouts::Linked,
@@ -205,6 +207,10 @@ impl Module {
             wait_report.push_str(row);
             wait_report.push('\n');
         }
+        // The frame plan knows which steps retain the label. Only the
+        // completed field review can certify its child key for preflight.
+        let workers =
+            ums_galaxy::frames::scroll(&self.output.runtime.frames.script, &wait_report, &review)?;
         let expanded = Expanded {
             phase: self.phase,
             hooks,
@@ -222,7 +228,7 @@ impl Module {
             code: self.output.code,
             load,
             adapter,
-            workers: self.output.runtime.frames.script,
+            workers,
             events: self.event_runtime,
             cinema: self.cinema.as_ref().map(|_| self.linking.campaign),
             films: self.linking.campaign,
@@ -251,7 +257,13 @@ impl Module {
                 &mut self.output.runtime.frames.script,
             ];
             docs.extend(self.includes.iter_mut().map(|(_, code)| code));
-            ums_galaxy::transfer::cleanup::lower(&schedule.fields, &tracked, &mut docs)?
+            let conditional = strings(&self.media["conditional"])?;
+            ums_galaxy::transfer::cleanup::lower(
+                &schedule.fields,
+                &tracked,
+                &conditional,
+                &mut docs,
+            )?
         };
         let branches = ui.builders.bind_branches(self, &mut schedule)?;
         let dialogs = dialog_proofs::Dialogs::collect(self, ast, &ui, &schedule)?;
@@ -290,9 +302,14 @@ impl Module {
                 .script
                 .insert_str(0, ums_galaxy::transfer::voices::cursor::CODE);
         }
-        let ordered = ui
-            .projected
-            .ordered(self, ast, &schedule, &mut ui.existing)?;
+        let mut ordered = ui.projected.ordered(
+            self,
+            ast,
+            &schedule,
+            &mut ui.existing,
+            &mut ui.builders,
+            &dialogs,
+        )?;
         // Apply both sets of offsets against the same source revision.
         // Wait cursors and UI observers may prepend new worker functions.
         ordered.mark_layouts(
@@ -435,6 +452,25 @@ impl Module {
         let mut checks = strings(&self.triggers["callbackChecks"])?;
         let mut hooks = Hooks::new();
         let mut schema = Schema::default();
+        let terrain = if self.camera_sites > 0
+            && self.vision.restore.contains(&"UMSR47_LoadVision();")
+            && !self
+                .includes
+                .iter()
+                .any(|(_, s)| s.contains("TerrainShowRegion"))
+        {
+            ums_galaxy::transfer::region_helpers::effects::install(
+                &mut self.output.code,
+                &mut self.output.runtime.frames.script,
+                &mut self.presentation.repaint,
+                &mut report,
+                &mut schema,
+                &mut checks,
+                &mut hooks,
+            )?
+        } else {
+            None
+        };
         let speed = ums_galaxy::transfer::speed::plan(
             self.effect_sources(),
             &mut schema,
@@ -495,10 +531,135 @@ impl Module {
             &self.entry.source,
             &schedule,
             &excluded,
+            &mut ui.projected,
+            &mut ui.builders,
+            &dialogs,
+            &registered.control_callbacks,
         )? {
             schema.add("panel-grid-77", &[Value::Text(entry.clone())]);
             report.push(entry);
         }
+        for entry in
+            ui.builders
+                .sequences(frames, &self.entry.source, &schedule, &excluded, &dialogs)?
+        {
+            schema.add("window-sequence-111", &[Value::Text(entry.clone())]);
+            report.push(entry);
+        }
+        let drawings = ui.builders.streams(
+            &self.entry.source,
+            &self.output.code,
+            frames,
+            &self.linking,
+            &ui.shared.notes,
+            &mut ui.existing,
+            &mut ui.projected,
+            &schedule,
+            &excluded,
+            &dialogs,
+        )?;
+        let dynamic = drawings.iter().map(|s| s.owner.clone()).collect();
+        ordered.extend_drawings(drawings, &mut self.output.code, frames)?;
+        let stable = schedule
+            .fields
+            .iter()
+            .filter(|f| {
+                f.kind == "Dialog"
+                    && (ui.projected.retained_owner(&f.path) || ui.existing.retained_owner(&f.path))
+            })
+            .map(|f| f.path.clone())
+            .collect();
+        let pins = schedule
+            .fields
+            .iter()
+            .filter(|f| {
+                let p = &f.path;
+                f.kind == "Control"
+                    && ui.existing.kind(p) == Some("Control")
+                    && ui.existing.drawing_candidate(p)
+                    && ui.existing.codec(p) == "existing-v1"
+                    && !excluded.contains(p.split(['[', '.']).next().unwrap())
+                    && !schedule.branches.contains_key(p)
+                    && !self.linking.sparse.contains(p)
+            })
+            .map(|f| f.path.clone())
+            .collect();
+        ui.existing.pinned = ums_galaxy::transfer::seat_windows::stream::pin::install(
+            &mut self.output.code,
+            frames,
+            &pins,
+            &stable,
+            &dynamic,
+            &schedule
+                .fields
+                .iter()
+                .filter_map(|f| {
+                    let [(a, n), (b, m)] = f.axes.as_slice() else {
+                        return None;
+                    };
+                    if a != "i0" || b != "i1" {
+                        return None;
+                    }
+                    Some((f.path.clone(), (n.parse().ok()?, m.parse().ok()?)))
+                })
+                .collect(),
+        )?;
+        if std::env::var_os("UMS_WINDOW_PROOF_TRACE").is_some() {
+            eprintln!("cell owners: {stable:?}, dynamic={dynamic:?}, candidates={pins:?}");
+        }
+        for pin in ui.existing.pinned.values() {
+            schema.add(
+                "startup-cells-128",
+                &[Value::Text(pin.note()), Value::Text(pin.code())],
+            );
+        }
+        let eligible = schedule
+            .fields
+            .iter()
+            .filter_map(|f| {
+                let [(a, n)] = f.axes.as_slice() else {
+                    return None;
+                };
+                let p = &f.path;
+                if a != "i0"
+                    || f.kind != "Dialog"
+                    || ui.existing.kind(p) != Some("Dialog")
+                    || !ui.existing.drawing_candidate(p)
+                    || excluded.contains(p.split(['[', '.']).next()?)
+                    || dialogs.get(p).is_some()
+                    || schedule.branches.contains_key(p)
+                    || self.linking.sparse.contains(p)
+                {
+                    return None;
+                }
+                let width = n.parse().ok()?;
+                (1..=64).contains(&width).then_some((p.clone(), width))
+            })
+            .collect();
+        ordered.episodes(
+            &self.entry.source,
+            &mut self.output.code,
+            frames,
+            &eligible,
+            &mut ui.existing,
+        )?;
+        let stable_portraits =
+            ui.projected
+                .pinned_portraits(&self.entry.source, &self.output.code, frames)?;
+        for p in &stable_portraits {
+            schema.add(
+                "portrait-binding-129",
+                &[Value::Text(p.note()), Value::Text(p.code())],
+            );
+        }
+        for link in ui.existing.references.values() {
+            schema.add(
+                "draw-reference-125",
+                &[Value::Text(link.note()), Value::Text(link.code())],
+            );
+        }
+        ui.existing.bind_mirrors(plan, &mut ui.projected)?;
+        ui.projected.bind_mirrors(plan)?;
         for cursor in cursors {
             schema.add("wait-dialog-cursor-70", &[Value::Text(cursor)]);
         }
@@ -517,6 +678,18 @@ impl Module {
         }
         for signature in &provider.signatures {
             schema.add("provider-window-52", &[Value::Text(signature.clone())]);
+        }
+        if provider
+            .signatures
+            .iter()
+            .any(|s| s.starts_with("Published131\t"))
+        {
+            schema.add(
+                "private-modal-132",
+                &[Value::Text(ums_galaxy::keys::fingerprint(
+                    &self.output.runtime.frames.script,
+                ))],
+            );
         }
         for signature in ordered.signatures() {
             schema.add("ordered-widgets-50", &[Value::Text(signature)]);
@@ -598,13 +771,22 @@ impl Module {
                 continue;
             }
             let key = format!("umsConfig47_{index}");
-            let code = include_str!("../../../../../src/ums_scenario/galaxy/PrivatePhase.galaxy")
-                .replace("@id", &key)
-                .replace("@var", path);
+            let observed = ums_galaxy::transfer::private_phase::observe(
+                &mut self.output.runtime.frames.script,
+                &self.output.code,
+                &mut report,
+                path,
+                &key,
+            )?;
+            let code = ums_galaxy::transfer::private_phase::template(&key, path);
             self.output.runtime.frames.script.push('\n');
             self.output.runtime.frames.script.push_str(&code);
             schema.add(
-                "private-phase",
+                if observed {
+                    "provider-phase-118"
+                } else {
+                    "private-phase"
+                },
                 &[Value::Text(path.clone()), Value::Text(key.clone())],
             );
             hooks.entry("install".into()).or_default().extend([
@@ -704,6 +886,16 @@ impl Module {
             &self.references.banks,
             self.effect_sources(),
         )?;
+        let session = ums_galaxy::transfer::banks::session::Session::collect(
+            &profiles,
+            &schedule.fields,
+            self.references.banks.len(),
+            self.effect_sources(),
+            &self.linking.provider_scripts,
+        )?;
+        if let Some(signature) = session.signature() {
+            schema.add("bank-session-122", &[Value::Text(signature)]);
+        }
         let receipts = receipts::Receipts::new(
             plan,
             inv,
@@ -724,8 +916,10 @@ impl Module {
                     schema.add("dialog-proof", &[Value::Text(tag.into())]);
                 }
             }
-            if matches!(f.kind.as_str(), "sound" | "TimerWindow" | "Cutscene")
-                && plan.absent.contains(&f.path)
+            if matches!(
+                f.kind.as_str(),
+                "sound" | "TimerWindow" | "Cutscene" | "Objective"
+            ) && plan.absent.contains(&f.path)
             {
                 schema.add("empty-handle", &[Value::Text(f.path.clone())]);
             }
@@ -795,7 +989,47 @@ impl Module {
                     plan.cleanup_actors.insert(f.path.clone(), *kind);
                     schema.add("cleanup-actor-58", &[Value::Text(receipt.clone())]);
                     report.push(receipt.clone());
-                    defaults.push(format!("Supported\tactor\t{}\tCleanup-only actor. Factory, host or point, transform journal, removal and replay handle checked. Rendered animation phase estimated.", f.path));
+                    if matches!(
+                        *kind,
+                        ums_galaxy::transfer::cleanup::POINT_HISTORY
+                            | ums_galaxy::transfer::cleanup::CHOICE
+                    ) {
+                        use ums_galaxy::transfer::cleanup::{
+                            CHOICE, CHOICE_VERDICT, POINT_ESTIMATE, POINT_VERDICT,
+                        };
+                        let verdict = if *kind == CHOICE {
+                            CHOICE_VERDICT
+                        } else {
+                            POINT_VERDICT
+                        };
+                        defaults.push(format!("Supported\tactor\t{}\t{verdict}", f.path));
+                        report.push(format!(
+                            "EstimatedVisual\tactor\t{}\t{POINT_ESTIMATE}",
+                            f.path
+                        ));
+                    } else if matches!(
+                        *kind,
+                        ums_galaxy::transfer::cleanup::MASK_POINT
+                            | ums_galaxy::transfer::cleanup::MASK_MODEL
+                    ) {
+                        use ums_galaxy::transfer::cleanup::{MASK_ESTIMATE, MASK_VERDICT};
+                        defaults.push(format!("Supported\tactor\t{}\t{MASK_VERDICT}", f.path));
+                        report.push(format!(
+                            "EstimatedVisual\tactor\t{}\t{MASK_ESTIMATE}",
+                            f.path
+                        ));
+                    } else if *kind == ums_galaxy::transfer::cleanup::POOL {
+                        use ums_galaxy::transfer::cleanup::{POINT_ESTIMATE, POOL_VERDICT};
+                        defaults.push(format!("Supported\tactor\t{}\t{POOL_VERDICT}", f.path));
+                        report.push(format!(
+                            "EstimatedVisual\tactor\t{}\t{POINT_ESTIMATE}",
+                            f.path
+                        ));
+                    } else if *kind == ums_galaxy::transfer::cleanup::ATTACHED {
+                        defaults.push(format!("Supported\tactor\t{}\tAttached model. Live generations, host, socket, transforms and current binding checked. Expired hosts omitted.", f.path));
+                    } else {
+                        defaults.push(format!("Supported\tactor\t{}\tCleanup-only actor. Factory, host or point, transform journal, removal and replay handle checked. Rendered animation phase estimated.", f.path));
+                    }
                     continue;
                 }
                 if let Some(film) = plan.owned_films.get(&f.path) {
@@ -1050,8 +1284,32 @@ impl Module {
         let modules = world.emit(bindings, strings(&self.region_fields["helpers"])?);
         report.extend(modules.report);
         lines.extend(modules.lines);
+        lines.extend(terrain);
         if !plan.cleanup_actors.is_empty() {
             lines.push(ums_galaxy::transfer::cleanup::CODE.into());
+            if plan
+                .cleanup_actors
+                .values()
+                .any(|&v| v == ums_galaxy::transfer::cleanup::POINT_HISTORY)
+            {
+                lines.push(ums_galaxy::transfer::cleanup::POINT_CODE.into());
+            }
+            if plan.cleanup_actors.values().any(|&v| {
+                matches!(
+                    v,
+                    ums_galaxy::transfer::cleanup::MASK_POINT
+                        | ums_galaxy::transfer::cleanup::MASK_MODEL
+                )
+            }) {
+                lines.push(ums_galaxy::transfer::cleanup::MASK_CODE.into());
+            }
+            if plan
+                .cleanup_actors
+                .values()
+                .any(|&v| v == ums_galaxy::transfer::cleanup::ATTACHED)
+            {
+                lines.push(ums_galaxy::transfer::cleanup::ATTACHED_CODE.into());
+            }
             if self.output.runtime.frames.script.contains("UMSV63_Owner(") {
                 lines.push(ums_galaxy::transfer::cleanup::SHARED_CODE.into());
             }
@@ -1087,6 +1345,19 @@ impl Module {
         ui.shared
             .install(&mut router, &mut lines, &mut checks, &mut report)?;
         ui.projected.install(&mut lines, &mut checks, &mut report)?;
+        if !stable_portraits.is_empty() {
+            install_helper(
+                &mut lines,
+                ums_galaxy::transfer::seat_windows::stream::portrait::RUNTIME,
+            );
+            for p in &stable_portraits {
+                lines.push(p.code());
+                report.push(p.note());
+                checks.push(p.call(1));
+                hooks.entry("capture".into()).or_default().push(p.call(0));
+                hooks.entry("restore".into()).or_default().push(p.call(2));
+            }
+        }
         ordered.install(
             &mut lines,
             &mut checks,
@@ -1129,7 +1400,19 @@ impl Module {
                     if let Some(window) = dialogs.get(&row.path) {
                         return window.emit(plan, row);
                     }
-                    return dialogs.child(row, ui.step(self, plan, row, setup.index_controls)?);
+                    let mut out =
+                        dialogs.child(row, ui.step(self, plan, row, setup.index_controls)?)?;
+                    // UMSW48_ValidControl checks this presence before the
+                    // worker may resolve its key, including non-clickable art.
+                    if row.phase == ums_galaxy::transfer::Phase::Save
+                        && registered.indexed_borrows.contains(&row.path)
+                    {
+                        out.code.insert_str(
+                            0,
+                            &format!(r#"UMS_SaveBool(k+"UILive",{}>0); "#, row.field),
+                        );
+                    }
+                    return Ok(out);
                 }
                 let code = match row.kind.as_str() {
                     "timer" => surface::timer(plan, row, clocks.private.contains(&row.path)),
@@ -1175,7 +1458,7 @@ impl Module {
         }
         report.extend(ui.staged.verify_slots(&pipeline, &body, &checks)?);
         report.extend(control_proofs::verified(self, &ui, &pipeline, &body)?);
-        ui.certify_delayed(self, &dialogs, &pipeline, &body, &mut report)?;
+        ui.certify_delayed(self, &dialogs, &pipeline, &mut body, &mut report)?;
         for line in &mut body.lines {
             if line == "void UMS_AutoPrepare() {" {
                 *line = "void UMS_AutoPrepareFields() {".into();
@@ -1183,8 +1466,28 @@ impl Module {
         }
         lines.extend(body.lines);
         checks.extend(body.checks);
-        report.extend(body.report);
+        ui::append_transfers(&mut report, body.report);
         schedule::append_defaults(&mut report, defaults);
+        ums_galaxy::transfer::banks::link(
+            &profiles,
+            &schedule.fields,
+            &mut report,
+            &mut lines,
+            &mut hooks,
+        );
+        session.link(&profiles, &mut report, &mut lines, &mut hooks, &mut checks);
+        ums_galaxy::transfer::provider_clock::install(
+            &mut self.output.runtime.frames.script,
+            &mut report,
+            &provider.captions,
+        )?;
+        ums_galaxy::transfer::provider_clock::sheets::install(
+            &mut self.output.runtime.frames.script,
+            &mut report,
+            &self.linking.provider_scripts,
+            &self.output.notes,
+            &self.output.runtime.frames.notes,
+        )?;
         let mut readback = std::mem::take(&mut self.linking.xml_owners.readback);
         readback.extend(ui.registered.readback);
         readback.extend(provider.readback);

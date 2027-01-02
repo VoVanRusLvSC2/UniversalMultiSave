@@ -68,3 +68,53 @@ bool UMSF49_Decoration(string key,int id,int parent,int kind,bool before) {
     else { DataTableSetString(true,"UMS.VerifyError","Control "+key+" P"+IntToString(p)+" "+issue); }
     return false;
 }
+
+// Only for labels whose text is never read back by game logic. The renderer
+// owns the glyph cursor. The scenario owns the caption and its deadline.
+bool UMSF96_Caption(string key,int id,int parent,int kind,bool before) {
+    int p=1;
+    int q;
+    int seats;
+    string k;
+    string stamp;
+    fixed duration;
+    fixed left;
+    if (!UMSF49_Decoration(key,id,parent,kind,before)) { return false; }
+    if (UMS_LoadInt(key+"Raw48")==1) { return true; }
+    seats=UMS_LoadInt(key+"Seats48");
+    while (p<c_maxPlayers) {
+        if ((seats&(1<<p))!=0) {
+            k=key+"u"+IntToString(p)+"Prop";
+            // Legacy UMS12 captions have neither clock field. Retain the
+            // normal replay for them, but reject a partially saved pair.
+            if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+k+"Timed55") &&
+                !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"Left55")) {
+                p+=1;
+                continue;
+            }
+            duration=UMS_LoadReal(k+"134217728");
+            left=UMS_LoadReal(k+"Left55");
+            if ((UMS_LoadInt(k)&(67108864|134217728))!=(67108864|134217728) ||
+                !UMS_LoadBool(k+"67108864") || !UMS_LoadBool(k+"Timed55") ||
+                !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"Left55") ||
+                left<0.0 || left>duration) {
+                if (before) { DataTableSetString(true,"UMS.Block","Missing caption clock "+k); }
+                else { DataTableSetString(true,"UMS.VerifyError","Missing caption clock "+k); }
+                return false;
+            }
+            if (!before) {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                    stamp="UMS.ui."+IntToString(id)+"."+IntToString(q)+"PropWrite55";
+                    if (!DataTableValueExists(true,stamp) ||
+                        DataTableGetFixed(true,stamp)!=UMSX_WriteoutTime()-(duration-left)) {
+                        DataTableSetString(true,"UMS.VerifyError","Caption deadline "+k);
+                        return false;
+                    }
+                }
+            }
+        }
+        p+=1;
+    }
+    return true;
+}

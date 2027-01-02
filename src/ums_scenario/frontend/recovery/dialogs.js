@@ -1,6 +1,6 @@
 // Project a straight-line window constructor. Never replay a handler prefix,
 // an arbitrary helper, or a setter on a handle from another window.
-function umsDialogBuilders(source, withChildren=false, recordFields=null, stamped=recordFields!==null, presetScalars="[]", profileOnly=false, allowCopies=false, relativeFields="[]", externalNames="[]", listClaims="{}", scrollClaims="{}") {
+function umsDialogBuilders(source, withChildren=false, recordFields=null, stamped=recordFields!==null, presetScalars="[]", profileOnly=false, allowCopies=false, relativeFields="[]", externalNames="[]", listClaims="{}", scrollClaims="{}", listCells="{}") {
     const file=umsAnalysisFile("MapScript.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -17,6 +17,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     // Map and include proofs both supply typed, non-escaping leaves. Only
     // stamped includes may defer constructor arguments to their journal.
     const membersAllowed=new Set(recordFields!==null ? JSON.parse(recordFields) : []);
+    const listSiblings=new Map(Object.entries(JSON.parse(listCells)));
     const imports=new Set(JSON.parse(externalNames));
     const anchors=new Set(JSON.parse(relativeFields)), deferredWindows=[];
     const presetSlots=new Set([...membersAllowed,...JSON.parse(presetScalars)]);
@@ -205,7 +206,9 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         const block=branch ? original : umsWindowStatements(original,expr,call,tag,text,locals,shadow);
         const refresh=!stamped && !branch && withChildren && refreshLoop(original,locals);
         const setup=refresh ? new Set([...controls,"libNtve_gf_SetDialogItemTintColor",
-            "libNtve_gf_SetDialogItemRenderPriority"]) : controls;
+            "libNtve_gf_SetDialogItemRenderPriority"]) : withChildren && !stamped && !branch ?
+            new Set([...controls,"libNtve_gf_SetDialogItemRenderPriority",
+                "libNtve_gf_SetDialogItemEditorValue"]) : controls;
         const declarations=new Set(), values=new Map(), initialized=new Set();
         // The wait compiler rebuilds temporary panels at the recorded
         // phase, before it resumes companion workers. A second owner here
@@ -475,7 +478,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         }
         function capturedCaption(n, action) {
             const args=action.arguments;
-            if (!stamped || !withChildren || !genericEvents || counter ||
+            if (!withChildren || !genericEvents || counter ||
                 call(action)!=="libNtve_gf_CreateDialogItemLabel" || args.length!==10 ||
                 tag(args[8])!=="FalseKeyword" || !available("StringToText") ||
                 call(args[6])!=="TextTimeFormat" || !available("TextTimeFormat") ||
@@ -490,6 +493,13 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             if (binary(bind)!=="=" || !last(bind.right,"DialogControlLastCreated")) return false;
             const id=text(bind.left);
             if (!bindable(id) || id.includes("[") || locals.has(id.split(".")[0]) || writes.get(id)!==1)
+                return false;
+            // A direct record factory has no caller stack on load. The
+            // evaluated caption is already saved by the named stock label.
+            if (!stamped && (!membersAllowed.has(owner) || !membersAllowed.has(id) ||
+                !last(args[0],"DialogLastCreated") || branch || suspends || aliases.size ||
+                tag(args[6].arguments[1])!=="Identifier" ||
+                !fn.parameters.some(p=>text(p.name)===text(args[6].arguments[1]) && text(p.type)==="int")))
                 return false;
             captions.add(args[6]);
             edits.push(args[6]);
@@ -553,6 +563,17 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                 !fresh || !last(args[0],"DialogControlLastCreated"))) return false;
             if (name==="libNtve_gf_SetDialogItemRotation" &&
                 (args.length!==3 || !args.slice(1).every(stable) || !handles.has(path(args[0])))) return false;
+            // A direct edit box needs an explicit initial value. Require
+            // the constructor itself immediately before the cursor write.
+            if (!stamped && name==="libNtve_gf_SetDialogItemEditorValue") {
+                const index=block.indexOf(n), make=index>0 && expr(block[index-1]);
+                if (!make || call(make)!=="DialogControlCreate" || make.arguments.length!==2 ||
+                    text(make.arguments[1])!=="c_triggerControlTypeEditBox" ||
+                    position.get(n)!==position.get(block[index-1])+1 ||
+                    !last(make.arguments[0],"DialogLastCreated") || !membersAllowed.has(owner) ||
+                    args.length!==3 || tag(args[1])!=="StringLiteral" ||
+                    !last(args[0],"DialogControlLastCreated") || !last(args[2],"PlayerGroupAll")) return false;
+            }
             if (!setup.has(name) || !args.slice(1).every(pure)) return false;
             if (!controls.has(name) && (args.length!==3 || !fresh || !last(args[0],"DialogControlLastCreated") ||
                 !last(args[2],"PlayerGroupAll") || !stable(args[1]))) return false;
@@ -688,6 +709,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             if (!available("DialogCreate") || !ctor.arguments.every(pure)) continue;
             if (!direct && !branch && withChildren && !stamped && genericEvents) {
                 const context={tag,text,expr,call,binary,available,stable,collisions,bindable,writes,lastEscapes,locals,external};
+                repeated.images(original,position.get(n),context);
                 const art=umsDecoratedPrefix(original,position.get(n),context);
                 if(!art) {
                     const candidate=umsPublishedArtwork(original,position.get(n),context);
@@ -702,17 +724,39 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     continue;
                 }
             }
-            const boundAt=direct ? i : bindingAfter(i,block.length,false);
+            let boundAt=direct ? i : bindingAfter(i,block.length,false);
             if (boundAt<0) continue;
+            // A stock image changes the control cursor only. Keep the
+            // authored order and require a named image on this exact window
+            // before accepting a deferred window assignment.
+            const firstImage=boundAt;
+            if (!direct && !stamped && withChildren && !branch && genericEvents) {
+                while (call(expr(block[boundAt]))==="libNtve_gf_CreateDialogItemImage") {
+                    const image=expr(block[boundAt]), child=expr(block[boundAt+1]);
+                    if (image.arguments.length!==12 || !last(image.arguments[0],"DialogLastCreated") ||
+                        !image.arguments.slice(1).every(stable) || binary(child)!=="=" ||
+                        !last(child.right,"DialogControlLastCreated") || tag(child.left)!=="Identifier" ||
+                        !scalar.has(text(child.left)) || writes.get(text(child.left))!==1 ||
+                        locals.has(text(child.left)) || collisions.has(text(child.left))) break;
+                    boundAt+=2;
+                    const full=expr(block[boundAt]);
+                    if (call(full)==="DialogControlSetFullDialog" && full.arguments.length===3 &&
+                        last(full.arguments[0],"DialogControlLastCreated") && last(full.arguments[1],"PlayerGroupAll") &&
+                        ["TrueKeyword","FalseKeyword"].includes(tag(full.arguments[2]))) boundAt++;
+                }
+            }
             const bind=expr(block[boundAt]);
             if (binary(bind)!=="=" || (!direct && !last(bind.right,"DialogLastCreated"))) continue;
             const key=path(bind.left);
             if (!key || (key.includes("[") && !(stamped && membersAllowed.has(key))) || locals.has(key.split(".")[0])) continue;
+            if (firstImage!==boundAt && (!scalar.has(key) || writes.get(key)!==1 || collisions.has(key) ||
+                position.get(block[boundAt])-position.get(block[i])!==boundAt-i)) continue;
             // The deferred edge proof is scalar. Never silently omit a
             // setter from a literal slot of an indexed window family.
             if (key.includes("[") && block.slice(i+1,boundAt).some(stmt=>
                 call(expr(stmt))==="DialogSetPositionRelative")) continue;
             owner=key;
+            if (firstImage!==boundAt && !block.slice(firstImage,boundAt).every(n=>operation(n))) continue;
             for (let j=i+1;j<boundAt;j++) {
                 const action=expr(block[j]);
                 if (call(action)==="DialogSetPositionRelative") {
@@ -721,7 +765,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                 }
             }
             const before=new Map(values), ready=new Set(initialized);
-            let stop=boundAt+1, valid=true;
+            let stop=boundAt+1, valid=true, gameplay=null;
             while (stop<block.length) {
                 const next=block[stop], a=expr(next);
                 if (call(a)==="DialogCreate" || call(a?.right)==="DialogCreate") break;
@@ -747,6 +791,29 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     break;
                 }
                 if (fresh && scrollBoundary(stop)) break;
+                // A draw for gameplay between two controls runs only in the
+                // original handler. Never spend another random number on
+                // restore. The next label and the entire recipe must be
+                // independent of its destination.
+                if (!gameplay && !profileOnly && !stamped && withChildren && !branch && fresh &&
+                    binary(a)==="=" && tag(a.left)==="Identifier" &&
+                    call(a.right)==="RandomInt" && available("RandomInt") &&
+                    !external.has("RandomInt") &&
+                    a.right.arguments.length===2 && a.right.arguments.every(x=>
+                        tag(x)==="NumericLiteral" && /^\d+$/.test(text(x))) &&
+                    Number(text(a.right.arguments[0]))<=Number(text(a.right.arguments[1])) &&
+                    stop+1<block.length && call(expr(block[stop+1]))==="libNtve_gf_CreateDialogItemLabel") {
+                    const target=text(a.left);
+                    if(!locals.has(target) && !external.has(target) && !shadow.has(target) &&
+                       !collisions.has(target) && !handles.has(target) && target!==key &&
+                       file.statements.some(n=>tag(n)==="VariableDeclaration" &&
+                           text(n.name)===target && text(n.type)==="int" && !n.modifiers?.length)) {
+                        gameplay=target;
+                        edits.push(next);
+                        stop++;
+                        continue;
+                    }
+                }
                 if (fresh && priorPlacement(stop-1)) {
                     priorWrites.add(next);
                     edits.push(next);
@@ -775,6 +842,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     return value.trim();
                 });
                 const body=parts.join("\n    ");
+                if(gameplay && (body.includes(gameplay) || prefix.some(s=>s.includes(gameplay)))) continue;
                 const dimension=stamped && !branch && !direct && !suspends && !changes.length &&
                     position.get(block[stop-1])-position.get(block[i])===stop-1-i ?
                     umsOwnerDimensions(ctor,block.slice(i+1,stop),
@@ -1014,8 +1082,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     for (const fn of functions) {
         if(!text(fn.body).includes("DialogCreate") && !(preset && fn.body.statements.some(s=>preset.get(expr(s))))) continue;
         visit(fn);
-        if (stamped && withChildren && genericEvents)
-            umsConditionalWindows(fn,visit,{tag,text,call,binary,expr,shadow,collisions,bindable,writes,create,windows,controls});
+        if (withChildren && genericEvents && (stamped || (!profileOnly && text(fn.body).includes("DialogControlAddItem"))))
+            umsConditionalWindows(fn,visit,{tag,text,call,binary,expr,shadow,collisions,bindable,writes,create,windows,controls,listSiblings},!stamped);
     }
     const presets={};
     for (const [id,family] of presetFamilies) {
@@ -1025,6 +1093,9 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         presets[id]=[family.helper,[...family.members.keys()],family.links];
     }
     for (const key of ambiguous) recipes.delete(key);
+    const copies=repeated.result();
+    if (!stamped && withChildren && genericEvents)
+        repeated.installImages(copies,{ambiguous,refs,recipes,children,shadow,imports});
     const dialogs=Object.fromEntries(recipes);
     if (!withChildren) return JSON.stringify(dialogs);
     for (const [id,[key]] of children) if (!recipes.has(key)) children.delete(id);
@@ -1278,5 +1349,5 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     for(const key of Object.keys(artPrivate)) {
         if(publishedArt.has(key)) dialogs[key]=artRecipes.get(key);
     }
-    return JSON.stringify({journalLabels:Object.fromEntries(pendingLabels),windowInputs:Object.fromEntries(windowInputs),scrollWindows,retainedWindows,conditionalWindows,layerRows,journalRows,detachedRows,selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
+    return JSON.stringify({journalLabels:Object.fromEntries(pendingLabels),windowInputs:Object.fromEntries(windowInputs),scrollWindows,retainedWindows,conditionalWindows,layerRows,journalRows,detachedRows,selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:copies,deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
 }

@@ -208,31 +208,74 @@ impl<'a> Script<'a> {
             if tag != "RetainedWindow50"
                 || kind != "Dialog"
                 || trigger != "1"
-                || !callback.starts_with("UMSW_Run")
+                || callback.is_empty()
             {
                 return Err(format!("Invalid indexed window {parent}"));
             }
-            let cells = crate::transfer::builder_surfaces::records::indexed::replay(
+            let recipe = builder(&self.index, self.words, &key, false)?;
+            let mut cells = crate::transfer::builder_surfaces::records::indexed::replay(
                 parent,
-                builder(&self.index, self.words, &key, false)?,
+                recipe,
                 self.index.get(callback)?,
+                self.rows,
             )
-            .filter(|r| {
-                r.names().join(",") == roster
-                    && r.checked(parent, self.rows)
-                    && r.slots_match(self.rows)
-            })
+            .filter(|r| r.names().join(",") == roster && r.checked(parent, self.rows))
             .ok_or_else(|| format!("Indexed constructor mismatch {parent}"))?;
+            if !recipe.contains(&"for") {
+                let save = self.index.get(SAVE)?;
+                for field in cells
+                    .fields
+                    .keys()
+                    .filter(|k| k.ends_with("[i0]"))
+                    .cloned()
+                    .collect::<Vec<_>>()
+                {
+                    let key = format!("\"{}\"", binding_key(&field, "Control"));
+                    let mut bounds=save.windows(14).filter_map(|s|match s {
+                        ["i0","=","0",";","while","(","i0","<",size,")","{","k","=",quoted]
+                            if *quoted==key => size.parse::<usize>().ok(),
+                        _=>None,
+                    });
+                    if bounds
+                        .next()
+                        .and_then(|size| cells.literal_extent(&field, size))
+                        .is_none()
+                        || bounds.next().is_some()
+                    {
+                        return Err(format!("Invalid or repeated literal extent {field}"));
+                    }
+                }
+            }
+            if !cells.slots_match(self.rows) {
+                return Err(format!("Indexed slot type mismatch {parent}"));
+            }
+            if recipe.contains(&"for")
+                && !callback.starts_with("UMSW_Run")
+                && !cells.fields.keys().any(|path| cells.shape(path).is_some())
+            {
+                return Err(format!("Missing indexed loop worker {parent}"));
+            }
             dependency(
                 self.words,
                 "indexed family guard",
                 galaxy!("ConditionalRaw57"),
             )?;
             retirement(self.words, self.rows, parent, cells.names(), &cells.keys())?;
-            for guard in cells.guards(parent) {
+            for guard in cells
+                .guards(parent)
+                .into_iter()
+                .chain(cells.unused_guards())
+            {
                 self.require(CHECK, &format!("if(!{guard}){{return false;}}"), parent)?;
             }
             for (field, size) in &cells.fields {
+                if let Some((height, width)) = cells.shape(field) {
+                    let ck = binding_key(field, "Control");
+                    let head = format!(
+                        r#"i0=0;while(i0<{height}){{i1=0;while(i1<{width}){{k="{ck}"+"_"+IntToString(i0)+"_"+IntToString(i1);"#
+                    );
+                    self.require(SAVE, &head, field)?;
+                }
                 if field.ends_with("[i0]") {
                     let ck = binding_key(field, "Control");
                     let head = format!(r#"i0=0;while(i0<{size}){{k="{ck}"+"_"+IntToString(i0);"#);
@@ -488,6 +531,10 @@ impl<'a> Script<'a> {
         if kind != "Dialog"
             || binding_key(path, kind) != key
             || (!occupied.contains(path)
+                && !self
+                    .rows
+                    .iter()
+                    .any(|r| r.starts_with(&format!("OrderedStream123\tDialog\t{path}\t")))
                 && !self.rows.contains(&format!(
                     "Partial\tDialog\t{path}\tUI-only builder and live controls"
                 )))
@@ -818,6 +865,7 @@ pub fn verify_linked(words: &[&str], rows: &[String]) -> Check<()> {
                     | "RetainedWindow50"
                     | "PresenceWindow50"
                     | "FamilyHistory50"
+                    | "RepeatedFactory61"
                     | "PairHistory50"
             )
         )

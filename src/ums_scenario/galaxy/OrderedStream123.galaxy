@@ -1,0 +1,245 @@
+// The same window can acquire additional rows in later actions. Capture
+// each allocation at its source, then resolve names from the actual handles.
+string UMSO123_Base(int parent) {
+    return "UMS.draw123."+IntToString(parent)+".";
+}
+
+void UMSO123_Open(int parent) {
+    if (parent>0) { DataTableSetInt(true,UMSO123_Base(parent),0); }
+}
+
+int UMSO126_Window(int parent) {
+    if (parent>0 && DataTableValueExists(true,UMSO123_Base(parent))) { return parent; }
+    return c_invalidDialogId;
+}
+
+int UMSO126_Item(int parent) {
+    string addr=UMSO123_Base(parent);
+    int n;
+    if (UMSO126_Window(parent)<=0) { return c_invalidDialogControlId; }
+    n=DataTableGetInt(true,addr);
+    if (n<1) { return c_invalidDialogControlId; }
+    return DataTableGetInt(true,addr+IntToString(n-1));
+}
+
+void UMSO123_Add(int parent,int child,int kind) {
+    string addr=UMSO123_Base(parent);
+    int n;
+    if (parent<=0 || !DataTableValueExists(true,addr)) { return; }
+    n=DataTableGetInt(true,addr);
+    if (n<0 || n>=4096 || child<=0 || DialogControlGetDialog(child)!=parent || DialogControlGetType(child)!=kind) {
+        DataTableSetInt(true,addr,-1);
+        return;
+    }
+    DataTableSetInt(true,addr+IntToString(n),child);
+    DataTableSetInt(true,addr+"at"+IntToString(child),n+1);
+    DataTableSetInt(true,addr,n+1);
+}
+
+void UMSO123_Drop(int parent,int child) {
+    string addr=UMSO123_Base(parent);
+    string reverse=addr+"at"+IntToString(child);
+    int i;
+    int n;
+    int next;
+    if (parent<=0 || child<=0 || !DataTableValueExists(true,reverse)) { return; }
+    i=DataTableGetInt(true,reverse);
+    n=DataTableGetInt(true,addr);
+    if (i<1 || i>n || DataTableGetInt(true,addr+IntToString(i-1))!=child) {
+        DataTableSetInt(true,addr,-1);
+        return;
+    }
+    DataTableValueRemove(true,reverse);
+    while (i<n) {
+        next=DataTableGetInt(true,addr+IntToString(i));
+        DataTableSetInt(true,addr+IntToString(i-1),next);
+        DataTableSetInt(true,addr+"at"+IntToString(next),i);
+        i+=1;
+    }
+    DataTableValueRemove(true,addr+IntToString(n-1));
+    DataTableSetInt(true,addr,n-1);
+}
+
+int UMSO123_Count(string key,int id,int phase) {
+    string addr=UMSO123_Base(id);
+    int n=0;
+    int j=0;
+    if (phase==0) {
+        if (id>0) {
+            if (!DataTableValueExists(true,addr)) { return -1; }
+            n=DataTableGetInt(true,addr);
+        }
+        UMS_SaveInt(key+"Order123",n+1);
+    }
+    else {
+        n=UMS_LoadInt(key+"Order123")-1;
+        if (phase==1 && !UMSF49_WindowRecord(key)) { return -1; }
+        if (!UMS_LoadBool(key+"Live") && n!=0) { return -1; }
+        if (phase==3 && ((id>0)!=UMS_LoadBool(key+"Live") ||
+            (id>0 && (!DataTableValueExists(true,addr) || DataTableGetInt(true,addr)!=n || !UMSF49_VerifyWindow(key,id))))) { return -1; }
+    }
+    if (n<0 || n>4096) { return -1; }
+    while (j<n) {
+        DataTableValueRemove(true,"UMS.slot123."+key+IntToString(j));
+        j+=1;
+    }
+    return n;
+}
+
+bool UMSO123_Bind(string key,int parent,int n,string slot,int child,int kind,int phase,int mode) {
+    string addr=UMSO123_Base(parent);
+    string ref;
+    int index=0;
+    int record;
+    if (phase==0) {
+        if (child>0) {
+            if (parent<=0 || !DataTableValueExists(true,addr+"at"+IntToString(child))) { return false; }
+            index=DataTableGetInt(true,addr+"at"+IntToString(child));
+            if (index<=0) { return false; }
+        }
+        UMS_SaveInt(slot+"Index123",index+1);
+    }
+    else { index=UMS_LoadInt(slot+"Index123")-1; }
+    if (index<0 || index>n) { return false; }
+    if (phase==1 && mode==3 && index>0 && UMS_LoadInt(key+"anon123_"+IntToString(index-1)+"Raw48")!=kind+2) { return false; }
+    if (phase==1 && mode!=3) {
+        if (mode==0) {
+            record=UMS_LoadInt(slot+"Raw48");
+            if ((index==0 && record!=1) || (index>0 && record!=kind+2)) { return false; }
+        }
+        else {
+            if (mode==1) { record=UMS_LoadInt(slot+"Child"); }
+            else { record=UMS_LoadInt(slot+"Slots47"); }
+            if ((index==0 && record!=1) || (index>0 && (record<2 || (mode==1 && record!=2)))) { return false; }
+        }
+    }
+    if (index==0) {
+        return phase==1 || phase==2 || child<=0;
+    }
+    if (phase==0 || phase==3) {
+        if (child<=0 || DataTableGetInt(true,addr+IntToString(index-1))!=child || DialogControlGetType(child)!=kind) { return false; }
+    }
+    ref="UMS.slot123."+key+IntToString(index-1);
+    if (DataTableValueExists(true,ref)) { return false; }
+    DataTableSetString(true,ref,slot);
+    DataTableSetInt(true,ref+"kind",kind);
+    DataTableSetInt(true,ref+"mode",mode);
+    return true;
+}
+
+int UMSO123_Value(string slot,int parent) {
+    int index=UMS_LoadInt(slot+"Index123")-2;
+    if (index<0) { return c_invalidDialogControlId; }
+    return DataTableGetInt(true,UMSO123_Base(parent)+IntToString(index));
+}
+
+// A projected control can keep its older, still-visible siblings under
+// Old.* aliases. Use their actual ordinals instead of drawing them twice.
+bool UMSO123_Old(string key,int parent,int n,string slot,int kind,int phase,bool publish) {
+    string head="UMS48.old."+slot;
+    string target;
+    string field;
+    int count=0;
+    int i=1;
+    int child;
+    if (phase==0) {
+        if (DataTableValueExists(true,head)) { count=DataTableGetInt(true,head); }
+    }
+    else { count=UMS_LoadInt(slot+"Old48")-1; }
+    if (count<0 || count>512) { return false; }
+    if (publish) { DataTableSetInt(true,head,count); }
+    while (i<=count) {
+        target=slot+"Old."+IntToString(i);
+        field=head+"."+IntToString(i);
+        if (publish) {
+            child=UMSO123_Value(target,parent);
+            DataTableSetInt(true,field,child);
+            UMSX_Key(target,0,child);
+        }
+        else {
+            child=0;
+            if ((phase==0 || phase==3) && DataTableValueExists(true,"UMS.key."+target)) {
+                child=DataTableGetInt(true,"UMS.key."+target);
+                if (!DataTableValueExists(true,field) || DataTableGetInt(true,field)!=child) { return false; }
+            }
+            if (!UMSO123_Bind(key,parent,n,target,child,kind,phase,0)) { return false; }
+        }
+        i+=1;
+    }
+    return true;
+}
+
+bool UMSO123_Draw(string key,int parent,int n,int phase) {
+    int i=0;
+    int child;
+    int kind;
+    string addr=UMSO123_Base(parent);
+    string ref;
+    string slot;
+    bool hidden;
+    int mode;
+    if (phase==2) { UMSO123_Open(parent); }
+    while (i<n) {
+        ref="UMS.slot123."+key+IntToString(i);
+        hidden=!DataTableValueExists(true,ref);
+        mode=0;
+        if (hidden) { slot=key+"anon123_"+IntToString(i); }
+        else {
+            slot=DataTableGetString(true,ref);
+            mode=DataTableGetInt(true,ref+"mode");
+            if (mode==3) {
+                slot=key+"anon123_"+IntToString(i);
+                hidden=true;
+                mode=0;
+            }
+        }
+        child=0;
+        if (phase==0 || phase==3) {
+            child=DataTableGetInt(true,addr+IntToString(i));
+            if (child<=0 || DialogControlGetDialog(child)!=parent) { return false; }
+            kind=DialogControlGetType(child);
+            if (hidden) { DataTableSetInt(true,"UMS.ordered."+slot,child); }
+        }
+        else if (hidden) { kind=UMS_LoadInt(slot+"Raw48")-2; }
+        else { kind=DataTableGetInt(true,ref+"kind"); }
+        if (kind!=c_triggerControlTypeLabel && kind!=c_triggerControlTypeButton &&
+            kind!=c_triggerControlTypeImage && kind!=c_triggerControlTypeCheckBox && kind!=c_triggerControlTypePanel &&
+            (hidden || (kind!=c_triggerControlTypeListBox && kind!=c_triggerControlTypeProgressBar))) { return false; }
+        if (phase==2) { DataTableValueRemove(true,"UMS.ordered."+slot); }
+        if (mode!=0 && (phase==1 || phase==3)) {
+            if (!UMSF49_SeatRecord(slot,child,parent,kind,phase==1,kind+2)) { return false; }
+        }
+        else if (!UMSF50_OrderedChild(phase,parent,true,slot,child,kind,hidden)) { return false; }
+        if (phase==2) {
+            child=DataTableGetInt(true,"UMS.ordered."+slot);
+            UMSO123_Add(parent,child,kind);
+            if (DataTableGetInt(true,addr)!=i+1) { return false; }
+        }
+        i+=1;
+    }
+    return true;
+}
+
+void UMSO123_Forget(int id) {
+    string addr=UMSO123_Base(id);
+    string site;
+    int n;
+    if (id<=0) { return; }
+    if (DataTableValueExists(true,addr)) {
+        n=DataTableGetInt(true,addr);
+        while (n>0) {
+            n-=1;
+            site=addr+IntToString(n);
+            DataTableValueRemove(true,addr+"at"+IntToString(DataTableGetInt(true,site)));
+            UMSL47_ForgetControl(DataTableGetInt(true,site));
+            DataTableValueRemove(true,site);
+        }
+        DataTableValueRemove(true,addr);
+    }
+}
+
+void UMSO123_Retire(int id) {
+    if (id<=0) { return; }
+    UMSO123_Forget(id);
+    UMSX_DialogDestroy(id);
+}

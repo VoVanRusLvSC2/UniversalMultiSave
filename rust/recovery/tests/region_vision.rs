@@ -25,6 +25,7 @@ fn fixture() -> String {
         .unwrap()
         .unwrap();
     assert!(region_helpers::vision::bind(&mut observer.header, field));
+    ums_galaxy::vision::rectangles::attach(&mut observer.state, &[field, "known"].into()).unwrap();
     let plan = rectangle(
         field,
         &[id.to_string()],
@@ -63,6 +64,7 @@ fn javascript(source: &str) -> String {
             let initial = match kind {
                 "int" => Some("0"),
                 "bool" => Some("false"),
+                "string" => Some("\"\""),
                 "region" | "revealer" | "point" => Some("null"),
                 _ => None,
             };

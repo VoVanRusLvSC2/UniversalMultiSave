@@ -2,6 +2,299 @@ use super::*;
 use ums_recovery::query::Policy;
 
 #[test]
+fn group_selector_is_observed_only_after_unconditional_empty_initialization() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+    let tools = frontend(&root).unwrap();
+    let mut compiler = Compiler::new(&tools).unwrap();
+    let mut ast = Analysis {
+        frontend: &tools,
+        worker: &mut compiler.worker,
+        cache: &compiler.cache,
+        policy: Policy::Memory,
+    };
+    let source = r#"unitgroup gv_team;
+trigger gt_Zone;
+bool gt_Zone_Func(bool testConds, bool runActions){return true;}
+void InitGlobals(){gv_team = UnitGroupEmpty();}
+void InitMap(){
+    InitGlobals();
+    gt_Zone=TriggerCreate("gt_Zone_Func");
+    TriggerAddEventUnitRangePoint(gt_Zone, UnitRefFromUnit(UnitGroupUnit(gv_team,1)), PointFromId(7), 2.0, true);
+}"#;
+    let mut run = |s: &str| {
+        ast.selectors_with_points(s, s.into(), String::new(), &[], &[8], Some(&[7]))
+            .unwrap()
+    };
+    let (code, script, _, entries) = run(source);
+    assert_eq!(entries.len(), 1, "{code}");
+    assert!(code.contains("UMSE50_Unit1(gv_team,1)"));
+    assert!(script
+        .contains("UMSX_TriggerAddEventUnitRangePoint(handler,selector,center,radius,enters)"));
+    assert!(script.contains("umse50Empty1=value==null"));
+    let created = source
+        .replace("unitgroup gv_team;", "unitgroup gv_team; int[4] gv_limits;")
+        .replace("UnitRangePoint", "UnitCreated")
+        .replace(
+            "gv_team,1",
+            "libNtve_gf_ConvertUnitToUnitGroup(EventUnit()),gv_limits[0]",
+        )
+        .replace("PointFromId(7), 2.0, true", r#""Train", null"#);
+    let (observed, worker, _, bindings) = run(&created);
+    assert_eq!(bindings.len(), 1, "{observed}");
+    assert!(observed
+        .contains("UMSE50_Unit1(libNtve_gf_ConvertUnitToUnitGroup(EventUnit()),gv_limits[0])"));
+    assert!(
+        worker.contains("TriggerAddEventUnitCreated(handler,selector,abilityFilter,unitFilter)")
+    );
+    for bad in [
+        created.replace("[0]", "[4]"),
+        created.replace("EventUnit()", "OtherUnit()"),
+        created.replace("gv_limits[0]", "NextIndex()"),
+        created.replace("\"Train\"", "WhichAbility()"),
+        created.replace("null", "WhichType()"),
+        format!("{created} unit EventUnit(){{return null;}}"),
+        format!("{created} void F(){{int gv_limits;}}"),
+    ] {
+        assert!(run(&bad).3.is_empty(), "{bad}");
+    }
+    for changed in [
+        source.replace("PointFromId(7)", "PointFromId(8)"),
+        source.replace("InitGlobals();", ""),
+        source.replace(
+            "InitGlobals();",
+            "InitGlobals(); UnitGroupAdd(gv_team,UnitFromId(2));",
+        ),
+        source.replace("gv_team,1", "gv_team,Pick()"),
+        source.replace("UnitGroupEmpty()", "GetGroup()"),
+        source.replace("InitGlobals();", "InitGlobals(); TriggerDestroy(gt_Zone);"),
+    ] {
+        assert!(run(&changed).3.is_empty(), "{changed}");
+    }
+}
+
+#[test]
+fn event_timer_local_requires_a_unique_capture_and_bounded_comparisons() {
+    use ums_recovery::analysis::triggers::Startup;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+    let tools = frontend(&root).unwrap();
+    let mut compiler = Compiler::new(&tools).unwrap();
+    let mut ast = Analysis {
+        frontend: &tools,
+        worker: &mut compiler.worker,
+        cache: &compiler.cache,
+        policy: Policy::Memory,
+    };
+    let source = r#"timer[3] gv_pool;
+trigger gt_Watch;
+bool gt_Watch_Func(bool testConds, bool runActions){
+    timer sampled;
+    if(testConds && EventTimer()!=gv_pool[1]){return false;}
+    sampled=EventTimer();
+    if(sampled==gv_pool[2]){return true;}
+    return false;
+}
+void InitGlobals(){
+    int i;
+    for(i=0; i<3; i+=1){gv_pool[i]=TimerCreate();}
+}
+void InitMap(){
+    InitGlobals();
+    gt_Watch=TriggerCreate("gt_Watch_Func");
+    TriggerAddEventTimer(gt_Watch,null);
+}"#;
+    let mut run = |s: String| {
+        ast.startup(
+            s,
+            Startup {
+                timers: vec!["gv_pool[3]".into()],
+                observe_timers: true,
+                filters: true,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
+    let good = run(source.into());
+    assert_eq!(
+        good["filters"]["gt_Watch"],
+        serde_json::json!(["gv_pool[i0]"]),
+        "{good}"
+    );
+    for change in [
+        "sampled=EventTimer(); sampled=EventTimer();",
+        "sampled=EventTimer(); Store(sampled);",
+        "if(runActions){sampled=EventTimer();}",
+        "if(sampled==gv_pool[1]){return false;} sampled=EventTimer();",
+    ] {
+        assert!(
+            run(source.replace("sampled=EventTimer();", change))["triggers"]
+                .get("gt_Watch")
+                .is_none()
+        );
+    }
+    assert!(run(source.replace("gv_pool[2]", "gv_pool[3]"))["triggers"]
+        .get("gt_Watch")
+        .is_none());
+}
+
+#[test]
+fn placed_unit_region_requires_both_manifest_entries_and_one_live_owner() {
+    use ums_galaxy::events::rewind;
+    use ums_recovery::analysis::triggers::Startup;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+    let tools = frontend(&root).unwrap();
+    let mut compiler = Compiler::new(&tools).unwrap();
+    let mut ast = Analysis {
+        frontend: &tools,
+        worker: &mut compiler.worker,
+        cache: &compiler.cache,
+        policy: Policy::Memory,
+    };
+    let source = r#"trigger gt_Watch;
+bool gt_Watch_Func(bool testConds, bool runActions){return true;}
+void gt_Watch_Init(){
+    gt_Watch=TriggerCreate("gt_Watch_Func");
+    TriggerAddEventUnitRegion(gt_Watch, UnitRefFromUnit(UnitFromId(42)), RegionFromId(7), false);
+}
+void InitMap(){gt_Watch_Init();}"#;
+    let facts = ast
+        .rewind_with_placements(source, vec![], vec![7], vec![42])
+        .unwrap();
+    let units = ["42".to_owned()].into();
+    let listeners = rewind::placed(&facts, &units);
+    assert_eq!(
+        listeners,
+        [(
+            "UnitRegion".into(),
+            "gt_Watch".into(),
+            "42".into(),
+            ", RegionFromId(7), false".into(),
+            false
+        )]
+    );
+    assert!(rewind::placed(&facts, &Default::default()).is_empty());
+    let startup = |regions| Startup {
+        regions,
+        listeners: listeners.clone(),
+        ..Default::default()
+    };
+    let proven = ast.startup(source.into(), startup(vec![7])).unwrap();
+    assert_eq!(proven["triggers"]["gt_Watch"][3][0][2], "42", "{proven}");
+    let wrong = ast.startup(source.into(), startup(vec![8])).unwrap();
+    assert!(wrong["triggers"].get("gt_Watch").is_none());
+    let patch = rewind::plan(
+        "",
+        vec!["gt_Watch".into()],
+        facts,
+        &listeners,
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(patch.code.contains(
+        "TriggerAddEventUnitRegion(gt_Watch,UnitRefFromUnit(u), RegionFromId(7), false)"
+    ));
+    assert!(patch.code.contains("u!=umsrLast0"));
+    for bad in [
+        source.replace("RegionFromId(7)", "RegionFromId(8)"),
+        source.replace("RegionFromId(7)", "RegionFromId(GetId())"),
+        source.replace("RegionFromId(7)", "gv_dynamic"),
+        source.replace(", false);", ", gv_enter);"),
+        format!("{source} void Retire(){{TriggerDestroy(gt_Watch);}}"),
+        format!("{source} region RegionFromId(int i){{return null;}}"),
+    ] {
+        let facts = ast
+            .rewind_with_placements(&bad, vec![], vec![7], vec![42])
+            .unwrap();
+        assert!(rewind::placed(&facts, &units).is_empty(), "{bad}");
+    }
+    let range = source
+        .replace("UnitRegion", "UnitRange")
+        .replace("RegionFromId(7)", "UnitFromId(77), 1.25");
+    let facts = ast
+        .rewind_with_placements(&range, vec![], vec![], vec![42, 77])
+        .unwrap();
+    assert!(rewind::placed(&facts, &units).is_empty());
+    let listeners = rewind::placed(&facts, &["42".into(), "77".into()].into());
+    assert_eq!(listeners.len(), 1);
+    let opts = Startup {
+        listeners: listeners.clone(),
+        units: vec![42, 77],
+        observe_ranges: true,
+        ..Default::default()
+    };
+    let proven = ast.startup(range.clone(), opts).unwrap();
+    assert_eq!(proven["triggers"]["gt_Watch"][3][0][2], "42", "{proven}");
+    let patch = rewind::plan(
+        "",
+        vec!["gt_Watch".into()],
+        facts,
+        &listeners,
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(patch
+        .code
+        .contains("TriggerAddEventUnitRange(gt_Watch,UnitRefFromUnit(u),center, 1.25, false)"));
+    assert!(patch
+        .code
+        .contains("(u!=umsrLast0 || center!=umsrLast0Center)"));
+    assert!(patch.code.contains("center=UMS_Placed(77);"));
+    for bad in [
+        range.replace("UnitFromId(77)", "UnitFromId(78)"),
+        range.replace("UnitFromId(77)", "UnitFromId(42)"),
+        range.replace("UnitFromId(77)", "CurrentCenter()"),
+        range.replace("1.25", "gv_radius"),
+    ] {
+        let facts = ast
+            .rewind_with_placements(&bad, vec![], vec![], vec![42, 77])
+            .unwrap();
+        assert!(facts.3.is_empty(), "{bad}");
+    }
+}
+
+#[test]
+fn editor_bank_requires_an_unreferenced_uninitialized_declaration() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+    let tools = frontend(&root).unwrap();
+    let mut compiler = Compiler::new(&tools).unwrap();
+    let ast = Analysis {
+        frontend: &tools,
+        worker: &mut compiler.worker,
+        cache: &compiler.cache,
+        policy: Policy::Memory,
+    };
+    let collect = |main: &str, original: &str, published: &str| {
+        crate::gui::storage::collect(
+            &ast,
+            "<TriggerData/>",
+            main,
+            vec![published.into()],
+            Default::default(),
+            vec![],
+            &[main.into(), original.into()],
+        )
+        .unwrap()
+        .plan
+        .unused
+    };
+    let map =
+        "const int N=6; bank[N+1] gv_profiles; bank gv_active; void Use(){ Read(gv_active); }";
+    assert_eq!(collect(map, "", ""), ["gv_profiles".to_string()].into());
+    let reader = "void Resume(){ Read(gv_profiles[1]); }";
+    for (before, after) in [(reader, ""), ("", reader), (reader, reader)] {
+        assert!(collect(map, before, after).is_empty());
+    }
+    for extra in [
+        reader,
+        "void Write(){ gv_profiles[2]=BankLastCreated(); }",
+        r#"void Lookup(){ Find("gv_profiles"); }"#,
+    ] {
+        assert!(collect(&format!("{map} {extra}"), "", "").is_empty());
+    }
+    assert!(collect("bank gv_file=BankLastCreated();", "", "").is_empty());
+}
+
+#[test]
 fn placement_journal_spans_map_and_workers_and_rejects_missing_callbacks() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
     let tools = frontend(&root).unwrap();
@@ -115,6 +408,26 @@ fn dormant_actions_require_an_unreferenced_callback_in_both_sources() {
     let source = "int gv_slot = c_invalidDialogControlId; void gf_show(int p){gv_slot=p;}";
     let live = "void InitMap(){gf_show(7);}";
     let names = Default::default();
+    let inert = "int gv_slot; void InitMap(){gv_slot=c_invalidDialogControlId; gv_slot=gv_slot;}";
+    let proof = ast.dormant_widgets(inert, &names, &[]).unwrap();
+    assert_eq!(
+        proof.vacant.get("gv_slot").map(String::as_str),
+        Some("Control")
+    );
+    for replacement in [
+        "gv_slot=other;",
+        "gv_slot=DialogControlLastCreated();",
+        "Consume(gv_slot=gv_slot);",
+    ] {
+        let changed = inert.replace("gv_slot=gv_slot;", replacement);
+        assert!(
+            ast.dormant_widgets(&changed, &names, &[])
+                .unwrap()
+                .vacant
+                .is_empty(),
+            "{changed}"
+        );
+    }
     let unused = ast.dormant_widgets(source, &names, &[]).unwrap();
     assert!(unused.unused.contains("gf_show"));
     for (export, libraries) in [
@@ -192,6 +505,85 @@ fn editor_event_pairing_and_shadowing() {
     assert_eq!(duplicate, events.code);
     assert!(events.runtime.is_empty());
     assert!(events.diagnostics.contains("ambiguous"));
+}
+
+#[test]
+fn region_batch_joins_script_fields_with_aliased_trigger_owners() {
+    let temp = tempfile::tempdir().unwrap();
+    let folder = temp.path().join("Arena.SC2Map");
+    fs::create_dir(&folder).unwrap();
+    let script = r#"bool gv_first;
+region[3] gv_ring;
+trigger gt_Enter;
+trigger[2] gv_slots;
+int gv_count;
+void Bind(trigger owner) {
+    gv_count = (gv_count + 1);
+    gv_slots[gv_count] = owner;
+}
+void Toggle(bool flag) {
+    if (gv_slots[1] != null) { TriggerEnable(gv_slots[1],flag); }
+}
+bool gt_Enter_Func(bool testConds, bool runActions) {return true;}
+void InitGlobals() { gv_first = true; }
+void InitMap() {
+    InitGlobals();
+    gt_Enter = TriggerCreate("gt_Enter_Func");
+    TriggerEnable(gt_Enter,false);
+}
+void OpenArena() {
+    if (gv_first) {
+        gv_ring[1] = RegionRect(1.0,2.0,3.0,4.0);
+        TriggerAddEventUnitRegion(gt_Enter,null,gv_ring[1],true);
+        gv_ring[2] = RegionRect(5.0,6.0,7.0,8.0);
+        TriggerAddEventUnitRegion(gt_Enter,null,gv_ring[2],true);
+        gv_first = false;
+    }
+    Bind(gt_Enter);
+}
+"#;
+    for (name, data) in [
+        ("MapInfo", ""),
+        ("ComponentList.SC2Components", "<Components/>"),
+        ("DocumentInfo", "<DocInfo/>"),
+        (
+            "Triggers",
+            r#"<TriggerData><Root><Item Type="Trigger" Id="A"/></Root>
+        <Element Type="Trigger" Id="A"><Identifier>Enter</Identifier></Element></TriggerData>"#,
+        ),
+        ("MapScript.galaxy", script),
+    ] {
+        fs::write(folder.join(name), data).unwrap();
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+    let run = || {
+        let project = Project::plan(
+            &folder,
+            crate::project::Options {
+                players: Some(vec![1]),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        compile(&project, Path::new("unused"), &root, temp.path()).unwrap()
+    };
+    let module = run();
+    assert_eq!(module.regions.batches.batches.len(), 1);
+    assert_eq!(module.regions.batches.regions.len(), 2);
+    assert!(module.triggers["dispatch"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|entry| entry[0] == "gv_slots" && entry[2] == serde_json::json!(["gt_Enter"])));
+    fs::write(
+        folder.join("MapScript.galaxy"),
+        script.replace(
+            "Bind(gt_Enter);",
+            "Bind(gt_Enter); TriggerDestroy(gt_Enter);",
+        ),
+    )
+    .unwrap();
+    assert!(run().regions.batches.batches.is_empty());
 }
 
 #[test]
@@ -471,4 +863,86 @@ void InitMap() {
         script
     );
     assert_eq!(fs::read_to_string(input.join("Triggers")).unwrap(), xml);
+}
+
+#[test]
+fn permanent_marker_without_a_release_requires_one_private_elapsed_event() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+    let tools = frontend(&root).unwrap();
+    let mut compiler = Compiler::new(&tools).unwrap();
+    let mut ast = Analysis {
+        frontend: &tools,
+        worker: &mut compiler.worker,
+        cache: &compiler.cache,
+        policy: Policy::Memory,
+    };
+    let src = r#"int gv_pointer;
+trigger gt_E;
+void InitGlobals(){gv_pointer=c_invalidPingId;}
+bool gt_E_Func(bool testConds,bool runActions){
+    if(!runActions){return true;}
+    libNtve_gf_CreatePingFacingAngle(PlayerGroupAll(),"Signal",Point(5,6),Color(1,2,3),0.0,270.0);
+    gv_pointer=PingLastCreated();
+    Wait(3.0,c_timeGame);
+    return true;
+}
+void gt_E_Init(){
+    gt_E=TriggerCreate("gt_E_Func");
+    TriggerAddEventTimeElapsed(gt_E,12.0,c_timeGame);
+}
+void InitTriggers(){gt_E_Init();}
+void InitMap(){InitGlobals();InitTriggers();}"#;
+    let mut accepted = |s: &str| ast.marker_plan(s).unwrap().checked.contains("gv_pointer");
+    assert!(accepted(src));
+    for broken in [
+        src.replace("TimeElapsed", "TimePeriodic"),
+        src.replace("gt_E_Init();", "gt_E_Init();gt_E_Init();"),
+        src.replace("0.0,270.0", "524287.0,270.0"),
+        src.replace("if(!runActions)", "if(TriggerIsEnabled(gt_E))"),
+        format!("{src} void Again(){{gt_E_Func(false,true);}}"),
+        format!("{src} void Alias(){{int other=gv_pointer;}}"),
+        format!("{src} void Again(){{TriggerExecute(gt_E,false,false);}}"),
+        format!("{src} void Reset(){{PingDestroyAll();}}"),
+        format!("{src} void Other(){{TriggerCreate(\"gt_E_Func\");}}"),
+        src.replace(
+            "gv_pointer=PingLastCreated();",
+            "while(true){gv_pointer=PingLastCreated();}",
+        ),
+    ] {
+        assert!(!accepted(&broken), "{broken}");
+    }
+}
+
+#[test]
+fn respawn_window_rebinds_an_event_index_without_replaying_the_event() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ums_scenario");
+    let tools = frontend(&root).unwrap();
+    let mut compiler = Compiler::new(&tools).unwrap();
+    let mut ast = Analysis {
+        frontend: &tools,
+        worker: &mut compiler.worker,
+        cache: &compiler.cache,
+        policy: Policy::Memory,
+    };
+    let src = r#"timer[17] gv_clock; int[17] gv_win;
+void Show() {
+    TimerWindowCreate(gv_clock[EventPlayer()],StringExternal("Title"),false,false);
+    gv_win[EventPlayer()] = TimerWindowLastCreated();
+    TimerWindowSetAnchor(TimerWindowLastCreated(),c_anchorCenter,0,0);
+    TimerWindowSetFormat(TimerWindowLastCreated(),StringToText("<sectotal/>"));
+    TimerWindowShow(TimerWindowLastCreated(),PlayerGroupSingle(EventPlayer()),true);
+}"#;
+    let recipes = ast.window_templates(src).unwrap();
+    let template = recipes["gv_win[]"].as_ref().unwrap();
+    assert!(template.contains("gv_clock[i0]") && template.contains("gv_win[i0]"));
+    assert!(template.contains("TimerWindowSetFormat") && template.contains("TimerWindowSetAnchor"));
+    assert!(!template.contains("EventPlayer") && !template.contains("TimerWindowShow"));
+    for case in [
+        src.replace("gv_clock[EventPlayer()]", "gv_clock[other]"),
+        src.replace("EventPlayer()", "NextPlayer()"),
+        format!("{src} int EventPlayer(){{return 1;}}"),
+        src.replace("gv_win[EventPlayer()]", "gv_win[EventPlayer()+1]"),
+    ] {
+        assert!(ast.window_templates(&case).unwrap().is_empty(), "{case}");
+    }
 }

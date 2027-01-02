@@ -57,7 +57,7 @@ install(vm,"void Save(){\n"+template("UnitInputSave50",1,"gt_Key")+"}\n"+
 vm.eval("""
 let calls=0,reads=0,gt_Key=123,k='A',bank={},error='',value=null;
 function EventUnit(){reads++;return value;}
-function TriggerAddEventUnitRegion(owner,ref,area,enter){
+function UMSX_TriggerAddEventUnitRegion(owner,ref,area,enter){
     if(owner!==gt_Key||ref!==value||area!==7||!enter)throw Error('arguments');
     calls++;
 }
@@ -77,3 +77,46 @@ Save();
 if(Object.keys(bank).length||!error)throw Error('non-null subscription');
 """)
 print("PASS single evaluation, 100 validations, non-null input and missing snapshot")
+
+# Exercise the exact packed wrapper and snapshot phases against the
+# native compiler's four event signatures, including changed operands.
+for event, params, call, pick, tail in [
+    ("UnitRegion", ",region area,bool enters", "UMSX_TriggerAddEventUnitRegion(handler,selector,area,enters)",
+     "gv_team,1", ",RegionFromId(7),true"),
+    ("UnitRangePoint", ",point center,fixed radius,bool enters",
+     "UMSX_TriggerAddEventUnitRangePoint(handler,selector,center,radius,enters)",
+     "gv_team,1", ",PointFromId(7),2.0,false"),
+    ("UnitDied", "", "TriggerAddEventUnitDied(handler,selector)", "gv_team,1", ""),
+    ("UnitCreated", ",string abilityFilter,string unitFilter",
+     "TriggerAddEventUnitCreated(handler,selector,abilityFilter,unitFilter)",
+     "libNtve_gf_ConvertUnitToUnitGroup(EventUnit()),gv_limits[0]", ',"Train",null'),
+]:
+    name="TriggerAddEvent"+event
+    header=template("GroupInput",1,"gt_Key").replace("@params",params).replace("@call",call)
+    arg=f"(gt_Key,UnitRefFromUnit(UnitGroupUnit({pick})){tail})"
+    prior="(gt_Key,UnitRefFromUnit(EventUnit()),RegionFromId(7),true)"
+    group_report=report.replace(prior,name+arg).replace(", TriggerAddEventUnitRegion.",", "+name+".")
+    group_code=header+code.replace(prior.replace("EventUnit","UMSE50_Unit1"),
+                                   arg.replace("UnitGroupUnit","UMSE50_Unit1"))+adapter
+    def inspect_group(program, inventory):
+        stream=list(tokens(program))
+        verify(stream,pairs(stream),inventory.splitlines())
+    inspect_group(group_code,group_report)
+    altered = [
+        (group_code.replace(pick,"other,2"),group_report),
+        (group_code.replace(call,call.replace("handler","another")),group_report),
+        (group_code.replace("umse50Empty1=value==null","umse50Empty1=true"),group_report),
+        (group_code.replace("UnitGroupUnit(groupValue,indexValue)","UnitGroupUnit(groupValue,3)"),group_report),
+        (group_code,group_report.replace(name+arg,"TriggerAddEventUnknown"+arg)),
+        (group_code,group_report.replace(pick,"other,1")),
+        (group_code+name+arg+";",group_report),
+    ]
+    if tail:
+        altered.append((group_code.replace(tail,",null"),group_report))
+    for program, inventory in altered:
+        try:
+            inspect_group(program, inventory)
+        except ValueError:
+            continue
+        raise AssertionError((event,inventory))
+print("PASS group subscriptions reject changes to the selector, event, arguments and registration count")

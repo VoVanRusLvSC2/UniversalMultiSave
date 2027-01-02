@@ -22,7 +22,12 @@ pub(super) struct Absent {
 impl Absent {
     pub(super) fn bind(module: &Module, plan: &mut Plan, fields: &[Field]) -> Result<Self, String> {
         let mut out = Self::default();
-        out.domain(plan, fields, &module.media, &["sound", "Cutscene"])?;
+        out.domain(
+            plan,
+            fields,
+            &module.media,
+            &["sound", "Cutscene", "Objective"],
+        )?;
         out.domain(plan, fields, &module.countdowns, &["TimerWindow"])?;
         Ok(out)
     }
@@ -121,18 +126,16 @@ impl Absent {
         body: &ums_galaxy::transfer::pipeline::Program,
     ) -> Result<(), String> {
         use ums_galaxy::transfer::{Output, Phase};
-        for f in pipeline
-            .schedule
-            .fields
-            .iter()
-            .filter(|f| f.kind == "Cutscene" && self.notes.contains_key(&f.path))
-        {
+        for f in pipeline.schedule.fields.iter().filter(|f| {
+            matches!(f.kind.as_str(), "Cutscene" | "Objective" | "TimerWindow")
+                && self.notes.contains_key(&f.path)
+        }) {
             for phase in [Phase::Save, Phase::Restore] {
                 let row = pipeline.plan.row(&f.path, &f.kind, f.axes.clone(), phase)?;
                 let marker = pipeline
                     .plan
                     .handle(&row)?
-                    .ok_or("Missing empty film marker")?;
+                    .ok_or("Missing empty media marker")?;
                 let expected = Output {
                     code: marker.code,
                     checks: marker.checks,
@@ -140,7 +143,7 @@ impl Absent {
                 };
                 if !body.confirms(pipeline, &row, &expected)? {
                     return Err(format!(
-                        "Incomplete empty film {phase:?} transfer for {}",
+                        "Incomplete empty media {phase:?} transfer for {}",
                         f.path
                     ));
                 }

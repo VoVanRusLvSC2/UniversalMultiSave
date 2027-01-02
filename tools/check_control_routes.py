@@ -83,7 +83,10 @@ def verify_startup_ui(stream, ends, rows):
             factories.add("UMSX_UI"+key)
     verify_dialogs(stream,ends,factories)
     if images:
-        placed={row.split("\t")[2] for row in rows if row.startswith("StagedPosition\tControl\t")}
+        # The native builder uses StockPosition for staged controls with
+        # full stock readback. verify_stock_panels checks that path first.
+        placed={row.split("\t")[2] for row in rows if row.startswith(
+            ("StagedPosition\tControl\t", "StockPosition\tControl\t"))}
         checks=Counter()
         holders={}
         raw={"DialogControlSetSize","libNtve_gf_SetDialogItemImage","DialogControlFadeTransparency",

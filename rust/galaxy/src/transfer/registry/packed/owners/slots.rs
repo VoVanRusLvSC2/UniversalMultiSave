@@ -50,7 +50,14 @@ fn retained(words: Words, ends: &[usize], rows: &[String], paths: &Names) -> Res
     Ok(())
 }
 
-fn scan(save: Words, check: Words, path: &str, shape: &str, presence: Option<&str>) -> Result<()> {
+fn scan(
+    save: Words,
+    check: Words,
+    path: &str,
+    shape: &str,
+    presence: Option<&str>,
+    mirrors: &std::collections::BTreeSet<usize>,
+) -> Result<()> {
     let sizes = if shape == "-" {
         vec![]
     } else {
@@ -73,7 +80,23 @@ fn scan(save: Words, check: Words, path: &str, shape: &str, presence: Option<&st
     for i in (0..sizes.len()).rev() {
         write!(suffix, "i{i}+=1;}}").unwrap();
     }
-    let head = format!("{prefix}{address};");
+    if !mirrors.is_empty()
+        && (sizes.len() != 1
+            || mirrors
+                .last()
+                .is_some_and(|&s| s >= sizes[0].parse::<usize>().unwrap_or(0)))
+    {
+        return Err(format!("Invalid menu slots {path}"));
+    }
+    let skip = crate::transfer::window_slots::skip_mirrors(mirrors);
+    let head = format!("{prefix}{skip}{address};");
+    if let Some(mask) = presence.filter(|_| !mirrors.is_empty()) {
+        let fixed =
+            format!("{head}if(!UMSF49_FixedCell(k,{path},{mask},true)){{return false;}}{suffix}");
+        if count(check, &fixed)? != 1 {
+            return Err(format!("Missing permanent menu preflight {path}"));
+        }
+    }
     let preflight = format!("{head}{}{suffix}", galaxy!("WindowSlot50"));
     // A projected startup window has two independent contracts. The
     // permanent-slot guard and Live bit must be on the very same loop key.
@@ -121,6 +144,13 @@ pub(super) fn verify(
     let check = normalize(CHECK)?;
     let projected = super::retained_roots(rows)?;
     let persistent = rows_of::<3>(rows, "StartupPresence50")?;
+    let mut aliases = std::collections::BTreeMap::<_, std::collections::BTreeSet<usize>>::new();
+    for [_, _, path, index, _, _] in rows_of::<6>(rows, "Roster101")? {
+        let slot = index.parse::<usize>().map_err(|_| "Invalid menu index")?;
+        if !aliases.entry(path).or_default().insert(slot) {
+            return Err(format!("Duplicate menu alias {path}"));
+        }
+    }
     for [_, path, shape] in records {
         let mask = if projected.contains(path) {
             let mut matching = persistent
@@ -136,7 +166,23 @@ pub(super) fn verify(
         } else {
             None
         };
-        scan(&save, &check, path, shape, mask)?;
+        let slots = aliases.remove(path).unwrap_or_default();
+        if let Some(mask) = mask.filter(|_| !slots.is_empty()) {
+            let cells = crate::transfer::window_slots::grid_slots(path, mask)
+                .ok_or_else(|| format!("Invalid menu occupancy {path}"))?;
+            let width = shape.parse::<usize>().unwrap_or_default();
+            if cells
+                .iter()
+                .any(|cell| cell.len() != 1 || cell[0] >= width || slots.contains(&cell[0]))
+                || !crate::transfer::window_slots::menu_edges(rows, path, cells.iter())
+            {
+                return Err(format!("Conflicting menu ownership {path}"));
+            }
+        }
+        scan(&save, &check, path, shape, mask, &slots)?;
+    }
+    if !aliases.is_empty() {
+        return Err("Missing menu preflight".into());
     }
     Ok(())
 }
@@ -160,6 +206,7 @@ mod tests {
                 "page",
                 "-",
                 presence,
+                &Default::default(),
             )
         };
         verify(&save, Some("true")).unwrap();

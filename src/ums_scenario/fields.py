@@ -524,6 +524,10 @@ def generate(
     profiles = decorations.bind(source, report, raw, live_links, displaced, scripts.include_names)
     from .analysis.ui_graph import build as build_ui_graph
     graph = build_ui_graph(rows, live_links, raw, set(builders) | specialized if expanded else set(), report)
+    if expanded:
+        graph.absolute_layouts.update(
+            name for name, (kind, _) in dict(direct).items() if kind in ("label", "button")
+        )
     if grids:
         from .compiler.startup_grids import bind as bind_startup_grids
         bind_startup_grids(graph, source, grids, scripts.include_names, report, lines, signature, handoffs)
@@ -681,6 +685,7 @@ def generate(
             geometries=geometries, bindings=bindings, placed_fields=placed_fields,
             startup_fields=startup_fields, region_args=region_args, private_timers=timer_ui.timers,
             retire_timers=timer_ui.retired, direct_windows=timer_ui.direct, windows=timer_ui.recipes, owned_windows=timer_ui.owned, window_clocks=timer_ui.clocks,
+            window_records=set(timer_ui.records),
             checked_windows=timer_ui.checked, startup_timers=startup_timers, boards=boards,
             checked_boards=checked_boards, goals=goals, destroyed_all=destroyed_all, member_goals=member_goals,
         ),

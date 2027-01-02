@@ -82,14 +82,18 @@ pub(crate) fn verify_embedded(folder: &Path, report: &str) -> io::Result<()> {
         r.starts_with("StartupPresence50\t")
             || r.starts_with("ChoiceLayers51\t")
             || r.starts_with("ActiveGroup51\tDialog\t")
+            || r.starts_with("StockSample49\t")
     });
     let delayed = report.lines().any(|r| r.starts_with("DelayedClick49\t"));
-    if graph || delayed {
+    if graph || delayed || files.first().is_some_and(|(_, s)| s.contains("UMSF_Part_")) {
         let (_, script) = files
             .first()
             .ok_or_else(|| invalid("Missing MapScript.galaxy"))?;
         let rows = report.lines().map(String::from).collect::<Vec<_>>();
-        let words = tokens(script)
+        // Check the embedded tail calls before inspecting each logical phase.
+        // Link verification below still uses the original, unmodified files.
+        let logical = ums_galaxy::transfer::phase_parts::checked(script).map_err(invalid)?;
+        let words = tokens(&logical)
             .map(|t| t.map(|t| t.text).map_err(|e| invalid(e.to_string())))
             .collect::<io::Result<Vec<_>>>()?;
         if delayed {
@@ -170,6 +174,22 @@ mod tests {
         let receipt = "\u{feff}ChoiceLayers51\tControl\titems[i0]\tmenu[i0]\r\n";
         let error = verify_embedded(root.path(), receipt).unwrap_err();
         assert!(error.to_string().contains("conditional list"), "{error}");
+    }
+
+    #[test]
+    fn embedded_continuations_must_keep_argument_order() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("MapScript.galaxy");
+        let source = format!(
+            "void UMS_AutoSave(int a,int b) {{ {} }}",
+            "a=a+b;".repeat(2400)
+        );
+        let split = ums_galaxy::transfer::phase_parts::split(&source).unwrap();
+        assert!(split.contains("UMSF_Part_UMS_AutoSave_1(a,b);"));
+        fs::write(&file, &split).unwrap();
+        verify_ums_links(root.path()).unwrap();
+        fs::write(&file, split.replace("_1(a,b);", "_1(b,a);")).unwrap();
+        assert!(verify_ums_links(root.path()).is_err());
     }
 
     #[test]

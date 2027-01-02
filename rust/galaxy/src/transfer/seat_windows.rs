@@ -6,6 +6,8 @@ use crate::{
     packed::{delimiters, positions, tokens, Words},
 };
 use std::collections::BTreeSet;
+pub mod rows;
+pub mod stream;
 
 const TAG: &str = "SeatWindows66\tDialog\t";
 const VERDICT: &str = "Ordered stock roster. Active player slots.";
@@ -246,6 +248,8 @@ fn consume(w: Words, p: usize, fragment: &str) -> Option<usize> {
 }
 
 pub fn verify(words: Words, rows: &[String]) -> Result<(), String> {
+    stream::verify(words, rows)?;
+    rows::verify(words, rows)?;
     let mut claims = BTreeSet::new();
     let mut approvals = BTreeSet::new();
     for row in rows {
@@ -291,29 +295,52 @@ pub fn verify(words: Words, rows: &[String]) -> Result<(), String> {
                 r#"if(!UMSF50_OrderedChild(umsOrderedPass,{receiver},umsOrderedLive,{address},{field},c_triggerControlType{kind},false)){{return false;}}if(umsOrderedPass==2){{{field}=DataTableGetInt(true,"UMS.ordered."+{address});}}"#
             );
         }
-        let code = galaxy!("OrderedPanel50")
-            .replace("// @choice_seen", "")
-            .replace("// @choice_reset", "")
-            .replace("// @setup", &family.guard())
-            .replace("@complete", "true")
-            .replace("@width", width)
-            .replace("@count", &family.children.len().to_string())
-            .replace("@key", &key)
-            .replace("@owner", &receiver)
-            .replace("@address", &format!(r#""{key}"{index}"#))
-            .replace("@children", &sequence);
-        once(words, &code)?;
-        for phase in 0..=3 {
-            once(
-                words,
-                &format!(
-                    r#"if(!UMSF50_Ordered{key}({phase})){{return UMSF54_OrderIssue({phase},"UMSF50_Ordered{key}");}}"#
-                ),
-            )?;
-        }
+        verify_replay(
+            words,
+            &key,
+            &receiver,
+            &format!(r#""{key}"{index}"#),
+            width,
+            &family.guard(),
+            family.children.len(),
+            &sequence,
+        )?;
     }
     if claims != approvals {
         return Err("Unmatched active player window evidence".into());
+    }
+    Ok(())
+}
+
+fn verify_replay(
+    words: Words,
+    key: &str,
+    receiver: &str,
+    address: &str,
+    width: &str,
+    guard: &str,
+    count: usize,
+    sequence: &str,
+) -> Result<(), String> {
+    let code = galaxy!("OrderedPanel50")
+        .replace("// @choice_seen", "")
+        .replace("// @choice_reset", "")
+        .replace("// @setup", guard)
+        .replace("@complete", "true")
+        .replace("@width", width)
+        .replace("@count", &count.to_string())
+        .replace("@key", key)
+        .replace("@owner", receiver)
+        .replace("@address", address)
+        .replace("@children", sequence);
+    once(words, &code)?;
+    for phase in 0..=3 {
+        once(
+            words,
+            &format!(
+                r#"if(!UMSF50_Ordered{key}({phase})){{return UMSF54_OrderIssue({phase},"UMSF50_Ordered{key}");}}"#
+            ),
+        )?;
     }
     Ok(())
 }

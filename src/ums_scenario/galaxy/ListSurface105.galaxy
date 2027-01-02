@@ -1,0 +1,48 @@
+int UMSF105_Title(int id) {
+    if (id<=0) { return c_invalidDialogControlId; }
+    return DataTableGetInt(true,UMSW75_Panel(id)+"0");
+}
+
+// A heading followed by zero or more images with optional captions.
+// The row callback consumes and clears its data, so never rerun it.
+bool UMSF105_List(string key,int id,int title,int phase) {
+    string shape=UMSF77_Shape(key,id,phase);
+    int i=2;
+    int n=StringLength(shape);
+    int state=1;
+    if (DataTableValueExists(true,"UMS.unowned.list105")) { return UMSF75_Error(key,phase,"untracked list"); }
+    if (shape!="-") {
+        if (n<1 || n>96 || StringSub(shape,1,1)!="L") { return UMSF75_Error(key,phase,"list heading"); }
+        while (i<=n) {
+            if (StringSub(shape,i,i)!="I") { return UMSF75_Error(key,phase,"list row"); }
+            i+=1;
+            if (i<=n && StringSub(shape,i,i)=="L") { i+=1; }
+        }
+    }
+    if (phase!=1) {
+        if (title!=UMSF105_Title(id) || (id>0)!=(shape!="-")) { return UMSF75_Error(key,phase,"list binding"); }
+        if (id>0) {
+            state=2;
+            if (DataTableValueExists(true,UMSW75_Panel(id)+"closed105")) { state=3; }
+        }
+    }
+    if (phase==0) { UMS_SaveInt(key+"state105",state); }
+    else {
+        if (phase==1) { state=UMS_LoadInt(key+"state105"); }
+        if (state<1 || state>3 || (state==1)!=(shape=="-") || UMS_LoadInt(key+"state105")!=state) {
+            return UMSF75_Error(key,phase,"list lifetime");
+        }
+    }
+    return UMSF77_Grid(key,id,shape,"+",phase);
+}
+
+int UMSF105_Replace(string key,int previous) {
+    int id=UMSF77_Replace(key,previous);
+    if (id==previous && previous>0) { return previous; }
+    if (previous>0) { DataTableValueRemove(true,UMSW75_Panel(previous)+"closed105"); }
+    if (id>0) {
+        DataTableValueRemove(true,UMSW75_Panel(id)+"closed105");
+        if (UMS_LoadInt(key+"state105")==3) { DataTableSetBool(true,UMSW75_Panel(id)+"closed105",true); }
+    }
+    return id;
+}

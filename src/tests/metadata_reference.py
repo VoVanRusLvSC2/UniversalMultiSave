@@ -24,7 +24,7 @@ def _reference_slots(data):
 
     try:
         version = int.from_bytes(data[4:8], "little")
-        if data[:4] != b"IpaM" or version not in (32,34,39):
+        if data[:4] != b"IpaM" or version not in (32,34,38,39):
             raise ValueError("Unsupported MapInfo version.")
         for _ in range(2):
             mode = u32()
@@ -32,6 +32,7 @@ def _reference_slots(data):
                 raise ValueError("Invalid MapInfo mode.")
             if mode == 2:
                 string()
+        string()
         string()
         if version==39:
             string()
@@ -44,6 +45,10 @@ def _reference_slots(data):
         take(24)
         if version in (32,34):
             take(29)
+        elif version == 38:
+            extension = take(34)
+            if any(extension[:3] + extension[-6:]):
+                raise ValueError("Unsupported MapInfo 38 extension.")
         else:
             string()
             short()

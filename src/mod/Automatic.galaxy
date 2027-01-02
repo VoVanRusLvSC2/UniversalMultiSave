@@ -94,7 +94,7 @@ unit ums_existing(int i,unitgroup all,string record) {
     }
     if (u==null || !UnitIsValid(u) || !UnitIsAlive(u) || !UnitGroupHasUnit(all,u)) { return null; }
     if (UnitGetType(u)!=StringWord(record,1) || ums_pendingMorph(u) || UnitTestState(u,c_unitStateInsideTransport) || UnitTestState(u,c_unitStateUnderConstruction)) { return null; }
-    if (UnitTestState(u,c_unitStateIsTransport) && UnitCargoValue(u,c_unitCargoUnitCount)>0) { return null; }
+    if (UnitCargoValue(u,c_unitCargoUnitCount)>0) { return null; }
     bag=UnitInventoryGroup(u);
     if (bag!=null && UnitGroupCount(bag,c_unitCountAll)>0 && !ums_matchBag(i,bag)) { return null; }
     return u;

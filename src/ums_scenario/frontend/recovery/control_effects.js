@@ -445,7 +445,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         }
         return collect(bySite,owners,false,copies).map(row=>[copies.get(row[0]),row]);
     }
-    function collect(rows,owners,staging=false,copies=null,workerWrites=null) {
+    function collect(rows,owners,staging=false,copies=null,workerWrites=null,activeImages=null) {
         const result=new Map();
         for(const [site] of rows) {
             const id=owners[site][0];
@@ -460,9 +460,14 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
             if(name==="libNtve_gf_CreateDialogItemLabel" && spell(constructor.arguments[8])!=="false")
                 group.unknown.add("writeout");
             const baseline=new Set(), initialWrites=new Set();
+            let activeColor=false;
             function initial(e) {
                 initialWrites.add(call(e));
                 group.writes.add(call(e));
+                const seats=e.arguments.at(-1);
+                if(call(e)==="libNtve_gf_SetDialogItemDesaturationColor" &&
+                   call(seats)==="PlayerGroupActive" && !seats.arguments.length &&
+                   !defs.has("PlayerGroupActive") && !hiddenCalls.has("PlayerGroupActive")) activeColor=true;
                 if(call(e.arguments.at(-1))==="PlayerGroupAll" &&
                    !defs.has("PlayerGroupAll") && !hiddenCalls.has("PlayerGroupAll")) baseline.add(call(e));
             }
@@ -513,6 +518,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
             // another constructor of the same family skips that property.
             group.baseline=group.baseline===undefined ? baseline :
                 new Set([...group.baseline].filter(op=>baseline.has(op)));
+            group.activeColor=(group.activeColor??true) && activeColor;
         }
         const output=[];
         for(const [id,g] of result) {
@@ -592,6 +598,8 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
                 if(name==="DialogControlSetPositionRelative" && sdkUI(p) && p.arguments[3]===ref) continue;
                 g.unknown.add(name||tag(p));
             }
+            if(activeImages && g.activeColor && !id.includes("[") && !g.unknown.size &&
+               g.makers.size===1 && g.makers.has("libNtve_gf_CreateDialogItemImage")) activeImages.push(id);
             output.push([id,...[g.makers,g.writes,g.events,g.unknown,g.baseline||new Set()].map(s=>[...s].sort())]);
         }
         return output;

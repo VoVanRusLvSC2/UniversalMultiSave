@@ -399,6 +399,12 @@ void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) 
     }
     else {
         bits=UMS_LoadInt(k);
+        // A raw image has no readable initial blend. Reusing an image with
+        // a future override cannot silently stand in for that default.
+        if ((bits&2048)==0 && DataTableValueExists(true,m+"2048") && DataTableValueExists(true,"UMS.ctor."+IntToString(id)) && DataTableGetInt(true,"UMS.ctor."+IntToString(id))==1) {
+            DataTableSetString(true,"UMS.VerifyError","Unrestored image blend "+key+" P"+IntToString(p));
+            return;
+        }
         // An inherited hotkey may be the only property on the future control.
         if ((bits&33554432)==0 && DataTableValueExists(true,m) && (DataTableGetInt(true,m)&33554432)!=0) {
             uxUnknown+=1;

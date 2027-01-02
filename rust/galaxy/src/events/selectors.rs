@@ -13,11 +13,23 @@ pub enum Selector {
 }
 struct Call {
     start: usize,
+    event: String,
     tokens: Vec<String>,
-    getter: Option<usize>,
+    getter: Option<(usize, String)>,
 }
 
 impl Selector {
+    pub fn events(self) -> Vec<String> {
+        let mut events = vec![self.event().to_owned()];
+        if matches!(self, Self::Unit) {
+            events.extend([
+                "TriggerAddEventUnitRangePoint".into(),
+                "TriggerAddEventUnitDied".into(),
+                "TriggerAddEventUnitCreated".into(),
+            ]);
+        }
+        events
+    }
     pub fn event(self) -> &'static str {
         match self {
             Self::Key => "TriggerAddEventKeyPressed",
@@ -36,7 +48,10 @@ impl Selector {
             Self::Key => &["EventKeyPressed"],
             Self::Unit => &["EventUnit", "UnitRefFromUnit", "RegionFromId"],
         };
-        if !code.contains(event) || !code.replace(event, "").contains(symbols[0]) {
+        let group = matches!(self, Self::Unit) && code.contains("UnitGroupUnit");
+        if !self.events().iter().any(|e| code.contains(e))
+            || (!group && !code.replace(event, "").contains(symbols[0]))
+        {
             return false;
         }
         let upper = format!("{}_", self.prefix());
@@ -45,9 +60,11 @@ impl Selector {
             .into_iter()
             .chain(libs.iter().map(String::as_str))
             .any(|s| s.contains(&upper) || s.contains(&lower))
-            && !libs
-                .iter()
-                .any(|s| s.contains(event) || symbols.iter().any(|v| s.contains(v)))
+            && !libs.iter().any(|s| {
+                self.events().iter().any(|e| s.contains(e))
+                    || symbols.iter().any(|v| s.contains(v))
+                    || (group && s.contains("UnitGroupUnit"))
+            })
     }
     fn index(
         self,
@@ -62,7 +79,7 @@ impl Selector {
                 .items
                 .binary_search_by_key(&start, |t| t.start)
                 .ok()?;
-            if name != self.event()
+            if !self.events().contains(&name)
                 || syntax.items[i].text != name
                 || syntax.items.get(i + 1)?.text != "("
             {
@@ -74,18 +91,22 @@ impl Selector {
             }
             let args = syntax.items.get(i + 1..=syntax.closes[i + 1])?;
             let getter = if matches!(self, Self::Unit) {
-                let mut getters = args.iter().filter(|t| t.text == "EventUnit");
+                let mut getters = args.iter().filter(|t| {
+                    t.text == "UnitGroupUnit"
+                        || (t.text == "EventUnit" && name != "TriggerAddEventUnitCreated")
+                });
                 let first = getters.next();
                 if first.is_none() || getters.next().is_some() {
                     found.insert(field.to_owned(), None);
                     continue;
                 }
-                first.map(|t| t.start)
+                first.map(|t| (t.start, t.text.to_owned()))
             } else {
                 None
             };
             let call = Call {
                 start,
+                event: name,
                 tokens: args.iter().map(|t| t.text.to_owned()).collect(),
                 getter,
             };
@@ -118,6 +139,7 @@ impl Selector {
                 continue;
             };
             if a.tokens != b.tokens
+                || a.event != b.event
                 || libs
                     .iter()
                     .any(|s| s.contains(&field) || s.contains(&callback))
@@ -125,24 +147,51 @@ impl Selector {
                 continue;
             }
             let n = bindings.len() + 1;
+            let group = b
+                .getter
+                .as_ref()
+                .is_some_and(|(_, name)| name == "UnitGroupUnit");
             let recipe = match self {
                 Self::Key => galaxy!("KeyInput50"),
+                Self::Unit if group => galaxy!("GroupInput"),
                 Self::Unit => galaxy!("UnitInput50"),
+            };
+            let (params, call) = match b.event.as_str() {
+                "TriggerAddEventUnitRangePoint" => (
+                    ",point center,fixed radius,bool enters",
+                    "UMSX_TriggerAddEventUnitRangePoint(handler,selector,center,radius,enters)",
+                ),
+                "TriggerAddEventUnitDied" => ("", "TriggerAddEventUnitDied(handler,selector)"),
+                "TriggerAddEventUnitCreated" => (
+                    ",string abilityFilter,string unitFilter",
+                    "TriggerAddEventUnitCreated(handler,selector,abilityFilter,unitFilter)",
+                ),
+                _ => (
+                    ",region area,bool enters",
+                    "UMSX_TriggerAddEventUnitRegion(handler,selector,area,enters)",
+                ),
             };
             definitions.push_str(
                 &recipe
+                    .replace("@params", params)
+                    .replace("@call", call)
                     .replace("@id", &n.to_string())
                     .replace("@field", &field),
             );
             edits.push((
                 b.start,
-                b.start + self.event().len(),
+                b.start + b.event.len(),
                 format!("{prefix}_Listen{n}"),
             ));
-            if let Some(at) = b.getter {
-                edits.push((at, at + "EventUnit".len(), format!("{prefix}_Unit{n}")));
+            if let Some((at, getter)) = &b.getter {
+                edits.push((*at, *at + getter.len(), format!("{prefix}_Unit{n}")));
             }
-            bindings.insert(field, (n, callback, b.tokens.concat()));
+            let evidence = if group {
+                format!("{}{}", b.event, b.tokens.concat())
+            } else {
+                b.tokens.concat()
+            };
+            bindings.insert(field, (n, callback, evidence));
         }
         if !edits.is_empty() {
             *code = patch(code, edits)?;

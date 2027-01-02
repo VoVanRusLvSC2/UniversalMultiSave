@@ -5,7 +5,7 @@ mod factories;
 use super::{strings, surface::Dialog, ui, Analysis, Module, Names, Output, Schedule, Setup};
 use factories::{constructor, staged_window, tokens};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use ums_galaxy::{
     inventory::domains::root,
     keys::binding_key,
@@ -110,6 +110,8 @@ pub(super) struct Dialogs {
     // Each promotion consumes the original pending verdict exactly once.
     edits: Vec<(String, String)>,
     history_groups: art_order::Children,
+    duplicate_sites: BTreeMap<String, (String, String)>,
+    caption_resets: BTreeMap<String, builder_surfaces::records::captions::Retirement>,
     art_order: bool,
 }
 
@@ -178,6 +180,26 @@ impl Dialogs {
                 if let Some((kind, owner, mode)) = m.linking.widgets[path].built.as_ref() {
                     if mode == "Child" && m.linking.widgets[path].parent.as_ref() == Some(owner) {
                         graph.children.insert(path.clone(), owner.clone());
+                        if kind == "c_triggerControlTypeEditBox" {
+                            graph.direct_edits.insert(path.clone());
+                        }
+                        if let Some(list) = builder_surfaces::records::lists::StaticList::from_rows(
+                            &evidence, path, kind,
+                        ) {
+                            graph.direct_lists.insert(path.clone(), list);
+                        }
+                        if m.linking.widgets[path].position.is_some() {
+                            graph.positioned.insert(path.clone());
+                        }
+                        if kind == "c_triggerControlTypeImage"
+                            && m.linking.widgets[path]
+                                .position
+                                .as_ref()
+                                .and_then(|pos| pos.sample.as_deref())
+                                == Some("32768")
+                        {
+                            graph.active_images.insert(path.clone());
+                        }
                         closed
                             .built
                             .insert(path.clone(), (kind.clone(), owner.clone(), mode.clone()));
@@ -194,6 +216,24 @@ impl Dialogs {
         {
             graph.controls.insert(path.clone(), read(&recipe[0])?);
         }
+        let mut supported_controls = HashSet::new();
+        let mut classified = HashSet::new();
+        let mut stock_forms = HashSet::new();
+        for line in &evidence {
+            let mut columns = line.split('\t');
+            match (columns.next(), columns.next(), columns.next()) {
+                (Some(status @ ("Supported" | "Partial")), Some(kind), Some(path)) => {
+                    classified.insert(path);
+                    if status == "Supported" && kind == "Control" {
+                        supported_controls.insert(path);
+                    }
+                }
+                (Some("StockForm49"), Some("Dialog"), Some(path)) => {
+                    stock_forms.insert(path);
+                }
+                _ => {}
+            }
+        }
         // Projected buttons with local offsets are replayed by the containing
         // builder. They have a Raw48 record instead of an independent recipe.
         for f in &schedule.fields {
@@ -209,9 +249,7 @@ impl Dialogs {
                 || graph.controls.contains_key(path)
                 || graph.children.contains_key(path)
                 || !art_order::HISTORY_KINDS.contains(&kind)
-                || !evidence
-                    .iter()
-                    .any(|r| r.starts_with(&format!("Supported\tControl\t{path}\t")))
+                || !supported_controls.contains(path.as_str())
             {
                 continue;
             }
@@ -245,40 +283,102 @@ impl Dialogs {
         let mut staged = BTreeMap::new();
         let mut indexed = BTreeMap::new();
         let mut forms = BTreeMap::new();
-        if graph.pending.keys().any(|p| p.contains('.'))
-            || evidence.iter().any(|s| s.starts_with("StockForm49\t"))
+        let parents: HashSet<_> = graph.children.values().cloned().collect();
+        if graph
+            .pending
+            .keys()
+            .any(|p| p.contains('.') || parents.contains(p))
+            || !stock_forms.is_empty()
         {
             let script = format!("{}\n{}", m.output.code, m.output.runtime.frames.script);
             if let Ok(index) = builder_surfaces::records::Index::parse(&script) {
-                for path in graph.pending.keys().filter(|p| !p.contains('.')) {
-                    if evidence
-                        .iter()
-                        .any(|s| s.starts_with(&format!("StockForm49\tDialog\t{path}\t")))
+                let mut counts = HashMap::new();
+                for owner in graph.controls.values() {
+                    *counts.entry(owner.as_str()).or_insert(0usize) += 1;
+                }
+                for child in &closed.children {
+                    let Some(parent) = graph.controls.get(child) else {
+                        continue;
+                    };
+                    let c = &m.linking.widgets[child];
+                    if !parent.contains('.')
+                        || !graph.pending.contains_key(parent)
+                        || sites.contains_key(parent)
+                        || graph.children.contains_key(child)
+                        || c.parent.as_ref() != Some(parent)
+                        || c.built.is_some()
+                        || c.inherited
+                        || c.stage.is_some()
+                        || c.position.is_none()
+                        || c.worker.is_some()
+                        || c.external
+                        || c.panel.is_some()
+                        || c.frames.is_some()
+                        || counts.get(parent.as_str()) != Some(&1)
+                        || classified.contains(child.as_str())
                     {
+                        continue;
+                    }
+                    if let Some(reset) = index.retiring_caption(parent, child, &graph) {
+                        graph.retiring_captions.insert(parent.clone(), reset);
+                        graph.children.insert(child.clone(), parent.clone());
+                    }
+                }
+                // The record and scalar paths share the same ownership,
+                // constructor comparison and duplicate publication proof.
+                for path in graph.pending.keys() {
+                    let record = path.contains('.');
+                    if !record && stock_forms.contains(path.as_str()) {
                         if let Some(plan) = constructor(data, path)
                             .ok()
                             .and_then(|body| index.stock_form(path, &body, &evidence, &graph))
                         {
                             forms.insert(path.clone(), plan);
                         }
+                        continue;
                     }
-                }
-                for path in graph.pending.keys().filter(|p| p.contains('.')) {
+                    if sites.contains_key(path) || (!record && !parents.contains(path)) {
+                        continue;
+                    }
                     let Some(recipe) = recipes["dialogs"][path].as_str() else {
                         continue;
                     };
-                    if !sites.contains_key(path) {
-                        if let Some(plan) = constructor(data, path)
+                    if record {
+                        if let Some((mut plan, literal)) = constructor(data, path)
                             .ok()
-                            .filter(|body| body.contains(&"for"))
-                            .and_then(|body| index.indexed(path, &body, &graph))
+                            .filter(|body| body.contains(&"for") || body.contains(&"["))
+                            .and_then(|body| {
+                                index
+                                    .indexed(path, &body, &graph)
+                                    .map(|plan| (plan, !body.contains(&"for")))
+                            })
                         {
+                            if literal {
+                                for f in &schedule.fields {
+                                    if f.kind != "Control" || !plan.1.fields.contains_key(&f.path) {
+                                        continue;
+                                    }
+                                    if let [(axis, size)] = f.axes.as_slice() {
+                                        if axis == "i0" {
+                                            let _ = plan.1.literal_extent(
+                                                &f.path,
+                                                size.parse().unwrap_or_default(),
+                                            );
+                                        }
+                                    }
+                                }
+                            }
                             indexed.insert(path.clone(), plan);
-                        } else if let Some(site) = index.candidate(path, recipe, &graph) {
-                            sites.insert(path.clone(), site);
-                        } else if let Some(stage) =
-                            staged_window(data, &index, path, &graph, &evidence)
-                        {
+                            continue;
+                        }
+                    }
+                    if let Some((site, other)) = index.family_candidate(path, recipe, &graph) {
+                        if let Some(name) = other {
+                            out.duplicate_sites.insert(path.clone(), name);
+                        }
+                        sites.insert(path.clone(), site);
+                    } else if record {
+                        if let Some(stage) = staged_window(data, &index, path, &graph, &evidence) {
                             staged.insert(path.clone(), stage);
                         }
                     }
@@ -295,8 +395,9 @@ impl Dialogs {
         });
         let mut result = builder_surfaces::Output::default();
         let requested: Vec<_> = scalar
-            .into_iter()
-            .filter(|p| sites.contains_key(p))
+            .iter()
+            .filter(|p| sites.contains_key(*p))
+            .cloned()
             .collect();
         graph.bind(&requested, false, &mut result);
         graph.certify(&sites, &evidence, &mut result);
@@ -304,6 +405,17 @@ impl Dialogs {
         for path in &result.families {
             let claim = &sites[path];
             if matches!(claim.origin, Origin::Retained { .. }) {
+                if let Some(reset) = graph.retiring_captions.get(path) {
+                    closed.built.insert(
+                        reset.child.clone(),
+                        (
+                            "c_triggerControlTypeLabel".into(),
+                            path.clone(),
+                            "Child".into(),
+                        ),
+                    );
+                    out.caption_resets.insert(path.clone(), reset.clone());
+                }
                 let roster = claim
                     .members
                     .iter()
@@ -312,9 +424,10 @@ impl Dialogs {
                             .projected_kinds
                             .get(name)
                             .or_else(|| closed.built.get(name).map(|item| &item.0))?;
-                        art_order::HISTORY_KINDS
-                            .contains(&kind.as_str())
-                            .then(|| (name.clone(), kind.clone(), binding_key(name, "Control")))
+                        (art_order::HISTORY_KINDS.contains(&kind.as_str())
+                            || graph.direct_lists.contains_key(name)
+                            || graph.direct_edits.contains(name))
+                        .then(|| (name.clone(), kind.clone(), binding_key(name, "Control")))
                     })
                     .collect::<Option<Vec<_>>>();
                 if let Some(roster) = roster {
@@ -341,6 +454,13 @@ impl Dialogs {
                             [] => !field.contains('[') && *n == 1,
                             [(axis, size)] => {
                                 axis == "i0" && field.ends_with("[i0]") && size == &n.to_string()
+                            }
+                            [(a, h), (b, w)] => {
+                                a == "i0"
+                                    && b == "i1"
+                                    && roster.shape(field).is_some_and(|(rows, cols)| {
+                                        *h == rows.to_string() && *w == cols.to_string()
+                                    })
                             }
                             _ => false,
                         }
@@ -405,6 +525,23 @@ impl Dialogs {
         }
         out.parked(m, ast, &mut graph, &evidence, &mut result)?;
         out.journals(m, ast, ui, &mut graph, &evidence, &mut result)?;
+        // Attached captions depend on the owner's live/hidden state even
+        // when we cannot prove retirement of every child. Limit this
+        // fallback to actual caption owners so startup and ordered artwork
+        // proofs still get first choice of their own constructors.
+        let shared = strings(&data["shared"])?;
+        let owners: Names = shared
+            .iter()
+            .chain(&evidence)
+            .filter_map(|line| {
+                let rest = line.strip_prefix("ActiveCaption50\tControl\t")?;
+                Some(rest.split('\t').nth(1)?.to_owned())
+            })
+            .collect();
+        scalar.retain(|p| {
+            owners.contains(p) && !out.windows.contains_key(p) && !graph.private.contains(p)
+        });
+        graph.bind(&scalar, false, &mut result);
         for path in result.surfaces {
             out.windows.entry(path).or_insert_with(|| Dialog {
                 builder: true,
@@ -807,7 +944,8 @@ impl Dialogs {
         let tree = ast
             .project_tree(&source)
             .map_err(|e| format!("Dialog publication tree: {e:?}"))?;
-        let Some(edits) = publication_edits(&tree, &paths, family)? else {
+        let duplicates = self.duplicate_sites.keys().cloned().collect();
+        let Some(mut edits) = publication_edits(&tree, &paths, family, &duplicates)? else {
             // New scalar candidates must never displace a verified artwork plan.
             if !groups.is_empty() && !art.is_empty() && !pairs {
                 return self.history(m, ast, art, Default::default(), evidence, false);
@@ -821,6 +959,15 @@ impl Dialogs {
         let mut digests = HashMap::new();
         for path in &paths {
             let body = constructor(&m.inventory.dialogs, path)?;
+            if groups.contains_key(path) {
+                if let Some((prefix, arg)) = art_order::early_owner(&body, path) {
+                    if publications::early_handoff(&source, &mut edits, path, &prefix, arg)
+                        .is_none()
+                    {
+                        return Ok(());
+                    }
+                }
+            }
             digests.insert(path.clone(), art_order::fingerprint(&body));
         }
         let decl = publications::Declarations {
@@ -828,7 +975,22 @@ impl Dialogs {
             art: !family,
             ..Default::default()
         };
-        let updated = publications::render(&m.output.code, workers, edits, &decl)?;
+        let updated = publications::render_with_resets(
+            &m.output.code,
+            workers,
+            edits,
+            &decl,
+            self.caption_resets
+                .iter()
+                .filter(|(p, _)| groups.contains_key(*p))
+                .filter_map(|(_, r)| {
+                    Some((
+                        r.clear_at()?,
+                        format!("{}=c_invalidDialogControlId; ", r.child),
+                    ))
+                })
+                .collect(),
+        )?;
         self.modules.extend([
             template!("WindowGraph49").into(),
             template!("FixedWindow49").into(),
@@ -836,6 +998,44 @@ impl Dialogs {
         if family {
             self.history_groups = groups;
             for (path, controls) in &self.history_groups {
+                if let Some(reset) = self.caption_resets.get(path) {
+                    let child = &reset.child;
+                    let c = m
+                        .linking
+                        .widgets
+                        .get_mut(child)
+                        .ok_or("Missing caption control")?;
+                    c.built = Some((
+                        "c_triggerControlTypeLabel".into(),
+                        path.clone(),
+                        "Child".into(),
+                    ));
+                    c.inherited = true;
+                    self.modules.push(template!("StagedInheritance49").into());
+                    self.modules.push(template!("GraphControl49").into());
+                    let (tag, visibility, detail) = if reset.clear_at().is_some() {
+                        (
+                            "RetiredCaption86",
+                            "DialogControlSetVisible,",
+                            "Retired with the window.",
+                        )
+                    } else {
+                        (
+                            "ClockCaption87",
+                            "",
+                            "Formatted caption restored from the seat journal.",
+                        )
+                    };
+                    self.notes.push(format!("BuilderControl49\tControl\t{child}\t{path}\tc_triggerControlTypeLabel\tChild\t{visibility}libNtve_gf_SetDialogItemColor,libNtve_gf_SetDialogItemStyle,libNtve_gf_SetDialogItemText"));
+                    self.notes
+                        .push(format!("{tag}\tControl\t{child}\t{path}\t{}", reset.worker));
+                    self.notes.push(format!("Supported\tControl\t{child}\tBuilder stock control. {detail} Inherited color, style and live parent checked. Localized text by presence."));
+                }
+                if let Some((name, digest)) = self.duplicate_sites.get(path) {
+                    self.notes.push(format!(
+                        "RepeatedFactory61\tDialog\t{path}\t{name}\t{digest}"
+                    ));
+                }
                 let key = format!("Partial\tDialog\t{path}\tRetained dialog.");
                 let update = self
                     .edits
@@ -954,6 +1154,13 @@ impl Dialogs {
     pub fn get(&self, path: &str) -> Option<&Dialog> {
         self.windows.get(path)
     }
+    pub(super) fn available_builder(&self, path: &str) -> bool {
+        matches!(self.codec(path), None | Some("builder-surface50"))
+            && !self
+                .edits
+                .iter()
+                .any(|(old, _)| old.starts_with(&format!("Partial\tDialog\t{path}\t")))
+    }
     pub fn codec(&self, path: &str) -> Option<&'static str> {
         if self.lists.contains_key(path) {
             return Some("list-journal50");
@@ -1051,27 +1258,53 @@ fn publication_edits(
     tree: &Value,
     paths: &[String],
     family: bool,
+    duplicates: &Names,
 ) -> Result<Option<publications::Edits>, String> {
     if tree["errors"].as_array().is_none_or(|v| !v.is_empty()) || paths.is_empty() {
         return Ok(None);
     }
     let mut sites = publications::Sites::default();
+    let mut second = publications::Sites::default();
     for row in tree["calls"]
         .as_array()
         .ok_or("Missing publication calls")?
     {
         if row[3] == "DialogLastCreated" && row[4] == 0 {
             sites.call(read(&row[0])?, read(&row[1])?, false);
+            if !duplicates.is_empty() {
+                second.call(read(&row[0])?, read(&row[1])?, false);
+            }
         }
     }
+    let mut seen = Names::new();
     for row in tree["widgets"]["dialogPublications"]
         .as_array()
         .ok_or("Missing dialog publication sites")?
     {
-        sites.window(read(&row[0])?, read(&row[1])?);
+        let name: String = read(&row[0])?;
+        if family && duplicates.contains(&name) && !seen.insert(name.clone()) {
+            second.window(name, read(&row[1])?);
+        } else {
+            sites.window(name, read(&row[1])?);
+        }
     }
     if family {
-        return Ok(sites.windows(paths.to_vec(), true, &Default::default()));
+        let Some(mut edits) = sites.windows(paths.to_vec(), true, &Default::default()) else {
+            return Ok(None);
+        };
+        let extra: Vec<_> = paths
+            .iter()
+            .filter(|p| duplicates.contains(*p))
+            .cloned()
+            .collect();
+        if !extra.is_empty() {
+            let occupied = edits.keys().copied().collect();
+            let Some(additions) = second.windows(extra, true, &occupied) else {
+                return Ok(None);
+            };
+            edits.extend(additions);
+        }
+        return Ok(Some(edits));
     }
     let mut edits = publications::Edits::new();
     for path in paths {

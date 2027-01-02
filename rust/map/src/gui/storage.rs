@@ -59,8 +59,39 @@ pub fn collect(
 ) -> Result<State, Failure> {
     let (libraries, scripts) = blocks(xml)?;
     let includes = ast.storage_sources(bodies)?;
-    let plan = project::collect(export, &includes, &libraries, &scripts, external, aliases)
+    let mut plan = project::collect(export, &includes, &libraries, &scripts, external, aliases)
         .map_err(Failure::InvalidPlan)?;
+    // The main editor export is not an include. Use the same parser evidence
+    // without importing its declarations a second time as script storage.
+    if export.contains("bank") {
+        let declarations =
+            ums_galaxy::declarations::declarations(export).map_err(Failure::InvalidPlan)?;
+        let banks: Vec<_> = declarations
+            .into_iter()
+            .filter_map(|decl| {
+                matches!(
+                    decl.detail,
+                    ums_galaxy::declarations::Detail::Variable { kind: "bank", .. }
+                )
+                .then_some(decl.name)
+            })
+            .collect();
+        if !banks.is_empty() {
+            let sources = ast.storage_sources(vec![export.to_owned()])?;
+            let idle = &sources[0].1;
+            for name in banks {
+                // A second spelling can be a string lookup. Check both the
+                // original and the rewritten include set before claiming it.
+                if idle.contains(name)
+                    && export.matches(name).count() == 1
+                    && originals.iter().skip(1).all(|s| !s.contains(name))
+                    && includes.iter().all(|(s, _)| !s.contains(name))
+                {
+                    plan.unused.insert(name.to_owned());
+                }
+            }
+        }
+    }
     let mut facts = ums_galaxy::handles::Evidence::default();
     if !plan.storage.roots.is_empty() {
         for source in originals {

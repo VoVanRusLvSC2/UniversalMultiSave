@@ -89,6 +89,34 @@ fn active_group_needs_all_real_publications_and_closed_uses() {
     assert_eq!(g.slots["gv_images[i0]"][&2], "c_triggerControlTypeImage");
     assert_eq!(g.slots["gv_flags[i0]"][&2], "c_triggerControlTypeCheckBox");
     assert_eq!(g.slots["gv_input"][&0], "c_triggerControlTypeEditBox");
+    let image = r#"libNtve_gf_CreateDialogItemImage(DialogLastCreated(),42,42,c_anchorTop,1,1,StringToText(""),"a.dds",c_triggerImageTypeNormal,false,Color(100,100,100),c_triggerBlendModeNormal);
+        DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),false);
+        DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupSingle(user),true);"#;
+    let decorated = GROUP.replace("Wait(0.5,c_timeGame);", &format!(
+        "Wait(0.5,c_timeGame); users=PlayerGroupActive(); user=-1; while(true){{user=PlayerGroupNextPlayer(users,user);if(user<0){{break;}}if(true){{{image}}}else{{{image}}}}}"
+    ));
+    for (condition, accepted) in [
+        ("true", true),
+        ("false", true),
+        ("(true==false)", true),
+        ("run", false),
+        ("(true==run)", false),
+        ("true&&run", false),
+    ] {
+        let variant = decorated.replace("if(true)", &format!("if({condition})"));
+        let result = collect(&variant);
+        assert_eq!(result.len(), usize::from(accepted), "{condition}");
+        if accepted {
+            assert_eq!(result[0].slots, g.slots);
+        }
+    }
+    for changed in [
+        decorated.replacen("PlayerGroupSingle(user)", "PlayerGroupSingle(2)", 1),
+        decorated.replacen("else{", "else{Wait(0.1,c_timeGame);", 1),
+        decorated.replacen("else{", "else{gv_images[3]=DialogControlLastCreated();", 1),
+    ] {
+        assert!(collect(&changed).is_empty());
+    }
     for (a, b) in [
         ("gv_close[user]", "gv_close[seat]"),
         ("users=PlayerGroupActive()", "users=PlayerGroupAll()"),

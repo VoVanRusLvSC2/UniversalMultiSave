@@ -19,6 +19,7 @@ const children = order.map((kind,i) => {
         (named ? 'if (umsOrderedPass==2) { '+id+'=DataTableGetInt(true,"UMS.ordered."+'+key+'); }' : "");
 }).join("\n");
 load(template("OrderedPanel50")
+    .replace("@complete","@width==1 || umsOrderedCount==0 || umsOrderedCount==@width-1")
     .replaceAll("@count",String(order.length)).replaceAll("@width","3")
     .replaceAll("@owner","pages[umsOrderedIndex]").replaceAll("@key","Page")
     .replaceAll("@address",'"Page_"+IntToString(umsOrderedIndex)').replaceAll("@children",children),

@@ -8,7 +8,9 @@ fn history_rejects_missing_or_ambiguous_publications_for_whole_roster() {
             "widgets":{"dialogPublications":[["a",5],["b",30]]}});
     let names = ["a".into(), "b".into()];
     for family in [true, false] {
-        let edits = publication_edits(&tree, &names, family).unwrap().unwrap();
+        let edits = publication_edits(&tree, &names, family, &Names::new())
+            .unwrap()
+            .unwrap();
         assert_eq!(edits.len(), 2);
         assert_eq!(edits[&5].1.starts_with("UMSF50_Publish"), family);
     }
@@ -19,8 +21,29 @@ fn history_rejects_missing_or_ambiguous_publications_for_whole_roster() {
     ] {
         tree["widgets"]["dialogPublications"] = rows;
         for family in [true, false] {
-            assert!(publication_edits(&tree, &names, family).unwrap().is_none());
+            assert!(publication_edits(&tree, &names, family, &Names::new())
+                .unwrap()
+                .is_none());
         }
+    }
+}
+
+#[test]
+fn repeated_constructor_requires_two_distinct_offsets() {
+    let mut tree = json!({"errors":[],"calls":[[5,24,0,"DialogLastCreated",0],[30,49,0,"DialogLastCreated",0]],
+            "widgets":{"dialogPublications":[["p.win",5],["p.win",30]]}});
+    let sites = Names::from(["p.win".into()]);
+    let run = |t: &Value| publication_edits(t, &["p.win".into()], true, &sites).unwrap();
+    let edits = run(&tree).unwrap();
+    assert_eq!(edits.len(), 2);
+    assert_eq!(edits[&5].1, edits[&30].1);
+    for rows in [
+        json!([["p.win", 5]]),
+        json!([["p.win", 5], ["p.win", 5]]),
+        json!([["p.win", 5], ["p.win", 30], ["p.win", 30]]),
+    ] {
+        tree["widgets"]["dialogPublications"] = rows;
+        assert!(run(&tree).is_none());
     }
 }
 

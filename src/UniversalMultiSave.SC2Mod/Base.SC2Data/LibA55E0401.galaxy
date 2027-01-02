@@ -1046,6 +1046,7 @@ void ums_resetControl(int id) {
     }
     DataTableValueRemove(true,"UMS.anchor."+base);
     DataTableValueRemove(true,"UMS.xml."+base);
+    DataTableValueRemove(true,"UMS.ctor."+base);
     DataTableValueRemove(true,"UMS.fadeEnd."+base);
     while (p<c_maxPlayers) {
         // Visibility and enabled are mirrored for every recipient.
@@ -1078,6 +1079,8 @@ void ums_resetControl(int id) {
             DataTableValueRemove(true,k+"P");
             DataTableValueRemove(true,k+"G");
             DataTableValueRemove(true,k+"F");
+            DataTableValueRemove(true,k+"FullSet");
+            DataTableValueRemove(true,k+"PanelSet");
             // List entries are reachable only through their count. A new
             // list overwrites each entry before advancing that count.
             DataTableValueRemove(true,"UMS.list."+suffix+".");
@@ -1856,7 +1859,10 @@ void UMSX_RemoveItem(int id,playergroup audience,int index) {
 // Keep template bindings out of the ordinary property reader.
 int UMSX_DialogControlHookupStandard(int kind,string path) {
     int id=DialogControlHookupStandard(kind,path);
-    if (id>0) { DataTableSetString(true,"UMS.xml."+IntToString(id),path); }
+    if (id>0) {
+        DataTableSetString(true,"UMS.xml."+IntToString(id),path);
+        if (kind==c_triggerControlTypePanel || kind==c_triggerControlTypeButton) { DataTableSetInt(true,"UMS.ctor."+IntToString(id),3); }
+    }
     return id;
 }
 // Keep template bindings out of the ordinary property reader.
@@ -2230,7 +2236,10 @@ void UMSX_DialogControlSetFullDialog(int id,playergroup pg,bool value) {
     if (id<=0) { uxSkipped+=1; return; }
     DialogControlSetFullDialog(id,pg,value);
     while (p<c_maxPlayers) {
-        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) { DataTableSetBool(true,UMSX_LayoutKey(id,p)+"F",value); }
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+            DataTableSetBool(true,UMSX_LayoutKey(id,p)+"F",value);
+            DataTableSetBool(true,UMSX_LayoutKey(id,p)+"FullSet",true);
+        }
         p+=1;
     }
 }
@@ -2263,6 +2272,14 @@ void UMSX_Position(int id,playergroup pg,int anchor,int parent,int rel,int x,int
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
             m=UMSX_LayoutKey(id,p);
             UMSX_LayoutParent(m,parent);
+            // A placement setter establishes the anchor for this seat on a
+            // native panel or a standard hookup. Sampling alone cannot.
+            if (DataTableValueExists(true,"UMS.ctor."+IntToString(id)) &&
+                (DataTableGetInt(true,"UMS.ctor."+IntToString(id))==3 ||
+                (DataTableGetInt(true,"UMS.ctor."+IntToString(id))==1 && !DataTableValueExists(true,"UMS.xml."+IntToString(id)) &&
+                    DialogControlGetType(id)==c_triggerControlTypePanel))) {
+                DataTableSetBool(true,m+"PanelSet",true);
+            }
             DataTableSetString(true,m,IntToString(anchor)+" "+IntToString(rel)+" "+IntToString(x)+" "+IntToString(y));
         }
         p+=1;
@@ -2276,6 +2293,9 @@ void UMSX_InitialLayout(int id,int w,int h,int anchor,int dx,int dy,bool colored
     string pos;
     string value=IntToString(anchor)+" 0 "+IntToString(dx)+" "+IntToString(dy);
     if (id<=0) { return; }
+    // Constructor origin belongs to this generation. 1 is a raw control,
+    // 2 is a NativeLib control, 3 is a standard panel or button hookup.
+    DataTableSetInt(true,"UMS.ctor."+IntToString(id),2);
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
             m="UMS.ui."+IntToString(id)+"."+IntToString(p);
@@ -2294,7 +2314,8 @@ bool UMSX_StandardControl(int id) {
     if (DataTableValueExists(true,"UMS.xml."+IntToString(id))) { return false; }
     return t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeImage || t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown || t==c_triggerControlTypeEditBox || t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar || t==c_triggerControlTypeCheckBox || t==c_triggerControlTypeUnitModel;
 }
-// Native controls can be saved before the first explicit placement.
+// Fresh native controls do not expose geometry or blend until configured.
+// A caller sampling an already materialized control can still capture both.
 void UMSX_RawGeometry(int id) {
     int p=1;
     int parent;
@@ -2302,6 +2323,7 @@ void UMSX_RawGeometry(int id) {
     string m;
     string pos;
     bool blank=DialogControlGetType(id)==c_triggerControlTypeImage;
+    bool fresh=DataTableValueExists(true,"UMS.ctor."+IntToString(id)) && DataTableGetInt(true,"UMS.ctor."+IntToString(id))==1;
     if (!UMSX_StandardControl(id)) { return; }
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
@@ -2316,15 +2338,20 @@ void UMSX_RawGeometry(int id) {
             // XML controls inherit art and never enter this path.
             if (blank) {
                 DataTableSetString(true,m+"Image","");
-                // Capture before the first setter, including a zero-tick wait
-                // between creation and the script's first blend override.
+            }
+            pos=UMSX_LayoutKey(id,p);
+            if (fresh) {
+                UMSX_LayoutParent(pos,0);
+                p+=1;
+                continue;
+            }
+            if (blank) {
                 if (DataTableValueExists(true,m+"Prop")) { DataTableSetInt(true,m+"Prop",DataTableGetInt(true,m+"Prop")|2048); }
                 else { DataTableSetInt(true,m+"Prop",2048); }
                 DataTableSetInt(true,m+"Prop2048",DialogControlGetPropertyAsInt(id,c_triggerControlPropertyBlendMode,p));
             }
             DataTableSetInt(true,m+"W",DialogControlGetWidth(id,p));
             DataTableSetInt(true,m+"H",DialogControlGetHeight(id,p));
-            pos=UMSX_LayoutKey(id,p);
             parent=DialogControlGetRelativeControl(id,p);
             relative=0;
             if (parent>0) { relative=DialogControlGetRelativeAnchor(id,p); }
@@ -2341,6 +2368,7 @@ int UMSX_DialogControlCreate(int panel,int kind) {
     int id=DialogControlCreate(panel,kind);
     if (id>0) {
         ums_resetControl(id);
+        DataTableSetInt(true,"UMS.ctor."+IntToString(id),1);
         UMSX_RawGeometry(id);
         if (kind==c_triggerControlTypeButton || kind==c_triggerControlTypeLabel) {
             UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(""));
@@ -2352,6 +2380,7 @@ int UMSX_DialogControlCreateInPanel(int panel,int kind) {
     int id=DialogControlCreateInPanel(panel,kind);
     if (id>0) {
         ums_resetControl(id);
+        DataTableSetInt(true,"UMS.ctor."+IntToString(id),1);
         UMSX_RawGeometry(id);
         if (kind==c_triggerControlTypeButton || kind==c_triggerControlTypeLabel) {
             UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(""));
@@ -2594,6 +2623,11 @@ void UMSX_Layout(string k,int id,int p,bool save) {
         if (DataTableValueExists(true,m+"F")) {
             if (DataTableGetBool(true,m+"F")) { UMS_SaveInt(k+"full",2); }
             else { UMS_SaveInt(k+"full",1); }
+        }
+        // A stock child with a tracked constructor and explicit placement
+        // starts unstretched. An unset native FullDialog is not readable.
+        else if (DataTableValueExists(true,m) && DataTableValueExists(true,"UMS.ctor."+IntToString(id)) && UMSX_StandardControl(id)) {
+            UMS_SaveInt(k+"full",1);
         }
         if (!DataTableValueExists(true,m)) { uxUnknown+=1; return; }
         parent=DataTableGetInt(true,m+"P");
@@ -3078,6 +3112,12 @@ void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) 
     }
     else {
         bits=UMS_LoadInt(k);
+        // A raw image has no readable initial blend. Reusing an image with
+        // a future override cannot silently stand in for that default.
+        if ((bits&2048)==0 && DataTableValueExists(true,m+"2048") && DataTableValueExists(true,"UMS.ctor."+IntToString(id)) && DataTableGetInt(true,"UMS.ctor."+IntToString(id))==1) {
+            DataTableSetString(true,"UMS.VerifyError","Unrestored image blend "+key+" P"+IntToString(p));
+            return;
+        }
         // An inherited hotkey may be the only property on the future control.
         if ((bits&33554432)==0 && DataTableValueExists(true,m) && (DataTableGetInt(true,m)&33554432)!=0) {
             uxUnknown+=1;
@@ -10428,7 +10468,7 @@ unit libA55E0401_gf_GuiExisting (int lp_i, unitgroup lp_all, string lp_record) {
         return null;
     }
 
-    if (((UnitTestState(lv_u, c_unitStateIsTransport) && (UnitCargoValue(lv_u, c_unitCargoUnitCount) > 0)) == true)) {
+    if ((UnitCargoValue(lv_u, c_unitCargoUnitCount) > 0)) {
         return null;
     }
 
@@ -13887,7 +13927,7 @@ bool libA55E0401_gf_GuiMeasure (int lp_n) {
             return false;
         }
 
-        if ((UnitTestState(lv_u, c_unitStateIsTransport) == true)) {
+        if (((UnitTestState(lv_u, c_unitStateIsTransport) || (UnitCargoValue(lv_u, c_unitCargoUnitCount) > 0)) == true)) {
             lv_passengers = (lv_passengers + libA55E0401_gf_GuiLiveContents(UnitCargoGroup(lv_u)));
         }
 
@@ -15825,7 +15865,7 @@ void libA55E0401_gf_GuiContainmentIndex (unitgroup lp_all, unitgroup lp_nested) 
                     UnitGroupAdd(lp_nested, lv_u);
                 }
 
-                if ((UnitTestState(lv_u, c_unitStateIsTransport) == true)) {
+                if (((UnitTestState(lv_u, c_unitStateIsTransport) || (UnitCargoValue(lv_u, c_unitCargoUnitCount) > 0)) == true)) {
                     libA55E0401_gf_GuiDiscoverContents(lv_scan, lp_nested, UnitCargoGroup(lv_u));
                 }
 
@@ -15973,7 +16013,7 @@ bool libA55E0401_gf_GuiIndex (unitgroup lp_roots) {
             return false;
         }
 
-        if ((UnitTestState(lv_u, c_unitStateIsTransport) == true)) {
+        if (((UnitTestState(lv_u, c_unitStateIsTransport) || (UnitCargoValue(lv_u, c_unitCargoUnitCount) > 0)) == true)) {
             libA55E0401_gf_GuiAppendGroup(UnitCargoGroup(lv_u), lv_i, 0);
         }
 
@@ -16251,7 +16291,7 @@ bool libA55E0401_gf_GuiIndexMatches (int lp_i) {
         return false;
     }
 
-    if (((UnitTestState(lv_u, c_unitStateIsTransport) && (libA55E0401_gf_GuiMembersMatch(lp_i, UnitCargoGroup(lv_u), false) == false)) == true)) {
+    if ((((UnitTestState(lv_u, c_unitStateIsTransport) || (UnitCargoValue(lv_u, c_unitCargoUnitCount) > 0)) && (libA55E0401_gf_GuiMembersMatch(lp_i, UnitCargoGroup(lv_u), false) == false)) == true)) {
         libA55E0401_gv_ums_error = ("Passenger list changed during capture #" + libA55E0401_gf_GuiNum(lp_i));
         return false;
     }
@@ -16486,7 +16526,7 @@ void libA55E0401_gf_GuiCarrierBudget (int lp_count, bool lp_clear, bool lp_rebui
         lv_carrier = null;
         if ((((lv_parent > 0) && (lv_parent <= lp_count)) == true)) {
             if ((lp_rebuilt == true)) {
-                if ((((libA55E0401_gv_ums_sameSession == false) || (libA55E0401_gv_ums_kept[lv_parent] == null)) == true)) {
+                if ((((libA55E0401_gv_ums_kept[lv_parent] != libA55E0401_gf_GuiRef(lv_parent)) || (libA55E0401_gv_ums_kept[lv_parent] == null)) == true)) {
                     lv_carrier = libA55E0401_gf_GuiRef(lv_parent);
                 }
 
@@ -16516,7 +16556,7 @@ void libA55E0401_gf_GuiCarrierBudget (int lp_count, bool lp_clear, bool lp_rebui
             }
         }
         else {
-            if (((((lp_clear == false) && lp_rebuilt) && ((((lv_parent < 1) || (lv_parent > lp_count)) || (libA55E0401_gv_ums_sameSession == false)) || (libA55E0401_gv_ums_kept[lv_parent] == null))) == true)) {
+            if (((((lp_clear == false) && lp_rebuilt) && ((((lv_parent < 1) || (lv_parent > lp_count)) || (libA55E0401_gv_ums_kept[lv_parent] != libA55E0401_gf_GuiRef(lv_parent))) || (libA55E0401_gv_ums_kept[lv_parent] == null))) == true)) {
                 libA55E0401_gv_ums_unverified = (libA55E0401_gv_ums_unverified + 1);
             }
 
@@ -16862,9 +16902,7 @@ void libA55E0401_gf_GuiCloseFlightBudget (unitgroup lp_pending, int lp_count, bo
         libA55E0401_gf_GuiCarrierBudget(lp_count, true, true);
     }
 
-    if ((libA55E0401_gv_ums_sameSession == true)) {
-        libA55E0401_gf_GuiFlightBudget(lp_count, true);
-    }
+    libA55E0401_gf_GuiFlightBudget(lp_count, true);
 
 }
 
@@ -16938,13 +16976,13 @@ void libA55E0401_gf_GuiKeepStructures (unitgroup lp_old, int lp_count, unitgroup
     // Variable Initialization
 
     // Implementation
-    lv_flights = (libA55E0401_gv_ums_sameSession && (libA55E0401_gf_GuiInt("magFlights") > 0));
+    lv_flights = (libA55E0401_gf_GuiInt("magFlights") > 0);
     lv_candidates = UnitGroupEmpty();
     lv_i = 1;
     lv_n = UnitGroupCount(lp_old, c_unitCountAll);
     while ((lv_i <= lv_n)) {
         lv_u = UnitGroupUnit(lp_old, lv_i);
-        if (((((((((lv_u != null) && UnitIsAlive(lv_u)) && UnitTypeTestAttribute(UnitGetType(lv_u), c_unitAttributeStructure)) && (UnitTestState(lv_u, c_unitStateUnderConstruction) == false)) && (UnitTestState(lv_u, c_unitStateInsideTransport) == false)) && ((UnitTestState(lv_u, c_unitStateIsTransport) == false) || (UnitCargoValue(lv_u, c_unitCargoUnitCount) == 0))) && (UnitOrderCount(lv_u) == 0)) == true)) {
+        if (((((((((lv_u != null) && UnitIsAlive(lv_u)) && UnitTypeTestAttribute(UnitGetType(lv_u), c_unitAttributeStructure)) && (UnitTestState(lv_u, c_unitStateUnderConstruction) == false)) && (UnitTestState(lv_u, c_unitStateInsideTransport) == false)) && (UnitCargoValue(lv_u, c_unitCargoUnitCount) == 0)) && (UnitOrderCount(lv_u) == 0)) == true)) {
             lv_k = libA55E0401_gf_GuiSite(UnitGetType(lv_u), UnitGetOwner(lv_u), UnitGetPosition(lv_u));
             DataTableSetUnit(true, lv_k, lv_u);
         }
@@ -17007,6 +17045,10 @@ void libA55E0401_gf_GuiKeepStructures (unitgroup lp_old, int lp_count, unitgroup
     lv_i = UnitGroupCount(lp_old, c_unitCountAll);
     while ((lv_i > 0)) {
         lv_u = UnitGroupUnit(lp_old, lv_i);
+        if ((((((((((libA55E0401_gv_ums_sameSession == false) && lv_flights) && (lv_u != null)) && UnitIsAlive(lv_u)) && (UnitGetMagazine(lv_u) != null)) && (UnitGetMagazine(lv_u) != lv_u)) && (UnitOrderCount(lv_u) == 0)) && libA55E0401_gf_GuiClaimFlight(lv_u)) == true)) {
+            UnitGroupRemove(lp_old, lv_u);
+        }
+
         if (((((libA55E0401_gv_ums_sameSession && (lv_u != null)) && (UnitGetMagazine(lv_u) != null)) && (UnitGetMagazine(lv_u) != lv_u)) == true)) {
             lv_s = libA55E0401_gf_GuiGet(("magChild" + libA55E0401_gf_GuiNum(UnitGetTag(lv_u))));
             if ((lv_s != "")) {

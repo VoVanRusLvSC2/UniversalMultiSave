@@ -1,6 +1,6 @@
 //! Match all uses of a handle through record and array projections.
 //! An assignment to an ancestor or an escaping alias invalidates the proof.
-use crate::packed::{delimiters, positions, tokens, Words};
+use crate::packed::{paired_delimiters, positions, tokens, Words};
 use std::ops::Range;
 
 pub(super) struct Tree<'a> {
@@ -11,13 +11,7 @@ pub(super) struct Tree<'a> {
 
 impl<'a> Tree<'a> {
     pub(super) fn new(w: Words<'a>, packed: bool) -> Result<Self, String> {
-        let mut pairs = delimiters(w)?;
-        for i in 0..pairs.len() {
-            let end = pairs[i];
-            if end > i {
-                pairs[end] = i;
-            }
-        }
+        let pairs = paired_delimiters(w)?;
         Ok(Self { w, pairs, packed })
     }
 
@@ -102,10 +96,35 @@ pub(super) fn once(words: Words, fragment: &str) -> Result<Range<usize>, String>
         .next()
         .filter(|_| found.next().is_none())
         .ok_or_else(|| {
-            format!(
-                "Missing or duplicate handle transfer: {}",
-                fragment.chars().take(90).collect::<String>()
-            )
+            let prefix = &needle[..needle.len().min(5)];
+            let at = positions(words, prefix)
+                .map(|i| {
+                    (
+                        words[i..]
+                            .iter()
+                            .zip(&needle)
+                            .take_while(|(a, b)| a == b)
+                            .count(),
+                        i,
+                    )
+                })
+                .max();
+            let head = prefix.join(" ");
+            if let Some((n, i)) = at {
+                if n == needle.len() {
+                    return format!("Duplicate handle transfer: {head}");
+                }
+                let actual = words
+                    .get(i + n)
+                    .copied()
+                    .filter(|s| !s.starts_with('"'))
+                    .unwrap_or("<value>");
+                return format!(
+                    "Changed handle transfer {head} at token {n}, expected {}, found {actual}",
+                    needle[n]
+                );
+            }
+            format!("Missing handle transfer: {head}")
         })?;
     Ok(at..at + needle.len())
 }

@@ -4,6 +4,7 @@
 use super::{pipeline::Field, Plan, Row};
 use crate::packed::{delimiters, tokens, Words};
 use std::collections::{BTreeMap, BTreeSet};
+pub mod session;
 
 #[derive(Default)]
 pub struct Profile {
@@ -14,6 +15,8 @@ pub struct Profile {
     alias_removal: bool,
     indirect: bool,
     ambiguous: bool,
+    snapshots: BTreeSet<(String, String)>,
+    uncaptured: bool,
 }
 
 // Count only direct uses of this exact field. Dynamic selectors, repeated sites
@@ -204,6 +207,24 @@ impl Profile {
             }
             let effects = &mut self.effects;
             let args = &w[j..pairs[i - 1]];
+            let op = w[i - 2];
+            if matches!(
+                op,
+                "BankValueGetAsInt"
+                    | "BankValueGetAsFixed"
+                    | "BankValueGetAsFlag"
+                    | "BankValueGetAsText"
+                    | "BankValueGetAsString"
+                    | "BankSectionExists"
+                    | "BankKeyExists"
+                    | "BankData"
+            ) {
+                if let Some(output) = snapshot(w, i, pairs[i - 1], path, index, op) {
+                    self.snapshots.insert(output);
+                } else {
+                    self.uncaptured = true;
+                }
+            }
             match w[i - 2] {
                 "BankRemove" => self.removed = true,
                 "BankSave" => {
@@ -233,6 +254,44 @@ impl Profile {
             }
         }
     }
+}
+
+// A direct read into a sibling field has a separate, typed in-game
+// snapshot. Reject expressions, local caches and changing selectors.
+fn snapshot(
+    w: Words,
+    i: usize,
+    close: usize,
+    path: Words,
+    index: Option<Words>,
+    op: &str,
+) -> Option<(String, String)> {
+    let [root, "[", "i0", "]", ".", _] = path else {
+        return None;
+    };
+    let sub = index?;
+    if !matches!(sub,[v] if super::handles::ident(v)) && sub != ["EventPlayer", "(", ")"] {
+        return None;
+    }
+    let start = i.checked_sub(8 + sub.len())?;
+    let [base, "[", tail @ .., "]", ".", member, "="] = w.get(start..i - 2)? else {
+        return None;
+    };
+    if base != root
+        || tail != sub
+        || !super::handles::ident(member)
+        || start == 0
+        || !matches!(w[start - 1], "{" | "}" | ";")
+        || w.get(close + 1) != Some(&";")
+    {
+        return None;
+    }
+    let kind = match op {
+        "BankValueGetAsInt" => "int",
+        "BankValueGetAsFixed" => "fixed",
+        _ => return None,
+    };
+    Some((kind.into(), format!("{root}[i0].{member}")))
 }
 
 // Only adjacent statements with an inert subscript can borrow the last bank.
@@ -292,6 +351,130 @@ pub fn inspect<'a>(
         }
     }
     Ok(profiles)
+}
+
+const NOTE: &str = "ProfileSnapshot119\tbank\t";
+const BOUND:&str="Checked profile identity and owner. Direct gameplay reads restored through independent numeric fields. External progress remains live.";
+
+fn reader(path: &str, width: usize, fields: &BTreeSet<(String, String)>) -> (String, String) {
+    let id = crate::keys::binding_key(path, "bank");
+    let mut code=format!("bool UMSB119_{id}(){{int i0=0;string suffix;string k;while(i0<{width}){{suffix=\"_\"+IntToString(i0);");
+    for (ty, field) in fields {
+        let key = crate::keys::binding_key(field, ty);
+        let (kind, prefix) = if ty == "int" {
+            ("Int", "I")
+        } else {
+            ("Real", "F")
+        };
+        code += &format!(
+            r#"k="{key}"+suffix;if(libA55E0401_gf_GuiGet("{prefix}"+k)=="" || {field}!=UMS_Load{kind}(k)){{return false;}}"#
+        );
+    }
+    code += "i0+=1;}return true;}";
+    let guard = format!(
+        r#"if(!UMSB119_{id}()){{DataTableSetString(true,"UMS.VerifyError","Profile gameplay value mismatch {id}");return false;}}"#
+    );
+    (code, guard)
+}
+
+pub fn link(
+    profiles: &BTreeMap<String, Profile>,
+    fields: &[Field],
+    rows: &mut Vec<String>,
+    lines: &mut Vec<String>,
+    hooks: &mut super::lifecycle::Hooks,
+) {
+    let width = |k: &str, p: &str| -> Option<usize> {
+        let f = fields.iter().find(|f| f.kind == k && f.path == p)?;
+        let [(a, n)] = f.axes.as_slice() else {
+            return None;
+        };
+        (a == "i0").then(|| n.parse().ok()).flatten()
+    };
+    for (path, profile) in profiles {
+        let Some(id) = profile.ordinal() else {
+            continue;
+        };
+        if profile.uncaptured || profile.snapshots.is_empty() || profile.effects.dynamic_reads != 0
+        {
+            continue;
+        }
+        let Some(n) = width("bank", path).filter(|n| *n > 0) else {
+            continue;
+        };
+        if !profile.snapshots.iter().all(|(k, f)| {
+            width(k, f) == Some(n)
+                && rows.contains(&format!("Supported\t{k}\t{f}\tNative field transfer"))
+        }) {
+            continue;
+        }
+        let Some(slot) = rows.iter().position(|v| v == &profile.verdict(path)) else {
+            continue;
+        };
+        let (code, guard) = reader(path, n, &profile.snapshots);
+        lines.push(code);
+        hooks.entry("restore".into()).or_default().push(guard);
+        rows[slot] = format!("Supported\tbank\t{path}\t{BOUND}");
+        let mut receipt = format!("{NOTE}{path}\t{n}\t{id}");
+        for (ty, field) in &profile.snapshots {
+            receipt += &format!("\t{ty}:{field}")
+        }
+        rows.push(receipt);
+    }
+}
+
+pub fn verify(words: Words, rows: &[String]) -> Result<(), String> {
+    use super::handles::once;
+    session::verify(words, rows)?;
+    let mut seen = BTreeSet::new();
+    for record in rows.iter().filter_map(|s| s.strip_prefix(NOTE)) {
+        let mut cols = record.split('\t');
+        let path = cols.next().ok_or("Missing profile path")?;
+        let width = cols
+            .next()
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|n| *n > 0)
+            .ok_or("Invalid profile extent")?;
+        let id = cols
+            .next()
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|n| *n > 0)
+            .ok_or("Invalid profile ordinal")?;
+        if !seen.insert(path) || !rows.contains(&format!("Supported\tbank\t{path}\t{BOUND}")) {
+            return Err("Invalid profile verdict".into());
+        }
+        let mut fields = BTreeSet::new();
+        for pair in cols {
+            let (kind, f) = pair.split_once(':').ok_or("Missing profile cache")?;
+            if !matches!(kind, "int" | "fixed")
+                || !fields.insert((kind.into(), f.into()))
+                || !rows.contains(&format!("Supported\t{kind}\t{f}\tNative field transfer"))
+            {
+                return Err("Invalid profile field".into());
+            }
+            let op = if kind == "int" { "Int" } else { "Real" };
+            once(words, &format!("UMS_Save{op}(k,{f});"))?;
+            once(words, &format!("{f}=UMS_Load{op}(k);"))?;
+        }
+        if fields.is_empty() {
+            return Err("Unbound profile read".into());
+        }
+        let (code, guard) = reader(path, width, &fields);
+        for s in [
+            code,
+            guard,
+            format!("UMS47_bankKey({path})!={id}"),
+            format!("UMS47_bankSave(k,{path});"),
+            format!("{path}=UMS47_bankLoad(k,{path});"),
+            format!("UMS47_bankMatches(k,{path})"),
+        ] {
+            once(words, &s)?;
+        }
+    }
+    if words.iter().filter(|s| s.starts_with("UMSB119_")).count() != 2 * seen.len() {
+        return Err("Unreported profile snapshot".into());
+    }
+    Ok(())
 }
 
 impl Plan {

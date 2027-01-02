@@ -557,7 +557,7 @@ registry["UMS.VerifyError"]="";
 load('LibraryLayout','UMSL_GridRow','UMSL_GridInput','UMSL_Grid');
 load('Tracked','UMSX_LayoutKey');
 Object.assign(api,{StringToInt:Number,c_triggerControlTypeCheckBox:6,c_triggerControlTypeEditBox:7,
- c_triggerControlTypeSlider:8,c_triggerControlTypeProgressBar:9});
+ c_triggerControlTypeSlider:8,c_triggerControlTypeProgressBar:9,c_triggerControlTypePanel:10});
 const priorSelected=api.DialogControlGetSelectedItem;
 api.DialogControlGetSelectedItem=(id,p)=>mirror[id+'selected'+p]??priorSelected(id,p);
 api.UMSL_Grid("GridList",53,true);
@@ -1647,15 +1647,14 @@ console.log('PASS missing tooltip is rejected and an explicitly empty tooltip is
 }
 
 load('Tracked','UMSX_LayoutParent','UMSX_RawGeometry','UMSX_DialogControlCreate','UMSX_DialogControlCreateInPanel','UMSX_DialogControlCreateInPanelFromTemplate');
+load('Tracked','UMSX_Position','UMSX_DialogControlSetPosition','UMSX_DialogControlSetPositionRelative','UMSX_DialogControlSetFullDialog');
 let rawCalls=0;
 Object.assign(api,{
- DialogControlGetWidth:(id,p)=>{assert([303,304].includes(id));return 100*p},
- DialogControlGetHeight:(id,p)=>p===1?0:15,
- DialogControlGetAnchor:()=>4, DialogControlGetOffsetX:(id,p)=>-10*p,DialogControlGetOffsetY:()=>0,
- DialogControlGetRelativeControl:(id,p)=>p===2?90:0,
- DialogControlGetRelativeAnchor:(id,p)=>{assert.equal(p,2);return 7},
- DialogControlIsFullDialog:(id,p)=>p===2
+ DialogControlSetPosition:()=>{},DialogControlSetPositionRelative:()=>{},DialogControlSetFullDialog:()=>{}
 });
+for(const name of ['GetWidth','GetHeight','GetAnchor','GetOffsetX','GetOffsetY','GetRelativeControl','GetRelativeAnchor','IsFullDialog']){
+ api['DialogControl'+name]=()=>assert.fail('read before first placement: '+name);
+}
 Object.assign(api,{
  DialogControlCreate:(panel,kind)=>{rawCalls++;return panel===0?-1:303},
  DialogControlCreateInPanel:(panel,kind)=>{rawCalls++;return panel===0?0:304},
@@ -1671,6 +1670,7 @@ for (const [ctor,id,kind] of [
  registry[stale+'Prop']=64;
  registry[stale+'Prop64']=true;
  registry['UMS.pos.'+id+'.1']='old';
+ registry['UMS.pos.'+id+'.1FullSet']=true;
  assert.equal(ctor(1,kind),id);
  for(const key of [stale+'Gray',stale+'Prop64']) assert(!(key in registry),key);
  assert(!('UMS.xml.'+id in registry));
@@ -1678,6 +1678,14 @@ for (const [ctor,id,kind] of [
   const m='UMS.ui.'+id+'.'+p;
   const slot='blank'+id+'p'+p;
   const pos='UMS.pos.'+id+'.'+p;
+  assert.equal(registry['UMS.ctor.'+id],1);
+  for(const key of [m+'W',m+'H',pos,pos+'FullSet',pos+'F'])assert(!(key in registry),key);
+  assert.equal(registry[pos+'P'],0);
+  api.UMSX_DialogControlSetSize(id,[p],100*p,p===1?0:15);
+  if(p===1)api.UMSX_DialogControlSetPosition(id,[p],4,-10,0);
+  else api.UMSX_DialogControlSetPositionRelative(id,[p],4,90,7,-20,0);
+  api.UMSX_DialogControlSetFullDialog(id,[p],p===2);
+  assert.equal(registry[pos+'FullSet'],true);
   assert.equal(registry[m+'W'],100*p);
   assert.equal(registry[m+'H'],p===1?0:15);
   assert.equal(registry[pos],p===1?'4 0 -10 0':'4 7 -20 0');
@@ -1894,12 +1902,15 @@ api.DialogControlSetPropertyAsInt=(id,prop,pg,value)=>{
 api.DialogControlGetPropertyAsInt=(id,prop,p)=>{
  assert.equal(prop,30);
  assert([303,304].includes(id));
+ assert('UMS.ui.'+id+'.'+p+'Prop2048' in registry,'blend read before first setter');
  return (sourceSeat||p)-1;
 };
 api.DialogControlGetType=()=>api.c_triggerControlTypeImage;
 for(const ctor of [api.UMSX_DialogControlCreate,api.UMSX_DialogControlCreateInPanel]){
  const id=ctor(1,api.c_triggerControlTypeImage);
  for(const p of [1,2]){
+  assert(!('UMS.ui.'+id+'.'+p+'Prop2048' in registry));
+  api.UMSX_DialogControlSetPropertyAsInt(id,30,[p],p-1);
   assert.equal(registry['UMS.ui.'+id+'.'+p+'Prop2048'],p-1);
   const key='rawImage'+id+'p'+p;
   api.UMSX_Appearance(key,id,p,[p],true);

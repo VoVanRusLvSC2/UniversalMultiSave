@@ -14,6 +14,7 @@ struct Trace {
     creates: usize,
     destroys: usize,
     guards: usize,
+    enables: BTreeMap<(String, bool), usize>,
 }
 
 struct Index<'a> {
@@ -143,10 +144,59 @@ impl<'a> Index<'a> {
         self.at(body) != "else"
     }
 
+    // The global container is an ordinary declaration, not an escape of
+    // its fields. Require the exact record type, member and array width.
+    fn record_declaration(&self, start: usize, field: &Field) -> bool {
+        let Some((_, member)) = field.path.split_once('.') else {
+            return false;
+        };
+        let Some(name) = member.strip_suffix("[i0]") else {
+            return false;
+        };
+        let [(axis, width)] = field.axes.as_slice() else {
+            return false;
+        };
+        if start < 1
+            || axis != "i0"
+            || self.at(start + 1) != ";"
+            || self.tree.items[start - 1].kind != Kind::Name
+            || (start > 1 && !matches!(self.at(start - 2), ";" | "}"))
+        {
+            return false;
+        }
+        let mut depth = 0usize;
+        let mut found = false;
+        for i in 0..start {
+            if depth == 0 && self.matches(i, &["struct", self.at(start - 1), "{"]) {
+                if found {
+                    return false;
+                }
+                let end = self.tree.closes[i + 2];
+                if !(i + 3..end).any(|j| self.matches(j, &["revealer", "[", width, "]", name, ";"]))
+                {
+                    return false;
+                }
+                found = true;
+            }
+            match self.at(i) {
+                "{" => depth += 1,
+                "}" => {
+                    let Some(next) = depth.checked_sub(1) else {
+                        return false;
+                    };
+                    depth = next;
+                }
+                _ => {}
+            }
+        }
+        found && depth == 0
+    }
+
     fn trace(&self, field: &Field, lowered: bool) -> Option<Trace> {
         let pattern = Syntax::parse(&field.path).ok()?;
         let root = pattern.items.first()?.text;
         let mut result = Trace::default();
+        let mut record_declared = false;
         for (start, t) in self
             .tree
             .items
@@ -157,10 +207,35 @@ impl<'a> Index<'a> {
             if self.sibling(start, &pattern) {
                 continue;
             }
+            if self.at(start + 1) == ";" && self.record_declaration(start, field) {
+                if record_declared {
+                    return None;
+                }
+                record_declared = true;
+                continue;
+            }
             let mut j = start;
             let mut hit = true;
+            let mut slot = None;
+            let enable = start >= 2 && self.matches(start - 2, &["VisRevealerEnable", "("]);
             for (p, expected) in pattern.items.iter().enumerate() {
                 if p > 0 && pattern.items[p - 1].text == "[" {
+                    if enable && field.axes.len() == 1 {
+                        if self.matches(j, &["UnitGetOwner", "(", "EventUnit", "(", ")", ")", "]"])
+                        {
+                            slot = Some("UnitGetOwner(EventUnit())");
+                            j += 6;
+                            continue;
+                        }
+                        if lowered
+                            && self.matches(j, &["UnitGetOwner", "(", "uwEventUnit", ")", "]"])
+                        {
+                            slot = Some("UnitGetOwner(EventUnit())");
+                            j += 4;
+                            continue;
+                        }
+                        slot = Some(self.at(j));
+                    }
                     if !matches!(self.tree.items.get(j)?.kind, Kind::Name | Kind::Number) {
                         return None;
                     }
@@ -184,6 +259,18 @@ impl<'a> Index<'a> {
                 return None;
             }
             match self.at(j) {
+                "," if enable
+                    && self.matches(j + 2, &[")", ";"])
+                    && start >= 3
+                    && matches!(self.at(start - 3), "{" | ";" | "}") =>
+                {
+                    let active = match self.at(j + 1) {
+                        "true" => true,
+                        "false" => false,
+                        _ => return None,
+                    };
+                    *result.enables.entry((slot?.into(), active)).or_default() += 1;
+                }
                 "=" if self.at(j + 1) == "VisRevealerLastCreated"
                     && self.at(j + 2) == "("
                     && self.at(j + 3) == ")"
@@ -277,13 +364,47 @@ pub fn discover_with_entries(
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn fields() -> Vec<Field> {
+    pub(super) fn fields() -> Vec<Field> {
         vec![Field {
             path: "lights[i0]".into(),
             kind: "revealer".into(),
             axes: vec![("i0".into(), "8".into())],
         }]
     }
+    #[test]
+    fn tracked_enable_preserves_the_selector_and_boolean_across_workers() {
+        let field = Field {
+            path: "gv_view.lights[i0]".into(),
+            ..fields().remove(0)
+        };
+        let source="struct View {revealer[8] lights; int other;}; View gv_view;
+          void Open(){VisRevealerCreate(p,RegionEntireMap());gv_view.lights[p]=VisRevealerLastCreated();
+          VisRevealerEnable(gv_view.lights[p],false);
+          VisRevealerEnable(gv_view.lights[UnitGetOwner(EventUnit())],true);}";
+        let body = source.split_once("void Open").unwrap().1;
+        let worker = format!("void Open{}", body.replace("EventUnit()", "uwEventUnit"));
+        let prove = |a: &str, b: &str| discover(a, &[b], std::slice::from_ref(&field), &[]);
+        assert_eq!(prove(source, &worker).len(), 1);
+        for bad in [
+            worker.replace("false", "true"),
+            worker.replace("uwEventUnit", "other"),
+            worker.replace("lights[p],", "lights[q],"),
+            worker.replace("Enable", "Publish"),
+            worker.replace("false", "Next()"),
+            format!("{worker} void Leak(){{Pass(gv_view);}}"),
+        ] {
+            assert!(prove(source, &bad).is_empty());
+        }
+        for bad in [
+            source.replace("[8]", "[7]"),
+            source.replace("View gv_view;", "View gv_view; View gv_view;"),
+            source.replace("EventUnit()", "Pick()"),
+            format!("{source} void Leak(){{View gv_view;}}"),
+        ] {
+            assert!(prove(&bad, &worker).is_empty());
+        }
+    }
+
     #[test]
     fn unrelated_record_indices_are_not_borrowed_handles() {
         let field = Field {

@@ -3,6 +3,7 @@ let umsv47Top=0,umsv47ReplayTop=0,umsv47Recent=0,umsv47Lost=false;
 for(const name of ["Live","Replay","Kind","Model","Point","Attach","Host","Face","Loop","SavedSlot","Length","Written"])
     globalThis["umsv47"+name]=Array(2049).fill(0);
 const umsv47Message=Array.from({length:2049},()=>[]);
+const umsv65Owner=Array(2049).fill("");
 for(const [ty,tag] of Object.entries({Int:"I",String:"S",Point:"P"})) {
     globalThis["UMS_Save"+ty]=(key,value)=>bank.set(tag+key,value);
     globalThis["UMS_Load"+ty]=key=>bank.get(tag+key)??0;
@@ -15,6 +16,7 @@ const PointGetHeight=p=>p.h,PointGetFacing=p=>p.f,PointSetFacing=(p,f)=>p.f=f,Po
 function check(ok){if(!ok) throw Error("Actor replay failure "+JSON.stringify(errors));}
 function create(model,point){const v={model,point,messages:[]};live.add(v);return v;}
 const libNtve_gf_CreateActorAtPoint=create,libNtve_gf_CreateModelAtPoint=create;
+function libNtve_gf_KillModel(value){ check(value!=null && live.delete(value)); }
 function ActorSend(value,msg){
     check(live.has(value));
     if(msg.startsWith("Destroy"))live.delete(value);
@@ -30,7 +32,7 @@ for (const kind of [1,2]) {
     UMSV47_ActorSend(value,"SetHeight -10");
     UMSV47_Begin(true);
     UMSV58_Capture("before",value,kind);
-    value=UMSV58_End(value,"Destroy Immediate");
+    value=kind===2?UMSV58_EndModel(value):UMSV58_End(value,"Destroy Immediate");
     check(value===null && live.size===0);
     UMSV47_Begin(true);
     UMSV58_Capture("after",value,kind);
@@ -42,7 +44,10 @@ for (const kind of [1,2]) {
         value=UMSV47_Load("before");
         check(UMSV47_Matches("before",value) && value===UMSV47_Load("before"));
         check(live.size===1 && value.point.x===3 && value.messages.join()==="SetTintColor 255,255,0,SetScale 2,SetHeight -10");
-        if(n%2===0)value=UMSV58_End(value,"Destroy");
+        if(n%2===0){
+            value=kind===2?UMSV58_EndModel(value):UMSV58_End(value,"Destroy");
+            if(kind===2)check(UMSV58_EndModel(value)===null);
+        }
         UMSV47_Begin(false);
         value=UMSV47_Load("after");
         check(live.size===0 && UMSV47_Matches("after",value));
@@ -146,5 +151,43 @@ UMSV58_Capture("end",animated,2);
 UMSV47_Begin(false);
 animated=UMSV47_Load("end");
 check(!animated.animation && UMSV47_Matches("end",animated) && errors.length===0);
+// A cell can be overwritten repeatedly without removing its prior models.
+// Losing the newest host retires just that binding, not older live hosts.
+UMSV47_Begin(false);
+const attachModel=(host,model)=>UMSV65_Publish("slot",UMSV47_libNtve_gf_AttachModelToUnit(host,model,"Origin"));
+restored={stable:12,valid:true};
+const gone={stable:14,valid:true};
+const oldest=attachModel(restored,"oldest");
+UMSV47_ActorSend(oldest,"SetScale 2");
+attachModel(restored,"older");
+let latest=attachModel(restored,"new");
+UMSV47_Begin(true);
+UMSV65_Capture("slot",latest);
+check(UMSV65_Closed("slot") && bank.get("IslotCount65")===2);
+for(let n=0;n<100;n++){
+    UMSV47_Begin(false);
+    restored={stable:12,valid:true};
+    latest=UMSV65_Load("slot");
+    check(UMSV47_Matches("slot",latest) && latest.model==="new" && latest.host===restored);
+    check(live.size===3 && [...live][0].messages.join()==="SetScale 2");
+    UMSV47_Begin(true);
+    UMSV65_Capture("slot",latest);
+    check(UMSV65_Closed("slot") && bank.get("IslotCount65")===2 && !errors.length);
+}
+latest=attachModel(gone,"gone");
+gone.valid=false;
+UMSV47_Begin(true);
+UMSV65_Capture("slot",latest);
+check(UMSV65_Closed("slot") && bank.get("IslotCount65")===3 && bank.get("Islot")===0);
+UMSV47_Begin(false);
+check(UMSV65_Load("slot")===null && live.size===3 && !errors.length);
+for (const [k,v] of [["IslotOld65_1",1],["IslotCount65",2049],["Islot",1],["SOwner65_1","peer"],["SVisual47_1At",""],["IVisual47_1",4]]) {
+    const prior=bank.get(k);
+    bank.set(k,v);
+    check(!UMSV65_Closed("slot"));
+    bank.set(k,prior);
+}
+bank.delete("IslotCount65");
+check(!UMSV65_Closed("slot"));
 UMSV58_Capture("lost",{},1);
 check(!bank.has("Ilost") && errors.length===1 && errors[0][0]==="UMS.Block");

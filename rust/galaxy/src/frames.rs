@@ -20,6 +20,7 @@ pub mod dialog_cursor;
 pub mod dynamic;
 pub mod editor;
 pub mod entry;
+pub mod global_mode;
 pub mod gui;
 pub mod handlers;
 pub mod handoff;
@@ -147,6 +148,7 @@ pub struct Input {
     pub unsafe_handles: BTreeSet<String>,
     pub observed: bool,
     pub independent: bool,
+    pub global_cinema: bool,
     pub doodads: Vec<u32>,
     pub regions: String,
     pub doodad_module: String,
@@ -323,6 +325,20 @@ fn options(
         );
     }
     let mut validation = vec![];
+    if input.global_cinema {
+        values
+            .get_mut("joinNumber")
+            .unwrap()
+            .push_str(" UMS_SaveInt(\"UWGlobalCinema\",1+BoolToInt(uwGlobalCinema));");
+        values
+            .get_mut("joinPrepare")
+            .unwrap()
+            .push_str(" if (!UMSW_CheckCinema()) { return false; }");
+        values
+            .get_mut("joinClear")
+            .unwrap()
+            .push_str(" UMSW_RestoreCinema();");
+    }
     if !cursor.is_empty() {
         let test = cursor
             .replace("uwOwner[i]", "owner")
@@ -403,6 +419,9 @@ pub fn compile(mut input: Input) -> Result<(String, Vec<String>), String> {
         "trigger[@ownerSlots] uwMap;".into(),
         "int[@ownerSlots] uwLimit;".into(),
     ];
+    if input.global_cinema {
+        lines.push(galaxy!("GlobalCinema").into());
+    }
     if !input.bindings.windows.is_empty() {
         lines.push(galaxy!("WaitWindow49").into());
     }

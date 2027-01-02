@@ -1,0 +1,190 @@
+bool UMSF111_Error(string key,int phase) {
+    string error="UMS.Block";
+    if (phase>=2) { error="UMS.VerifyError"; }
+    DataTableSetString(true,error,"Invalid window sequence "+key);
+    return false;
+}
+
+// A saved frame must agree with the progress of its own producer.
+// Local Galaxy integers are indices into G, never engine IDs.
+int UMSF111_Step(int worker,int phase,int locals) {
+    int i;
+    int n;
+    int step=0;
+    int j;
+    int expected;
+    string slot;
+    if (phase==0) {
+        i=uwFirst;
+        while (i>0) {
+            if (uwOwner[i]==worker && UMSW_Alive(i)) {
+                if (step!=0) { return -1; }
+                step=uwStep[i];
+            }
+            i=uwNextPark[i];
+        }
+        return step;
+    }
+    n=UMS_LoadInt("UW18Count");
+    if (n<0 || n>=@extent) { return -1; }
+    i=1;
+    while (i<=n) {
+        slot="UW18_"+IntToString(i)+"_";
+        if (UMS_LoadInt(slot+"owner")==worker) {
+            if (step!=0) { return -1; }
+            step=UMS_LoadInt(slot+"step");
+            if (step<=0) { return -1; }
+            j=1;
+            while (j<=locals) {
+                expected=0;
+                if (step>1) { expected=j; }
+                if (UMS_LoadInt(slot+"int"+IntToString(j))!=expected) { return -1; }
+                j+=1;
+            }
+        }
+        i+=1;
+    }
+    return step;
+}
+
+bool UMSF111_Layout(string drawOrder,int mainStep,int sideStep,int limit,int flashes,int locals) {
+    int i=1;
+    int a=0;
+    int g=0;
+    bool tip=false;
+    bool label=false;
+    string role;
+    if (mainStep<0 || sideStep<0 || mainStep>limit || sideStep>flashes+1) { return false; }
+    if (drawOrder=="-") { return mainStep==0 && sideStep==0; }
+    if (sideStep==0) { return false; }
+    while (i<=StringLength(drawOrder)) {
+        role=StringSub(drawOrder,i,i);
+        if (role=="A" && !tip && (g==0 || label)) { a+=1; }
+        else if (role=="T" && !tip && a==flashes && (g==0 || label)) { tip=true; }
+        else if (role=="G" && !label) { g+=1; }
+        else if (role=="L" && !label && g==locals) { label=true; }
+        else { return false; }
+        i+=1;
+    }
+    if (mainStep==1) {
+        if (g!=0 || label) { return false; }
+    }
+    else if (!label) { return false; }
+    if (sideStep==flashes+1) { return tip && a==flashes; }
+    return !tip && a==sideStep;
+}
+
+bool UMSF111_Named(string key,int id,int child,bool active,int phase) {
+    int record=1;
+    if (active) { record=c_triggerControlTypeImage+2; }
+    if (phase!=0 && UMS_LoadInt(key+"Raw48")!=record) {
+        return UMSF111_Error(key,phase);
+    }
+    if (phase!=1 && ((child>0)!=active || (active && DialogControlGetDialog(child)!=id))) {
+        return UMSF111_Error(key,phase);
+    }
+    return true;
+}
+
+bool UMSF111_Check(string key,int id,int mainWorker,int sideWorker,int limit,int flashes,int locals,int tip,string tipKey,int phase) {
+    string addr=UMSW111_Addr(id);
+    string drawOrder="-";
+    string role;
+    string slot;
+    int i=0;
+    int child=0;
+    int kind;
+    int mainStep=UMSF111_Step(mainWorker,phase,locals);
+    int sideStep=UMSF111_Step(sideWorker,phase,0);
+    if (DataTableGetBool(true,"UMS.sequence111.invalid")) { return UMSF111_Error(key,phase); }
+    if (phase==0) {
+        if (id>0) { drawOrder=DataTableGetString(true,addr); }
+        UMS_SaveString(key+"seq111",drawOrder);
+    }
+    else {
+        drawOrder=UMS_LoadString(key+"seq111");
+        if (UMS_LoadBool(key+"Live")!=(drawOrder!="-") || !UMSF49_WindowRecord(key)) { return UMSF111_Error(key,phase); }
+        if (phase==2 && !UMSF49_VerifyWindow(key,id)) { return false; }
+    }
+    if (StringLength(drawOrder)>48 || !UMSF111_Layout(drawOrder,mainStep,sideStep,limit,flashes,locals)) { return UMSF111_Error(key,phase); }
+    if (phase!=1 && ((id>0)!=(drawOrder!="-") || (id>0)!=(UMSW111_Window(key)>0) || (id>0 && (id!=UMSW111_Window(key) ||
+        DataTableGetString(true,addr)!=drawOrder || DataTableGetBool(true,addr+"main")!=(mainStep==0) ||
+        DataTableGetBool(true,addr+"side")!=(sideStep==0))) ||
+        (tip>0 && tip!=UMSW111_Cell(id,"T",1)))) { return UMSF111_Error(key,phase); }
+    if (!UMSF111_Named(tipKey,id,tip,StringFind(drawOrder,"T",true)>0,phase)) { return false; }
+    while (drawOrder!="-" && i<StringLength(drawOrder)) {
+        role=StringSub(drawOrder,i+1,i+1);
+        slot=key+"seq111_"+IntToString(i);
+        if (role!="T") {
+            kind=c_triggerControlTypeImage;
+            if (role=="L") { kind=c_triggerControlTypeLabel; }
+            if (phase!=1) { child=DataTableGetInt(true,addr+IntToString(i)); }
+            if (phase==0) {
+                if (child<=0 || DialogControlGetDialog(child)!=id || !UMSF48_SaveRaw(slot,child,id,kind)) {
+                    return UMSF111_Error(key,phase);
+                }
+                UMSX_StockPosition47(child);
+                UMSX_Control(slot,child,true);
+            }
+            else {
+                if (UMS_LoadInt(slot+"Raw48")!=kind+2 || !UMSF49_GraphControl(slot,child,id,kind,phase==1)) {
+                    return UMSF111_Error(key,phase);
+                }
+                if (phase==2) { UMSX_CheckStock47(slot,child); }
+            }
+        }
+        i+=1;
+    }
+    return true;
+}
+
+void UMSF111_Commit(string key,int id) {
+    int previous=UMSW111_Window(key);
+    if (previous>0 && previous!=id) {
+        UMSW111_Clear(previous);
+        UMSX_DialogDestroy(previous);
+    }
+    if (id>0) {
+        DataTableSetInt(true,"UMS.sequence111."+key,id);
+        UMS_RegisterDialog(key,id);
+    }
+    else {
+        DataTableValueRemove(true,"UMS.sequence111."+key);
+        UMS_RegisterDialog(key,0);
+    }
+}
+
+int UMSF111_Image(string key,int id,int child) {
+    if (id<=0) { return c_invalidDialogControlId; }
+    if (child<=0) { child=UMSX_DialogControlCreate(id,c_triggerControlTypeImage); }
+    if (child<=0 || DialogControlGetDialog(child)!=id || DialogControlGetType(child)!=c_triggerControlTypeImage) {
+        UMSF111_Error(key,3);
+    }
+    return child;
+}
+
+bool UMSF111_Mount(string key,int id,int mainWorker,int sideWorker) {
+    string drawOrder=UMS_LoadString(key+"seq111");
+    int i=0;
+    int child;
+    int kind;
+    string role;
+    string addr=UMSW111_Addr(id);
+    if (drawOrder=="-") { return id<=0; }
+    if (id<=0 || id==UMSW111_Window(key)) { return UMSF111_Error(key,3); }
+    DataTableSetString(true,addr,"");
+    DataTableSetBool(true,addr+"main",UMSF111_Step(mainWorker,1,0)==0);
+    DataTableSetBool(true,addr+"side",UMSF111_Step(sideWorker,1,0)==0);
+    while (i<StringLength(drawOrder)) {
+        role=StringSub(drawOrder,i+1,i+1);
+        kind=c_triggerControlTypeImage;
+        if (role=="L") { kind=c_triggerControlTypeLabel; }
+        child=UMSX_DialogControlCreate(id,kind);
+        if (child<=0 || DialogControlGetDialog(child)!=id) { return UMSF111_Error(key,3); }
+        UMSW111_Add(id,child,role);
+        if (role!="T") { UMSX_Control(key+"seq111_"+IntToString(i),child,false); }
+        if (DataTableGetString(true,"UMS.VerifyError")!="") { return false; }
+        i+=1;
+    }
+    return true;
+}

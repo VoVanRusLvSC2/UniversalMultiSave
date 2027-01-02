@@ -60,7 +60,12 @@ pub(super) fn live_control(
         },
         meter: get("fixed_meters")?.extract()?,
         sample: get("samples")?.extract()?,
-        decoration: ui.getattr("decorations")?.contains(p)?,
+        decoration: ui
+            .getattr("decorations")?
+            .call_method1("get", (p,))?
+            .extract::<Option<String>>()?
+            .as_deref()
+            .map(owners::decoration_guard),
         parent,
     };
     let checks = if row.save() {

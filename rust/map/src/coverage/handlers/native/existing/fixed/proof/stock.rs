@@ -17,6 +17,16 @@ impl Index<'_> {
         expected: &str,
         triggers: &Value,
     ) -> Option<()> {
+        self.verified_listener(callback, expected, triggers, false)
+    }
+
+    pub(super) fn verified_listener(
+        &self,
+        callback: &str,
+        expected: &str,
+        triggers: &Value,
+        button_only: bool,
+    ) -> Option<()> {
         let mut handles = rows(triggers, "fixed").filter(|row| row[1] == callback);
         let handle = handles.next()?[0].as_str()?;
         if handles.next().is_some() {
@@ -33,15 +43,20 @@ impl Index<'_> {
                 continue;
             }
             let event = self.at(at + 8);
-            let accepted = match expected {
-                "c_triggerControlEventTypeChecked" | "c_triggerControlEventTypeTextChanged" => {
-                    matches!(
-                        event,
-                        "c_triggerControlEventTypeChecked" | "c_triggerControlEventTypeTextChanged"
-                    )
+            let accepted = if button_only {
+                matches!(event, CLICK | "c_triggerControlEventTypeChecked")
+            } else {
+                match expected {
+                    "c_triggerControlEventTypeChecked" | "c_triggerControlEventTypeTextChanged" => {
+                        matches!(
+                            event,
+                            "c_triggerControlEventTypeChecked"
+                                | "c_triggerControlEventTypeTextChanged"
+                        )
+                    }
+                    "c_triggerControlEventTypeValueChanged" => event == expected,
+                    _ => matches!(event, CLICK | SELECT),
                 }
-                "c_triggerControlEventTypeValueChanged" => event == expected,
-                _ => matches!(event, CLICK | SELECT),
             };
             if !accepted
                 || call[4] != 4

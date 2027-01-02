@@ -270,21 +270,35 @@ function umsRecordWindows(text,requested,external) {
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>n ? text.slice(n.pos,n.end).trim() : "";
     const call=n=>tag(n)==="CallExpression" ? spell(n.expression) : "";
-    const address=n=>umsWindowAddress(n,tag,spell);
+    // The trigger event is stable through this uninterrupted pair of
+    // statements. The replay recipe always uses the saved array index.
+    const eventSlot=n=>tag(n)==="ElementAccessExpression" && tag(n.expression)==="Identifier" &&
+        call(n.argumentExpression)==="EventPlayer" && !n.argumentExpression.arguments.length;
+    const address=n=>{
+        const a=umsWindowAddress(n,tag,spell);
+        if(a && eventSlot(n)) a.stable=true;
+        return a;
+    };
     const blocked=new Set(JSON.parse(external));
     const roots=new Map(), candidates=new Map(), cursors=new Set();
     for(const path of JSON.parse(requested)) {
         const root=path.split(/[.[]/)[0];
-        if(!path.includes(".") || blocked.has(root)) continue;
+        if((!path.includes(".") && !/^[a-zA-Z_]\w*\[\]$/.test(path)) || blocked.has(root)) continue;
         if(!roots.has(root)) roots.set(root,[]);
         roots.get(root).push(path);
         candidates.set(path,{writes:[],uses:new Set(),clear:0});
     }
-    const declared=new Set(), stack=[file];
+    const declared=new Set(), stack=[file], sizes=new Map(), shadows=new Set();
     while(stack.length) {
         const n=stack.pop(), p=n.parent;
         sdk_utils.forEachChild(n,c=>{stack.push(c);});
         if(tag(n)==="FunctionDeclaration" && n.body) blocked.add(spell(n.name));
+        if(["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(n))) {
+            const name=spell(n.name);
+            if(n.parent!==file || sizes.has(name)) shadows.add(name);
+            else if(tag(n.type)==="ArrayType" && /^[1-9]\d*$/.test(spell(n.type.size)))
+                sizes.set(name,[spell(n.type.elementType),spell(n.type.size)]);
+        }
         if(["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(n)) &&
            spell(n.name).startsWith("c_")) blocked.add(spell(n.name));
         if(call(n)==="TimerWindowDestroyAll") return "[]";
@@ -349,6 +363,8 @@ function umsRecordWindows(text,requested,external) {
     const results=[];
     for(const [path,e] of candidates) {
         if(!declared.has(path.split(/[.[]/)[0])) continue;
+        const perPlayer=!path.includes(".");
+        if(perPlayer && (blocked.has("EventPlayer") || blocked.has("PlayerGroupSingle"))) continue;
         // Every creator must agree on clock, flags and ordered layout.
         // The localized title comes from the live instance journal.
         const variants=[];
@@ -359,6 +375,14 @@ function umsRecordWindows(text,requested,external) {
             if(call(create)!=="TimerWindowCreate" || create.arguments.length!==4 ||
                tag(list[i-1])!=="ExpressionStatement") continue;
             const [ref,title,...flags]=create.arguments, clock=address(ref), target=address(write.left);
+            if(perPlayer) {
+                if(!eventSlot(ref) || !eventSlot(write.left)) continue;
+                const a=spell(write.left.expression), b=spell(ref.expression);
+                const window=sizes.get(a), timer=sizes.get(b);
+                if(!window || !timer || window[0]!=="int" || timer[0]!=="timer" ||
+                   window[1]!==timer[1] || shadows.has(a) || shadows.has(b) ||
+                   blocked.has(b)) continue;
+            } else if(eventSlot(ref) || eventSlot(write.left)) continue;
             if(!clock?.stable || clock.index!==target.index || call(title)!=="StringExternal" ||
                title.arguments.length!==1 || !literal(title.arguments[0]) || !flags.every(flag)) continue;
             cursors.delete(write.right);
@@ -374,6 +398,15 @@ function umsRecordWindows(text,requested,external) {
                    call(group)==="PlayerGroupAll" && !group.arguments.length && flag(visible)) continue;
                 const implicit=call(arg)==="TimerWindowLastCreated" && !arg.arguments.length;
                 if(!implicit && spell(arg)!==spell(write.left)) break;
+                if(perPlayer && implicit && call(n)==="TimerWindowShow" && n.arguments.length===3 &&
+                   call(group)==="PlayerGroupSingle" && group.arguments.length===1 &&
+                   call(group.arguments[0])==="EventPlayer" && !group.arguments[0].arguments.length &&
+                   flag(visible)) {
+                    // Visibility is captured for each real viewer by WindowState.
+                    // Do not replay an event response outside its handler.
+                    cursors.delete(arg);
+                    continue;
+                }
                 if(call(n)==="TimerWindowShow" && !implicit && flag(visible) &&
                    (address(group)?.stable || call(group)==="PlayerGroupAll" && !group.arguments.length)) continue;
                 if(!staticLayout(n)) break;

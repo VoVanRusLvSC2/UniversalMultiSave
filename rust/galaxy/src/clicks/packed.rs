@@ -205,7 +205,9 @@ fn route_arity(tag: &str) -> Option<usize> {
         | "ReverseClick49"
         | "ExcludedClick49"
         | "ChildClick49"
+        | "ChildReverseClick57"
         | "ChildChecked49"
+        | "ChildSelection69"
         | "ProjectedChecked49"
         | "SelectorClick49" => Some(7),
         _ => None,
@@ -237,6 +239,9 @@ impl<'a> Inventory<'a> {
                 }
                 ["LiveControl48", "Control", path, ..] => {
                     facts.controls.insert(path);
+                    if row.get(4) == Some(&"c_triggerControlTypeButton") {
+                        facts.buttons.insert(path);
+                    }
                 }
                 ["ChildPresence48", "Control", path, ..] => {
                     facts.children.insert(path);
@@ -310,7 +315,7 @@ impl<'a> Inventory<'a> {
         let callback = route.function;
         let selectors = crate::transfer::registry::subscriptions::active_binding(event)
             .ok_or("Malformed active click ordinals")?;
-        if route.category != "RegisteredPointer49"
+        if !matches!(route.category, "RegisteredPointer49" | "ProjectedPointer49")
             || !self.buttons.contains(route.path)
             || self.players.get(&(owner, callback)).copied() != Some(selectors.as_str())
         {
@@ -384,16 +389,20 @@ impl<'a> Inventory<'a> {
             ];
             subscriptions.iter().filter(|row| **row == args).count() == 1
         };
-        let mut reverse = category == "ReverseClick49";
+        let mut reverse = matches!(category, "ReverseClick49" | "ChildReverseClick57");
+        if category == "ChildReverseClick57" && (target != path || target.contains('[')) {
+            return Err("Indirect reversed child click".into());
+        }
         let resolved = if route.pointer() {
             let (event, direction) = (extra[0], extra[1]);
             let events = event.split('+').map(str::to_owned).collect::<Vec<_>>();
             let active = event.starts_with("Click@");
             if (!active && signature(&events).as_deref() != Some(event))
                 || !matches!(direction, "Forward" | "Reverse")
-                || (category != "RegisteredPointer49" && event.contains("Click"))
-                || (category == "ChildPointer50"
-                    && (target.contains('[') || direction != "Forward"))
+                || (category != "RegisteredPointer49"
+                    && event.contains("Click")
+                    && !(category == "ProjectedPointer49" && active))
+                || (category == "ChildPointer50" && (target.contains('[') || target != path))
             {
                 return Err("Invalid pointer subscription".into());
             }
@@ -414,14 +423,16 @@ impl<'a> Inventory<'a> {
             }
         } else {
             let event = match category {
-                "RegisteredSelection50" => "SelectionChanged",
+                "RegisteredSelection50" | "ChildSelection69" => "SelectionChanged",
                 "CheckedRoute49"
                 | "ChildChecked49"
                 | "ProjectedChecked49"
                 | "RegisteredChecked49" => "Checked",
                 _ => "Click",
             };
-            if !matches_event(event) || category == "RegisteredClick49" && subscriptions.len() != 1
+            if !matches_event(event)
+                || matches!(category, "RegisteredClick49" | "ChildSelection69")
+                    && subscriptions.len() != 1
             {
                 return Err(format!("Invalid click registration for {target}"));
             }
@@ -441,7 +452,11 @@ impl<'a> Inventory<'a> {
             }
         };
         let allowed = match category {
-            "ChildClick49" | "ChildChecked49" | "ChildPointer50" => self.children.contains(path),
+            "ChildClick49"
+            | "ChildReverseClick57"
+            | "ChildChecked49"
+            | "ChildPointer50"
+            | "ChildSelection69" => self.children.contains(path),
             "SelectorClick49" => self.selectors.contains(path),
             "LocalClick49" => {
                 self.attached.contains(path)
@@ -486,7 +501,7 @@ impl<'a> Inventory<'a> {
                     hits += if name.starts_with("UMSX_Action") {
                         dispatch::local_hits(worker, alias, target)
                     } else {
-                        dispatch::resumed_local_hits(worker, owner, alias, target)
+                        dispatch::worker_local_hits(worker, owner, alias, target, Some(name))
                     };
                 }
                 if calls.len() > 1 || hits == 0 || hits != count {
@@ -496,8 +511,7 @@ impl<'a> Inventory<'a> {
                 }
             } else {
                 let excluded = category == "ExcludedClick49";
-                let mut hits =
-                    dispatch::comparisons(body, owner, target, reverse, excluded, false)?;
+                let mut hits = dispatch::comparisons(body, owner, target, reverse, excluded, None)?;
                 if let [name] = calls.as_slice() {
                     hits += dispatch::comparisons(
                         script.workers[name],
@@ -505,7 +519,7 @@ impl<'a> Inventory<'a> {
                         target,
                         reverse,
                         excluded,
-                        name.starts_with("UMSW_Run"),
+                        name.starts_with("UMSW_Run").then_some(*name),
                     )?;
                 }
                 if hits == 0 || hits != count {
@@ -562,7 +576,10 @@ pub fn verify_active<'a>(
     rows: &[String],
     includes: impl Iterator<Item = &'a str>,
 ) -> Result<(), String> {
-    let active = |s: &str| s.starts_with("RegisteredPointer49\t") && s.contains("\tClick@");
+    let active = |s: &str| {
+        (s.starts_with("RegisteredPointer49\t") || s.starts_with("ProjectedPointer49\t"))
+            && s.contains("\tClick@")
+    };
     if !rows.iter().any(|r| active(r)) {
         return Ok(());
     }
@@ -572,6 +589,7 @@ pub fn verify_active<'a>(
             active(s)
                 || [
                     "RegisteredControl49\t",
+                    "LiveControl48\t",
                     "LoopRepair50\t",
                     "LayerRow50\t",
                     "WidgetPreflight\t",
@@ -634,6 +652,16 @@ mod active_tests {
             verify_active(&tokens(main).unwrap(), entries, std::iter::once(body))
         };
         check(source, code, &rows).unwrap();
+        let projected = vec![
+            rows[0].replace("RegisteredPointer49", "ProjectedPointer49"),
+            rows[1].clone(),
+            "LiveControl48\tControl\titems[i0]\tmenu\tc_triggerControlTypeButton".into(),
+        ];
+        check(source, code, &projected).unwrap();
+        let mut wrong = projected.clone();
+        wrong[2] = wrong[2].replace("Button", "Image");
+        assert!(check(source, code, &wrong).is_err());
+        assert!(check(source, &code.replace("2,false", "1,false"), &projected).is_err());
         for bad in [
             source.replace("Active(),2", "Active(),1"),
             source.replace("c_invalidDialogControlId", "items[1]"),
@@ -642,6 +670,7 @@ mod active_tests {
             source.replace("items[i]", "items[j]"),
         ] {
             assert!(check(&bad, code, &rows).is_err());
+            assert!(check(&bad, code, &projected).is_err());
         }
         assert!(check(source, &code.replace("2,false", "1,false"), &rows).is_err());
         assert!(check(source, &code.replace("UMS_AutoSave", "Unused"), &rows).is_err());

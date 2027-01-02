@@ -207,6 +207,47 @@ for(let i=0;i<100;i++){
 """)
 print("PASS rotation journal x100, zero, missing, changed and per-seat scope")
 
+# Exercise the same reset and replay branches that the mod ships. An
+# untouched image is distinct from an explicit zero on a later timeline.
+library = (Path(__file__).resolve().parents[1] / "UniversalMultiSave.SC2Mod" /
+           "Base.SC2Data" / "LibA55E0401.galaxy").read_text("utf-8-sig")
+reset_start = library.index("if ((bits&32)==0 && DataTableValueExists(true,m)")
+reset = library[reset_start:library.index("\n        }", reset_start)+10]
+apply_start = library.index("if ((bits&32)!=0) {", reset_start)
+apply = library[apply_start:library.index("\n    }", apply_start)+6]
+rotation_vm.eval("""
+let angle, standard;
+const c_triggerControlTypeImage=7,c_triggerControlPropertyRotation=8;
+const DialogControlGetType=()=>7,UMSX_StandardControl=()=>standard;
+const DataTableSetInt=(_,k,v)=>journal[k]=v,DataTableValueRemove=(_,k)=>delete journal[k];
+const UMSX_DialogControlSetPropertyAsInt=(id,property,pg,value)=>{
+    if (id!==77 || property!==8 || pg!==3) throw Error("wrong mapped target");
+    journal.mProp|=32;
+    angle=journal.mProp32=value;
+};
+function restore(bits){
+    const k="kProp",m="mProp",pg=3,id=77,save=false;
+""" + reset + "\n" + apply + """
+}
+for(let i=0;i<100;i++){
+    standard=true;
+    journal={mProp:32,mProp32:91};
+    data.kProp32=i%2 ? 0 : 270;
+    restore(32);
+    if(angle!==data.kProp32 || verify()!=="") throw Error("explicit rotation lost");
+    journal.mProp|=256;
+    journal.mProp256="caption";
+    restore(0);
+    if(angle!==0 || journal.mProp!==256 || "mProp32" in journal ||
+        journal.mProp256!=="caption") throw Error("future rotation survived");
+    standard=false;
+    journal={mProp:32,mProp32:175};angle=175;
+    restore(0);
+    if(angle!==175 || journal.mProp32!==175) throw Error("template angle overwritten");
+}
+""")
+print("PASS stock rotation replay x100, reset after a later write, inherited controls untouched")
+
 caption='libNtve_gf_SetDialogItemText(DialogControlLastCreated(),StringExternal("Score")+IntToText(i),PlayerGroupAll());'
 for action, expected in ((caption,1),(caption.replace("IntToText(i)", "ReadAndCreate(i)"),0),
                          (caption.replace("PlayerGroupAll()", "PlayerGroupSingle(1)"),0)):

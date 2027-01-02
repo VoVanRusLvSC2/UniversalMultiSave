@@ -1,0 +1,89 @@
+// Store the last explicit decision per player. Untouched players keep
+// the asset default. Only a proven release can supply a logical reference.
+void UMSV113_Capture(string key,actor value,int expected) {
+    int i=UMSV47_Find(value);
+    int retired=DataTableGetInt(true,"UMS.retired113."+key);
+    int present=0;
+    if (retired!=0) {
+        if (i!=0 || (retired==2 && value!=null)) {
+            DataTableSetString(true,"UMS.Block","Reused retired actor "+key);
+            return;
+        }
+        if (UMSV113_Present(value,key)) { present=1; }
+        value=null;
+    }
+    if (i>0) {
+        if (umsv65Owner[i]!=key || umsv47Written[i]!=0) {
+            DataTableSetString(true,"UMS.Block","Conflicting audience actor "+key);
+            return;
+        }
+        UMS_SaveString("Owner113_"+IntToString(i),key);
+        UMS_SaveInt(key+"Known113",umsv113Known[i]);
+        UMS_SaveInt(key+"Shown113",umsv113Shown[i]);
+    }
+    UMS_SaveInt(key+"Retired113",present);
+    UMSV58_Capture(key,value,expected);
+}
+
+bool UMSV113_Closed(string key,int expected) {
+    int i=UMS_LoadInt(key);
+    int retired=UMS_LoadInt(key+"Retired113");
+    int known;
+    int shown;
+    if (!UMSV58_Closed(key,expected) || libA55E0401_gf_GuiGet("I"+key+"Retired113")!=IntToString(retired)) { return false; }
+    if (i==0) { return retired==0 || (expected==5 && retired==1); }
+    known=UMS_LoadInt(key+"Known113");
+    shown=UMS_LoadInt(key+"Shown113");
+    return retired==0 && UMS_LoadString("Owner113_"+IntToString(i))==key &&
+        known>=0 && known<(1<<c_maxPlayers) && (shown&known)==shown &&
+        libA55E0401_gf_GuiGet("I"+key+"Known113")==IntToString(known) &&
+        libA55E0401_gf_GuiGet("I"+key+"Shown113")==IntToString(shown);
+}
+
+actor UMSV113_Load(string key) {
+    actor value=UMSV47_Load(key);
+    int i=UMSV47_Find(value);
+    int p=0;
+    int q;
+    int known;
+    int shown;
+    int mapped=0;
+    int visible=0;
+    playergroup hidden=PlayerGroupEmpty();
+    playergroup exposed=PlayerGroupEmpty();
+    DataTableSetInt(true,"UMS.retired113."+key,2*UMS_LoadInt(key+"Retired113"));
+    if (i==0) { return null; }
+    if (umsv65Owner[i]!="") {
+        DataTableSetString(true,"UMS.VerifyError","Duplicate audience actor "+key);
+        return null;
+    }
+    umsv65Owner[i]=key;
+    umsv113Known[i]=0;
+    umsv113Shown[i]=0;
+    known=UMS_LoadInt(key+"Known113");
+    shown=UMS_LoadInt(key+"Shown113");
+    while (p<c_maxPlayers) {
+        if ((known&(1<<p))!=0) {
+            q=UMS_GetMappedPlayer(p);
+            if (q>=0 && q<c_maxPlayers && (p==0 || q>0)) {
+                if ((mapped&(1<<q))!=0) {
+                    DataTableSetString(true,"UMS.VerifyError","Ambiguous actor audience "+key);
+                    return null;
+                }
+                mapped=mapped | (1<<q);
+                if ((shown&(1<<p))!=0) {
+                    PlayerGroupAdd(exposed,q);
+                    visible=visible | (1<<q);
+                } else { PlayerGroupAdd(hidden,q); }
+            }
+        }
+        p+=1;
+    }
+    if (mapped!=visible) { UMSV113_Set(hidden,value,false); }
+    if (visible!=0) { UMSV113_Set(exposed,value,true); }
+    if (umsv113Known[i]!=mapped || umsv113Shown[i]!=visible) {
+        DataTableSetString(true,"UMS.VerifyError","Actor audience mismatch "+key);
+        return null;
+    }
+    return value;
+}

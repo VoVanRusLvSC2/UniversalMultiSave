@@ -248,10 +248,14 @@ impl Filters {
                     }
                     None
                 } else {
-                    let ["return", function, "(", ")", ";"] = body else {
-                        continue;
-                    };
-                    Some(*function)
+                    // A suspended action may discard the worker result. In
+                    // either form the entire condition gate ran before the
+                    // sole dispatch. Check its owner and capture below.
+                    match body {
+                        ["return", function, "(", ")", ";"]
+                        | [function, "(", ")", ";", "return", "true", ";"] => Some(*function),
+                        _ => continue,
+                    }
                 };
                 proofs.insert(name, (field, types, worker));
             }
@@ -357,6 +361,23 @@ mod tests {
             !proof.0.is_empty()
         };
         assert!(check(&source, worker));
+        let discard = source.replace("return UMSW_Run17();", "UMSW_Run17();return true;");
+        assert!(check(&discard, worker));
+        for action in [
+            "UMSW_Run17();return false;",
+            "UMSW_Run17();UMSW_Run17();return true;",
+            "UMSW_Run17();Publish();return true;",
+            "UMSW_Run18();return true;",
+            "UMSW_Run17(EventUnit());return true;",
+        ] {
+            assert!(
+                !check(&source.replace("return UMSW_Run17();", action), worker),
+                "{action}"
+            );
+        }
+        assert!(!check(&discard, &worker.replace("Parent(a", "Parent(b")));
+        assert!(!check(&discard, &worker.replace("UnitKill", "Leak")));
+        assert!(!check(&discard.replace("One", "Three"), worker));
         assert!(!check(&source.replace("One", "Two"), worker));
         assert!(!check(&source, &worker.replace("Parent(a", "Parent(b")));
         assert!(!check(&source, &worker.replace("UnitKill", "Leak")));

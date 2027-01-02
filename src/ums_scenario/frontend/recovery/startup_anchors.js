@@ -229,7 +229,7 @@ function umsStartupCaptions(body,chain,decl,output,{tag,spell,call,sdkUI,stockTy
 
 // A field can escape through the implicit last-created cursor even when its
 // explicit references are private. Prove both lifetimes before certification.
-function umsDecorations(file,names,{tag,spell,call,sdkUI,localNames,defs,hiddenCalls}) {
+function umsDecorations(file,names,{tag,spell,call,sdkUI,localNames,defs,hiddenCalls,scalarHandoff}) {
     const uses=new Map(names.filter(n=>!localNames.has(n)).map(n=>[n,[]]));
     if (!uses.size) return [];
     const work=[file], result=[];
@@ -245,6 +245,31 @@ function umsDecorations(file,names,{tag,spell,call,sdkUI,localNames,defs,hiddenC
             (expr.arguments[0]===node || (call(expr)==="DialogControlSetPositionRelative" && expr.arguments[3]===node));
     }
     function last(expr) {return call(expr)==="DialogControlLastCreated" && sdkUI(expr);}
+    // A literal, or a single dominating assignment to a fixed local.
+    // Computed durations may be negative and have no timestamp.
+    function timedDuration(arg,block) {
+        const valid=n=>/^\d+(?:\.\d+)?$/.test(spell(n)) && Number(spell(n))>=0;
+        if(valid(arg)) return true;
+        if(tag(arg)!=="Identifier" || tag(block.parent)!=="FunctionDeclaration") return false;
+        const name=spell(arg);
+        let declared=false, assigned=false, safe=true;
+        function visit(n) {
+            if(!safe || n.pos>=arg.pos) return;
+            if(tag(n)==="Identifier" && spell(n)===name) {
+                const p=n.parent;
+                if(tag(p)==="VariableDeclaration" && p.name===n && !p.initializer &&
+                   spell(p.type)==="fixed" && !declared) declared=true;
+                else if(tag(p)==="BinaryExpression" && p.left===n &&
+                        spell(p.operatorToken)==="=" && tag(p.parent)==="ExpressionStatement" &&
+                        p.parent.parent===block && declared && !assigned && valid(p.right)) assigned=true;
+                else if(!assigned || p.left===n || tag(p)==="PostfixUnaryExpression" ||
+                        tag(p)==="PrefixUnaryExpression") safe=false;
+            }
+            sdk_utils.forEachChild(n,c=>{visit(c);});
+        }
+        visit(block);
+        return safe && assigned;
+    }
     function readsLast(n) {
         if(last(n)) return true;
         let found=false;
@@ -277,11 +302,16 @@ function umsDecorations(file,names,{tag,spell,call,sdkUI,localNames,defs,hiddenC
         while(i>=0 && implicit(body[i])) i--;
         while(j<body.length && implicit(body[j])) j++;
         const make=body[i]?.expression, next=body[j]?.expression;
-        if(!make || !next || !sdkUI(make) || !sdkUI(next) ||
-           !/^libNtve_gf_CreateDialogItem(Image|Button|Label|CheckBox)$/.test(call(next)) ||
-           next.arguments.some(readsLast)) continue;
+        if(!make || !sdkUI(make)) continue;
         const image=call(make)==="libNtve_gf_CreateDialogItemImage";
         if(!image && !(call(make)==="libNtve_gf_CreateDialogItemLabel" && ["true","false"].includes(spell(make.arguments[8])))) continue;
+        const direct=next && sdkUI(next) &&
+            /^libNtve_gf_CreateDialogItem(Image|Button|Label|CheckBox)$/.test(call(next)) &&
+            !next.arguments.some(readsLast);
+        // A label can precede a grid. Use the same first-iteration and
+        // no-escape proof as other scalar handoffs, including nested loops.
+        if(!direct && (image || j>=body.length || tag(claim.parent.parent)!=="FunctionDeclaration" ||
+            !scalarHandoff(body,j,claim.expression.left))) continue;
         if(image && spell(make.arguments[6])!=='StringToText("")') continue;
         const allowed=image ? ["libNtve_gf_SetDialogItemImage"] : ["libNtve_gf_SetDialogItemText"];
         if(!image) {
@@ -298,7 +328,18 @@ function umsDecorations(file,names,{tag,spell,call,sdkUI,localNames,defs,hiddenC
             }
         }
         if([...effects].some(n=>n.startsWith("libNtve") && !allowed.includes(n))) continue;
-        if(!image && spell(make.arguments[8])==="true") effects.add("AnimatedWriteout");
+        if(!image && spell(make.arguments[8])==="true") {
+            effects.add("AnimatedWriteout");
+            // An empty caption has no initial text to resume. Later captions
+            // must all pass through the observed setter. No reads or aliases.
+            if(spell(make.arguments[6])==='StringToText("")' &&
+               make.arguments.length===10 && timedDuration(make.arguments[9],claim.parent) &&
+               effects.has("libNtve_gf_SetDialogItemText") &&
+               [...effects].every(op=>["AnimatedWriteout","DialogControlSetPositionRelative",
+                   "libNtve_gf_SetDialogItemText"].includes(op)) &&
+               !defs.has("StringToText") && !hiddenCalls.has("StringToText"))
+                effects.add("CaptionClock");
+        }
         result.push([name,image?"Image":"Label",[...effects].sort()]);
     }
     return result;

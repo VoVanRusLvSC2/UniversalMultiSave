@@ -684,6 +684,46 @@ mod tests {
     }
 
     #[test]
+    fn projected_image_keeps_the_cursor_across_a_generated_instant_fade() {
+        let api = frontend();
+        let cache = Cache::default();
+        let mut session = Session::new(api.bundle("project").unwrap(), false);
+        let mut reader = Analysis {
+            frontend: &api,
+            worker: &mut session,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let builder = r#"/* 🚀 */ DialogCreate(320,60,c_anchorBottom,0,0,true);
+gv_screen.panel=DialogLastCreated();
+libNtve_gf_CreateDialogItemImage(DialogLastCreated(),100,20,c_anchorTopLeft,0,0,StringToText(""),"test.dds",c_triggerImageTypeNormal,true,Color(100.0,100.0,100.0),c_triggerBlendModeNormal);
+UMSX_Fade(DialogControlLastCreated(),PlayerGroupAll(),0.0,50.0);
+gv_screen.bg=DialogControlLastCreated();"#;
+        let mut image = |body: &str| {
+            reader
+                .projected_controls(body)
+                .unwrap()
+                .registrations
+                .iter()
+                .any(|(path, kind, _)| path == "gv_screen.bg" && kind == "Control")
+        };
+        assert!(image(builder));
+        assert!(image(
+            &builder.replace("UMSX_Fade", "DialogControlFadeTransparency")
+        ));
+        for bad in [
+            builder.replace("0.0,50.0", "1.0,50.0"),
+            builder.replace("0.0,50.0", "0.0,Amount()"),
+            builder.replace("PlayerGroupAll()", "Audience()"),
+            builder.replace("UMSX_Fade", "Unknown"),
+            builder.replace("UMSX_Fade(", "UMSX_Fade(other,"),
+            builder.replace("gv_screen.bg=", "Interrupt();gv_screen.bg="),
+        ] {
+            assert!(!image(&bad), "{bad}");
+        }
+    }
+
+    #[test]
     fn regional_observers_keep_authored_orders_separate() {
         use ums_galaxy::{inventory::policy::Field, transfer::listeners::ownership::Inventory};
         let api = frontend();
@@ -761,6 +801,40 @@ void Start(){
                 .region_batches(inventory(), &[form], [0].into())
                 .unwrap();
             assert!(groups.batches.is_empty(), "{guard}");
+        }
+        let init = "gv_stage.pad=RegionRect(8.0,9.0,10.0,11.0);";
+        let setup = source.replace(
+            "gv_stage.first=true;",
+            &format!("gv_stage.first=true;{init}"),
+        );
+        for form in [
+            setup.clone(),
+            setup.replace(
+                "RegionRect(8.0,9.0,10.0,11.0)",
+                "RegionCircle(Point(1,2),3)",
+            ),
+        ] {
+            let result = reader
+                .region_batches(inventory(), &[form], [0].into())
+                .unwrap();
+            assert_eq!(result.batches.len(), 1);
+            assert!(result.records[0]
+                .3
+                .contains(r#"["initial","gv_stage.pad","#));
+        }
+        for bad in [
+            setup.replace(init, &format!("if(gv_stage.first){{{init}}}")),
+            setup.replace(init, &init.repeat(2)),
+            setup.replace("8.0", "Value()"),
+            setup.replace(" InitGlobals();", ""),
+            setup.replace(" InitGlobals();", " InitGlobals(); InitGlobals();"),
+            format!("{setup} void Override(){{{init}}}"),
+            format!("{setup} void Leak(){{Escape(gv_stage.pad);}}"),
+        ] {
+            let result = reader
+                .region_batches(inventory(), std::slice::from_ref(&bad), [0].into())
+                .unwrap();
+            assert!(result.batches.is_empty(), "{bad}");
         }
         let result = build(&mut reader, "");
         assert_eq!(result.batches.len(), 1);

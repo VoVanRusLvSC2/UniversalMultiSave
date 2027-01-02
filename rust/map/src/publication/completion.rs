@@ -138,7 +138,7 @@ impl Expanded {
         for row in self
             .wait_report
             .split_inclusive('\n')
-            .filter(|s| !s.starts_with("WaitControl48\t"))
+            .filter(|s| !s.starts_with("WaitControl48\t") && !s.starts_with("IndexedBorrow99\t"))
         {
             p.review.push_str(row);
         }

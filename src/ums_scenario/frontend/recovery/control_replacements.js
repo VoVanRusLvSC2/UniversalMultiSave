@@ -64,7 +64,7 @@ function umsPlacementHost(host,{tag,spell,call,sdkUI}) {
             const n=stack.pop();
             if ((tag(n)==="BinaryExpression" && n!==expr && spell(n.operatorToken).includes("=")) ||
                 (["PrefixUnaryExpression","PostfixUnaryExpression"].includes(tag(n)) &&
-                    ["++","--"].includes(spell(n.operatorToken)))) return host;
+                    (!n.operator || ["++","--"].includes(spell(n.operator))))) return host;
             sdk_utils.forEachChild(n,c=>{stack.push(c);});
         }
     }

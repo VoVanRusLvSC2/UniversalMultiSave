@@ -1,0 +1,20 @@
+// A placeholder window is live, but has no children until the author
+// replaces it. Keep it distinct from both a missing and a populated window.
+void UMSW90_Empty(int panel) {
+    if (panel>0) {
+        UMSW77_Open(panel);
+        DataTableSetString(true,UMSW75_Panel(panel)+"shape","_");
+    }
+    UMSW77_Close(panel);
+}
+
+void UMSW90_Button(int panel,int w,int h,int anchor,int dx,int dy,text tooltip,text caption,string hover) {
+    int id;
+    UMSW90_Check(panel);
+    id=UMSX_libNtve_gf_CreateDialogItemButton(panel,w,h,anchor,dx,dy,tooltip,caption,hover);
+    if (id<=0 || id!=DialogControlLastCreated()) { DataTableSetInt(true,UMSW75_Panel(panel)+"bits",-1); }
+}
+
+void UMSW90_Bind(int panel,int column) {
+    UMSW90_Add(panel,DialogControlLastCreated(),StringSub("0123456789acdefghjknopqr",column+1,column+1));
+}

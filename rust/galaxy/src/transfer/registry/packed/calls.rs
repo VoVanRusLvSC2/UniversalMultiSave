@@ -71,6 +71,17 @@ impl Witness {
                 return Err("Changed relative dialog guard".into());
             }
         }
+        if self.check_direct_edits {
+            let expected = lex(galaxy!("GraphControl49"))?;
+            if words
+                .windows(expected.len())
+                .filter(|slice| *slice == expected)
+                .count()
+                != 1
+            {
+                return Err("Missing or changed edit input readback".into());
+            }
+        }
         if self.check_lists {
             let expected = lex(galaxy!("RegisteredList50"))?;
             if words

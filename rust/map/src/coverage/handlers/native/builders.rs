@@ -1,10 +1,12 @@
 //! Link guarded window constructors and their direct or split children.
 //! Startup window proofs take precedence over ordinary dialog reconstruction.
 mod branches;
+mod streams;
 
 use super::{projected::Projected, strings, surface, Module, Names, Output, Router};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use ums_galaxy::frames::panel_children::grids::sequence;
 use ums_galaxy::transfer::{
     contracts::{self, Change},
     owners::{self, Owner},
@@ -19,6 +21,8 @@ pub(super) struct Builders {
     split: BTreeMap<String, (Owner, surface::Control)>,
     modules: Vec<&'static str>,
     notes: Vec<String>,
+    sequences: BTreeMap<String, sequence::Sequence>,
+    sequence_runtime: String,
 }
 
 fn read<T: serde_core::de::DeserializeOwned>(v: &Value) -> Result<T, String> {
@@ -68,6 +72,7 @@ impl Builders {
             }
         }
         let mut inherited = false;
+        let mut sampled = false;
         let mut lists = false;
         let mut built = false;
         for (path, c) in &module.linking.widgets {
@@ -83,11 +88,15 @@ impl Builders {
                 return Err(format!("Invalid child binding for {path}"));
             }
             built |= c.built.is_some();
+            sampled |= c.position.as_ref().is_some_and(|p| p.sample.is_some());
             inherited |= c.inherited;
             lists |= c.list.is_some();
             out.direct.insert(path.clone());
         }
         out.link_split(&d["live"], &parents)?;
+        if sampled && !out.modules.contains(&template!("StockSample49")) {
+            out.modules.push(template!("StockSample49"));
+        }
         if built || !out.split.is_empty() {
             out.modules.push(template!("GraphControl49"));
         }
@@ -103,6 +112,10 @@ impl Builders {
     fn link_split(&mut self, live: &Value, parents: &Names) -> Result<(), String> {
         let facts = &live["constructed"];
         let bindings: BTreeMap<String, (String, String, String)> = read(&facts["bindings"])?;
+        let absolute: Names = match facts.get("absolute") {
+            Some(data) => read(data)?,
+            None => Names::new(),
+        };
         let grids: Routes = read(&facts["grids"])?;
         let samples: BTreeMap<String, usize> = read(&facts["samples"])?;
         let mut projected = Routes::new();
@@ -131,8 +144,8 @@ impl Builders {
         let mut cursors = Routes::new();
         for line in &extra {
             match line.split('\t').collect::<Vec<_>>().as_slice() {
-                ["Decoration49", "Control", path, _, kind, _] => {
-                    decorations.insert(path.to_string(), kind.to_string());
+                ["Decoration49", "Control", path, _, kind, effects] => {
+                    decorations.insert(path.to_string(), stock::profile(kind, effects).to_string());
                 }
                 ["CursorOwner49", "Control", path, parent] => {
                     cursors.insert(path.to_string(), parent.to_string());
@@ -170,12 +183,12 @@ impl Builders {
             if native == "c_triggerControlTypeCheckBox" && checked.contains(&path) {
                 decorations.insert(path.clone(), "CheckBox".into());
             }
-            let decoration = decorations.contains_key(&path);
-            if constructed.remove(&path) != (binding.is_some() || decoration) {
+            let decoration = decorations.get(&path).map(|p| owners::decoration_guard(p));
+            if constructed.remove(&path) != (binding.is_some() || decoration.is_some()) {
                 return Err(format!("Inconsistent split control checks for {path}"));
             }
             let cursor = cursors.contains_key(&path);
-            if cursor && (cursors[&path] != parent || binding.is_none() && !decoration) {
+            if cursor && (cursors[&path] != parent || binding.is_none() && decoration.is_none()) {
                 return Err(format!("Invalid cursor dependency for {path}"));
             }
             owners.insert(path.clone(), parent.clone());
@@ -196,6 +209,7 @@ impl Builders {
             let c = surface::Control {
                 built: binding.cloned(),
                 position: Some(surface::Position {
+                    absolute: binding.is_some() && absolute.contains(&path),
                     cursor: cursor.then(|| parent.clone()),
                     grid: grid.cloned(),
                     sample: sample.map(|s| s.to_string()),
@@ -221,7 +235,7 @@ impl Builders {
             self.modules
                 .extend([template!("WindowGraph49"), template!("CursorOwner49")]);
         }
-        if self.split.values().any(|(o, _)| o.decoration) {
+        if self.split.values().any(|(o, _)| o.decoration.is_some()) {
             self.modules.push(template!("Decoration49"));
         }
         if self.split.values().any(|(o, _)| o.sample.is_some()) {
@@ -270,10 +284,125 @@ impl Builders {
         (codec == "Raw48"
             && owner.parent == *parent
             && !owner.displaced
-            && !owner.decoration
+            && owner.decoration.is_none()
             && !path.contains('[')
             && !parent.contains('['))
         .then_some((parent, kind))
+    }
+
+    pub(super) fn row_members(
+        &self,
+        parent: &str,
+        schedule: &super::Schedule,
+        module: &Module,
+    ) -> Option<BTreeMap<String, (String, usize)>> {
+        let members = self.stock_members(parent, schedule)?;
+        members
+            .iter()
+            .all(|(path, (_, size))| *size > 0 && !module.linking.sparse.contains(path))
+            .then_some(members)
+    }
+
+    fn stock_members(
+        &self,
+        parent: &str,
+        schedule: &super::Schedule,
+    ) -> Option<BTreeMap<String, (String, usize)>> {
+        if !self.windows.contains(parent) || parent.contains(['.', '[']) {
+            return None;
+        }
+        let mut members = BTreeMap::new();
+        for (path, (owner, control)) in self.split.iter().filter(|(_, (o, _))| o.parent == parent) {
+            let (kind, p, codec) = control.built.as_ref()?;
+            if codec != "Raw48"
+                || p != parent
+                || owner.displaced
+                || owner.decoration.is_some()
+                || owner.cursor
+                || schedule.branches.contains_key(path)
+                || !self.notes.iter().any(|r| {
+                    r.starts_with(&format!(
+                        "Supported\tControl\t{path}\tBuilder stock control."
+                    ))
+                })
+            {
+                return None;
+            }
+            let f = schedule
+                .fields
+                .iter()
+                .find(|f| f.kind == "Control" && f.path == *path)?;
+            let size = match f.axes.as_slice() {
+                [] if !path.contains(['[', '.']) => 0,
+                [(axis, n)] if axis == "i0" && path.ends_with("[i0]") => n.parse().ok()?,
+                _ => return None,
+            };
+            members.insert(path.clone(), (kind.clone(), size));
+        }
+        (!members.is_empty()).then_some(members)
+    }
+
+    pub(super) fn sequences(
+        &mut self,
+        frames: &mut String,
+        source: &str,
+        schedule: &super::Schedule,
+        excluded: &Names,
+        dialogs: &super::dialog_proofs::Dialogs,
+    ) -> Result<Vec<String>, String> {
+        let candidates = self
+            .windows
+            .iter()
+            .filter_map(|path| {
+                if excluded.contains(path)
+                    || schedule.branches.contains_key(path)
+                    || dialogs.get(path).is_some()
+                    || !self.notes.contains(&format!(
+                        "Partial\tDialog\t{path}\tUI-only builder and live controls"
+                    ))
+                {
+                    return None;
+                }
+                let members = self.stock_members(path, schedule)?;
+                if members.len() != 2
+                    || !members.values().any(|(_, n)| *n == 0)
+                    || members.iter().any(|(name, (kind, _))| {
+                        kind != "c_triggerControlTypeImage"
+                            || excluded.contains(name.split('[').next().unwrap())
+                    })
+                {
+                    return None;
+                }
+                Some((
+                    path.clone(),
+                    members.into_iter().map(|(f, (_, n))| (f, n)).collect(),
+                ))
+            })
+            .collect();
+        let (plans, runtime) = sequence::install(frames, source, &candidates)?;
+        let mut notes = vec![];
+        for seq in plans {
+            self.bind_rows(&seq.owner, seq.verdict())?;
+            notes.push(seq.note());
+            self.sequences.insert(seq.owner.clone(), seq);
+        }
+        self.sequence_runtime = runtime;
+        Ok(notes)
+    }
+
+    pub(super) fn bind_rows(&mut self, parent: &str, verdict: String) -> Result<(), String> {
+        let old = format!("Partial\tDialog\t{parent}\tUI-only builder and live controls");
+        let entry = self
+            .notes
+            .iter_mut()
+            .find(|s| **s == old)
+            .ok_or("Missing row window verdict")?;
+        *entry = verdict;
+        Ok(())
+    }
+
+    pub(super) fn split_parents(&self) -> impl Iterator<Item = &str> {
+        self.split.values().map(|(owner, _)| owner.parent.as_str())
     }
 
     pub(super) fn verdicts(&self) -> &[String] {
@@ -318,11 +447,30 @@ impl Builders {
         for body in &self.modules {
             super::install_helper(lines, body);
         }
+        if !self.sequences.is_empty() {
+            super::install_helper(lines, template!("WindowGraph49"));
+            super::install_helper(lines, &self.sequence_runtime);
+        }
         report.extend_from_slice(&self.notes);
         Ok(())
     }
 
     pub(super) fn step(&self, plan: &Plan, row: &Row, index: bool) -> Result<Output, String> {
+        if let Some(seq) = self.sequences.get(&row.path) {
+            let mut out = Output::default();
+            match row.phase {
+                Phase::Save => {
+                    out.code = seq.call(0);
+                    out.checks.extend(row.begin());
+                    out.checks.extend(row.finish(&seq.call(1))?);
+                    out.readback.extend(row.begin());
+                    out.readback.extend(row.finish(&seq.call(2))?);
+                }
+                Phase::Prepare => out.code = seq.call(3),
+                Phase::Refresh | Phase::Restore => out.code = surface::refresh(row, index),
+            }
+            return Ok(out);
+        }
         if self.windows.contains(&row.path) {
             return surface::Dialog {
                 builder: true,

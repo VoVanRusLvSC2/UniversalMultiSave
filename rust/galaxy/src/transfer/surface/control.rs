@@ -16,6 +16,7 @@ pub enum Panel {
 
 #[derive(Default)]
 pub struct Position {
+    pub absolute: bool,
     pub cursor: Option<String>,
     pub grid: Option<String>,
     pub named: Option<(String, String)>,
@@ -26,7 +27,7 @@ pub struct Position {
     pub profile: bool,
     pub owner: String,
     pub native: String,
-    pub decoration: bool,
+    pub decoration: Option<&'static str>,
     pub displaced: bool,
 }
 
@@ -173,7 +174,11 @@ impl Control {
                 q(parent)
             )));
         }
-        lines.push(format!("    UMSX_CheckStock47(k,{v});"));
+        if pos.absolute {
+            lines.push(format!("    UMSX_CheckStockLayout47(k,{v},true);"));
+        } else {
+            lines.push(format!("    UMSX_CheckStock47(k,{v});"));
+        }
         if let Some(cursor) = &pos.cursor {
             lines.push(check(&format!(
                 r#"UMSF49_CursorOwner(k,"{}",{v},{},2)"#,
@@ -237,14 +242,29 @@ impl Control {
             )));
         }
         if let Some(sample) = &pos.sample {
-            lines.push(check(&format!(
-                "UMSF49_SampleRecord(k,{v},{native},{sample},false)"
-            )));
+            if let Some(parent) = &self.parent {
+                if sample != "32768"
+                    || !row.axes.is_empty()
+                    || !matches!(&self.built,
+                    Some((ty,owner,codec)) if ty=="c_triggerControlTypeImage" && owner==parent && codec=="Child")
+                {
+                    return Err(format!("Invalid direct sample {}", row.path));
+                }
+                out.code.insert_str(
+                    0,
+                    &format!("if (!UMSF66_ActiveImage(k,{v},0)) {{ return; }} "),
+                );
+                out.checks.push(key_line.into());
+                out.checks.push(guard("UMSF66_ActiveImage(k,0,1)"));
+                lines.push(check(&format!("UMSF66_ActiveImage(k,{v},2)")));
+            } else {
+                lines.push(check(&format!(
+                    "UMSF49_SampleRecord(k,{v},{native},{sample},false)"
+                )));
+            }
         }
-        if pos.decoration {
-            lines.push(check(&format!(
-                "UMSF49_Decoration(k,{v},{owner},{native},false)"
-            )));
+        if let Some(guard) = pos.decoration {
+            lines.push(check(&format!("{guard}(k,{v},{owner},{native},false)")));
         }
         if pos.displaced {
             lines.push("    UMSF48_CheckPreviousLayout(k);".into());
@@ -327,8 +347,13 @@ impl Control {
         });
         if let Some(pos) = &self.position {
             self.verify_position(pos, plan, row, key_line, &mut out)?;
+            let sample = if pos.absolute {
+                format!("UMSX_StockLayout47({v},true);")
+            } else {
+                format!("UMSX_StockPosition47({v});")
+            };
             out.code
-                .insert_str(0, &format!("if ({v}>0) {{ UMSX_StockPosition47({v}); }} "));
+                .insert_str(0, &format!("if ({v}>0) {{ {sample} }} "));
         }
         if let Some(parent) = &self.parent {
             self.capture_child(plan, row, parent, &mut out);

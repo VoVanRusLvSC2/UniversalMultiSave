@@ -1,0 +1,69 @@
+// A library may clear a public reference before retiring the dialog.
+// Keep the original allocation and event bindings until DestroyAll.
+int[@size] umsp131@keyId;
+int[@size] umsp131@keyParent;
+int umsp131@keyEpoch=-1;
+
+void UMSP131@keyAdopt() {
+    int i0=0;
+    umsp131@keyEpoch=uxDialogEpoch;
+    while (i0<@size) {
+        umsp131@keyId[i0]=@field;
+        umsp131@keyParent[i0]=0;
+        if (@field>0) { umsp131@keyParent[i0]=@parent; }
+        i0+=1;
+    }
+}
+
+bool UMSP131@keyWindow(int phase) {
+    int i0=0;
+    int id;
+    int parent;
+    int state;
+    int saved;
+    string key;
+    string error="UMS.Block";
+    bool ready=umsp131@keyEpoch==uxDialogEpoch;
+    if (phase>=2) { error="UMS.VerifyError"; }
+    while (i0<@size) {
+        key="@key_"+IntToString(i0);
+        id=0;
+        parent=0;
+        state=1;
+        if (ready) {
+            state=2;
+            id=umsp131@keyId[i0];
+            parent=umsp131@keyParent[i0];
+            if (id>0) {
+                if (parent<=0 || UMSX_OverlayIndex(parent)>=0 || !(@identity)) {
+                    DataTableSetString(true,error,"Provider allocation "+key);
+                    return false;
+                }
+                state=3;
+                if (@field==id) { state=4; }
+            }
+            if (@field>0 && @field!=id) {
+                DataTableSetString(true,error,"Provider slot reused "+key);
+                return false;
+            }
+        }
+        if (phase==0) { UMS_SaveInt(key+"P131",state); }
+        else {
+            saved=UMS_LoadInt(key+"P131");
+            if (saved<1 || saved>4 || ((saved!=state) && (saved<3 || state<3 || phase==3))) {
+                DataTableSetString(true,error,"Incompatible provider generation "+key);
+                return false;
+            }
+            if (phase==2 && saved>=3) {
+                if (saved==4) { @field=id; }
+                else { @field=@invalid; }
+            }
+        }
+        if (state>=3 && !UMSP131_Visit(key,id,parent,@control,phase)) {
+            DataTableSetString(true,error,"Provider seat state "+key);
+            return false;
+        }
+        i0+=1;
+    }
+    return true;
+}

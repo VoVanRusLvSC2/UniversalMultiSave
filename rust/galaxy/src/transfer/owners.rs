@@ -22,7 +22,15 @@ pub struct Owner {
     pub sibling: Option<String>,
     pub named: Option<(String, usize)>,
     pub meter: Option<i64>,
-    pub decoration: bool,
+    pub decoration: Option<&'static str>,
+}
+
+pub fn decoration_guard(profile: &str) -> &'static str {
+    if profile == "TimedLabel" {
+        "UMSF96_Caption"
+    } else {
+        "UMSF49_Decoration"
+    }
 }
 
 fn check(call: String) -> String {
@@ -56,7 +64,22 @@ impl Owner {
                     ));
                 }
             } else {
-                code.push_str(&format!("if (!UMSF48_CheckRaw({args},false,\"\")) {{ return; }} {v}=UMSF48_PrepareRaw({args}); "));
+                code.push_str(&format!(
+                    "if (!UMSF48_CheckRaw({args},false,\"\")) {{ return; }} "
+                ));
+                if (self.profile || self.built)
+                    && self.sample.is_some_and(|mask| match kind.as_str() {
+                        "c_triggerControlTypeLabel" => mask == 1,
+                        "c_triggerControlTypeImage" => mask & (32768 | 524288) != 0,
+                        "c_triggerControlTypeButton" => mask & 262144 != 0,
+                        _ => false,
+                    })
+                    && !self.displaced
+                    && !self.cursor
+                {
+                    code.push_str(&format!("{v}=UMSF53_ResetInherited(k,{v}); "));
+                }
+                code.push_str(&format!("{v}=UMSF48_PrepareRaw({args}); "));
             }
         }
         code.push_str(stmt);
@@ -146,13 +169,13 @@ impl Owner {
         for (index, _) in row.axes.iter().rev() {
             lines.push(format!("        {index}+=1; }}"));
         }
-        if self.decoration {
+        if let Some(guard) = self.decoration {
             let kind = self
                 .kind
                 .as_ref()
                 .ok_or_else(|| format!("missing decoration type for {field}"))?;
             lines.push(format!(
-                "        if (!UMSF49_Decoration(k,0,0,{kind},true)) {{ return false; }}"
+                "        if (!{guard}(k,0,0,{kind},true)) {{ return false; }}"
             ));
         }
         Ok(lines)
@@ -185,6 +208,44 @@ pub fn grid_key(path: &str) -> Result<String, String> {
 mod tests {
     use super::super::{Phase, Plan};
     use super::*;
+    #[test]
+    fn inherited_label_replacement_requires_a_checked_independent_control() {
+        let mut owner = Owner {
+            parent: "dialog".into(),
+            kind: Some("c_triggerControlTypeLabel".into()),
+            profile: true,
+            sample: Some(1),
+            ..Owner::default()
+        };
+        let row = |phase| {
+            Plan::default()
+                .row("title", "Control", vec![], phase)
+                .unwrap()
+        };
+        let restore = row(Phase::Prepare);
+        let emitted = owner.guard(&restore, "apply();");
+        let order = [
+            "LiveOwner",
+            "CheckRaw",
+            "ResetInherited",
+            "PrepareRaw",
+            "apply",
+        ];
+        let positions = order.map(|name| emitted.find(name).unwrap());
+        assert!(positions.windows(2).all(|p| p[0] < p[1]));
+        assert!(!owner
+            .guard(&row(Phase::Save), "")
+            .contains("ResetInherited"));
+        owner.cursor = true;
+        assert!(!owner.guard(&restore, "").contains("ResetInherited"));
+        owner.cursor = false;
+        owner.displaced = true;
+        assert!(!owner.guard(&restore, "").contains("ResetInherited"));
+        owner.displaced = false;
+        owner.sample = None;
+        assert!(!owner.guard(&restore, "").contains("ResetInherited"));
+    }
+
     #[test]
     fn checked_reconstruction_needs_parent_evidence() {
         let mut owner = Owner {

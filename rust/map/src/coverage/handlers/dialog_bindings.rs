@@ -74,6 +74,153 @@ pub(super) fn inventory(w: &Value) -> Result<Inventory, Failure> {
     Ok(inventory)
 }
 
+// A synchronous dispatch may follow a named child's publication. Its
+// proof protects the control cursor only within the linked call graph.
+// Feed the candidate through the same all-writers and import checks as
+// other cursor proofs, without making it an independent raw factory.
+fn include_dispatched_children(
+    flow: &mut ums_galaxy::transfer::registry::cursor::Flow,
+    widgets: &Value,
+    children: &Routes,
+) -> Result<(), Failure> {
+    for pair in rows(widgets, "dispatchControls") {
+        let site: usize = decode!(pair[0][0]);
+        let Some((path, role, owner)) = flow.sites.get(site) else {
+            return Err(Failure::InvalidPlan(
+                "Unknown dispatched control site".into(),
+            ));
+        };
+        let kind = text(&pair[0][1])?;
+        let Some(expected) = children.get(path) else {
+            continue;
+        };
+        let mut published =
+            rows(widgets, "dispatchParents").filter(|link| link[0].as_u64() == Some(site as u64));
+        let implicit = if let Some(link) = published.next() {
+            let slot: usize = decode!(link[1]);
+            published.next().is_none()
+                && owner.starts_with('#')
+                && flow.sites.get(slot).is_some_and(|(dialog, ty, token)| {
+                    ty == "Dialog" && token == owner && dialog == expected
+                })
+                && flow
+                    .sites
+                    .iter()
+                    .filter(|(dialog, ty, token)| {
+                        ty == "Dialog" && (dialog == expected || token == owner)
+                    })
+                    .count()
+                    == 1
+        } else {
+            false
+        };
+        if role == "Control"
+            && !path.contains('[')
+            && (expected == owner || implicit)
+            && matches!(
+                kind.as_str(),
+                "c_triggerControlTypeLabel"
+                    | "c_triggerControlTypeImage"
+                    | "c_triggerControlTypeButton"
+                    | "c_triggerControlTypeEditBox"
+            )
+        {
+            flow.pending
+                .push(ums_galaxy::transfer::registry::cursor::Candidate {
+                    site,
+                    kind,
+                    symbols: decode!(pair[1]),
+                });
+        }
+    }
+    Ok(())
+}
+
+// Keep slot classification separate from replay. Each argument of a
+// private callback may be fed by several independently owned arrays.
+// Only the fields whose *every* borrower has a committed control slot
+// can contribute effects to the stock constructor planner.
+pub(super) fn bind_borrowers(
+    w: &mut Value,
+    candidates: &[ums_galaxy::inventory::widget_sites::Borrow],
+    controls: &[Field],
+    frames: &[String],
+    notes: &mut Vec<String>,
+) -> Result<(), Failure> {
+    use ums_galaxy::transfer::registry::layout::declaration;
+    if candidates.is_empty() {
+        return Ok(());
+    }
+    let tracked = controls
+        .iter()
+        .map(|f| (declaration(&f.path), f.path.as_str()))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let mut verified = Names::new();
+    let mut rejected = Names::new();
+    let mut records = vec![];
+    for row in rows(w, "borrowedControls") {
+        let binding: ums_galaxy::inventory::widget_sites::Borrow = decode!(row);
+        let ((callback, local), fields, private) = &binding;
+        let slot = (|| {
+            if !candidates.contains(&binding) {
+                return None;
+            }
+            let paths = fields
+                .iter()
+                .map(|f| tracked.get(f).copied())
+                .collect::<Option<Vec<_>>>()?;
+            let [_, mailbox, _] = private.as_slice() else {
+                return None;
+            };
+            let all = || frames.iter().chain(notes.iter());
+            let mut slots = all().filter_map(|s| {
+                let mut parts = s.strip_prefix("WaitControl48\t")?.split('\t');
+                let id = parts.next()?;
+                (parts.next()? == callback
+                    && parts.next()? == local
+                    && parts.next()?.starts_with("uwDatacontrol"))
+                .then_some(id)
+            });
+            let id = slots.next()?;
+            let private = format!("PrivateCallback\t{id}\t{callback}");
+            if slots.next().is_some() || !all().any(|r| r == &private) {
+                return None;
+            }
+            Some(format!(
+                "IndexedBorrow99\t{id}\t{callback}\t{local}\t{mailbox}\t{}",
+                paths.join(",")
+            ))
+        })();
+        if let Some(record) = slot {
+            records.push(record);
+            verified.extend(fields.iter().cloned());
+        } else {
+            rejected.extend(fields.iter().cloned());
+        }
+    }
+    notes.extend(records);
+    verified.retain(|f| !rejected.contains(f) && rows(w, "borrowedOnly").any(|r| r == f));
+    if verified.is_empty() {
+        return Ok(());
+    }
+    // Both the stock control and the dialog owner must see the same writers.
+    // Keep an ordinary effect row authoritative if one already exists.
+    let extra = rows(w, "workerEffects")
+        .filter(|row| {
+            row[0].as_str().is_some_and(|p| verified.contains(p))
+                && !rows(w, "controlEffects").any(|r| r[0] == row[0])
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    if !extra.is_empty() {
+        w["controlEffects"]
+            .as_array_mut()
+            .ok_or_else(|| Failure::Query("Missing UI effects".into()))?
+            .extend(extra);
+    }
+    Ok(())
+}
+
 pub(super) fn bind(
     input: &Inputs<'_>,
     fields: &[Field],
@@ -88,6 +235,9 @@ pub(super) fn bind(
     let data = input.projection;
     let w = &data["widgets"];
     let mut source = Source::default();
+    for path in rows(w, "activeImages") {
+        source.evidence.active_images.insert(text(path)?);
+    }
     let mut report = notes.to_vec();
     split.attach(input, &mut source, &mut report)?;
     for field in fields {
@@ -135,6 +285,7 @@ pub(super) fn bind(
     }
     let mut inventory = inventory(w)?;
     let mut flow = super::live_ui::flow(w)?;
+    include_dispatched_children(&mut flow, w, &source.evidence.children)?;
     flow.guarded = ums_galaxy::transfer::builder::bind::Scope::from_rows(&report)
         .map_err(Failure::InvalidPlan)?
         .cursor_guards(&split.raw)
@@ -365,10 +516,17 @@ pub(super) fn click_routes(
         ..Default::default()
     };
     let fixed: Vec<(String, String)> = decode!(input.triggers["fixed"]);
-    if !child {
-        proof.events.selections = counts(&w["selectionChanged"])?.into();
-        proof.events.indexed = decode!(w["indexedClicks"]);
+    if w["reverseClicks"].is_array() {
         proof.events.reverse = decode!(w["reverseClicks"]);
+    }
+    let mut selections = counts(&w["selectionChanged"])?;
+    if child {
+        let subscriptions: Vec<(String, usize)> = decode!(w["subscriptionCounts"]);
+        selections.retain(|id, _| subscriptions.iter().any(|(key, n)| key == id && *n == 1));
+    }
+    proof.events.selections = selections.into();
+    if !child {
+        proof.events.indexed = decode!(w["indexedClicks"]);
         proof.excluded = decode!(w["excludedClicks"]);
         proof.predicates = decode!(w["clickPredicates"]);
         proof.selections = decode!(w["clickSelections"]);

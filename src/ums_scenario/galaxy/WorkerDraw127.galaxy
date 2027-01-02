@@ -1,0 +1,136 @@
+// The same public slot may be reassigned while an earlier invocation
+// still paints its last frame. Keep an independent allocation number.
+string UMSO127_Base(string key) {
+    return "UMS.inv127."+key+".";
+}
+
+int UMSO127_Get(string slot) {
+    if (!DataTableValueExists(true,slot)) { return 0; }
+    return DataTableGetInt(true,slot);
+}
+
+void UMSO127_Attach(string key,int token,int id) {
+    string addr=UMSO127_Base(key);
+    string slot=key+"w"+IntToString(token);
+    DataTableSetInt(true,addr+IntToString(token),id);
+    if (id>0) { DataTableSetInt(true,addr+"id"+IntToString(id),token); }
+    UMS_RegisterDialog(slot,id);
+}
+
+void UMSO127_New(string key,int id) {
+    string addr=UMSO127_Base(key);
+    int token=UMSO127_Get(addr)+1;
+    if (id<=0 || token>4096) { DataTableSetInt(true,addr,4097); return; }
+    DataTableSetInt(true,addr,token);
+    UMSO127_Attach(key,token,id);
+    UMSO123_Open(id);
+}
+
+void UMSO127_Add(int id,int child,int kind) {
+    UMSO123_Add(id,child,kind);
+}
+
+void UMSO127_Release(string key,int id) {
+    string addr=UMSO127_Base(key);
+    int token=UMSO127_Get(addr+"id"+IntToString(id));
+    if (id<=0 || token<=0 || UMSO127_Get(addr+IntToString(token))!=id) { return; }
+    DataTableValueRemove(true,addr+"id"+IntToString(id));
+    UMSO123_Forget(id);
+    UMSO127_Attach(key,token,0);
+}
+
+int UMSO127_Pack(string key,int id,bool item) {
+    string addr=UMSO127_Base(key);
+    int parent=id;
+    int ordinal=0;
+    int token;
+    if (id<=0) { return 1; }
+    if (item) { parent=DialogControlGetDialog(id); }
+    token=UMSO127_Get(addr+"id"+IntToString(parent));
+    if (token<=0 || token>4096 || UMSO127_Get(addr+IntToString(token))!=parent) { return 0; }
+    if (item) {
+        ordinal=UMSO127_Get(UMSO123_Base(parent)+"at"+IntToString(id));
+        if (ordinal<=0 || ordinal>4096 || UMSO127_Get(UMSO123_Base(parent)+IntToString(ordinal-1))!=id) { return 0; }
+    }
+    return 1+token*8192+ordinal;
+}
+
+bool UMSO127_Valid(string key,int raw,bool item) {
+    int token;
+    int ordinal;
+    string slot;
+    if (raw==1) { return true; }
+    if (raw<8193) { return false; }
+    token=(raw-1)/8192;
+    ordinal=(raw-1)%8192;
+    if (token>4096 || token>=UMS_LoadInt(key+"N127") || (ordinal>0)!=item) { return false; }
+    slot=key+"w"+IntToString(token);
+    return UMS_LoadBool(slot+"Live") && ordinal<UMS_LoadInt(slot+"Order123");
+}
+
+int UMSO127_Read(string key,int raw,bool item) {
+    int id;
+    int ordinal;
+    if (raw==1) {
+        if (item) { return c_invalidDialogControlId; }
+        return c_invalidDialogId;
+    }
+    if (UMSO127_Valid(key,raw,item)) {
+        id=UMSO127_Get(UMSO127_Base(key)+IntToString((raw-1)/8192));
+        if (item && id>0) {
+            ordinal=(raw-1)%8192;
+            id=UMSO127_Get(UMSO123_Base(id)+IntToString(ordinal-1));
+        }
+        if (id>0 && UMSO127_Pack(key,id,item)==raw) { return id; }
+    }
+    DataTableSetString(true,"UMS.VerifyError","Lost waiting dialog "+key);
+    return 0;
+}
+
+bool UMSO127_Surface(string key,int phase) {
+    string addr=UMSO127_Base(key);
+    int previous=UMSO127_Get(addr);
+    int n=previous;
+    string slot;
+    int token=1;
+    int size;
+    int id;
+    bool live;
+    if (phase==0) { UMS_SaveInt(key+"N127",n+1); }
+    else { n=UMS_LoadInt(key+"N127")-1; }
+    if (n<0 || n>4096 || previous>4096 || (phase==3 && n!=previous)) { return false; }
+    if (phase==2) {
+        while (token<=previous) {
+            id=UMSO127_Get(addr+IntToString(token));
+            if (id>0) {
+                UMSO127_Release(key,id);
+                UMSX_DialogDestroy(id);
+            }
+            token+=1;
+        }
+        DataTableSetInt(true,addr,n);
+    }
+    token=1;
+    while (token<=n) {
+        slot=key+"w"+IntToString(token);
+        id=0;
+        if (phase==0 || phase==3) { id=UMSO127_Get(addr+IntToString(token)); }
+        if (phase==0) {
+            live=id>0;
+            UMS_SaveBool(slot+"Live",live);
+        }
+        else { live=UMS_LoadBool(slot+"Live"); }
+        if (phase==2) {
+            if (live) {
+                id=UMSF49_ResolveWindow(slot,0);
+                if (id<=0) { return false; }
+            }
+            UMSO127_Attach(key,token,id);
+        }
+        if (phase!=1 && ((id>0)!=live || (live && UMSO127_Pack(key,id,false)!=1+token*8192))) { return false; }
+        size=UMSO123_Count(slot,id,phase);
+        if (size<0 || !UMSO123_Draw(slot,id,size,phase)) { return false; }
+        token+=1;
+    }
+    return true;
+}

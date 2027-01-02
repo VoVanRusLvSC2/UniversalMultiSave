@@ -1,0 +1,44 @@
+// Validate both cursors after evaluating the caller's arguments. A helper
+// that created another control between rows invalidates the whole panel.
+void UMSW90_Check(int panel) {
+    string addr=UMSW75_Panel(panel);
+    int n=StringLength(DataTableGetString(true,addr+"shape"));
+    if (panel<=0 || !DataTableValueExists(true,addr+"building") ||
+        DialogLastCreated()!=panel || (n>0 && DialogControlLastCreated()!=DataTableGetInt(true,addr+IntToString(n-1)))) {
+        DataTableSetInt(true,addr+"bits",-1);
+    }
+}
+
+void UMSW90_Add(int panel,int child,string symbol) {
+    string addr=UMSW75_Panel(panel);
+    string shape=DataTableGetString(true,addr+"shape");
+    int site=StringLength(shape);
+    if (panel<=0 || child<=0 || site>=96 || symbol=="" || DialogControlGetDialog(child)!=panel ||
+        !DataTableValueExists(true,addr+"building")) {
+        DataTableSetInt(true,addr+"bits",-1);
+        return;
+    }
+    DataTableSetInt(true,addr+IntToString(site),child);
+    DataTableSetString(true,addr+"shape",shape+symbol);
+}
+
+void UMSW90_Image(int panel,int w,int h,int anchor,int dx,int dy,text tooltip,string image,int kind,bool tiled,color tint,int blend) {
+    int id;
+    UMSW90_Check(panel);
+    id=UMSX_libNtve_gf_CreateDialogItemImage(panel,w,h,anchor,dx,dy,tooltip,image,kind,tiled,tint,blend);
+    UMSW90_Add(panel,id,"I");
+}
+
+void UMSW90_Label(int panel,int w,int h,int anchor,int dx,int dy,text caption,color tint,bool writeout,fixed duration) {
+    int id;
+    UMSW90_Check(panel);
+    id=UMSX_libNtve_gf_CreateDialogItemLabel(panel,w,h,anchor,dx,dy,caption,tint,writeout,duration);
+    UMSW90_Add(panel,id,"L");
+}
+
+void UMSW90_End(int panel) {
+    if (panel>0) {
+        UMSW90_Check(panel);
+    }
+    UMSW77_Close(panel);
+}

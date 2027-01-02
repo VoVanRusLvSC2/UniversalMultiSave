@@ -8,7 +8,7 @@ function umsPingArrays(text,scalar=false,strict=false) {
     const spell=n=>text.slice(n.pos,n.end).trim();
     const call=n=>tag(n)==="CallExpression"?spell(n.expression):"";
     const pending=[file], recipes=new Map(), unsafe=new Set();
-    const releases=new Set();
+    const releases=new Set(), permanent=new Map();
     const locals=new Set(), globals=new Map(), records=new Map(), shadow=new Set();
     function declared(n) {
         const dims=[];
@@ -99,6 +99,54 @@ function umsPingArrays(text,scalar=false,strict=false) {
         }
         return null;
     }
+    // A permanent marker needs no release when the only writer runs once
+    // on a private elapsed-time subscription. Reset and replay still use the
+    // ordinary persistent marker runtime, with the same position readback.
+    function elapsedOnce(write) {
+        const block=write.parent?.parent, fn=block?.parent;
+        if(tag(fn)!=="FunctionDeclaration" || fn.body!==block || fn.parent!==file ||
+            spell(fn.type)!=="bool" || !/^gt_\w+_Func$/.test(spell(fn.name))) return false;
+        const callback=spell(fn.name), handle=callback.slice(0,-5), setup=handle+"_Init";
+        const main=umsStartupSymbols(file,tag,spell).entry;
+        const counts=new Map([handle,callback,setup,"InitTriggers",main].map(k=>[k,0]));
+        if(counts.size!==5 || ["TriggerCreate","TriggerAddEventTimeElapsed"].some(n=>shadow.has(n))) return false;
+        const stack=[file];
+        let literal=0, declared=false, initialized=false, registered=false, started=false;
+        while(stack.length) {
+            const n=stack.pop(), p=n.parent;
+            sdk_utils.forEachChild(n,c=>{stack.push(c);});
+            if(call(n)==="TriggerFind" || (call(n)==="TriggerCreate" &&
+               (n.arguments.length!==1 || tag(n.arguments[0])!=="StringLiteral"))) return false;
+            if(tag(n)==="StringLiteral" && spell(n)==='"'+callback+'"') literal++;
+            if(tag(n)!=="Identifier") continue;
+            const id=spell(n);
+            if(!counts.has(id)) continue;
+            counts.set(id,counts.get(id)+1);
+            if(id===handle && tag(p)==="VariableDeclaration" && p.name===n && p.parent===file &&
+                spell(p.type)==="trigger" && !p.initializer) declared=true;
+            if(id===setup && tag(p)==="FunctionDeclaration" && p.body && !p.parameters.length) {
+                const list=p.body.statements;
+                if(list.length!==2) return false;
+                const create=list[0].expression, add=list[1].expression;
+                if(tag(create)!=="BinaryExpression" || spell(create.left)!==handle ||
+                   spell(create.operatorToken)!=="=" || call(create.right)!=="TriggerCreate" ||
+                   create.right.arguments.length!==1 || spell(create.right.arguments[0])!=='"'+callback+'"' ||
+                   call(add)!=="TriggerAddEventTimeElapsed" || add.arguments.length!==3 ||
+                   spell(add.arguments[0])!==handle || !/^\d+(?:\.\d+)?$/.test(spell(add.arguments[1])) ||
+                   spell(add.arguments[2])!=="c_timeGame") return false;
+                registered=true;
+            }
+            if((id===setup || id==="InitTriggers") && call(p)===id) {
+                const body=p.parent?.parent, caller=body?.parent;
+                if(tag(caller)!=="FunctionDeclaration" || caller.body!==body || p.parent.expression!==p ||
+                    p.arguments.length || spell(caller.name)!==(id===setup?"InitTriggers":main)) return false;
+                if(id===setup) initialized=true;
+                else started=true;
+            }
+        }
+        return declared && registered && initialized && started && literal===1 && counts.get(handle)===3 &&
+            counts.get(callback)===1 && counts.get(setup)===2 && counts.get("InitTriggers")===2 && counts.get(main)===1;
+    }
     while(pending.length) {
         const node=pending.pop();
         sdk_utils.forEachChild(node,c=>{pending.push(c);});
@@ -137,11 +185,14 @@ function umsPingArrays(text,scalar=false,strict=false) {
             continue;
         }
         const choice=spell(node.operatorToken)==="="?recipe(node):null;
+        if(strict==="readback" && scalar && choice && Number(choice[1])===0)
+            permanent.set(id,node);
         if(strict && (recipes.has(id) || !choice || (strict!=="readback" && Number(choice[1])!==0))) unsafe.add(id);
         if(!choice || (recipes.has(id) && String(recipes.get(id))!==String(choice))) unsafe.add(id);
         else recipes.set(id,choice);
     }
-    return JSON.stringify([...recipes].filter(([id])=>(!strict || releases.has(id)) && !unsafe.has(id) && !locals.has(roots.get(id)))
+    return JSON.stringify([...recipes].filter(([id])=>!unsafe.has(id) && !locals.has(roots.get(id)) &&
+        (!strict || releases.has(id) || (permanent.has(id) && elapsedOnce(permanent.get(id)))))
         .map(([id,choice])=>[id,choice,widths.get(id)||0]));
 }
 

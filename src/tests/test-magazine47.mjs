@@ -48,11 +48,11 @@ assert.equal(requests.length,2);
 console.log("PASS magazine restores only missing payload, handles zero, ambiguous commands and readback failure");
 
 const world=fs.readFileSync("mod/World.galaxy","utf8");
-const hooks=["ums_carrierBudget","ums_payloadArm","ums_rearmFlight","ums_closeFlightBudget","ums_takeFlight","ums_exactFlight","ums_payloadMove","ums_resumePayloadMove","ums_payloadAction","ums_flightBudget","ums_claimFlight","ums_targetAttack","ums_attackReference","ums_pendingAttacks","ums_flightMatches","ums_finishAttacks"].map(fn=>{
+const hooks=["ums_keepStructures","ums_carrierBudget","ums_payloadArm","ums_rearmFlight","ums_closeFlightBudget","ums_takeFlight","ums_exactFlight","ums_payloadMove","ums_resumePayloadMove","ums_payloadAction","ums_flightBudget","ums_claimFlight","ums_targetAttack","ums_attackReference","ums_pendingAttacks","ums_flightMatches","ums_finishAttacks"].map(fn=>{
     const code=world.match(new RegExp("^(?:int|string|void|bool) "+fn+"\\([^]*?^\\}","m"))[0];
     return code.replace(/^(int|string|void|bool) /,"function ")
         .replace(/\b(unitgroup|unit|bool|int|string) (?=\w+[,)]|\w+,bool)/g,"")
-        .replace(/^(\s*)(int|string|unitgroup|unit|order|abilcmd|point) /gm,"$1let ");
+        .replace(/^(\s*)(int|string|unitgroup|unit|order|abilcmd|point|bool) /gm,"$1let ");
 });
 const table=new Map();
 const carrier={tag:33};
@@ -418,3 +418,30 @@ assert.equal(ammo,0);
 assert(newChild.dead);
 assert.equal(flightEnv.ums_unverified,beforeAuto+2);
 console.log("PASS rearmed queued movement must agree with the captured destination");
+
+// A new session cannot use a magChild tag. The original owner, type and
+// retained launcher still have to match, and each idle slot is consumed once.
+{
+    const saved=new Map([["magFlights","2"],["magFlight1","1 Payload_2_idle 0"],["magFlight2","1 Payload_2_idle 0"]]);
+    const launcher={tag:47,type:"Host",owner:2};
+    Object.assign(flightEnv,{
+        ums_sameSession:false,ums_unverified:0,ums_kept:[],ums_bagStart:[],
+        c_unitAttributeStructure:1,UnitTypeTestAttribute:()=>false,UnitGroupEmpty:()=>[],
+        ums_existing:()=>launcher,ums_ref:()=>launcher,ums_record:()=>"Host 2 0 0 0 0 0",
+        ums_int:k=>Number(saved.get(k)),ums_get:k=>{assert.ok(saved.has(k),k);return saved.get(k)}
+    });
+    for(let i=0;i<100;i++){
+        const base={parent:launcher,type:"Payload",owner:2};
+        const excluded=[{...base},{...base,owner:3},{...base,type:"Other"},{...base,dead:true},
+            {...base,busy:true},{...base,parent:{tag:50}},{...base,parent:null}];
+        const old=[launcher,...excluded,{...base,tag:101},{...base,tag:102}];
+        const pending=[];
+        flightEnv.ums_keepStructures(old,1,pending);
+        assert.deepEqual(old,excluded);
+        assert.deepEqual(pending,[]);
+        flightEnv.ums_closeFlightBudget(pending,1,i%2===0);
+        assert.equal(table.size,0);
+        assert.equal(flightEnv.ums_unverified,0);
+    }
+}
+console.log("PASS fresh session keeps only matching idle payload within quota across 100 loads and aborts");

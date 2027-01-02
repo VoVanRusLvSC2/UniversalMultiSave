@@ -104,6 +104,7 @@ impl TransferPlan {
                 .filter_map(|(family, body)| body.map(|source| (family, source)))
                 .collect(),
             owned_windows: names(world, "owned_windows")?,
+            window_records: names(world, "window_records")?,
             window_clocks: world.getattr("window_clocks")?.extract()?,
             checked_windows: world.getattr("checked_windows")?.extract()?,
             goals: names(world, "goals")?,
@@ -112,6 +113,11 @@ impl TransferPlan {
             geometries: world.getattr("geometries")?.extract()?,
             bindings: names(world, "bindings")?,
             bank_ordinals: Default::default(),
+            // These ownership proofs are produced only by the native linker.
+            dialog_mirrors: Default::default(),
+            owned_sounds: Default::default(),
+            owned_films: Default::default(),
+            cleanup_actors: Default::default(),
             placed_fields: names(world, "placed_fields")?,
             startup_fields: names(world, "startup_fields")?,
             region_args: world.getattr("region_args")?.extract()?,

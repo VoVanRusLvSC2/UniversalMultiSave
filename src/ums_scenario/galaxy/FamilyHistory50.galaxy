@@ -21,6 +21,7 @@ bool UMSF50_OldChild(string address,int phase,int parent,int kind) {
     }
     if ((phase==1 || phase==2) && !UMSF50_MeterRange(address,kind,phase==1,true)) { return false; }
     if (phase==1) {
+        if (kind==c_triggerControlTypeEditBox) { return UMSF49_SharedEdit(address,0,true); }
         return UMSF49_SeatRecord(address,0,0,kind,true,kind+2);
     }
     if (phase==0) { error="UMS.Block"; }
@@ -41,6 +42,7 @@ bool UMSF50_OldChild(string address,int phase,int parent,int kind) {
     else if (phase==3) { UMSX_Control(address,id,false); }
     else {
         UMSX_CheckStock47(address,id);
+        if (kind==c_triggerControlTypeEditBox) { return UMSF49_SharedEdit(address,id,false); }
         return UMSF49_SeatRecord(address,id,parent,kind,false,kind+2);
     }
     return true;

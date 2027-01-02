@@ -1,0 +1,33 @@
+// The helper yields before returning the control. Publish the incomplete
+// surface without exposing the portrait through the author's variable.
+void UMSW98_Open(int id) {
+    if (id>0) { UMSW77_Open(id); }
+}
+void UMSW98_Add(int id,int child,string kind) {
+    if (id>0) { UMSW77_Add(id,child,kind); }
+}
+void UMSW98_Close(int id) {
+    if (id>0) { UMSW77_Close(id); }
+}
+void UMSW98_Barrier(int id,int child) {
+    string addr=UMSW75_Panel(id);
+    UMSW98_Add(id,child,"P");
+    UMSW98_Close(id);
+    DataTableSetInt(true,addr+"scale98",0);
+    DataTableValueRemove(true,addr+"team98");
+}
+void UMSW98_Scale(int id,int branch) {
+    DataTableSetInt(true,UMSW75_Panel(id)+"scale98",branch);
+}
+void UMSW98_Ready(int id,color tint) {
+    string addr=UMSW75_Panel(id);
+    DataTableSetColor(true,addr+"team98",tint);
+    DataTableSetBool(true,addr+"building",true);
+}
+int UMSW98_Cell(int id,int site) {
+    string addr=UMSW75_Panel(id);
+    if (id<=0 || !DataTableValueExists(true,addr+"bits") || (DataTableGetInt(true,addr+"bits")&(1<<site))==0) {
+        return c_invalidDialogControlId;
+    }
+    return DataTableGetInt(true,addr+IntToString(site));
+}

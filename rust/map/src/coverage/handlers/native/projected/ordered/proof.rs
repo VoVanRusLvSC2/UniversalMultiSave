@@ -3,10 +3,13 @@
 //! must never silently become an anonymous item.
 use super::{declaration, BTreeMap, Layout, Member, Syntax, Value};
 use ums_galaxy::{transfer::Names, Token};
+mod boundary;
 mod choice;
 mod grid;
+mod rows;
 mod seats;
 pub(super) use grid::Helper;
+pub(super) use rows::direct;
 
 pub(super) fn kind(method: &str) -> Option<&'static str> {
     match method {
@@ -125,6 +128,115 @@ fn bound(all: &[Token<'_>], local: &[Token<'_>], index: &str, upper: usize) -> O
     (matching == 1).then_some(())
 }
 
+fn writes_counter(t: &[Token<'_>], axis: &str) -> bool {
+    if t.windows(3).any(|p| {
+        p[0].text == axis
+            && matches!(
+                (p[1].text, p[2].text),
+                ("+" | "-" | "*" | "/" | "%" | "&" | "|" | "^", "=") | ("+", "+") | ("-", "-")
+            )
+    }) {
+        return true;
+    }
+    t.windows(2).any(|p| {
+        p[0].text == axis
+            && matches!(
+                p[1].text,
+                "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "++" | "--" | "&=" | "|=" | "^="
+            )
+            || p[1].text == axis && matches!(p[0].text, "++" | "--")
+    })
+}
+
+// Require a direct child of the function's outer count-up loop. Check the
+// whole iteration, including siblings on either side of the publication.
+fn outer_loop(
+    syntax: &Syntax<'_>,
+    begin: usize,
+    pos: usize,
+    axis: &str,
+    width: usize,
+) -> Option<()> {
+    let t = &syntax.items;
+    let mut scopes = (begin..pos)
+        .rev()
+        .filter(|&i| t[i].text == "{" && syntax.closing_token(i).is_some_and(|j| j > pos));
+    let open = scopes.next()?;
+    scopes.next()?;
+    if scopes.next().is_some() {
+        return None;
+    }
+    let body = t.get(open + 1..syntax.closing_token(open)?)?;
+    if body.iter().any(|v| {
+        matches!(
+            v.text,
+            "break" | "continue" | "return" | "Wait" | "TriggerExecute"
+        )
+    }) || writes_counter(body, axis)
+    {
+        return None;
+    }
+    bound(t, &t[begin..=open], axis, width.checked_sub(1)?)
+}
+
+// A helper may draw only anonymous stock items. Here we prove the outer
+// row lifetime. The grid pass must still match every creator in the helper
+// against the lowered and packed bodies before it can take ownership.
+pub(super) fn anonymous_rows(
+    syntax: &Syntax<'_>,
+    tree: &Value,
+    triggers: &Value,
+    path: &str,
+    width: usize,
+    imports: &Names,
+) -> Option<()> {
+    let (root, field) = path.strip_suffix("[i0]")?.split_once('.')?;
+    if field.contains(['[', '.']) || root.contains('[') || imports.contains(root) {
+        return None;
+    }
+    let w = &tree["widgets"];
+    let family = declaration(path);
+    let summary = single(w, "windowEffects", &family)?;
+    let [helper] = summary[4].as_array()?.as_slice() else {
+        return None;
+    };
+    if summary[1] != 1
+        || imports.contains(helper.as_str()?)
+        || summary[2]
+            .as_array()?
+            .iter()
+            .any(|op| op != "DialogSetVisible")
+        || !summary[3].as_array()?.is_empty()
+        || ["destroyed", "invalidWrites"].iter().any(|k| {
+            w[*k]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|v| v == &family))
+        })
+        || ["widgetRetirements", "unprovenGetters"].iter().any(|k| {
+            w[*k]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|v| v[0] == family))
+        })
+    {
+        return None;
+    }
+    let t = &syntax.items;
+    let publication = single(w, "assignmentAxes", &family)?;
+    let [cell] = publication[1].as_array()?.as_slice() else {
+        return None;
+    };
+    let axis = cell.as_str()?;
+    let pos = at(t, &publication[2])?;
+    let function = tree["functions"].as_array()?.iter().find(|f| {
+        f[0].as_u64().is_some_and(|x| x < t[pos].start as u64)
+            && f[1].as_u64().is_some_and(|x| x > t[pos].start as u64)
+    })?;
+    let begin = at(t, &function[0])?;
+    let finish = t.partition_point(|v| v.start < function[1].as_u64().unwrap_or(0) as usize);
+    once(t, t.get(begin..finish)?, triggers, function[2].as_str()?)?;
+    outer_loop(syntax, begin, pos, axis, width)
+}
+
 pub(super) fn recover(
     syntax: &Syntax<'_>,
     tree: &Value,
@@ -160,6 +272,9 @@ pub(super) fn recover(
         || imports.contains(path.split(['.', '[']).next()?)
     {
         return None;
+    }
+    if expected.values().any(|(_, size)| *size == 1) {
+        return rows::recover(syntax, tree, path, &expected, imports);
     }
     if !grid && width >= 17 {
         if let Some(layout) = seats::recover(syntax, tree, path, width, &expected, imports) {
@@ -276,6 +391,12 @@ pub(super) fn recover(
             imports,
         );
     }
+    let end = if axis.is_none() && tail.iter().any(|v| v.text == "while") {
+        boundary::before_players(syntax, tree, imports, getter + 4, end)?
+    } else {
+        end
+    };
+    let tail = t.get(getter + 4..end)?;
     if tail.iter().any(|x| {
         matches!(
             x.text,
@@ -331,10 +452,7 @@ pub(super) fn recover(
         return None;
     }
     if let Some(axis) = &axis {
-        if tail
-            .windows(2)
-            .any(|p| p[0].text == axis && matches!(p[1].text, "=" | "+=" | "-=" | "++" | "--"))
-        {
+        if writes_counter(tail, axis) {
             return None;
         }
     }
@@ -411,6 +529,7 @@ pub(super) fn recover(
         markers: vec![],
         helper: None,
         seats: None,
+        rows: None,
         in_script: false,
     })
 }

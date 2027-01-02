@@ -1,6 +1,47 @@
 //! Validate each saved dialog constructor even when the dialog is still live.
 use super::{owners::indexed, Fields, Names};
 
+// Keep the window key and its operation adjacent in every phase. This
+// cell shares the scalar's key and never has a second Live record.
+pub fn skip_mirrors(slots: &std::collections::BTreeSet<usize>) -> String {
+    if slots.is_empty() {
+        return String::new();
+    }
+    let guard = slots
+        .iter()
+        .map(|slot| format!("i0=={slot}"))
+        .collect::<Vec<_>>()
+        .join(" || ");
+    format!("if ({guard}) {{ i0+=1; continue; }} ")
+}
+
+// Only literal, independently retained cells may own graph children.
+// An indexed consumer could also resolve to a replaced roster or a hole.
+pub fn menu_edges<'a>(
+    rows: &[String],
+    path: &str,
+    slots: impl Iterator<Item = &'a Vec<usize>>,
+) -> bool {
+    let Some(base) = path.strip_suffix("[i0]") else {
+        return false;
+    };
+    let allowed: Names = slots
+        .filter_map(|cell| match cell.as_slice() {
+            [slot] => Some(format!("{base}[{slot}]")),
+            _ => None,
+        })
+        .collect();
+    !allowed.is_empty()
+        && rows
+            .iter()
+            .filter_map(|s| s.strip_prefix("WindowEdge49\t"))
+            .all(|edge| {
+                let mut parts = edge.split('\t');
+                parts.nth(2) != Some(path)
+                    || parts.next().is_some_and(|expr| allowed.contains(expr))
+            })
+}
+
 pub fn emit(rows: &Fields, windows: &Names) -> (Vec<String>, Vec<String>) {
     let mut checks = Vec::new();
     let mut report = Vec::new();

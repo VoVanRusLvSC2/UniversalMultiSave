@@ -31,7 +31,7 @@ pub(super) struct Shared {
     retired: Vec<(String, String)>,
     modules: Vec<String>,
     helpers: Vec<String>,
-    notes: Vec<String>,
+    pub(super) notes: Vec<String>,
 }
 
 fn text(v: &Value) -> Result<String, String> {

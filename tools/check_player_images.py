@@ -23,6 +23,19 @@ def verify_player_images(stream, ends, rows):
     entries=[row.split("\t")[1:] for row in rows if row.startswith("PlayerImage\t")]
     claims = {(a[1],a[2]) for row in rows if (a:=row.split("\t"))[0]=="Supported"
               and len(a)>3 and a[3].startswith("Player loop history.")}
+    # Native reports publish both directions of the source-to-storage link.
+    # Require the paired verdict before checking the actual head and phases.
+    prefix = ("16 private seats. Publication, empty stage, recreation, properties and "
+              "head rebinding checked. Fade interpolation estimated.")
+    for row in rows:
+        if not row.startswith("Supported\t") or f"\t{prefix} Private storage " not in row:
+            continue
+        _,kind,field,detail = row.split("\t")
+        slot = history.storage(field,kind)+"[i0]"
+        if (detail != f"{prefix} Private storage {slot}" or (kind,field) in claims or
+                rows.count(f"Supported\t{kind}\t{slot}\t{prefix} Source {field}") != 1):
+            raise ValueError("Invalid UI storage link "+field)
+        claims.add((kind,field))
     heads = {}
     for row in rows:
         if row.startswith("PlayerHead49\t"):

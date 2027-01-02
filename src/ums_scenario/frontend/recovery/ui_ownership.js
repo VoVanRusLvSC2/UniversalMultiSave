@@ -151,7 +151,17 @@ function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, p
     };
 }
 
-function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Map(),linked=new Map()) {
+// Opt-in inventory. A constructor location identifies a site within this
+// source, never a saved handle, an iteration or a permission to replay code.
+function umsDialogTrace(text) {
+    const file=umsAnalysisFile("cursor.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const reads=[];
+    const facts=umsWidgets(file,text,[],new Map(),new Map(),new Map(),reads);
+    return JSON.stringify({reads,owners:facts.widgetOwners,publications:facts.dialogPublications});
+}
+
+function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Map(),linked=new Map(),trace=null) {
     // Constructor provenance is diagnostic only. A declared type at allocation
     // cannot prove which handle survives a later LastCreated publication.
     const factoryOrigins=[];
@@ -169,6 +179,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     const uiCreators=new Set(["DialogCreate","DialogControlCreate","DialogControlCreateFromTemplate",
         "DialogControlCreateInPanel","DialogControlCreateInPanelFromTemplate"]);
     const placements=[], helperControls=[], unprovenGetters=[], literalSlots=[], widgetRetirements=[], localRetirements=[], widgetOwners=[], registrations=[], invalidWrites=new Set(), sentinels=[], written=new Set();
+    const projectionRows = new Map();
     const writers = new Map(), referenced = new Set(), strings = new Map(), otherEscapes = new Set();
     let dynamicCallback = false;
     function containingFunction(node) {
@@ -526,13 +537,44 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                     return created ? "#"+created.pos : "?";
                 }
             }
-            const outer=list[at]?.parent?.parent;
-            if (!["IfStatement","WhileStatement","ForStatement"].includes(tag(outer)) ||
-                tag(outer.parent)!=="Block" || !keepsDialog(outer,true)) return "?";
+            let outer=list[at]?.parent?.parent;
+            if (tag(outer)==="IfStatement") {
+                // Only conditions on the path into this arm run before its
+                // first statement. Sibling arms and the suffix in this arm
+                // cannot affect that read. A surrounding loop is still
+                // checked in full below, including every arm on re-entry.
+                for (;;) {
+                    if (!keepsDialog(outer.expression,true)) return "?";
+                    const prev=outer.parent;
+                    if (tag(prev)!=="IfStatement" || prev.elseStatement!==outer) break;
+                    outer=prev;
+                }
+            } else if (!["WhileStatement","ForStatement"].includes(tag(outer)) ||
+                       !keepsDialog(outer,true)) return "?";
+            if (tag(outer.parent)!=="Block") return "?";
             list=outer.parent.statements;
             at=list.indexOf(outer);
         }
         return "?";
+    }
+    // Both the direct-result and the LastCreated form must use the same
+    // window cursor. A computed destination or argument can create another
+    // dialog before the getter runs, even inside a single statement.
+    function dialogRead(node) {
+        if(call(node)!=="DialogLastCreated" || !sdkUI(node)) return "?";
+        const outer=node.parent;
+        const use=tag(outer)==="CallExpression" ? outer : node;
+        if(use!==node && (use.arguments[0]!==node || tag(use.expression)!=="Identifier" ||
+            !use.arguments.slice(1).every(arg=>keepsDialog(arg,true)))) return "?";
+        let stmt=use.parent;
+        if(tag(stmt)==="BinaryExpression") {
+            if(tag(stmt.operatorToken)!=="EqualsToken" || stmt.right!==use ||
+                path(stmt.left).includes("?") || !keepsDialog(stmt.left,true)) return "?";
+            stmt=stmt.parent;
+        }
+        if(tag(stmt)!=="ExpressionStatement" || tag(stmt.parent)!=="Block") return "?";
+        const list=stmt.parent.statements;
+        return ownerOf(list,list.indexOf(stmt));
     }
     // Keep an explicit index projection, not just the erased path. Only an
     // adjacent handoff can use the constructor's local index without having
@@ -638,6 +680,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     const artworkBorrow=umsLocalArtworkBorrow({tag,spell,call,sdkUI,defs,hiddenCalls});
     const panelCandidates=[];
     const claimSlots=[], assignmentAxes=[], dialogPublications=[], buttonTransfers=[], panelSites=[], panelShells=[], panelRoots=[];
+    const cursorBlocks=new Map();
     function panelSite(list,i,create,assignment,id) {
         if(!sdkUI(create)) return;
         if(call(create)==="DialogControlCreate" && tag(create.arguments[0])==="Identifier" &&
@@ -1040,7 +1083,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     const exclusiveSeats=umsExclusiveSeats({tag,spell,call,defs,hiddenCalls});
     // Keep EditBox out of the generic raw allocator. Only a registered
     // factory with the exact native type can use the edit-text getter.
-    const editControls=[], listControls=[];
+    const editControls=[], editPositions=new Map(), listControls=[];
     const listExit=umsListExit({tag,spell,call,sdkUI,defs,hiddenCalls,safeArguments,
         shadowedConstants,cursorExit,dispatchTail});
     function recordEditor(n,creator,list,i) {
@@ -1060,23 +1103,37 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         if(end<=at) return;
         effects49.factory(site,creator,n,end);
         const row=[site,"c_triggerControlTypeEditBox"];
-        if(cursorExit(list,end,n.left,true)) editControls.push(row);
+        if(cursorExit(list,end,n.left,true)) {
+            editControls.push(row);
+            editPositions.set(site,creator.pos);
+        }
         else flowCandidates.push([[...row,[],creator.pos],list,end]);
     }
     // A seat-local bar publishes its handle after initial visibility.
     // Prove the complete range and cursor handoff before emitting a raw codec.
     const seatMeters=[];
-    function seatMeter(n,creator,list,at) {
+    function seatMeter(n,creator,list,at,shared=false) {
         const axes=localIndices(n.left);
         if(axes?.length!==1 || tag(n.left)!=="ElementAccessExpression" || !sdkUI(creator) ||
            call(creator)!=="DialogControlCreate" || call(creator.arguments[0])!=="DialogLastCreated" ||
-           !sdkUI(creator.arguments[0])) return false;
+           !sdkUI(creator.arguments[0]) || creator.arguments[0].arguments.length) return false;
         const start=list.indexOf(creator.parent);
         if(start<0 || start>=at) return false;
+        const axis=spell(n.left.argumentExpression);
+        // A shared window needs an explicit audience for each new bar.
+        // Both setters must address the same freshly created control.
+        if(shared && (at!==start+3 || tag(n.parent.parent.parent)!=="WhileStatement" ||
+            exclusiveSeats.cursor(n.parent.parent.parent)!==axis)) return false;
         for(const stmt of list.slice(start+1,at)) {
             const e=stmt.expression;
             if(call(e)!=="DialogControlSetVisible" || !journalOnly(e) ||
-               call(e.arguments[0])!=="DialogControlLastCreated") return false;
+               e.arguments.length!==3 || call(e.arguments[0])!=="DialogControlLastCreated" ||
+               e.arguments[0].arguments.length) return false;
+            const [,group,flag]=e.arguments;
+            if(shared && (stmt===list[start+1]
+                ? call(group)!=="PlayerGroupAll" || tag(flag)!=="FalseKeyword"
+                : call(group)!=="PlayerGroupSingle" || spell(group.arguments[0])!==axis ||
+                  tag(flag)!=="TrueKeyword")) return false;
         }
         const required=new Set(["DialogControlSetPosition","DialogControlSetSize",
             "libNtve_gf_SetDialogItemMinimumValue","libNtve_gf_SetDialogItemMaximumValue",
@@ -1086,9 +1143,20 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
             const e=list[end].expression;
             if(!required.has(call(e))) break;
             const arity=call(e)==="DialogControlSetPosition" ? 5 : call(e)==="DialogControlSetSize" ? 4 : 3;
-            if(!keepsWindowAxis(e) || e.arguments.length!==arity) return false;
+            if(e.arguments.length!==arity) return false;
             const pg=call(e).startsWith("libNtve_") ? e.arguments.at(-1) : e.arguments[1];
-            if(call(pg)!=="PlayerGroupSingle" || spell(pg.arguments[0])!==spell(n.left.argumentExpression)) return false;
+            if(call(e.arguments[0])!=="DialogControlLastCreated" || e.arguments[0].arguments.length ||
+                call(pg)!=="PlayerGroupSingle" || pg.arguments.length!==1 ||
+                defs.has(call(pg)) || hiddenCalls.has(call(pg)) || spell(pg.arguments[0])!==axis) return false;
+            // A plain read from the same player's numeric array cannot
+            // replace either cursor. Reject calls, selectors and other seats.
+            if(!keepsWindowAxis(e)) {
+                const [target,value]=e.arguments;
+                if(!call(e).startsWith("libNtve_") || !sdkUI(e) ||
+                    call(target)!=="DialogControlLastCreated" || !sdkUI(target) ||
+                    tag(value)!=="ElementAccessExpression" || tag(value.expression)!=="Identifier" ||
+                    tag(value.argumentExpression)!=="Identifier" || spell(value.argumentExpression)!==axis) return false;
+            }
             required.delete(call(e));
         }
         const next=list[end]?.expression;
@@ -1328,12 +1396,27 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                 ? spell(index) : c ? fixedControlSlot(block,index) : undefined;
             if (slot!==undefined) {
                 literalSlots.push([id,slot,n.right.expression.pos]);
+                // Other consumers need the innermost literal only. The replay
+                // verifier also needs the row actually used by this writer.
+                const outer=n.left.expression;
+                if(c && tag(outer)==="ElementAccessExpression") {
+                    const row=outer.argumentExpression;
+                    if(["Identifier","NumericLiteral"].includes(tag(row)) &&
+                       /^(?:[A-Za-z_]\w*|0|[1-9]\d*)$/.test(spell(row)))
+                        projectionRows.set(n.right.expression.pos,spell(row));
+                }
                 if (!c) dialogSlots.push([widgetOwners.length,slot]);
             }
         }
         if (!c && enclosingDialog(n)) {
             literalSlot();
-            widgetOwners.push([id,"Dialog",ownerOf(list,at)]);
+            const token=ownerOf(list,at);
+            if(token.startsWith("#")) {
+                const create=list.findIndex(s=>call(s.expression)==="DialogCreate" &&
+                    sdkUI(s.expression) && "#"+s.expression.pos===token);
+                if(create>=0) cursorBlocks.set(widgetOwners.length,{list,create,publish:at});
+            }
+            widgetOwners.push([id,"Dialog",token]);
             registrations.push([id,"Dialog",n.right.expression.pos]);
             return true;
         }
@@ -1396,7 +1479,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                 // A second LastCreated handoff would also need rebinding.
                 const bar=call(expr)==="DialogControlCreate" && sdkUI(expr) &&
                     spell(expr.arguments[1])==="c_triggerControlTypeProgressBar" &&
-                    (list[i+1]===n.parent || (indirect && seatMeter(n,expr,list,at)) ||
+                    (list[i+1]===n.parent || seatMeter(n,expr,list,at,!indirect) ||
                      scalarMeter(n,expr,list,at));
                 if(c && call(expr)==="DialogControlCreate" && sdkUI(expr) &&
                    spell(expr.arguments[1])==="c_triggerControlTypeEditBox") recordEditor(n,expr,list,i);
@@ -1446,6 +1529,10 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                         umsUIConstants.has(spell(kindArg)) ? spell(kindArg) : "";
                     factoryOrigins.push([widgetOwners.length,{factory,declared:declared||origin?.declared||"",
                         inferred:nativeType||"",line:expr.expression.line+1,publication:n.left.line+1}]);
+                }
+                if(parent?.startsWith("#") && !parentArg && sdkUI(expr) && (!c || !id.includes("[")) &&
+                   (!c || (call(arg)==="DialogLastCreated" && sdkUI(arg) && !arg.arguments.length))) {
+                    cursorBlocks.set(widgetOwners.length,{list,create:i,publish:at});
                 }
                 widgetOwners.push([id,c?"Control":"Dialog",parent]);
                 literalSlot();
@@ -1539,6 +1626,12 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                 cursorFlow.literal(node,id);
             }
         }
+        if(trace && call(node)==="DialogLastCreated") {
+            const parent=node.parent;
+            const operation=call(parent) || (tag(parent)==="BinaryExpression" &&
+                tag(parent.operatorToken)==="EqualsToken" && parent.right===node ? "=" : "?");
+            trace.push([node.expression.pos,dialogRead(node),operation,containingFunction(node)]);
+        }
         if (tag(node)==="CallExpression" && call(node)==="TriggerCreate" &&
                 tag(node.arguments[0])!=="StringLiteral") dynamicCallback=true;
         if (tag(node)==="CallExpression" && uiCreators.has(call(node)) && sdkUI(node)) {
@@ -1589,6 +1682,12 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         effects49.observe(id,n);
         if (tag(p)==="BinaryExpression") {
             const op=tag(p.operatorToken);
+            // A standalone scalar self-assignment cannot publish a widget.
+            // Visit both sides normally for shadow and effect evidence. Never
+            // apply this to paths with subscripts or to an expression result.
+            if (op==="EqualsToken" && tag(p.parent)==="ExpressionStatement" &&
+                tag(p.left)==="Identifier" && tag(p.right)==="Identifier" &&
+                spell(p.left)===spell(p.right)) continue;
             if (["EqualsEqualsToken","ExclamationEqualsToken","GreaterThanToken","LessThanToken"].includes(op)) continue;
             if (p.left===n && op==="EqualsToken") {
                 if (/^c_invalidDialog(?:Control)?Id$/.test(spell(p.right))) {
@@ -1621,7 +1720,10 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                         if (alias) dialogAliases.push([widgetOwners.length,alias]);
                     }
                     if (!dialog) recordNative(p,stockType(p.right),p.right);
-                    widgetOwners.push([id,kind,dialog?"#"+p.right.pos:path(p.right.arguments[0])]);
+                    const host=p.right.arguments[0];
+                    const implicit=!dialog && !origin.startsWith("DialogControlCreateInPanel") &&
+                        call(host)==="DialogLastCreated";
+                    widgetOwners.push([id,kind,dialog?"#"+p.right.pos:implicit?dialogRead(host):path(host)]);
                     unsafeScalar.add(id);
                     continue;
                 }
@@ -1803,7 +1905,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         umsStartupAnchors(file,{preservesLast,stockParts,stockSlots,stockRecipes,stockWriters,layoutRuns,layoutGroups,tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions,fixedWindows,eagerChildren,projectedRosters,boundedRosters,atomicWindows,preset,seatCursor:exclusiveSeats.cursor,broadcasts,broadcastCursor:exclusiveSeats.broadcast});
     const linkedSites=new Set(linkedControls.map(row=>row[0]));
     const linkedOrigins=rawControls.filter(row=>linkedSites.has(row[0])).map(row=>[row[0],row[3]]);
-    const decorations=genericEvents ? umsDecorations(file,widgetOwners.map(row=>row[0]),{tag,spell,call,sdkUI,localNames,defs,hiddenCalls}) : [];
+    const decorations=genericEvents ? umsDecorations(file,widgetOwners.map(row=>row[0]),{tag,spell,call,sdkUI,localNames,defs,hiddenCalls,scalarHandoff}) : [];
     const stockForms=genericEvents && !shadowedConstants.has("c_triggerControlTypeCheckBox") &&
         !shadowedConstants.has("c_invalidDialogControlId") && rawKinds.some(row=>row[1]==="c_triggerControlTypeCheckBox") ?
         umsStockForms(file,{tag,spell,call,argument,sdkUI,defs,hiddenCalls,localNames,containingFunction,shadowedConstants}) : [];
@@ -1859,8 +1961,78 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
             destination.push([row,symbols]);
         }
     }
+    // Keep source offsets in widgetOwners. An implicit parent is usable
+    // by a dispatched child only when the very same block first published
+    // that dialog into one unambiguous scalar. A callee's allocation, a
+    // later publication or a second alias does not identify this handle.
+    // A locally closed edit cursor has no external dispatch dependencies.
+    // Keep the registered proof intact, and offer it to the direct child
+    // linker only when that linker can also resolve the owning dialog.
+    const localEdits=registeredEdits.map(([site,kind])=>[[site,kind,[],editPositions.get(site)],[]]);
+    const dispatchParents=[], projectedEdits=new Set();
+    for (const [[site]] of [...dispatchControls,...localEdits]) {
+        const child=cursorBlocks.get(site);
+        if(!child) continue;
+        const token=widgetOwners[site][2];
+        const dialogs=widgetOwners.filter(([,role,id])=>role==="Dialog" && id===token);
+        if(dialogs.length!==1) continue;
+        const parent=dialogs[0][0], slot=widgetOwners.indexOf(dialogs[0]);
+        const owner=cursorBlocks.get(slot);
+        if(!owner || owner.list!==child.list || owner.publish>=child.create ||
+           owner.create>=owner.publish || invalidWrites.has(parent) ||
+           shadows.has(parent.split(".")[0].split("[")[0])) continue;
+        // A literal dialog slot can own a scalar edit even when the map
+        // publishes other windows in the same array. Require the exact
+        // cursor, a single writer for this slot, and no dynamic index.
+        // The live graph still checks bounds and the resolved parent.
+        if(parent.includes("[")) {
+            if(!localEdits.some(([[id]])=>id===site) || parent.indexOf("[")!==parent.length-2 || !parent.endsWith("[]")) continue;
+            const slots=new Map(dialogSlots);
+            const key=slots.get(slot);
+            if(key===undefined || !/^(?:0|[1-9]\d*)$/.test(key)) continue;
+            const peers=widgetOwners.flatMap(([name,role],i)=>name===parent && role==="Dialog"?[i]:[]);
+            if(peers.every(i=>slots.has(i)) && peers.filter(i=>slots.get(i)===key).length===1)
+                projectedEdits.add(site);
+            continue;
+        }
+        if(!writers.get(parent) ||
+           registrations.filter(([name])=>name===parent).length!==1 ||
+           dialogPublications.filter(([name])=>name===parent).length!==1) continue;
+        dispatchParents.push([site,slot]);
+    }
     effects49.broadcastClicks(broadcasts);
-    const controlEffects=effects49.collect([...registeredLists,...registeredEdits,...independent,...anchored,...flowControls.map(([row])=>row),...dispatchControls.map(([row])=>row)],widgetOwners);
+    const activeImages=[];
+    const controlEffects=effects49.collect([...registeredLists,...registeredEdits,...independent,...anchored,...flowControls.map(([row])=>row),...dispatchControls.map(([row])=>row)],widgetOwners,false,null,null,activeImages);
+    for (const edit of localEdits) {
+        const destination=projectedEdits.has(edit[0][0]) ? flowControls : dispatchControls;
+        destination.push(edit);
+    }
+    // A dispatch after the last array element has the same cursor
+    // obligations as the other image writers. Offer it to the live linker
+    // only when the field has one window, distinct literal slots and a
+    // closed set of writers. Keep the callee dependencies on the row.
+    const image="c_triggerControlTypeImage";
+    for (let i=dispatchControls.length-1;i>=0;i--) {
+        const [row]=dispatchControls[i], [site,kind,axes]=row;
+        const [name,role,token]=widgetOwners[site];
+        if (role!=="Control" || kind!==image || axes?.length!==1 ||
+            !name.endsWith("[]") || !token.startsWith("#") || invalidWrites.has(name) ||
+            dynamicCallback || unsafeNative.has(name) || shadowedConstants.has(kind)) continue;
+        const parents=widgetOwners.filter(([,role,id])=>role==="Dialog" && id===token);
+        if(parents.length!==1 || parents[0][0].includes("[") || !writers.get(parents[0][0])) continue;
+        const slots=new Set();
+        let valid=true;
+        for(let j=0;j<widgetOwners.length;j++) {
+            const [other,ty,owner]=widgetOwners[j];
+            if(other!==name) continue;
+            const peer=j===site ? row : independent.find(r=>r[0]===j);
+            const key=peer?.[2]?.[0];
+            if(ty!=="Control" || owner!==token || peer?.[1]!==image || peer[2]?.length!==1 ||
+               !/^(?:0|[1-9]\d*)$/.test(key) || slots.has(key)) { valid=false; break; }
+            slots.add(key);
+        }
+        if(valid && slots.size>1) flowControls.push(...dispatchControls.splice(i,1));
+    }
     const branchRuns=[];
     const branchFactories=umsBranchFactories(file,{tag,spell,call,sdkUI,defs,shadows},branchRuns);
     const selectionEffects=effects49.selected(linkedControls,widgetOwners);
@@ -1880,6 +2052,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     }
     return {reusedImages,branchCaptions,captionChildren,suspendedPanels,sparseButtons,workerEffects,panelRows,loopPublications,cursorFailures,factoryOrigins,flowControls,stockParts,stockSlots,retainedLabels,selectionEffects,closedNamed:effects49.closedNamed(preset),broadcasts,callerOwners:dynamicCallback?[]:callerOwners,registeredEdits,registeredLists,selectionChanged:clicks.selectionChanged,gridAnchors,panelRoots,panelShells,panelSites,parameterOwners,fixedWindows,eagerChildren,projectedRosters,boundedRosters,atomicWindows,borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,priorPositions:effects49.priorPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners,fixedWindows),fixedBorrows:effects49.fixedBorrows,fixedHides:effects49.fixedHides,clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,subscriptionCounts:[...clicks.subscriptions],excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,slotEffects:effects49.slotEffects,slotWrites:effects49.slotWrites(),stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,layoutGroups,layoutRuns,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,exclusiveSeats:exclusiveSeats.pairs,dispatchControls,waitBorrows,linkedControls,relativeControls,namedAnchors,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,dialogPublications,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         writerBands,fixedLinks,seatMeters,constructors,directWidgets,placements,helperControls,unprovenGetters,pendingControlSlots,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
-        relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
+        dispatchParents,activeImages,relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
+        projectedSlots:literalSlots.map(([id,cell,at])=>[id,projectionRows.has(at)?projectionRows.get(at)+":"+cell:cell,at]),
         recipes,dormant,vacant,sentinelReads,unusedActions:[...unusedActions],literalSlots,opaqueRetirement,widgetRetirements,localRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

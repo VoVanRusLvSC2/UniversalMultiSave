@@ -212,7 +212,13 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
         return Err(invalid("Unowned conditional layer"));
     }
     let helper = "UMSF50_OrderedChild";
-    if !handlers.is_empty() || rows.iter().any(|r| r.starts_with("PlayerRows54\tDialog\t")) {
+    if !handlers.is_empty()
+        || rows.iter().any(|r| {
+            r.starts_with("PlayerRows54\tDialog\t")
+                || r.starts_with("OrderedStream123\tDialog\t")
+                || r.starts_with("WorkerDraw127\tDialog\t")
+        })
+    {
         handlers.insert(helper.to_owned());
     }
     let actual = words
@@ -235,6 +241,8 @@ pub(super) fn handoff(words: &[&str], rows: &[String]) -> io::Result<()> {
         let prefix = match cols.next() {
             Some("OrderedWindow50") => "UMSF50_Ordered",
             Some("PlayerRows54") => "UMSF54_PlayerRows",
+            Some("OrderedStream123") => "UMSO123_Apply",
+            Some("WorkerDraw127") => "UMSO127_Apply",
             _ => continue,
         };
         let path = cols.nth(1).ok_or_else(|| invalid("Missing layer owner"))?;

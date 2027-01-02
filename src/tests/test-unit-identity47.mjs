@@ -55,3 +55,22 @@ assert(!ctx.ums_verifyContents(2,1));
 ctx.ums_actual[2]=0;
 assert(!ctx.ums_verifyContents(1,1));
 console.log("PASS reject extra future passengers, inventory and missing reverse cargo membership");
+
+// SC2 can return a live cargo group before restoring the transport state bit.
+// The count is only a reason to inspect the group, never the number to credit.
+const scan = fs.readFileSync("mod/Report.galaxy","utf8")
+    .match(/if \(UnitTestState\(u,c_unitStateIsTransport\)[^{]+\{\s*passengers\+=ums_liveContents\(UnitCargoGroup\(u\)\);\s*\}/)[0];
+Object.assign(ctx, {
+    c_unitStateIsTransport: 1, c_unitCargoUnitCount: 2,
+    UnitTestState: u => u.flag, UnitCargoValue: u => u.count,
+    UnitCargoGroup: u => u.contents,
+});
+const tally = vm.runInNewContext("(u)=>{let passengers=0;" + scan + "return passengers;}",ctx);
+ctx.ums_actual[2]=1;
+const bunker={flag:false,count:1,contents:[passenger]};
+assert(ctx.ums_verifyContents(tally(bunker),1));
+assert(!ctx.ums_verifyContents(tally({...bunker,contents:[]}),1));
+assert(!ctx.ums_verifyContents(tally({...bunker,contents:[passenger,{...passenger}]}),1));
+assert.equal(tally({...bunker,flag:true,count:0}),1);
+assert.equal(tally({...bunker,count:0,contents:null}),0);
+console.log("PASS live cargo without the transport bit, missing members and surplus checks");

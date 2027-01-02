@@ -35,6 +35,7 @@ impl Receipts {
                 // A checked board can also be permanent, so keep the sets distinct.
                 retiring: inventory.domains.retiring.clone(),
                 startup: plan.startup_timers.clone(),
+                clock_ages: plan.clock_ages.clone(),
                 retired: plan.retire_timers.clone(),
                 windows: Windows {
                     direct: w.direct.keys().cloned().collect(),
@@ -47,7 +48,18 @@ impl Receipts {
                         .clone()
                         .into_iter()
                         .collect(),
-                    records: w.records.clone().into_iter().collect(),
+                    // WindowRecord50 stores a JSON string in a single TSV cell,
+                    // matching the bridge and both independent readers.
+                    records: w
+                        .records
+                        .iter()
+                        .map(|(key, text)| {
+                            (
+                                key.clone(),
+                                serde_json::Value::String(text.clone()).to_string(),
+                            )
+                        })
+                        .collect(),
                     conflicts: w
                         .recipes
                         .iter()
@@ -71,6 +83,7 @@ impl Receipts {
         let family = declaration(&f.path);
         let managed = match f.kind.as_str() {
             "timer" | "TimerWindow" => false,
+            "fixed" if self.values.clock_ages.contains_key(&f.path) => false,
             "actor" if self.values.actors.contains(&family) => false,
             "Cutscene" if self.values.cinema => false,
             "int" if plan.boards.contains(&family) => false,
@@ -159,6 +172,27 @@ mod tests {
         assert!(receipts.describe(&plan, &f).unwrap().unwrap()[0].starts_with("Supported\t"));
         plan.destroyed_all.insert(f.kind.clone());
         assert!(receipts.describe(&plan, &f).unwrap().unwrap()[0].starts_with("Partial\t"));
+    }
+
+    #[test]
+    fn relative_timestamps_report_the_clock_and_width() {
+        let plan = Plan {
+            expanded: true,
+            ..Default::default()
+        };
+        let mut receipts = Receipts::default();
+        let mut f = field("fixed");
+        f.path = "stamp[i0]".into();
+        assert!(receipts.describe(&plan, &f).unwrap().is_none());
+        receipts
+            .values
+            .clock_ages
+            .insert(f.path.clone(), "game".into());
+        assert!(receipts.describe(&plan, &f).is_err());
+        f.axes.push(("i0".into(), "8".into()));
+        let rows = receipts.describe(&plan, &f).unwrap().unwrap();
+        assert_eq!(rows[0], "ClockAge50\tfixed\tstamp[i0]\tgame\t8");
+        assert!(rows.last().unwrap().starts_with("Supported\tfixed\t"));
     }
 
     #[test]

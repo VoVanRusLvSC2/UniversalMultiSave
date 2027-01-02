@@ -77,7 +77,9 @@ fn anchors(g: &mut Graph, s: &Sites) {
 
 // Only admit reverse-ordered sibling layouts for a complete AST allocation
 // run. A second writer, unrelated sibling or failed member retires the run.
-fn groups(w: &Value, g: &Graph, s: &Sites) -> Result<BTreeMap<String, Vec<String>>, Failure> {
+type LayoutRun = (String, Vec<String>);
+
+fn groups(w: &Value, g: &Graph, s: &Sites) -> Result<Vec<LayoutRun>, Failure> {
     let mut counts = HashMap::new();
     for row in rows(w, "widgetOwners").filter(|r| r[1] == "Control") {
         *counts.entry(text(&row[0])?).or_insert(0usize) += 1;
@@ -135,7 +137,11 @@ fn groups(w: &Value, g: &Graph, s: &Sites) -> Result<BTreeMap<String, Vec<String
                 .windows(2)
                 .all(|pair| origins[&pair[0]] != origins[&pair[1]])
     });
-    Ok(groups)
+    // Hosts can be synthetic names. Their spelling carries no information
+    // about the stacking order in the constructor.
+    let mut ordered: Vec<_> = groups.into_iter().collect();
+    ordered.sort_by_key(|(host, _)| origins[host]);
+    Ok(ordered)
 }
 
 fn evaluate(s: &Sites, g: &Graph, report: &[String]) -> Result<projection::Patch, Failure> {
@@ -233,7 +239,7 @@ pub(super) fn compile(
             }
         }
         let trial = evaluate(&s, &g, &report)?;
-        families.retain(|host, items| {
+        families.retain(|(host, items)| {
             let complete =
                 trial.profiles.contains(host) && items.iter().all(|p| trial.profiles.contains(p));
             if !complete {
@@ -247,6 +253,7 @@ pub(super) fn compile(
     let patch = evaluate(&s, &g, &report)?;
     let steps = transfers(input, selected, &g, &patch, &families)?;
     report.extend(patch.append);
+    report.sort();
     for (host, items) in families {
         if !patch.profiles.contains(&host) || items.iter().any(|p| !patch.profiles.contains(p)) {
             return Err(Failure::InvalidPlan(format!(
@@ -260,7 +267,6 @@ pub(super) fn compile(
     }
     let mut profiles = patch.profiles.into_iter().collect::<Vec<_>>();
     profiles.sort();
-    report.sort();
     Ok(
         json!({"approvals":patch.replace.into_iter().map(|(_,r)|r).collect::<Vec<_>>(),"steps":steps,"report":report,"profiles":profiles,"samples":patch.samples,"panels":patch.panels,"named":patch.named,"meters":g.fixed}),
     )
@@ -326,7 +332,7 @@ fn transfers(
     selected: &Value,
     g: &Graph,
     patch: &projection::Patch,
-    families: &BTreeMap<String, Vec<String>>,
+    families: &[LayoutRun],
 ) -> Result<Vec<Value>, Failure> {
     use ums_galaxy::transfer::{Phase, Plan};
     let plan = Plan {
@@ -407,10 +413,42 @@ mod tests {
         (g, s, facts)
     }
     #[test]
+    fn layout_runs_follow_constructor_offsets_instead_of_symbol_order() {
+        let (mut g, mut sites, mut facts) = family();
+        for (index, name) in ["x", "y", "z"].into_iter().enumerate() {
+            sites.owners.push(name.into());
+            g.edges.push((name.into(), "panel".into(), "panel".into()));
+            facts["widgetOwners"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!([name, "Control"]));
+            facts["rawControls"].as_array_mut().unwrap().push(json!([
+                index + 3,
+                "",
+                "",
+                10 + index
+            ]));
+        }
+        facts["placementHosts"]
+            .as_array_mut()
+            .unwrap()
+            .extend([json!(["y", ["z"]]), json!(["x", ["z"]])]);
+        facts["layoutRuns"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!(["z", ["x", "y"]]));
+        let data = groups(&facts, &g, &sites).unwrap();
+        assert_eq!(data[0].0, "z");
+        assert_eq!(data[0].1, ["x", "y"]);
+        assert_eq!(data[1].0, "caption");
+    }
+
+    #[test]
     fn reverse_placement_requires_an_exact_run_and_unique_writers() {
         let (g, s, mut facts) = family();
         let data = groups(&facts, &g, &s).unwrap();
-        assert_eq!(data["caption"], ["a", "b"]);
+        assert_eq!(data[0].0, "caption");
+        assert_eq!(data[0].1, ["a", "b"]);
         facts["rawControls"][0][3] = json!(250);
         assert!(groups(&facts, &g, &s).unwrap().is_empty());
         facts["rawControls"][0][3] = json!(100);

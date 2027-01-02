@@ -8,20 +8,85 @@ type Item = (char, Option<Cell>);
 type Row = Vec<Item>;
 #[derive(Default)]
 pub(super) struct Evidence {
+    pub worker: Vec<WorkerEdit>,
+    pub cursor: Option<usize>,
+    pub choice: Option<Choice>,
     pub edits: Vec<(usize, String)>,
+    pub renames: Vec<(usize, &'static str)>,
     pub shapes: BTreeMap<String, String>,
     pub helpers: BTreeSet<String>,
     pub patterns: Vec<String>,
     pub listeners: BTreeSet<(String, String, usize)>,
 }
 
-fn enter(p: &Program<'_>, pos: usize) -> Option<usize> {
+pub(super) fn enter(p: &Program<'_>, pos: usize) -> Option<usize> {
     (0..pos).rev().find(|&i| {
         matches!(p.w[i], "void" | "bool")
             && p.w.get(i + 2) == Some(&"(")
             && p.w.get(p.pairs[i + 2] + 1) == Some(&"{")
             && p.pairs[p.pairs[i + 2] + 1] > pos
     })
+}
+
+// The editor may use EventPlayer() for the owner and a local copy for
+// its controls. Accept one unconditional capture of a declared local.
+pub fn event_seat<'a>(body: &[&'a str]) -> Option<&'a str> {
+    let assign = single(positions(body, &["=", "EventPlayer", "(", ")", ";"]))?;
+    let var = body[assign.checked_sub(1)?];
+    single(positions(&body[..assign], &["int", var, ";"]))?;
+    if body[..assign]
+        .iter()
+        .any(|t| matches!(*t, "{" | "}" | "if" | "while" | "for" | "Wait"))
+        || body[assign + 5..]
+            .windows(2)
+            .any(|p| p[0] == var && matches!(p[1], "=" | "+" | "-" | "*" | "/" | "%"))
+    {
+        return None;
+    }
+    Some(var)
+}
+
+// On the worker's entry path, prove the same local was passed through
+// its entry argument. A resumed frame has different sources for both
+// values and must never execute this constructor.
+fn worker_seat<'a>(p: &Program<'a>, scope: usize, owner: usize) -> Option<&'a str> {
+    let w = p.w;
+    let worker = w[scope + 1];
+    let number = worker.strip_prefix("UMSW_Run")?.parse::<usize>().ok()?;
+    let entry = single(
+        positions(w, &[worker, "(", ")", ";"])
+            .filter(|&i| i > 0 && !matches!(w[i - 1], "bool" | "void")),
+    )?;
+    let caller = enter(p, entry)?;
+    let prefix = w.get(p.pairs[caller + 2] + 2..entry)?;
+    let axis = event_seat(prefix)?;
+    let save = single(positions(prefix, &["=", axis, ";"]))?;
+    let parameter = prefix[save.checked_sub(1)?];
+    let stem = format!("uwEntry{number}");
+    if parameter != stem && !parameter.starts_with(&format!("{stem}_")) {
+        return None;
+    }
+    let start = p.pairs[scope + 2] + 2;
+    let init = w.get(start..owner)?;
+    let load = single(positions(init, &[axis, "=", parameter, ";"]))?;
+    let event = single(positions(
+        init,
+        &["uwEventPlayer", "=", "EventPlayer", "(", ")", ";"],
+    ))?;
+    let guard = single(positions(init, &["if", "(", "uwPc", "==", "0", ")", "{"]))?;
+    if load >= event
+        || event >= guard
+        || p.pairs[start + guard + 6] <= owner
+        || init[load + 4..]
+            .windows(2)
+            .any(|s| s[0] == axis && s[1] == "=")
+        || init[event + 6..]
+            .windows(2)
+            .any(|s| s == ["uwEventPlayer", "="])
+    {
+        return None;
+    }
+    Some(axis)
 }
 
 fn kind(p: &Program<'_>, i: usize, owner: &str) -> Option<char> {
@@ -166,15 +231,21 @@ fn constant(w: Words, name: &str) -> Option<usize> {
 
 // Editor count-up loop. Check the direction, inclusive bound, initial
 // value and step before expanding any repeated child publications.
-fn trips<'a>(p: &Program<'a>, start: usize, i: usize) -> Option<(&'a str, usize)> {
+pub(super) fn range<'a>(
+    p: &Program<'a>,
+    start: usize,
+    i: usize,
+) -> Option<(&'a str, usize, usize)> {
     let w = p.w;
     let var = w[i.checked_sub(4)?];
-    let end = p.pairs[i + 1];
-    let step = w[end - 1];
-    let upper = w[i + 11];
+    let end = *p.pairs.get(i + 1)?;
+    let step = w[end.checked_sub(1)?];
+    let upper = *w.get(i + 11)?;
     let expected = tokens("for(;((s>=0&&v<=u)||(s<0&&v>=u));v+=s)").ok()?;
-    let actual = &w[i..=end];
-    if w[i - 3..i] != ["=", "0", ";"]
+    let actual = w.get(i..=end)?;
+    let first = w[i - 2].parse::<usize>().ok()?;
+    if w[i - 3] != "="
+        || w[i - 1] != ";"
         || expected.len() != actual.len()
         || !expected.iter().zip(actual).all(|(&x, &y)| {
             y == match x {
@@ -189,10 +260,15 @@ fn trips<'a>(p: &Program<'a>, start: usize, i: usize) -> Option<(&'a str, usize)
     }
     let scope = &w[start..i];
     let n = constant(scope, upper)?.checked_add(1)?;
-    if constant(scope, step)? != 1 || n > 24 {
+    if constant(scope, step)? != 1 || n > 24 || first >= n {
         return None;
     }
-    Some((var, n))
+    Some((var, first, n))
+}
+
+fn trips<'a>(p: &Program<'a>, start: usize, i: usize) -> Option<(&'a str, usize)> {
+    let (var, first, end) = range(p, start, i)?;
+    (first == 0).then_some((var, end))
 }
 
 fn column(w: Words, var: Option<&str>) -> Option<(usize, bool)> {
@@ -295,6 +371,7 @@ fn allowed(s: &str) -> bool {
             | "libNtve_gf_SetDialogItemTeamColor"
             | "libNtve_gf_SetDialogItemUnitLink"
             | "libNtve_gf_SetDialogItemRotation"
+            | "libNtve_gf_SetDialogItemRenderPriority"
             | "if"
             | "for"
     )
@@ -311,17 +388,27 @@ impl Scan<'_> {
     fn builder(&mut self, p: &Program<'_>, e: &mut Evidence, i: usize, j: usize) -> Option<()> {
         let w = p.w;
         let scope = enter(p, i)?;
-        if j != i + 6
+        let event = w.get(i + 2..j.checked_sub(3)?)? == ["EventPlayer", "(", ")"];
+        if (!event && j != i + 6)
             || i < 3
             || w[i - 1] != ";"
             || !(scope..i - 2).any(|k| bare(w[k]) == "DialogCreate" && p.pairs[k + 1] == i - 2)
         {
             return None;
         }
-        let axis = w[i + 2];
+        let axis = if event {
+            event_seat(w.get(p.pairs[scope + 2] + 2..i)?)?
+        } else if !self.raw && w[i + 2] == "uwEventPlayer" {
+            worker_seat(p, scope, i).unwrap_or(w[i + 2])
+        } else {
+            w[i + 2]
+        };
         e.edits
             .push((j + 4, "UMSW77_Open(DialogLastCreated());".into()));
         let mut trace = String::from("build:");
+        if event || axis != w[i + 2] {
+            trace.push_str(&format!("@{axis}:"));
+        }
         let mut start = vec![];
         let mut body = vec![];
         let mut count = 0;
@@ -334,6 +421,12 @@ impl Scan<'_> {
         let mut end = None;
         for at in j + 5..p.pairs[p.pairs[scope + 2] + 1] {
             let f = bare(w[at]);
+            if f == "libNtve_gf_SetDialogItemRenderPriority"
+                && (!matches!(w.get(at+1..at+13)?,["(","DialogControlLastCreated","(",")",",",n,",","PlayerGroupAll","(",")",")",";"] if n.parse::<u32>().is_ok())
+                    || last.is_none())
+            {
+                return None;
+            }
             if f == "DialogSetVisible" {
                 let target = if w.get(at + 2..at + 6)? == ["DialogLastCreated", "(", ")", ","] {
                     "DialogLastCreated()".to_owned()

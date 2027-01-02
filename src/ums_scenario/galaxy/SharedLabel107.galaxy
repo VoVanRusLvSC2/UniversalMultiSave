@@ -1,0 +1,86 @@
+// A scalar may move between two independently live labels. The indexed
+// page already stores its own copy. Keep the second copy under a private
+// key and persist only the selector, never either engine ID.
+int UMSF107_Other(string key,int owner) {
+    string addr="UMS.label107."+key;
+    int child;
+    if (!DataTableValueExists(true,addr)) { return c_invalidDialogControlId; }
+    child=DataTableGetInt(true,addr);
+    if (owner<=0 || DataTableGetInt(true,addr+"parent")!=owner ||
+        DataTableGetString(true,addr+"birth")!=UMSF59_Binding(owner,child)) { return c_invalidDialogControlId; }
+    return child;
+}
+
+void UMSW107_Publish(string key,int owner,int child) {
+    string addr="UMS.label107."+key;
+    if (child<=0 || owner<=0 || DialogControlGetDialog(child)!=owner ||
+        DialogControlGetType(child)!=c_triggerControlTypeLabel || UMSF107_Other(key,owner)>0) {
+        DataTableSetBool(true,addr+"invalid",true);
+        return;
+    }
+    DataTableSetInt(true,addr,child);
+    DataTableSetInt(true,addr+"parent",owner);
+    DataTableSetString(true,addr+"birth",UMSF59_Binding(owner,child));
+}
+
+int UMSF107_Select(int value,int pageChild,int other) {
+    if (value<=0) { return 1; }
+    if (value==pageChild && value!=other) { return 2; }
+    if (value==other && value!=pageChild) { return 3; }
+    return 0;
+}
+
+bool UMSF107_Label(string key,int value,int page,int site,string pageKey,int owner,string ownerKey,int phase) {
+    string slot=key+"alt107";
+    int other=UMSF107_Other(key,owner);
+    int current=UMSF106_Cell(page,site);
+    int which;
+    int kind=c_triggerControlTypeLabel;
+    int record;
+    string shape;
+    if (DataTableValueExists(true,"UMS.label107."+key+"invalid")) { return UMSF75_Error(key,phase,"repeated label"); }
+    if (phase==0) {
+        which=UMSF107_Select(value,current,other);
+        if (which==0 || (which==1 && current>0)) { return UMSF75_Error(key,phase,"unknown label"); }
+        UMS_SaveInt(key+"owner107",which);
+        if (!UMSF48_LiveOwner(slot,other,owner,true) || !UMSF48_SaveRaw(slot,other,owner,kind)) { return false; }
+        if (other>0) {
+            UMSX_StockPosition47(other);
+            UMSX_Control(slot,other,true);
+        }
+        return true;
+    }
+    which=UMS_LoadInt(key+"owner107");
+    record=UMS_LoadInt(slot+"Raw48");
+    shape=UMS_LoadString(pageKey+"shape77");
+    if (which<1 || which>3 || (which==3 && record!=kind+2) ||
+        (which==2 && (shape=="-" || StringSub(shape,site+1,site+1)!="L")) ||
+        (which==1 && shape!="-" && StringLength(shape)>site)) { return UMSF75_Error(key,phase,"label selector"); }
+    if (!UMSF48_CheckRaw(slot,other,owner,kind,phase==1,ownerKey)) { return false; }
+    if (phase==2) {
+        if (which!=UMSF107_Select(value,current,other) || (record>1)!=(other>0)) {
+            return UMSF75_Error(key,phase,"label readback");
+        }
+        if (other>0) { UMSX_CheckStock47(slot,other); }
+    }
+    if (record==1) { return true; }
+    return UMSF49_GraphControl(slot,other,owner,kind,phase==1);
+}
+
+int UMSF107_Restore(string key,int page,int site,int owner) {
+    string slot=key+"alt107";
+    int child=UMSF107_Other(key,owner);
+    int which=UMS_LoadInt(key+"owner107");
+    if (!UMSF48_LiveOwner(slot,child,owner,false) ||
+        !UMSF48_CheckRaw(slot,child,owner,c_triggerControlTypeLabel,false,"")) { return c_invalidDialogControlId; }
+    child=UMSF53_ResetInherited(slot,child);
+    child=UMSF48_PrepareRaw(slot,child,owner,c_triggerControlTypeLabel);
+    DataTableValueRemove(true,"UMS.label107."+key);
+    if (child>0) {
+        UMSW107_Publish(key,owner,child);
+        UMSX_Control(slot,child,false);
+    }
+    if (which==2) { return UMSF106_Cell(page,site); }
+    if (which==3) { return child; }
+    return c_invalidDialogControlId;
+}

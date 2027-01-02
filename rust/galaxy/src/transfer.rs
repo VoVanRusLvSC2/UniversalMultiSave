@@ -30,8 +30,10 @@ pub mod order;
 pub mod owners;
 pub mod pair_history;
 pub mod panels;
+pub mod phase_parts;
 pub mod phases;
 pub mod pipeline;
+pub mod private_phase;
 pub mod profiles;
 pub mod projection;
 pub mod publications;
@@ -62,6 +64,7 @@ pub mod cleanup;
 pub mod films;
 mod handles;
 pub mod point_actors;
+pub mod provider_clock;
 pub mod references;
 pub mod region_arguments;
 pub mod region_helpers;
@@ -132,7 +135,9 @@ pub struct Plan {
     pub windows: Routes,
     pub owned_windows: Names,
     pub window_clocks: Routes,
+    pub window_records: Names,
     pub checked_windows: Routes,
+    pub dialog_mirrors: HashMap<String, std::collections::BTreeSet<usize>>,
     pub goals: Names,
     pub member_goals: Names,
     pub destroyed_all: Names,
@@ -226,6 +231,16 @@ impl Plan {
             key_line.push_str(&format!("+\"_\"+IntToString({index})"));
         }
         key_line.push(';');
+        if let Some(slots) = self.dialog_mirrors.get(path) {
+            if kind != "Dialog"
+                || axes.len() != 1
+                || axes[0].0 != "i0"
+                || self.sparse.contains(path)
+            {
+                return Err(format!("Invalid menu alias {path}"));
+            }
+            key_line.insert_str(pad.len(), &window_slots::skip_mirrors(slots));
+        }
         let default = if matches!(phase, Phase::Save | Phase::Restore) && self.sparse.contains(path)
         {
             Some(arrays::default_value(kind).ok_or_else(|| format!("no sparse codec for {kind}"))?)
@@ -266,7 +281,9 @@ impl Plan {
             if self.owned_windows.contains(&row.family) {
                 tests.push(record("UMSF49_WindowVacancy(k)", "Invalid window vacancy"));
             }
-            if self.window_clocks.contains_key(path) && path.contains('.') {
+            if self.window_clocks.contains_key(path)
+                && (path.contains('.') || self.window_records.contains(&row.family))
+            {
                 tests.push(record("UMSF50_WindowTitle(k)", "Missing window title"));
             }
             row.check(&mut checks, tests);

@@ -78,6 +78,7 @@ impl<'py> Facts<'_, 'py> {
             builder_surface: self.has("builder_surfaces")?,
             parked: self.has("parked_windows")?,
             staged: None,
+            panels: Default::default(),
             conditional: self.members("conditional_children")?.unwrap_or_default(),
             private_children: self.members("private_windows")?,
             fixed_cell: self
@@ -94,6 +95,7 @@ impl<'py> Facts<'_, 'py> {
         let decoration = self.ui("decorations")?;
         let sample = self.text("samples")?;
         Ok(Position {
+            absolute: self.has("absolute_layouts")?,
             cursor: self.text("cursor_owners")?,
             grid: self.text("grid_anchors")?,
             named: self
@@ -113,14 +115,20 @@ impl<'py> Facts<'_, 'py> {
             } else {
                 String::new()
             },
-            native: if profile || decoration || sample.is_some() {
+            native: if profile || decoration || (sample.is_some() && !self.ui("children")?) {
                 self.value("raw_controls")?.extract()?
             } else {
                 String::new()
             },
             sample,
             profile,
-            decoration,
+            decoration: if decoration {
+                Some(ums_galaxy::transfer::owners::decoration_guard(
+                    &self.value("decorations")?.extract::<String>()?,
+                ))
+            } else {
+                None
+            },
             displaced: self.ui("displaced")?,
         })
     }

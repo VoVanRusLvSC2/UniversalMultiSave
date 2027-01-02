@@ -1,0 +1,27 @@
+// The same window is published in a menu slot and a scalar. Retain the
+// actual player enumeration. PlayerGroupActive may differ after loading.
+void UMSW101_Start(int id,int previous,string mode) {
+    string addr=UMSW75_Panel(id);
+    if (previous>0 && previous!=id) {
+        DataTableSetBool(true,UMSW75_Panel(previous)+"retired101",true);
+    }
+    if (id>0) {
+        UMSW77_Open(id);
+        DataTableValueRemove(true,addr+"retired101");
+        DataTableSetString(true,addr+"mode101",mode);
+        DataTableSetString(true,addr+"rows101","+");
+    }
+}
+void UMSW101_Row(int id,int seat) {
+    string k=UMSW75_Panel(id)+"rows101";
+    string seats=DataTableGetString(true,k);
+    if (seat<=0 || seat>=c_maxPlayers || seat>16) { seats="!"; }
+    else { seats+=StringSub("123456789ABCDEFG",seat,seat); }
+    DataTableSetString(true,k,seats);
+}
+void UMSW101_Add(int id,int child,string kind) {
+    if (id>0) { UMSW77_Add(id,child,kind); }
+}
+void UMSW101_End(int id) {
+    if (id>0) { UMSW77_Close(id); }
+}

@@ -83,9 +83,16 @@ impl Setup {
             lines.push(PARTS["checkMotion"].into());
         }
         if !checks.is_empty() {
-            lines.push("    if (runActions) {".into());
-            lines.extend(checks);
-            lines.push("    }".into());
+            // Avoid a jump over the entire preflight in large maps. The
+            // revision and schema checks above already guard runActions.
+            if checks.iter().map(String::len).sum::<usize>() > 24_000 {
+                lines.push("    if (!runActions) { return true; }".into());
+                lines.extend(checks);
+            } else {
+                lines.push("    if (runActions) {".into());
+                lines.extend(checks);
+                lines.push("    }".into());
+            }
         }
         lines.extend(["    return true;".into(), "}".into()]);
         if !labels.is_empty() {

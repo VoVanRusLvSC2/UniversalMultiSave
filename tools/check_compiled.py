@@ -605,11 +605,44 @@ def verify_capture_routes(stream, ends, rows):
     return dict(catalogProbes=len(prime),userDataFields=len(user_fields), **{k:len(v) for k,v in seen.items()})
 
 
+def verify_panel_key_order(stream):
+    """A shared publisher can follow the grid that calls its key function."""
+    declared = defined = False
+    depth = 0
+    for i, token in enumerate(stream):
+        if token.text == "{":
+            depth += 1
+        elif token.text == "}":
+            depth -= 1
+        elif token.text == "UMSW75_Panel":
+            if depth:
+                if not declared:
+                    raise ValueError(f"Undeclared panel key UMSW75_Panel at line {token.line}")
+                continue
+            signature = [t.text for t in stream[i-1:i+6]]
+            if signature[:6] != ["string", "UMSW75_Panel", "(", "int", "id", ")"] or signature[6:] not in ([";"], ["{"]):
+                raise ValueError("Invalid UMSW75_Panel signature")
+            declared = True
+            defined |= signature[6] == "{"
+    if not defined:
+        raise ValueError("Missing UMSW75_Panel definition")
+
+
 def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=(), startup=(), region_manifest=None):
+    sound_includes = ()
     if isinstance(script, ArchiveScripts):
-        stream = script.tokens_for(script.game)
-        script = script.game
+        if any(row.startswith("OwnedSound57\t") for row in startup):
+            sound_includes = script.local_includes()
+        physical = script.game
+        if "UMSF_Part_" in physical:
+            script = core.checked_phase_parts(physical)
+            stream = PackedTokens(tokens(script))
+        else:
+            stream = script.tokens_for(physical)
+            script = physical
     else:
+        if "UMSF_Part_" in script:
+            script = core.checked_phase_parts(script)
         stream = PackedTokens(tokens(script))
     ends = pairs(stream)
     parks = core.Effects.verify_parking(script)
@@ -630,6 +663,8 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
             depth+=1
         elif token.text=="}":
             depth-=1
+    if "UMSW77_Open" in bodies:
+        verify_panel_key_order(stream)
     from ums_scenario.verification.layout import verify_layout_transaction
     verify_layout_transaction(stream, ends)
     from ums_scenario.verification.empty_controls import verify as verify_empty_controls
@@ -774,7 +809,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     from ums_scenario.verification.clock_ages import verify_clock_ages
     verify_clock_ages(stream, ends, startup)
     from ums_scenario.verification.sound_records import verify_sound_records
-    verify_sound_records(stream, ends, startup)
+    verify_sound_records(stream, ends, startup, sound_includes)
     verify_marker_state(stream,ends,startup,packed_script=True)
     if scalars:
         verify_scalar_widgets(stream, ends, scalars, startup)
@@ -840,7 +875,7 @@ def inspect(archive, tsv, previous=None):
         stage_map(archive,root)
         from ums_scenario.compiler.regions import placed_regions
         # Checks for external registrations inspect the assembled game code.
-        combined = ("CameraBounds49", "RegisteredPointer49", "RegisteredClick49",
+        combined = ("CameraBounds49", "CameraStage49", "OwnedSound57", "RegisteredPointer49", "RegisteredClick49",
                     "RegisteredSelection50", "RegisteredChecked49", "WindowPreset",
                     "PlayerBinding", "RangePointBinding", "EventRegionBinding", "CircleEvents")
         source = (game_source(root) if any(counts[key] for key in combined)

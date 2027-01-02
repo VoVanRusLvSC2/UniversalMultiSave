@@ -8,6 +8,7 @@ pub mod hooks;
 pub mod owned;
 pub mod packed;
 pub mod proofs;
+pub mod rectangles;
 #[cfg(test)]
 mod tests;
 

@@ -87,6 +87,35 @@ void Register() {
     TriggerAddEventMapInit(startup);
 }"#;
 
+#[test]
+fn persistent_windows_keep_background_and_synchronous_event_identity() {
+    let update = |tree: &mut serde_json::Value| {
+        tree["widgets"]["windowEffects"][0][2] =
+            json!(["DialogSetImageVisible", "EventDialogOwnerRead"]);
+    };
+    assert!(prove(SOURCE, update).is_some());
+    for name in [
+        "DialogControlGetDialog",
+        "EventDialogControl",
+        "DialogSetImageVisible",
+        "DialogIsImageVisible",
+    ] {
+        assert!(prove(SOURCE, |tree| {
+            update(tree);
+            tree["functions"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!([0, 1, name]));
+        })
+        .is_none());
+    }
+    assert!(prove(SOURCE, |tree| {
+        update(tree);
+        tree["widgets"]["destroyed"] = json!(["panels[]"]);
+    })
+    .is_none());
+}
+
 fn prove(source: &str, mutator: impl FnOnce(&mut serde_json::Value)) -> Option<Window> {
     let init = json!([["startup", "Spawn"]]);
     let at = |s: &str| source.find(s).unwrap();
@@ -168,6 +197,53 @@ fn mask_axes_are_bound_to_the_getter_not_to_the_number_of_writers() {
     });
     assert!(incorrect.is_none());
     assert!(prove(&SOURCE.replace("panels[3]", "panels[i]"), |_| {}).is_none());
+}
+
+#[test]
+fn nested_roster_measure_preserves_only_the_constructor_cursor() {
+    let check = |ctor: &str, shadow: bool| {
+        let source = SOURCE.replace("DialogCreate(12,7,c_anchorCenter,0,0,false);", ctor);
+        prove(&source, |tree| {
+            let syntax = Syntax::parse(&source).unwrap();
+            let first = syntax.calls("DialogCreate").next().unwrap();
+            tree["calls"][0][1] = json!(first.end);
+            for c in syntax.calls("PlayerGroup") {
+                tree["calls"].as_array_mut().unwrap().push(json!([
+                    c.start,
+                    c.end,
+                    1,
+                    c.name,
+                    c.spans.len()
+                ]));
+            }
+            if shadow {
+                tree["functions"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!([0, 1, "PlayerGroupActive"]));
+            }
+        })
+        .is_some()
+    };
+    let measured="DialogCreate(110,((17*PlayerGroupCount(PlayerGroupActive()))+40),c_anchorCenter,0,0,false);";
+    assert!(check(measured, false));
+    assert!(!check(measured, true));
+    assert!(!check(
+        &measured.replace("PlayerGroupActive()", "other"),
+        false
+    ));
+    assert!(!check(
+        &measured.replace("PlayerGroupActive()", "PlayerGroupActive(2)"),
+        false
+    ));
+    assert!(!check(
+        "DialogCreate(1,2,c_anchorCenter,0,0,false); PlayerGroupCount(PlayerGroupActive());",
+        false
+    ));
+    assert!(!check(
+        "DialogCreate(1,2,c_anchorCenter,0,PlayerGroupCount(PlayerGroupActive()),false);",
+        false
+    ));
 }
 
 #[test]
@@ -299,6 +375,7 @@ fn fixed_builder_still_calls_the_factory_only_for_a_missing_live_dialog() {
         grid: Default::default(),
         active: BTreeMap::new(),
         static_children: BTreeMap::new(),
+        menu_children: BTreeMap::new(),
         checked_children: BTreeMap::new(),
         builders: Names::from([panel.into()]),
         handles: BTreeMap::from([(panel.into(), "Dialog")]),
@@ -350,6 +427,7 @@ fn occupancy_survives_all_transfer_phases_without_duplicate_factories() {
         grid: Default::default(),
         active: BTreeMap::new(),
         static_children: BTreeMap::new(),
+        menu_children: BTreeMap::new(),
         checked_children: BTreeMap::new(),
         builders: Names::new(),
         handles: BTreeMap::from([(path.into(), "Dialog")]),

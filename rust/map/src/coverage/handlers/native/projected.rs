@@ -25,11 +25,13 @@ pub(super) struct Projected {
     players: Vec<PlayerRows>,
     controls: BTreeMap<String, (Owner, surface::Control)>,
     windows: BTreeMap<String, surface::Dialog>,
+    pages: BTreeMap<String, ums_galaxy::frames::panel_children::grids::pages::Pages>,
     retained: BTreeMap<String, super::existing::Window>,
     persistent: BTreeMap<String, String>,
     links: BTreeMap<String, (String, usize)>,
     dependencies: Vec<(String, Vec<String>)>,
     presets: Vec<Vec<String>>,
+    layout_runs: Vec<Vec<String>>,
     modules: Vec<String>,
     checks: Vec<String>,
     notes: Vec<String>,
@@ -89,6 +91,7 @@ impl Projected {
         let mut split = Names::new();
         let mut displaced = HashMap::new();
         let mut hosts = Routes::new();
+        let mut runs = Vec::new();
         for section in [live, selected, props, startup] {
             out.notes.extend(strings(&section["report"])?);
         }
@@ -108,8 +111,11 @@ impl Projected {
                     );
                 }
                 ["LayoutGroup50", "Control", host, items] => {
+                    runs.push((*host, *items));
                     for child in items.split(',') {
-                        hosts.insert(child.into(), host.to_string());
+                        if hosts.insert(child.into(), host.to_string()).is_some() {
+                            return Err(format!("Repeated layout child {child}"));
+                        }
                     }
                 }
                 _ => {}
@@ -125,6 +131,27 @@ impl Projected {
                 graph.native.insert(path, native.into());
             }
         }
+        // Join consecutive runs on the same live window. The host was
+        // created after its peers even though they are positioned against it.
+        let mut siblings = BTreeMap::<_, Vec<String>>::new();
+        let mut seen = Names::new();
+        for (host, items) in runs {
+            let owner = owners
+                .get(host)
+                .ok_or_else(|| format!("Missing layout host {host}"))?;
+            let sequence = siblings.entry(owner).or_default();
+            for path in items.split(',').chain([host]) {
+                if owners.get(path) != Some(owner)
+                    || !patch.profiles.contains(path)
+                    || path.contains('[')
+                    || !seen.insert(path.into())
+                {
+                    return Err(format!("Invalid layout sibling {path}"));
+                }
+                sequence.push(path.into());
+            }
+        }
+        out.layout_runs = siblings.into_values().collect();
         let mut roots = Names::new();
         let mut edges = BTreeMap::new();
         for edge in rows(&selected["edges"])? {
@@ -361,13 +388,160 @@ impl Projected {
         .then_some(owner.parent.as_str())
     }
 
+    pub(super) fn edge_records(&self) -> Vec<String> {
+        self.dependencies
+            .iter()
+            .filter_map(|(child, parents)| {
+                let [path] = parents.as_slice() else {
+                    return None;
+                };
+                let (owner, _) = self.controls.get(child)?;
+                Some(format!(
+                    "WindowEdge49\tControl\t{child}\t{path}\t{}",
+                    owner.parent
+                ))
+            })
+            .collect()
+    }
+
+    pub(super) fn fixed_drawings(&self, path: &str) -> Option<Vec<(String, String, usize)>> {
+        if !self.pending_window(path) {
+            return None;
+        }
+        let root = path.strip_suffix("[i0]")?;
+        let mut cells = Vec::new();
+        for (f, parents) in &self.dependencies {
+            if parents.first().is_none_or(|p| p != path) {
+                continue;
+            }
+            let (o, _) = self.controls.get(f)?;
+            let slot = o
+                .parent
+                .strip_prefix(root)?
+                .strip_prefix('[')?
+                .strip_suffix(']')?
+                .parse()
+                .ok()?;
+            if f.contains('[') && (!f.ends_with("[i0]") || f.matches('[').count() != 1)
+                || o.displaced
+                || !self.notes.iter().any(|r| {
+                    r.starts_with(&format!(
+                        "Supported\tControl\t{f}\tProjected stock control with window factory."
+                    ))
+                })
+            {
+                return None;
+            }
+            cells.push((f.clone(), o.kind.clone()?, slot));
+        }
+        (!cells.is_empty()).then_some(cells)
+    }
+
+    pub(super) fn retained_owner(&self, path: &str) -> bool {
+        self.retained.contains_key(path) || self.fixed_loop_owner(path)
+    }
+    pub(super) fn pinned_portraits(
+        &mut self,
+        source: &str,
+        map: &str,
+        frames: &mut String,
+    ) -> Result<Vec<ums_galaxy::transfer::seat_windows::stream::portrait::Portrait>, String> {
+        let mut candidates = BTreeMap::new();
+        for field in self.controls.keys() {
+            let Some(parent) = self.persistent_parent(field) else {
+                continue;
+            };
+            let Some((base, _)) = parent.split_once('[') else {
+                continue;
+            };
+            if self.retained_owner(&format!("{base}[i0]"))
+                && self.notes.iter().any(|s| {
+                    s.starts_with(&format!(
+                        "Partial\tControl\t{field}\tCheck parent {parent} on surviving handles."
+                    ))
+                })
+            {
+                candidates.insert(field.clone(), parent.to_owned());
+            }
+        }
+        let list = ums_galaxy::transfer::seat_windows::stream::portrait::install(
+            frames,
+            source,
+            map,
+            &candidates,
+        )?;
+        for p in &list {
+            let row = self
+                .notes
+                .iter_mut()
+                .find(|r| {
+                    r.starts_with(&format!(
+                        "Partial\tControl\t{}\tCheck parent {} on surviving handles.",
+                        p.path, p.owner
+                    ))
+                })
+                .ok_or("Missing portrait proof")?;
+            *row = p.verdict();
+        }
+        Ok(list)
+    }
+
+    pub(super) fn bind_drawings(&mut self, path: &str, verdict: String) -> Result<(), String> {
+        let entry = self
+            .notes
+            .iter_mut()
+            .find(|r| **r == format!("Partial\tDialog\t{path}\tExisting window"))
+            .ok_or("Missing projected draw parent")?;
+        *entry = verdict;
+        Ok(())
+    }
+
+    pub(super) fn bind_pages(
+        &mut self,
+        pages: &ums_galaxy::frames::panel_children::grids::pages::Pages,
+    ) -> Result<(), String> {
+        let path = &pages.window;
+        if !self.pending_window(path) || self.pages.insert(path.clone(), pages.clone()).is_some() {
+            return Err(format!("Conflicting projected pages {path}"));
+        }
+        let before = self.notes.len();
+        self.notes
+            .retain(|l| l != &format!("Partial\tDialog\t{path}\tExisting window"));
+        if before != self.notes.len() + 1 {
+            return Err(format!("Missing projected pages {path}"));
+        }
+        Ok(())
+    }
+
     pub(super) fn order(&self, order: &mut Order) {
         order.presets.extend_from_slice(&self.presets);
+        order.groups.extend_from_slice(&self.layout_runs);
         order.owners.extend_from_slice(&self.dependencies);
     }
 
     pub(super) fn configure(&self, router: &mut Router) {
         router.widgets.dialogs.extend(self.windows.keys().cloned());
+    }
+
+    // WindowSlot50 preflight is compiled before the worker projections
+    // exist. Apply the same exclusion as the four ordinary row phases.
+    pub(super) fn bind_mirrors(&mut self, plan: &Plan) -> Result<(), String> {
+        for (alias, slots) in &plan.dialog_mirrors {
+            let key = owners::indexed(alias, "Dialog", &["i0".to_owned()]);
+            let address = format!("k={key};");
+            let mut found = self.checks.iter_mut().filter(|s| s.trim() == address);
+            let line = found
+                .next()
+                .ok_or_else(|| format!("Missing menu preflight {alias}"))?;
+            if found.next().is_some() {
+                return Err(format!("Ambiguous menu preflight {alias}"));
+            }
+            *line = format!(
+                "    {}{address}",
+                ums_galaxy::transfer::window_slots::skip_mirrors(slots)
+            );
+        }
+        Ok(())
     }
 
     pub(super) fn install(
@@ -395,6 +569,20 @@ impl Projected {
                 });
             }
             let mut out = window.emit(plan, row)?;
+            if let Some(pages) = self.pages.get(&row.path) {
+                match row.phase {
+                    Phase::Save => {
+                        out.code = pages.call(0);
+                        out.checks.extend(row.begin());
+                        out.checks.extend(row.finish(&pages.call(1))?);
+                        out.readback.extend(row.begin());
+                        out.readback.extend(row.finish(&pages.call(2))?);
+                        out.report.push(format!("Supported\tDialog\t{}\tIndexed pages. Ordered prefix, delayed controls and active click bindings checked. Fade timing approximate.",row.path));
+                    }
+                    Phase::Prepare => out.code = pages.call(3),
+                    _ => (),
+                }
+            }
             if let Some(proof) = self.retained.get(&row.path) {
                 match row.phase {
                     Phase::Save => proof.capture(row, &mut out)?,
@@ -524,6 +712,72 @@ mod tests {
         let mut router = Router::default();
         linked.configure(&mut router);
         assert!(router.widgets.dialogs.contains("menus[i0]"));
+    }
+
+    #[test]
+    fn layout_peers_and_hosts_replay_in_authored_order_only_during_prepare() {
+        let mut data = fixture();
+        let live = &mut data["live"];
+        for name in ["frame", "a", "b", "title", "x", "y"] {
+            live["links"].as_array_mut().unwrap().push(json!([
+                name,
+                "menus[2]",
+                [],
+                "c_triggerControlTypeImage"
+            ]));
+            live["selected"]["edges"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!([name, "menus[i0]", ["2"], null]));
+            live["properties"]["profiles"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!(name));
+            live["properties"]["approvals"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!(format!(
+                    "Supported\tControl\t{name}\tProjected stock control"
+                )));
+        }
+        live["properties"]["report"] = json!([
+            "LayoutGroup50\tControl\ttitle\tx,y",
+            "LayoutGroup50\tControl\tframe\ta,b"
+        ]);
+        let mut order = Order {
+            rows: [
+                "menus[i0]",
+                "icons[i0]",
+                "frame",
+                "a",
+                "unrelated",
+                "y",
+                "b",
+                "x",
+                "title",
+            ]
+            .into_iter()
+            .map(|name| {
+                (
+                    name.into(),
+                    if name == "menus[i0]" {
+                        "Dialog".into()
+                    } else {
+                        "Control".into()
+                    },
+                )
+            })
+            .collect(),
+            ..Default::default()
+        };
+        Projected::collect(&data).unwrap().order(&mut order);
+        assert_eq!(order.indices(false).unwrap().0, (0..9).collect::<Vec<_>>());
+        assert_eq!(order.indices(true).unwrap().0, [0, 1, 7, 5, 4, 8, 3, 6, 2]);
+        data["live"]["links"][2][1] = json!("menus[3]");
+        assert!(Projected::collect(&data).is_err());
+        data["live"]["links"][2][1] = json!("menus[2]");
+        data["live"]["properties"]["report"][1] = json!("LayoutGroup50\tControl\tframe\ta,x");
+        assert!(Projected::collect(&data).is_err());
     }
 
     #[test]

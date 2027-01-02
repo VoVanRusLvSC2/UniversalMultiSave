@@ -1,5 +1,24 @@
 use super::*;
 
+#[test]
+fn scroll_checks_need_the_same_published_child_and_wait_steps() {
+    let slots = "ScrollSlot50\t86\tuwDatacontrol1\tline\t4,7\n";
+    let review = "ChildPresence48\tControl\tline\tparent\n";
+    let key = crate::keys::binding_key("line", "Control");
+    let bound = scroll(SCROLL_CHECKS, slots, review).unwrap();
+    assert!(bound.contains(&format!(
+        r#"owner==86 && !UMSF50_ScrollSlot(k+"control1","{key}","#,
+    )));
+    assert!(bound.contains("step==4") && bound.contains("step==7"));
+    assert!(!bound.contains(SCROLL_CHECKS));
+    assert!(
+        scroll(SCROLL_CHECKS, slots, &review.replace("line", "other"))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(scroll(&SCROLL_CHECKS.repeat(2), slots, review).is_err());
+}
+
 fn make(id: u32, code: &str, fields: &[(&str, u32)]) -> Worker {
     (
         id,
@@ -14,6 +33,28 @@ fn frames(workers: Vec<Worker>) -> Input {
         workers,
         ..Input::default()
     }
+}
+
+#[test]
+fn global_cinema_uses_explicit_markers_and_validates_before_replay() {
+    let mut input = frames(vec![make(1, "", &[])]);
+    let (unchanged, _) = compile(frames(vec![make(1, "", &[])])).unwrap();
+    assert!(!unchanged.contains("UWGlobalCinema"));
+    input.global_cinema = true;
+    let (script, _) = compile(input).unwrap();
+    assert_eq!(
+        script
+            .matches("UMS_SaveInt(\"UWGlobalCinema\",1+BoolToInt(uwGlobalCinema))")
+            .count(),
+        1
+    );
+    assert!(script.contains("mode==1 || mode==2"));
+    let validate = script.split_once("bool UMSW_Validate(").unwrap().1;
+    assert!(validate.contains("if (!UMSW_CheckCinema()) { return false; }"));
+    let load = script.split_once("bool UMSW_Load(").unwrap().1;
+    let check = load.find("if (!UMSW_Validate(false,true))").unwrap();
+    let mode = load.find("UMSW_RestoreCinema();").unwrap();
+    assert!(check < mode && mode < load.find("uwEpoch+=1;").unwrap());
 }
 
 #[test]

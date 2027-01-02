@@ -13,7 +13,7 @@ function umsWindowStatements(original,expr,call,tag,text,locals,shadow) {
 
 // Rebuild only a family already stamped by the original handler. The
 // condition belongs to the running game and must never be evaluated again.
-function umsConditionalWindows(fn,visit,ctx) {
+function umsConditionalWindows(fn,visit,ctx,onlyList=false) {
     const {tag,text,call,binary,expr,shadow,collisions,bindable,writes,create,windows,controls}=ctx;
     const available=name=>!shadow.has(name) && !collisions.has(name);
     const sdk=node=>available(call(node)) && umsUIArities.get(call(node))===node.arguments.length;
@@ -38,13 +38,18 @@ function umsConditionalWindows(fn,visit,ctx) {
         let pending="DialogLastCreated", owner="", fresh=false, list=false;
         const journalRows=new Set();
         const assigned=new Set();
+        const cells=new Set();
         for (let i=1;i<statements.length;i++) {
             const node=expr(statements[i]);
             if (binary(node)==="=") {
                 const key=text(node.left);
+                const group=onlyList && owner && !list && tag(node.left)==="ElementAccessExpression" &&
+                    ctx.listSiblings?.get(text(node.left.expression)+"[]");
+                const sibling=group && group.includes(key);
                 if (!pending || call(node.right)!==pending || !sdk(node.right) ||
-                    !bindable(key) || !available(key.split(/[.\[]/)[0]) ||
-                    writes.get(key)!==1 || assigned.has(key)) return;
+                    (!sibling && (!bindable(key) || writes.get(key)!==1)) ||
+                    !available(key.split(/[.\[]/)[0]) || assigned.has(key)) return;
+                if(sibling) for(const cell of group) cells.add(cell);
                 if (!owner) {
                     if (key.includes("[")) return;
                     owner=key;
@@ -78,6 +83,10 @@ function umsConditionalWindows(fn,visit,ctx) {
                 if (!controls.has(name)) return;
             }
         }
+        // A terminal list may follow named fixed slots. The array roster
+        // belongs to this branch in full, including its sparse indices.
+        if (onlyList && (!list || assigned.size!==2+cells.size || !journalRows.size ||
+            [...cells].some(key=>!assigned.has(key)))) return;
         // Removing the journal operations must not discard subsequent
         // controls or their geometry in the same branch.
         if (!pending && assigned.size>=2) visit(fn,statements.filter(s=>!journalRows.has(expr(s))));
@@ -235,22 +244,28 @@ function umsPublishedArtwork(list,start,ctx) {
     // A following loop can execute zero times. Its body must replace
     // both cursors before any observation and nothing may borrow them
     // on the loop's fall-through path.
+    // Both paths must start a fresh window AND a fresh control. A dialog
+    // assignment on its own leaves the last control of this artwork live.
+    function replacesCursors(block,at) {
+        const next=expr(block[at]), assign=expr(block[at+1]), art=expr(block[at+2]);
+        return native(next,"DialogCreate") && next.arguments.every(stable) &&
+            binary(assign)==="=" && native(assign.right,"DialogLastCreated") &&
+            umsEveryNode(assign.left,n=>tag(n)!=="CallExpression") &&
+            native(art,image) && native(art.arguments[0],"DialogLastCreated") &&
+            art.arguments.slice(1).every(x=>umsEveryNode(x,n=>tag(n)!=="CallExpression" ||
+                (["Color","StringToText"].includes(call(n)) && stable(n))));
+    }
     const setup=expr(list[i]);
     if(binary(setup)==="=" && tag(setup.left)==="Identifier" && locals.has(text(setup.left)) &&
        tag(setup.right)==="NumericLiteral" && tag(list[i+1])==="ForStatement") {
         const loop=list[i+1], body=loop.statement?.statements;
         if(!body || ![loop.initializer,loop.condition,loop.expression,loop.incrementor].every(n=>
             !n || umsEveryNode(n,x=>tag(x)!=="CallExpression"))) return;
-        const next=expr(body[0]), assign=expr(body[1]), art=expr(body[2]);
-        if(!native(next,"DialogCreate") || !next.arguments.every(stable) ||
-           binary(assign)!=="=" || !native(assign.right,"DialogLastCreated") ||
-           !umsEveryNode(assign.left,n=>tag(n)!=="CallExpression") ||
-           !native(art,image) || !native(art.arguments[0],"DialogLastCreated") ||
-           !art.arguments.slice(1).every(x=>umsEveryNode(x,n=>tag(n)!=="CallExpression" ||
-               (["Color","StringToText"].includes(call(n)) && stable(n))))) return;
+        if(!replacesCursors(body,0)) return;
         i+=2;
     }
-    if(i<list.length && !(i+1===list.length && tag(list[i])==="ReturnStatement" &&
+    if(i<list.length && !replacesCursors(list,i) &&
+       !(i+1===list.length && tag(list[i])==="ReturnStatement" &&
        (!list[i].expression || ["TrueKeyword","FalseKeyword"].includes(tag(list[i].expression))))) return;
     calls.push(text(bind)+";");
     return [field,"\n    "+calls.join("\n    "),bind,owners];

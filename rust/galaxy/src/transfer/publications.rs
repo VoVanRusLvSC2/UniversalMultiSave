@@ -9,6 +9,43 @@ use std::sync::LazyLock;
 pub type Edits = BTreeMap<usize, (usize, String)>;
 pub type Occupied = HashSet<usize>;
 
+pub fn early_handoff(
+    source: &str,
+    edits: &mut Edits,
+    path: &str,
+    prefix: &[&str],
+    arg: usize,
+) -> Option<()> {
+    let key = binding_key(path, "Dialog");
+    let wrapper = format!(r#"UMSF50_Publish("{key}",{path},"#);
+    let mut claims = edits.iter().filter(|(_, (_, code))| code == &wrapper);
+    let (&at, _) = claims.next()?;
+    if claims.next().is_some() {
+        return None;
+    }
+    let tokens = crate::tokens(source).collect::<Result<Vec<_>, _>>().ok()?;
+    let rhs = tokens.binary_search_by_key(&at, |t| t.start).ok()?;
+    let from = (rhs + 4).checked_sub(prefix.len())?;
+    let actual = tokens
+        .get(from..rhs + 4)?
+        .iter()
+        .map(|t| t.text)
+        .collect::<Vec<_>>();
+    if !super::art_order::matches(&actual, &super::art_order::fingerprint(prefix), false)
+        || actual.get(arg..arg + 3)? != ["DialogLastCreated", "(", ")"]
+    {
+        return None;
+    }
+    let pos = tokens[from + arg].start;
+    let end = tokens[from + arg + 2].end;
+    if edits.contains_key(&pos) {
+        return None;
+    }
+    edits.remove(&at);
+    edits.insert(pos, (end, wrapper));
+    Some(())
+}
+
 struct Control {
     axis: String,
     parent: String,
@@ -171,8 +208,23 @@ pub fn render(
     edits: Edits,
     decl: &Declarations,
 ) -> Result<(String, String), String> {
-    if edits.is_empty() {
+    render_with_resets(map, workers, edits, decl, BTreeMap::new())
+}
+
+pub fn render_with_resets(
+    map: &str,
+    workers: &str,
+    mut edits: Edits,
+    decl: &Declarations,
+    resets: BTreeMap<usize, String>,
+) -> Result<(String, String), String> {
+    if edits.is_empty() && resets.is_empty() {
         return Ok((map.into(), workers.into()));
+    }
+    for (&at, code) in &resets {
+        if edits.insert(at, (at, code.clone())).is_some() {
+            return Err("Caption retirement overlaps a publication".into());
+        }
     }
     let boundary = map.chars().count();
     let mut left = decl.emit();
@@ -189,13 +241,16 @@ pub fn render(
                 break;
             }
             let (start, (end, prefix)) = edits.next().unwrap();
-            if start < offset + last || start >= end || end > offset + limit {
+            let reset = resets.contains_key(&start);
+            if start < offset + last || (start >= end && !reset) || end > offset + limit {
                 return Err("Invalid displaced control range".into());
             }
             output.push_str(view.slice(last, start - offset));
             output.push_str(&prefix);
             output.push_str(view.slice(start - offset, end - offset));
-            output.push(')');
+            if !reset {
+                output.push(')');
+            }
             last = end - offset;
         }
         output.push_str(view.slice(last, limit));
@@ -229,6 +284,24 @@ mod tests {
             )
             .is_none());
     }
+    #[test]
+    fn caption_resets_share_coordinates_with_publications_without_wrapping_the_next_token() {
+        let run = |start| {
+            render_with_resets(
+                "🌍M",
+                "яAB;",
+                Edits::from([(4, (6, "log(".into()))]),
+                &Declarations::default(),
+                BTreeMap::from([(start, "clear();".into())]),
+            )
+        };
+        assert_eq!(run(3).unwrap(), ("🌍M".into(), "clear();яlog(AB);".into()));
+        assert_eq!(run(6).unwrap(), ("🌍M".into(), "яlog(AB)clear();;".into()));
+        for conflict in [2, 4, 5, 7] {
+            assert!(run(conflict).is_err());
+        }
+    }
+
     #[test]
     fn map_and_worker_have_separate_unicode_boundaries() {
         let replace = |edits| render("🌍M", "яB", edits, &Declarations::default());

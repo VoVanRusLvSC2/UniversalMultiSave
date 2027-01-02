@@ -1,0 +1,13 @@
+// A pool may contain point models and unit attachments. A parked
+// worker can borrow a point model but cannot replace the pool entry.
+actor UMSV115_Publish(actor previous,actor current,int kind) {
+    int i=UMSV47_Find(current);
+    if (previous!=null || i==0 || umsv47Kind[i]!=kind || umsv65Owner[i]!="") {
+        umsv47Lost=true;
+    } else { umsv65Owner[i]="pool115"; }
+    return current;
+}
+
+void UMSV115_Send(actor value,string msg) {
+    if (UMSV47_Find(value)>0) { UMSV47_ActorSend(value,msg); }
+}

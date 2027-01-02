@@ -91,6 +91,28 @@ fn provider_seats_require_verified_adoption_and_remapping() {
 }
 
 #[test]
+fn field_link_inventory_requires_matching_restore_and_validation() {
+    let (mut script, mut rows) = example(true, true);
+    rows.push("MixedRect49\tregion\tstate.rect\t7\tVisRevealerCreate/2/1".into());
+    super::super::rectangles::attach(&mut script, &["state.rect"].into()).unwrap();
+    let audit = |s: &str, rows: &[String]| transaction(&tokens(s).unwrap(), rows);
+    assert!(audit(&script, &rows).is_err());
+    rows.push("VisionField54\tstate.rect".into());
+    assert_eq!(audit(&script, &rows), Ok(true));
+    for pattern in [
+        "area==state.rect",
+        "UMSR54_Restore(UMS_LoadString",
+        "UMSR54_LinkValid(field54",
+        "count54+=1;",
+    ] {
+        assert!(script.contains(pattern));
+        assert!(audit(&script.replace(pattern, "tampered"), &rows).is_err());
+    }
+    rows.push("VisionField54\tstate.rect".into());
+    assert!(audit(&script, &rows).is_err());
+}
+
+#[test]
 fn retirement_counts_both_script_and_local_includes() {
     let cleanup = components::cleanup(true).unwrap();
     let local = format!("void UMSR50_RememberRelease(revealer h);\n{cleanup}");

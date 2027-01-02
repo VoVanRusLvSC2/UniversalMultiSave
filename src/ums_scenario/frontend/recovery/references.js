@@ -325,8 +325,10 @@ function umsBindingSites(text,snippet) {
 
 // Stable trigger handles and placed-object event recipes. Only replay direct
 // native statements with literal arguments. Never evaluate an author's getters.
-function umsRewindFacts(text, catalogJSON, existing, qualified, pointJSON="[]") {
+function umsRewindFacts(text, catalogJSON, existing, qualified, pointJSON="[]", regionJSON="[]", unitJSON="[]") {
     const pointIds=new Set(JSON.parse(pointJSON));
+    const regionIds=new Set(JSON.parse(regionJSON));
+    const unitIds=new Set(JSON.parse(unitJSON));
     const file=existing || umsAnalysisFile("rewind.galaxy",text);
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>text.slice(n.pos,n.end).trim();
@@ -336,6 +338,9 @@ function umsRewindFacts(text, catalogJSON, existing, qualified, pointJSON="[]") 
     const catalog=JSON.parse(catalogJSON || "{}");
     const startup=catalog.events ? new Set(JSON.parse(umsStartupChain(text,"InitMap",file))) : new Set();
     const constants=new Map(Object.entries(catalog.constants||{}));
+    const selectors=new Set(["TriggerAddEventUnitRegion","TriggerAddEventUnitRange","UnitRefFromUnit","UnitFromId","RegionFromId"]);
+    let selectorsSafe=!file.parseDiagnostics.length && !file.additionalSyntacticDiagnostics.length &&
+        ![...selectors].some(s=>local.has(s));
     const order=new Map();
     if (startup.size) {
         // Preserve the actual InitMap call order, not declaration order or
@@ -354,8 +359,10 @@ function umsRewindFacts(text, catalogJSON, existing, qualified, pointJSON="[]") 
         while (scan.length) {
             const n=scan.pop();
             sdk_utils.forEachChild(n,c=>{scan.push(c);});
-            if (n.name && ["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(n)))
+            if (n.name && ["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(n))) {
                 constants.delete(spell(n.name));
+                if (selectors.has(spell(n.name))) selectorsSafe=false;
+            }
         }
     }
     function literal(n,type) {
@@ -421,8 +428,8 @@ function umsRewindFacts(text, catalogJSON, existing, qualified, pointJSON="[]") 
         if (!legacy && (block===file || !startup.has(spell(block.parent.name)))) continue;
         const types=catalog.events?.[name];
         if (!types || types[0]!=="unitref" || types.length+1!==args.length) continue;
-        // For range triggers the watched unit may be the center, while the
-        // entering unit is a wildcard. Never replay a second dynamic handle.
+        // A wildcard entering unit and a placed center use one handle.
+        // For two placements the replay must track both replacements.
         const center=name==="TriggerAddEventUnitRange" && tag(ref)==="NullKeyword" && types[1]==="unit";
         let uid=null;
         if (center) uid=placed(args[2]);
@@ -430,8 +437,34 @@ function umsRewindFacts(text, catalogJSON, existing, qualified, pointJSON="[]") 
             uid=placed(ref.arguments[0]);
         if (uid===null) continue;
         const offset=center?3:2;
-        if (!args.slice(offset).every((arg,i)=>literal(arg,types[offset+i-1]))) continue;
-        const tail=args.slice(offset).map(arg=>", "+spell(unwrap(arg))).join("");
+        let tail;
+        if (name==="TriggerAddEventUnitRegion") {
+            // Replay only a placement from the map's region table. Never
+            // re-evaluate a variable region, a region builder or an expression.
+            const region=unwrap(args[2]), direction=unwrap(args[3]);
+            if (!selectorsSafe || types.join()!=="unitref,region,bool" ||
+                catalog.constructors?.RegionFromId?.join()!=="region,int" ||
+                catalog.constructors?.UnitRefFromUnit?.join()!=="unitref,unit" ||
+                call(region)!=="RegionFromId" || region.arguments.length!==1 ||
+                !["TrueKeyword","FalseKeyword"].includes(tag(direction))) continue;
+            const key=unwrap(region.arguments[0]);
+            if (tag(key)!=="NumericLiteral" || !/^[1-9][0-9]*$/.test(spell(key)) ||
+                !regionIds.has(Number(spell(key)))) continue;
+            tail=", RegionFromId("+spell(key)+"), "+spell(direction);
+        } else if (name==="TriggerAddEventUnitRange" && !center && call(args[2])==="UnitFromId") {
+            const other=placed(args[2]), radius=unwrap(args[3]), direction=unwrap(args[4]);
+            if (!selectorsSafe || !unitIds.has(Number(uid)) || !unitIds.has(Number(other)) ||
+                types.join()!=="unitref,unit,fixed,bool" ||
+                catalog.constructors?.UnitFromId?.join()!=="unit,int" ||
+                catalog.constructors?.UnitRefFromUnit?.join()!=="unitref,unit" ||
+                !/^[1-9][0-9]*$/.test(other || "") || other===uid ||
+                tag(radius)!=="NumericLiteral" || !/^[0-9]+(?:\.[0-9]+)?$/.test(spell(radius)) ||
+                !["TrueKeyword","FalseKeyword"].includes(tag(direction))) continue;
+            tail=", UnitFromId("+other+"), "+spell(radius)+", "+spell(direction);
+        } else {
+            if (!args.slice(offset).every((arg,i)=>literal(arg,types[offset+i-1]))) continue;
+            tail=args.slice(offset).map(arg=>", "+spell(unwrap(arg))).join("");
+        }
         if (qualified) qualified.set(node,[name.slice("TriggerAddEvent".length),handle,uid,tail,center]);
         events.push([name.slice("TriggerAddEvent".length),handle,uid,tail,center,
             order.get(node.parent) ?? (order.size+node.pos)]);

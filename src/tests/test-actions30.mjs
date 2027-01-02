@@ -426,6 +426,14 @@ console.log("PASS reused control clears all previous aliases and retains moved p
   a.UMSX_DialogControlSetPositionRelative(801,[1],1,802,3,7,8);
   a.UMSX_Layout(key+'fresh',801,1,true);
   assert.equal(save.get(key+'freshrel'),'foreign');
+  table.set('UMS.ctor.801',1);
+  a.UMSX_Layout(key+'native',801,1,true);
+  assert.equal(save.get(key+'nativefull'),1);
+  table.set('UMS.xml.801','custom');
+  a.UMSX_Layout(key+'xml',801,1,true);
+  assert(!save.has(key+'xmlfull'));
+  table.delete('UMS.xml.801');
+  table.delete('UMS.ctor.801');
   assert.equal(reads,1);
   a.UMSL47_ForgetControl(802);
  }

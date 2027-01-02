@@ -133,6 +133,13 @@ let uwButtonIds=[],uwButtonKeys=[],uwButtonCount=0;
 const c_maxPlayers=3,c_playerTypeUser=1,c_playerStatusActive=1;
 const c_triggerControlTypeCheckBox=4,c_triggerControlTypePanel=6;
 let current=0,offset=0;
+// Simulate an existing label without constructor or panel markers.
+function UMSX_LayoutKey(id,p){return "UMS.pos."+id+"."+p;}
+function DataTableValueExists(global,key){
+    if(key===UMSX_LayoutKey(current,2)+"PanelSet")return false;
+    if(!key.startsWith("UMS.absoluteMenu.") && !key.startsWith("UMS.ctor."))throw Error(key);
+    return false;
+}
 const UMS_LoadBool=k=>!!store[k],IntToString=String,StringToInt=Number;
 const StringWord=(value,pos)=>value.split(" ")[pos-1];
 const UMS_GetMappedPlayer=p=>3-p,PlayerType=p=>1,PlayerStatus=p=>1;

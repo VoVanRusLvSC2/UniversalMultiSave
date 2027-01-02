@@ -1,0 +1,77 @@
+bool UMS117_Bounds(region area,point lo,point hi) {
+    point a;
+    point b;
+    if (area==null || lo==null || hi==null) { return false; }
+    a=RegionGetBoundsMin(area);
+    b=RegionGetBoundsMax(area);
+    return a!=null && b!=null && PointGetX(lo)==PointGetX(a) && PointGetY(lo)==PointGetY(a) &&
+        PointGetX(hi)==PointGetX(b) && PointGetY(hi)==PointGetY(b);
+}
+
+// A placed region can have holes. Only proven anonymous rectangles
+// may be reconstructed from their extent.
+bool UMS117_Terrain(int phase) {
+    int n=ums117Count;
+    int base=1;
+    int i=0;
+    int id;
+    int mode;
+    string k;
+    region area;
+    point lo;
+    point hi;
+    if (phase==0) {
+        if (ums117Lost) { return false; }
+        if (ums117Base) { base=2; }
+        UMS_SaveInt("Terrain117",n+1);
+        UMS_SaveInt("Base117",base);
+        UMS_SavePoint("PlayLow117",RegionGetBoundsMin(RegionPlayableMap()));
+        UMS_SavePoint("PlayHigh117",RegionGetBoundsMax(RegionPlayableMap()));
+    } else {
+        n=UMS_LoadInt("Terrain117")-1;
+        base=UMS_LoadInt("Base117");
+        lo=UMS_LoadPoint("PlayLow117");
+        hi=UMS_LoadPoint("PlayHigh117");
+        if (n<0 || n>256 || base<1 || base>2 || !UMS49_CameraBox(lo,hi) ||
+            libA55E0401_gf_GuiGet("PPlayLow117")=="" || libA55E0401_gf_GuiGet("PPlayHigh117")=="") { return false; }
+        if (phase==2) {
+            if (!UMS117_Bounds(RegionPlayableMap(),lo,hi)) { return false; }
+            UMS117_All(RegionEntireMap(),base==2);
+        }
+    }
+    while (i<n) {
+        k="Terrain117_"+IntToString(i);
+        if (phase==0) {
+            area=ums117Area[i];
+            id=UMSF47_RegionKey(area);
+            lo=ums117Lo[i];
+            hi=ums117Hi[i];
+            if (id==1 || id<0 || !UMS49_CameraBox(lo,hi)) { return false; }
+            if (id>1 && !UMS117_Bounds(area,lo,hi)) { return false; }
+            mode=1;
+            if (ums117Show[i]) { mode=2; }
+            UMS_SaveInt(k+"State",mode);
+            UMS_SavePoint(k+"L",lo);
+            UMS_SavePoint(k+"H",hi);
+            if (id>1) { UMS47_regionSave(k,area); }
+            else { UMS_SaveInt(k,0); }
+        } else {
+            id=UMS_LoadInt(k);
+            mode=UMS_LoadInt(k+"State");
+            lo=UMS_LoadPoint(k+"L");
+            hi=UMS_LoadPoint(k+"H");
+            if (libA55E0401_gf_GuiGet("I"+k)!=IntToString(id) || id<0 || id==1 || mode<1 || mode>2 ||
+                libA55E0401_gf_GuiGet("P"+k+"L")=="" || libA55E0401_gf_GuiGet("P"+k+"H")=="" ||
+                !UMS49_CameraBox(lo,hi) || (id>1 && !UMS47_regionValid(k))) { return false; }
+            if (phase==2) {
+                if (id==0) { area=RegionRect(PointGetX(lo),PointGetY(lo),PointGetX(hi),PointGetY(hi)); }
+                else { area=UMS47_regionLoad(k,null); }
+                if (!UMS117_Bounds(area,lo,hi) || UMSF47_RegionKey(area)!=id) { return false; }
+                UMS117_Part(area,mode==2);
+                if (ums117Lost || ums117Count!=i+1 || ums117Show[i]!=(mode==2)) { return false; }
+            }
+        }
+        i+=1;
+    }
+    return true;
+}

@@ -201,7 +201,7 @@ bool UMSP51@keyWindow(int phase) {
         }
         seat+=1;
     }
-    if (phase==3 && (orderStamp==2 || uncertain)) {
+    if (phase==3 && (orderStamp==2 || uncertain) && @estimate) {
         // A later save must not erase uncertainty inherited on cold restore.
         umsp51@keyPeerEpoch=uxDialogEpoch;
         if (DataTableGetString(true,"UMS.FieldReport")=="") {

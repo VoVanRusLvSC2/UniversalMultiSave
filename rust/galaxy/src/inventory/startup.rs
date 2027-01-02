@@ -150,6 +150,9 @@ impl Clocks {
 pub enum Source {
     Named,
     Unit,
+    RangePoint,
+    Died,
+    Created,
     Key,
     Shared,
     Circle,
@@ -159,6 +162,9 @@ impl Source {
         match self {
             Self::Named => vec!["TriggerAddEventUnitRegion"; count],
             Self::Unit => vec!["TriggerAddEventUnitRegion"],
+            Self::RangePoint => vec!["TriggerAddEventUnitRangePoint"],
+            Self::Died => vec!["TriggerAddEventUnitDied"],
+            Self::Created => vec!["TriggerAddEventUnitCreated"],
             Self::Key => vec!["TriggerAddEventKeyPressed"],
             Self::Shared | Self::Circle => Vec::new(),
         }

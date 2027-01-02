@@ -1,0 +1,16 @@
+// Each publication links to the previous allocation in the same cell.
+// Slot number is not creation order. The registry reuses free slots.
+int[2049] umsv112Prior;
+
+actor UMSV112_Publish(string key,actor previous,actor value,string asset) {
+    int id=UMSV47_Find(value);
+    int prior=UMSV47_Find(previous);
+    if (id<=0 || id==prior || umsv47Kind[id]!=1 || umsv47Model[id]!=asset ||
+        umsv65Owner[id]!="" || (previous!=null && (prior==0 || umsv65Owner[prior]!=key))) {
+        umsv47Lost=true;
+        return value;
+    }
+    umsv112Prior[id]=prior;
+    umsv65Owner[id]=key;
+    return value;
+}

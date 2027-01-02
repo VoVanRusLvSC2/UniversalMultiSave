@@ -70,6 +70,55 @@ loop += "void Preset(){DialogCreate(500,400,c_anchorCenter,0,0,true);}"
 assert eligible(loop, preset="Preset")
 assert not eligible(loop)
 assert not eligible(loop, {"Preset"}, preset="Preset")
+
+# A panel may be compared directly by the helper. Even a zero-trip
+# consumer loop must leave the cursor safe until the next allocation.
+direct = source.replace("local=gv_win;", """
+    Preset();
+    DialogSetSize(DialogLastCreated(),200,300);
+    gv_win=DialogLastCreated();
+    Decorate(DialogLastCreated(),0);
+    Dispatch(DialogControlLastCreated());
+""").replace("Make(local,100);", "Make(DialogLastCreated(),100);")
+direct = direct.replace("proxy=DialogControlLastCreated();", """
+    local=1;
+    for(;local<=count;local+=1){
+        Decorate(DialogLastCreated(),gv_panel);
+    }
+""").replace("Decorate(local,proxy);","Decorate(DialogLastCreated(),0);")
+direct += """
+int count;
+int image;
+trigger task=null;
+void Preset(){DialogCreate(500,400,c_anchorCenter,0,0,true);}
+void Dispatch(int id){
+    image=id;
+    if(task==null){task=TriggerCreate("OnModel");}
+    TriggerExecute(task,false,false);
+}
+bool OnModel(bool testConds,bool runActions){
+    DialogControlSetVisible(image,PlayerGroupAll(),false);
+    return true;
+}
+"""
+assert eligible(direct,preset="Preset")
+assert not eligible(direct,{"OnModel"},preset="Preset")
+for old,new in (
+    ("image=id;", "image=id;Wait(0,c_timeGame);"),
+    ("image=id;", "image=id;Preset();"),
+    ("if(slot>0)", "if(slot>3)"),
+    ("if(slot>0)", "Other(slot);if(slot>0)"),
+    ("DialogControlSetVisible(image", "DialogCreate(1,1,c_anchorTop,0,0,true);DialogControlSetVisible(image"),
+    ("if(task==null)", "task=another;if(task==null)"),
+    ("for(;local", "Other(DialogControlLastCreated());for(;local"),
+    ("Decorate(DialogLastCreated(),gv_panel)", "Decorate(Other().id,gv_panel)"),
+    ("DialogControlCreate(id,", "DialogControlCreate(DialogControlLastCreated(),"),
+):
+    assert old in direct and not eligible(direct.replace(old,new),preset="Preset"),old
+# A loop is not a guaranteed last-control replacement.
+bad=direct.rsplit("Decorate(DialogLastCreated(),0);",1)
+assert not eligible("Other(DialogControlLastCreated());".join(bad),preset="Preset")
+print("PASS a fixed panel can be borrowed across nested loops and closed UI dispatch")
 for old, new in (
     ("last=3;", "last=0;"),
     ("row=1;", "row=Other();"),
@@ -154,3 +203,28 @@ for bad, report in (
         continue
     raise AssertionError("Invalid native panel certificate accepted")
 print("PASS native panel packed phase and dependency checks")
+
+startup = [
+    "Supported\tControl\tgv_panel\tStartup panel under gv_menu[6]. Checked.",
+    "Supported\tDialog\tgv_menu[i0]\tPersistent startup dialog, checked occupancy and surface",
+    "StartupRoot50\tDialog\tgv_menu[i0]",
+    "StartupPresence50\tDialog\tgv_menu[i0]\t((i0==1) || (i0==6))",
+    "LiveOwnerCheck\tControl\tgv_panel\tgv_menu[6]",
+    "StockPosition\tControl\tgv_panel",
+    "StartupPanel51\tControl\tgv_panel\tgv_menu[6]\tgv_menu[i0]",
+]
+verify(script, startup)
+for bad in ([row for i,row in enumerate(startup) if i!=j] for j in range(len(startup))):
+    try:
+        verify(script, bad)
+    except ValueError:
+        continue
+    raise AssertionError("Missing startup panel proof accepted")
+for old, new in (("i0==6", "i0==16"), ("gv_menu[i0]", "gv_other[i0]"),
+                 (" || ", " && "), ("gv_menu[6]", "gv_menu[2]")):
+    try:
+        verify(script, [row.replace(old,new) for row in startup])
+    except ValueError:
+        continue
+    raise AssertionError("Wrong startup panel slot accepted")
+print("PASS startup panel owner, array slot and presence dependencies")

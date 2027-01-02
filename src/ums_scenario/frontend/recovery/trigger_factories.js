@@ -15,7 +15,9 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     if (stable && placedJSON!=="[]") {
         const planned = new Set(JSON.parse(placedJSON).map(row=>JSON.stringify(row)));
         const sites = new Map();
-        umsRewindFacts(source,fixedEvents,file,sites,JSON.stringify([...(ids.get("PointFromId") || [])]));
+        umsRewindFacts(source,fixedEvents,file,sites,JSON.stringify([...(ids.get("PointFromId") || [])]),
+            JSON.stringify([...(ids.get("RegionFromId") || [])]),
+            JSON.stringify([...(ids.get("rangeUnits") || [])]));
         for (const [node,row] of sites) {
             if (planned.has(JSON.stringify(row))) placed.set(node,row);
         }
@@ -25,7 +27,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     // A replacement must preserve startup execution order, even when
     // helper definitions, event registration and field names order differently.
     const factoryOrder=ids.has("replacementOwners") ? new Map() : null;
-    const statementOrder=factoryOrder ? order || new Map() : order;
+    const statementOrder=(factoryOrder || ids.has("unitInputs")) ? order || new Map() : order;
     const startup=new Set(JSON.parse(umsStartupChain(source,"InitMap",file,statementOrder,stable && ids.has("libraryStartup"))));
     if (!startup.size) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -150,6 +152,85 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         for (const key of rejected) timerOrigins.delete(key);
     }
     const unitPaths=new Map(), rangePoints=new Map();
+    // At InitMap the editor creates empty groups before registering listeners.
+    // Map-init event callbacks populate them later. Require an unconditional
+    // empty constructor, reject competing startup uses and sample the actual
+    // selector once at registration (never re-evaluate the group on load).
+    const emptyGroups=new Map(), indices=new Map();
+    const sampleGroups=ids.has("groupInputs") && source.includes("UnitGroupUnit") &&
+       ["UnitGroupUnit","UnitGroupEmpty","UnitRefFromUnit"].every(k=>!functions.has(k) && !shadowedSelectors.has(k));
+    if(sampleGroups) {
+        const rejected=new Set(), declarations=new Map();
+        for(const n of file.statements) {
+            if(tag(n)==="VariableDeclaration" && spell(n.type)==="unitgroup" && !n.initializer)
+                declarations.set(spell(n.name),n);
+            if(tag(n)==="VariableDeclaration" && tag(n.type)==="ArrayType" &&
+               spell(n.type.elementType)==="int" && /^[1-9][0-9]*$/.test(spell(n.type.size)))
+                indices.set(spell(n.name),n);
+        }
+        const scan=[file];
+        while(scan.length) {
+            const node=scan.pop();
+            sdk_utils.forEachChild(node,c=>{scan.push(c);});
+            if(tag(node)!=="Identifier") continue;
+            if(node.parent?.name===node && indices.get(spell(node))!==node.parent)
+                indices.delete(spell(node));
+            if(!declarations.has(spell(node))) continue;
+            const key=spell(node), p=node.parent;
+            if(node===declarations.get(key).name) continue;
+            if(p.name===node) { rejected.add(key); continue; }
+            let fn=p;
+            while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+            if(fn && !startup.has(spell(fn.name)) &&
+                !fn.body?.statements.some(stmt=>statementOrder.has(stmt))) continue;
+            if(tag(p)==="CallExpression" && spell(p.expression)==="UnitGroupUnit" &&
+               p.arguments[0]===node) continue;
+            if(tag(p)==="BinaryExpression" && p.left===node && spell(p.operatorToken)==="=" &&
+               tag(p.right)==="CallExpression" && spell(p.right.expression)==="UnitGroupEmpty" &&
+               p.right.arguments.length===0 && tag(p.parent)==="ExpressionStatement" &&
+               statementOrder.has(p.parent) && !emptyGroups.has(key)) {
+                emptyGroups.set(key,statementOrder.get(p.parent));
+            } else rejected.add(key);
+        }
+        for(const key of rejected) emptyGroups.delete(key);
+    }
+    function emptyGroupListener(p,fn,types) {
+        if(!sampleGroups || !statementOrder.has(p.parent) || functions.has(fn) ||
+            shadowedSelectors.has(fn) || types.length+1!==p.arguments.length ||
+            constructors.get("UnitRefFromUnit")?.join()!=="unitref,unit") return false;
+        const [,ref,filter,radius,enter]=p.arguments;
+        if(tag(ref)!=="CallExpression" || spell(ref.expression)!=="UnitRefFromUnit" ||
+            ref.arguments.length!==1) return false;
+        const pick=ref.arguments[0];
+        if(tag(pick)!=="CallExpression" || spell(pick.expression)!=="UnitGroupUnit" ||
+            pick.arguments.length!==2) return false;
+        // The startup event context is sampled, never reconstructed on load.
+        // Preserve the original conversion and index, including zero.
+        if(fn==="TriggerAddEventUnitCreated") {
+            const [group,index]=pick.arguments, convert="libNtve_gf_ConvertUnitToUnitGroup";
+            if(types.join()!=="unitref,string,string" || tag(filter)!=="StringLiteral" ||
+               spell(radius)!=="null" || [convert,"EventUnit"].some(k=>functions.has(k)||shadowedSelectors.has(k)) ||
+               tag(group)!=="CallExpression" || spell(group.expression)!==convert || group.arguments.length!==1 ||
+               tag(index)!=="ElementAccessExpression" || tag(index.expression)!=="Identifier" ||
+               tag(index.argumentExpression)!=="NumericLiteral") return false;
+            const unit=group.arguments[0], row=indices.get(spell(index.expression)), slot=spell(index.argumentExpression);
+            return tag(unit)==="CallExpression" && spell(unit.expression)==="EventUnit" &&
+                unit.arguments.length===0 && !!row && /^(0|[1-9][0-9]*)$/.test(slot) &&
+                Number(slot)<Number(spell(row.type.size));
+        }
+        if(tag(pick.arguments[0])!=="Identifier" ||
+            tag(pick.arguments[1])!=="NumericLiteral" || !/^[1-9][0-9]*$/.test(spell(pick.arguments[1])) ||
+            !(emptyGroups.get(spell(pick.arguments[0])) < statementOrder.get(p.parent))) return false;
+        if(fn==="TriggerAddEventUnitDied") return types.join()==="unitref";
+        const area=fn==="TriggerAddEventUnitRegion", ctor=area?"RegionFromId":"PointFromId";
+        if(area ? types.join()!=="unitref,region,bool" :
+            fn!=="TriggerAddEventUnitRangePoint" || types.join()!=="unitref,point,fixed,bool" ||
+            tag(radius)!=="NumericLiteral") return false;
+        return ["TrueKeyword","FalseKeyword"].includes(tag(area?radius:enter)) &&
+            tag(filter)==="CallExpression" && spell(filter.expression)===ctor &&
+            !functions.has(ctor) && !shadowedSelectors.has(ctor) && filter.arguments.length===1 &&
+            tag(filter.arguments[0])==="NumericLiteral" && ids.get(ctor)?.has(Number(spell(filter.arguments[0])));
+    }
     function placedCenter(arg,trigger) {
         const name=spell(arg.expression), args=arg.arguments;
         if (name==="PointWithOffset") {
@@ -286,15 +367,45 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         const bodies=file.statements.filter(n=>tag(n)==="FunctionDeclaration" &&
             n.body && spell(n.name)===callback);
         if(bodies.length!==1) return null;
-        const todo=[bodies[0].body], targets=new Set();
+        const body=bodies[0].body, todo=[body], targets=new Set();
+        // The editor lowers a timer switch to a local capture followed by
+        // comparisons. Only a single unconditional store may dominate them.
+        const captures=new Map(), names=[], tests=[];
         while(todo.length) {
             const node=todo.pop();
             sdk_utils.forEachChild(node,c=>{todo.push(c);});
+            if(tag(node)==="Identifier") names.push(node);
             if(tag(node)!=="CallExpression" || spell(node.expression)!=="EventTimer") continue;
             const test=node.parent;
-            if(node.arguments.length || tag(test)!=="BinaryExpression" ||
+            if(node.arguments.length || tag(test)!=="BinaryExpression") return null;
+            if(spell(test.operatorToken)==="=" && test.right===node &&
+                tag(test.left)==="Identifier" && tag(test.parent)==="ExpressionStatement" &&
+                test.parent.parent===body) {
+                const key=spell(test.left);
+                const decl=body.statements.filter(s=>tag(s)==="VariableDeclaration" &&
+                    spell(s.name)===key && spell(s.type)==="timer" && !s.initializer && s.end<=test.pos);
+                if(decl.length!==1 || captures.has(key)) return null;
+                captures.set(key,{decl:decl[0].name,store:test,reads:0});
+            } else tests.push(node);
+        }
+        for(const node of names) {
+            const capture=captures.get(spell(node));
+            if(!capture || node===capture.decl || node===capture.store.left) continue;
+            if(node.pos<capture.store.end) return null;
+            capture.reads++;
+            tests.push(node);
+        }
+        for(const capture of captures.values()) if(!capture.reads) return null;
+        for(const node of tests) {
+            const test=node.parent;
+            if(tag(test)!=="BinaryExpression" ||
                !["==","!="].includes(spell(test.operatorToken))) return null;
             let item=test.left===node?test.right:test.left, suffix="", indexed=false;
+            if(captures.size && tag(item)==="ElementAccessExpression") {
+                const array=timerArrays.get(spell(item.expression)), slot=spell(item.argumentExpression);
+                if(!array || tag(item.argumentExpression)!=="NumericLiteral" ||
+                    !/^(0|[1-9][0-9]*)$/.test(slot) || Number(slot)>=array.size) return null;
+            }
             while(["PropertyAccessExpression","ElementAccessExpression"].includes(tag(item))) {
                 if(tag(item)==="PropertyAccessExpression") suffix="."+spell(item.name)+suffix;
                 else {
@@ -480,6 +591,10 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 }
                 if (!clock) {
                     const types=events.get(fn);
+                    if(types && emptyGroupListener(p,fn,types)) {
+                        keyInputs.add(key);
+                        continue;
+                    }
                     // An event-context selector cannot be folded into a constant.
                     // Expose it only to the pass that records its evaluated value.
                     // A unit selector is not a literal wildcard. Allow only the

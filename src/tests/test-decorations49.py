@@ -154,6 +154,12 @@ function UMSX_EndLayout(){}
 function UMS_AutoRefresh(){}
 function UMSX_CheckStock47(){}
 function UMSX_StockPosition47(){}
+function UMSX_StockLayout47(id,fixed){
+ if(id!==gv_end || !fixed)throw Error("unexpected absolute layout");
+}
+function UMSX_CheckStockLayout47(key,id,fixed){
+ if(id!==gv_end || !fixed)throw Error("unexpected absolute readback");
+}
 function UMSX_ControlPayload(k){return bank.has(k+"Prop16")}
 function UMSX_FadePayload(k){return !bank.has(k+"F")}
 function UMSX_Control(key,id,save){

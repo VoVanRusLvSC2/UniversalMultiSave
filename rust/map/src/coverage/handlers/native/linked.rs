@@ -15,12 +15,17 @@ pub(super) fn verify(
         .lines()
         .map(String::from)
         .collect::<Vec<_>>();
-    let words = ums_galaxy::tokens(compiled.code.trim_start_matches('\u{feff}'))
+    let logical = ums_galaxy::transfer::phase_parts::checked(&compiled.code).map_err(invalid)?;
+    let words = ums_galaxy::tokens(logical.trim_start_matches('\u{feff}'))
         .map(|t| t.map(|t| t.text).map_err(|e| invalid(e.to_string())))
         .collect::<io::Result<Vec<_>>>()?;
     ums_galaxy::transfer::registry::packed::speed::verify(&words, &rows).map_err(invalid)?;
+    ums_galaxy::transfer::provider_clock::verify(&words, &rows).map_err(invalid)?;
+    ums_galaxy::transfer::banks::verify(&words, &rows).map_err(invalid)?;
+    ums_galaxy::transfer::private_phase::verify(&words, &rows).map_err(invalid)?;
+    ums_galaxy::transfer::region_helpers::effects::verify(&words, &rows).map_err(invalid)?;
     if verify_placements {
-        ast.verify_doodad_actions(compiled.code.trim_start_matches('\u{feff}'), &rows)
+        ast.verify_doodad_actions(logical.trim_start_matches('\u{feff}'), &rows)
             .map_err(super::super::failed)?;
     }
     ums_galaxy::frames::panel_children::verify(&words, &rows).map_err(invalid)?;
@@ -86,7 +91,7 @@ pub(super) fn verify(
         ums_galaxy::transfer::listeners::packed::verify(&words, &rows, true).map_err(invalid)?;
     }
     ums_galaxy::transfer::listeners::packed::verify_delivery(
-        &compiled.code,
+        &logical,
         compiled.locals.values().map(String::as_str),
         &rows,
     )

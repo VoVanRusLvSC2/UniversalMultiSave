@@ -99,11 +99,11 @@ export function stockControls() {
         "UMSX_DialogControlSetPropertyAsInt UMSX_DialogControlSetPropertyAsFixed UMSX_DialogControlSetPropertyAsBool",
         "UMSX_DialogControlSetPropertyAsText UMSX_DialogControlSetPropertyAsColor UMSX_DialogControlSetPropertyAsString",
         "UMSX_DialogControlSetVisible UMSX_DialogControlSetEnabled UMSX_DialogControlSetSize UMSX_DialogControlSetPosition",
-        "UMSX_DialogControlSetFullDialog UMSX_Position UMSX_LayoutKey UMSX_LayoutParent UMSX_Layout UMSX_DeferLayout",
+        "UMSX_DialogControlHookupStandard UMSX_DialogControlSetFullDialog UMSX_Position UMSX_LayoutKey UMSX_LayoutParent UMSX_Layout UMSX_DeferLayout",
         "UMSX_StandardControl UMSX_Properties UMSX_Appearance UMSX_State UMSX_SeatFlags UMSX_Control"
     ].join(" "));
     load(template("ForgetControl"),"UMSL47_ForgetControl");
-    load(template("StockPosition"),"UMSX_StockPosition47 UMSX_CheckStock47");
+    load(template("StockPosition"),"UMSX_StockLayout47 UMSX_CheckStockLayout47 UMSX_StockPosition47 UMSX_CheckStock47");
     load(template("GraphControl49"),"UMSF49_CheckJournal UMSF49_FadeMatches UMSF50_SeatProperties UMSF49_SeatRecord");
     load(template("LiveControl48"),"UMSF48_SaveRaw UMSF48_PrepareRaw");
     load(template("WindowGraph49"),"UMSF49_WindowRecord UMSF49_ResolveWindow");

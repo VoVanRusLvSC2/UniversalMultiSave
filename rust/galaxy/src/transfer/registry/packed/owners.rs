@@ -35,6 +35,7 @@ pub struct Inventory {
     claims: HashMap<String, Pair>,
     factories: HashMap<String, Vec<String>>,
     eager: Names,
+    pages: Names,
     persistent: HashMap<String, String>,
     relative: Routes,
     startup: bool,
@@ -61,13 +62,31 @@ fn signature(name: &str) -> String {
     result
 }
 
+fn valid_edit(rows: &[String], child: &str, parent: &str, native: &str) -> bool {
+    if native != "c_triggerControlTypeEditBox"
+        || !crate::transfer::profiles::literal_edit_owner(child, parent)
+    {
+        return false;
+    }
+    let prefix =
+        format!("GraphControl49\tControl\t{child}\t{parent}\tEditBox\tDialogControlCreate\t");
+    rows.iter().filter(|r| r.starts_with(&prefix)).count() == 1
+}
+
 fn valid_meter(rows: &[String], child: &str, parent: &str, native: &str) -> bool {
     if native != "c_triggerControlTypeProgressBar" {
         return false;
     }
-    if !child.contains('[') && !parent.contains('[') {
+    if !parent.contains('[')
+        && (!child.contains('[') || child.strip_suffix("[i0]").is_some_and(|p| !p.contains('[')))
+    {
         let prefix = format!("BuilderControl49\tControl\t{child}\t{parent}\t{native}\tRaw48\t");
-        return rows.iter().filter(|r| r.starts_with(&prefix)).count() == 1;
+        if rows.iter().filter(|r| r.starts_with(&prefix)).count() == 1 {
+            return true;
+        }
+        if !child.contains('[') {
+            return false;
+        }
     }
     let fixed = format!("FixedMeter50\tControl\t{child}\t");
     let graph = format!("GraphControl49\tControl\t{child}\t{parent}\tProgressBar\t");
@@ -101,6 +120,17 @@ impl Inventory {
                 continue;
             };
             match tag {
+                "Page106" => {
+                    let path = tail
+                        .strip_prefix("Dialog\t")
+                        .and_then(|s| s.split_once('\t'))
+                        .ok_or("Malformed page owner")?
+                        .0;
+                    if !inventory.pages.insert(path.into()) {
+                        return Err(format!("Duplicate page owner {path}"));
+                    }
+                    continue;
+                }
                 "StartupRelative50" | "StartupGrid67" | "StartupPages68" => {
                     let Some((child, parent)) = tail
                         .strip_prefix("Dialog\t")
@@ -210,6 +240,7 @@ impl Inventory {
                             | "c_triggerControlTypeImage"
                     ) || mixed.contains(*child)
                         || valid_meter(rows, child, parent, native)
+                        || valid_edit(rows, child, parent, native)
                         || choice;
                     if choice {
                         inventory
@@ -250,7 +281,12 @@ impl Inventory {
                 _ => return Err(format!("Invalid owner evidence: {row}")),
             }
         }
-        if counts != inventory.roots {
+        if counts != inventory.roots
+            || inventory
+                .pages
+                .iter()
+                .any(|p| !inventory.roots.contains_key(p) || inventory.persistent.contains_key(p))
+        {
             return Err("Incomplete dialog graph".into());
         }
         for (child, parent) in &inventory.guarded {
@@ -356,19 +392,37 @@ impl Inventory {
             if self.split.get(child) != Some(parent) {
                 return Err(fail());
             }
-            let base = lex(child.strip_suffix("[i0]").ok_or_else(fail)?)?;
+            let grid = child.strip_suffix("[i0][i1]");
+            let base = lex(grid
+                .or_else(|| child.strip_suffix("[i0]"))
+                .ok_or_else(fail)?)?;
             let mut observed = Vec::new();
-            for (i, w) in body.windows(base.len() + 8).enumerate() {
+            for (i, w) in body
+                .windows(base.len() + if grid.is_some() { 11 } else { 8 })
+                .enumerate()
+            {
                 if i > 0 && body[i - 1] == "." {
                     continue;
                 }
                 if w.starts_with(&base) {
-                    if let ["[", index, "]", "=", "DialogControlLastCreated", "(", ")", ";"] =
-                        &w[base.len()..]
-                    {
-                        if index.bytes().all(|b| b.is_ascii_digit()) {
-                            observed.push(*index);
+                    let tail = &w[base.len()..];
+                    let (prefix, tail) = if grid.is_some() {
+                        let ["[", row, "]", rest @ ..] = tail else {
+                            continue;
+                        };
+                        if !row.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+                            return Err(fail());
                         }
+                        (format!("{row}:"), rest)
+                    } else {
+                        (String::new(), tail)
+                    };
+                    if let ["[", index, "]", "=", "DialogControlLastCreated", "(", ")", ";"] = tail
+                    {
+                        if !index.bytes().all(|b| b.is_ascii_digit()) {
+                            return Err(fail());
+                        }
+                        observed.push(format!("{prefix}{index}"));
                     }
                 }
             }
@@ -458,8 +512,42 @@ pub fn verify_graph(words: &[&str], rows: &[String], packed: bool) -> Result<usi
         if !inventory.guarded.is_empty() || rows.iter().any(|r| r.starts_with("CursorOwner49\t")) {
             verify_cursor(words, rows, &inventory.guarded)?;
         }
+    }
+    // A direct builder child needs no projected owner. Its per-seat
+    // property guards still have to be present in all three phases.
+    if inventory.active || rows.iter().any(|r| r.starts_with("StockSample49\t")) {
         super::stock::verify(words, rows, &inventory.raw, &inventory.split, false)?;
+    }
+    if inventory.active {
         startup::verify(words, rows, inventory.roots.into_keys().collect(), packed)?;
     }
     Ok(inventory.count)
+}
+
+#[test]
+fn projected_grid_verifies_the_row_and_order_in_the_actual_factory() {
+    let child = "gv_ui.lv_cells[i0][i1]";
+    let parent = "gv_ui.lv_window";
+    let mut inventory = Inventory::default();
+    inventory.split.insert(child.into(), parent.into());
+    inventory
+        .slots
+        .push((child.into(), parent.into(), "lv_row:1,lv_row:3".into()));
+    let source=format!("void {}(){{gv_ui.lv_cells[lv_row][1]=DialogControlLastCreated(); gv_ui.lv_cells[lv_row][3]=DialogControlLastCreated();}}",factory(parent));
+    let check = |s: &str| {
+        let words = lex(s).unwrap();
+        inventory.verify_slots(&words, &endpoints(&words).unwrap())
+    };
+    check(&source).unwrap();
+    for changed in [
+        source.replace("[lv_row][3]", "[lv_other][3]"),
+        source.replace("[3]", "[1]"),
+        source.replace("[1]", "[2]"),
+        source.replace("[lv_row]", "[lv_row+1]"),
+        source.replace("DialogControlLastCreated", "Other"),
+        source.replace("[3]", "[Next()]"),
+        format!("{source}{source}"),
+    ] {
+        assert!(check(&changed).is_err(), "{changed}");
+    }
 }

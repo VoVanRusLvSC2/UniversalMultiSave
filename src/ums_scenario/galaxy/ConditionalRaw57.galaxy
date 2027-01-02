@@ -1,5 +1,11 @@
 // A projected control saves its native kind, not the direct child's 1/2 flag.
 // Match its actual record to the parent before the current UI is mutated.
+bool UMSF57_UnusedRaw(string child) {
+    if (libA55E0401_gf_GuiGet("I"+child+"Raw48")=="1") { return true; }
+    DataTableSetString(true,"UMS.Block","Missing or occupied unused control "+child);
+    return false;
+}
+
 bool UMSF57_ConditionalRaw(string key,string child,int kind) {
     string life=libA55E0401_gf_GuiGet("I"+key+"Life");
     string raw=libA55E0401_gf_GuiGet("I"+child+"Raw48");

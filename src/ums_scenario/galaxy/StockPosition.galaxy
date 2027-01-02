@@ -1,25 +1,44 @@
 // Only called for proven stock panels or owned controls.
 // A setter journal can be older than the current layout. Sample all seats
 // before capture. UMSX_Layout translates parent IDs into stable keys.
-void UMSX_StockPosition47(int id) {
+void UMSX_StockLayout47(int id,bool fixedLayout) {
     int p=1;
     int parent;
     int relative;
     string key;
     string sizeKey;
     bool standard=UMSX_StandardControl(id);
+    // Checked builders and private startup buttons set absolute coordinates.
+    // SC2 raises script errors for the unset FullDialog and RelativeControl
+    // properties. Tracked constructors give us their initial state.
+    bool absolute=fixedLayout || DataTableValueExists(true,"UMS.absoluteMenu."+IntToString(id));
+    bool nativeCreated=standard && DataTableValueExists(true,"UMS.ctor."+IntToString(id));
+    bool positioned;
+    bool full;
     if (!standard && DialogControlGetType(id)!=c_triggerControlTypePanel &&
         !(DialogControlGetType(id)==c_triggerControlTypeButton && DataTableValueExists(true,"UMS.xml."+IntToString(id)))) { return; }
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
-            if (standard && !DialogControlIsFullDialog(id,p)) {
+            full=false;
+            key=UMSX_LayoutKey(id,p);
+            // Snapshotting the default does not initialize an engine property.
+            positioned=nativeCreated || (!standard && DataTableValueExists(true,key+"PanelSet"));
+            if (!absolute && (!positioned || DataTableValueExists(true,key+"FullSet"))) {
+                full=DialogControlIsFullDialog(id,p);
+            }
+            if (standard && !full) {
                 sizeKey="UMS.ui."+IntToString(id)+"."+IntToString(p);
+                if (nativeCreated && (!DataTableValueExists(true,sizeKey+"W") || !DataTableValueExists(true,sizeKey+"H") || !DataTableValueExists(true,key))) {
+                    DataTableSetString(true,"UMS.Block","Incomplete native layout "+key);
+                    return;
+                }
                 DataTableSetInt(true,sizeKey+"W",DialogControlGetWidth(id,p));
                 DataTableSetInt(true,sizeKey+"H",DialogControlGetHeight(id,p));
             }
-            key=UMSX_LayoutKey(id,p);
-            DataTableSetBool(true,key+"F",DialogControlIsFullDialog(id,p));
-            parent=DialogControlGetRelativeControl(id,p);
+            DataTableSetBool(true,key+"F",full);
+            if (nativeCreated && full) { p+=1; continue; }
+            parent=0;
+            if (!absolute && (!positioned || !DataTableValueExists(true,key+"P") || DataTableGetInt(true,key+"P")>0)) { parent=DialogControlGetRelativeControl(id,p); }
             relative=0;
             if (parent>0) { relative=DialogControlGetRelativeAnchor(id,p); }
             // Reading the same number does not prove a new attachment.
@@ -35,7 +54,7 @@ void UMSX_StockPosition47(int id) {
 
 // Read back only after all parent keys have been rebound and deferred
 // placement has drained. A full-dialog control inherits its geometry.
-void UMSX_CheckStock47(string key,int id) {
+void UMSX_CheckStockLayout47(string key,int id,bool fixedLayout) {
     int p=1;
     int q;
     int full;
@@ -126,7 +145,12 @@ void UMSX_CheckStock47(string key,int id) {
             else if (full==1) {
                 pos=UMS_LoadString(k+"pos");
                 if (pos!="") {
-                    parent=DialogControlGetRelativeControl(id,q);
+                    parent=0;
+                    if (!fixedLayout && !DataTableValueExists(true,"UMS.absoluteMenu."+IntToString(id)) &&
+                        (((!standard || !DataTableValueExists(true,"UMS.ctor."+IntToString(id))) && !DataTableValueExists(true,UMSX_LayoutKey(id,q)+"PanelSet")) ||
+                         !DataTableValueExists(true,UMSX_LayoutKey(id,q)+"P") || DataTableGetInt(true,UMSX_LayoutKey(id,q)+"P")>0)) {
+                        parent=DialogControlGetRelativeControl(id,q);
+                    }
                     refKey=UMS_LoadString(k+"rel");
                     if (refKey!="") {
                         if (parent<=0 || !DataTableValueExists(true,"UMS.key."+refKey) || parent!=DataTableGetInt(true,"UMS.key."+refKey)) { issue="parent"; }
@@ -147,4 +171,11 @@ void UMSX_CheckStock47(string key,int id) {
         }
         p+=1;
     }
+}
+
+void UMSX_StockPosition47(int id) {
+    UMSX_StockLayout47(id,false);
+}
+void UMSX_CheckStock47(string key,int id) {
+    UMSX_CheckStockLayout47(key,id,false);
 }

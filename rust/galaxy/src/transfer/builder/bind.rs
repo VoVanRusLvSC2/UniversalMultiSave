@@ -258,7 +258,7 @@ impl Source {
                 "DialogControlAddItem",
             ];
             if ops.makers != ["DialogControlCreate"]
-                || !ops.events.is_empty()
+                || (!ops.events.is_empty() && labels.is_empty())
                 || !ops.escapes.is_empty()
                 || !required.iter().all(|op| ops.writes.iter().any(|w| w == op))
                 || !ops.writes.iter().all(|op| {
@@ -267,6 +267,7 @@ impl Source {
                             op.as_str(),
                             "DialogControlSelectItem"
                                 | "DialogControlSetVisible"
+                                | "DialogControlFadeTransparency"
                                 | "DialogControlGetSelectedItem"
                         )
                         || (labels.is_empty() && op == "DialogControlRemoveAllItems")

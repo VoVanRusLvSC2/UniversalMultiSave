@@ -72,7 +72,10 @@ impl Index<'_> {
             let builtin = if pos < getter {
                 simple_setup(name)
             } else {
-                decoration(name)
+                // This NativeLib setter only changes the control's hit test.
+                // All argument calls, imports and local overrides still pass
+                // the same scan. It grants no child reconstruction rights.
+                decoration(name) || (name == "libNtve_gf_SetDialogItemAcceptMouse" && call[4] == 3)
             };
             if builtin {
                 if defs.next().is_some() {

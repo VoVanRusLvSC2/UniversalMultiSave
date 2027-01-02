@@ -275,7 +275,7 @@ impl Compiler<'_> {
             paths.push(path);
             bodies.push(body);
         }
-        let registry = tree.frame_controls(&bodies)?;
+        let (registry, borrowed) = tree.control_transfers(&bodies)?;
         for (index, replacement) in inputs.changes {
             *bodies
                 .get_mut(index)
@@ -382,8 +382,19 @@ impl Compiler<'_> {
             .collect::<Vec<_>>();
         projected.append(&mut state.plan.storage.fields);
         state.plan.storage.fields = projected;
-        regions.bind(&mut ast, &bodies, &state.plan.storage.fields)?;
+        // Keep the original registration sites. Script-only fields are
+        // resolved below, after the editor's record declarations are known.
+        let registration_sources = bodies
+            .iter()
+            .any(|body| body.contains("TriggerAddEventUnitRegion"))
+            .then(|| bodies.clone());
         let mut controls = std::collections::HashMap::<_, std::collections::HashSet<_>>::new();
+        for ((callback, local), _, _) in &borrowed {
+            controls
+                .entry(callback.clone())
+                .or_default()
+                .insert(local.clone());
+        }
         let (anonymous, mut panels) = if let Some(item) = change {
             bodies[item.index] = item.body;
             let slots = item.slots;
@@ -448,14 +459,21 @@ impl Compiler<'_> {
         let (retained, source) =
             crate::retention::paired(&ast, &entry.document, &bodies.remove(0))?;
         let document = retained.xml.as_deref().unwrap_or(&entry.document);
-        let films = crate::gui::document::cinema::prepare(
-            document,
-            &source,
-            Some(&entry.id),
-            &bodies,
-            true,
-        )
-        .map_err(Failure::InvalidPlan)?;
+        let menu = crate::gui::document::menu::prepare(document, &source, &bodies, &effects)
+            .map_err(Failure::InvalidPlan)?;
+        let (document, source) = match &menu {
+            Some(p) => (p.xml.as_str(), p.code.as_str()),
+            None => (document, source.as_str()),
+        };
+        let once = crate::gui::document::oneshot::prepare(document, source, &bodies, &effects)
+            .map_err(Failure::InvalidPlan)?;
+        let (document, source) = match &once {
+            Some(p) => (p.xml.as_str(), p.code.as_str()),
+            None => (document, source),
+        };
+        let films =
+            crate::gui::document::cinema::prepare(document, source, Some(&entry.id), &bodies, true)
+                .map_err(Failure::InvalidPlan)?;
         let xml = films.edits.apply(document).map_err(Failure::InvalidPlan)?;
         let mut film = films.active;
         if !film && !library.cinema.is_empty() {
@@ -496,6 +514,18 @@ impl Compiler<'_> {
                 .contains(ums_galaxy::inventory::domains::root(path))
                 && !(kind == "trigger" && ums_galaxy::inventory::policy::runtime_trigger(path))
         });
+        if let Some(sources) = registration_sources {
+            let owners = state
+                .plan
+                .storage
+                .fields
+                .iter()
+                .chain(&fields)
+                .filter(|(_, kind, _)| matches!(kind.as_str(), "trigger" | "region" | "bool"))
+                .cloned()
+                .collect::<Vec<_>>();
+            regions.bind(&mut ast, &sources, &owners)?;
+        }
         let marker_origin = code.clone();
         let marker_plan = ast.marker_plan(&marker_origin)?;
         let (xml, mut timers) =
@@ -509,11 +539,17 @@ impl Compiler<'_> {
         let (timed, cleanup) = ast.visual_factories(&code, &imported.delays, &bodies)?;
         // Preserve the declaration for the inventory. Only a completed rewrite
         // transfers ownership of a cleanup parameter to its invocation frame.
-        let transferred = if let Some((index, updated, parameters)) = cleanup {
-            bodies[index] = updated;
-            parameters.into_iter().collect()
+        let mut transferred: ums_galaxy::transfer::Names =
+            if let Some((index, updated, parameters)) = cleanup {
+                bodies[index] = updated;
+                parameters.into_iter().collect()
+            } else {
+                Default::default()
+            };
+        let (xml, code, visual) = if transferred.is_empty() {
+            crate::gui::document::cleanup::prepare(&mut ast, &effects, xml, code, &bodies)?
         } else {
-            Default::default()
+            (xml, code, None)
         };
         let mut includes: Vec<_> = paths.into_iter().zip(bodies).collect();
         let options = expanded::Options {
@@ -555,6 +591,22 @@ impl Compiler<'_> {
             local: String::new(),
         };
         let mut output = compiler.compile(&mut tree, &mut ast, input)?;
+        if let Some(proof) = visual {
+            let frames = &output.runtime.frames;
+            if !frames.notes.iter().chain(&output.notes).any(|line| {
+                line.starts_with("CustomWait\t")
+                    && line.contains(&format!(" {} via ", proof.callback))
+            }) || !frames.script.contains("uw47LastModel")
+                || !frames.script.contains("uw47LastPlacement")
+            {
+                return Err(Failure::InvalidPlan(format!(
+                    "Incomplete delayed actor transfer for {}",
+                    proof.callback
+                )));
+            }
+            output.notes.push(format!("TransientArgument\tactor\t{}\t{} paired model producers, private delayed cleanup {}",proof.parameter,proof.sites,proof.callback));
+            transferred.insert(proof.parameter);
+        }
         panels
             .registered
             .frame_windows
@@ -618,12 +670,13 @@ impl Compiler<'_> {
             .copied()
             .map(i64::from)
             .collect::<Vec<_>>();
-        let (code, runtime, key_inputs, unit_inputs) = ast.selectors(
+        let (code, runtime, key_inputs, unit_inputs) = ast.selectors_with_points(
             &combined,
             output.code,
             output.runtime.frames.script,
             &sources,
             &ids,
+            Some(&references.points),
         )?;
         let (code, runtime, named_inputs) = ast.named_selectors(
             &combined,
@@ -696,6 +749,13 @@ impl Compiler<'_> {
         let groups = classify_transfers(&inventory.domains.fields, &declarations)
             .map_err(Failure::InvalidPlan)?;
         let countdowns = countdowns::Clocks::from_inventory(&inventory)?
+            .vacant_arrays(
+                &groups.clocks,
+                &combined,
+                [output.code.as_str(), output.runtime.frames.script.as_str()]
+                    .into_iter()
+                    .chain(includes.iter().map(|(_, text)| text.as_str())),
+            )
             .compile(
                 groups.clocks,
                 &declarations,
@@ -713,7 +773,26 @@ impl Compiler<'_> {
             &mut output,
             &mut includes,
         )?;
-        let (region_fields, region_plan) = areas::Fields {
+        let (vacant, invalid_calls, missing_lookups) = areas::vacant(
+            &groups.areas,
+            &combined,
+            [output.code.as_str(), output.runtime.frames.script.as_str()]
+                .into_iter()
+                .chain(includes.iter().map(|(_, text)| text.as_str())),
+            &references.regions.ids,
+        );
+        let cuts = areas::cuts::bind(
+            &groups.areas,
+            &references.regions.ids,
+            &combined,
+            &mut output.code,
+            &mut output.runtime.frames.script,
+            &includes,
+        );
+        let (mut region_fields, region_plan) = areas::Fields {
+            cuts,
+            invalid_calls,
+            missing_lookups,
             witnesses,
             aliases,
             origins: &regions,
@@ -728,12 +807,27 @@ impl Compiler<'_> {
                     .clone()
                     .into_iter()
                     .chain(inventory.reset.clone())
+                    .chain(vacant)
                     .collect(),
                 ..Default::default()
             },
         }
         .compile(groups.areas)
         .map_err(Failure::InvalidPlan)?;
+        if vision.capture.contains(&"UMSR47_SaveVision();") {
+            let report = region_fields["report"]
+                .as_array_mut()
+                .ok_or_else(|| Failure::InvalidPlan("Missing region inventory".into()))?;
+            let linked =
+                ums_galaxy::vision::rectangles::candidates(report.iter().filter_map(Value::as_str));
+            ums_galaxy::vision::rectangles::attach(&mut output.runtime.frames.script, &linked)
+                .map_err(Failure::InvalidPlan)?;
+            let rows = linked
+                .into_iter()
+                .map(|path| json!(format!("VisionField54\t{path}")))
+                .collect::<Vec<_>>();
+            report.extend(rows);
+        }
         let film_fields = film.then(|| {
             media::vacant(
                 &groups.media,
@@ -743,6 +837,13 @@ impl Compiler<'_> {
                     .chain(includes.iter().map(|(_, text)| text.as_str())),
             )
         });
+        let empty_goals = media::objectives(
+            &groups.media,
+            &combined,
+            [output.code.as_str(), output.runtime.frames.script.as_str()]
+                .into_iter()
+                .chain(includes.iter().map(|(_, text)| text.as_str())),
+        );
         let media = media.compile(
             groups.media,
             &inventory,
@@ -750,6 +851,7 @@ impl Compiler<'_> {
             &scope.include,
             scope.reset.into_iter().collect(),
             film_fields,
+            empty_goals,
         )?;
         let controls: Vec<_> = groups
             .values
@@ -788,6 +890,43 @@ impl Compiler<'_> {
             includes: &scope.include,
         }
         .compile(declarations)?;
+        if let Some(p) = &menu {
+            output.notes.push(format!(
+                "RetainedMenu\t{}\t{}\t{}",
+                p.menu.window,
+                p.menu.handler,
+                p.menu.buttons.len()
+            ));
+        }
+        if let Some(p) = once {
+            for name in p.owners {
+                if compiled.events.fixed.get(&name) != Some(&format!("{name}_Func")) {
+                    return Err(Failure::InvalidPlan(format!(
+                        "Unverified one-shot subscription {name}"
+                    )));
+                }
+                output.notes.push(format!(
+                    "OneShotTrigger\t{name}\tPrivate terminal self-destruction stored as disabled"
+                ));
+            }
+        }
+        dialog_bindings::bind_borrowers(
+            &mut inventory.dialogs["widgets"],
+            &borrowed,
+            &controls,
+            &output.runtime.frames.notes,
+            &mut output.notes,
+        )?;
+        // Retain the selected header/body pair, not a second resolution of
+        // the dependency which could pick another version of the library.
+        let provider_scripts = imported
+            .cursor_sources
+            .iter()
+            .filter(|(_, script)| {
+                script.contains("BankLastCreated") || script.contains("DialogCreate")
+            })
+            .map(|(_, script)| script.clone())
+            .collect();
         let providers = live_providers::Providers::connect(
             &mut tree,
             &combined,
@@ -887,7 +1026,9 @@ impl Compiler<'_> {
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
             linking: native::Linking {
+                menu: menu.map(|p| p.menu),
                 provider_windows: imported.provider_windows,
+                provider_scripts,
                 imports: scope.include.clone(),
                 private_phases: imported.private_phases,
                 startup,

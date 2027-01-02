@@ -40,6 +40,27 @@ pub(super) fn verified(
     body: &Program,
 ) -> Result<Vec<String>, String> {
     let linked = &module.linking.xml_owners;
+    for field in &pipeline.schedule.fields {
+        if !routes.existing.menu_button(&field.path) {
+            continue;
+        }
+        for phase in [Phase::Save, Phase::Prepare] {
+            let row = pipeline
+                .plan
+                .row(&field.path, "Control", field.axes.clone(), phase)?;
+            let expected = routes
+                .existing
+                .guard_menu(&row, module.widget_step(pipeline.plan, &row, false)?)?;
+            if routes.codec(module, &field.path) != "startup-menu-v1"
+                || !body.confirms(pipeline, &row, &expected)?
+            {
+                return Err(format!(
+                    "Incomplete startup button {phase:?} transfer for {}",
+                    field.path
+                ));
+            }
+        }
+    }
     if linked.approvals.is_empty() {
         return Ok(vec![]);
     }

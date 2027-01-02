@@ -55,6 +55,7 @@ pub struct Witness {
     pub selections: Names,
     pub child_lists: Routes,
     pub check_lists: bool,
+    check_direct_edits: bool,
     pub private_only: bool,
 }
 
@@ -96,6 +97,7 @@ impl<'a> Index<'a> {
                 | "RegisteredPointer49"
                 | "RegisteredChecked49"
                 | "RegisteredSelection50"
+                | "ChildSelection69"
                 | "ListWriters50"
                 | "BuilderEvent49"
                 | "BuilderCheckbox49"
@@ -361,14 +363,31 @@ impl<'a> Index<'a> {
                 .filter(|s| cursor.contains(s.as_str())),
         );
         let mut events = HashSet::new();
+        let mut selections = HashSet::new();
+        for row in self.group("ChildSelection69") {
+            let [_, "Control", child, _, callback, target, _] = *row else {
+                return Err("Invalid list subscription".into());
+            };
+            if target != child || child.contains('[') || !selections.insert((child, callback)) {
+                return Err(format!("Invalid list subscription for {child}"));
+            }
+        }
+        let mut list_events = HashSet::new();
         for row in self.group("BuilderEvent49") {
             let [_, "Control", child, callback] = *row else {
                 return Err("Invalid builder listener".into());
             };
-            if !supported.contains(child) || !routes.contains(&(child.into(), callback.into())) {
+            let selection = selections.contains(&(child, callback));
+            if !supported.contains(child)
+                || (!selection && !routes.contains(&(child.into(), callback.into())))
+            {
                 return Err(format!("Unverified builder listener {child} in {callback}"));
             }
-            events.insert(child);
+            if selection {
+                list_events.insert(child);
+            } else {
+                events.insert(child);
+            }
         }
         let checkboxes = self
             .group("BuilderCheckbox49")
@@ -440,10 +459,24 @@ impl<'a> Index<'a> {
                 }
             }
             let writes = effects.split(',').map(String::from).collect::<Names>();
+            if list_events.contains(child) && !matches!(kind, "Pulldown" | "ListBox") {
+                return Err(format!("Selection handler attached to non-list {child}"));
+            }
+            if kind == "EditBox" {
+                if codec != "Child"
+                    || child.contains('[')
+                    || effects.split(',').count() != 3
+                    || !profiles::direct_edit_contract(&writes)
+                {
+                    return Err(format!("Unverified direct edit input for {child}"));
+                }
+                w.check_direct_edits = true;
+            }
             if matches!(kind, "ListBox" | "Pulldown") {
                 if codec != "Child"
                     || child.contains('[')
                     || events.contains(child)
+                    || (list_events.contains(child) && writers.contains(child))
                     || !profiles::list_contract(&writes, writers.contains(child))
                 {
                     return Err(format!("Unverified stock list properties for {child}"));
@@ -458,7 +491,10 @@ impl<'a> Index<'a> {
                     &Names::from(["libNtve_gf_SetDialogItemFillColor".into()]),
                 );
                 if projected {
-                    if child.contains('[')
+                    let seat = child.strip_suffix("[i0]").is_some_and(|p| !p.contains('['))
+                        && !parent.contains('[')
+                        && writes.contains("DialogControlSetVisible");
+                    if child.contains('[') && !seat
                         || events.contains(child)
                         || !profiles::SETUP.is_subset(&writes)
                         || !writes.is_subset(&profiles::ALLOWED)
@@ -492,6 +528,7 @@ impl<'a> Index<'a> {
                             | "Button"
                             | "CheckBox"
                             | "ProgressBar"
+                            | "EditBox"
                             | "ListBox"
                             | "Pulldown"
                     ))

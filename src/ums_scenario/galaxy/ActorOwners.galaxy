@@ -15,6 +15,7 @@ int[2049] umsv47Doodad;
 int[2049] umsv47Length;
 // Capture states are 0 (unwritten), 1 (published), 2 (reused), 3 (changed).
 int[2049] umsv47Written;
+string[2049] umsv65Owner;
 int umsv47Top;
 int umsv47ReplayTop;
 int umsv47Recent;
@@ -45,6 +46,7 @@ actor UMSV47_Add(actor value,int kind,string model,point where,unit host,string 
     if (umsv47Written[i]>0) { umsv47Written[i]=2; }
     umsv47Recent=i;
     umsv47Live[i]=value;
+    umsv65Owner[i]="";
     umsv47Kind[i]=kind;
     umsv47Model[i]=model;
     // Galaxy points can be changed through an alias after construction.
@@ -60,6 +62,13 @@ actor UMSV47_Add(actor value,int kind,string model,point where,unit host,string 
     umsv47Face[i]=0.0;
     umsv47Loop[i]="";
     umsv47SavedSlot[i]=0;
+    return value;
+}
+// Ownership is scoped to the current allocation, never the numerical slot.
+actor UMSV65_Publish(string key,actor value) {
+    int i=UMSV47_Find(value);
+    if (i==0 || umsv47Kind[i]!=5 || umsv65Owner[i]!="") { umsv47Lost=true; }
+    else { umsv65Owner[i]=key; }
     return value;
 }
 actor UMSV47_libNtve_gf_CreateActorAtPoint(string model,point where) {
@@ -104,6 +113,11 @@ void UMSV47_libNtve_gf_KillModel(actor value) {
     int i=UMSV47_Find(value);
     libNtve_gf_KillModel(value);
     if (i>0) { umsv47Live[i]=null; }
+}
+// Used only for a point model whose field is never read except to retire it.
+actor UMSV58_EndModel(actor value) {
+    if (value!=null) { UMSV47_libNtve_gf_KillModel(value); }
+    return null;
 }
 // A property occurs at most once in a recipe. Share this list with the
 // bank validator so replay never forwards an unobserved command such as Destroy.

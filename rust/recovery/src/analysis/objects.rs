@@ -5,6 +5,66 @@ use serde_json::{json, Value};
 use ums_galaxy::keys::binding_key;
 use ums_galaxy::transfer::{live_owners::children::Publications, selections::proof, Names};
 
+/// Reparse only a generated builder with the same cursor semantics as the
+/// source. UMSX_Fade journals the write before calling the native setter.
+/// The script shipped to the map must still call the journal wrapper.
+fn projection_view(body: &str) -> std::borrow::Cow<'_, str> {
+    use ums_galaxy::{calls::Syntax, source::ScalarText, Kind};
+    if !body.contains("UMSX_Fade") {
+        return body.into();
+    }
+    let Ok(syntax) = Syntax::parse(body) else {
+        return body.into();
+    };
+    let view = ScalarText::new(body);
+    let mut out = String::new();
+    let mut start = 0;
+    for w in syntax.items.windows(16) {
+        if w[0].text != ";" || w[1].text != "UMSX_Fade" {
+            continue;
+        }
+        let matches = |pos: usize, names: &[&str]| {
+            w[pos..pos + names.len()]
+                .iter()
+                .map(|t| t.text)
+                .eq(names.iter().copied())
+        };
+        if !matches(
+            2,
+            &[
+                "(",
+                "DialogControlLastCreated",
+                "(",
+                ")",
+                ",",
+                "PlayerGroupAll",
+                "(",
+                ")",
+                ",",
+            ],
+        ) || w[11].kind != Kind::Number
+            || w[11].text.parse::<f64>() != Ok(0.0)
+            || w[12].text != ","
+            || w[13].kind != Kind::Number
+            || !w[13]
+                .text
+                .parse::<f64>()
+                .is_ok_and(|v| (0.0..=100.0).contains(&v))
+            || !matches(14, &[")", ";"])
+        {
+            continue;
+        }
+        out.push_str(view.slice(start, w[1].start));
+        out.push_str("DialogControlFadeTransparency");
+        start = w[1].end;
+    }
+    if start == 0 {
+        return body.into();
+    }
+    out.push_str(view.slice(start, body.chars().count()));
+    out.into()
+}
+
 pub enum Objects {
     BoardFamilies(Vec<String>),
     PrivateBoards,
@@ -41,12 +101,18 @@ impl Analysis<'_> {
     /// Reparse the actual replay fragment in the project session. A trimmed
     /// builder may have a source span larger than the statements it retains.
     pub fn projected_controls(&mut self, body: &str) -> Result<Publications, Failure> {
+        let body = projection_view(body);
         let source = format!("void ProjectControls(){{\n{body}\n}}");
         let raw = self.worker.tree(self.cache, self.policy, source)?;
         let mut tree = super::decode(&raw)?;
         if !tree["errors"].as_array().is_some_and(Vec::is_empty) {
             return Ok(Publications::default());
         }
+        let slots = if tree["widgets"].get("projectedSlots").is_some() {
+            "projectedSlots"
+        } else {
+            "literalSlots"
+        };
         let mut rows = |key: &str| {
             let Some(v) = tree["widgets"].get_mut(key) else {
                 return Ok(vec![]);
@@ -55,7 +121,7 @@ impl Analysis<'_> {
         };
         Ok(Publications {
             registrations: rows("registrations")?,
-            cells: rows("literalSlots")?,
+            cells: rows(slots)?,
         })
     }
     pub fn objects(&mut self, source: String, kind: Objects) -> Result<Value, Failure> {

@@ -4,8 +4,12 @@ int UMSF75_Type(string recipe,int n) {
     string symbol=StringSub(recipe,n+1,n+1);
     if (symbol=="I") { return c_triggerControlTypeImage; }
     if (symbol=="L") { return c_triggerControlTypeLabel; }
+    if (symbol=="E") { return c_triggerControlTypeEditBox; }
+    if (symbol=="P") { return c_triggerControlTypePortrait; }
+    if (symbol=="G") { return c_triggerControlTypeProgressBar; }
     if (symbol=="B") { return c_triggerControlTypeButton; }
     if (symbol=="M") { return c_triggerControlTypeUnitModel; }
+    if (StringFind("0123456789acdefghjknopqr",symbol,true)>0) { return c_triggerControlTypeButton; }
     return -1;
 }
 
@@ -21,6 +25,45 @@ int UMSF75_Button(string key,int id,int count) {
     return DataTableGetInt(true,UMSW75_Panel(id)+IntToString(count-1));
 }
 
+// A raw progress bar may be configured only for a subset of players.
+// Empty seats inherit native defaults and have no readable geometry.
+void UMSF75_Audience(string key,int id) {
+    int p=1;
+    int seats=1;
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive &&
+            DataTableValueExists(true,"UMS.ui."+IntToString(id)+"."+IntToString(p)+"W")) { seats+=1<<p; }
+        p+=1;
+    }
+    UMS_SaveInt(key+"Audience121",seats);
+}
+
+bool UMSF75_CheckChild(string slot,int child,int parent,int kind,bool before) {
+    int audience;
+    if (kind!=c_triggerControlTypeProgressBar) { return UMSF49_GraphControl(slot,child,parent,kind,before); }
+    audience=UMS_LoadInt(slot+"Audience121");
+    if ((audience&1)==0 || (audience&UMS_LoadInt(slot+"Seats48"))!=audience) { return false; }
+    return UMSF50_SeatPayload(slot,child,kind,before,UMS_LoadInt(slot+"Raw48"),
+        before || (parent>0 && child>0 && DialogControlGetDialog(child)==parent && DialogControlGetType(child)==kind),audience);
+}
+
+bool UMSF75_Anchors(string slot,string key,int site) {
+    int p=1;
+    int target;
+    string rel;
+    string prefix=key+"c75_";
+    while (p<c_maxPlayers) {
+        rel=UMS_LoadString(slot+"u"+IntToString(p)+"rel");
+        if (rel!="") {
+            if (StringLength(rel)<=StringLength(prefix)) { return false; }
+            target=StringToInt(StringSub(rel,StringLength(prefix)+1,StringLength(rel)));
+            if (target<0 || target>=site || rel!=prefix+IntToString(target)) { return false; }
+        }
+        p+=1;
+    }
+    return true;
+}
+
 bool UMSF75_Children(string key,int id,int button,string recipe,int required,int phase) {
     int count=StringLength(recipe);
     int bits=0;
@@ -31,6 +74,10 @@ bool UMSF75_Children(string key,int id,int button,string recipe,int required,int
     string slot;
     string addr=UMSW75_Panel(id);
     bool present=id>0;
+    // Dense draws have one entry per actual child, including repeated
+    // rows. A validated sequence replaces the optional-site bit mask.
+    bool dense=required==-1 || required==-2;
+    if (dense && recipe=="_") { count=0; }
     if (phase==0) {
         if (present) {
             if (id<=0 || !DataTableValueExists(true,addr+"bits")) { return UMSF75_Error(key,phase,"missing publication"); }
@@ -54,25 +101,31 @@ bool UMSF75_Children(string key,int id,int button,string recipe,int required,int
         if (bits!=0 || link!=1 || (phase==2 && (id>0 || button>0))) { return UMSF75_Error(key,phase,"unexpected child"); }
         return true;
     }
-    if (bits<1 || bits>=(1<<count) || (bits&required)!=required) { return UMSF75_Error(key,phase,"invalid sites"); }
+    if (dense) {
+        if (bits!=0 || link!=1) { return UMSF75_Error(key,phase,"invalid dense publication"); }
+    }
+    else if (bits<1 || bits>=(1<<count) || (bits&required)!=required) { return UMSF75_Error(key,phase,"invalid sites"); }
     if (phase==1 && !UMSF49_WindowRecord(key)) { return UMSF75_Error(key,phase,"invalid constructor"); }
     if (phase==2 && (id<=0 || button!=UMSF75_Button(key,id,count) || DataTableGetInt(true,addr+"bits")!=bits || !UMSF49_VerifyWindow(key,id))) {
         return UMSF75_Error(key,phase,"window or event target");
     }
     if (phase==3) { UMSW75_Start(id); }
     while (site<count) {
-        if ((bits&(1<<site))!=0) {
+        if (dense || (bits&(1<<site))!=0) {
             slot=key+"c75_"+IntToString(site);
             kind=UMSF75_Type(recipe,site);
             if (phase==3) {
                 child=UMSX_DialogControlCreate(id,kind);
                 if (child<=0) { return UMSF75_Error(slot,phase,"allocation"); }
-                UMSW75_Publish(id,child,site);
+                if (dense) { DataTableSetInt(true,addr+IntToString(site),child); }
+                else { UMSW75_Publish(id,child,site); }
+                if (required==-2) { UMSX_Key(slot,0,child); }
                 UMSX_Control(slot,child,false);
                 if (DataTableGetString(true,"UMS.VerifyError")!="") { return false; }
             }
             else if (phase==1) {
-                if (UMS_LoadInt(slot+"Raw48")!=kind+2 || !UMSF49_GraphControl(slot,0,0,kind,true)) {
+                if (UMS_LoadInt(slot+"Raw48")!=kind+2 || (required==-2 && !UMSF75_Anchors(slot,key,site)) ||
+                    !UMSF75_CheckChild(slot,0,0,kind,true)) {
                     return UMSF75_Error(slot,phase,"incomplete record");
                 }
             }
@@ -83,12 +136,19 @@ bool UMSF75_Children(string key,int id,int button,string recipe,int required,int
                 }
                 if (phase==0) {
                     UMS_SaveInt(slot+"Raw48",kind+2);
-                    UMSX_StockPosition47(child);
+                    if (required==-2) {
+                        UMSX_Key(slot,0,0);
+                        UMSX_Key(slot,0,child);
+                    }
+                    if (kind==c_triggerControlTypeProgressBar) { UMSF75_Audience(slot,child); }
+                    else { UMSX_StockPosition47(child); }
                     UMSX_Control(slot,child,true);
                 }
                 else {
-                    UMSX_CheckStock47(slot,child);
-                    if (!UMSF49_GraphControl(slot,child,id,kind,false)) { return false; }
+                    // A portrait has no readable default stretch or enable
+                    // flag. Its explicit setters are checked by the portrait recipe.
+                    if (kind!=c_triggerControlTypePortrait) { UMSX_CheckStock47(slot,child); }
+                    if (!UMSF75_CheckChild(slot,child,id,kind,false)) { return UMSF75_Error(slot,phase,"child readback"); }
                 }
             }
         }

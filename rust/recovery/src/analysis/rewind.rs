@@ -6,14 +6,28 @@ use serde_json::json;
 use ums_galaxy::events::rewind::Facts;
 
 impl Analysis<'_> {
-    pub fn rewind_facts(&mut self, source: &str, mut points: Vec<i64>) -> Result<Facts, Failure> {
+    pub fn rewind_facts(&mut self, source: &str, points: Vec<i64>) -> Result<Facts, Failure> {
+        self.rewind_with_placements(source, points, vec![], vec![])
+    }
+
+    pub fn rewind_with_placements(
+        &mut self,
+        source: &str,
+        mut points: Vec<i64>,
+        mut regions: Vec<i64>,
+        mut units: Vec<i64>,
+    ) -> Result<Facts, Failure> {
         points.sort_unstable();
+        regions.sort_unstable();
+        units.sort_unstable();
         self.rewind_query(&[
             Scalar::Text(input(source.to_owned())),
             Scalar::Text(self.frontend.events().into()),
             Scalar::Null,
             Scalar::Null,
             Scalar::Text(literal(&json!(points))),
+            Scalar::Text(literal(&json!(regions))),
+            Scalar::Text(literal(&json!(units))),
         ])
     }
 

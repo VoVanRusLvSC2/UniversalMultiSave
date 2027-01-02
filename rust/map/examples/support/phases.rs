@@ -824,15 +824,18 @@ pub(super) fn verify_with_layouts(
                 format!("UMSF57_SaveVoice(k,{path});"),
             ))
         } else if let Some(facts) = proof(ums_galaxy::transfer::cleanup::TAG) {
-            let kind = facts
-                .split('\t')
-                .nth(1)
-                .filter(|k| matches!(*k, "1" | "2" | "4" | "5"))
-                .ok_or_else(|| invalid(format!("Unknown actor factory for {path}")))?;
-            Some((
-                format!("UMSV47_Save(k,{path});"),
-                format!("UMSV58_Capture(k,{path},{kind});"),
-            ))
+            let owned = match facts.split('\t').nth(1) {
+                Some(kind @ ("1" | "2" | "4" | "5" | "25")) => {
+                    format!("UMSV58_Capture(k,{path},{kind});")
+                }
+                Some("11") => format!("UMSV112_Capture(k,{path});"),
+                Some("12") => format!("UMSV58_Capture(k,{path},1);"),
+                Some("13") => format!("UMSV113_Capture(k,{path},1);"),
+                Some("14") => format!("UMSV113_Capture(k,{path},5);"),
+                Some("15") => format!("UMSV65_Capture(k,{path});"),
+                _ => return Err(invalid(format!("Unknown actor factory for {path}"))),
+            };
+            Some((format!("UMSV47_Save(k,{path});"), owned))
         } else {
             None
         };
@@ -873,6 +876,23 @@ pub(super) fn verify_with_layouts(
                     )));
                 }
                 statement = statement.replace(original, owned);
+            }
+            if *phase != "UMS_AutoSave" {
+                let load = match proof(ums_galaxy::transfer::cleanup::TAG)
+                    .and_then(|s| s.split('\t').nth(1))
+                {
+                    Some("11") => Some("UMSV112_Load"),
+                    Some("13" | "14") => Some("UMSV113_Load"),
+                    Some("15") => Some("UMSV65_Load"),
+                    _ => None,
+                };
+                if let Some(load) = load {
+                    let original = format!("{path}=UMSV47_Load(k);");
+                    if statement.matches(&original).count() != 1 {
+                        return Err(invalid(format!("Missing original actor load {path}")));
+                    }
+                    statement = statement.replace(&original, &format!("{path}={load}(k);"));
+                }
             }
             if !matches_once(phase, &stream(&linked(&statement)?)?) {
                 return Err(invalid(format!(

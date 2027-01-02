@@ -104,6 +104,7 @@ class WorldBindings:
     goals: Collection
     destroyed_all: Collection
     member_goals: Collection = ()
+    window_records: Collection = ()
 
 
 @dataclass(frozen=True)

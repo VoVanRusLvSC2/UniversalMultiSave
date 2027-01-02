@@ -20,6 +20,43 @@ fn batch() -> replay::Batch {
 }
 
 #[test]
+fn initial_shape_requires_a_unique_owned_scalar_and_literal_coordinates() {
+    let mut plan = batch();
+    plan.guard = "stage.run".into();
+    plan.ops.pop();
+    for op in &mut plan.ops {
+        op[1] = if op[0] == "clear" {
+            "stage.run"
+        } else {
+            "stage.pad"
+        }
+        .into();
+    }
+    let keys = HashMap::from([("stage.pad".into(), 55)]);
+    let row = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
+    for invalid in [
+        "initial other.pad rect 1 2 3 4",
+        "initial stage.bad rect 1 2 3 4",
+        "initial stage.pad rect 1 2 3 F()",
+        "initial stage.pad circle 1 2",
+    ] {
+        plan.ops.push(row(invalid));
+        assert!(plan.render(1, &keys, true).is_err());
+        plan.ops.pop();
+    }
+    let init = row("initial stage.pad rect -4 -3 -2 -1");
+    plan.ops.push(init.clone());
+    let code = plan.render(1, &keys, true).unwrap();
+    assert!(code.contains("if (stage.pad==null)"));
+    assert!(!code.contains("stage.pad=null;"));
+    assert_eq!(code.matches("stage.pad=umsbArea1;").count(), 2);
+    assert_eq!(code.matches("RegionGetBoundsMin(umsbArea1)").count(), 2);
+    assert!(code.find("RegionRect(-4,-3,-2,-1)") < code.find("TriggerDestroy(z)"));
+    plan.ops.push(init);
+    assert!(plan.render(1, &keys, true).is_err());
+}
+
+#[test]
 fn independent_factory_and_subscription_order() {
     let plan = batch();
     let code = plan

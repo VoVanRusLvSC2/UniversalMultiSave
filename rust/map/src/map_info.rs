@@ -31,7 +31,7 @@ impl<'a> Reader<'a> {
             return Err("Unsupported MapInfo version.");
         }
         let version = self.word()?;
-        if !matches!(version, 32 | 34 | 39) {
+        if !matches!(version, 32 | 34 | 38 | 39) {
             return Err("Unsupported MapInfo version.");
         }
         self.take(16)?;
@@ -54,7 +54,17 @@ impl<'a> Reader<'a> {
         self.string()?;
         self.blob()?;
         self.take(24)?;
-        if version == 39 {
+        if version == 38 {
+            // Only the observed short header with empty extension fields.
+            // Never scan for a plausible player count in an unknown layout.
+            if self.take(3)? != [0; 3] {
+                return Err("Unsupported MapInfo 38 extension.");
+            }
+            self.take(25)?;
+            if self.take(6)? != [0; 6] {
+                return Err("Unsupported MapInfo 38 extension.");
+            }
+        } else if version == 39 {
             self.string()?;
             self.blob()?;
             self.blob()?;
@@ -120,6 +130,10 @@ mod tests {
             data.extend([0; 1 + 1 + 2 + 2 + 25]);
             data.extend([1, 0, 0, 0, b'Z', 0]);
             data.extend([0; 14]);
+        } else if version == 38 {
+            data.extend([0; 3]);
+            data.extend([0x21; 25]);
+            data.extend([0; 6]);
         } else {
             data.extend([0; 29]);
         }
@@ -132,7 +146,7 @@ mod tests {
     }
     #[test]
     fn versions_and_truncation() {
-        for version in [32, 34, 39] {
+        for version in [32, 34, 38, 39] {
             let data = example(version, &[(0, 0), (7, 1), (3, 2), (2, 1)]);
             assert_eq!(human_slots(&data), Ok(vec![2, 7]));
             for end in 0..data.len() {
@@ -140,6 +154,18 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn short_header_never_scans_past_an_unknown_extension() {
+        let data = example(38, &[(0, 3), (1, 1), (2, 1), (3, 1), (4, 1), (5, 2)]);
+        assert_eq!(human_slots(&data), Ok(vec![1, 2, 3, 4]));
+        let base = data.len() - 6 * 23 - 4 - 34;
+        for index in (0..3).chain(28..34) {
+            let mut other = data.clone();
+            other[base + index] = 1;
+            assert!(human_slots(&other).is_err());
+        }
+    }
+
     #[test]
     fn invalid_rows() {
         for rows in [

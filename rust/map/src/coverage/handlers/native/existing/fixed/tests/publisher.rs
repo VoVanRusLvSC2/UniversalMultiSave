@@ -92,6 +92,26 @@ fn single_void_publisher_and_caller_cursor_are_resolved() {
 }
 
 #[test]
+fn mouse_capture_setter_cannot_publish_or_replace_a_window() {
+    let tail =
+        "libNtve_gf_SetDialogItemAcceptMouse(DialogControlLastCreated(),false,PlayerGroupAll());";
+    let source = SOURCE.replace(
+        "hud=DialogLastCreated();",
+        &format!("hud=DialogLastCreated(); {tail}"),
+    );
+    assert!(accepted(&source));
+    assert!(!accepted(
+        &source.replace(",false,PlayerGroupAll()", ",PlayerGroupAll()")
+    ));
+    assert!(!accepted(
+        &source.replace("DialogControlLastCreated()", "Unknown()")
+    ));
+    assert!(!accepted(
+        &source.replace("DialogControlLastCreated()", "CreateAnother()")
+    ));
+}
+
+#[test]
 fn nested_control_decoration_cannot_escape_or_replace_the_dialog() {
     let source = SOURCE.replace(
         "hud=DialogLastCreated();",

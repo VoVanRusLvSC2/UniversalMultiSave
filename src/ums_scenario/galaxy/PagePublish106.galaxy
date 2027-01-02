@@ -1,0 +1,28 @@
+// A prior page may still be visible on a different seat. Losing such a
+// page would also lose its controls. Do not silently drop it on capture.
+void UMSW106_Previous(int id) {
+    int p=1;
+    if (id<=0) { return; }
+    while (p<c_maxPlayers) {
+        if (DialogIsVisible(id,p)) { DataTableSetBool(true,"UMS.unowned.page106",true); }
+        p+=1;
+    }
+}
+
+int UMSW106_Detach(int id,int child) {
+    if (id>0 && child>0 && DialogControlGetDialog(child)==id) { return c_invalidDialogControlId; }
+    return child;
+}
+
+void UMSW106_Add(int id,int child,int site,string symbol) {
+    string addr=UMSW75_Panel(id);
+    string shape="";
+    if (site==0) { DataTableSetInt(true,addr+"bits",0); }
+    else if (DataTableValueExists(true,addr+"shape")) { shape=DataTableGetString(true,addr+"shape"); }
+    if (id<=0 || child<=0 || DialogControlGetDialog(child)!=id || site!=StringLength(shape)) {
+        DataTableSetBool(true,"UMS.unowned.page106",true);
+        return;
+    }
+    DataTableSetInt(true,addr+IntToString(site),child);
+    DataTableSetString(true,addr+"shape",shape+symbol);
+}

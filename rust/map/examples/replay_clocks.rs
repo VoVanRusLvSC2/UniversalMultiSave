@@ -110,6 +110,12 @@ fn main() -> io::Result<()> {
                 .cloned()
                 .collect(),
             window_clocks: serde_json::from_value(w["clocks"].clone())?,
+            window_records: w["records"]
+                .as_object()
+                .ok_or_else(|| invalid("Missing timer window records"))?
+                .keys()
+                .cloned()
+                .collect(),
             checked_windows: serde_json::from_value(w["checked"].clone())?,
             ..Default::default()
         },

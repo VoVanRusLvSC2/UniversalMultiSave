@@ -269,15 +269,29 @@ impl Analysis<'_> {
         source: String,
         regions: Option<Vec<i64>>,
     ) -> Result<Value, Failure> {
+        self.startup_input_with_points(source, regions, None)
+    }
+
+    pub(super) fn startup_input_with_points(
+        &mut self,
+        source: String,
+        regions: Option<Vec<i64>>,
+        points: Option<&[i32]>,
+    ) -> Result<Value, Failure> {
         let options = if let Some(mut region_ids) = regions {
-            if region_ids.is_empty()
-                || !source.contains("TriggerAddEventUnitRegion")
+            let groups = points.is_some() && source.contains("UnitGroupUnit");
+            if (!groups && (region_ids.is_empty() || !source.contains("TriggerAddEventUnitRegion")))
                 || !source.contains("UnitRefFromUnit")
             {
                 return Ok(json!({}));
             }
             region_ids.sort();
-            literal(&json!({"unitInputs":[1],"RegionFromId":region_ids}))
+            let mut manifest = json!({"unitInputs":[1],"RegionFromId":region_ids});
+            if groups {
+                manifest["groupInputs"] = json!([1]);
+                manifest["PointFromId"] = json!(points);
+            }
+            literal(&manifest)
         } else {
             if !source.contains("TriggerAddEventKeyPressed") || !source.contains("EventKeyPressed")
             {

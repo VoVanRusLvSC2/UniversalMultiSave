@@ -1,8 +1,10 @@
 """Child presence must agree with the parent before capture and rollback."""
+from pathlib import Path
+import sys
 from ums_scenario.fields import generate
 from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.presentation import binding_key
-from ums_scenario.templates import Lifecycle
+from ums_scenario.templates import Lifecycle, galaxy
 from ums_scenario.verification.child_presence import verify_child_presence
 from widget_vm48 import install
 import quickjs
@@ -27,7 +29,78 @@ def check(program, inventory=rows):
     verify_child_presence(stream,pairs(stream),inventory)
 
 check(code)
+startup=rows+["StartupPresence50\tDialog\tgv_menu.lv_window\ttrue",
+              "StartupPresence50\tDialog\tother[i0]\t(i0<3)"]
+marker=f'k="{owner}";'
+guard='if (!UMSF50_StartupPresence(k,gv_menu.lv_window,true)) { return; }'
+start=code.index(marker,code.index("void UMS_AutoSave("))+len(marker)
+guarded=code[:start]+guard+code[start:]
+check(guarded,startup)
+permanent=startup+["StaticChild50\tControl\tgv_menu.lv_button\tgv_menu.lv_window\tc_triggerControlTypeButton\t480\t240"]
+def permanent_child():
+    program=galaxy("StaticChild50")+"\n"+guarded
+    for phase, signature in enumerate(("void UMS_AutoSave(", "bool UMS_AutoCheckFields(", "bool UMSX_Prepare(")):
+        statement=f'k="{child}";'
+        if phase==0:
+            i=program.index(statement,program.index(signature))+len(statement)
+            prefix=""
+        else:
+            i=program.index("\n}",program.index(signature))
+            prefix=statement
+        fail="return;" if phase==0 else "return false;"
+        insert=prefix+f'if(!UMSF50_StaticChild(k,gv_menu.lv_button,c_triggerControlTypeButton,480,240,{phase})){{{fail}}}'
+        if phase==0:
+            insert+='DataTableSetBool(true,"UMS.absoluteMenu."+IntToString(gv_menu.lv_button),true);'
+        program=program[:i]+insert+program[i:]
+    return program
+
+static=permanent_child()
+check(static,permanent)
+for old,new in (("480,240,1","480,240,2"),("480,240,2","480,250,2"),
+                ("UMS.absoluteMenu.","other."),("kind+2","kind+1")):
+    assert old in static
+    try:
+        check(static.replace(old,new),permanent)
+    except ValueError:
+        continue
+    raise AssertionError(old)
+absolute=rows+["AbsoluteLayout47\tControl\tgv_menu.lv_button"]
+layout=code.replace("UMSX_CheckStock47(k,gv_menu.lv_button)", "UMSX_CheckStockLayout47(k,gv_menu.lv_button,true)")
+assert layout!=code
+check(layout,absolute)
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_dialog_routes import verify_stock_panels
+
+def stock(program, inventory):
+    stream=list(tokens(program))
+    return verify_stock_panels(stream,pairs(stream),inventory)
+
+relative_call="UMSX_StockPosition47(gv_menu.lv_button);"
+fixed_call="UMSX_StockLayout47(gv_menu.lv_button,true);"
+fixed=layout.replace(relative_call,fixed_call)
+assert stock(code,rows)==stock(fixed,absolute)==1
 for program,inventory in [
+    (layout,absolute),
+    (fixed,rows),
+    (fixed.replace(fixed_call,fixed_call.replace("true","false")),absolute),
+    (fixed.replace(fixed_call,fixed_call+relative_call),absolute),
+    (code.replace(relative_call,relative_call+fixed_call),rows),
+    (fixed.replace("k,gv_menu.lv_button,true);","k,gv_menu.lv_button,false);"),absolute),
+]:
+    try:
+        stock(program,inventory)
+    except ValueError:
+        continue
+    raise AssertionError("incorrect stock layout mode")
+
+for program,inventory in [
+    (guarded,rows),
+    (code,startup),
+    (guarded.replace(guard,guard.replace("true","false")),startup),
+    (guarded.replace(guard,guard.replace("gv_menu.lv_window","other")),startup),
+    (layout,rows),
+    (code,absolute),
+    (layout.replace("k,gv_menu.lv_button,true","k,gv_menu.lv_button,false"),absolute),
     (code.replace('CheckChildRecord("'+child+'"','CheckChildRecord("'+owner+'"'),rows),
     (code.replace("DialogControlGetDialog(gv_menu.lv_button)!=","DialogControlGetDialog(gv_menu.lv_button)=="),rows),
     (code.replace("UMSF48_CheckChildBinding(k,gv_menu.lv_button,gv_menu.lv_window)",
@@ -49,7 +122,7 @@ vm=quickjs.Context()
 install_slot_checks(vm)
 from widget_vm48 import install_dialog_registry
 install_dialog_registry(vm,builder=True)
-vm.eval("const c_triggerControlTypeButton=2,IntToString=String;")
+vm.eval("const c_triggerControlTypeButton=2,c_triggerControlTypeEditBox=7,IntToString=String;")
 vm.eval("""
 let bank=new Map(),errors=[],payloads=0,reads=0,actual=2;
 let gv_menu={lv_window:2,lv_button:9};

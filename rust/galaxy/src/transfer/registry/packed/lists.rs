@@ -205,6 +205,12 @@ impl Sequence<'_> {
         let after = actions[position..].concat();
         let setters = self.placement.map(String::as_str).unwrap_or_default();
         let code = format!("{prior}{claim}{setters}{after}");
+        // A draw journal observes the published handle before its setters.
+        // Require the very same owner, last-created cursor and list type.
+        let journal = self.parent.filter(|_| self.local).map(|p| {
+            format!("{prior}{claim}UMSO123_Add({p},DialogControlLastCreated(),c_triggerControlTypeListBox);{setters}{after}")
+        });
+        let journal = journal.as_deref().map(lex).transpose()?;
         let raw = format!("{claim}{}", setters.replace("UMSX_", ""));
         let sequence = lex(&code)?;
         let prefix = format!("{path}=");
@@ -245,9 +251,11 @@ impl Sequence<'_> {
                     continue;
                 }
             }
-            if !words[start..].starts_with(&sequence) {
-                continue;
-            }
+            let sequence = match journal.as_ref() {
+                Some(s) if words[start..].starts_with(s) => s,
+                _ if words[start..].starts_with(&sequence) => &sequence,
+                _ => continue,
+            };
             if words
                 .get(start + sequence.len())
                 .is_some_and(|s| ROW_ACTIONS.contains(s))

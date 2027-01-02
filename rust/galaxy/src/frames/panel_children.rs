@@ -15,6 +15,7 @@ pub mod grids;
 #[cfg(test)]
 mod tests;
 pub mod variants;
+pub(crate) use check::once as linked_once;
 pub use check::verify;
 
 pub const PUBLISH: &str = galaxy!("PanelPublish75");
@@ -68,7 +69,7 @@ impl<'a> Program<'a> {
     fn parse(w: Words<'a>) -> Result<Self, String> {
         Ok(Self {
             w,
-            pairs: delimiters(w)?,
+            pairs: crate::packed::paired_delimiters(w)?,
         })
     }
     fn body(&self, name: &str) -> Option<(usize, usize)> {

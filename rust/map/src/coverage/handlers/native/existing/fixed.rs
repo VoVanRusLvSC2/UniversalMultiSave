@@ -227,6 +227,7 @@ impl Existing {
         else {
             return Ok(());
         };
+        facts.menu_handler = module.linking.menu.as_ref().map(|m| m.handler.as_str());
         for (path, width) in captions {
             let Some((parent, slots)) = facts.caption_loop(
                 path,
@@ -255,7 +256,17 @@ impl Existing {
             else {
                 continue;
             };
-            if let Some(window) = facts.prove(&field.path, &sizes, &module.linking.imports) {
+            if let Some((window, aliases)) =
+                facts.classify(&field.path, &sizes, &module.linking.imports)
+            {
+                if !aliases.is_empty() {
+                    if projected.pending_window(&field.path)
+                        && projected.menu_edges(&field.path, window.slots.keys())
+                    {
+                        self.mixed.insert(field.path.clone(), (window, aliases));
+                    }
+                    continue;
+                }
                 if !projected.pending_window(&field.path)
                     && builders.kind(&field.path) == Some("Dialog")
                 {
@@ -616,6 +627,25 @@ impl Existing {
                 [(i, n)] if i == "i0" && field.path.ends_with("[i0]") => n.parse().unwrap_or(0),
                 _ => continue,
             };
+            if field.axes.is_empty()
+                && self.codec(&field.path) == "existing-v1"
+                && !self.checked_children.contains_key(&field.path)
+                && !self.builders.contains(&field.path)
+            {
+                if let Some(child) = facts
+                    .startup_image(&field.path, &fixed, &module.linking.imports)
+                    .or_else(|| {
+                        facts.anonymous_button(
+                            &field.path,
+                            &module.linking.imports,
+                            &module.triggers,
+                        )
+                    })
+                {
+                    self.static_children.insert(field.path.clone(), child);
+                    continue;
+                }
+            }
             if let Some(child) = facts.static_child(&field.path, width, &module.linking.imports) {
                 if self.kind(&child.parent) == Some("Dialog")
                     && !self.builders.contains(&child.parent)
@@ -707,6 +737,43 @@ impl Existing {
             }
         }
         // Projected roots retain their dependency graph and window lookup.
+        // Keep the existing child transfer and its parent checks. Certify the
+        // permanent lifetime only for a complete set under a proven builder.
+        if let Some(menu) = &module.linking.menu {
+            if fixed.contains_key(&menu.window)
+                && self.builders.contains(&menu.window)
+                && menu.buttons.iter().all(|p| {
+                    builders.direct(p)
+                        && !module.linking.sparse.contains(p)
+                        && !schedule.branches.contains_key(p)
+                        && schedule
+                            .fields
+                            .iter()
+                            .any(|f| f.kind == "Control" && f.path == *p && f.axes.is_empty())
+                        && module.linking.widgets.get(p).is_some_and(|c| {
+                            c.parent.as_ref() == Some(&menu.window)
+                                && c.position.is_some()
+                                && c.worker.is_none()
+                                && c.stage.is_none()
+                                && c.built.is_none()
+                                && !c.inherited
+                                && !c.external
+                        })
+                })
+            {
+                for p in &menu.buttons {
+                    self.menu_children.insert(
+                        p.clone(),
+                        StaticChild {
+                            parent: menu.window.clone(),
+                            kind: "c_triggerControlTypeButton",
+                            width: menu.width,
+                            height: menu.height,
+                        },
+                    );
+                }
+            }
+        }
         // Transfer only the presence proof to the route emitting the row.
         for (path, window) in fixed {
             if projected.pending_window(&path) {
@@ -716,6 +783,35 @@ impl Existing {
             }
         }
         Ok(())
+    }
+
+    pub(in super::super) fn menu_button(&self, path: &str) -> bool {
+        self.menu_children.contains_key(path)
+    }
+
+    pub(in super::super) fn guard_menu(
+        &self,
+        row: &Row,
+        mut out: Output,
+    ) -> Result<Output, String> {
+        if let Some(child) = self.menu_children.get(&row.path) {
+            if row.save() {
+                // Only this private menu has a proof of absolute geometry
+                // and no setters other than enabled. Mark the live handle
+                // on cold restore as well as on capture. Shared-parent
+                // static controls have no such guarantee.
+                let mark = format!(
+                    r#"DataTableSetBool(true,"UMS.absoluteMenu."+IntToString({}),true);"#,
+                    row.field
+                );
+                out.code
+                    .insert_str(0, &format!("{}{mark} ", child.capture(row)));
+                child.bind(row, &mut out)?;
+                out.checks.extend(row.begin());
+                out.checks.extend(row.finish(&mark)?);
+            }
+        }
+        Ok(out)
     }
 
     pub(in super::super) fn configure(&self, router: &mut Router) {

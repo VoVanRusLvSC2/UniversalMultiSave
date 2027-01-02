@@ -1,0 +1,90 @@
+// The layout is verified against the constructor before the first
+// replacement. Anonymous and named children share one draw sequence.
+string UMSF101_Mode(string key,int id,int phase) {
+    if (phase!=0) { return UMS_LoadString(key+"mode101"); }
+    if (id<=0) { return "-"; }
+    return DataTableGetString(true,UMSW75_Panel(id)+"mode101");
+}
+
+string UMSF101_Rows(string key,int id,int phase) {
+    if (phase!=0) { return UMS_LoadString(key+"rows101"); }
+    if (id<=0) { return "+"; }
+    return DataTableGetString(true,UMSW75_Panel(id)+"rows101");
+}
+
+bool UMSF101_Layout(string key,int id,int alias,int phase,string mode,string seats,string prefix,string row,int width) {
+    string shape=prefix;
+    int count=StringLength(seats);
+    int i=2;
+    int seat;
+    string digit;
+    string addr=UMSW75_Panel(id);
+    if (count<1 || count>width || StringSub(seats,1,1)!="+") { return UMSF75_Error(key,phase,"roster count"); }
+    if (mode=="-") {
+        if (count!=1) { return UMSF75_Error(key,phase,"empty roster"); }
+        shape="-";
+    }
+    while (i<=count) {
+        digit=StringSub(seats,i,i);
+        seat=StringFind("123456789ABCDEFG",digit,true);
+        if (seat<=0 || seat>=width || seat>=c_maxPlayers || StringFind(seats,digit,true)!=i) {
+            return UMSF75_Error(key,phase,"roster index");
+        }
+        shape+=row;
+        i+=1;
+    }
+    if (phase!=1 && (id!=alias || (id>0)!=(mode!="-"))) {
+        return UMSF75_Error(key,phase,"menu slot binding");
+    }
+    if (phase==0) {
+        UMS_SaveString(key+"mode101",mode);
+        UMS_SaveString(key+"rows101",seats);
+    }
+    if (phase==2 && id>0 && (mode!=DataTableGetString(true,addr+"mode101") ||
+        seats!=DataTableGetString(true,addr+"rows101"))) {
+        return UMSF75_Error(key,phase,"roster readback");
+    }
+    if (shape!=UMSF77_Shape(key,id,phase)) { return UMSF75_Error(key,phase,"roster shape"); }
+    return UMSF77_Grid(key,id,shape,"A",phase);
+}
+
+int UMSF101_Replace(string key,int previous,string mode,string seats) {
+    string addr=UMSW75_Panel(previous);
+    int id=UMSF77_Replace(key,previous);
+    if (DataTableGetString(true,"UMS.VerifyError")!="") { return previous; }
+    if (previous>0) {
+        DataTableValueRemove(true,addr+"mode101");
+        DataTableValueRemove(true,addr+"rows101");
+    }
+    if (id>0) {
+        addr=UMSW75_Panel(id);
+        DataTableSetString(true,addr+"mode101",mode);
+        DataTableSetString(true,addr+"rows101",seats);
+    }
+    return id;
+}
+
+int UMSF101_Row(string seats,int i) {
+    if (i<1 || i>16) { return -1; }
+    return StringFind(seats,StringSub("123456789ABCDEFG",i,i),true)-2;
+}
+
+int UMSF101_Cell(int id,int site) {
+    if (site<0 || id<=0) { return c_invalidDialogControlId; }
+    return DataTableGetInt(true,UMSW75_Panel(id)+IntToString(site));
+}
+
+// A shorter replacement may leave setter-only slots pointing to an old
+// hidden window. Never discard an unrelated, live or still-visible child.
+bool UMSF101_Retired(int child,int parent) {
+    int old;
+    int p=1;
+    if (child<=0 || parent<=0) { return false; }
+    old=DialogControlGetDialog(child);
+    if (old<=0 || old==parent || !DataTableGetBool(true,UMSW75_Panel(old)+"retired101")) { return false; }
+    while (p<c_maxPlayers) {
+        if (DialogIsVisible(old,p)) { return false; }
+        p+=1;
+    }
+    return true;
+}

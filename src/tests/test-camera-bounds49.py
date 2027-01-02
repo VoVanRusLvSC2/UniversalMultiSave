@@ -72,6 +72,17 @@ def audit(text):
     stream=list(tokens(text))
     verify(stream,pairs(stream),report.splitlines())
 audit(packed)
+stream=list(tokens(packed))
+links=pairs(stream)
+stage=["CameraStage49\t3\tPer-player checkpoint"]
+verify(stream,links,stage)
+verify(stream,links,stage+report.splitlines())
+for rows in ([],stage*2,["CameraStage49\t2"],stage+["CameraBounds49\t2"]):
+    try:
+        verify(stream,links,rows)
+    except ValueError:
+        continue
+    raise AssertionError(rows)
 audit(packed.replace("void UMS49_CameraSetBounds", "int[17] sceneIds;\nvoid UMS49_CameraSetBounds"))
 for token in ("UMS49_CameraSetBounds(Group(),Current()", "UMS49_CameraIO(true)", "mode==3", "UMSX_Bind(18,", "UMS49_CameraIO(false)"):
     try:

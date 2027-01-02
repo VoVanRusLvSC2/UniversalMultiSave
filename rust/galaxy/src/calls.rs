@@ -50,6 +50,11 @@ impl<'s> Syntax<'s> {
         Ok(Self { items, closes })
     }
 
+    /// Return the matching close only for a complete opening delimiter.
+    pub fn closing_token(&self, open: usize) -> Option<usize> {
+        self.closes.get(open).copied().filter(|&close| close > open)
+    }
+
     /// A Recovery statement can extend into trailing comment trivia. Confirm
     /// both ends against the original tokens before splicing either document.
     pub fn statement_end(&self, start: usize, end: usize, name: &str) -> Result<usize, String> {

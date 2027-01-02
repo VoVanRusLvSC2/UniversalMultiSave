@@ -20,7 +20,7 @@ pub(super) fn signature(writes: usize, workers: &[Worker]) -> String {
     result
 }
 
-fn function(tree: &Tree, site: usize) -> Option<(usize, usize, u32)> {
+pub(super) fn function(tree: &Tree, site: usize) -> Option<(usize, usize, u32)> {
     let w = tree.w;
     for start in (4..site).rev() {
         if w[start] != "{" || tree.pairs[start] <= site {
@@ -209,7 +209,6 @@ actor UMSV63_Finish(actor current,actor localEffect,string msg);
             ("UMSV63_Field", 3),
             ("UMSV63_Check", 3),
             ("UMSV63_Owner", 5),
-            ("UMSV63_Finish", 2 + owners.len()),
         ] {
             if w.iter().filter(|v| **v == symbol).count() != count {
                 return Err(format!("Unexpected use of {symbol}"));

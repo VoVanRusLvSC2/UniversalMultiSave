@@ -91,13 +91,48 @@ fn verify_transfer(
     Ok(())
 }
 
+// The parent may still be missing unrelated decoration. Require the exact
+// projected factory and a dense, identical owner axis for this reference.
+fn owners(
+    targets: &[String],
+    child: &str,
+    parent: &str,
+    report: &[String],
+) -> Option<Vec<(String, String)>> {
+    let edge = format!("WindowEdge49\tControl\t{child}\t{parent}\t{parent}");
+    let live = format!("LiveOwnerCheck\tControl\t{child}\t{parent}");
+    let root = format!("WindowRoot49\tDialog\t{parent}\t");
+    if report.iter().filter(|s| **s == edge).count() != 1
+        || report.iter().filter(|s| **s == live).count() != 1
+        || report.iter().filter(|s| s.starts_with(&root)).count() != 1
+    {
+        return None;
+    }
+    let mut result = vec![];
+    for target in targets {
+        if target == child && !parent.contains('[') {
+            result.push((target.clone(), parent.to_string()));
+        } else if let Some((head, index)) =
+            target.strip_suffix(']').and_then(|s| s.rsplit_once('['))
+        {
+            if format!("{head}[i0]") == child && index.parse::<usize>().ok()?.to_string() == index {
+                result.push((
+                    target.clone(),
+                    parent.replace("[i0]", &format!("[{index}]")),
+                ));
+            }
+        }
+    }
+    (!result.is_empty()).then_some(result)
+}
+
 impl ui::Routes {
     pub(in super::super) fn certify_delayed(
         &self,
         module: &Module,
         dialogs: &Dialogs,
         pipeline: &Pipeline<'_>,
-        body: &Program,
+        body: &mut Program,
         report: &mut Vec<String>,
     ) -> Result<(), String> {
         let schedule = pipeline.schedule;
@@ -118,6 +153,7 @@ impl ui::Routes {
                 continue;
             };
             let mut complete = true;
+            let mut guards = vec![];
             for (child, field) in children {
                 let parent = match self.codec(module, child) {
                     "projected" => self.projected.button_parent(child),
@@ -145,7 +181,6 @@ impl ui::Routes {
                     break;
                 };
                 if !approved(report, "Control", child)
-                    || !approved(report, "Dialog", parent)
                     || !matches!((before(parent),before(child)),(Some(p),Some(c)) if p<c)
                     || (!window.axes.is_empty() && window.axes != field.axes)
                     || [child, parent].iter().any(|p| {
@@ -155,11 +190,34 @@ impl ui::Routes {
                     complete = false;
                     break;
                 }
+                if !approved(report, "Dialog", parent) {
+                    if self.codec(module, child) != "projected"
+                        || !self.projected.pending_window(parent)
+                    {
+                        complete = false;
+                        break;
+                    }
+                    let Some(identities) = owners(targets, child, parent, report) else {
+                        complete = false;
+                        break;
+                    };
+                    guards.extend(identities);
+                }
                 // Dialogs::verify already confirmed all scalar builder phases.
                 if dialogs.get(parent).is_none() {
                     verify_transfer(window, pipeline, body, step)?;
                 }
                 verify_transfer(field, pipeline, body, step)?;
+            }
+            if complete && !guards.is_empty() {
+                let key = ums_galaxy::keys::binding_key(path, "Control");
+                for (button, parent) in guards {
+                    body.readback
+                        .push(ums_galaxy::transfer::clicks::owner_guard(
+                            &key, &button, &parent,
+                        ));
+                    report.push(format!("ChoiceOwner52\t{path}\t{button}\t{parent}"));
+                }
             }
             report.push(if complete {
                 format!("Supported\tControl\t{path}\tComparison-only click. All {} targets, parent transfers and post-layout equality set checked.",targets.len())
@@ -186,6 +244,30 @@ mod tests {
                 .into_iter()
                 .map(|n| ("i0".into(), n.to_string()))
                 .collect(),
+        }
+    }
+
+    #[test]
+    fn projected_clicks_need_the_exact_live_owner_and_factory() {
+        let targets = vec!["buttons[2]".into(), "other".into(), "buttons[1]".into()];
+        let child = "buttons[i0]";
+        let parent = "menus[i0]";
+        let lines = vec![
+            format!("WindowEdge49\tControl\t{child}\t{parent}\t{parent}"),
+            format!("LiveOwnerCheck\tControl\t{child}\t{parent}"),
+            format!("WindowRoot49\tDialog\t{parent}\t1"),
+        ];
+        assert_eq!(
+            owners(&targets, child, parent, &lines).unwrap(),
+            vec![
+                ("buttons[2]".into(), "menus[2]".into()),
+                ("buttons[1]".into(), "menus[1]".into())
+            ]
+        );
+        for i in 0..3 {
+            let mut bad = lines.clone();
+            bad[i] = bad[i].replace("menus[i0]", "menus[1]");
+            assert!(owners(&targets, child, parent, &bad).is_none());
         }
     }
 

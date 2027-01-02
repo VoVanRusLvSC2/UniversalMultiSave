@@ -59,7 +59,9 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
     guards = core.builder_guards(report, raw)
     if guards is None and not children:
         return
-    facts = linked_widgets((cursor_tree or index(source))["widgets"], includes, guarded=guards or set())
+    parents={p: item[0] for p, item in children.items()}
+    facts = linked_widgets((cursor_tree or index(source))["widgets"], includes,
+                           guarded=guards or set(), children=parents)
     from .staged_children import staged_edges, pending_slots
     import json
     pending_slots(source, facts, report)
@@ -69,18 +71,19 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
     def encode(data):
         return json.dumps(data, separators=(",", ":"))
     data = dict(
-        raw=raw, children={p: item[0] for p, item in children.items()}, external=includes,
+        raw=raw, children=parents, external=includes,
         excluded=ui_excluded, fields={p: [(var, str(size)) for var, size in dims] for p, _, dims in rows if dims},
         retained={(parent, path) for parent, item in (retained or {}).items() for path in item[2]},
         edges=staged_edges(staged or {}) if triggers else [], triggers=triggers or {},
         scroll={p: list(map(str, v)) for p,v in (scroll or {}).items()},
     )
-    edits, records, built, grids, anchors, inherited, samples, journals, scrolling = (
+    edits, records, built, grids, anchors, inherited, samples, journals, scrolling, absolute = (
         core.builder_controls(report, graph, facts, data))
     for i, value in edits:
         report[i] = value
     report.extend(records)
     graph.built.update(built)
+    graph.absolute_layouts.update(absolute)
     graph.grid_anchors.update(grids)
     graph.builder_anchors.update(anchors)
     graph.inherited_labels.update(inherited)

@@ -39,9 +39,19 @@ pub(super) fn click<'a>(
     Some(())
 }
 
-pub(super) fn once(w: Words, text: &str) -> Result<(), String> {
+pub(crate) fn once(w: Words, text: &str) -> Result<(), String> {
     let needle = tokens(text)?;
-    if single(positions(w, &needle)).is_none() {
+    let mut hits = positions(w, &needle).take(2).count();
+    // The host can instrument dynamic table keys when linking map helpers.
+    // Accept exactly one complete version, never a mixture of both.
+    if text.contains("DataTableSet") {
+        let linked = crate::presentation::rewrite(text, crate::presentation::Pass::Table)?;
+        let packed = tokens(&linked)?;
+        if packed != needle {
+            hits += positions(w, &packed).take(2).count();
+        }
+    }
+    if hits != 1 {
         return Err(format!(
             "Missing or duplicate panel instruction {}",
             text.lines().next().unwrap_or_default()
@@ -55,7 +65,7 @@ pub fn verify(words: Words, rows: &[String]) -> Result<(), String> {
         .iter()
         .filter(|s| s.split('\t').next() == Some(TAG))
         .collect::<Vec<_>>();
-    let (variants, sites) = super::variants::verify(words, rows)?;
+    let (variants, starts, sites) = super::variants::verify(words, rows)?;
     let grids = super::grids::verify(words, rows)?;
     if entries.is_empty() && variants == 0 && grids == 0 {
         if words
@@ -119,10 +129,7 @@ pub fn verify(words: Words, rows: &[String]) -> Result<(), String> {
     }
     let forward = usize::from(variants > 0);
     for (name, total) in [
-        (
-            "UMSW75_Start",
-            entries.len() + 2 + variants + forward + grids,
-        ),
+        ("UMSW75_Start", entries.len() + 2 + starts + forward + grids),
         ("UMSW75_Publish", publications + 2 + sites + forward + grids),
         ("UMSF75_Replace", entries.len() + 1 + variants),
         (

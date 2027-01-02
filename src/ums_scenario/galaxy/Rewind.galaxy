@@ -14,10 +14,25 @@ UMSR_Stop();
 unit $slot;
 // @initial
     $slot=UnitFromId($id);
+// @pair_slots
+unit $slot;
+unit $slotCenter;
+// @pair_initial
+    $slot=UnitFromId($id);
+    $slotCenter=UnitFromId($other);
+// @pair_listener
+    u=UMS_Placed($id);
+    center=UMS_Placed($other);
+    if (u!=null && center!=null && (u!=$slot || center!=$slotCenter) && $target!=null) {
+        TriggerAddEventUnitRange($target,UnitRefFromUnit(u),center, $filters);
+        $slot=u;
+        $slotCenter=center;
+    }
 // @rebind
 // Keep the initial event binding when a placed object survived the rewind.
 void UMSR_Rebind() {
     unit u;
+    unit center;
 $rows
 }
 // @listener

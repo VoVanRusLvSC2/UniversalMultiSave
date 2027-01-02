@@ -9,6 +9,7 @@ mod panels;
 mod variants;
 pub(super) use fixed::Window;
 use std::collections::BTreeMap;
+use ums_galaxy::transfer::seat_windows::stream::links;
 use ums_galaxy::{
     calls::Syntax,
     inventory::domains::root,
@@ -18,7 +19,17 @@ use ums_galaxy::{
 
 #[derive(Default)]
 pub(super) struct Existing {
+    pub(super) pinned: BTreeMap<String, ums_galaxy::transfer::seat_windows::stream::pin::Pin>,
+    pub(super) episodes: Names,
+    pub(super) drawings: BTreeMap<String, String>,
+    pub(super) references: BTreeMap<String, links::Link>,
+    pub(super) anonymous_rows: Names,
     grids: BTreeMap<String, ums_galaxy::frames::panel_children::grids::Grid>,
+    pub(super) suspended: Vec<ums_galaxy::frames::panel_children::grids::suspended::Window>,
+    portraits: Vec<ums_galaxy::frames::panel_children::grids::portrait::Portrait>,
+    boards: Vec<ums_galaxy::frames::panel_children::grids::boards::Board>,
+    pages: Vec<ums_galaxy::frames::panel_children::grids::pages::Pages>,
+    pub(super) delayed: Vec<ums_galaxy::frames::panel_children::grids::delayed::Item>,
     variants: BTreeMap<String, ums_galaxy::frames::panel_children::variants::Family>,
     panels: BTreeMap<String, ums_galaxy::frames::panel_children::Panel>,
     events: BTreeMap<String, ums_galaxy::transfer::event_cursor::Event>,
@@ -28,8 +39,10 @@ pub(super) struct Existing {
     checked_children: BTreeMap<String, owners::Child>,
     handles: BTreeMap<String, &'static str>,
     fixed: BTreeMap<String, fixed::Window>,
+    mixed: BTreeMap<String, (fixed::Window, BTreeMap<usize, String>)>,
     grid: BTreeMap<String, fixed::GridCell>,
     static_children: BTreeMap<String, fixed::StaticChild>,
+    menu_children: BTreeMap<String, fixed::StaticChild>,
     pub(super) builders: Names,
 }
 
@@ -215,7 +228,7 @@ impl Existing {
             out.events = ums_galaxy::transfer::event_cursor::collect(
                 out.handles
                     .iter()
-                    .filter(|(p, k)| **k == "Control" && !out.checked_children.contains_key(*p))
+                    .filter(|(p, k)| **k == "Control" && out.checked_child(p).is_none())
                     .map(|(p, _)| p.as_str()),
                 source,
                 &tree,
@@ -229,7 +242,7 @@ impl Existing {
                     **k == "Control"
                         && out.codec(p) == "existing-v1"
                         && !out.builders.contains(*p)
-                        && !out.checked_children.contains_key(*p)
+                        && out.checked_child(p).is_none()
                 })
                 .map(|(p, _)| p.as_str()),
             m.effect_sources(),
@@ -239,8 +252,49 @@ impl Existing {
     pub(super) fn kind(&self, path: &str) -> Option<&str> {
         self.handles.get(path).copied()
     }
+    pub(super) fn drawing_candidate(&self, path: &str) -> bool {
+        !self.builders.contains(path)
+            && !self.menu_children.contains_key(path)
+            && !self.static_children.contains_key(path)
+            && !self.fixed.contains_key(path)
+            && !self.mixed.contains_key(path)
+            && self.checked_child(path).is_none()
+            && (self.codec(path) == "existing-v1"
+                || self
+                    .suspended
+                    .iter()
+                    .any(|w| w.fields().any(|f| f == path) && !w.exclusive(path)))
+    }
+    pub(super) fn retained_owner(&self, path: &str) -> bool {
+        self.fixed.contains_key(path)
+    }
     pub(super) fn codec(&self, path: &str) -> &'static str {
-        if self.grids.contains_key(path) {
+        if self.pinned.contains_key(path) {
+            return "startup-cells-128";
+        }
+        if self.episodes.contains(path) {
+            return "worker-draw-127";
+        }
+        if self.drawings.contains_key(path) || self.references.contains_key(path) {
+            return "draw-reference-125";
+        }
+        if let Some(board) = self.boards.iter().find(|b| b.fields().any(|f| f == path)) {
+            if board.nested() {
+                "panel-roster-103"
+            } else {
+                "replaced-roster-101"
+            }
+        } else if let Some(item) = self.delayed.iter().find(|r| r.field() == path) {
+            item.codec()
+        } else if self.pages.iter().any(|g| g.manages(path)) {
+            "page-cell-106"
+        } else if self.list(path).is_some() {
+            "dynamic-list-105"
+        } else if self.portraits.iter().any(|p| p.fields().contains(&path)) {
+            "portrait-surface-98"
+        } else if self.suspended.iter().any(|w| w.fields().any(|f| f == path)) {
+            "suspended-window-97"
+        } else if self.grids.contains_key(path) {
             "slot-grid-77"
         } else if self.variants.contains_key(path) {
             "slot-variants-76"
@@ -274,6 +328,28 @@ impl Existing {
         }
         lines.push(VALIDATE.into());
         self.panel_helpers(lines);
+        if !self.pinned.is_empty() {
+            use ums_galaxy::transfer::seat_windows::stream::pin;
+            super::install_helper(
+                lines,
+                include_str!("../../../../../../src/ums_scenario/galaxy/GraphControl49.galaxy"),
+            );
+            if self.pinned.values().any(pin::Pin::mixed) {
+                super::install_helper(lines, links::RUNTIME);
+            }
+            super::install_helper(lines, pin::RUNTIME);
+            lines.extend(self.pinned.values().map(pin::Pin::code));
+        }
+        if !self.references.is_empty() {
+            super::install_helper(lines, links::RUNTIME);
+            lines.extend(self.references.values().map(links::Link::code));
+        }
+        if !self.delayed.is_empty() {
+            super::install_helper(
+                lines,
+                ums_galaxy::frames::panel_children::grids::delayed::RUNTIME,
+            );
+        }
         if self
             .checked_children
             .keys()
@@ -281,7 +357,7 @@ impl Existing {
         {
             lines.push(owners::GUARD.into());
         }
-        if !self.static_children.is_empty() {
+        if !self.static_children.is_empty() || !self.menu_children.is_empty() {
             fixed::StaticChild::install(lines);
         }
         self.install_fixed(lines);
@@ -306,6 +382,9 @@ impl Existing {
                 || self.variants.contains_key(&f.path)
                 || self.grids.contains_key(&f.path)
                 || self.rosters.contains_key(&f.path)
+                || self.drawings.contains_key(&f.path)
+                || self.episodes.contains(&f.path)
+                || self.replaced_builder(&f.path)
             {
                 continue;
             }
@@ -319,8 +398,91 @@ impl Existing {
         if self.kind(&row.path) != Some(row.kind.as_str()) {
             return Err(format!("Missing existing UI origin for {}", row.path));
         }
+        if self.episodes.contains(&row.path) {
+            return Ok(Output::default());
+        }
+        if let Some(verdict) = self.drawings.get(&row.path) {
+            // Standalone artwork is allocated and verified by Stream in
+            // the ordered phases. A second graph factory would register
+            // an owner with no graph edges and could replace that handle.
+            let mut out = surface::Dialog::default().emit(plan, row)?;
+            if row.phase == Phase::Save {
+                out.report.push(verdict.clone());
+            }
+            return Ok(out);
+        }
+        if let Some(pin) = self.pinned.get(&row.path) {
+            let mut out = Output::default();
+            match row.phase {
+                Phase::Save => {
+                    out.code = pin.call(0);
+                    out.checks.extend(row.begin());
+                    out.checks.extend(row.finish(&pin.call(1))?);
+                    out.readback.extend(row.begin());
+                    out.readback.extend(row.finish(&pin.call(3))?);
+                    out.report.extend([pin.note(), pin.verdict()]);
+                }
+                Phase::Prepare => out.code = pin.call(2),
+                Phase::Refresh => out.code = surface::refresh(row, index),
+                Phase::Restore => (),
+            }
+            return Ok(out);
+        }
+        if let Some(link) = self.references.get(&row.path) {
+            let mut out = Output::default();
+            match row.phase {
+                Phase::Save => {
+                    out.code = link.call(0);
+                    out.checks.extend(row.begin());
+                    out.checks.extend(row.finish(&link.call(1))?);
+                    out.readback.extend(row.begin());
+                    out.readback.extend(row.finish(&link.call(3))?);
+                    out.report.extend([link.note(), link.verdict()]);
+                }
+                Phase::Prepare => out.code = link.call(2),
+                Phase::Refresh => out.code = surface::refresh(row, index),
+                Phase::Restore => (),
+            }
+            return Ok(out);
+        }
+        if let Some(run) = self.delayed.iter().find(|r| r.field() == row.path) {
+            return grids::delayed_step(run, row, index);
+        }
+        if let Some(page) = self.pages.iter().find(|g| g.manages(&row.path)) {
+            return grids::page_step(page, row, index);
+        }
+        if let Some(list) = self.list(&row.path) {
+            return grids::list_step(list, row, index);
+        }
+        if let Some(board) = self
+            .boards
+            .iter()
+            .find(|b| b.fields().any(|f| f == row.path))
+        {
+            return grids::board_step(board, row, index);
+        }
+        if let Some(portrait) = self
+            .portraits
+            .iter()
+            .find(|p| p.fields().contains(&row.path.as_str()))
+        {
+            return grids::portrait_step(portrait, row, index);
+        }
+        if let Some(window) = self
+            .suspended
+            .iter()
+            .find(|w| w.fields().any(|f| f == row.path))
+        {
+            return grids::suspended_step(window, row, index);
+        }
         if let Some(grid) = self.grids.get(&row.path) {
-            return grids::step(grid, row, index);
+            let coordinator = grid.layered()
+                && self
+                    .grids
+                    .iter()
+                    .find(|(k, g)| g.layered() && **k == g.window)
+                    .is_some_and(|(k, _)| k == &row.path);
+            return grids::step(grid, row, index, coordinator);
         }
         if let Some(panel) = self.variants.get(&row.path) {
             return variants::step(panel, row, index);

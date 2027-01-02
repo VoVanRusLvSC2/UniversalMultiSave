@@ -3,6 +3,7 @@
 mod captions;
 use super::{ui, Module};
 use std::collections::{BTreeMap, HashSet};
+use ums_galaxy::transfer::provider_clock::group;
 use ums_galaxy::{
     frames::registrations::patch,
     keys::binding_key,
@@ -48,7 +49,8 @@ pub(super) struct Linked {
     pub signatures: Vec<String>,
     pub readback: Vec<String>,
     windows: BTreeMap<String, (String, [usize; 3])>,
-    captions: BTreeMap<String, String>,
+    pub(super) captions: BTreeMap<String, String>,
+    cohort: Vec<group::Member>,
 }
 
 fn symbol(path: &str) -> String {
@@ -169,7 +171,68 @@ impl Linked {
                 guards.push((call[0].start, call[0].end, observer));
             }
             let watched = !guards.is_empty() && guards.len() == row.5.len();
-            prelude.push_str(&out.publish(m, schedule, ui, row, &items, row.4[2] == 0 || watched));
+            let mut published = out.publish(m, schedule, ui, row, &items, row.4[2] == 0 || watched);
+            if watched
+                && row.4[2] == row.5.len()
+                && row.4[1] <= 1
+                && out.captions.len() == 1
+                && m.linking.provider_windows.len() == 1
+            {
+                let caption = out.captions.keys().next().unwrap();
+                let fields = schedule
+                    .fields
+                    .iter()
+                    .filter_map(|f| {
+                        let p = &f.path;
+                        if !matches!(f.kind.as_str(), "Control" | "Dialog")
+                            || ui.codec(m, p) != "external"
+                            || schedule.live.contains(p)
+                            || schedule.images.contains(p)
+                            || schedule.branches.contains_key(p)
+                        {
+                            return None;
+                        }
+                        let width = match f.axes.as_slice() {
+                            [] => 1,
+                            [(a, n)] if a == "i0" && p.ends_with("[i0]") => n.parse().ok()?,
+                            _ => return None,
+                        };
+                        Some((p.clone(), (f.kind.clone(), width)))
+                    })
+                    .collect();
+                let mut proofs = m.linking.provider_scripts.iter().filter_map(|source| {
+                    group::inspect(source, entry, row.4[0], field, caption, &fields)
+                });
+                if let Some(proof) = proofs.next().filter(|_| proofs.next().is_none()) {
+                    let key = binding_key(field, "Dialog");
+                    let caption_key = binding_key(caption, "Control");
+                    let mut adopt = String::new();
+                    prelude.push_str(group::RUNTIME);
+                    prelude.push('\n');
+                    for member in &proof.members {
+                        prelude.push_str(&member.code());
+                        prelude.push('\n');
+                        adopt += &format!("{}Adopt();\n", member.name());
+                        out.readback.push(format!(
+                            "    if (!{}Window(3)) {{ return false; }}",
+                            member.name()
+                        ));
+                        out.signatures.push(member.note());
+                    }
+                    let guard = group::guard(&key, &caption_key);
+                    published=published.replace(&format!("int umsp51{key}Epoch=-1;"),&format!("int umsp131{key}Fault=-1;\nint umsp51{key}Epoch=-1;"))
+                        .replace(&format!("umsp51{key}Publishing=epoch;"),&format!("if (umsp51{key}Epoch==epoch || umsp51{key}PeerEpoch==epoch) {{ umsp131{key}Fault=epoch; }}\n    umsp51{key}Publishing=epoch;"))
+                        .replace(&format!("umsp51{key}Id={field};"),&format!("umsp51{key}Id={field};\n        {adopt}"))
+                        // Preflight once, before the first identity test. The second test
+                        // checks the result of a deferred publication.
+                        .replacen(&format!("if (!UMSP51{key}Identity())"),&format!("{guard}\n    if (!UMSP51{key}Identity())"),1)
+                        .replace("@estimate","false");
+                    out.signatures
+                        .push(format!("Ordered dependency 131 {:?}", proof.order));
+                    out.cohort = proof.members;
+                }
+            }
+            prelude.push_str(&published.replace("@estimate", "true"));
             prelude.push('\n');
             if watched {
                 edits.extend(guards);
@@ -192,6 +255,10 @@ impl Linked {
         router
             .widgets
             .provider_windows
+            .extend(self.cohort.iter().map(|m| (m.path.clone(), m.name())));
+        router
+            .widgets
+            .provider_windows
             .extend(self.captions.clone());
         router.widgets.provider_windows.extend(
             self.windows
@@ -206,6 +273,32 @@ impl Linked {
         body: &Program,
     ) -> Result<Vec<String>, String> {
         let mut report = vec![];
+        for m in &self.cohort {
+            let name = m.name();
+            let axes = if m.path.ends_with("[i0]") {
+                vec![("i0".into(), m.width.to_string())]
+            } else {
+                vec![]
+            };
+            for (phase, id) in [(Phase::Save, 0), (Phase::Prepare, 2)] {
+                let row = pipeline.plan.row(&m.path, &m.kind, axes.clone(), phase)?;
+                let condition = if axes.is_empty() { "" } else { "i0==0 && " };
+                let expected = Output {
+                    code: format!("if ({condition}!{name}Window({id})) {{ return; }}"),
+                    ..Default::default()
+                };
+                if !body.confirms(pipeline, &row, &expected)? {
+                    return Err(format!("Missing publication pass {}", m.path));
+                }
+            }
+            if !body
+                .checks
+                .contains(&format!("    if (!{name}Window(1)) {{ return false; }}"))
+            {
+                return Err("Lost publication preflight".into());
+            }
+            report.extend([m.note(), m.verdict()]);
+        }
         let windows = self.windows.iter().map(|(f, (s, c))| (f, s, Some(*c)));
         let captions = self.captions.iter().map(|(f, s)| (f, s, None));
         for (field, symbol, counts) in windows.chain(captions) {
@@ -233,7 +326,9 @@ impl Linked {
             {
                 return Err(format!("Missing external dialog validation {field}"));
             }
-            if let Some(counts) = counts {
+            if !self.cohort.is_empty() {
+                report.push(group::ordered(role, field));
+            } else if let Some(counts) = counts {
                 report.push(verdict(field, counts));
             } else {
                 report.push(format!("Partial\tControl\t{field}\tProvider caption. Checked publication, parent, per-seat flags, position and caption journal. Cross-epoch layer order and rendered text unverified."));

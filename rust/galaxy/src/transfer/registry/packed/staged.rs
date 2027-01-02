@@ -91,18 +91,78 @@ impl Positions {
 
 fn inheritance(words: &[&str], rows: &[String], plans: &[Record]) -> Check<()> {
     let resets = collect::<3>(rows, "StagedInheritance49")?;
+    let retired = collect::<4>(rows, "RetiredCaption86")?;
+    let clocks = collect::<4>(rows, "ClockCaption87")?;
+    let total = resets.len() + retired.len() + clocks.len();
     if words.iter().filter(|w| **w == "UMSF49_ResetLabel").count()
-        != resets.len() + usize::from(!resets.is_empty())
+        != total + usize::from(total != 0)
     {
         return Err("Unmatched staged inheritance bindings".into());
     }
-    if resets.is_empty() {
+    if total == 0 {
         return Ok(());
     }
     if count(words, galaxy!("StagedInheritance49"))? != 1 {
         return Err("Missing or altered staged inheritance recovery".into());
     }
     let mut seen = HashSet::new();
+    if !retired.is_empty() || !clocks.is_empty() {
+        let ends = endpoints(words)?;
+        let index = Bodies::new(words, &ends);
+        for (clock, [kind, child, parent, worker]) in retired
+            .into_iter()
+            .map(|r| (false, r))
+            .chain(clocks.into_iter().map(|r| (true, r)))
+        {
+            let k = binding_key(child, "Control");
+            let reset = format!(r#"k="{k}";{child}=UMSF49_ResetLabel(k,{child},{parent});"#);
+            let clear = format!("{child}=c_invalidDialogControlId;{parent}=c_invalidDialogId;");
+            let history = format!("FamilyHistory50\tDialog\t{parent}\t{child}\t");
+            let proof = format!(
+                "BuilderControl49\tControl\t{child}\t{parent}\tc_triggerControlTypeLabel\tChild\t"
+            );
+            let body = index.get(worker)?;
+            let valid = if clock {
+                let id = binding_key(parent, "Dialog");
+                let owner =
+                    format!(r#"{parent}=UMSF50_Publish("{id}",{parent},DialogLastCreated());"#);
+                let claim = format!("{child}=DialogControlLastCreated();");
+                let family = index.get(&format!("UMSX_UI{id}"))?;
+                let single = index.get(&format!("UMSX_Child{k}"))?;
+                let from = locate(body, &owner)?.ok_or("Missing caption window")?;
+                let to = locate(body, &claim)?.ok_or("Missing caption binding")?;
+                let creation = body.get(from..to).ok_or("Caption precedes its window")?;
+                count(body, &owner)? == 1
+                    && count(body, &claim)? == 1
+                    && count(creation, "TextTimeFormat(StringToText(")? == 1
+                    && !creation.iter().any(|op| {
+                        matches!(
+                            *op,
+                            "Wait" | "UMSW_Sleep" | "uwHandoffResume" | "TriggerExecute"
+                        )
+                    })
+                    && [family, single].into_iter().all(|factory| {
+                        let Some(end) = locate(factory, &claim).ok().flatten() else {
+                            return false;
+                        };
+                        !factory.contains(&"TextTimeFormat")
+                            && count(factory, &claim) == Ok(1)
+                            && count(&factory[..end], r#"StringToText("")"#) == Ok(1)
+                    })
+            } else {
+                worker.starts_with("UMSW_Run") && count(body, &clear)? == 1
+            };
+            if kind != "Control"
+                || !seen.insert(child)
+                || !valid
+                || count(words, &reset)? != 1
+                || rows.iter().filter(|r| r.starts_with(&history)).count() != 1
+                || rows.iter().filter(|r| r.starts_with(&proof)).count() != 1
+            {
+                return Err(format!("Invalid retired caption {child}"));
+            }
+        }
+    }
     for [kind, child, parent] in resets {
         let k = binding_key(child, "Control");
         let call = format!(r#"k="{k}";{child}=UMSF49_ResetLabel(k,{child},{parent});"#);
@@ -268,6 +328,84 @@ pub fn verify(words: &[&str], rows: &[String], built: &Parents) -> Check<()> {
         verify_one(&index, plan, &positions)?;
     }
     Ok(())
+}
+
+#[test]
+fn clock_caption_requires_original_and_both_recovery_bodies() {
+    let key = binding_key("p.title", "Control");
+    let id = binding_key("p.window", "Dialog");
+    let code = format!(
+        r#"{}
+        void Show(int seconds){{
+            p.window=UMSF50_Publish("{id}",p.window,DialogLastCreated());
+            Label(TextTimeFormat(StringToText("<sec2/>"),seconds));p.title=DialogControlLastCreated();
+        }}
+        void UMSX_UI{id}(){{Label(StringToText(""));p.title=DialogControlLastCreated();}}
+        void UMSX_Child{key}(){{Label(StringToText(""));p.title=DialogControlLastCreated();}}
+        void Load(){{k="{key}";p.title=UMSF49_ResetLabel(k,p.title,p.window);}}"#,
+        galaxy!("StagedInheritance49")
+    );
+    let rows = [
+        "ClockCaption87\tControl\tp.title\tp.window\tShow",
+        "FamilyHistory50\tDialog\tp.window\tp.title\tfingerprint",
+        "BuilderControl49\tControl\tp.title\tp.window\tc_triggerControlTypeLabel\tChild\tlibNtve_gf_SetDialogItemText",
+    ].map(str::to_owned);
+    let check = |script: &str| inheritance(&lex(script).unwrap(), &rows, &[]);
+    check(&code).unwrap();
+    for (before, after) in [
+        ("TextTimeFormat", "Other"),
+        ("p.window=UMSF50", "q.window=UMSF50"),
+        (
+            "p.title=DialogControlLastCreated",
+            "q.title=DialogControlLastCreated",
+        ),
+        (
+            r#"StringToText("")"#,
+            "TextTimeFormat(StringToText(\"x\"),seconds)",
+        ),
+        ("UMSX_Child", "UMSX_Other"),
+        ("UMSX_UI", "UMSX_Other"),
+        ("k,p.title,p.window", "k,p.title,q.window"),
+    ] {
+        let changed = code.replacen(before, after, 1);
+        assert_ne!(code, changed);
+        assert!(check(&changed).is_err());
+    }
+}
+
+#[test]
+fn retired_caption_checks_the_worker_and_the_parent_in_both_directions() {
+    let key = binding_key("p.title", "Control");
+    let code = format!(
+        r#"{}
+        bool UMSW_Run3(){{UMSL47_HideDialog(p.window);p.title=c_invalidDialogControlId;p.window=c_invalidDialogId;return true;}}
+        void Load(){{k="{key}";p.title=UMSF49_ResetLabel(k,p.title,p.window);}}"#,
+        galaxy!("StagedInheritance49")
+    );
+    let rows=[
+        "RetiredCaption86\tControl\tp.title\tp.window\tUMSW_Run3",
+        "FamilyHistory50\tDialog\tp.window\tp.title\tfingerprint",
+        "BuilderControl49\tControl\tp.title\tp.window\tc_triggerControlTypeLabel\tChild\tlibNtve_gf_SetDialogItemText",
+    ].map(str::to_owned);
+    let check = |script: &str, report: &[String]| inheritance(&lex(script).unwrap(), report, &[]);
+    check(&code, &rows).unwrap();
+    for (before, after) in [
+        ("p.title=c_invalidDialogControlId;", ""),
+        ("p.window=c_invalidDialogId;", "q.window=c_invalidDialogId;"),
+        (";p.window=", ";Wait(1,c_timeGame);p.window="),
+        ("UMSW_Run3", "UMSW_Run9"),
+        ("k,p.title,p.window", "k,p.title,q.window"),
+        ("DialogControlDestroy(id);", ""),
+    ] {
+        let changed = code.replace(before, after);
+        assert_ne!(code, changed);
+        assert!(check(&changed, &rows).is_err());
+    }
+    for i in 0..rows.len() {
+        let mut partial = rows.to_vec();
+        partial.remove(i);
+        assert!(check(&code, &partial).is_err());
+    }
 }
 
 #[cfg(test)]

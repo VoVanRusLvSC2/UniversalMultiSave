@@ -25,6 +25,55 @@ pub struct Clocks {
 }
 
 impl Clocks {
+    // A dense editor array can be declared and reset without ever owning
+    // a countdown. Require the exact full-width initializer and no other
+    // access, including aliases, in both the author and the worker scripts.
+    pub(super) fn vacant_arrays<'a>(
+        mut self,
+        fields: &[Field],
+        source: &str,
+        emitted: impl Iterator<Item = &'a str>,
+    ) -> Self {
+        let mut arrays = fields
+            .iter()
+            .filter_map(|f| {
+                let [(axis, n)] = f.axes.as_slice() else {
+                    return None;
+                };
+                let root = f.path.strip_suffix("[i0]")?;
+                let size = n.parse::<usize>().ok()?;
+                (f.kind == "TimerWindow"
+                    && axis == "i0"
+                    && root.starts_with("gv_")
+                    && !root.contains(['.', '['])
+                    && size > 0)
+                    .then_some((root, size, &f.path))
+            })
+            .collect::<Vec<_>>();
+        if arrays.is_empty() {
+            return self;
+        }
+        let lowered = emitted.collect::<Vec<_>>().join("\n");
+        for code in [source, &lowered] {
+            let Ok(tree) = ums_galaxy::calls::Syntax::parse(code) else {
+                return self;
+            };
+            let words: Vec<_> = tree.items.iter().map(|t| t.text).collect();
+            if tree
+                .items
+                .windows(2)
+                .any(|s| s[1].text == "c_timerWindowNone" && s[0].kind == ums_galaxy::Kind::Name)
+            {
+                return self;
+            }
+            arrays.retain(|(name, n, _)| vacant_array(&words, name, *n));
+        }
+        self.plan
+            .absent
+            .extend(arrays.into_iter().map(|(_, _, path)| path.clone()));
+        self
+    }
+
     pub(super) fn from_inventory(inventory: &Inventory) -> Result<Self, Failure> {
         let w = &inventory.windows;
         let started = inventory
@@ -44,6 +93,7 @@ impl Clocks {
                     .filter_map(|(name, recipe)| Some((name.clone(), recipe.clone()?)))
                     .collect(),
                 owned_windows: w.origins.keys().cloned().collect(),
+                window_records: w.records.keys().cloned().collect(),
                 window_clocks: inventory
                     .timer_bindings
                     .clocks
@@ -115,7 +165,9 @@ impl Clocks {
                 }
                 continue;
             }
-            if let Some(disposition) = self.lifetimes.select(decl, &ui, &f, kind, false) {
+            if kind == "TimerWindow" && self.plan.absent.contains(&f.path) {
+                absent_notes.insert(f.path.clone(),vec![format!("Supported\tTimerWindow\t{}\tInvariant c_timerWindowNone across the full array. Bank markers, preflight and restore readback.", f.path)]);
+            } else if let Some(disposition) = self.lifetimes.select(decl, &ui, &f, kind, false) {
                 match disposition.storage {
                     Storage::Absent => {
                         self.plan.absent.insert(f.path.clone());
@@ -159,9 +211,90 @@ impl Clocks {
     }
 }
 
+fn vacant_array(words: &[&str], name: &str, n: usize) -> bool {
+    let mut uses = words
+        .iter()
+        .enumerate()
+        .filter(|(_, w)| **w == name)
+        .map(|(i, _)| i);
+    let (Some(decl), Some(write), None) = (uses.next(), uses.next(), uses.next()) else {
+        return false;
+    };
+    if decl < 4
+        || write < 16
+        || words.get(decl - 4..decl + 2) != Some(&["int", "[", &n.to_string(), "]", name, ";"][..])
+    {
+        return false;
+    }
+    let Some(index) = words.get(write + 2).copied() else {
+        return false;
+    };
+    if !index.starts_with("init_") {
+        return false;
+    }
+    let end = (n - 1).to_string();
+    let pattern = [
+        "for",
+        "(",
+        index,
+        "=",
+        "0",
+        ";",
+        index,
+        "<=",
+        end.as_str(),
+        ";",
+        index,
+        "+",
+        "=",
+        "1",
+        ")",
+        "{",
+        name,
+        "[",
+        index,
+        "]",
+        "=",
+        "c_timerWindowNone",
+        ";",
+        "}",
+    ];
+    let start = write - 16;
+    words.get(start..start + pattern.len()) == Some(&pattern[..])
+        && words[..decl].iter().filter(|w| **w == "{").count()
+            == words[..decl].iter().filter(|w| **w == "}").count()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn empty_countdown_arrays_need_a_full_reset_and_no_alias() {
+        let code="int[3] gv_W; void InitGlobals(){int init_i; for(init_i=0;init_i<=2;init_i+=1){gv_W[init_i]=c_timerWindowNone;}}";
+        let fields = [Field {
+            path: "gv_W[i0]".into(),
+            kind: "TimerWindow".into(),
+            axes: vec![("i0".into(), "3".into())],
+        }];
+        let prove = |a: &str, b: &str| {
+            Clocks::default()
+                .vacant_arrays(&fields, a, [b].into_iter())
+                .plan
+                .absent
+                .contains("gv_W[i0]")
+        };
+        assert!(prove(code, code));
+        for broken in [
+            code.replace("<=2", "<=1"),
+            code.replace("[3]", "[4]"),
+            code.replace("init_i]", "0]"),
+            format!("{code} void Run(){{Escape(gv_W);}}"),
+            format!("{code} int c_timerWindowNone;"),
+            format!("{code} void Load(){{gv_W[1]=TimerWindowLastCreated();}}"),
+        ] {
+            assert!(!prove(&broken, code) && !prove(code, &broken));
+        }
+    }
     #[test]
     fn registry_requires_the_same_owner_and_no_escape() {
         let run = |source: &str| {

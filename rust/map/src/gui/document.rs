@@ -2,11 +2,14 @@
 //! Library and map IDs are independent. Never follow a foreign reference
 //! into a local function call just because the two identifiers coincide.
 pub mod cinema;
+pub mod cleanup;
 pub mod clocks;
 pub mod events;
 pub mod export;
 pub mod extras;
 pub mod handlers;
+pub mod menu;
+pub mod oneshot;
 pub mod scripts;
 use super::{
     placed, presentation as edit,

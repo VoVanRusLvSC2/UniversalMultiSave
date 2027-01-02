@@ -60,7 +60,7 @@ vm=quickjs.Context()
 vm.eval("""
 let c_maxPlayers=6,c_playerTypeUser=1,c_playerStatusActive=1,bag={},bank={},layout={};
 let kind=6;
-const c_triggerControlTypeCheckBox=4,UMSX_UIFlags=()=>15;
+const c_triggerControlTypeCheckBox=4,UMSX_UIFlags=(id,p)=>layout[p].flags??15;
 const c_triggerControlTypePanel=6, DialogControlGetType=()=>kind,UMSX_StandardControl=()=>kind===3;
 const PlayerType=p=>1,PlayerStatus=p=>p==5?0:1,UMSX_LayoutKey=(id,p)=>id+"."+p;
 const DataTableValueExists=(_,k)=>k in bag,DataTableSetString=(_,k,v)=>bag[k]=v;
@@ -189,6 +189,13 @@ for(let i=0;i<100;i++){
     UMSX_CheckStock47("A",88);
     if(bag["UMS.VerifyError"] || layout[4].x!==100000 || layout[1].x!==i-50 || layout[4].y!==0)
         throw Error("wrong staged placement");
+    for (const [field,expected] of [["w","size"],["x","offset X"],["flags","enabled"]]){
+        const old=layout[4][field];
+        layout[4][field]=field==="flags"?11:old+1;
+        UMSX_CheckStock47("A",88);
+        if(!bag["UMS.VerifyError"]?.includes(expected))throw Error("missed "+field+" drift");
+        delete bag["UMS.VerifyError"];layout[4][field]=old;
+    }
     layout[4].h=1;
     UMSX_CheckStock47("A",88);
     if(!bag["UMS.VerifyError"]?.endsWith("size"))throw Error("missed size drift");

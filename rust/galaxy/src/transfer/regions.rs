@@ -2,6 +2,7 @@
 use super::{binding_key, Plan, Row, Statement};
 
 enum Geometry<'a> {
+    Cuts,
     Mixed,
     Scope,
     Family(String),
@@ -10,7 +11,9 @@ enum Geometry<'a> {
 }
 impl Geometry<'_> {
     fn parse(recipe: &str) -> Result<Self, String> {
-        Ok(if recipe.starts_with("MixedRect49:") {
+        Ok(if recipe.starts_with("Cuts52:") {
+            Self::Cuts
+        } else if recipe.starts_with("MixedRect49:") {
             Self::Mixed
         } else if recipe.starts_with("Scope50:") {
             Self::Scope
@@ -38,6 +41,7 @@ impl Geometry<'_> {
     }
     fn check(&self, key: &str) -> String {
         match self {
+            Self::Cuts => format!("UMSF52_CutsValid{key}(k)"),
             Self::Mixed => format!("UMSF49_MixedValid{key}(k)"),
             Self::Scope => format!("UMSF50_ScopeCheck{key}(k)"),
             Self::Family(args) => format!("UMSF50_CheckArea(k,{args})"),
@@ -49,6 +53,8 @@ impl Geometry<'_> {
         let v = &row.field;
         let key = &row.key;
         match (self, row.save()) {
+            (Self::Cuts, true) => format!("UMSF52_CutsSave{key}(k,{v});"),
+            (Self::Cuts, false) => format!("{v}=UMSF52_CutsLoad{key}(k,{v});"),
             (Self::Mixed, true) => format!("UMSF49_MixedSave{key}(k,{v});"),
             (Self::Mixed, false) => format!("{v}=UMSF49_MixedLoad{key}(k,{v});"),
             (Self::Scope, true) => format!("UMSF50_ScopeSave{key}(k,{v});"),

@@ -1,0 +1,83 @@
+// The immutable provider supplies static art. Overlay mutable geometry,
+// label text, flags and per-seat overrides before resolving event IDs.
+bool UMSP132_Cell(string key,int id,int parent,int kind,int phase) {
+    int p=1;
+    int mask=1;
+    int seen=1;
+    int q;
+    int flags;
+    int w;
+    int h;
+    int a;
+    int x;
+    int y;
+    string k;
+    playergroup group;
+    if (phase!=1 && (id<=0 || parent<=0 || DialogControlGetDialog(id)!=parent || DialogControlGetType(id)!=kind)) { return false; }
+    if (phase==0) {
+        UMS_SaveInt(key+"K",kind+1);
+        UMSX_Control(key,id,true);
+    }
+    else {
+        mask=UMS_LoadInt(key+"M");
+        if (mask<=0 || (mask&1)==0 || (mask>>c_maxPlayers)!=0 || UMS_LoadInt(key+"K")!=kind+1) { return false; }
+        if (phase==2) { UMSX_Control(key,id,false); }
+    }
+    while (p<c_maxPlayers) {
+        k=key+"s"+IntToString(p);
+        if (phase==0) {
+            if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+                mask=mask|(1<<p);
+                flags=8;
+                if (DialogIsVisible(parent,p)) { flags+=1; }
+                if (DialogControlIsVisible(id,p)) { flags+=2; }
+                if (DialogControlIsEnabled(id,p)) { flags+=4; }
+                UMS_SaveInt(k+"f",flags);
+                UMS_SaveInt(k+"x",DialogControlGetOffsetX(id,p));
+                UMS_SaveInt(k+"y",DialogControlGetOffsetY(id,p));
+                UMS_SaveInt(k+"a",DialogControlGetAnchor(id,p));
+                UMS_SaveInt(k+"w",DialogControlGetWidth(id,p));
+                UMS_SaveInt(k+"h",DialogControlGetHeight(id,p));
+                if (kind==c_triggerControlTypeLabel) {
+                    UMS_SaveText(k,DialogControlGetPropertyAsText(id,c_triggerControlPropertyText,p));
+                }
+            }
+        }
+        else if ((mask&(1<<p))!=0) {
+            flags=UMS_LoadInt(k+"f");
+            x=UMS_LoadInt(k+"x");
+            y=UMS_LoadInt(k+"y");
+            a=UMS_LoadInt(k+"a");
+            w=UMS_LoadInt(k+"w");
+            h=UMS_LoadInt(k+"h");
+            if (flags<8 || flags>15 || w<0 || h<0 ||
+                !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"x") ||
+                !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"y") ||
+                !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"a") ||
+                !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"w") ||
+                !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"h") ||
+                (kind==c_triggerControlTypeLabel && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k))) { return false; }
+            if (phase==2) {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                    if ((seen&(1<<q))!=0) { return false; }
+                    seen=seen|(1<<q);
+                    group=PlayerGroupSingle(q);
+                    DialogSetVisible(parent,group,(flags&1)!=0);
+                    UMSX_DialogControlSetPosition(id,group,a,x,y);
+                    UMSX_DialogControlSetSize(id,group,w,h);
+                    UMSX_DialogControlSetEnabled(id,group,(flags&4)!=0);
+                    UMSX_DialogControlSetVisible(id,group,(flags&2)!=0);
+                    if (kind==c_triggerControlTypeLabel) { UMSX_libNtve_gf_SetDialogItemText(id,UMS_LoadText(k),group); }
+                    if (DialogIsVisible(parent,q)!=((flags&1)!=0) || DialogControlIsVisible(id,q)!=((flags&2)!=0) ||
+                        DialogControlIsEnabled(id,q)!=((flags&4)!=0) || DialogControlGetAnchor(id,q)!=a ||
+                        DialogControlGetOffsetX(id,q)!=x || DialogControlGetOffsetY(id,q)!=y ||
+                        DialogControlGetWidth(id,q)!=w || DialogControlGetHeight(id,q)!=h) { return false; }
+                }
+            }
+        }
+        p+=1;
+    }
+    if (phase==0) { UMS_SaveInt(key+"M",mask); }
+    return true;
+}

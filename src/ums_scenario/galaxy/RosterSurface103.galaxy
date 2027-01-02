@@ -1,0 +1,154 @@
+// Row numbers are logical indices. Only the properties belonging to
+// each recipient undergo player mapping.
+int UMSF103_Seat(string rows,int n) {
+    return StringFind("123456789ABCDEFG",StringSub(rows,n,n),true);
+}
+
+bool UMSF103_Window(string key,int id,int alias,int phase,string rows,int width) {
+    int pos=2;
+    int index;
+    int count=StringLength(rows);
+    int stamp=count*2;
+    bool live=id>0;
+    string addr=UMSW75_Panel(id);
+    if (phase!=0) { live=UMS_LoadBool(key+"Live"); }
+    if (live) { stamp+=1; }
+    if (count<1 || count>width || StringSub(rows,1,1)!="+" || (!live && count!=1)) {
+        return UMSF75_Error(key,phase,"panel count");
+    }
+    while (pos<=count) {
+        index=UMSF103_Seat(rows,pos);
+        if (index<=0 || index>=width || index>=c_maxPlayers || UMSF101_Row(rows,index)!=pos-2) {
+            return UMSF75_Error(key,phase,"panel row");
+        }
+        pos+=1;
+    }
+    if (phase!=1 && (id!=alias || live!=(id>0) ||
+        (live && (DataTableValueExists(true,addr+"bad103") || DataTableGetString(true,addr+"rows101")!=rows)))) {
+        return UMSF75_Error(key,phase,"panel window binding");
+    }
+    if (phase==0) {
+        UMS_SaveBool(key+"Live",live);
+        UMS_SaveString(key+"rows101",rows);
+        UMS_SaveInt(key+"layout103",stamp);
+    }
+    else if (UMS_LoadInt(key+"layout103")!=stamp || !UMSF49_WindowRecord(key)) {
+        return UMSF75_Error(key,phase,"panel window");
+    }
+    if (phase==2 && !UMSF49_VerifyWindow(key,id)) { return false; }
+    return true;
+}
+
+string UMSF103_Address(int id,int seat,int site) {
+    return UMSW75_Panel(id)+"r"+IntToString(seat)+"."+IntToString(site);
+}
+
+int UMSF103_At(int id,int seat,int site) {
+    string address=UMSF103_Address(id,seat,site);
+    if (id<=0 || !DataTableValueExists(true,address)) { return c_invalidDialogControlId; }
+    return DataTableGetInt(true,address);
+}
+
+// XML inherits unset flags. A blank flag journal is meaningful here.
+// The compiler requires explicit size and position for every member.
+bool UMSF103_Properties(string key,int child,int kind,string target,int phase) {
+    int seats=UMS_LoadInt(key+"Seats48");
+    int p=1;
+    int q;
+    int flags;
+    int mask;
+    string k;
+    string pos;
+    string m;
+    if (seats<1 || (seats&1)==0 || (seats>>c_maxPlayers)!=0) { return false; }
+    while (p<c_maxPlayers) {
+        k=key+"u"+IntToString(p);
+        if ((seats&(1<<p))!=0) {
+            flags=UMS_LoadInt(k+"Flags");
+            mask=UMS_LoadInt(k+"Prop");
+            pos=UMS_LoadString(k+"pos");
+            if (flags<0 || flags>15 || (flags&3)==1 || (flags&12)==4 ||
+                !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Flags") ||
+                UMS_LoadInt(k+"Type")!=kind+1 || !UMS_LoadBool(k+"HasW") ||
+                UMS_LoadInt(k+"full")==2 || pos=="" || UMS_LoadString(k+"rel")!=target ||
+                !UMSX_FadePayload(k,false) || !UMSX_ControlPayload(k)) { return false; }
+            if (kind==c_triggerControlTypeImage && ((mask&1024)==0 || !UMS_LoadBool(k+"HasImage"))) { return false; }
+            if (kind==c_triggerControlTypeLabel && (mask&272)!=272) { return false; }
+            if (phase==2) {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                    m="UMS.ui."+IntToString(child)+"."+IntToString(q);
+                    if (UMSX_UIFlags(child,q)!=flags || UMSF49_CheckJournal(k,m,mask)!="" ||
+                        !UMSF49_FadeMatches(k,"UMS.fade."+IntToString(child)+"."+IntToString(q)) ||
+                        DialogControlGetWidth(child,q)!=UMS_LoadInt(k+"W") || DialogControlGetHeight(child,q)!=UMS_LoadInt(k+"H") ||
+                        DialogControlGetAnchor(child,q)!=StringToInt(StringWord(pos,1)) ||
+                        DialogControlGetOffsetX(child,q)!=StringToInt(StringWord(pos,3)) ||
+                        DialogControlGetOffsetY(child,q)!=StringToInt(StringWord(pos,4))) { return false; }
+                    if (target!="" && (!DataTableValueExists(true,"UMS.key."+target) ||
+                        DialogControlGetRelativeControl(child,q)!=DataTableGetInt(true,"UMS.key."+target) ||
+                        DialogControlGetRelativeAnchor(child,q)!=StringToInt(StringWord(pos,2)))) { return false; }
+                }
+            }
+        }
+        else if (UMS_LoadInt(k+"Type")!=0) { return false; }
+        p+=1;
+    }
+    return true;
+}
+
+bool UMSF103_Member(string key,int id,int seat,int site,int actual,int kind,string path,string target,int phase) {
+    int panel;
+    int child;
+    if (phase==3) {
+        if (path=="") { child=UMSX_DialogControlCreate(id,kind); }
+        else {
+            panel=UMSF103_At(id,seat,0);
+            if (panel<=0) { return UMSF75_Error(key,phase,"missing row parent"); }
+            child=UMSX_DialogControlCreateInPanelFromTemplate(panel,kind,path);
+        }
+        if (child<=0 || DialogControlGetDialog(child)!=id || DialogControlGetType(child)!=kind) {
+            return UMSF75_Error(key,phase,"row allocation");
+        }
+        DataTableSetInt(true,UMSF103_Address(id,seat,site),child);
+        UMSX_Control(key,child,false);
+        return DataTableGetString(true,"UMS.VerifyError")=="";
+    }
+    if (phase!=1) {
+        child=UMSF103_At(id,seat,site);
+        if (child<=0 || (seat>0 && actual!=child) || DialogControlGetType(child)!=kind ||
+            DialogControlGetDialog(child)!=id || (path!="" && DataTableGetString(true,"UMS.xml."+IntToString(child))!=path)) {
+            return UMSF75_Error(key,phase,"row identity");
+        }
+    }
+    if (phase==0) {
+        if (seat==0) { UMSX_StockPosition47(child); }
+        UMS_SaveInt(key+"Raw48",kind+2);
+        UMSX_Control(key,child,true);
+        return true;
+    }
+    if (UMS_LoadInt(key+"Raw48")!=kind+2) { return UMSF75_Error(key,phase,"row type"); }
+    if (seat==0) {
+        if (phase==2) { UMSX_CheckStock47(key,child); }
+        return UMSF49_GraphControl(key,child,id,kind,phase==1);
+    }
+    if (!UMSF103_Properties(key,child,kind,target,phase)) { return UMSF75_Error(key,phase,"row properties"); }
+    return true;
+}
+
+void UMSF103_Drop(int id,int width,int sites,int art) {
+    int seat=0;
+    int i;
+    if (id<=0) { return; }
+    while (seat<width) {
+        i=sites;
+        if (seat==0) { i=art; }
+        while (i>0) {
+            i-=1;
+            DataTableValueRemove(true,UMSF103_Address(id,seat,i));
+        }
+        seat+=1;
+    }
+    DataTableValueRemove(true,UMSW75_Panel(id)+"rows101");
+    DataTableValueRemove(true,UMSW75_Panel(id)+"bad103");
+    UMSX_DialogDestroy(id);
+}

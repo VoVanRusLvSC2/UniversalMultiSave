@@ -29,6 +29,16 @@ def check(code, rows=report):
 
 
 check(adapter)
+for program, inventory in [
+    (adapter + "\nvoid Extra(){ UMSF57_SaveVoice(k,gv_voice); }", report),
+    (adapter, report + "\nOwnedSound57\tsound\tgv_voice\t-\n"),
+]:
+    try:
+        check(program, inventory)
+    except ValueError:
+        continue
+    raise AssertionError("unmatched sound ownership evidence")
+
 for old, new in [
     ('"I"+key', '"B"+key'),
     ('if (!UMSF50_SoundRecord(k))', 'if (false)'),

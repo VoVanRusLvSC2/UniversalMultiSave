@@ -1,0 +1,21 @@
+// An unretired previous window is observable. Do not lose it by
+// silently overwriting the first publication.
+void UMSW101_Panel(int id,int previous) {
+    string addr=UMSW75_Panel(id);
+    if (id<=0) { return; }
+    DataTableSetString(true,addr+"rows101","+");
+    if (previous>0) { DataTableSetBool(true,addr+"bad103",true); }
+}
+
+// A panel has site zero within its row. Seat zero is reserved for
+// anonymous artwork attached directly to the outer dialog.
+void UMSW101_Member(int id,int seat,int site,int child) {
+    string addr=UMSW75_Panel(id);
+    string key=addr+"r"+IntToString(seat)+"."+IntToString(site);
+    if (id<=0) { return; }
+    if (child<=0 || DataTableValueExists(true,key) || DialogControlGetDialog(child)!=id) {
+        DataTableSetBool(true,addr+"bad103",true);
+        return;
+    }
+    DataTableSetInt(true,key,child);
+}

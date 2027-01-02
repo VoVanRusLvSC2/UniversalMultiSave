@@ -1,5 +1,6 @@
 //! Generate the bounded helper functions used by the region transfer rows.
 pub mod audit;
+pub mod effects;
 pub mod identities;
 pub mod vision;
 use crate::{inventory::shapes::MAX_CELLS, keys::binding_key, transfer::Names};
@@ -99,6 +100,25 @@ fn mixed(path: &str, key: &str, ids: &str, witness: bool) -> Result<String, Stri
     Ok(body.replace("@key", key))
 }
 
+fn cuts(key: &str, id: &str, radius: &str) -> Result<String, String> {
+    if !id
+        .parse::<i32>()
+        .is_ok_and(|i| i > 0 && i.to_string() == id)
+        || !radius.split_once('.').is_some_and(|(a, b)| {
+            !a.is_empty() && !b.is_empty() && a.bytes().chain(b.bytes()).all(|n| n.is_ascii_digit())
+        })
+        || !radius
+            .parse::<f64>()
+            .is_ok_and(|r| (0.000244140625..524288.0).contains(&r))
+    {
+        return Err("Invalid circular exclusion recipe".into());
+    }
+    Ok(galaxy!("RegionCuts52")
+        .replace("@key", key)
+        .replace("@id", id)
+        .replace("@radius", radius))
+}
+
 pub fn emit(
     shapes: BTreeMap<String, String>,
     slots: u32,
@@ -122,7 +142,12 @@ pub fn emit(
     let mut attached = false;
     for (path, form) in shapes {
         let key = binding_key(&path, "region");
-        if let Some(ids) = form.strip_prefix("Scope50:") {
+        if let Some(data) = form.strip_prefix("Cuts52:") {
+            let (id, radius) = data
+                .split_once(':')
+                .ok_or("Missing circular exclusion radius")?;
+            result.push(cuts(&key, id, radius)?);
+        } else if let Some(ids) = form.strip_prefix("Scope50:") {
             result.push(scope(&path, &key, ids)?);
         } else if let Some(ids) = form.strip_prefix("MixedRect49:") {
             result.push(mixed(&path, &key, ids, rectangles.contains(&path))?);

@@ -17,7 +17,7 @@ impl Existing {
             let w = &owner.owner;
             if !path.ends_with("[i1]")
                 && owner.native == "c_triggerControlTypeButton"
-                && self.checked_child(path).is_some()
+                && self.eligible_child(path).is_some()
                 && self.codec(path) == "existing-v1"
                 && self.codec(w) == "existing-v1"
                 && !excluded.contains(root(w))
@@ -55,7 +55,7 @@ pub(super) fn step(f: &Family, row: &Row, index: bool) -> Result<Output, String>
                 out.checks.extend(row.finish(&f.capture(1))?);
                 out.readback.extend(row.begin());
                 out.readback.extend(row.finish(&f.capture(2))?);
-                out.report.push(format!("Supported\tDialog\t{w}\tIndexed dialog with checked base and extension paths. Stock children replayed in order. Fade timing estimated."));
+                out.report.push(format!("Supported\tDialog\t{w}\tIndexed dialog with checked construction paths. Stock children restored in order. Fade timing estimated."));
             }
             Phase::Prepare => out.code = f.restore(),
             Phase::Restore => {}

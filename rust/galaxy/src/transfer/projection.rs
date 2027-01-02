@@ -59,7 +59,10 @@ pub fn routes(rows: &[String], projected_only: bool) -> RouteSet {
                 "ClickRoute48" | "LocalClick49" | "IndexedClick49" | "ReverseClick49"
                 | "ExcludedClick49" | "PredicateClick49" | "ProjectedPointer49"
                 | "HelperClick74" => true,
-                "ChildClick49" | "ChildChecked49" | "ChildPointer50" => !projected_only,
+                "ProjectedChecked49" => projected_only,
+                "ChildClick49" | "ChildReverseClick57" | "ChildChecked49" | "ChildPointer50" => {
+                    !projected_only
+                }
                 _ => false,
             };
             if !include {
@@ -253,7 +256,13 @@ fn checked_routes(
         .iter()
         .map(|s| s.split('\t').collect::<Vec<_>>())
         .filter(|row| {
-            row.len() >= 5 && matches!(row[0], "ClickRoute48" | "IndexedClick49") && row[2] == path
+            row.len() == 7
+                && matches!(
+                    row[0],
+                    "ClickRoute48" | "IndexedClick49" | "ProjectedChecked49"
+                )
+                && row[1] == "Control"
+                && row[2] == path
         })
         .collect();
     if !events.iter().all(|f| {
@@ -266,7 +275,7 @@ fn checked_routes(
     Some(
         matching
             .into_iter()
-            .filter(|r| events.iter().any(|s| s == r[4]))
+            .filter(|r| r[0] != "ProjectedChecked49" && events.iter().any(|s| s == r[4]))
             .map(|r| format!("ProjectedChecked49\t{}", r[1..].join("\t")))
             .collect(),
     )
@@ -299,6 +308,7 @@ pub fn plan_fields<'a>(
     }
     let selections = selection_uses(sites, graph);
     let known = routes(report, false);
+    let projected = routes(report, true);
     let mut out = Patch::default();
     for (i, path) in fields {
         if !layout.local(path) {
@@ -346,7 +356,16 @@ pub fn plan_fields<'a>(
                     !escapes.is_empty(),
                     &fact.baseline,
                 );
-        if (!checkbox && !progress && !matches!(kind, "Image" | "Label" | "Button"))
+        let edit = kind == "EditBox"
+            && makers == &["DialogControlCreate"]
+            && profiles::literal_edit_owner(path, expression)
+            && events.is_empty()
+            && fact.escapes.is_empty()
+            && fact
+                .baseline
+                .contains("libNtve_gf_SetDialogItemEditorValue")
+            && profiles::direct_edit_contract(&writes);
+        if (!checkbox && !progress && !edit && !matches!(kind, "Image" | "Label" | "Button"))
             || makers.len() != 1
             || !escapes.is_empty()
         {
@@ -357,10 +376,10 @@ pub fn plan_fields<'a>(
             )));
             continue;
         }
-        if events
-            .iter()
-            .any(|f| !known.contains(&(path.to_string(), f.clone())))
-        {
+        if events.iter().any(|f| {
+            let route = (path.to_string(), f.clone());
+            !known.contains(&route) && !(checkbox && projected.contains(&route))
+        }) {
             out.append
                 .push(gap(&format!("Unverified listener {}", list(events))));
             continue;
@@ -373,6 +392,10 @@ pub fn plan_fields<'a>(
             out.append.extend(rows);
         }
         let mut allowed = profiles::covered(kind, makers, &fact.baseline);
+        if edit {
+            allowed.extend(writes.iter().cloned());
+        }
+        allowed.extend(profiles::projected_reads(kind, &makers[0], &writes));
         if fixed {
             allowed.extend(profiles::meter_art().iter().cloned());
         }
@@ -475,6 +498,67 @@ mod tests {
             format!("ClickRoute48\tControl\t{key}\tgt\tPick\tgv_box[1]\t1"),
         ];
         (sites, graph, rows)
+    }
+
+    #[test]
+    fn projected_reads_require_the_matching_absolute_stock_layout() {
+        let (mut sites, mut graph, rows) = example();
+        for kind in ["Button", "Image"] {
+            graph
+                .native
+                .insert("gv_box[i0]".into(), format!("c_triggerControlType{kind}"));
+            let mut fact = Effects {
+                makers: vec![format!("libNtve_gf_CreateDialogItem{kind}")],
+                writes: [
+                    "GetWidth",
+                    "GetHeight",
+                    "GetOffsetX",
+                    "GetOffsetY",
+                    "SetPosition",
+                ]
+                .map(|name| format!("DialogControl{name}"))
+                .to_vec(),
+                ..Effects::default()
+            };
+            if kind == "Button" {
+                fact.writes.push("DialogControlIsEnabled".into());
+            }
+            sites.effects[0].1 = fact;
+            assert_eq!(plan(&sites, &graph, &rows).unwrap().replace.len(), 1);
+            for name in [
+                "SetFullDialog",
+                "SetPositionRelative",
+                "GetRelativeControl",
+                "GetPropertyAsString",
+            ] {
+                sites.effects[0]
+                    .1
+                    .writes
+                    .push(format!("DialogControl{name}"));
+                assert!(plan(&sites, &graph, &rows).unwrap().replace.is_empty());
+                sites.effects[0].1.writes.pop();
+            }
+            sites.effects[0].1.makers[0] = "DialogControlCreate".into();
+            assert!(plan(&sites, &graph, &rows).unwrap().replace.is_empty());
+        }
+    }
+
+    #[test]
+    fn checked_only_route_is_typed_and_is_not_duplicated() {
+        let (mut sites, mut graph, mut rows) = example();
+        rows[1] = rows[1].replace("ClickRoute48", "ProjectedChecked49");
+        let patch = plan(&sites, &graph, &rows).unwrap();
+        assert_eq!(patch.replace.len(), 1);
+        assert!(!patch
+            .append
+            .iter()
+            .any(|s| s.starts_with("ProjectedChecked49")));
+        sites.checked.clear();
+        assert!(plan(&sites, &graph, &rows).unwrap().replace.is_empty());
+        sites.checked.push("gt".into());
+        sites.effects[0].1.makers[0] = "libNtve_gf_CreateDialogItemButton".into();
+        graph.native.insert("gv_box[i0]".into(), "Button".into());
+        assert!(plan(&sites, &graph, &rows).unwrap().replace.is_empty());
     }
 
     #[test]

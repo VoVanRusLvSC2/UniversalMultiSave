@@ -51,7 +51,10 @@ bool UMSF48_CheckDisplaced(string key,int parent,int kind,bool beforeMutation) {
     string entry;
     int record;
     if (saved<1 || n<0) { error="Invalid control history "; }
-    else if ((saved>1 || n>0) && parent<=0) { error="Missing history owner "; }
+    // An ordered projection stages the entire saved owner and its previous
+    // slots before repaint. Existing slots must still have a live owner.
+    else if (parent<=0 && (n>0 || (saved>1 && !(beforeMutation && UMS_LoadInt(key+"Index123")>0 &&
+        UMS_LoadInt(key+"Old.1Index123")>0)))) { error="Missing history owner "; }
     while (error=="" && (i<=n || i<saved)) {
         entry=key+"Old."+IntToString(i);
         if (i<saved) {

@@ -60,6 +60,7 @@ impl Inventory {
         let mut names = vec![];
         let mut targets = Names::new();
         let mut cells = Names::new();
+        let mut initial = Names::new();
         let mut expected = Names::new();
         for row in ops {
             let [tag, name, args @ ..] = row.as_slice() else {
@@ -74,6 +75,11 @@ impl Inventory {
                     guard = Some(name.clone())
                 }
                 "private" if self.private.contains(name) => {}
+                "initial"
+                    if kind(name) == Some("region")
+                        && names.contains(name)
+                        && initial.insert(name.clone())
+                        && super::replay::initial_shape(args).is_ok() => {}
                 "create" | "vacant" => {
                     if let Some((base, _)) = name.split_once('[') {
                         if !cells.insert(name.clone()) {
@@ -110,11 +116,19 @@ impl Inventory {
                 _ => return None,
             }
         }
-        if targets.is_empty() || names.is_empty() || names.len() > 64 || cells != expected {
+        let guard = guard?;
+        if initial
+            .iter()
+            .any(|name| !super::replay::same_record(name, &guard))
+            || targets.is_empty()
+            || names.is_empty()
+            || names.len() > 64
+            || cells != expected
+        {
             return None;
         }
         Some(Candidate {
-            guard: guard?,
+            guard,
             names,
             targets,
         })

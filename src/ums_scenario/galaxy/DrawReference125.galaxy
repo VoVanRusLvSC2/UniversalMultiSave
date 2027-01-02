@@ -1,0 +1,42 @@
+// An anonymous child has exactly one payload, even when several global
+// variables or worker locals point at it. Resolve only after stage 17.
+int UMSO125_Resolve(string key,int phase,int id,int route,string panel,int owner,bool borrowed) {
+    string addr=UMSO123_Base(owner);
+    int ordinal=0;
+    int actual;
+    int kind;
+    if (phase==0) {
+        if (borrowed) { route=-1; }
+        else if (id>0) {
+            if (route<=0 || owner<=0 || !DataTableValueExists(true,addr+"at"+IntToString(id))) { return -1; }
+            ordinal=DataTableGetInt(true,addr+"at"+IntToString(id));
+            if (ordinal<=0 || ordinal>DataTableGetInt(true,addr) || DataTableGetInt(true,addr+IntToString(ordinal-1))!=id) { return -1; }
+        }
+        // Zero is reserved for a missing bank key. A parked reference
+        // uses its own positive sentinel, separate from a vacant cell.
+        if (borrowed) { UMS_SaveInt(key+"Route125",65536); }
+        else { UMS_SaveInt(key+"Route125",route+1); }
+        UMS_SaveInt(key+"Ordinal125",ordinal+1);
+        return 0;
+    }
+    ordinal=UMS_LoadInt(key+"Ordinal125")-1;
+    if (borrowed) {
+        if (route!=65535 || ordinal!=0) { return -1; }
+        return 0;
+    }
+    if (route==0) {
+        if (ordinal!=0 || (phase==3 && id>0)) { return -1; }
+        return 0;
+    }
+    if (route<1 || panel=="" || !UMS_LoadBool(panel+"Live") || ordinal<=0 ||
+        ordinal>=UMS_LoadInt(panel+"Order123")) { return -1; }
+    kind=UMS_LoadInt(panel+"anon123_"+IntToString(ordinal-1)+"Raw48")-2;
+    if (kind!=c_triggerControlTypeLabel && kind!=c_triggerControlTypeImage &&
+        kind!=c_triggerControlTypeButton && kind!=c_triggerControlTypeCheckBox) { return -1; }
+    if (phase==1) { return 0; }
+    if (owner<=0 || ordinal>DataTableGetInt(true,addr)) { return -1; }
+    actual=DataTableGetInt(true,addr+IntToString(ordinal-1));
+    if (actual<=0 || DialogControlGetDialog(actual)!=owner || DialogControlGetType(actual)!=kind ||
+        (phase==3 && actual!=id)) { return -1; }
+    return actual;
+}

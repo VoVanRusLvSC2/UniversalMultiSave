@@ -479,7 +479,10 @@ function umsWindowOrigins(text,styles) {
         }
         if(kind!=="ElementAccessExpression") return null;
         const parent=globalPath(ref.expression,axes,bind);
-        if(!parent || tag(ref.argumentExpression)!=="Identifier") return null;
+        // EventPlayer is stable across a straight-line constructor and its
+        // immediately following assignment. Rebind both to the same loop
+        // index so the load path never consults a new event context.
+        if(!parent || (tag(ref.argumentExpression)!=="Identifier" && !numericCell(ref))) return null;
         const key=spell(ref.argumentExpression);
         if(bind) {
             if(axes.has(key)) return null;

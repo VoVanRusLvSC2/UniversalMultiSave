@@ -22,30 +22,7 @@ fn common(name: &str) -> bool {
         )
 }
 
-fn stock(tree: &Value, imports: &Names, name: &str) -> bool {
-    !imports.contains(name)
-        && tree["functions"]
-            .as_array()
-            .is_some_and(|fs| fs.iter().all(|f| f[2] != name))
-}
-
-fn writes_counter(t: &[Token<'_>], axis: &str) -> bool {
-    if t.windows(3).any(|p| {
-        p[0].text == axis
-            && matches!(p[1].text, "+" | "-" | "*" | "/" | "%" | "&" | "|" | "^")
-            && p[2].text == "="
-    }) {
-        return true;
-    }
-    t.windows(2).any(|p| {
-        p[0].text == axis
-            && matches!(
-                p[1].text,
-                "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "++" | "--"
-            )
-            || p[1].text == axis && matches!(p[0].text, "++" | "--")
-    })
-}
+use super::boundary::stock;
 
 // An earlier sibling can precede this window within the same bounded loop,
 // provided nothing can branch, yield or alter the proven loop induction.
@@ -58,7 +35,7 @@ pub(super) fn prior(
     imports: &Names,
 ) -> Option<()> {
     let block = t.get(start..end)?;
-    if writes_counter(block, axis)
+    if super::writes_counter(block, axis)
         || block.iter().any(|v| {
             matches!(
                 v.text,
@@ -211,7 +188,24 @@ fn uses(t: &[Token<'_>], tree: &Value, path: &str, publish: usize, imports: &Nam
             }
             _ => return None,
         };
-        if helper(t, tree, t[call].text, imports)? != n {
+        let method = t[call].text;
+        // The visibility/enabled bits already have per-seat readback. The
+        // first argument must be the entire cell, never an expression that
+        // leaks its numeric ID. Helper calls still need a proven body.
+        if n == 0
+            && matches!(
+                method,
+                "DialogControlSetVisible" | "DialogControlSetEnabled"
+            )
+            && stock(tree, imports, method)
+            && tree["calls"]
+                .as_array()?
+                .iter()
+                .any(|r| r[0] == t[call].start && r[3] == method && r[4] == 3)
+        {
+            continue;
+        }
+        if helper(t, tree, method, imports)? != n {
             return None;
         }
     }
@@ -248,7 +242,7 @@ pub(super) fn recover(
 ) -> Option<Layout> {
     let w = &tree["widgets"];
     let tail = t.get(start..end)?;
-    if writes_counter(tail, axis)
+    if super::writes_counter(tail, axis)
         || tail.iter().any(|v| {
             matches!(
                 v.text,
@@ -464,6 +458,7 @@ pub(super) fn recover(
         markers: vec![],
         helper: None,
         seats: None,
+        rows: None,
         in_script: false,
     })
 }

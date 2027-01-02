@@ -1,0 +1,96 @@
+// A proven startup window is present on every load. Keep the actual
+// control and its event subscriptions. Verify even the unused array slots.
+void UMSO128_Observe(string key,int id,int kind) {
+    string addr="UMS.pin128."+key;
+    if (id<=0 || DialogControlGetType(id)!=kind || DataTableValueExists(true,addr)) {
+        DataTableSetInt(true,addr,-1);
+        return;
+    }
+    DataTableSetInt(true,addr,id);
+}
+
+bool UMSO128_Visit(string key,int id,int owner,int kind,int phase) {
+    string addr="UMS.pin128."+key;
+    int presence=1;
+    if (DataTableValueExists(true,addr)) {
+        if (id<=0 || id!=DataTableGetInt(true,addr) || owner<=0 ||
+            DialogControlGetDialog(id)!=owner || DialogControlGetType(id)!=kind) { return false; }
+        presence=kind+2;
+    }
+    else if (id>0) { return false; }
+    if (phase==0) {
+        UMS_SaveInt(key+"Pin128",presence);
+        if (id>0) {
+            if (kind!=c_triggerControlTypePortrait) { UMSX_StockPosition47(id); }
+            UMSX_Control(key,id,true);
+        }
+        return true;
+    }
+    if (UMS_LoadInt(key+"Pin128")!=presence) { return false; }
+    if (id<=0) { return UMS_LoadInt(key+"Seats48")==0; }
+    if (phase==2) { UMSX_Control(key,id,false); return true; }
+    if (phase==3 && kind!=c_triggerControlTypePortrait) { UMSX_CheckStock47(key,id); }
+    return UMSF49_SeatRecord(key,id,owner,kind,phase==1,presence);
+}
+
+bool UMSO128_Error(string key,int phase) {
+    string channel="UMS.Block";
+    if (phase>=2) { channel="UMS.VerifyError"; }
+    DataTableSetString(true,channel,"Startup binding "+key);
+    return false;
+}
+
+void UMSO130_Clear(string key) {
+    string addr="UMS.row130."+key;
+    DataTableValueRemove(true,addr);
+    DataTableValueRemove(true,addr+"Id");
+}
+
+void UMSO130_Restore(string root,int seat,int id,int stamp) {
+    string head="UMS.row130."+root;
+    string addr=head+"_"+IntToString(seat);
+    DataTableSetInt(true,head,stamp);
+    DataTableSetInt(true,addr,stamp);
+    DataTableSetInt(true,addr+"Id",id);
+}
+
+void UMSO130_Publish(string root,int seat,int id) {
+    string head="UMS.row130."+root;
+    int n=0;
+    if (DataTableValueExists(true,head)) { n=DataTableGetInt(true,head); }
+    UMSO130_Restore(root,seat,id,n+1);
+}
+
+int UMSO130_Stamp(string key,int id,int phase) {
+    string addr="UMS.row130."+key;
+    int n=0;
+    if (phase==0 || phase==3) {
+        if (DataTableValueExists(true,addr)) {
+            n=DataTableGetInt(true,addr);
+            if (n<=0 || n>=2147483647 || id<=0 || id!=DataTableGetInt(true,addr+"Id")) { return -1; }
+        }
+        else if (id>0) { return -1; }
+        if (phase==0) { UMS_SaveInt(key+"Order130",n+1); }
+        else if (UMS_LoadInt(key+"Order130")!=n+1) { return -1; }
+        return n;
+    }
+    return UMS_LoadInt(key+"Order130")-1;
+}
+
+bool UMSO130_Item(string key,int id,int parent,int kind,int phase) {
+    if (phase==0) {
+        if (id<=0 || DialogControlGetDialog(id)!=parent || DialogControlGetType(id)!=kind) { return false; }
+        UMSX_StockPosition47(id);
+        UMSX_Control(key,id,true);
+        UMS_SaveInt(key+"Item130",kind+2);
+        return true;
+    }
+    if (UMS_LoadInt(key+"Item130")!=kind+2) { return false; }
+    if (phase==2) {
+        UMS_RegisterControl(key,id);
+        UMSX_Control(key,id,false);
+        return true;
+    }
+    if (phase==3) { UMSX_CheckStock47(key,id); }
+    return UMSF49_SeatRecord(key,id,parent,kind,phase==1,kind+2);
+}

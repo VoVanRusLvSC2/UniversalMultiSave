@@ -158,6 +158,30 @@ fn target_allowed(path: &str, dynamic: bool) -> bool {
 }
 
 impl Events {
+    /// Projected stock buttons share the same ordered startup selectors
+    /// and mapped-player snapshot as registered buttons.
+    pub fn projected_active(
+        &self,
+        path: &str,
+        callbacks: &Names,
+        owners: &Owners,
+    ) -> Option<Vec<String>> {
+        let binding = self.pointer(&declaration(path), callbacks)?;
+        let rows = binding.resolve(path, owners, true, "Button")?;
+        if rows.is_empty()
+            || !rows
+                .iter()
+                .all(|row| row.starts_with("RegisteredPointer49\t") && row.contains("\tClick@"))
+        {
+            return None;
+        }
+        Some(
+            rows.into_iter()
+                .map(|r| r.replacen("RegisteredPointer49\t", "ProjectedPointer49\t", 1))
+                .collect(),
+        )
+    }
+
     fn pointer(&self, name: &str, callbacks: &Names) -> Option<Binding> {
         let mut tests = Comparisons::new();
         if !name.contains('[') {
@@ -505,6 +529,13 @@ mod tests {
             .resolve("items[i0]", &startup("Click@1,2"), true, "Button")
             .unwrap()[0]
             .ends_with("Click@1,2\tForward"));
+        let project =
+            |ids| events.projected_active("items[i0]", &Names::from(["F".into()]), &startup(ids));
+        assert!(project("Click@2,1").is_none());
+        assert_eq!(
+            project("Click@1,2").unwrap(),
+            ["ProjectedPointer49\tControl\titems[i0]\tt\tF\titems[i]\t1\tClick@1,2\tForward"]
+        );
     }
     #[test]
     fn mixed_subscription_and_duplicate_event_are_not_wildcards() {

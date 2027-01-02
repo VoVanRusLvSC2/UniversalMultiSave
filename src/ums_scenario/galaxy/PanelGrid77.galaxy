@@ -44,12 +44,74 @@ bool UMSF77_Model(string key,int id,int phase) {
     return true;
 }
 
+// Each caption starts a section. Unused rows can be skipped only
+// inside their own section.
+bool UMSF77_Artwork(string shape,string recipe) {
+    int i=1;
+    int j=1;
+    int n=StringLength(shape);
+    int limit=StringLength(recipe);
+    if (n<1 || n>limit) { return false; }
+    while (j<=limit) {
+        if (i>n || StringSub(shape,i,i)!="L" || StringSub(recipe,j,j)!="L") { return false; }
+        i+=1;
+        j+=1;
+        while (j<limit && StringSub(recipe,j,j+1)=="IL") {
+            if (i<n && StringSub(shape,i,i+1)=="IL") { i+=2; }
+            j+=2;
+        }
+    }
+    return i==n+1;
+}
+
+// Optional image/caption rows, then selectable rows. A column symbol
+// preserves the source index even when several earlier rows were skipped.
+bool UMSF77_Choice(string shape,int pairs,int first,int limit) {
+    int n=StringLength(shape);
+    int i=2;
+    int column;
+    if (shape=="_") { return true; }
+    if (n<2 || n>96 || StringSub(shape,1,1)!="L") { return false; }
+    while (i<n && StringSub(shape,i,i+1)=="IL") {
+        if (pairs<=0) { return false; }
+        pairs-=1;
+        i+=2;
+    }
+    if (i>n || StringSub(shape,i,i)!="L") { return false; }
+    i+=1;
+    while (i<=n) {
+        column=StringFind("0123456789acdefghjknopqr",StringSub(shape,i,i),true)-1;
+        if (column<first || column>=limit || i+2>n || StringSub(shape,i+1,i+2)!="IL") { return false; }
+        first=column+1;
+        i+=3;
+    }
+    return true;
+}
+
+int UMSF77_ChoiceCell(int id,int column) {
+    string addr=UMSW75_Panel(id);
+    string symbol=StringSub("0123456789acdefghjknopqr",column+1,column+1);
+    int pos=StringFind(DataTableGetString(true,addr+"shape"),symbol,true);
+    if (id<=0 || pos<1) { return c_invalidDialogControlId; }
+    return DataTableGetInt(true,addr+IntToString(pos-1));
+}
+
+bool UMSF77_ChoiceLink(string key,int id,int column,int actual,int phase) {
+    int expected=UMSF77_ChoiceCell(id,column);
+    if (phase==0 && expected==c_invalidDialogControlId) { return true; }
+    if (expected==actual) { return true; }
+    return UMSF75_Error(key,phase,"choice column "+IntToString(column));
+}
+
 bool UMSF77_Grid(string key,int id,string shape,string mapping,int phase) {
     int count=StringLength(shape);
     int i=0;
     int child=0;
     string addr=UMSW75_Panel(id);
-    if (mapping=="" || count<1 || count>24) { return UMSF75_Error(key,phase,"invalid layout"); }
+    int required=-1;
+    if (mapping=="+!") { required=-2; }
+    if (mapping=="" || count<1 || count>96 || (required!=-2 && mapping!="+" && count>24)) { return UMSF75_Error(key,phase,"invalid layout"); }
+    if (required!=-2 && mapping!="+") { required=(1<<count)-1; }
     if (phase==0) {
         if (id>0 && DataTableValueExists(true,addr+"building")) { return UMSF75_Error(key,phase,"unfinished layout"); }
         UMS_SaveBool(key+"Live",id>0);
@@ -62,7 +124,7 @@ bool UMSF77_Grid(string key,int id,string shape,string mapping,int phase) {
         }
         if (phase==2 && id>0 && DataTableGetString(true,addr+"shape")!=shape) { return UMSF75_Error(key,phase,"layout readback"); }
     }
-    if (!UMSF75_Children(key,id,c_invalidDialogControlId,shape,(1<<count)-1,phase)) { return false; }
+    if (!UMSF75_Children(key,id,c_invalidDialogControlId,shape,required,phase)) { return false; }
     while (phase>0 && i<count) {
         if (StringSub(shape,i+1,i+1)=="M") {
             if (phase==2) { child=DataTableGetInt(true,addr+IntToString(i)); }
@@ -84,10 +146,13 @@ int UMSF77_Replace(string key,int previous) {
     string shape=UMS_LoadString(key+"shape77");
     int count=StringLength(shape);
     int next=c_invalidDialogId;
+    int required=-1;
     if (shape!="-") {
+        if (UMS_LoadString(key+"cells77")=="+!") { required=-2; }
+        else if (UMS_LoadString(key+"cells77")!="+") { required=(1<<count)-1; }
         next=UMSF49_ResolveWindow(key,0);
         if (next<=0) { return previous; }
-        if (!UMSF75_Children(key,next,0,shape,(1<<count)-1,3)) {
+        if (!UMSF75_Children(key,next,0,shape,required,3)) {
             UMSF75_Retire(next,count);
             return previous;
         }

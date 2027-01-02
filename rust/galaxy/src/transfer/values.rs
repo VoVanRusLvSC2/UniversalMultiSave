@@ -45,7 +45,41 @@ impl Plan {
                     &mut out.checks,
                     [record("UMSV47_Record(k)", "Invalid actor record")],
                 );
-                if let Some(kind) = self.cleanup_actors.get(path) {
+                if self.cleanup_actors.get(path) == Some(&super::cleanup::ATTACHED) {
+                    row.check(
+                        &mut out.checks,
+                        [record("UMSV65_Closed(k)", "Invalid attachment history")],
+                    );
+                    format!("UMSV65_Capture(k,{v});")
+                } else if self.cleanup_actors.get(path) == Some(&super::cleanup::POINT_HISTORY) {
+                    row.check(
+                        &mut out.checks,
+                        [record("UMSV112_Closed(k)", "Invalid point actor history")],
+                    );
+                    format!("UMSV112_Capture(k,{v});")
+                } else if let Some(
+                    kind @ (super::cleanup::MASK_POINT | super::cleanup::MASK_MODEL),
+                ) = self.cleanup_actors.get(path).copied()
+                {
+                    let expected = if kind == super::cleanup::MASK_POINT {
+                        1
+                    } else {
+                        5
+                    };
+                    row.check(
+                        &mut out.checks,
+                        [record(
+                            &format!("UMSV113_Closed(k,{expected})"),
+                            "Invalid actor audience",
+                        )],
+                    );
+                    format!("UMSV113_Capture(k,{v},{expected});")
+                } else if let Some(&kind) = self.cleanup_actors.get(path) {
+                    let kind = if kind == super::cleanup::CHOICE {
+                        1
+                    } else {
+                        kind
+                    };
                     row.check(
                         &mut out.checks,
                         [record(
@@ -58,8 +92,14 @@ impl Plan {
                     format!("UMSV47_Save(k,{v});")
                 }
             } else {
+                let load = match self.cleanup_actors.get(path).copied() {
+                    Some(super::cleanup::ATTACHED) => "UMSV65_Load",
+                    Some(super::cleanup::POINT_HISTORY) => "UMSV112_Load",
+                    Some(super::cleanup::MASK_POINT | super::cleanup::MASK_MODEL) => "UMSV113_Load",
+                    _ => "UMSV47_Load",
+                };
                 format!(
-                    "{v}=UMSV47_Load(k); if (!UMSV47_Matches(k,{v})) {{ DataTableSetString(true,\"UMS.VerifyError\",\"Actor binding mismatch \"+k); return; }}"
+                    "{v}={load}(k); if (!UMSV47_Matches(k,{v})) {{ DataTableSetString(true,\"UMS.VerifyError\",\"Actor binding mismatch \"+k); return; }}"
                 )
             }
         } else if self.expanded && t == "sound" {

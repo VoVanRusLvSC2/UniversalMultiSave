@@ -1,0 +1,14 @@
+// The cursor is local to one invocation. A branch without a constructor
+// must never borrow a previous call's last-created actor.
+actor UMSV114_Create(actor prior,string asset,point where) {
+    actor value=UMSV47_libNtve_gf_CreateActorAtPoint(asset,where);
+    if (prior!=null || value==null) { umsv47Lost=true; }
+    return value;
+}
+
+actor UMSV114_Choose(actor created,actor previous,actor current) {
+    int i=UMSV47_Find(current);
+    if (created==null || created!=current || previous!=null || i==0 ||
+        umsv47Kind[i]!=1 || umsv65Owner[i]!="") { umsv47Lost=true; }
+    return current;
+}

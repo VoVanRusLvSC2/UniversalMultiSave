@@ -11,6 +11,8 @@ use ums_galaxy::{
 
 #[derive(Default)]
 pub(super) struct Registered {
+    pub(super) indexed_borrows: Names,
+    pub(super) control_callbacks: std::collections::BTreeSet<(String, String)>,
     fields: HashMap<String, Fields>,
     steps: HashMap<String, [String; 8]>,
     groups: Vec<Vec<String>>,
@@ -45,9 +47,22 @@ impl Registered {
                 .notes
                 .iter()
                 .chain(&module.output.runtime.frames.notes)
-                .filter(|s| s.starts_with("WaitControl48\t"))
+                .filter(|s| s.starts_with("WaitControl48\t") || s.starts_with("IndexedBorrow99\t"))
                 .cloned(),
         );
+        for line in &out.notes {
+            if let Some(row) = line.strip_prefix("IndexedBorrow99\t") {
+                let parts = row.split('\t').collect::<Vec<_>>();
+                let [_, callback, _, _, paths] = parts.as_slice() else {
+                    return Err("Malformed indexed transfer".into());
+                };
+                for path in paths.split(',') {
+                    out.indexed_borrows.insert(path.into());
+                    out.control_callbacks
+                        .insert((path.into(), (*callback).into()));
+                }
+            }
+        }
         if !retained.is_null() {
             fades.isolated =
                 serde_json::from_value(retained["isolated"].clone()).map_err(|e| e.to_string())?;

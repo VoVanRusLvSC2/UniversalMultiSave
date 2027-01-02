@@ -36,7 +36,7 @@ def check(text, evidence):
 
 check(code, report)
 for changed, rows in (
-    (code.replace("gv_windows[i0]=0;", "gv_windows[0]=0;"), report),
+    (code.replace("gv_windows[i0]=c_timerWindowNone;", "gv_windows[0]=c_timerWindowNone;"), report),
     (code.replace("i0<5", "i0<4"), report),
     (code.replace('UMS_LoadInt(k)!=1', 'true'), report),
     (code, report.replace("IdleWindow50", "Missing")),
@@ -94,6 +94,7 @@ for title, phase in (("capture","Save"),("preflight","CheckFields"),("restore","
 vm = quickjs.Context()
 vm.eval("\n".join(runtime))
 vm.eval("""
+const c_timerWindowNone=0;
 let gv_windows=[0,0,0,0,0],bank={},issue="";
 const UMS_LoadInt=k=>bank[k]||0, UMS_SaveInt=(k,v)=>bank[k]=v;
 const DataTableSetString=(_,key,msg)=>issue=key,IntToString=String;

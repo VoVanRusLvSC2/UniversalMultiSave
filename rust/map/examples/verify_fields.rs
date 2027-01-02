@@ -705,6 +705,7 @@ fn main() -> io::Result<()> {
                         | "StagedChild49"
                         | "ChildClick49"
                         | "ChildChecked49"
+                        | "ChildSelection69"
                         | "ChildPointer50"
                 )
             ))

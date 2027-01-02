@@ -12,6 +12,14 @@ pub type Evidence = (String, String, String, String, Vec<String>);
 pub type Controls = HashMap<String, Vec<(String, String)>>;
 type Check<T> = Result<T, String>;
 
+/// A choice only retains equality with named buttons. A window with anonymous
+/// artwork can still supply a verified button identity after reconstruction.
+pub fn owner_guard(key: &str, button: &str, parent: &str) -> String {
+    format!(
+        r#"if ({button}>0 && ({parent}<=0 || DialogControlGetDialog({button})!={parent} || DialogControlGetType({button})!=c_triggerControlTypeButton)) {{ DataTableSetString(true,"UMS.VerifyError","Changed click owner {key} {button}"); return false; }}"#
+    )
+}
+
 fn covered(target: &str, controls: &Controls) -> bool {
     if let Some((head, tail)) = target.strip_suffix(']').and_then(|s| s.rsplit_once('[')) {
         let Ok(slot) = tail.parse::<usize>() else {

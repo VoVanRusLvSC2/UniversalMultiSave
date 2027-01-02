@@ -59,7 +59,56 @@ function umsRepeatedWindows({text,tag,expr,call,binary,create,windows,controls,w
         }
         return accepted;
     }
-    return {collect,result};
+    // On the main map a trigger can have a different continuation after
+    // publishing the same controls. Compare just the contiguous creation
+    // sequence. Later setters belong to the per-player state journal.
+    function images(block,start,{available,stable,collisions,locals,external}) {
+        const action=i=>block[i] && expr(block[i]);
+        const binding=(i,getter)=>{
+            const a=action(i);
+            if (binary(a)!=="=" || tag(a.left)!=="Identifier" || call(a.right)!==getter ||
+                a.right.arguments.length || !available(getter)) return;
+            const id=text(a.left);
+            if (writes.get(id)===2 && scalar.has(id) && !locals.has(id) &&
+                !collisions.has(id) && !external.has(id)) return id;
+        };
+        const owner=binding(start+1,"DialogLastCreated");
+        if (!owner) return;
+        let i=start+2;
+        if (call(action(i))==="DialogSetImageVisible" && available("DialogSetImageVisible")) i++;
+        const outputs=[];
+        while (call(action(i))==="libNtve_gf_CreateDialogItemImage") {
+            const child=binding(i+1,"DialogControlLastCreated");
+            if (!child || !available(call(action(i)))) return;
+            outputs.push(child);
+            i+=2;
+        }
+        if (outputs.length) collect(owner,outputs,block.slice(start,i),stable);
+    }
+    function installImages(copies,{ambiguous,refs,recipes,children,shadow,imports}) {
+        const getter=(node,name)=>call(node)===name && !node.arguments.length;
+        for (const [owner,count,body,members] of copies) {
+            if (count!==2 || !ambiguous.has(owner) || members.some(([id])=>children.has(id))) continue;
+            const ids=[owner,...members.map(([id])=>id)];
+            if (ids.some(id=>!refs.get(id)?.every(n=>{
+                const p=n.parent;
+                if (tag(p)==="VariableDeclaration") return p.name===n && text(p.type)==="int";
+                if (binary(p)==="=" && p.left===n)
+                    return id===owner ? getter(p.right,"DialogLastCreated") || text(p.right)==="c_invalidDialogId" :
+                        getter(p.right,"DialogControlLastCreated") || text(p.right)==="c_invalidDialogControlId";
+                if (p.arguments?.[0]!==n) return false;
+                const method=call(p);
+                if (imports.has(method) || (shadow.has(method) && method!=="UMSL47_HideDialog")) return false;
+                return id===owner ?
+                    ["DialogSetImageVisible","DialogSetVisible","UMSL47_HideDialog","libNtve_gf_CreateDialogItemImage"].includes(method) :
+                    ["DialogControlFadeTransparency","libNtve_gf_SetDialogItemRotation"].includes(method);
+            }))) continue;
+            if (refs.get(owner).filter(n=>call(n.parent)==="libNtve_gf_CreateDialogItemImage").length!==count*members.length) continue;
+            recipes.set(owner,body);
+            for (const [id,code] of members) children.set(id,[owner,code]);
+        }
+    }
+    return {collect,result,images,installImages};
 }
 
 // A handler may build several independent panels and destroy one after a

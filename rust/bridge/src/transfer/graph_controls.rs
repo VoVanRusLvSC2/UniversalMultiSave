@@ -181,6 +181,7 @@ type BuilderUpdate = (
     HashMap<String, u32>,
     HashMap<String, usize>,
     Names,
+    Names,
 );
 
 #[pyfunction]
@@ -195,6 +196,7 @@ fn builder_controls(
             .ok_or_else(|| PyValueError::new_err(format!("Missing builder input: {field}")))
     };
     let mut evidence = Evidence {
+        active_images: names(&rows(widgets, "activeImages")?)?,
         raw: read("raw")?.extract()?,
         children: read("children")?.extract()?,
         external: names(&read("external")?)?,
@@ -255,6 +257,7 @@ fn builder_controls(
         out.samples,
         out.lists,
         out.scroll,
+        out.absolute,
     ))
 }
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {

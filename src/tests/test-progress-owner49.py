@@ -54,7 +54,7 @@ for bad in (full.replace("PlayerGroupAll());\n}", "PlayerGroupSingle(2));\n}"),
 vm=quickjs.Context()
 install(vm,galaxy("GraphControl49"))
 assert vm.eval("""
-const c_triggerControlTypeProgressBar=8,c_maxPlayers=3,IntToString=String;
+const c_triggerControlTypeProgressBar=8,c_triggerControlTypeEditBox=7,c_maxPlayers=3,IntToString=String;
 let row={Child:2,Seats48:7},checks=0;
 function UMS_LoadInt(k){return row[k]||0}
 const UMS_LoadReal=UMS_LoadInt;
@@ -190,3 +190,60 @@ for script,review in (
         continue
     raise AssertionError("Undetected projected meter tampering")
 print("PASS projected scalar meter, initial visibility, later seat writes and mandatory packed checks")
+
+shared = """int gv_window;
+int[17] gv_progress;
+fixed[17] gv_minimum;
+fixed[17] gv_maximum;
+fixed[17] gv_value;
+void InitGlobals(){
+    int init_i;
+    gv_window=c_invalidDialogId;
+    for(init_i=0;init_i<=16;init_i+=1){gv_progress[init_i]=c_invalidDialogControlId;}
+}
+void Build(){
+    int i;
+    playergroup group;
+    DialogCreate(800,600,c_anchorCenter,0,0,true);
+    gv_window=DialogLastCreated();
+    group=PlayerGroupActive();
+    i=-1;
+    while(true){
+        i=PlayerGroupNextPlayer(group,i);
+        if(i<0){break;}
+        DialogControlCreate(DialogLastCreated(),c_triggerControlTypeProgressBar);
+        DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),false);
+        DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupSingle(i),true);
+        gv_progress[i]=DialogControlLastCreated();
+        DialogControlSetSize(DialogControlLastCreated(),PlayerGroupSingle(i),100,12);
+        DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupSingle(i),c_anchorCenter,0,0);
+        libNtve_gf_SetDialogItemMinimumValue(DialogControlLastCreated(),gv_minimum[i],PlayerGroupSingle(i));
+        libNtve_gf_SetDialogItemMaximumValue(DialogControlLastCreated(),gv_maximum[i],PlayerGroupSingle(i));
+        libNtve_gf_SetDialogItemCurrentValue(DialogControlLastCreated(),gv_value[i],PlayerGroupSingle(i));
+        libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),50,50,c_anchorCenter,0,0,StringExternal("T"),Color(100,100,100),false,2.0);
+    }
+}
+"""
+code,report=generate(shared,[],[],expanded=True)
+verify_worker(code)
+verify_projection(code,report)
+stream=list(tokens(code))
+verify(stream,pairs(stream),report.splitlines())
+assert "Supported\tControl\tgv_progress[i0]" in report
+assert "BuilderControl49\tControl\tgv_progress[i0]\tgv_window\tc_triggerControlTypeProgressBar\tRaw48" in report
+for before,after in (
+        ("Single(i),true","Single(2),true"),
+        ("All(),false","All(),true"),
+        ("gv_value[i]","gv_value[j]"),
+        ("gv_value[i]","gv_value[Other()]"),
+        ("i<0","i<1"),
+        ("gv_progress[i]=","i+=1;gv_progress[i]="),
+        ("gv_progress[i]=","Wait(1.0,c_timeGame);gv_progress[i]="),
+        ("gv_maximum[i]","Next()"),
+        ("gv_minimum[i],PlayerGroupSingle(i)","gv_minimum[i],PlayerGroupSingle(2)"),
+        ("PlayerGroupActive()","OtherGroup()"),
+        ("DialogControlSetSize(","Unknown(gv_progress[i]);DialogControlSetSize(")):
+    invalid=shared.replace(before,after)
+    assert invalid!=shared
+    assert "Supported\tControl\tgv_progress[i0]" not in generate(invalid,[],[],expanded=True)[1],after
+print("PASS shared window meters require a stable player, exclusive visibility and matching value indices")

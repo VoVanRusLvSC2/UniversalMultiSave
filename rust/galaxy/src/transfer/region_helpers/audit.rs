@@ -134,6 +134,7 @@ pub fn verify_mixed(
     rows: &[String],
     manifest: Option<&BTreeSet<i64>>,
 ) -> Result<(), String> {
+    verify_cuts(words, rows, manifest)?;
     let mut witnesses = HashMap::new();
     let mut vision = BTreeSet::new();
     let mut entries = vec![];
@@ -190,7 +191,10 @@ pub fn verify_mixed(
         {
             return Err(format!("Invalid mixed region inventory {path}"));
         }
-        let status = if effects.is_empty() {
+        let guarded = rows
+            .iter()
+            .any(|r| r.starts_with(&format!("RegionEffects117\tregion\t{path}\t")));
+        let status = if effects.is_empty() || guarded {
             "Supported"
         } else {
             "Partial"
@@ -217,8 +221,105 @@ pub fn verify_mixed(
             &[],
         )?;
     }
+    if rows.iter().any(|r| r.starts_with("RegionEffects117\t")) {
+        super::effects::verify(words, rows)?;
+    }
     if !present.is_empty() || !witnesses.is_empty() || !vision.is_empty() {
         return Err("Unreported mixed region helper".into());
+    }
+    Ok(())
+}
+
+// The engine lookup survives only in the transfer module and the two
+// generated registries that resolve immutable placements by ordinal.
+fn closed_lookups(words: Words, links: &[usize], id: &str, key: &str) -> bool {
+    let copy = format!("UMSF52_Copy{key}");
+    let valid = format!("UMSF52_CutsValid{key}");
+    let mut allowed = HashSet::new();
+    let mut owner = "";
+    let mut level = 0usize;
+    for (i, &word) in words.iter().enumerate() {
+        if level == 0 && i > 0 && word == "(" && words.get(links[i] + 1) == Some(&"{") {
+            owner = words[i - 1];
+        } else if word == "{" {
+            level += 1;
+        } else if word == "}" {
+            level = level.saturating_sub(1);
+            if level == 0 {
+                owner = ""
+            }
+        }
+        if word != "RegionFromId" || words.get(i + 1..i + 4) != Some(&["(", id, ")"]) {
+            continue;
+        }
+        if !(owner == copy
+            || owner == valid
+            || matches!(
+                owner,
+                "UMSR47_Recipe" | "UMSR47_Placed" | "UMSF47_RegionValue" | "UMSF47_FindPlaced"
+            ))
+            || !allowed.insert(owner)
+        {
+            return false;
+        }
+    }
+    allowed.contains(copy.as_str()) && allowed.contains(valid.as_str())
+}
+
+fn verify_cuts(
+    words: Words,
+    rows: &[String],
+    manifest: Option<&BTreeSet<i64>>,
+) -> Result<(), String> {
+    let mut helpers = words
+        .iter()
+        .copied()
+        .filter(|w| w.starts_with("UMSF52_CutsSave"))
+        .collect::<HashSet<_>>();
+    let claims = rows
+        .iter()
+        .filter_map(|row| row.strip_prefix("RegionCuts52\t"))
+        .collect::<Vec<_>>();
+    if claims.is_empty() && helpers.is_empty() {
+        return Ok(());
+    }
+    let script = Script::parse(words)?;
+    let mut ids = HashSet::new();
+    for line in claims {
+        let fields = line.split('\t').collect::<Vec<_>>();
+        let [path, id, radius, count] = fields.as_slice() else {
+            return Err("Invalid circular exclusion inventory".into());
+        };
+        let key = binding_key(path, "region");
+        let module = super::cuts(&key, id, radius)?;
+        let n = count
+            .parse::<usize>()
+            .map_err(|_| "Invalid exclusion reference count")?;
+        if n == 0
+            || !ids.insert(*id)
+            || !helpers.remove(format!("UMSF52_CutsSave{key}").as_str())
+            || manifest.is_some_and(|set| !set.contains(&id.parse::<i64>().unwrap_or(-1)))
+        {
+            return Err(format!("Invalid exclusion owner {path}"));
+        }
+        script.verify(path, &module, "UMSF52_Cuts", &[])?;
+        let get = format!("UMSF52_Get{key}");
+        let cut = format!("UMSF52_Cut{key}");
+        let exact = |s: &str, num: usize| -> Result<bool, String> {
+            Ok(positions(words, &tokens(s)?).count() == num)
+        };
+        if !exact(&format!("{path}=UMSF52_Get{key}({id});"), 1)?
+            || !exact(&format!("UMSF52_Get{key}({id})"), n)?
+            || !exact(&format!("UMSF52_Cut{key}({path},false,"), 1)?
+            || !closed_lookups(words, &script.links, id, &key)
+            || words.iter().filter(|w| **w == get).count() != n.saturating_add(2)
+            || words.iter().filter(|w| **w == cut).count() != 3
+        {
+            return Err(format!("Unverified exclusion route {path}"));
+        }
+    }
+    if !helpers.is_empty() {
+        return Err("Missing circular exclusion inventory".into());
     }
     Ok(())
 }
@@ -285,4 +386,32 @@ pub fn verify_scopes(words: Words, rows: &[String]) -> Result<(), String> {
         return Err("Missing or repeated scope entries".into());
     }
     Ok(())
+}
+
+#[test]
+fn circular_exclusions_require_the_same_owner_and_replay_order() {
+    let key = binding_key("zone", "region");
+    let codec = super::cuts(&key, "7", "3.0").unwrap();
+    let full = format!(
+        r#"region UMSF52_Get{key}(int id);
+    void UMSF52_Cut{key}(region area,bool positive,point center,fixed radius);
+    void Open(){{zone=UMSF52_Get{key}(7);UMSF52_Cut{key}(zone,false,p,3.0);}}
+    {codec}
+    void UMS_AutoSave(){{k="{key}";UMSF52_CutsSave{key}(k,zone);}}
+    void UMS_AutoRestore(){{k="{key}";zone=UMSF52_CutsLoad{key}(k,zone);}}
+    bool UMS_AutoCheckFields(){{k="{key}";if(!UMSF52_CutsValid{key}(k)){{DataTableSetString(true,"UMS.Block","Invalid region reference "+k);return false;}}}}"#
+    );
+    let rows = ["RegionCuts52\tzone\t7\t3.0\t1".to_string()];
+    let verify =
+        |body: &str| verify_cuts(&tokens(body).unwrap(), &rows, Some(&BTreeSet::from([7])));
+    verify(&full).unwrap();
+    for bad in [
+        full.replace("zone,false,p", "other,false,p"),
+        full.replace("next,false,center", "next,true,center"),
+        full.replace("zone=UMSF52_CutsLoad", "other=UMSF52_CutsLoad"),
+        format!("{full} void Other(){{Read(RegionFromId(7));}}"),
+    ] {
+        assert!(verify(&bad).is_err())
+    }
+    assert!(verify_cuts(&tokens(&full).unwrap(), &[], None).is_err());
 }

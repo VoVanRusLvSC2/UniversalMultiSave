@@ -26,7 +26,10 @@ pub fn candidates(
             }
             // Only the record query can reconcile different equivalent
             // constructors on two branches. Keep these even for None recipes.
-            if members && path.contains('.') && !imported.contains(root(path)) {
+            if members
+                && (path.contains('.') || path.ends_with("[]"))
+                && !imported.contains(root(path))
+            {
                 records.push(path.clone());
             }
         }

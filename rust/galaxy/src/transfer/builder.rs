@@ -16,6 +16,7 @@ const RELATIVE: &str = "DialogControlSetPositionRelative";
 #[derive(Default)]
 #[cfg_attr(test, derive(Clone))]
 pub struct Evidence {
+    pub active_images: Names,
     pub raw: Routes,
     pub projected: Routes,
     pub children: Routes,
@@ -39,6 +40,7 @@ pub struct Evidence {
 struct Inventory {
     single: Names,
     checked: Keys,
+    selections: Keys,
     events: Keys,
     links: HashMap<String, (String, String)>,
 }
@@ -63,12 +65,17 @@ impl Inventory {
                             .insert(field.split('\t').next().unwrap().into());
                     }
                 }
-                "ChildChecked49" => {
+                "ChildChecked49" | "ChildSelection69" => {
                     let mut fields = tail.split('\t');
                     if let (Some("Control"), Some(path), Some(handler)) =
                         (fields.next(), fields.next(), fields.nth(1))
                     {
-                        result.checked.insert((path.into(), handler.into()));
+                        let dest = if tag == "ChildChecked49" {
+                            &mut result.checked
+                        } else {
+                            &mut result.selections
+                        };
+                        dest.insert((path.into(), handler.into()));
                     }
                 }
                 "WindowPreset" => {
@@ -203,6 +210,12 @@ impl Child<'_> {
         let checkbox = kind == "CheckBox" && maker == "libNtve_gf_CreateDialogItemCheckBox";
         for handler in &fact.events {
             let key = (path.to_owned(), handler.clone());
+            if matches!(kind, "Pulldown" | "ListBox") {
+                if !self.inventory.selections.contains(&key) {
+                    return None;
+                }
+                continue;
+            }
             if !self.inventory.events.contains(&key)
                 || (checkbox && !self.inventory.checked.contains(&key))
             {
@@ -227,7 +240,26 @@ impl Child<'_> {
         let archived = scalar
             && meter(Meter::Retained)
             && facts.retained.contains(&(parent.into(), path.into()));
-        let split = self.projected && !branch && !path.contains('[') && meter(Meter::Projected);
+        // A shared window can own one native bar per player. Writer
+        // classification has proved the seat cursor. The range is sampled
+        // per seat instead of assuming an all-player constructor baseline.
+        let seat = self.projected
+            && !branch
+            && !staged
+            && !excluded
+            && kind == "ProgressBar"
+            && path.strip_suffix("[i0]").is_some_and(|p| !p.contains('['))
+            && !parent.contains('[')
+            && writes.contains("DialogControlSetVisible")
+            && Meter::Seat.accepts(
+                &fact.makers,
+                &writes,
+                !fact.events.is_empty(),
+                !fact.escapes.is_empty(),
+                &fact.baseline,
+            );
+        let split =
+            seat || self.projected && !branch && !path.contains('[') && meter(Meter::Projected);
         let private = scalar
             && kind == "ProgressBar"
             && maker == "DialogControlCreate"
@@ -237,7 +269,23 @@ impl Child<'_> {
             && writes.contains("DialogControlSetPosition")
             && writes.contains("DialogControlSetSize");
         let journal = scalar && !guarded && !staged && facts.lists.get(path) == Some(native);
+        // A live edit box can hold user-entered text different from its
+        // initializer. Only direct stock boxes with an explicit initial
+        // string and native geometry can use the typed edit readback.
+        let edit = scalar
+            && !path.contains('[')
+            && !guarded
+            && !staged
+            && !branch
+            && !excluded
+            && kind == "EditBox"
+            && maker == "DialogControlCreate"
+            && fact
+                .baseline
+                .contains("libNtve_gf_SetDialogItemEditorValue")
+            && profiles::direct_edit_contract(&writes);
         if !(checkbox
+            || edit
             || archived
             || split
             || private
@@ -247,7 +295,35 @@ impl Child<'_> {
             return None;
         }
         let mut allowed = profiles::covered(kind, &fact.makers, &fact.baseline);
-        if archived || journal {
+        // Raw stock images use the integer rotation journal. When the
+        // checkpoint predates the first write, the stock restore path
+        // resets the angle to zero and removes the later bit and payload.
+        // The mapped seat check rejects a remaining override, even zero.
+        if self.projected
+            && !guarded
+            && !branch
+            && !staged
+            && !excluded
+            && kind == "Image"
+            && maker == "libNtve_gf_CreateDialogItemImage"
+            && fact.events.is_empty()
+            && fact.escapes.is_empty()
+            // A constructor priority is independent of later rotations.
+            // Require the all-seat baseline for this exact control.
+            && (!writes.contains("libNtve_gf_SetDialogItemRenderPriority")
+                || fact.baseline.contains("libNtve_gf_SetDialogItemRenderPriority"))
+            && limited(
+                &writes,
+                &[
+                    "DialogControlFadeTransparency",
+                    "libNtve_gf_SetDialogItemRotation",
+                    "libNtve_gf_SetDialogItemRenderPriority",
+                ],
+            )
+        {
+            allowed.insert("libNtve_gf_SetDialogItemRotation".into());
+        }
+        if archived || journal || edit {
             allowed.extend(writes.iter().cloned());
         }
         // Only a private child may be recreated to discard inherited style.
@@ -279,7 +355,25 @@ impl Child<'_> {
         } else {
             None
         };
-        let sample = if self.projected && !guarded && !branch && !staged && !excluded {
+        // Active players may differ from the original group at save time.
+        // This is a candidate for typed seat checks, never an all-seat baseline.
+        let active = scalar
+            && !path.contains('[')
+            && kind == "Image"
+            && maker == "libNtve_gf_CreateDialogItemImage"
+            && fact.events.is_empty()
+            && facts.active_images.contains(&name)
+            && anchor.is_none()
+            && limited(
+                &writes,
+                &[
+                    "DialogControlFadeTransparency",
+                    "DialogControlSetSize",
+                    "libNtve_gf_SetDialogItemDesaturated",
+                    "libNtve_gf_SetDialogItemDesaturationColor",
+                ],
+            );
+        let sample = if (self.projected || active) && !guarded && !branch && !staged && !excluded {
             profiles::samples(kind, &fact.makers, &writes, Some(&allowed))
         } else {
             0
@@ -393,6 +487,157 @@ mod tests {
             },
         );
     }
+    #[test]
+    fn projected_rotation_can_precede_or_follow_a_checkpoint() {
+        let mut f = Evidence::default();
+        child(&mut f, "icon", "Image");
+        f.projected.insert("icon".into(), "window".into());
+        f.raw
+            .insert("icon".into(), "c_triggerControlTypeImage".into());
+        f.effects.get_mut("icon").unwrap().writes = [
+            "DialogControlFadeTransparency",
+            "libNtve_gf_SetDialogItemRotation",
+        ]
+        .map(String::from)
+        .to_vec();
+        let accepts = |facts| {
+            plan(facts,&["Partial\tControl\ticon\tRecreate under window".into()]).unwrap()
+            .iter().any(|e| matches!(&e.decision,Decision::Stock(p) if p.native=="c_triggerControlTypeImage"))
+        };
+        assert!(accepts(f.clone()));
+        let priority = "libNtve_gf_SetDialogItemRenderPriority";
+        let mut layered = f.clone();
+        layered
+            .effects
+            .get_mut("icon")
+            .unwrap()
+            .writes
+            .push(priority.into());
+        assert!(!accepts(layered.clone()));
+        layered
+            .effects
+            .get_mut("icon")
+            .unwrap()
+            .baseline
+            .insert(priority.into());
+        assert!(accepts(layered));
+        for case in [
+            "xml", "child", "custom", "alias", "listener", "branch", "staged", "guarded",
+            "external",
+        ] {
+            let mut bad = f.clone();
+            let ops = bad.effects.get_mut("icon").unwrap();
+            match case {
+                "xml" => ops.makers[0] = "DialogControlCreateFromTemplate".into(),
+                "child" => bad.projected.clear(),
+                "custom" => ops.writes.push("CustomProperty".into()),
+                "alias" => ops.escapes.push("Other".into()),
+                "listener" => ops.events.push("Click".into()),
+                "branch" => {
+                    bad.branches.insert("icon".into());
+                }
+                "staged" => {
+                    bad.staged.insert("icon".into());
+                }
+                "guarded" => {
+                    bad.guarded.insert("icon".into());
+                }
+                _ => {
+                    bad.external.insert("window".into());
+                }
+            }
+            assert!(!accepts(bad), "{case}");
+        }
+    }
+
+    #[test]
+    fn direct_edit_requires_explicit_text_geometry_and_proven_events() {
+        let mut f = Evidence::default();
+        child(&mut f, "box", "EditBox");
+        let ops = f.effects.get_mut("box").unwrap();
+        ops.makers = vec!["DialogControlCreate".into()];
+        ops.writes = [
+            "DialogControlSetSize",
+            "DialogControlSetPosition",
+            "libNtve_gf_SetDialogItemEditorValue",
+        ]
+        .map(String::from)
+        .to_vec();
+        ops.baseline
+            .insert("libNtve_gf_SetDialogItemEditorValue".into());
+        let accept = |facts| {
+            plan(facts,&["Partial\tControl\tbox\tRecreate under window".into()]).unwrap()
+            .iter().any(|e|matches!(&e.decision,Decision::Stock(p) if p.native=="c_triggerControlTypeEditBox"))
+        };
+        assert!(accept(f.clone()));
+        for what in ["empty", "size", "custom", "event", "stage", "relative"] {
+            let mut bad = f.clone();
+            let entry = bad.effects.get_mut("box").unwrap();
+            match what {
+                "empty" => entry.baseline.clear(),
+                "size" => {
+                    entry.writes.remove(0);
+                }
+                "custom" => entry.makers[0] = "DialogControlCreateFromTemplate".into(),
+                "event" => entry.events.push("Click".into()),
+                "stage" => {
+                    bad.staged.insert("box".into());
+                }
+                _ => entry.writes.push("DialogControlSetPositionRelative".into()),
+            }
+            assert!(!accept(bad), "{what}");
+        }
+    }
+
+    #[test]
+    fn active_image_is_a_direct_seat_sample_only() {
+        let mut facts = Evidence::default();
+        child(&mut facts, "bar", "Image");
+        let report = ["Partial\tControl\tbar\tRecreate under window".into()];
+        facts.effects.get_mut("bar").unwrap().writes = [
+            "libNtve_gf_SetDialogItemDesaturationColor",
+            "libNtve_gf_SetDialogItemDesaturated",
+            "DialogControlSetSize",
+            "DialogControlFadeTransparency",
+        ]
+        .map(String::from)
+        .to_vec();
+        let sampled = |f: Evidence| {
+            plan(f, &report)
+                .unwrap()
+                .iter()
+                .any(|edit| matches!(&edit.decision,Decision::Stock(p) if p.sample==32768))
+        };
+        assert!(!sampled(facts.clone()));
+        facts.active_images.insert("bar".into());
+        assert!(sampled(facts.clone()));
+        for bad in [
+            "staged", "excluded", "branches", "guarded", "alias", "setter", "event", "maker",
+        ] {
+            let mut other = facts.clone();
+            let effect = other.effects.get_mut("bar").unwrap();
+            match bad {
+                "staged" => {
+                    other.staged.insert("bar".into());
+                }
+                "excluded" => {
+                    other.excluded.insert("bar".into());
+                }
+                "branches" => {
+                    other.branches.insert("bar".into());
+                }
+                "guarded" => {
+                    other.guarded.insert("bar".into());
+                }
+                "alias" => effect.escapes.push("copy".into()),
+                "setter" => effect.writes.push("libNtve_gf_SetDialogItemStyle".into()),
+                "event" => effect.events.push("Click".into()),
+                _ => effect.makers = vec!["DialogControlCreate".into()],
+            }
+            assert!(!sampled(other), "{bad}");
+        }
+    }
+
     #[test]
     fn host_must_be_proven_first_in_same_window() {
         let mut facts = Evidence::default();

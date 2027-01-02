@@ -1,0 +1,74 @@
+// A field observes only the most recent attachment. Earlier generations
+// remain on their own hosts until those units disappear.
+bool UMSV65_Entry(string key,string target) {
+    int id=UMS_LoadInt(target);
+    return id>0 && UMSV47_Record(target) && UMSV58_Closed(target,5) &&
+        UMS_LoadString("Owner65_"+IntToString(id))==key && UMS_LoadString("Visual47_"+IntToString(id)+"At")!="";
+}
+
+bool UMSV65_Closed(string key) {
+    int n=UMS_LoadInt(key+"Count65");
+    int current=UMS_LoadInt(key);
+    int prior=0;
+    int j=0;
+    string target;
+    if (n<0 || n>2048 || libA55E0401_gf_GuiGet("I"+key+"Count65")!=IntToString(n)) { return false; }
+    if (!UMSV58_Closed(key,5) || (current!=0 && !UMSV65_Entry(key,key))) { return false; }
+    while (j<n) {
+        target=key+"Old65_"+IntToString(j);
+        if (!UMSV65_Entry(key,target) || UMS_LoadInt(target)<=prior || UMS_LoadInt(target)==current) { return false; }
+        prior=UMS_LoadInt(target);
+        j+=1;
+    }
+    return true;
+}
+
+void UMSV65_Capture(string key,actor value) {
+    int i=1;
+    int current=UMSV47_Find(value);
+    int n=0;
+    string target;
+    if (umsv47Lost || (value!=null && (current==0 || umsv65Owner[current]!=key))) {
+        DataTableSetString(true,"UMS.Block","Unknown attachment "+key);
+        return;
+    }
+    if (current==0 || umsv47Host[current]==null || !UnitIsValid(umsv47Host[current])) { UMS_SaveInt(key,0); }
+    while (i<=umsv47Top) {
+        if (umsv65Owner[i]==key && umsv47Live[i]!=null && umsv47Host[i]!=null && UnitIsValid(umsv47Host[i])) {
+            target=key;
+            if (i!=current) {
+                target=key+"Old65_"+IntToString(n);
+                n+=1;
+            }
+            UMS_SaveString("Owner65_"+IntToString(i),key);
+            UMSV47_Save(target,umsv47Live[i]);
+        }
+        i+=1;
+    }
+    UMS_SaveInt(key+"Count65",n);
+}
+
+actor UMSV65_Load(string key) {
+    int n=UMS_LoadInt(key+"Count65");
+    int j=0;
+    int id;
+    actor value;
+    string target;
+    if (!UMSV65_Closed(key)) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid attachment history "+key);
+        return null;
+    }
+    while (j<=n) {
+        target=key;
+        if (j<n) { target=key+"Old65_"+IntToString(j); }
+        value=UMSV47_Load(target);
+        id=UMSV47_Find(value);
+        if (!UMSV47_Matches(target,value) || (id!=0 && umsv65Owner[id]!="" && umsv65Owner[id]!=key)) {
+            DataTableSetString(true,"UMS.VerifyError","Attachment mismatch "+target);
+            return null;
+        }
+        if (id!=0) { umsv65Owner[id]=key; }
+        j+=1;
+    }
+    return value;
+}

@@ -150,9 +150,11 @@ impl Writers {
             }
             Meter::Projected
         } else {
+            let shared = self.builders.contains(owner)
+                && !owner.contains('[')
+                && effect.writes.contains("DialogControlSetVisible");
             if !family.sites.is_subset(&self.seat_meters)
-                || self.builders.contains(owner)
-                || !owner.ends_with("[i0]")
+                || !shared && (self.builders.contains(owner) || !owner.ends_with("[i0]"))
                 || !path.ends_with("[i0]")
                 || axes.len() != 1
             {
@@ -248,6 +250,23 @@ impl Writers {
             let axes = graph.dimensions.get(path).unwrap_or(&empty);
             if f.native == BAR && !self.progress(name, path, owner, axes, &f) {
                 continue;
+            }
+            if f.native == "c_triggerControlTypeEditBox" {
+                let Some([effect]) = self.effects.get(name).map(Vec::as_slice) else {
+                    continue;
+                };
+                if f.sites.len() != 1
+                    || !axes.is_empty()
+                    || effect.makers != ["DialogControlCreate"]
+                    || effect.events
+                    || effect.escaped
+                    || !effect
+                        .baseline
+                        .contains("libNtve_gf_SetDialogItemEditorValue")
+                    || !super::profiles::direct_edit_contract(&effect.writes)
+                {
+                    continue;
+                }
             }
             let mut handoff = None;
             if f.slots.len() > 1 {

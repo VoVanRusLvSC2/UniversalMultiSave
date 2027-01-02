@@ -95,6 +95,7 @@ impl Routes {
             Some(Owner::Pair) if self.pairs.history => "pair-history",
             Some(Owner::Pair) => "pair",
             None if self.existing.builders.contains(path) => "builder",
+            None if self.existing.menu_button(path) => "startup-menu-v1",
             None if module.direct_widget(path) => "direct",
             None if self.existing.kind(path).is_some() => self.existing.codec(path),
             None => "external",
@@ -124,7 +125,9 @@ impl Routes {
             None if !module.direct_widget(path) && self.existing.kind(path).is_some() => {
                 self.existing.step(plan, row, index)
             }
-            None => module.widget_step(plan, row, index),
+            None => self
+                .existing
+                .guard_menu(row, module.widget_step(plan, row, index)?),
         }
     }
 }
@@ -239,9 +242,55 @@ impl Module {
             .as_array()
             .ok_or("Missing UI helper registry")?
         {
+            if helper[1] == "Dialog"
+                && helper[0]
+                    .as_str()
+                    .is_some_and(|p| ui.existing.replaced_builder(p))
+            {
+                continue;
+            }
             lines.push(helper[2].as_str().ok_or("Invalid GUI constructor")?.into());
         }
         report.extend(strings(&d["report"])?);
         Ok(())
     }
+}
+
+// The preliminary dialog plan and the final transfer can describe the same
+// route. Join only those two matching rows. Keep duplicate routes within a
+// phase and conflicting owners visible to the packed verifier.
+pub(super) fn append_transfers(report: &mut Vec<String>, rows: Vec<String>) {
+    let mut preliminary: Names = report
+        .iter()
+        .filter(|s| {
+            s.starts_with("ChildPresence48\tControl\t") || s.starts_with("StockPosition\tControl\t")
+        })
+        .cloned()
+        .collect();
+    report.extend(rows.into_iter().filter(|line| !preliminary.remove(line)));
+}
+
+#[test]
+fn join_matching_presence_across_phases_only() {
+    let a = "ChildPresence48\tControl\tbutton\tpanel".to_string();
+    let b = "ChildPresence48\tControl\tbutton\tother".to_string();
+    let c = "ChildPresence48\tControl\tlabel\tpanel".to_string();
+    let mut rows = vec![a.clone()];
+    append_transfers(&mut rows, vec![a.clone(), b.clone(), c.clone()]);
+    assert_eq!(rows, [a.clone(), b, c]);
+    let mut repeated = vec![a.clone()];
+    append_transfers(&mut repeated, vec![a.clone(), a.clone()]);
+    assert_eq!(repeated, [a.clone(), a]);
+}
+
+#[test]
+fn join_matching_stock_positions_across_phases_only() {
+    let position = "StockPosition\tControl\tlabel".to_string();
+    let staged = "StagedPosition\tControl\tlabel".to_string();
+    let mut rows = vec![position.clone()];
+    append_transfers(
+        &mut rows,
+        vec![position.clone(), staged.clone(), position.clone()],
+    );
+    assert_eq!(rows, [position.clone(), staged, position]);
 }

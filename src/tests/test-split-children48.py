@@ -33,6 +33,13 @@ let gv_win=0,gv_item=Array(9).fill(0),textById=new Map(),created=0;
 const c_invalidDialogControlId=0,c_triggerControlTypeLabel=3;
 function DialogControlGetType(id){if(!pictures.has(id))throw Error("stale handle");return 3}
 function UMS_RegisterControl(key,id){UMSX_Key(key,0,id)}
+function UMSX_StockLayout47(id,fixed){
+ if(!fixed || pictures.get(id)!==gv_win)throw Error("unexpected split layout");
+ UMSX_StockPosition47(id);
+}
+function UMSX_CheckStockLayout47(key,id,fixed){
+ if(!fixed || pictures.get(id)!==gv_win || reverse.get(key)!==id)throw Error("unexpected split readback");
+}
 function UMS_LoadString(k){return bank.get(k)}
 function DialogSetVisible(){}
 function UMSX_DialogControlCreate(panel,type){

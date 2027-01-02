@@ -1,0 +1,95 @@
+// Rebuild in increasing birth order. An absent row clears later controls.
+// One saved payload per physical control, even when two slots alias it.
+bool ROW130(string key,int outer,int inner,int phase) {
+    string root="KEY130";
+    string addr;
+    string slot;
+    int i0=0;
+    int i1;
+    int stamp;
+    int previous=0;
+    int best;
+    int count=0;
+    int target;
+    int leader;
+    int id;
+    int kind;
+    int index;
+    if (outer!=0 || inner!=0) { return true; }
+    if (OWNER130<=0) { return false; }
+    while (i0<WIDTH130) {
+        addr=root+"_"+IntToString(i0);
+        stamp=UMSO130_Stamp(addr,CELL130[i0][0],phase);
+        if (stamp<0) { return false; }
+        if (stamp>0) { count+=1; }
+        if (phase==2) {
+            i1=0;
+            while (i1<COLUMNS130) {
+                id=CELL130[i0][i1];
+                if (id>0) {
+                    if (DialogControlGetDialog(id)!=OWNER130) { return false; }
+                    index=i1+1;
+                    while (index<COLUMNS130) {
+                        if (CELL130[i0][index]==id) { CELL130[i0][index]=c_invalidDialogControlId; }
+                        index+=1;
+                    }
+                    UMSL47_ForgetControl(id);
+                    DialogControlDestroy(id);
+                    CELL130[i0][i1]=c_invalidDialogControlId;
+                }
+                i1+=1;
+            }
+            UMSO130_Clear(addr);
+        }
+        else if (phase!=1) {
+            i1=0;
+            while (i1<COLUMNS130) {
+                if ((CELL130[i0][i1]>0)!=(stamp>0 && i1<USED130)) { return false; }
+                i1+=1;
+            }
+        }
+        i0+=1;
+    }
+    if (phase==2) { DataTableSetInt(true,"UMS.row130."+root,0); }
+    while (count>0) {
+        target=-1;
+        best=0;
+        i0=0;
+        while (i0<WIDTH130) {
+            stamp=UMSO130_Stamp(root+"_"+IntToString(i0),CELL130[i0][0],phase);
+            if (stamp>previous && (best==0 || stamp<best)) {
+                target=i0;
+                best=stamp;
+            }
+            i0+=1;
+        }
+        if (target<0) { return false; }
+        previous=best;
+        i0=target;
+        i1=0;
+        while (i1<USED130) {
+            kind=-1;
+            leader=-1;
+CASES130
+            slot=root+"_"+IntToString(i0)+"_"+IntToString(i1);
+            id=CELL130[i0][i1];
+            if (leader<0 || leader>i1) { return false; }
+            if (leader<i1) {
+                if (phase==2) { CELL130[i0][i1]=CELL130[i0][leader]; }
+                else if (phase!=1 && id!=CELL130[i0][leader]) { return false; }
+            }
+            else {
+                if (phase==2) {
+                    id=UMSX_DialogControlCreate(OWNER130,kind);
+                    if (id<=0) { return false; }
+                    CELL130[i0][i1]=id;
+                    if (i1==0) { UMSO130_Restore(root,i0,id,best); }
+                }
+                if (!UMSO130_Item(slot,id,OWNER130,kind,phase)) { return false; }
+            }
+            i1+=1;
+        }
+        count-=1;
+    }
+    return true;
+}

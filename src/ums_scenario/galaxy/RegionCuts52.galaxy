@@ -1,0 +1,93 @@
+// A placed region is mutable and RegionFromId returns the same engine object.
+// Keep the original pristine. Every proven reader uses the current copy.
+region umsf52Area@key;
+point[512] umsf52Cuts@key;
+int umsf52Count@key;
+bool umsf52Lost@key;
+region UMSF52_Copy@key() {
+    region base=RegionFromId(@id);
+    region next=RegionEmpty();
+    if (base==null || next==null) { return null; }
+    RegionAddRegion(next,base);
+    return next;
+}
+region UMSF52_Get@key(int id) {
+    if (id!=@id) { umsf52Lost@key=true; return RegionFromId(id); }
+    if (umsf52Area@key==null) { umsf52Area@key=UMSF52_Copy@key(); }
+    return umsf52Area@key;
+}
+void UMSF52_Cut@key(region area,bool positive,point center,fixed radius) {
+    RegionAddCircle(area,positive,center,radius);
+    if (area==null || area!=umsf52Area@key || positive || center==null ||
+        radius!=@radius || umsf52Count@key>=512) {
+        umsf52Lost@key=true;
+        return;
+    }
+    umsf52Cuts@key[umsf52Count@key]=Point(PointGetX(center),PointGetY(center));
+    umsf52Count@key+=1;
+}
+void UMSF52_CutsSave@key(string k,region area) {
+    int i=0;
+    if (umsf52Lost@key || (area!=null && area!=umsf52Area@key) || (area==null && umsf52Count@key!=0)) {
+        DataTableSetString(true,"UMS.Block","Untracked region change or cut limit "+k);
+        return;
+    }
+    if (area==null) { UMS_SaveInt(k,1); return; }
+    UMS_SaveInt(k,umsf52Count@key+2);
+    UMS_SaveInt(k+"Base",@id);
+    UMS_SaveString(k+"Radius","@radius");
+    while (i<umsf52Count@key) {
+        UMS_SavePoint(k+"Cut"+IntToString(i),umsf52Cuts@key[i]);
+        i+=1;
+    }
+}
+bool UMSF52_CutsValid@key(string k) {
+    int n=UMS_LoadInt(k)-2;
+    int i=0;
+    if (n< -1 || n>512 || libA55E0401_gf_GuiGet("I"+k)!=IntToString(n+2)) { return false; }
+    if (n== -1) { return libA55E0401_gf_GuiGet("I"+k+"Base")=="" && UMS_LoadPoint(k+"Cut0")==null; }
+    if (RegionFromId(@id)==null || libA55E0401_gf_GuiGet("I"+k+"Base")!="@id" ||
+        UMS_LoadString(k+"Radius")!="@radius") { return false; }
+    while (i<n) {
+        if (UMS_LoadPoint(k+"Cut"+IntToString(i))==null) { return false; }
+        i+=1;
+    }
+    return UMS_LoadPoint(k+"Cut"+IntToString(n))==null;
+}
+region UMSF52_CutsLoad@key(string k,region current) {
+    int n=UMS_LoadInt(k)-2;
+    int i=0;
+    region next=null;
+    point center;
+    if (!UMSF52_CutsValid@key(k)) {
+        DataTableSetString(true,"UMS.Block","Invalid region cuts "+k);
+        return current;
+    }
+    if (n>=0) {
+        next=UMSF52_Copy@key();
+        if (next==null) {
+            DataTableSetString(true,"UMS.Block","Cannot copy region "+k);
+            return current;
+        }
+        while (i<n) {
+            center=UMS_LoadPoint(k+"Cut"+IntToString(i));
+            RegionAddCircle(next,false,center,@radius);
+            if (RegionContainsPoint(next,center)) {
+                DataTableSetString(true,"UMS.Block","Region cut failed "+k);
+                return current;
+            }
+            i+=1;
+        }
+    }
+    i=0;
+    while (i<n) {
+        umsf52Cuts@key[i]=UMS_LoadPoint(k+"Cut"+IntToString(i));
+        i+=1;
+    }
+    while (i<umsf52Count@key) { umsf52Cuts@key[i]=null; i+=1; }
+    if (n<0) { n=0; }
+    umsf52Count@key=n;
+    umsf52Lost@key=false;
+    umsf52Area@key=next;
+    return next;
+}

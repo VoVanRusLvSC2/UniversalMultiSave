@@ -129,8 +129,17 @@ impl Journal {
         for (field, (_, callback, count, _)) in &self.named_inputs {
             put(field, callback, Source::Named, *count);
         }
-        for (field, (_, callback, _)) in &self.unit_inputs {
-            put(field, callback, Source::Unit, 1);
+        for (field, (_, callback, args)) in &self.unit_inputs {
+            let event = if args.starts_with("TriggerAddEventUnitRangePoint(") {
+                Source::RangePoint
+            } else if args.starts_with("TriggerAddEventUnitDied(") {
+                Source::Died
+            } else if args.starts_with("TriggerAddEventUnitCreated(") {
+                Source::Created
+            } else {
+                Source::Unit
+            };
+            put(field, callback, event, 1);
         }
         for (field, (_, callback, _)) in &self.key_inputs {
             put(field, callback, Source::Key, 1);

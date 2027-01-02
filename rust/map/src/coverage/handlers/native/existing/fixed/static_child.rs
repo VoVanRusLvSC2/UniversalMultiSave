@@ -30,27 +30,45 @@ impl StaticChild {
         }
     }
 
-    fn call(&self, row: &Row, phase: u8) -> String {
-        format!(
-            "UMSF50_StaticChild(k,{},{},{},{},{phase})",
+    fn guard(&self, row: &Row, phase: u8) -> String {
+        let fail = if phase == 0 {
+            "return;"
+        } else {
+            "return false;"
+        };
+        let mut code = format!(
+            "if (!UMSF50_StaticChild(k,{},{},{},{},{phase})) {{ {fail} }}",
             row.field, self.kind, self.width, self.height
-        )
+        );
+        // This route retains a unique named window. Two windows with
+        // identical dimensions are distinguishable by their native handles.
+        if self.kind == "c_triggerControlTypeImage" {
+            let key = if phase == 2 {
+                "UMS.VerifyError"
+            } else {
+                "UMS.Block"
+            };
+            code += &format!(
+                r#" if (DialogControlGetDialog({})!={}) {{ DataTableSetString(true,"{key}","Wrong image parent "+k); {fail} }}"#,
+                row.field, self.parent
+            );
+        }
+        code
     }
 
     pub(in super::super) fn capture(&self, row: &Row) -> String {
-        format!("if (!{}) {{ return; }} ", self.call(row, 0))
+        self.guard(row, 0) + " "
     }
 
     pub(in super::super) fn bind(&self, row: &Row, out: &mut Output) -> Result<(), String> {
         for (phase, dest) in [(1, &mut out.checks), (2, &mut out.readback)] {
             dest.extend(row.begin());
-            dest.extend(row.finish(&format!(
-                "if (!{}) {{ return false; }}",
-                self.call(row, phase)
-            ))?);
+            dest.extend(row.finish(&self.guard(row, phase))?);
         }
-        out.report
-            .push(format!("StockPosition\tControl\t{}", row.path));
+        let position = format!("StockPosition\tControl\t{}", row.path);
+        if !out.report.contains(&position) {
+            out.report.push(position);
+        }
         out.report.push(format!(
             "StaticChild50\tControl\t{}\t{}\t{}\t{}\t{}",
             row.path, self.parent, self.kind, self.width, self.height

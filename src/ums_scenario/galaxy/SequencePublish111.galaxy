@@ -1,0 +1,87 @@
+// Two waits can advance independently. Record the observed draw order.
+// A is an anonymous image, T the named trailing image of the second
+// worker, G a local image, L the caption owned by the first worker.
+string UMSW111_Addr(int id) {
+    return "UMS.sequence111."+IntToString(id)+".";
+}
+
+void UMSW111_Fail() {
+    DataTableSetBool(true,"UMS.sequence111.invalid",true);
+}
+
+int UMSW111_Window(string key) {
+    if (!DataTableValueExists(true,"UMS.sequence111."+key)) { return c_invalidDialogId; }
+    return DataTableGetInt(true,"UMS.sequence111."+key);
+}
+
+void UMSW111_Open(string key,int id) {
+    if (id<=0 || UMSW111_Window(key)>0) { UMSW111_Fail(); }
+    DataTableSetInt(true,"UMS.sequence111."+key,id);
+    DataTableSetString(true,UMSW111_Addr(id),"");
+    DataTableSetBool(true,UMSW111_Addr(id)+"main",false);
+    DataTableSetBool(true,UMSW111_Addr(id)+"side",false);
+}
+
+void UMSW111_Add(int id,int child,string role) {
+    string addr=UMSW111_Addr(id);
+    string drawOrder=DataTableGetString(true,addr);
+    if (id<=0 || child<=0 || DialogControlGetDialog(child)!=id || StringLength(drawOrder)>=48) {
+        UMSW111_Fail();
+        return;
+    }
+    DataTableSetInt(true,addr+IntToString(StringLength(drawOrder)),child);
+    DataTableSetString(true,addr,drawOrder+role);
+}
+
+int UMSW111_Cell(int id,string role,int ordinal) {
+    string addr=UMSW111_Addr(id);
+    string drawOrder;
+    int i=1;
+    if (id<=0 || ordinal<=0) { return c_invalidDialogControlId; }
+    drawOrder=DataTableGetString(true,addr);
+    while (i<=StringLength(drawOrder)) {
+        if (StringSub(drawOrder,i,i)==role) {
+            ordinal-=1;
+            if (ordinal==0) { return DataTableGetInt(true,addr+IntToString(i-1)); }
+        }
+        i+=1;
+    }
+    return c_invalidDialogControlId;
+}
+
+int UMSW111_Store(int id,int child,int ordinal) {
+    if ((ordinal==0 && child>0) || (ordinal>0 && (child<=0 || UMSW111_Cell(id,"G",ordinal)!=child))) {
+        UMSW111_Fail();
+    }
+    return ordinal;
+}
+
+int UMSW111_Last(int resumed,int expected,int nativeId) {
+    if (resumed>0) { return expected; }
+    if (expected<=0 || expected!=nativeId) { UMSW111_Fail(); }
+    return nativeId;
+}
+
+void UMSW111_Clear(int id) {
+    string addr=UMSW111_Addr(id);
+    int i=StringLength(DataTableGetString(true,addr));
+    while (i>0) {
+        i-=1;
+        DataTableValueRemove(true,addr+IntToString(i));
+    }
+    DataTableValueRemove(true,addr);
+    DataTableValueRemove(true,addr+"main");
+    DataTableValueRemove(true,addr+"side");
+}
+
+// Only a hidden window whose two producers have returned can lose
+// its bindings. The original handler still performs its own hide.
+bool UMSW111_End(string key,int id,string worker) {
+    string addr=UMSW111_Addr(id);
+    if (id<=0 || UMSW111_Window(key)!=id) { UMSW111_Fail(); return false; }
+    DataTableSetBool(true,addr+worker,true);
+    if (!DataTableGetBool(true,addr+"main") || !DataTableGetBool(true,addr+"side")) { return false; }
+    UMSW111_Clear(id);
+    DataTableValueRemove(true,"UMS.sequence111."+key);
+    return true;
+}

@@ -1,0 +1,162 @@
+// @layout
+
+int UMSF95_Rank(string key,int phase) {
+    if (phase==0) { return UMSW95_Number(key); }
+    return UMS_LoadInt(key+"rank95")-1;
+}
+
+int UMSF95_Current(string key) {
+    int rank=UMSF95_Rank(key,0);
+    if (rank<=0) { return c_invalidDialogId; }
+    return DataTableGetInt(true,"UMS.layers95."+IntToString(rank));
+}
+
+// Search in reverse publication order. A newer incomplete generation
+// must not clear a still-referenced field of an older window.
+int UMSF95_Child(string key,int column) {
+    int i=UMSF95_Rank(key,0);
+    int id;
+    int child;
+    string slot;
+    while (i>0) {
+        slot="UMS.layers95."+IntToString(i);
+        if (DataTableGetString(true,slot+".key")==key) {
+            id=DataTableGetInt(true,slot);
+            child=UMSF77_Cell(id,UMSF95_Layout(key,DataTableGetString(true,UMSW75_Panel(id)+"shape")),column);
+            if (child>0) { return child; }
+        }
+        i-=1;
+    }
+    return c_invalidDialogControlId;
+}
+
+bool UMSF95_Head(string key,int phase,int count) {
+    int rank=UMSF95_Rank(key,phase);
+    if (rank<0 || rank>count) { return UMSF75_Error(key,phase,"layer rank"); }
+    if (phase==0) {
+        if (rank>0 && DataTableGetString(true,"UMS.layers95."+IntToString(rank)+".key")!=key) {
+            return UMSF75_Error(key,phase,"layer owner");
+        }
+        UMS_SaveInt(key+"rank95",rank+1);
+        UMS_SaveBool(key+"Live",rank>0);
+    }
+    else if (UMS_LoadBool(key+"Live")!=(rank>0) ||
+        (rank>0 && UMS_LoadString("Layer95_"+IntToString(rank))!=key) ||
+        (phase==2 && UMSF95_Rank(key,0)!=rank)) { return UMSF75_Error(key,phase,"layer owner"); }
+    return true;
+}
+
+void UMSF95_Free(int id) {
+    string addr=UMSW75_Panel(id);
+    int count=StringLength(DataTableGetString(true,addr+"shape"));
+    DataTableValueRemove(true,addr+"shape");
+    DataTableValueRemove(true,addr+"tags121");
+    if (id>0) { UMSF75_Retire(id,count); }
+}
+
+string UMSF95_Slot(string key,int rank,int i) {
+    if (rank==i) { return key; }
+    return key+"_Old"+IntToString(i);
+}
+
+// @menuHelpers
+
+// Do not retire the old generation until every replacement exists.
+bool UMSF95_Stage(int count,int previous) {
+    int i=1;
+    int id;
+    string addr;
+    string key;
+    string slot;
+    bool ok=true;
+    while (i<=count && ok) {
+        key=UMS_LoadString("Layer95_"+IntToString(i));
+        slot=UMSF95_Slot(key,UMSF95_Rank(key,3),i);
+        id=UMSF77_Replace(slot,0);
+        if (id>0) { DataTableSetInt(true,"UMS.layers95.new"+IntToString(i),id); }
+        if (id<=0 || DataTableGetString(true,"UMS.VerifyError")!="") { ok=false; }
+        i+=1;
+    }
+    if (!ok) {
+        while (i>1) {
+            i-=1;
+            key=UMS_LoadString("Layer95_"+IntToString(i));
+            UMS_RegisterDialog(UMSF95_Slot(key,UMSF95_Rank(key,3),i),0);
+            addr="UMS.layers95.new"+IntToString(i);
+            if (DataTableValueExists(true,addr)) {
+                UMSF95_Free(DataTableGetInt(true,addr));
+                DataTableValueRemove(true,addr);
+            }
+        }
+    }
+    i=1;
+    while (i<=previous) {
+        addr="UMS.layers95."+IntToString(i);
+        key=DataTableGetString(true,addr+".key");
+        slot=UMSF95_Slot(key,UMSF95_Rank(key,0),i);
+        id=DataTableGetInt(true,addr);
+        if (ok) {
+            UMS_RegisterDialog(slot,0);
+            UMSF95_Free(id);
+            DataTableValueRemove(true,addr);
+            DataTableValueRemove(true,addr+".key");
+        }
+        else { UMS_RegisterDialog(slot,id); }
+        i+=1;
+    }
+    if (!ok) { return UMSF75_Error("layers",3,"allocation"); }
+    DataTableSetInt(true,"UMS.layers95.count",count);
+    // @clear
+    i=1;
+    while (i<=count) {
+        addr="UMS.layers95."+IntToString(i);
+        key=UMS_LoadString("Layer95_"+IntToString(i));
+        id=DataTableGetInt(true,"UMS.layers95.new"+IntToString(i));
+        DataTableValueRemove(true,"UMS.layers95.new"+IntToString(i));
+        DataTableSetInt(true,addr,id);
+        DataTableSetString(true,addr+".key",key);
+        DataTableSetInt(true,"UMS.layers95."+key,i);
+        // @menuStage
+        UMS_RegisterDialog(UMSF95_Slot(key,UMSF95_Rank(key,3),i),id);
+        i+=1;
+    }
+    return true;
+}
+
+bool UMSF95_Layers(int phase) {
+    int previous=UMSW95_Number("count");
+    int n=previous;
+    int i=1;
+    int id=0;
+    int rank;
+    string key;
+    string addr;
+    string slot;
+    string shape;
+    if (phase==0) { UMS_SaveInt("Layer95Count",n+1); }
+    else { n=UMS_LoadInt("Layer95Count")-1; }
+    if (n<0 || n>2048 || previous<0 || previous>2048 || (phase==2 && n!=previous) ||
+        DataTableValueExists(true,"UMS.layers95.invalid")) { return UMSF75_Error("layers",phase,"invalid history"); }
+    // @heads
+    while (i<=n && phase!=3) {
+        addr="UMS.layers95."+IntToString(i);
+        if (phase==0) {
+            key=DataTableGetString(true,addr+".key");
+            UMS_SaveString("Layer95_"+IntToString(i),key);
+        }
+        else { key=UMS_LoadString("Layer95_"+IntToString(i)); }
+        rank=UMSF95_Rank(key,phase);
+        slot=UMSF95_Slot(key,rank,i);
+        if (phase!=1) { id=DataTableGetInt(true,addr); }
+        shape=UMSF77_Shape(slot,id,phase);
+        if (i>rank || shape=="-" || (phase!=1 && (id<=0 || DataTableGetString(true,addr+".key")!=key))) {
+            return UMSF75_Error(key,phase,"invalid generation");
+        }
+        // @menuIO
+        if (!UMSF77_Grid(slot,id,shape,UMSF95_Layout(key,shape),phase)) { return false; }
+        i+=1;
+    }
+    if (phase==3 && !UMSF95_Stage(n,previous)) { return false; }
+    // @links
+    return true;
+}

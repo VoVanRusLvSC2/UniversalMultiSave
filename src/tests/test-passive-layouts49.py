@@ -67,6 +67,32 @@ def verify(script):
     stream=list(tokens(script))
     verify_external_layouts(stream,pairs(stream),report.splitlines())
 verify(code)
+def caption_check(script, rows):
+    stream=list(tokens(script))
+    verify_external_layouts(stream,pairs(stream),rows.splitlines())
+
+panel="c_triggerControlTypePanel"
+label="c_triggerControlTypeLabel"
+panel_rows=report.replace(kind,panel).replace("Passive XML binding.", "Hidden XML panel.")
+caption_check(code.replace(kind,panel),panel_rows)
+label_rows=report.replace(kind,label).replace("Passive XML binding.", "Immutable XML label.")
+caption_rows=label_rows+f'\nInitialCaption69\tControl\t{field}\t"Caption"\n'
+caption_script=code.replace(kind,label)
+hook=f'UMSX_DialogControlHookupStandard({label},{layout});'
+setter=f'UMSX_libNtve_gf_SetDialogItemText({field},StringExternal("Caption"),PlayerGroupAll());'
+assert caption_script.count(hook)==1
+bound=caption_script.replace(hook,hook+setter)
+caption_check(bound,caption_rows)
+for body,rows in ((code,panel_rows.replace(panel,kind)), (bound,label_rows),
+                  (caption_script,caption_rows), (bound.replace('"Caption"','"Other"'),caption_rows),
+                  (bound.replace(setter,setter+setter),caption_rows),
+                  (bound.replace(hook,""),caption_rows)):
+    try:
+        caption_check(body,rows)
+    except ValueError:
+        continue
+    raise AssertionError("Invalid XML panel or initial caption passed")
+
 for phase in range(3):
     suffix=f"{layout},{phase}))"
     assert suffix in code

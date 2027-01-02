@@ -21,7 +21,7 @@ bool UMSB49_IO@id(int phase) {
 @records
     }
     if (phase==3 && wanted!=absent) { return false; }
-    if (!wanted) {
+@initial    if (!wanted) {
         // Preflight reconstructs the immutable recipe in private locals.
         // On prepare, validate the exact instances we are about to publish.
         if (phase==1 || (phase==2 && absent)) {

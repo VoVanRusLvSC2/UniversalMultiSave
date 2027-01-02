@@ -26,14 +26,129 @@ fn stores(w: Words, slot: &str, var: &str) -> Vec<usize> {
     positions(w, &[slot, "[", "uwSlot", "]", "=", var, ";"]).collect()
 }
 
+// Current workers claim a numeric frame, then pass the trigger directly at
+// every suspension. Each park must save the same event column on that row.
+fn parked(w: Words, before: usize, worker: &str, owner: &str, slot: &str) -> bool {
+    let Some(id) = worker.strip_prefix("UMSW_Run").filter(|s| decimal(s)) else {
+        return false;
+    };
+    if positions(w, &["UMSW_Claim"]).count() != 1 {
+        return false;
+    }
+    let mut claim = vec!["uwSlot", "=", "UMSW_Claim", "(", id, ")", ";"];
+    // Nested activations read their parent before restoring the event.
+    // It must reference the very same trigger and claimed frame.
+    let nested = w.contains(&"UMSW_Parent");
+    if nested {
+        if positions(w, &["UMSW_Parent"]).count() != 1 {
+            return false;
+        }
+        claim.extend([
+            "uwParent",
+            "=",
+            "UMSW_Parent",
+            "(",
+            owner,
+            ",",
+            "uwSlot",
+            ")",
+            ";",
+        ]);
+    }
+    claim.extend(["if", "(", "uwSlot", ">", "0", ")", "{"]);
+    let Some(at_claim) = positions(&w[..before], &claim).next() else {
+        return false;
+    };
+    let Ok(ends) = crate::packed::delimiters(w) else {
+        return false;
+    };
+    let open = at_claim + claim.len() - 1;
+    let close = ends[open];
+    if !at(w, close, &["}", "else", "{"])
+        || ends[close + 2] >= before
+        || column(&w[open..close], "uwEventDialogControl", "uwDatacontrol") != Some(slot)
+        || positions(
+            &w[close + 2..ends[close + 2]],
+            &[
+                "uwEventDialogControl",
+                "=",
+                "EventDialogControl",
+                "(",
+                ")",
+                ";",
+            ],
+        )
+        .count()
+            != 1
+    {
+        return false;
+    }
+    let mut count = 0;
+    for i in positions(w, &["UMSW_Park"]) {
+        if i <= close
+            || !at(w, i - 2, &["uwSlot", "=", "UMSW_Park", "(", id, ","])
+            || !w.get(i + 4).is_some_and(|s| decimal(s) && *s != "0")
+            || !at(
+                w,
+                i + 5,
+                &[
+                    ",", "uwDelay", ",", owner, ")", ";", "if", "(", "uwSlot", ">", "0", ")", "{",
+                ],
+            )
+        {
+            return false;
+        }
+        let mut body = i + 17;
+        if nested {
+            // The parent link is committed separately, before the event
+            // columns. Require the exact row and the second success guard.
+            if !at(
+                w,
+                body,
+                &[
+                    "{",
+                    "uwParentId",
+                    "[",
+                    "uwSlot",
+                    "]",
+                    "=",
+                    "uwParent",
+                    ";",
+                    "}",
+                    "if",
+                    "(",
+                    "uwSlot",
+                    ">",
+                    "0",
+                    ")",
+                    "{",
+                ],
+            ) {
+                return false;
+            }
+            body += 15;
+        }
+        if stores(&w[body..ends[body]], slot, "uwEventDialogControl").len() != 1 {
+            return false;
+        }
+        count += 1;
+    }
+    count > 0
+        && (!nested || positions(w, &["uwParent", "="]).count() == 1)
+        && positions(w, &["uwParentId", "[", "uwSlot", "]", "="]).count()
+            == if nested { count } else { 0 }
+        && count == stores(w, slot, "uwEventDialogControl").len()
+        && positions(w, &["uwSlot", "="]).count() == count + 1
+}
+
 /// Return the frame columns only after checking both the original callback
 /// and a reload path on the same row of the same handler.
-fn captured(w: Words, before: usize, owner: &str, player: bool) -> bool {
+fn captured(w: Words, before: usize, owner: &str, player: bool, worker: Option<&str>) -> bool {
     let prefix = &w[..before];
     let Some(slot) = column(prefix, "uwEventDialogControl", "uwDatacontrol") else {
         return false;
     };
-    if positions(
+    let legacy = positions(
         prefix,
         &[
             "uwParent",
@@ -47,8 +162,11 @@ fn captured(w: Words, before: usize, owner: &str, player: bool) -> bool {
             ";",
         ],
     )
-    .next()
-    .is_none()
+    .count()
+        == 1
+        && !w.contains(&"UMSW_Park")
+        && !w.contains(&"UMSW_Claim");
+    if !(legacy || worker.is_some_and(|name| parked(w, before, name, owner, slot)))
         || positions(
             prefix,
             &[
@@ -96,8 +214,9 @@ pub(super) fn comparisons(
     target: &str,
     reverse: bool,
     excluded: bool,
-    resumed: bool,
+    worker: Option<&str>,
 ) -> Result<usize, String> {
+    let resumed = worker.is_some();
     let operand = if resumed {
         target.replace("[EventPlayer()]", "[uwEventPlayer]")
     } else {
@@ -122,7 +241,7 @@ pub(super) fn comparisons(
     let Some(first) = hits.next() else {
         return Ok(0);
     };
-    if resumed && !captured(w, first, owner, operand.contains("[uwEventPlayer]")) {
+    if resumed && !captured(w, first, owner, operand.contains("[uwEventPlayer]"), worker) {
         return Err(format!("Broken click context for {operand}"));
     }
     Ok(1 + hits.count())
@@ -226,6 +345,16 @@ fn arm<'a>(w: Words<'a>, alias: &'a str) -> Option<Words<'a>> {
 }
 
 pub fn resumed_local_hits(w: Words, owner: &str, alias: &str, target: &str) -> usize {
+    worker_local_hits(w, owner, alias, target, None)
+}
+
+pub(super) fn worker_local_hits(
+    w: Words,
+    owner: &str,
+    alias: &str,
+    target: &str,
+    worker: Option<&str>,
+) -> usize {
     let player = target.ends_with("[EventPlayer()]");
     let operand = target.replace("[EventPlayer()]", "[uwEventPlayer]");
     if positions(w, &["int", alias, ";"]).count() != 1 {
@@ -236,7 +365,7 @@ pub fn resumed_local_hits(w: Words, owner: &str, alias: &str, target: &str) -> u
     let Some(start) = initial.next() else {
         return 0;
     };
-    if initial.next().is_some() || !captured(w, start, owner, player) {
+    if initial.next().is_some() || !captured(w, start, owner, player, worker) {
         return 0;
     }
     let slot = column(&w[..start], "uwEventDialogControl", "uwDatacontrol");

@@ -1,0 +1,42 @@
+string UMSW108_Stamp(int id) {
+    return IntToString(id)+"."+UMSF59_WindowStamp(id);
+}
+
+// A straight-line publication cannot be checkpointed partway through.
+// Validate the whole run against its first cell and verify the holes.
+bool UMSF108_Item(string key,int id,int parent,string owner,int kind,string firstKey,int first,bool inRange,int phase) {
+    bool live=inRange && first>0;
+    string error="UMS.Block";
+    if (phase==2) { error="UMS.VerifyError"; }
+    if (firstKey=="") {
+        if (!inRange) { DataTableSetString(true,error,"Unknown label selector "+key); return false; }
+        firstKey=key;
+    }
+    if (!UMSF48_LiveOwner(key,id,parent,phase!=2)) { return false; }
+    if (phase==0) {
+        if (live!=(id>0)) { DataTableSetString(true,error,"Incomplete image run "+key); return false; }
+        if (!UMSF48_SaveRaw(key,id,parent,kind)) { return false; }
+        if (live) {
+            UMSX_StockPosition47(id);
+            UMSX_Control(key,id,true);
+        }
+        return true;
+    }
+    live=inRange && UMS_LoadInt(firstKey+"Raw48")==kind+2;
+    if (!UMSF48_CheckRaw(key,id,parent,kind,phase==1,owner)) { return false; }
+    if (live!=(UMS_LoadInt(key+"Raw48")==kind+2) || (phase==2 && live!=(id>0))) {
+        DataTableSetString(true,error,"Invalid image run "+key);
+        return false;
+    }
+    if (!live) { return true; }
+    if (phase==2) { UMSX_CheckStock47(key,id); }
+    return UMSF49_GraphControl(key,id,parent,kind,phase==1);
+}
+
+int UMSF108_Restore(string key,int id,int parent,int kind) {
+    if (!UMSF48_LiveOwner(key,id,parent,false) || !UMSF48_CheckRaw(key,id,parent,kind,false,"")) { return id; }
+    id=UMSF53_ResetInherited(key,id);
+    id=UMSF48_PrepareRaw(key,id,parent,kind);
+    if (id>0) { UMSX_Control(key,id,false); }
+    return id;
+}

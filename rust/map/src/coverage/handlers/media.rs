@@ -13,6 +13,7 @@ use ums_galaxy::{
 };
 
 mod films;
+pub(super) use films::objectives;
 pub(super) use films::vacant;
 
 pub(super) struct Sources<'a> {
@@ -118,6 +119,7 @@ impl Owners {
         includes: &Names,
         mut reset: Routes,
         film_fields: Option<Names>,
+        empty_goals: Names,
     ) -> Result<Value, Failure> {
         let cinema = film_fields.is_some();
         let empty_films = film_fields.unwrap_or_default();
@@ -163,6 +165,18 @@ impl Owners {
             let kind = &field.kind;
             let family = declaration(&field.path);
             match kind.as_str() {
+                "Objective"
+                    if empty_goals.contains(&field.path)
+                        && !includes
+                            .contains(ums_galaxy::inventory::domains::root(&field.path))
+                        && !plan.goals.contains(&field.path)
+                        && !plan.member_goals.contains(&family) =>
+                {
+                    plan.absent.insert(field.path.clone());
+                    absent_notes.insert(field.path.clone(),vec![format!(
+                        "Supported\tObjective\t{}\tInvariant c_invalidObjectiveId in source and emitted code. Bank marker, preflight and restore readback.",field.path
+                    )]);
+                }
                 "actor" if self.transferred.contains(&field.path) => {
                     if !field.axes.is_empty()
                         || self.repaint.contains(&family)

@@ -128,7 +128,14 @@ fn publications(w: &Bound<'_, PyAny>) -> PyResult<child::Publications> {
     let rows = |key: &str| w.call_method1("get", (key, Vec::<String>::new()));
     for (key, entries) in [
         ("registrations", &mut facts.registrations),
-        ("literalSlots", &mut facts.cells),
+        (
+            if w.contains("projectedSlots")? {
+                "projectedSlots"
+            } else {
+                "literalSlots"
+            },
+            &mut facts.cells,
+        ),
     ] {
         for row in rows(key)?.try_iter()? {
             let row = row?;

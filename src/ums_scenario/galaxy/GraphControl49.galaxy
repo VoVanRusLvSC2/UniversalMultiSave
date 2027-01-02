@@ -47,12 +47,13 @@ bool UMSF49_FadeMatches(string k,string fade) {
 
 // Only stock children with closed AST use sets enter here.
 // Preserve the saved roster even if a player left between sessions.
-bool UMSF50_SeatProperties(string key,int id,int kind,bool before,int record,bool linked) {
+bool UMSF50_SeatPayload(string key,int id,int kind,bool before,int record,bool linked,int audience) {
     int seats=UMS_LoadInt(key+"Seats48");
     int p=1;
     int q;
     int mask;
     int stretch;
+    bool inherited;
     string k;
     string m;
     string issue;
@@ -64,8 +65,18 @@ bool UMSF50_SeatProperties(string key,int id,int kind,bool before,int record,boo
         if ((seats&(1<<p))!=0) {
             mask=UMS_LoadInt(k+"Prop");
             stretch=UMS_LoadInt(k+"full");
-            if (UMS_LoadInt(k+"Type")!=kind+1 || (UMS_LoadInt(k+"Flags")&10)!=10 || stretch<1 || stretch>2) { issue="geometry or flags"; }
-            else if (stretch==1 && (!UMS_LoadBool(k+"HasW") || UMS_LoadString(k+"pos")=="")) { issue="missing placement"; }
+            inherited=audience!=0 && (audience&(1<<p))==0;
+            if (UMS_LoadInt(k+"Type")!=kind+1) { issue="control type"; }
+            else if (inherited && (stretch!=0 || UMS_LoadBool(k+"HasW") || UMS_LoadString(k+"pos")!="" ||
+                UMS_LoadString(k+"rel")!="" || (mask&14)!=0)) { issue="inactive meter"; }
+            else if (audience!=0 && !inherited && (stretch!=1 || (mask&14)!=14 ||
+                UMS_LoadReal(k+"Prop2")>UMS_LoadReal(k+"Prop8") ||
+                UMS_LoadReal(k+"Prop8")>UMS_LoadReal(k+"Prop4"))) { issue="meter range"; }
+            // A portrait inherits visibility until the model has loaded.
+            // Its constructor sets absolute geometry without FullDialog.
+            else if (kind==c_triggerControlTypePortrait && (stretch!=0 || UMS_LoadString(k+"rel")!="")) { issue="portrait placement"; }
+            else if (kind!=c_triggerControlTypePortrait && ((UMS_LoadInt(k+"Flags")&10)!=10 || (!inherited && (stretch<1 || stretch>2)))) { issue="geometry or flags"; }
+            else if (!inherited && stretch!=2 && (!UMS_LoadBool(k+"HasW") || UMS_LoadString(k+"pos")=="")) { issue="missing placement"; }
             else if (!UMSX_FadePayload(k,false)) { issue="fade payload"; }
             else if (!UMSX_ControlPayload(k)) { issue="payload"; }
             else if ((kind==c_triggerControlTypeListBox || kind==c_triggerControlTypePulldown)
@@ -77,6 +88,8 @@ bool UMSF50_SeatProperties(string key,int id,int kind,bool before,int record,boo
                 if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
                     m="UMS.ui."+IntToString(id)+"."+IntToString(q);
                     issue=UMSF49_CheckJournal(k,m,mask);
+                    if (audience!=0 && (inherited==DataTableValueExists(true,m+"W") ||
+                        inherited==DataTableValueExists(true,UMSX_LayoutKey(id,q)))) { issue="meter audience"; }
                     if (issue=="" && (kind==c_triggerControlTypeListBox || kind==c_triggerControlTypePulldown)) {
                         if (DialogControlGetItemCount(id,q)+1!=UMS_LoadInt(k+"ObservedRows48")) { issue="list size"; }
                         else if ((UMS_LoadInt(k+"Selected")>0 || DialogControlGetSelectedItem(id,q)>0)
@@ -95,13 +108,13 @@ bool UMSF50_SeatProperties(string key,int id,int kind,bool before,int record,boo
     return false;
 }
 
+bool UMSF50_SeatProperties(string key,int id,int kind,bool before,int record,bool linked) {
+    return UMSF50_SeatPayload(key,id,kind,before,record,linked,0);
+}
+
 bool UMSF49_SeatRecord(string key,int id,int parent,int kind,bool before,int record) {
     bool linked=before || (record==kind+2 && id>0 && parent>0 && DialogControlGetDialog(id)==parent && DialogControlGetType(id)==kind);
     return UMSF50_SeatProperties(key,id,kind,before,record,linked);
-}
-
-bool UMSF49_GraphControl(string key,int id,int parent,int kind,bool before) {
-    return UMSF49_SeatRecord(key,id,parent,kind,before,UMS_LoadInt(key+"Raw48"));
 }
 
 bool UMSF49_SharedEdit(string key,int id,bool before) {
@@ -131,6 +144,15 @@ bool UMSF49_SharedEdit(string key,int id,bool before) {
         p+=1;
     }
     return true;
+}
+
+bool UMSF49_GraphControl(string key,int id,int parent,int kind,bool before) {
+    int record=UMS_LoadInt(key+"Raw48");
+    if (kind==c_triggerControlTypeEditBox && record==kind+2) {
+        if (!before && (id<=0 || parent<=0 || DialogControlGetDialog(id)!=parent)) { return false; }
+        return UMSF49_SharedEdit(key,id,before);
+    }
+    return UMSF49_SeatRecord(key,id,parent,kind,before,record);
 }
 
 // Include slots encode lifetime separately from the native kind. The
@@ -187,9 +209,13 @@ bool UMSF49_Built(string key,int id,int parent,int kind,bool before,bool project
         state=UMS_LoadInt(key+"Child");
         // Old banks use the existing child path when this marker is absent.
         // The list codec always includes an explicit child marker.
-        if (state==0) { return kind!=c_triggerControlTypeListBox && kind!=c_triggerControlTypePulldown; }
+        if (state==0) { return kind!=c_triggerControlTypeListBox && kind!=c_triggerControlTypePulldown && kind!=c_triggerControlTypeEditBox; }
         if (state==1) { return before || id<=0; }
         if (state!=2) { return false; }
+        if (kind==c_triggerControlTypeEditBox) {
+            if (!before && (parent<=0 || id<=0 || DialogControlGetDialog(id)!=parent)) { return false; }
+            return UMSF49_SharedEdit(key,id,before);
+        }
     }
     if (!UMSF50_MeterRange(key,kind,before,false)) { return false; }
     if (projected) { return true; }

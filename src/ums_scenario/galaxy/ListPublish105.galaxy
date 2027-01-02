@@ -1,0 +1,31 @@
+// The title is shared with another worker's label array. Only the title
+// has a global binding. Appended controls are private to the row callback.
+void UMSW105_Previous(int id) {
+    if (id>0 && !DataTableValueExists(true,UMSW75_Panel(id)+"closed105")) {
+        DataTableSetBool(true,"UMS.unowned.list105",true);
+    }
+}
+
+void UMSW105_Retired(int id) {
+    if (id>0) { DataTableSetBool(true,UMSW75_Panel(id)+"closed105",true); }
+}
+
+void UMSW105_Add(int id,int child,string kind,bool first) {
+    string addr=UMSW75_Panel(id);
+    string shape="";
+    int index;
+    if (first) {
+        DataTableValueRemove(true,addr+"closed105");
+        DataTableSetInt(true,addr+"bits",0);
+    }
+    else if (DataTableValueExists(true,addr+"shape")) {
+        shape=DataTableGetString(true,addr+"shape");
+    }
+    index=StringLength(shape);
+    if (id<=0 || child<=0 || DialogControlGetDialog(child)!=id || index>=96 || (!first && index==0)) {
+        DataTableSetBool(true,"UMS.unowned.list105",true);
+        return;
+    }
+    DataTableSetInt(true,addr+IntToString(index),child);
+    DataTableSetString(true,addr+"shape",shape+kind);
+}

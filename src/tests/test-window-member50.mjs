@@ -16,13 +16,14 @@ const children = section => {
         .replaceAll("@kind","Image").replaceAll("@args","0")).join("\n");
 };
 const recipe = read("WindowRecipe49").replace("@sample", children("sample"))
+    .replace("@reuse", children("reuse"))
     .replace("@clear", children("clear")).replace("@check", children("check"))
     .replace("@build", children("named")).replaceAll("@site","7").replaceAll("@cell","int2")
     .replace("@limit","15").replaceAll("@required","3").replace("@args","80,40,1,0,0,false")
     .replace("@visible","true").replace("@back","false");
 assert.doesNotMatch(recipe, /@\w+/);
 const code = [...["WidgetIdentity","WidgetSlot","ObservedWidget","WidgetPreflight","GraphControl49",
-    "StockSample49","WaitWindow49","WindowMember50"].map(read), recipe].join("\n")
+    "StockSample49","WaitWindow49","WindowMember50","WindowReuse55"].map(read), recipe].join("\n")
     .replace(/^(?:int|bool|string|void) UMS/gm,"function UMS")
     .replace(/\b(?:string|playergroup|fixed|bool|int) (?=\w+[,)])/g,"")
     .replace(/^(\s*)string (\w+);/gm,'$1let $2="";')

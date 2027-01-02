@@ -19,6 +19,23 @@ fn shape(args: &[String]) -> Result<String, String> {
     }
 }
 
+pub(super) fn same_record(name: &str, guard: &str) -> bool {
+    matches!((name.split_once('.'),guard.split_once('.')), (Some((a,b)),Some((c,d)))
+        if a==c && b!=d && !name.contains('[') && !guard.contains('[') && !b.contains('.') && !d.contains('.'))
+}
+
+pub(super) fn initial_shape(args: &[String]) -> Result<String, String> {
+    for v in args.iter().skip(1) {
+        let number = v.strip_prefix('-').unwrap_or(v);
+        if !number.bytes().all(|c| c.is_ascii_digit() || c == b'.')
+            || number.parse::<f64>().is_err()
+        {
+            return Err("Invalid initial region literal".into());
+        }
+    }
+    shape(args)
+}
+
 pub fn bindings(ops: &[Vec<String>]) -> Result<Vec<Entry>, String> {
     let mut result = vec![];
     for op in ops {
@@ -42,6 +59,7 @@ struct Blocks {
     owners: Vec<String>,
     live: Vec<String>,
     records: Vec<String>,
+    initial: Vec<String>,
     existing: Vec<String>,
     bounds: Vec<String>,
     inactive: Vec<String>,
@@ -86,19 +104,32 @@ impl Blocks {
         }
     }
 
-    fn area(&mut self, name: &str, local: &str, code: i32) {
+    fn area(&mut self, name: &str, local: &str, code: i32, initial: Option<String>) {
         self.locals.push(format!("    region {local};"));
-        self.live.push(format!(
-            "    if (({name}==null)!=absent) {{ return false; }}"
-        ));
         let key = address(name);
-        self.records.push(format!(r#"        if (wanted) {{ if (UMS_LoadInt("{key}")!=1) {{ return false; }} }} else if (UMS_LoadInt("{key}")!={code}) {{ return false; }}"#));
-        self.existing.push(format!("    {local}={name};"));
-        self.bounds.push(render(
+        let bounds = render(
             galaxy!("RegionBounds49"),
             &[("area", local), ("key", &format!("RB49{key}"))],
-        ));
-        self.clear.push(format!("    {name}=null;"));
+        );
+        if let Some(recipe) = initial {
+            // Both states own the same field key. Recreate the startup
+            // geometry privately before detaching any live subscribers.
+            self.live
+                .push(format!("    if ({name}==null) {{ return false; }}"));
+            self.records.push(format!(
+                r#"        if (UMS_LoadInt("{key}")!={code}) {{ return false; }}"#
+            ));
+            self.initial.push(format!("        if (phase==1 || (phase==2 && !absent)) {{ {local}={recipe}; }}\n        else {{ {local}={name}; }}\n        if ({local}==null) {{ return false; }}\n{bounds}"));
+            self.clear.push(format!("    {name}={local};"));
+        } else {
+            self.live.push(format!(
+                "    if (({name}==null)!=absent) {{ return false; }}"
+            ));
+            self.records.push(format!(r#"        if (wanted) {{ if (UMS_LoadInt("{key}")!=1) {{ return false; }} }} else if (UMS_LoadInt("{key}")!={code}) {{ return false; }}"#));
+            self.clear.push(format!("    {name}=null;"));
+        }
+        self.existing.push(format!("    {local}={name};"));
+        self.bounds.push(bounds);
         self.publish.push(format!("    {name}={local};"));
     }
 
@@ -116,6 +147,14 @@ impl Blocks {
                 ("owners", &self.owners.join("\n")),
                 ("live", &self.live.join("\n")),
                 ("records", &self.records.join("\n")),
+                (
+                    "initial",
+                    &if self.initial.is_empty() {
+                        String::new()
+                    } else {
+                        format!("    if (wanted) {{\n{}\n    }}\n", self.initial.join("\n"))
+                    },
+                ),
                 ("existing", &self.existing.join("\n")),
                 ("bounds", &self.bounds.join("\n")),
                 ("inactive", &self.inactive.join("\n")),
@@ -155,6 +194,17 @@ impl Batch {
         }
         blocks.handlers(&self.handlers);
         let mut names = HashMap::new();
+        let mut initial = HashMap::new();
+        for op in &self.ops {
+            if let [tag, name, args @ ..] = op.as_slice() {
+                if tag == "initial"
+                    && (!same_record(name, &self.guard)
+                        || initial.insert(name, initial_shape(args)?).is_some())
+                {
+                    return Err(format!("Invalid initial region {name}"));
+                }
+            }
+        }
         // Keep the AST slot index even when the guard precedes the constructors.
         for (i, op) in self.ops.iter().enumerate() {
             if let [tag, name, ..] = op.as_slice() {
@@ -165,7 +215,7 @@ impl Batch {
                 let code = keys
                     .get(name)
                     .ok_or_else(|| format!("Missing shared region identity {name}"))?;
-                blocks.area(name, &local, *code);
+                blocks.area(name, &local, *code, initial.remove(name));
                 if names.insert(name, local).is_some() {
                     return Err(format!("Duplicate region owner {name}"));
                 }
@@ -202,6 +252,7 @@ impl Batch {
                     ));
                     active.insert(name);
                 }
+                "initial" if active.contains(name) => {}
                 "union" if active.contains(name) => {
                     blocks.create.push(format!(
                         "    umsbPart={}; if (umsbPart==null) {{ return false; }}",

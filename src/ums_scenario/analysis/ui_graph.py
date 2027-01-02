@@ -65,6 +65,7 @@ class UIGraph:
     builder_lists: dict = field(default_factory=dict)
     builder_anchors: dict = field(default_factory=dict)
     grid_anchors: dict = field(default_factory=dict)
+    absolute_layouts: set[str] = field(default_factory=set)
     named_anchors: dict[str, tuple[str, int]] = field(default_factory=dict)
     capacities: dict[str, int] = field(default_factory=dict)
     registered_windows: dict = field(default_factory=dict)

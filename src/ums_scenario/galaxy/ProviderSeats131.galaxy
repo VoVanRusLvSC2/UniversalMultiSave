@@ -1,0 +1,88 @@
+int UMSP131_Flags(int id,int parent,bool control,int p) {
+    int flags=32;
+    if (DialogIsVisible(parent,p)) { flags+=1; }
+    if (DialogIsEnabled(parent)) { flags+=2; }
+    if (control) {
+        if (DialogControlIsVisible(id,p)) { flags+=4; }
+        if (DialogControlIsEnabled(id,p)) { flags+=8; }
+        if (DialogControlGetPropertyAsBool(id,c_triggerControlPropertyToggled,p)) { flags+=16; }
+    }
+    return flags;
+}
+
+bool UMSP131_Visit(string key,int id,int parent,bool control,int phase) {
+    int mask=1;
+    int used=1;
+    int p=1;
+    int q;
+    int flags;
+    int a;
+    int x;
+    int y;
+    int w;
+    int h;
+    string k;
+    string layer=IntToString(DialogGetChannel(parent))+" "+IntToString(DialogGetRenderPriority(parent));
+    playergroup group;
+    // The dependency owns the layer. Reassigning its priority can reorder
+    // siblings, so require the actual published recipe and layer.
+    if (phase==0) { UMS_SaveString(key+"Layer",layer); }
+    else {
+        mask=UMS_LoadInt(key+"Seats");
+        if (mask<=0 || (mask&1)==0 || (mask>>c_maxPlayers)!=0 || layer!=UMS_LoadString(key+"Layer")) { return false; }
+    }
+    while (p<c_maxPlayers) {
+        k=key+"u"+IntToString(p);
+        if (phase==0) {
+            if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+                mask=mask|(1<<p);
+                UMS_SaveInt(k+"F",UMSP131_Flags(id,parent,control,p));
+                if (control) {
+                    UMS_SaveInt(k+"A",DialogControlGetAnchor(id,p));
+                    UMS_SaveInt(k+"X",DialogControlGetOffsetX(id,p));
+                    UMS_SaveInt(k+"Y",DialogControlGetOffsetY(id,p));
+                    UMS_SaveInt(k+"W",DialogControlGetWidth(id,p));
+                    UMS_SaveInt(k+"H",DialogControlGetHeight(id,p));
+                }
+            }
+        }
+        else if ((mask&(1<<p))!=0) {
+            flags=UMS_LoadInt(k+"F");
+            if (flags<32 || flags>=64 || (!control && flags>35)) { return false; }
+            if (control) {
+                a=UMS_LoadInt(k+"A");
+                x=UMS_LoadInt(k+"X");
+                y=UMS_LoadInt(k+"Y");
+                w=UMS_LoadInt(k+"W");
+                h=UMS_LoadInt(k+"H");
+                if (w<=0 || h<=0 ||
+                    !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"A") ||
+                    !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"X") ||
+                    !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Y")) { return false; }
+            }
+            q=UMS_GetMappedPlayer(p);
+            if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                if ((used&(1<<q))!=0) { return false; }
+                used=used|(1<<q);
+                if (phase==2) {
+                    group=PlayerGroupSingle(q);
+                    DialogSetVisible(parent,group,(flags&1)!=0);
+                    DialogSetEnabled(parent,(flags&2)!=0);
+                    if (control) {
+                        UMSX_DialogControlSetPosition(id,group,a,x,y);
+                        UMSX_DialogControlSetSize(id,group,w,h);
+                        UMSX_DialogControlSetVisible(id,group,(flags&4)!=0);
+                        UMSX_DialogControlSetEnabled(id,group,(flags&8)!=0);
+                        libNtve_gf_SetDialogItemToggled(id,(flags&16)!=0,group);
+                    }
+                }
+                if (phase==3 && (UMSP131_Flags(id,parent,control,q)!=flags ||
+                    (control && (DialogControlGetAnchor(id,q)!=a || DialogControlGetOffsetX(id,q)!=x || DialogControlGetOffsetY(id,q)!=y ||
+                        DialogControlGetWidth(id,q)!=w || DialogControlGetHeight(id,q)!=h)))) { return false; }
+            }
+        }
+        p+=1;
+    }
+    if (phase==0) { UMS_SaveInt(key+"Seats",mask); }
+    return true;
+}

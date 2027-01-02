@@ -1,0 +1,17 @@
+// Preserve the global UI mode independently of the worker deadline.
+// Do not replay the transmission, camera path or any other earlier action.
+bool uwGlobalCinema;
+void UMSW_GlobalCinema(bool on) {
+    libNtve_gf_CinematicMode(on,PlayerGroupAll(),c_transitionDurationImmediate);
+    uwGlobalCinema=on;
+}
+bool UMSW_CheckCinema() {
+    int mode=UMS_LoadInt("UWGlobalCinema");
+    if (mode==1 || mode==2) { return true; }
+    DataTableSetString(true,"UMS.Block","Missing or invalid cinematic mode");
+    return false;
+}
+void UMSW_RestoreCinema() {
+    bool on=UMS_LoadInt("UWGlobalCinema")==2;
+    if (on!=uwGlobalCinema) { UMSW_GlobalCinema(on); }
+}

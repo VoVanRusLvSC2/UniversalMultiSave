@@ -1,5 +1,5 @@
-//! A Cutscene variable is an integer. Only direct sentinel writes and
-//! by-value native movie operations establish an invariant empty field.
+//! Cutscene and Objective variables are integers. Only direct sentinel
+//! writes and by-value native operations establish an invariant empty field.
 //! Check both sides of lowering because a write can move into a wait worker.
 use ums_galaxy::{calls::Syntax, inventory::policy::Field, transfer::Names, Kind};
 
@@ -8,9 +8,33 @@ pub(crate) fn vacant<'a>(
     original: &str,
     emitted: impl IntoIterator<Item = &'a str>,
 ) -> Names {
+    invariant_fields(fields, original, emitted, "Cutscene", "c_cutsceneNone")
+}
+
+pub(crate) fn objectives<'a>(
+    fields: &[Field],
+    original: &str,
+    emitted: impl IntoIterator<Item = &'a str>,
+) -> Names {
+    invariant_fields(
+        fields,
+        original,
+        emitted,
+        "Objective",
+        "c_invalidObjectiveId",
+    )
+}
+
+fn invariant_fields<'a>(
+    fields: &[Field],
+    original: &str,
+    emitted: impl IntoIterator<Item = &'a str>,
+    kind: &str,
+    sentinel: &str,
+) -> Names {
     let mut candidates: Names = fields
         .iter()
-        .filter(|f| f.kind == "Cutscene" && f.axes.is_empty() && f.path.starts_with("gv_"))
+        .filter(|f| f.kind == kind && f.axes.is_empty() && f.path.starts_with("gv_"))
         .map(|f| f.path.clone())
         .collect();
     if candidates.is_empty() {
@@ -21,7 +45,15 @@ pub(crate) fn vacant<'a>(
         let Ok(tree) = Syntax::parse(source) else {
             return Names::new();
         };
-        candidates.retain(|path| invariant(&tree, path));
+        if kind == "Objective"
+            && tree.items.windows(2).any(|p| {
+                p[0].kind == Kind::Name
+                    && matches!(p[1].text, "c_invalidObjectiveId" | "ObjectiveSetState")
+            })
+        {
+            return Names::new();
+        }
+        candidates.retain(|path| invariant(&tree, path, sentinel));
         if candidates.is_empty() {
             break;
         }
@@ -29,7 +61,7 @@ pub(crate) fn vacant<'a>(
     candidates
 }
 
-fn invariant(tree: &Syntax<'_>, path: &str) -> bool {
+fn invariant(tree: &Syntax<'_>, path: &str, sentinel: &str) -> bool {
     let ts = &tree.items;
     let at = |i: usize| ts.get(i).map_or("", |t| t.text);
     let mut segments = path.split('.');
@@ -78,7 +110,7 @@ fn invariant(tree: &Syntax<'_>, path: &str) -> bool {
         if i > 0
             && matches!(at(i - 1), ";" | "{" | "}")
             && at(end) == "="
-            && at(end + 1) == "c_cutsceneNone"
+            && at(end + 1) == sentinel
             && at(end + 2) == ";"
         {
             reset = true;
@@ -86,6 +118,12 @@ fn invariant(tree: &Syntax<'_>, path: &str) -> bool {
         }
         if i < 2 || at(i - 1) != "(" {
             return false;
+        }
+        if sentinel == "c_invalidObjectiveId" {
+            if at(i - 2) != "ObjectiveSetState" || at(end) != "," {
+                return false;
+            }
+            continue;
         }
         match (at(i - 2), at(end)) {
             ("CutsceneStop" | "UMS_FilmStop", ")")
@@ -102,6 +140,31 @@ fn invariant(tree: &Syntax<'_>, path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn empty_objective_requires_both_sources_and_no_other_writer() {
+        let fields = [Field {
+            kind: "Objective".into(),
+            path: "gv_goal".into(),
+            axes: vec![],
+        }];
+        let src = "int gv_goal; void Init(){gv_goal=c_invalidObjectiveId;}";
+        let use_it = "void Win(){ObjectiveSetState(gv_goal,c_objectiveStateCompleted);}";
+        assert!(objectives(&fields, src, [src, use_it]).contains("gv_goal"));
+        for bad in [
+            "void Win(){gv_goal=ObjectiveLastCreated();}",
+            "void Win(){Escape(gv_goal);}",
+            "void Init2(){int gv_goal;}",
+            "int c_invalidObjectiveId;",
+            "void ObjectiveSetState(int a, int b){}",
+        ] {
+            assert!(objectives(&fields, src, [src, bad]).is_empty(), "{bad}");
+            assert!(
+                objectives(&fields, &format!("{src}{bad}"), [src]).is_empty(),
+                "{bad}"
+            );
+        }
+        assert!(objectives(&fields, src, [use_it]).is_empty());
+    }
     fn fields() -> Vec<Field> {
         [
             "gv_movie.clip",

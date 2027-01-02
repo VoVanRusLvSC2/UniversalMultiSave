@@ -1,0 +1,77 @@
+// The recognizer uses this body as the specification of an audience change.
+// Only the five local names and the function name may differ.
+void UMSV113_Signal(playergroup viewers,actor value,bool show) {
+    actor agent;
+    playergroup others;
+    others=PlayerGroupActive();
+    libNtve_gf_RemovePlayerGroupFromPlayerGroup(viewers,others);
+    UIFlyerHelperOverride(viewers,libNtve_ge_FlyerHelperDisplay_c_flyerDisplayAll);
+    UIFlyerHelperOverride(others,libNtve_ge_FlyerHelperDisplay_c_flyerDisplayNone);
+    UMSV47_ActorSend(value,"Create TriggerPerPlayerActorAgent");
+    agent=ActorFromActor(value,"::LastCreatedActual");
+    UMSV47_ActorSend(value,"AliasAdd _TriggerTarget");
+    if ((show==true)) {
+        UMSV47_ActorSend(agent,"Signal Show");
+    } else {
+        UMSV47_ActorSend(agent,"Signal Hide");
+    }
+    UMSV47_ActorSend(value,"AliasRemove _TriggerTarget");
+    UMSV47_ActorSend(agent,"Destroy");
+    UIFlyerHelperClearOverride(PlayerGroupAll());
+}
+
+int[2049] umsv113Known;
+int[2049] umsv113Shown;
+
+// 1 retains a native reference after destruction. 2 represents that same
+// non-null comparison after loading, without constructing a new effect.
+bool UMSV113_Present(actor value,string key) {
+    return value!=null || DataTableGetInt(true,"UMS.retired113."+key)==2;
+}
+
+void UMSV113_Retire(actor value,string key,string msg) {
+    int i=UMSV47_Find(value);
+    if (i>0) {
+        if (umsv65Owner[i]!=key) { umsv47Lost=true; }
+        DataTableSetInt(true,"UMS.retired113."+key,1);
+        UMSV47_ActorSend(value,msg);
+    } else if (value!=null && DataTableGetInt(true,"UMS.retired113."+key)!=1) {
+        umsv47Lost=true;
+    }
+    if (msg=="Destroy Immediate") { DataTableSetInt(true,"UMS.retired113."+key,0); }
+}
+
+void UMSV113_Transform(actor value,string msg) {
+    if (UMSV47_Find(value)>0) { UMSV47_ActorSend(value,msg); }
+}
+
+actor UMSV113_Publish(string key,actor previous,actor value,int expected) {
+    int i=UMSV47_Find(value);
+    if (i==0 || umsv47Kind[i]!=expected || umsv65Owner[i]!="" ||
+        (previous!=null && DataTableGetInt(true,"UMS.retired113."+key)!=1)) {
+        umsv47Lost=true;
+        return value;
+    }
+    DataTableSetInt(true,"UMS.retired113."+key,0);
+    umsv65Owner[i]=key;
+    umsv113Known[i]=0;
+    umsv113Shown[i]=0;
+    return value;
+}
+
+void UMSV113_Set(playergroup viewers,actor value,bool show) {
+    int i=UMSV47_Find(value);
+    int p=0;
+    int bit;
+    if (i==0) { return; }
+    UMSV113_Signal(viewers,value,show);
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(viewers,p)) {
+            bit=1<<p;
+            umsv113Known[i]=umsv113Known[i] | bit;
+            if (show) { umsv113Shown[i]=umsv113Shown[i] | bit; }
+            else { umsv113Shown[i]=umsv113Shown[i]-(umsv113Shown[i]&bit); }
+        }
+        p+=1;
+    }
+}

@@ -1,0 +1,110 @@
+// One token per invocation, even when two calls to the same worker overlap.
+// Spill the token across waits. The actual engine ID stays in this session.
+string UMSW97_Base(string key) {
+    return "UMS.suspended97."+key+".";
+}
+
+int UMSW97_Get(string addr) {
+    if (!DataTableValueExists(true,addr)) { return 0; }
+    return DataTableGetInt(true,addr);
+}
+
+string UMSW97_Slot(string key,int token) {
+    return key+"W"+IntToString(token);
+}
+
+void UMSW97_Register(string key,int token,int id) {
+    string addr=UMSW97_Base(key);
+    DataTableSetInt(true,addr+IntToString(token),id);
+    DataTableSetInt(true,addr+"id"+IntToString(id),token);
+    UMS_RegisterDialog(UMSW97_Slot(key,token),id);
+}
+
+void UMSW97_Open(string key,int id) {
+    string addr=UMSW97_Base(key);
+    int token=UMSW97_Get(addr+"last")+1;
+    if (id<=0 || token>2048 || UMSW97_Get(addr+"offset")>2147483646-token) {
+        DataTableSetBool(true,addr+"invalid",true);
+        return;
+    }
+    DataTableSetInt(true,addr+"last",token);
+    DataTableSetInt(true,addr+"live",UMSW97_Get(addr+"live")+1);
+    UMSW97_Register(key,token,id);
+    if (id>0) { UMSW77_Open(id); }
+    UMSW77_Close(id);
+}
+
+int UMSW97_Window(string key,int token) {
+    if (token<=0) { return c_invalidDialogId; }
+    return UMSW97_Get(UMSW97_Base(key)+IntToString(token));
+}
+
+// Do not give a sleeping callback a different window after the live list
+// empties and its compact publication indices begin again at one.
+int UMSW97_Spill(string key,int token) {
+    if (token<=0) { return 0; }
+    return UMSW97_Get(UMSW97_Base(key)+"offset")+token;
+}
+
+int UMSW97_Resume(string key,int saved) {
+    string addr=UMSW97_Base(key);
+    int offset=UMSW97_Get(addr+"offset");
+    if (saved<=offset || saved-offset>UMSW97_Get(addr+"last")) { return c_invalidDialogId; }
+    return UMSW97_Window(key,saved-offset);
+}
+
+int UMSW97_Cell(int id,int site) {
+    if (id<=0 || (UMSW97_Get(UMSW75_Panel(id)+"bits")&(1<<site))==0) { return c_invalidDialogControlId; }
+    return UMSW97_Get(UMSW75_Panel(id)+IntToString(site));
+}
+
+int UMSW97_Token(string key,int id) {
+    if (id<=0) { return 0; }
+    return UMSW97_Get(UMSW97_Base(key)+"id"+IntToString(id));
+}
+
+int UMSW97_Borrow(string key,int child,int site) {
+    int id;
+    if (child<=0) { return 0; }
+    id=DialogControlGetDialog(child);
+    if (UMSW97_Cell(id,site)!=child) { return 0; }
+    return UMSW97_Token(key,id);
+}
+
+void UMSW97_Add(string key,int id,int child,string kind,int site) {
+    string addr=UMSW75_Panel(id);
+    if (UMSW97_Token(key,id)<=0 || child<=0 || StringLength(DataTableGetString(true,addr+"shape"))!=site) {
+        DataTableSetBool(true,UMSW97_Base(key)+"invalid",true);
+        return;
+    }
+    DataTableSetBool(true,addr+"building",true);
+    if (id>0) { UMSW77_Add(id,child,kind); }
+    UMSW77_Close(id);
+}
+
+// Called immediately before the author's destroy, or when an entire saved
+// surface is replaced. Never clear a newer binding of the same global.
+void UMSW97_Forget(string key,int id) {
+    string addr=UMSW97_Base(key);
+    int token=UMSW97_Token(key,id);
+    string panel=UMSW75_Panel(id);
+    int n;
+    int live;
+    if (token<=0) { return; }
+    UMS_RegisterDialog(UMSW97_Slot(key,token),0);
+    DataTableValueRemove(true,addr+"id"+IntToString(id));
+    DataTableValueRemove(true,addr+IntToString(token));
+    live=UMSW97_Get(addr+"live")-1;
+    DataTableSetInt(true,addr+"live",live);
+    if (live==0) {
+        DataTableSetInt(true,addr+"offset",UMSW97_Get(addr+"offset")+UMSW97_Get(addr+"last"));
+        DataTableSetInt(true,addr+"last",0);
+    }
+    n=StringLength(DataTableGetString(true,panel+"shape"));
+    while (n>0) {
+        n-=1;
+        DataTableValueRemove(true,panel+IntToString(n));
+    }
+    DataTableValueRemove(true,panel+"shape");
+    DataTableValueRemove(true,panel+"bits");
+}

@@ -1,0 +1,43 @@
+// Bind the first emitter in each dynamic chain to its map field.
+// Equal bounds alone never establish an alias.
+string UMSR54_Name(region area) {
+    if (area==null) { return ""; }
+@names
+    return "";
+}
+region UMSR54_Live(string field) {
+@fields
+    return null;
+}
+bool UMSR54_Equal(point a,point b) {
+    return a!=null && b!=null && PointGetX(a)==PointGetX(b) && PointGetY(a)==PointGetY(b);
+}
+bool UMSR54_LinkValid(string field,string key,int slot) {
+    if (!(@known)) { return false; }
+    if (libA55E0401_gf_GuiGet("I"+field+"Sight54")!=IntToString(slot)) { return false; }
+    if (UMS_LoadInt(field+"Mode")!=2 || UMS_LoadInt(field)!=3) { return false; }
+    return UMSR54_Equal(UMS_LoadPoint(key+"L"),UMS_LoadPoint(field+"L")) &&
+           UMSR54_Equal(UMS_LoadPoint(key+"H"),UMS_LoadPoint(field+"H"));
+}
+bool UMSR54_Back(string field,int total) {
+    string raw=libA55E0401_gf_GuiGet("I"+field+"Sight54");
+    int slot;
+    if (raw=="") { return true; }
+    slot=UMS_LoadInt(field+"Sight54");
+    return slot>0 && slot<=total && raw==IntToString(slot) &&
+           UMS_LoadString("Sight47_"+raw+"Rect54")==field;
+}
+bool UMSR54_AllLinks(int count,int total) {
+    string raw=libA55E0401_gf_GuiGet("ISightRect54");
+    // Earlier banks contain neither directional link nor count.
+    if ((count>0 || raw!="") && raw!=IntToString(count+1)) { return false; }
+    return @back;
+}
+region UMSR54_Restore(string field,point low,point high) {
+    region area;
+    if (field=="") { return RegionRect(PointGetX(low),PointGetY(low),PointGetX(high),PointGetY(high)); }
+    area=UMSR54_Live(field);
+    if (area==null || !UMSR54_Equal(RegionGetBoundsMin(area),low) ||
+        !UMSR54_Equal(RegionGetBoundsMax(area),high)) { return null; }
+    return area;
+}

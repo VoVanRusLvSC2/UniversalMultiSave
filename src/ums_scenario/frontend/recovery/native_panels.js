@@ -64,7 +64,7 @@ function umsNativePanels(source, requested) {
     }
     // A scratch alias is safe only when a consumer creates another control
     // first and uses the parameter exclusively in comparisons.
-    function borrow(n,helpers) {
+    function borrow(n,helpers,strict=false) {
         const e=n.parent, fn=body.get(call(e));
         if(!fn || fn.parameters.length!==e.arguments.length ||
            tag(fn.body.statements[0])!=="ExpressionStatement" ||
@@ -75,8 +75,11 @@ function umsNativePanels(source, requested) {
         const key=text(fn.parameters[at].name);
         let safe=true;
         walk(fn.body,v=>{
-            if(tag(v)==="Identifier" && text(v)===key && !(tag(v.parent)==="BinaryExpression" &&
-                ["==","!=",">","<",">=","<="].includes(text(v.parent.operatorToken)))) safe=false;
+            if(tag(v)!=="Identifier" || text(v)!==key) return;
+            const p=v.parent, op=text(p.operatorToken);
+            if(tag(p)!=="BinaryExpression" || !["==","!=",">","<",">=","<="].includes(op)) safe=false;
+            if(strict && !(p.left===v && ((op===">" && text(p.right)==="0") ||
+               (op==="!=" && direct(p.right,"DialogControlLastCreated",0))))) safe=false;
         });
         helpers.add(call(e));
         return safe;
@@ -155,6 +158,114 @@ function umsNativePanels(source, requested) {
         for(const dep of [...deps,preset]) helpers.add(dep);
         return first;
     }
+    // A named panel can be borrowed directly by a loop. The loop may
+    // execute zero times. Until another allocation dominates a cursor
+    // read, both the loop body and its fallthrough must be safe.
+    function directPanel(fn,at,owner,preset,maker,slot,helpers) {
+        const list=fn.body.statements, invoke=list[at-1].expression;
+        if(!preset || body.get(preset)?.parameters.length!==0 || shadow.has("DialogLastCreated") ||
+           !direct(invoke.arguments[slot],"DialogLastCreated",0) ||
+           !invoke.arguments.every((arg,i)=>i===slot || literal(arg))) return false;
+        const first=list.findIndex(s=>direct(s.expression,preset,0));
+        if(first<0 || first>=at-1) return false;
+        const safe=new Set(["DialogLastCreated","DialogControlLastCreated","DialogControlCreate",
+            "DialogSetFullscreen","DialogSetSize","DialogSetVisible","DialogControlSetVisible",
+            "DialogControlSetSize","DialogControlSetPosition","DialogControlFadeTransparency",
+            "PlayerGroupAll","Color","ColorWithAlpha","StringExternal","StringToText","FixedToInt",
+            ...["UnitLink","Camera","Image","Image2","ImageType","ImageType2","Color","Text"]
+                .map(x=>"libNtve_gf_SetDialogItem"+x)]);
+        const visiting=new Set(), proven=new Set();
+        function known(n) {
+            const name=call(n);
+            helpers.add(name);
+            if(safe.has(name)) return !shadow.has(name);
+            if(name==="TriggerCreate") {
+                if(shadow.has(name) || !direct(n,name,1) || tag(n.arguments[0])!=="StringLiteral") return false;
+                return closed(text(n.arguments[0]).slice(1,-1));
+            }
+            if(name==="TriggerExecute") {
+                if(shadow.has(name) || !direct(n,name,3) || tag(n.arguments[0])!=="Identifier" ||
+                   !n.arguments.slice(1).every(a=>tag(a)==="FalseKeyword")) return false;
+                const id=text(n.arguments[0]), refs=ids.get(id)||[];
+                if(shadow.has(id) || refs.length!==4) return false;
+                helpers.add(id);
+                const init=refs.find(r=>tag(r.parent)==="VariableDeclaration" && r.parent.parent===file &&
+                    text(r.parent.type)==="trigger" && text(r.parent.initializer)==="null");
+                const test=refs.find(r=>text(r.parent.operatorToken)==="==" && r.parent.left===r &&
+                    text(r.parent.right)==="null");
+                const assign=refs.find(r=>set(r.parent) && r.parent.left===r &&
+                    direct(r.parent.right,"TriggerCreate",1));
+                return !!init && !!test && !!assign && known(assign.parent.right);
+            }
+            return closed(name);
+        }
+        function closed(name) {
+            if(proven.has(name)) return true;
+            const helper=body.get(name);
+            if(!helper || visiting.has(name) || visiting.size>=16) return false;
+            visiting.add(name);
+            helpers.add(name);
+            let ok=true;
+            walk(helper.body,n=>{
+                if(ok && tag(n)==="CallExpression" && !known(n)) ok=false;
+            });
+            visiting.delete(name);
+            if(ok) proven.add(name);
+            return ok;
+        }
+        // The fixed-window certificate covers the preset itself. Prove
+        // every call from that allocation to the named panel, including
+        // editor-generated trigger dispatch and nested model setup.
+        helpers.add(preset);
+        let valid=true, published=false;
+        for(const stmt of list.slice(0,at)) {
+            if(stmt===list[first]) continue;
+            if(stmt.pos<list[first].pos && tag(stmt)==="IfStatement" &&
+               text(stmt.expression)==="!"+text(fn.parameters[1]?.name) &&
+               !stmt.elseStatement && stmt.thenStatement.statements?.length===1 &&
+               tag(stmt.thenStatement.statements[0])==="ReturnStatement" &&
+               text(stmt.thenStatement.statements[0].expression)==="true") continue;
+            if(!["ExpressionStatement","VariableDeclaration","ForStatement"].includes(tag(stmt))) return false;
+            const e=stmt.expression;
+            if(set(e) && text(e.left)===owner) {
+                if(published || stmt.pos<list[first].pos || !direct(e.right,"DialogLastCreated",0)) return false;
+                published=true;
+            }
+            walk(stmt,n=>{
+                if(tag(n)==="ReturnStatement" || tag(n)==="WhileStatement" ||
+                   (valid && tag(n)==="CallExpression" && (stmt.pos<list[first].pos || !known(n)))) valid=false;
+            });
+        }
+        if(!published || !valid || !closed(maker)) return false;
+        const leaf=a=>tag(a)==="Identifier" ||
+            (tag(a)==="PropertyAccessExpression" && leaf(a.expression));
+        function replaced(stmts,depth) {
+            if(depth>8) return false;
+            for(const stmt of stmts) {
+                const loop=tag(stmt)==="ForStatement";
+                if(loop) {
+                    if(tag(stmt.statement)!=="Block" || !replaced(stmt.statement.statements,depth+1)) return false;
+                } else if(tag(stmt)!=="ExpressionStatement") return false;
+                const e=stmt.expression;
+                const make=!loop && call(e) && body.get(call(e));
+                if(make && make.parameters.length===e.arguments.length &&
+                    tag(make.body.statements[0])==="ExpressionStatement" &&
+                    direct(make.body.statements[0].expression,"DialogControlCreate",2) &&
+                    make.body.statements[0].expression.arguments.every(literal) &&
+                    closed(call(e)) && e.arguments.every(a=>literal(a) || leaf(a) ||
+                    direct(a,"DialogLastCreated",0))) return true;
+                if(!loop && !set(e)) return false;
+                for(const node of loop ? [stmt.initializer,stmt.condition,stmt.incrementor] : [e]) {
+                    if(node) walk(node,n=>{if(tag(n)==="CallExpression") valid=false;});
+                }
+                if(!valid) return false;
+            }
+            // Reaching the end of a loop body without consuming the
+            // cursor is safe. It cannot prove takeover after the loop.
+            return "unchanged";
+        }
+        return replaced(list.slice(at+1),0)===true && valid;
+    }
     for(const [field,maker,slot,callback,trigger,owner,preset] of JSON.parse(requested)) {
         const [root]=field.split("."), fn=body.get(callback);
         if(!fn || shadow.has(root) || !factory(body.get(maker),slot)) continue;
@@ -164,7 +275,7 @@ function umsNativePanels(source, requested) {
            !uses.some(n=>set(n.parent) && n.parent.left===n &&
              direct(n.parent.right,"TriggerCreate",1) && text(n.parent.right.arguments[0])===JSON.stringify(callback)) ||
            (ids.get(callback)||[]).some(n=>tag(n.parent)!=="FunctionDeclaration")) continue;
-        let valid=true, publication=null, writes=0, init=0;
+        let valid=true, publication=null, writes=0, init=0, borrowed=false;
         for(const id of ids.get(root)||[]) {
             if(tag(id.parent)==="VariableDeclaration" && id.parent.name===id && id.parent.parent===file) continue;
             let x=id;
@@ -180,12 +291,17 @@ function umsNativePanels(source, requested) {
                     publication=e.parent;
                 else valid=false;
             } else if(direct(e,"DialogControlSetPosition",5) && e.arguments[0]===x) writes++;
+            else if(call(e) && borrow(x,helpers,true)) borrowed=true;
             else if(!(direct(e,"DialogControlGetOffsetX",2) || direct(e,"DialogControlGetOffsetY",2)) ||
                     e.arguments[0]!==x) valid=false;
         }
         if(!valid || !publication || init!==1) continue;
         const list=fn.body.statements, at=list.indexOf(publication);
         if(at<1 || !direct(list[at-1].expression,maker,body.get(maker).parameters.length)) continue;
+        if(borrowed) {
+            if(directPanel(fn,at,owner,preset,maker,slot,helpers)) result.push([field,writes,[...helpers].sort()]);
+            continue;
+        }
         // Do not cross a suspension or an opaque initializer before creation.
         const prefix=ownerPrefix(list,at,owner,preset,slot,helpers);
         for(const stmt of list.slice(0,prefix??at-1)) walk(stmt,n=>{

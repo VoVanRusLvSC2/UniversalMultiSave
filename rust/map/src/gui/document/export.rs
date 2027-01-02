@@ -327,6 +327,11 @@ pub fn link(
             report: String::new(),
         }
     };
+    let adapter = if plan.expanded {
+        ums_galaxy::transfer::phase_parts::split(&adapter).map_err(Failure::InvalidPlan)?
+    } else {
+        adapter
+    };
     let linked = Scenario {
         adapter: &adapter,
         ..plan.scenario

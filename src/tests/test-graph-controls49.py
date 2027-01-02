@@ -48,6 +48,33 @@ for old in ("UMSF49_VerifyWindow(k,gv_host[i0])", "gv_host[i0]=UMSF49_ResolveWin
 for extra in ("Opaque(gv_item[i][j]);", "DialogControlSetPositionRelative(gv_item[i][j],PlayerGroupAll(),0,1,2,3,4);"):
     _,bad=generate(source.replace("Create(77);","Create(77);"+extra),[],[],expanded=True)
     assert "GraphControl49" not in bad
+
+def check_indexed_box():
+    demo = source.replace("DialogControlCreate(gv_host[i],c_triggerControlTypeButton);",
+        'libNtve_gf_CreateDialogItemCheckBox(gv_host[i],30,30,c_anchorTop,0,0,StringToText(""),false);'
+    ).replace("EventTypeClick", "EventTypeChecked")
+    generated, log = generate(demo, [], [], expanded=True)
+    key = "Control\tgv_item[i0][i1]\t"
+    assert "Supported\t"+key in log and "GraphControl49\t"+key in log, log
+    assert log.count("ProjectedChecked49\t"+key) == 1 and "IndexedClick49\t"+key not in log
+    def verify(text, report):
+        stream = list(tokens(generated + text))
+        ends = pairs(stream)
+        verify_live_owners(stream, ends, report.splitlines())
+        verify_click_routes(stream, ends, report.splitlines())
+    verify(demo, log)
+    stripped = "\n".join(r for r in log.splitlines() if not r.startswith("ProjectedChecked49\t"))
+    for text, rows in [(demo.replace("EventTypeChecked", "EventTypeClick"), log),
+                       (demo.replace("[EventPlayer()][j]", "[EventPlayer()][i]"), log),
+                       (demo, stripped)]:
+        try:
+            verify(text, rows)
+        except ValueError:
+            continue
+        raise AssertionError("invalid indexed checkbox listener")
+    print("PASS indexed Checked without Click, refuses a changed event, index or missing route")
+
+check_indexed_box()
 import quickjs
 from widget_vm48 import install
 from ums_scenario.templates import galaxy
@@ -72,7 +99,10 @@ const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
 const UMSX_BankKeyExists=(a,b,k)=>bank.has(k.replace(/^(NameT|[SCIB])/,""));
 const DataTableGetFixed=DataTableGetString, UMS_LoadReal=UMS_LoadInt;
 function UMSX_FadePayload(k){return !bank.has(k+"now") || bank.has(k+"left")}
-function UMSX_ControlPayload(k){return bank.has(k+(kind===2?"Prop4096":kind===4?"Prop64":"Prop16"))}
+function UMSX_ControlPayload(k){
+    if(kind===c_triggerControlTypePulldown)return UMS_LoadInt(k+"Prop")===0;
+    return bank.has(k+(kind===2?"Prop4096":kind===4?"Prop64":kind===7?"Prop128":"Prop16"));
+}
 for(kind of [2,3,4])for(let n=0;n<100;n++){
     bank.clear();table.clear();
     parent=n+10;child=n+200;
@@ -183,8 +213,80 @@ for(kind of [2,3,4])for(let n=0;n<100;n++){
 """)
 print("PASS indexed clicks, preflight, projected seat journals and missing records x100")
 
+history=galaxy("FamilyHistory50")
+start=history.index("bool UMSF50_OldChild(")
+install(vm,history[start:history.index("\n}",start)+2])
+vm.eval("""
+const UMSX_CheckStock47=()=>{};
+const c_triggerControlPropertyEditText=128,c_triggerControlTypeProgressBar=8;
+const DialogControlGetPropertyAsString=(id,prop,p)=>table.get("UMS.ui."+id+"."+p+"Prop"+prop);
+for(let n=0;n<100;n++){
+    bank.clear();table.clear();
+    parent=n+10;child=n+200;kind=c_triggerControlTypeEditBox;
+    const edit=(before,host=parent)=>UMSF49_Built("k",before?0:child,host,kind,before,false);
+    if(edit(true))throw Error("missing child marker");
+    bank.set("kChild",1);
+    if(!edit(true)||edit(false))throw Error("stale edit box");
+    bank.set("kChild",2);bank.set("kSeats48",7);
+    for(let p=1;p<=2;p++){
+        const key="ku"+p,id="UMS.ui."+child+"."+(3-p);
+        const text=p===1?"":"user input "+n;
+        const row={Type:kind+1,Flags:10,HasW:true,full:1,pos:"0 0 0 0",Prop:128,Prop128:text};
+        for(const [suffix,v] of Object.entries(row))bank.set(key+suffix,v);
+        table.set(id+"Prop",128);table.set(id+"Prop128",text);
+    }
+    if(!edit(true)||!edit(false)||edit(false,parent+1))throw Error("edit box owner or remap");
+    const archived=(phase,host=parent)=>UMSF50_OldChild("k",phase,host,kind);
+    bank.set("kRaw48",kind+2);
+    const projected=(before,host=parent)=>UMSF49_GraphControl("k",before?0:child,host,kind,before);
+    if(!projected(true)||!projected(false)||projected(false,parent+1))throw Error("projected owner");
+    table.set("UMS.key.k",child);
+    if(!archived(1)||!archived(2)||archived(2,parent+1))throw Error("wrong previous edit owner");
+    table.set("UMS.ui."+child+".1Prop128","seed");
+    if(edit(false)||archived(2)||projected(false))throw Error("constructor text replaced user input");
+    bank.delete("ku1Prop128");
+    if(edit(true)||archived(1)||projected(true))throw Error("absent string and empty string must differ");
+}
+""")
+print("PASS direct and archived edit input, swapped seats, wrong parent, missing and empty text x100")
+
 # Exercise the mod writer and reader, including the absence of an override.
 from pathlib import Path
+lists=(Path(__file__).resolve().parents[1]/"mod/tracked/Banks.galaxy").read_text("utf-8-sig")
+for name in ("UMSX_ListValid","UMSX_ListPayload"):
+    start=lists.index("bool "+name+"(")
+    install(vm,lists[start:lists.index("\n}",start)+2])
+vm.eval("""
+const DialogControlGetItemCount=(id,p)=>table.get(id+"."+p+".count");
+const DialogControlGetSelectedItem=(id,p)=>table.get(id+"."+p+".pick");
+for(let n=0;n<100;n++){
+    bank.clear();table.clear();
+    parent=n+10;child=n+200;kind=c_triggerControlTypePulldown;
+    const archived=(phase,host=parent)=>UMSF50_OldChild("k",phase,host,kind);
+    bank.set("kRaw48",kind+2);bank.set("kSeats48",7);
+    table.set("UMS.key.k",child);
+    for(let p=1;p<=2;p++){
+        const key="ku"+p,id=child+"."+(3-p);
+        const row={Type:kind+1,Flags:10,HasW:true,full:1,pos:"0 0 0 0",Prop:0,
+            List:3,ObservedRows48:3,Selected:p,L1:"first",L2:"second"};
+        for(const [suffix,v] of Object.entries(row))bank.set(key+suffix,v);
+        table.set("UMS.ui."+id+"Prop",0);
+        table.set(id+".count",2);table.set(id+".pick",p);
+    }
+    if(!archived(1)||!archived(2)||archived(2,parent+1))throw Error("archived list identity");
+    table.set(child+".1.pick",1);
+    if(archived(2))throw Error("selection from another seat");
+    table.set(child+".1.pick",2);table.set(child+".1.count",1);
+    if(archived(2))throw Error("list lost a row");
+    for(const suffix of ["Selected","List","ObservedRows48","L2"]){
+        const k="ku2"+suffix,prior=bank.get(k);
+        bank.delete(k);
+        if(archived(1))throw Error("accepted missing "+k);
+        bank.set(k,prior);
+    }
+}
+""")
+print("PASS archived list selection, seat remap, row count and incomplete records x100")
 src=(Path(__file__).resolve().parents[1]/"mod/tracked/TechnologyAndScenes.galaxy").read_text("utf-8-sig")
 start=src.index("void UMSX_Appearance(")
 install(vm,src[start:src.index("\n}",start)+2].replace("playergroup pg","int pg"))

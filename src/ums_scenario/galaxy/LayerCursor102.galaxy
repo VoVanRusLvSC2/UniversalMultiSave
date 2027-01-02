@@ -1,0 +1,65 @@
+// An anonymous label belongs to a particular invocation. The slot is
+// transient. Only the layer ordinal travels in the saved wait record.
+int UMSW102_Begin(string name) {
+    return -UMSW95_Number(name);
+}
+
+int UMSW102_Read(int i) {
+    if (i<=0) { return 0; }
+    return DataTableGetInt(true,"UMS.cursor102."+IntToString(i));
+}
+
+void UMSW102_Park(int i,int rank) {
+    if (i>0) { DataTableSetInt(true,"UMS.cursor102."+IntToString(i),rank); }
+}
+
+int UMSW102_Cell(string name,int rank) {
+    string addr="UMS.layers95."+IntToString(rank);
+    int id;
+    int child;
+    if (rank<=0 || DataTableGetString(true,addr+".key")!=name) { return c_invalidDialogControlId; }
+    id=DataTableGetInt(true,addr);
+    if (id<=0 || DataTableGetString(true,UMSW75_Panel(id)+"shape")!="L") { return c_invalidDialogControlId; }
+    child=DataTableGetInt(true,UMSW75_Panel(id)+"0");
+    if (child<=0 || DialogControlGetDialog(child)!=id || DialogControlGetType(child)!=c_triggerControlTypeLabel) {
+        return c_invalidDialogControlId;
+    }
+    return child;
+}
+
+// Keep native cursor semantics during uninterrupted play. A positive
+// rank means the worker was started by loading a checkpoint.
+int UMSW102_Last(string name,int rank,int current) {
+    if (rank<=0) { return current; }
+    return UMSW102_Cell(name,rank);
+}
+
+void UMSW102_Spill(int i,string name,int rank,int current) {
+    if (rank<0) {
+        rank=-rank;
+        if (UMSW102_Cell(name,rank)!=current) { rank=0; }
+    }
+    UMSW102_Park(i,rank);
+}
+
+void UMSW102_Field(int i,string key,bool save,string name) {
+    int rank;
+    if (save) {
+        rank=UMSW102_Read(i);
+        if (UMSW102_Cell(name,rank)<=0) {
+            DataTableSetString(true,"UMS.Block","Missing waiting label "+key);
+            return;
+        }
+        UMS_SaveInt(key+"layer102",rank);
+    }
+    else { UMSW102_Park(i,UMS_LoadInt(key+"layer102")); }
+}
+
+bool UMSW102_Valid(string key,string name) {
+    int rank=UMS_LoadInt(key+"layer102");
+    if (rank<=0 || rank>=UMS_LoadInt("Layer95Count") || UMS_LoadString("Layer95_"+IntToString(rank))!=name) {
+        DataTableSetString(true,"UMS.Block","Invalid waiting label "+key);
+        return false;
+    }
+    return true;
+}

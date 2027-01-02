@@ -67,4 +67,27 @@ assert not linked(source.replace("3.0,0.0", "3.0"))
 assert not linked(source.replace("3.0,0.0", "DialogControlLastCreated(),0.0"))
 assert not linked(source.replace('"C"', "Other()"))
 assert not linked(source + "actor ActorFrom(string s){DialogControlLastCreated();return null;}")
-print("PASS independent actor and bank calls, transitive shadowing and nested UI reads")
+silent = "GameOver(1,c_gameOverDefeat,false,false);"
+cargo = 'UnitCargoCreate(null,"Marine",1);'
+tail = "if(UnitIsValid(null)){" + cargo + silent + "}"
+gameplay = source.replace("Decorate();", tail)
+assert linked(gameplay)
+for symbol in ("UnitIsValid", "UnitCargoCreate", "GameOver"):
+    assert not linked(gameplay, [symbol])
+adapter, report = generate(gameplay, [], [], expanded=True)
+assert "Supported\tControl\tgv_item\tBuilder stock control." in report
+assert report.count("AbsoluteLayout47\tControl\tgv_item") == 1
+assert "UMSX_StockLayout47(gv_item,true);" in adapter
+assert "UMSX_CheckStockLayout47(k,gv_item,true);" in adapter
+assert not any(call in adapter for call in ("GameOver(", "UnitCargoCreate("))
+for bad in (
+    silent.replace("false,false", "false,true"),
+    silent.replace("false,false", "false"),
+    silent.replace("(1,", "(DialogControlLastCreated(),"),
+    silent + "gv_image=DialogControlLastCreated();",
+    cargo.replace(",1)", ",DialogControlLastCreated())"),
+    "if(UnitIsValid(null,null)){}",
+):
+    assert not linked(gameplay.replace(tail, bad)), bad
+assert not linked(gameplay + "void GameOver(int p,int r,bool a,bool b){}")
+print("PASS independent actor, gameplay and bank calls, transitive shadowing and nested UI reads")

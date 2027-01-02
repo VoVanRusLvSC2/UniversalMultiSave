@@ -28,6 +28,39 @@ pub(super) fn verify(index: &Bodies, rows: &[String]) -> Check<usize> {
         }
     }
     borrowed(index, rows)?;
+    let mut verified = HashSet::new();
+    for [owner, callback, local, mailbox, paths] in rows_of::<5>(rows, "IndexedBorrow99")? {
+        for path in paths.split(',').filter(|p| verified.insert(*p)) {
+            let mut key = format!(r#"k="{}""#, binding_key(path, "Control"));
+            for i in 0..path.matches('[').count() {
+                key.push_str(&format!(r#"+"_"+IntToString(i{i})"#));
+            }
+            if !path.contains('[')
+                || count(index.words,&format!(r#"{key}; UMS_SaveBool(k+"UILive",{path}>0);"#))?!=1
+                || !has(index.words,&format!("{key}; if ({path}>0) {{ UMS_RegisterControl(k,{path}); UMSW_Track(k,{path});"))? {
+                return Err(format!("Missing indexed control binding {path}"));
+            }
+        }
+        let mut cells = entries
+            .iter()
+            .filter(|e| e[..3] == [owner, callback, local]);
+        let Some([_, _, _, cell]) = cells.next() else {
+            return Err(format!("Missing indexed control slot {callback}.{local}"));
+        };
+        let body = index.worker(owner)?;
+        let spill = format!("{cell}[uwSlot]={local};");
+        let capture = format!("{local}={mailbox};");
+        let reload = format!("{local}={cell}[uwSlot];");
+        if cells.next().is_some()
+            || count(body, &capture)? != 1
+            || !ordered(body, [&reload, &capture, &spill])?
+            || parked(body, owner, &spill)?.is_empty()
+        {
+            return Err(format!(
+                "Invalid indexed control transfer {callback}.{local}"
+            ));
+        }
+    }
     for row in rows_of::<5>(rows, "ScrollFrame50")? {
         scroll(index, rows, &entries, row)?
     }

@@ -11,6 +11,7 @@ fn takes_parent(method: &str) -> bool {
             | "libCamp_gf_CreateDialogItemInGrid"
             | "libNtve_gf_CreateDialogItemLabel"
             | "libNtve_gf_CreateDialogItemButton"
+            | "libNtve_gf_CreateDialogItemCheckBox"
             | "libNtve_gf_CreateDialogItemImage"
     )
 }

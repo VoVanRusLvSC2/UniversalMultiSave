@@ -1,0 +1,44 @@
+// A portrait handle is distinct from its dialog control. The caller
+// reacquires the handle before replaying the model and audience.
+void UMSO129_Set(string key,int option) {
+    DataTableSetInt(true,"UMS.portrait129."+key,option);
+}
+
+int UMSO129_Get(string key) {
+    string addr="UMS.portrait129."+key;
+    if (!DataTableValueExists(true,addr)) { return 0; }
+    return DataTableGetInt(true,addr);
+}
+
+bool UMSO129_Seats(string key,int portrait,int phase) {
+    int seat=1;
+    int target;
+    int visible=1;
+    int audience=1;
+    if (phase!=0) {
+        visible=UMS_LoadInt(key+"Visible129");
+        audience=UMS_LoadInt(key+"Seats129");
+        if ((visible&1)==0 || (audience&1)==0 || (visible&audience)!=visible || (audience>>c_maxPlayers)!=0) { return false; }
+    }
+    while (seat<c_maxPlayers) {
+        if (phase==0) {
+            if (PlayerType(seat)==c_playerTypeUser && PlayerStatus(seat)==c_playerStatusActive) {
+                audience=audience|(1<<seat);
+                if (PortraitVisible(portrait,seat)) { visible=visible|(1<<seat); }
+            }
+        }
+        else if (phase==2 && (audience&(1<<seat))!=0) {
+            target=UMS_GetMappedPlayer(seat);
+            if (target>0 && target<c_maxPlayers && PlayerType(target)==c_playerTypeUser && PlayerStatus(target)==c_playerStatusActive) {
+                PortraitSetVisible(portrait,PlayerGroupSingle(target),(visible&(1<<seat))!=0,false);
+                if (PortraitVisible(portrait,target)!=((visible&(1<<seat))!=0)) { return false; }
+            }
+        }
+        seat+=1;
+    }
+    if (phase==0) {
+        UMS_SaveInt(key+"Visible129",visible);
+        UMS_SaveInt(key+"Seats129",audience);
+    }
+    return true;
+}

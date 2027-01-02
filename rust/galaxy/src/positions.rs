@@ -124,6 +124,7 @@ impl Positions {
             ("helperControls", &[4, 5]),
             ("widgetRetirements", &[2]),
             ("literalSlots", &[2]),
+            ("projectedSlots", &[2]),
             ("pendingControlSlots", &[2]),
             ("unprovenGetters", &[2]),
             ("directWidgets", &[2]),

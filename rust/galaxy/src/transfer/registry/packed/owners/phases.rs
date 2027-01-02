@@ -144,6 +144,12 @@ impl Script<'_> {
                 return Err("Window mismatch must interrupt restore".into());
             }
         } else {
+            if inventory.pages.contains(&parent) {
+                if self.join(start, end + 2)? != format!("{parent}=UMSF106_Replace(k,{parent});") {
+                    return Err(format!("Wrong page replacement {parent}"));
+                }
+                return Ok(());
+            }
             let expected=format!("if({parent}<=0&&UMS_LoadBool(k+\"Live\")){{{parent}=UMSF49_ResolveWindow(k,{parent});}}");
             if self.join(start, end + 3)? != expected {
                 return Err(format!(
@@ -156,6 +162,53 @@ impl Script<'_> {
 }
 
 impl Inventory {
+    // In a menu the history pass creates the window and publishes the
+    // winning child together. Prove both assignments in that pass before
+    // accepting it as the producer for a raw, independently styled child.
+    fn layered_children<'a>(
+        &'a self,
+        words: &[&str],
+        ends: &[usize],
+    ) -> Result<Vec<&'a String>, String> {
+        let mut children = Vec::new();
+        if self.split.is_empty() {
+            return Ok(children);
+        }
+        let mut starts = crate::packed::positions(
+            words,
+            &["bool", "UMSF95_Layers", "(", "int", "phase", ")", "{"],
+        );
+        let Some(first) = starts.next() else {
+            return Ok(children);
+        };
+        if starts.next().is_some() {
+            return Err("Duplicate layer publisher".into());
+        }
+        let body = &words[first + 7..ends[first + 6]];
+        let has = |w: &[&str], s: &str| -> Result<bool, String> {
+            Ok(crate::packed::positions(w, &super::lex(s)?).take(2).count() == 1)
+        };
+        for (child, parent) in &self.split {
+            let owner = key(parent, "Dialog");
+            let publish = format!("if (phase==3) {{ {parent}=UMSF95_Current({owner}); }}");
+            if !has(body, &publish)? {
+                continue;
+            }
+            let prefix = format!("if (phase==3) {{ {child}=UMSF121_Value(");
+            let lhs = super::lex(&prefix)?;
+            let mut sites = crate::packed::positions(body, &lhs);
+            let i = sites.next().ok_or("Missing layered child assignment")? + lhs.len();
+            let group = body.get(i).ok_or("Missing menu group")?;
+            let tag = body.get(i + 2).ok_or("Missing menu tag")?;
+            if sites.next().is_some() || !has(words,&format!("if(key=={owner}){{return {group};}}"))?
+                || !has(body,&format!("{prefix}{group},{tag},n);}} else if(!UMSF121_Ref({group},{tag},{child},phase,n)){{return false;}}"))? {
+                return Err(format!("Invalid layered transfer for {child}"));
+            }
+            children.push(child);
+        }
+        Ok(children)
+    }
+
     fn suffix(&self, child: &str, parent: &str, saving: bool) -> String {
         if saving {
             if let Some((root, expr)) = self.edges.get(child) {
@@ -220,7 +273,18 @@ impl Inventory {
                     continue;
                 }
                 if phase == RESET {
-                    if token == "UMSF49_ResolveWindow" {
+                    if token == "UMSF95_Layers"
+                        && words[..j].ends_with(&["if", "(", "!"])
+                        && words[j + 1..]
+                            .starts_with(&["(", "3", ")", ")", "{", "return", ";", "}"])
+                    {
+                        for child in self.layered_children(words, ends)? {
+                            if !created.insert(child) {
+                                return Err("Repeated layered child publication".into());
+                            }
+                        }
+                    }
+                    if matches!(token, "UMSF49_ResolveWindow" | "UMSF106_Replace") {
                         script.window(phase, j, current, &mut pending, self)?;
                     }
                     if let Some(children) = self.factories.get(token) {

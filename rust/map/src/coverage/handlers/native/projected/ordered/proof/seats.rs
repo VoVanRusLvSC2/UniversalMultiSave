@@ -105,6 +105,7 @@ pub(super) fn recover(
         markers: vec![],
         helper: None,
         seats: Some(seats),
+        rows: None,
         in_script: false,
     })
 }

@@ -126,7 +126,7 @@ fn sites(
     base: &str,
     member: &str,
     axis: Option<&str>,
-) -> Option<Vec<Site>> {
+) -> Option<(Vec<Site>, usize)> {
     let w = p.w;
     let mut list = vec![];
     let mut axis = axis;
@@ -183,6 +183,28 @@ fn sites(
         };
         i = end + 1;
         let button = if symbol == 'B' {
+            if bare(w.get(i)?) == "libNtve_gf_SetDialogItemStyle" {
+                if !matches!(
+                    w.get(i + 1..i + 13)?,
+                    [
+                        "(",
+                        "DialogControlLastCreated",
+                        "(",
+                        ")",
+                        ",",
+                        _,
+                        ",",
+                        "PlayerGroupAll",
+                        "(",
+                        ")",
+                        ")",
+                        ";"
+                    ]
+                ) {
+                    return None;
+                }
+                i += 13;
+            }
             let (b, j) = slot(p, i, base)?;
             if j != i + 6
                 || Some(w[i + 2]) != axis
@@ -202,7 +224,7 @@ fn sites(
             button,
         });
     }
-    Some(list)
+    Some((list, i))
 }
 
 fn listeners(p: &Program<'_>, button: &str) -> Option<BTreeSet<(String, String, String)>> {
@@ -249,10 +271,242 @@ fn listeners(p: &Program<'_>, button: &str) -> Option<BTreeSet<(String, String, 
     (!events.is_empty()).then_some(events)
 }
 
+fn factory<'a>(
+    p: &Program<'a>,
+    i: usize,
+    j: usize,
+    independent: bool,
+    original: bool,
+) -> Option<(Option<&'a str>, usize)> {
+    let w = p.w;
+    if j != i + 6
+        || i < 3
+        || w[i - 1] != ";"
+        || w[i - 2] != ")"
+        || !(1..i - 2)
+            .rev()
+            .any(|k| w[k] == "(" && p.pairs[k] == i - 2 && bare(w[k - 1]) == "DialogCreate")
+    {
+        return None;
+    }
+    let owner = (0..i).rev().find(|&k| {
+        matches!(w[k], "void" | "bool")
+            && w[k + 2] == "("
+            && w.get(p.pairs[k + 2] + 1) == Some(&"{")
+            && p.pairs[p.pairs[k + 2] + 1] > i
+    })?;
+    let factory = w[owner + 1];
+    let axis = w[i + 2];
+    let brace = p.pairs[owner + 2] + 1;
+    let end = p.pairs[brace];
+    // Lowering a yielding helper also copies its suffix into its caller's
+    // state machine. That copy must match a complete declared shape.
+    if independent
+        && !original
+        && w[owner] == "bool"
+        && factory.starts_with("UMSW_Run")
+        && axis.starts_with("uwFrame")
+    {
+        let open = (brace + 1..i)
+            .rev()
+            .find(|&k| w[k] == "{" && p.pairs[k] > j)?;
+        return Some((None, p.pairs[open]));
+    }
+    if w[owner] != "void"
+        || w.get(owner + 3..owner + 5)? != ["int", axis]
+        || !independent
+            && w[brace..end]
+                .iter()
+                .any(|t| matches!(*t, "while" | "for" | "Wait"))
+    {
+        return None;
+    }
+    Some((Some(factory), end))
+}
+
+// Independently constructed variants have no shared base. Each branch
+// owns one complete, non-yielding draw and a final publication to its seat.
+fn replacement(
+    p: &Program<'_>,
+    base: &str,
+    member: &str,
+    i: usize,
+    j: usize,
+    end: usize,
+) -> Option<(Vec<Site>, usize)> {
+    let w = p.w;
+    let axis = w[i + 2];
+    let mut start = j + 5;
+    while matches!(
+        bare(w.get(start)?),
+        "UnitGroupSelect" | "UnitSelect" | "UISetButtonHighlighted"
+    ) {
+        start = call_end(p, start)? + 1;
+    }
+    let (items, show) = sites(p, start, base, member, Some(axis))?;
+    if !items.iter().any(|s| s.button.is_some())
+        || bare(w.get(show)?) != "DialogSetVisible"
+        || w.get(show + 1) != Some(&"(")
+        || w.get(show + 2..show + 8)? != &w[i..j]
+        || w.get(show + 8..end)?
+            != [
+                ",",
+                "PlayerGroupSingle",
+                "(",
+                axis,
+                ")",
+                ",",
+                "true",
+                ")",
+                ";",
+            ]
+    {
+        return None;
+    }
+    stock_calls(&w[j + 5..show])?;
+    Some((items, show))
+}
+
+fn stock_calls(body: Words) -> Option<()> {
+    for pair in body.windows(2) {
+        if pair[1] == "("
+            && identifier(pair[0])
+            && !matches!(
+                bare(pair[0]),
+                "UnitGroupSelect"
+                    | "UnitSelect"
+                    | "UISetButtonHighlighted"
+                    | "UnitGroupSelected"
+                    | "UnitFromId"
+                    | "AbilityCommand"
+                    | "PlayerGroupSingle"
+                    | "PlayerGroupAll"
+                    | "StringExternal"
+                    | "StringToText"
+                    | "Color"
+                    | "ColorWithAlpha"
+                    | "IntToText"
+                    | "DialogLastCreated"
+                    | "DialogControlLastCreated"
+                    | "libNtve_gf_CreateDialogItemLabel"
+                    | "libNtve_gf_CreateDialogItemImage"
+                    | "libNtve_gf_CreateDialogItemButton"
+                    | "libNtve_gf_SetDialogItemStyle"
+            )
+        {
+            return None;
+        }
+    }
+    Some(())
+}
+
+// A guarded factory can be its own complete layout. The author may
+// remember a unit parameter after showing it. Replaying that write (or
+// invoking the caller's wait loop again) would change gameplay state.
+fn guarded(p: &Program<'_>, name: &str, i: usize, j: usize, show: usize) -> Option<()> {
+    let w = p.w;
+    let (a, b) = p.body(name)?;
+    let axis = w[i + 2];
+    let owner = w[i..j].concat();
+    let guard = format!("if(({owner}==c_invalidDialogId)){{");
+    let head = tokens(&guard).ok()?;
+    let create = b + 1 + head.len();
+    if w.get(b + 1..create)? != head
+        || p.pairs[create - 1] + 1 != p.pairs[b]
+        || bare(w.get(create)?) != "DialogCreate"
+        || call_end(p, create)? + 1 != i
+        || w[create + 2..i].contains(&"(")
+    {
+        return None;
+    }
+    stock_calls(w.get(j + 5..show)?)?;
+    let visible = format!("(DialogLastCreated(),PlayerGroupSingle({axis}),true);");
+    let after = call_end(p, show)? + 1;
+    if bare(w[show]) != "DialogSetVisible" || w[show + 1..after] != tokens(&visible).ok()? {
+        return None;
+    }
+    match w.get(after..p.pairs[create - 1])? {
+        [] => (),
+        [root, "[", idx, "]", ".", field, "=", arg, ";"]
+            if *root == w[i]
+                && *idx == axis
+                && *field != w[j - 1]
+                && w[a + 1..b - 1].windows(2).any(|s| s == ["unit", *arg]) =>
+        {
+            ()
+        }
+        _ => return None,
+    }
+    Some(())
+}
+
+fn waiting_caller(p: &Program<'_>, call: usize, base: &str, member: &str) -> Option<()> {
+    let w = p.w;
+    let next = call_end(p, call)? + 1;
+    if w.get(next..next + 2)? != ["while", "("] {
+        return None;
+    }
+    let block = p.pairs[next + 1] + 1;
+    if w.get(block..block + 2)? != ["{", "Wait"] || call_end(p, block + 1)? + 1 != p.pairs[block] {
+        return None;
+    }
+    let test = p.pairs[block] + 1;
+    if w.get(test..test + 2)? != ["if", "("] {
+        return None;
+    }
+    let open = p.pairs[test + 1] + 1;
+    if w.get(open..open + 3)? != ["{", "DialogDestroy", "("] {
+        return None;
+    }
+    let (target, end) = slot(p, open + 3, base)?;
+    if target != member || end != open + 9 || w.get(end..end + 2)? != [")", ";"] {
+        return None;
+    }
+    let seat = w[open + 5];
+    if w.get(call + 2..call + 4)? != [seat, ","] {
+        if w.get(call + 2..call + 6)? != ["EventPlayer", "(", ")", ","] {
+            return None;
+        }
+        let body = (0..call).rev().find(|&k| {
+            w[k] == "bool"
+                && w[k + 2] == "("
+                && w.get(p.pairs[k + 2] + 1) == Some(&"{")
+                && p.pairs[p.pairs[k + 2] + 1] > call
+        })?;
+        let prefix = &w[body..call];
+        let assignment = single(positions(prefix, &[seat, "="]))?;
+        if prefix.get(assignment + 2..assignment + 6)? != ["EventPlayer", "(", ")", ";"] {
+            return None;
+        }
+    }
+    let owner = w[open + 3..end].concat();
+    let sentinel = format!("{owner}==c_invalidDialogId");
+    single(positions(&w[next..block], &tokens(&sentinel).ok()?))?;
+    let live = format!("if(({owner}!=c_invalidDialogId)){{");
+    let clear = format!("{owner}=c_invalidDialogId;");
+    let close = p.pairs[open];
+    if w.get(test..=open)? != tokens(&live).ok()?
+        || !w.get(end + 2..close)?.starts_with(&tokens(&clear).ok()?)
+        || w[next..close].iter().any(|s| {
+            matches!(
+                *s,
+                "DialogLastCreated"
+                    | "DialogControlLastCreated"
+                    | "DialogCreate"
+                    | "TriggerExecute"
+            )
+        })
+    {
+        return None;
+    }
+    Some(())
+}
+
 pub(super) fn derive(p: &Program<'_>, window: &str, original: bool) -> Option<(Family, Edits)> {
     let (base, m) = window.split_once("[i0].")?;
     let w = p.w;
-    let mut assignment = None;
+    let mut assignments = vec![];
+    let mut visible = BTreeSet::new();
     if w.len() < 3 {
         return None;
     }
@@ -266,9 +520,7 @@ pub(super) fn derive(p: &Program<'_>, window: &str, original: bool) -> Option<(F
         }
         let tail = &w[j..];
         if tail.starts_with(&["=", "DialogLastCreated", "(", ")", ";"]) {
-            if assignment.replace((i, j)).is_some() {
-                return None;
-            }
+            assignments.push((i, j));
         } else if original
             && !(tail.starts_with(&["=", "c_invalidDialogId", ";"])
                 || matches!(tail, ["==" | "!=", "c_invalidDialogId", ..])
@@ -281,66 +533,90 @@ pub(super) fn derive(p: &Program<'_>, window: &str, original: bool) -> Option<(F
                 && bare(w[i - 2]).starts_with("libNtve_gf_CreateDialogItem")
             {
                 creations.insert(call_end(p, i - 2)?);
+            } else if i >= 2 && w[i - 2..i] == ["DialogSetVisible", "("] {
+                visible.insert(i - 2);
             } else {
                 return None;
             }
         }
     }
-    let (i, j) = assignment?;
-    if j != i + 6
-        || i < 3
-        || w[i - 1] != ";"
-        || w[i - 2] != ")"
-        || !(1..i - 2)
-            .rev()
-            .any(|k| w[k] == "(" && p.pairs[k] == i - 2 && bare(w[k - 1]) == "DialogCreate")
-    {
-        return None;
-    }
-    let owner = (0..i).rev().find(|&k| {
-        w[k] == "void"
-            && w[k + 2] == "("
-            && w.get(p.pairs[k + 2] + 1) == Some(&"{")
-            && p.pairs[p.pairs[k + 2] + 1] > i
-    })?;
-    let factory = w[owner + 1];
-    let axis = w[i + 2];
-    let (_, brace) = p.body(factory)?;
-    let (base_start, end) = (j + 5, p.pairs[brace]);
-    if w[owner + 3..owner + 5] != ["int", axis]
-        || w[brace..end]
-            .iter()
-            .any(|t| matches!(*t, "while" | "for" | "Wait"))
-    {
-        return None;
-    }
-    let base_sites = sites(p, base_start, base, m, Some(axis))?;
-    if base_sites.is_empty()
-        || base_sites.len() > 24
-        || !base_sites.iter().any(|s| s.button.is_some())
-    {
-        return None;
-    }
     let mut branches = vec![];
-
-    for k in 1..w.len() - 1 {
-        if w[k] != factory || w[k - 1] == "void" {
-            continue;
+    let mut edits = vec![];
+    let mut names = BTreeSet::new();
+    let mut copies = BTreeSet::new();
+    let mut declared = BTreeSet::new();
+    let mut base_sites = vec![];
+    let mut isolated = false;
+    let mut callers = Vec::new();
+    let independent = assignments.len() > 1;
+    for (i, j) in assignments {
+        let (name, end) = factory(p, i, j, independent, original)?;
+        edits.push((j + 4, START.into()));
+        if independent {
+            let (seq, show) = replacement(p, base, m, i, j, end)?;
+            if original && !visible.remove(&show) {
+                return None;
+            }
+            if name.is_none() {
+                copies.insert(shape(&seq));
+                branches.push(seq);
+                continue;
+            }
+            declared.insert(shape(&seq));
+            branches.push(seq);
+        } else {
+            let (items, show) = sites(p, j + 5, base, m, Some(w[i + 2]))?;
+            isolated = guarded(p, name?, i, j, show).is_some();
+            base_sites = items;
+            if base_sites.len() > 24 || !base_sites.iter().any(|s| s.button.is_some()) {
+                return None;
+            }
         }
-
-        let next = call_end(p, k)? + 1;
-        let extension = sites(p, next, base, m, None)?;
-        if !extension.is_empty() {
-            branches.push(extension);
+        let factory = name?;
+        if !names.insert(factory) {
+            return None;
         }
     }
-    if branches.is_empty() {
+    // Scan callers once for the whole family, even when many helpers
+    // draw the same layout. Lowered copies already belong to a worker.
+    if !independent || original {
+        for k in 1..w.len() {
+            if w.get(k + 1) != Some(&"(") || w[k - 1] == "void" || !names.contains(w[k]) {
+                continue;
+            }
+            let next = call_end(p, k)? + 1;
+            if independent {
+                // A caller which keeps using a creation cursor could add
+                // children that do not belong to the factory recipe.
+                if !matches!(w.get(next)?, &"}" | &"return") {
+                    return None;
+                }
+            } else {
+                callers.push(k);
+                let (extension, _) = sites(p, next, base, m, None)?;
+                if !extension.is_empty() {
+                    branches.push(extension)
+                }
+            }
+        }
+    }
+    if !visible.is_empty() || !copies.is_subset(&declared) || independent && names.len() < 2 {
         return None;
+    }
+    let factory = names.into_iter().collect::<Vec<_>>().join(",");
+    if branches.is_empty() {
+        if !isolated || callers.is_empty() || w.contains(&format!("\"{factory}\"").as_str()) {
+            return None;
+        }
+        if original {
+            for call in callers {
+                waiting_caller(p, call, base, m)?;
+            }
+        }
     }
     branches.sort_by_cached_key(|s| shape(s));
     let mut recipe = String::new();
     let mut buttons = BTreeMap::new();
-    let mut edits = vec![(j + 4, START.into())];
     let mut signatures = BTreeMap::<Shape, usize>::new();
     let required = (1u32 << base_sites.len()) - 1;
     let mut masks = BTreeSet::from([0, required]);
@@ -409,7 +685,7 @@ pub(super) fn derive(p: &Program<'_>, window: &str, original: bool) -> Option<(F
         Family {
             window: window.into(),
             buttons,
-            factory: factory.into(),
+            factory,
             recipe,
             required,
             paths,
@@ -490,7 +766,7 @@ pub fn install(
 
 // Strip only the observer statements, retain a token map and rederive the
 // source sites. Every insertion must immediately follow its own creator.
-pub(super) fn verify(w: Words, rows: &[String]) -> Result<(usize, usize), String> {
+pub(super) fn verify(w: Words, rows: &[String]) -> Result<(usize, usize, usize), String> {
     let entries = rows
         .iter()
         .filter(|s| s.split('\t').next() == Some(TAG))
@@ -499,7 +775,7 @@ pub(super) fn verify(w: Words, rows: &[String]) -> Result<(usize, usize), String
         if w.iter().any(|t| t.starts_with("UMSF76_")) {
             return Err("Missing variant receipts".into());
         }
-        return Ok((0, 0));
+        return Ok((0, 0, 0));
     }
     check::once(w, FORWARD)?;
     check::once(w, HELPERS)?;
@@ -520,6 +796,7 @@ pub(super) fn verify(w: Words, rows: &[String]) -> Result<(usize, usize), String
     }
     let p = Program::parse(&cleaned)?;
     let mut count = 0;
+    let mut starts = 0;
     for row in &entries {
         let mut cols = row.split('\t');
         let window = cols.nth(2).ok_or("Missing variant owner")?;
@@ -551,7 +828,9 @@ pub(super) fn verify(w: Words, rows: &[String]) -> Result<(usize, usize), String
         {
             return Err(format!("Mismatched panel variants {window}"));
         }
-        count += edits.len() - 1;
+        let opened = edits.iter().filter(|(_, text)| text == START).count();
+        starts += opened;
+        count += edits.len() - opened;
         for (index, text) in edits {
             if !w[at[index] + 1..].starts_with(&tokens(&text)?) {
                 return Err(format!("Missing variant publication {window}"));
@@ -562,5 +841,5 @@ pub(super) fn verify(w: Words, rows: &[String]) -> Result<(usize, usize), String
             check::once(w, &format!(r#"k="{key}"+"_"+IntToString(i0); {text}"#))?;
         }
     }
-    Ok((entries.len(), count))
+    Ok((entries.len(), starts, count))
 }

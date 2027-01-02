@@ -325,8 +325,17 @@ impl Compiler<'_> {
         } else {
             None
         };
+        let global_cinema =
+            frames::global_mode::instrument(&original.code, &code, &includes, &mut primary)
+                .map_err(Failure::InvalidPlan)?;
+        if global_cinema {
+            notes.push(
+                "CinematicMode\tGlobal\tImmediate all-player mode saved with wait frames".into(),
+            );
+        }
         let runtime = Runtime {
             input: frames::Input {
+                global_cinema,
                 workers: primary,
                 skipped: u32::try_from(out.skipped)
                     .map_err(|_| Failure::InvalidPlan("Wait count overflow".into()))?,

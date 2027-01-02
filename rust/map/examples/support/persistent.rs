@@ -138,7 +138,7 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
             ["StaticChild50", "Control", path, parent, kind, width, height] => {
                 if parent.is_empty()
                     || static_slots
-                        .insert(*path, (*kind, *width, *height))
+                        .insert(*path, (*parent, *kind, *width, *height))
                         .is_some()
                 {
                     return Err(invalid("Duplicate or unowned static child"));
@@ -403,7 +403,7 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
             ),
         )?;
     }
-    for (path, (kind, width, height)) in static_slots {
+    for (path, (parent, kind, width, height)) in static_slots {
         // Look inside the real phase bodies. The same calls in a helper or
         // in a different phase would not validate a snapshot before restore.
         let key = binding_key(path, "Control");
@@ -419,9 +419,19 @@ pub(super) fn verify(words: &[&str], rows: &[String]) -> io::Result<()> {
             } else {
                 "return false;"
             };
-            let call = format!(
+            let mut call = format!(
                 "if (!UMSF50_StaticChild(k,{path},{kind},{width},{height},{phase})) {{{fail}}}"
             );
+            if kind == "c_triggerControlTypeImage" {
+                let key = if phase == 2 {
+                    "UMS.VerifyError"
+                } else {
+                    "UMS.Block"
+                };
+                call += &format!(
+                    r#" if(DialogControlGetDialog({path})!={parent}){{DataTableSetString(true,"{key}","Wrong image parent "+k);{fail}}}"#
+                );
+            }
             once(&stages[stage], &call)?;
             if phase != 0 {
                 once(&stages[stage], &format!("{key_line} {call}"))?;
@@ -713,6 +723,52 @@ fn shared_parent_requires_capture_preflight_restore_and_readback() {
         code.replace("DialogGetWidth", "DialogGetHeight"),
     ] {
         assert!(check(&bad, &rows).is_err());
+    }
+}
+
+#[test]
+fn named_image_rechecks_the_real_parent_in_every_phase() {
+    let path = "shade";
+    let key = binding_key(path, "Control");
+    let rows = [
+        format!("StaticChild50\tControl\t{path}\tpanel\tc_triggerControlTypeImage\t42\t60"),
+        format!("Supported\tControl\t{path}\tPermanent startup child. Verified"),
+    ];
+    let stage = |phase| {
+        let fail = if phase == 0 {
+            "return;"
+        } else {
+            "return false;"
+        };
+        let error = if phase == 2 {
+            "UMS.VerifyError"
+        } else {
+            "UMS.Block"
+        };
+        format!(
+            r#"k="{key}"; if(!UMSF50_StaticChild(k,shade,c_triggerControlTypeImage,42,60,{phase})){{{fail}}}
+            if(DialogControlGetDialog(shade)!=panel){{DataTableSetString(true,"{error}","Wrong image parent "+k);{fail}}}"#
+        )
+    };
+    let code = format!(
+        r#"{}
+        void UMS_AutoSave() {{ {} }}
+        bool UMS_AutoCheckFields() {{ {} }}
+        bool UMSX_Prepare() {{ {} }}
+        void UMS_AutoPrepareFields() {{
+            k="{key}"; if(!UMSF50_Existing(k,shade,true,2)){{return;}}
+            if(shade>0){{UMSX_Control(k,shade,false);}}
+        }}"#,
+        static_helper(),
+        stage(0),
+        stage(1),
+        stage(2)
+    );
+    let check = |code: &str| verify(&stream(code).unwrap(), &rows);
+    check(&code).unwrap();
+    for phase in 0..3 {
+        let bad = code.replace(&stage(phase), &stage(phase).replace("!=panel", "!=other"));
+        assert!(check(&bad).is_err());
     }
 }
 

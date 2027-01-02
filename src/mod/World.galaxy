@@ -323,7 +323,7 @@ void ums_containmentIndex(unitgroup all,unitgroup nested) {
                     }
                     UnitGroupAdd(nested,u);
                 }
-                if (UnitTestState(u,c_unitStateIsTransport)) {
+                if (UnitTestState(u,c_unitStateIsTransport) || UnitCargoValue(u,c_unitCargoUnitCount)>0) {
                     ums_discoverContents(scan,nested,UnitCargoGroup(u));
                 }
                 ums_discoverContents(scan,nested,UnitInventoryGroup(u));
@@ -422,7 +422,7 @@ bool ums_index(unitgroup roots) {
             ums_error="Container changed during indexing #"+ums_num(i);
             return false;
         }
-        if (UnitTestState(u,c_unitStateIsTransport)) { ums_appendGroup(UnitCargoGroup(u),i,0); }
+        if (UnitTestState(u,c_unitStateIsTransport) || UnitCargoValue(u,c_unitCargoUnitCount)>0) { ums_appendGroup(UnitCargoGroup(u),i,0); }
         ums_appendGroup(UnitInventoryGroup(u),0,i);
         i+=1;
     }
@@ -581,7 +581,7 @@ bool ums_indexMatches(int i) {
         ums_error="Inventory contents changed during capture #"+ums_num(i);
         return false;
     }
-    if (UnitTestState(u,c_unitStateIsTransport) && !ums_membersMatch(i,UnitCargoGroup(u),false)) {
+    if ((UnitTestState(u,c_unitStateIsTransport) || UnitCargoValue(u,c_unitCargoUnitCount)>0) && !ums_membersMatch(i,UnitCargoGroup(u),false)) {
         ums_error="Passenger list changed during capture #"+ums_num(i);
         return false;
     }
@@ -721,7 +721,7 @@ void ums_carrierBudget(int count,bool clear,bool rebuilt) {
         carrier=null;
         if (parent>0 && parent<=count) {
             if (rebuilt) {
-                if (!ums_sameSession || ums_kept[parent]==null) { carrier=ums_ref(parent); }
+                if (ums_kept[parent]!=ums_ref(parent) || ums_kept[parent]==null) { carrier=ums_ref(parent); }
             }
             else { carrier=ums_kept[parent]; }
         }
@@ -738,7 +738,7 @@ void ums_carrierBudget(int count,bool clear,bool rebuilt) {
             }
             else { DataTableSetInt(true,key,n+1); }
         }
-        else if (!clear && rebuilt && (parent<1 || parent>count || !ums_sameSession || ums_kept[parent]==null)) { ums_unverified+=1; }
+        else if (!clear && rebuilt && (parent<1 || parent>count || ums_kept[parent]!=ums_ref(parent) || ums_kept[parent]==null)) { ums_unverified+=1; }
         i-=1;
     }
 }
@@ -945,7 +945,7 @@ void ums_closeFlightBudget(unitgroup pending,int count,bool apply) {
         }
         ums_carrierBudget(count,true,true);
     }
-    if (ums_sameSession) { ums_flightBudget(count,true); }
+    ums_flightBudget(count,true);
 }
 
 void ums_finishAttacks(unitgroup pending,bool apply) {
@@ -989,7 +989,7 @@ void ums_finishAttacks(unitgroup pending,bool apply) {
 // Preserve compatible structures before replacing units.
 void ums_keepStructures(unitgroup old,int count,unitgroup pending) {
     int parent;
-    bool flights=ums_sameSession && ums_int("magFlights")>0;
+    bool flights=ums_int("magFlights")>0;
     unitgroup candidates=UnitGroupEmpty();
     int i=1;
     int n=UnitGroupCount(old,c_unitCountAll);
@@ -1001,7 +1001,7 @@ void ums_keepStructures(unitgroup old,int count,unitgroup pending) {
         u=UnitGroupUnit(old,i);
         if (u!=null && UnitIsAlive(u) && UnitTypeTestAttribute(UnitGetType(u),c_unitAttributeStructure)
             && !UnitTestState(u,c_unitStateUnderConstruction) && !UnitTestState(u,c_unitStateInsideTransport)
-            && (!UnitTestState(u,c_unitStateIsTransport) || UnitCargoValue(u,c_unitCargoUnitCount)==0) && UnitOrderCount(u)==0) {
+            && UnitCargoValue(u,c_unitCargoUnitCount)==0 && UnitOrderCount(u)==0) {
             k=ums_site(UnitGetType(u),UnitGetOwner(u),UnitGetPosition(u));
             DataTableSetUnit(true,k,u);
         }
@@ -1043,6 +1043,11 @@ void ums_keepStructures(unitgroup old,int count,unitgroup pending) {
     i=UnitGroupCount(old,c_unitCountAll);
     while (i>0) {
         u=UnitGroupUnit(old,i);
+        // A placed launcher may survive a fresh load. Match idle ammunition
+        // only within its saved quota, without consulting an old engine tag.
+        if (!ums_sameSession && flights && u!=null && UnitIsAlive(u) && UnitGetMagazine(u)!=null && UnitGetMagazine(u)!=u && UnitOrderCount(u)==0 && ums_claimFlight(u)) {
+            UnitGroupRemove(old,u);
+        }
         if (ums_sameSession && u!=null && UnitGetMagazine(u)!=null && UnitGetMagazine(u)!=u) {
             s=ums_get("magChild"+ums_num(UnitGetTag(u)));
             if (s!="") {

@@ -1,0 +1,17 @@
+// Observe the original group lookup exactly once during registration.
+// The group may contain different units by the time the checkpoint loads.
+int umse50Count@id;
+int umse50Samples@id;
+bool umse50Empty@id;
+trigger umse50Owner@id;
+unit UMSE50_Unit@id(unitgroup groupValue,int indexValue) {
+    unit value=UnitGroupUnit(groupValue,indexValue);
+    umse50Samples@id+=1;
+    umse50Empty@id=value==null;
+    return value;
+}
+void UMSE50_Listen@id(trigger handler,unitref selector@params) {
+    @call;
+    umse50Owner@id=handler;
+    umse50Count@id+=1;
+}

@@ -107,3 +107,36 @@ fn a_unique_frame_cannot_choose_between_two_creation_sites() {
         "7"
     );
 }
+
+#[test]
+fn absolute_defaults_require_a_closed_stock_constructor() {
+    let report = ["Partial\tControl\tx\tRecreate under win".to_owned()];
+    let compile = |s: Source| {
+        s.compile(&Registry::default(), &report)
+            .unwrap()
+            .absolute
+            .contains("x")
+    };
+    assert!(compile(child()));
+    let mut visible = child();
+    visible.sites.effects[0]
+        .1
+        .writes
+        .push("DialogControlSetVisible".into());
+    assert!(compile(visible));
+    for name in [
+        "DialogControlSetPositionRelative",
+        "DialogControlSetFullDialog",
+        "Unknown",
+    ] {
+        let mut s = child();
+        s.sites.effects[0].1.writes.push(name.into());
+        assert!(!compile(s), "{name}");
+    }
+    let mut leaked = child();
+    leaked.sites.effects[0].1.escapes.push("Other".into());
+    assert!(!compile(leaked));
+    let mut mixed = child();
+    mixed.sites.effects[0].1.makers.push(staged::IMAGE.into());
+    assert!(!compile(mixed));
+}

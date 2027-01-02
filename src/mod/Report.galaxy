@@ -160,7 +160,9 @@ bool ums_measure(int n) {
         s=ums_record(ums_num(i));
         u=ums_ref(i);
         if (!ums_verifyIdentity(i,s,u,seen)) { return false; }
-        if (UnitTestState(u,c_unitStateIsTransport)) {
+        // A paused or rebuilt host can have live cargo before its transport
+        // flag is set. Still enumerate members to detect surplus passengers.
+        if (UnitTestState(u,c_unitStateIsTransport) || UnitCargoValue(u,c_unitCargoUnitCount)>0) {
             passengers+=ums_liveContents(UnitCargoGroup(u));
         }
         items+=ums_liveContents(UnitInventoryGroup(u));

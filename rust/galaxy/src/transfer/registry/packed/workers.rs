@@ -14,7 +14,13 @@ impl<'a> Bodies<'a> {
     pub(super) fn new(words: &'a [&'a str], ends: &[usize]) -> Self {
         let mut ranges = HashMap::new();
         for (i, pair) in words.windows(2).enumerate() {
-            if pair[1] != "(" || !pair[0].starts_with("UMS") {
+            // A literal roster can be published by an ordinary Galaxy
+            // callback without a wait frame. Use the same function types
+            // as records::Index and keep duplicate definitions ambiguous.
+            if pair[1] != "("
+                || !(pair[0].starts_with("UMS")
+                    || i > 0 && matches!(words[i - 1], "bool" | "void" | "int"))
+            {
                 continue;
             }
             let brace = ends[i + 1] + 1;
@@ -192,6 +198,22 @@ pub fn verify(words: &[&str], rows: &[String], mode: &str) -> Check<Totals> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordinary_callback_is_not_a_prototype_or_another_worker() {
+        let src =
+            "bool Build(bool run); void Other(){Build(true);} bool Build(bool run){return run;}";
+        let words = lex(src).unwrap();
+        let index = Bodies::new(&words, &endpoints(&words).unwrap());
+        assert_eq!(index.get("Build").unwrap(), ["{", "return", "run", ";"]);
+        assert!(index.get("if").is_err());
+        assert!(index.worker("Build").is_err());
+        let duplicate = format!("{src} void Build(){{}}");
+        let repeated = lex(&duplicate).unwrap();
+        assert!(Bodies::new(&repeated, &endpoints(&repeated).unwrap())
+            .get("Build")
+            .is_err());
+    }
 
     #[test]
     fn exact_worker_and_identifiers() {

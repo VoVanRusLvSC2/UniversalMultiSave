@@ -12,6 +12,10 @@ use ums_galaxy::transfer::{
     builder::bind::{output::Update, Source},
     owners::{self, Owner},
     registry::packed::stock,
+    registry::{
+        layout::declaration,
+        subscriptions::{registered_wildcards, Events, Owners},
+    },
     surface::{Control, Position},
     Names, Phase, Plan, Routes,
 };
@@ -25,6 +29,7 @@ pub(super) struct Builders {
     checked: Names,
     notes: Vec<String>,
     clicks: Vec<String>,
+    active: Vec<String>,
     extra: Vec<String>,
 }
 
@@ -33,6 +38,67 @@ fn rows<'a>(v: &'a Value, k: &str) -> impl Iterator<Item = &'a Value> {
 }
 
 impl Builders {
+    fn active_buttons(&mut self, input: &Inputs<'_>, split: &Names) -> Result<(), Failure> {
+        let w = &input.projection["widgets"];
+        if !rows(w, "pointerListeners")
+            .any(|r| r[1].as_str().is_some_and(|s| s.starts_with("ActiveClick:")))
+        {
+            return Ok(());
+        }
+        let events = Events {
+            pointers: registered_wildcards(
+                serde_json::from_value(w["subscriptionCounts"].clone()).map_err(invalid)?,
+                serde_json::from_value(w["pointerListeners"].clone()).map_err(invalid)?,
+            )
+            .into(),
+            indexed: serde_json::from_value(w["indexedClicks"].clone()).map_err(invalid)?,
+            reverse: if w["reverseClicks"].is_array() {
+                serde_json::from_value(w["reverseClicks"].clone()).map_err(invalid)?
+            } else {
+                vec![]
+            },
+            ..Default::default()
+        };
+        let fixed: Vec<(String, String)> =
+            serde_json::from_value(input.triggers["fixed"].clone()).map_err(invalid)?;
+        let owners = Owners::from_triggers(&fixed.into_iter().collect())
+            .with_player_bindings(rows(input.triggers, "report").filter_map(Value::as_str));
+        let mut buttons = split
+            .iter()
+            .filter(|p| {
+                p.contains('[')
+                    && self
+                        .raw
+                        .get(*p)
+                        .is_some_and(|t| t == "c_triggerControlTypeButton")
+            })
+            .collect::<Vec<_>>();
+        buttons.sort();
+        let mut effects = std::collections::HashMap::new();
+        for row in rows(w, "controlEffects") {
+            effects
+                .entry(text(&row[0])?)
+                .and_modify(|v| *v = None)
+                .or_insert(Some(row));
+        }
+        for path in buttons {
+            let name = declaration(path);
+            let Some(Some(row)) = effects.get(&name) else {
+                continue;
+            };
+            let (_, fact) = super::dialog_bindings::effects(row)?;
+            if fact.makers != ["libNtve_gf_CreateDialogItemButton"] || !fact.escapes.is_empty() {
+                continue;
+            }
+            if let Some(records) =
+                events.projected_active(path, &fact.events.into_iter().collect(), &owners)
+            {
+                self.active.extend(records);
+            }
+        }
+        Ok(())
+    }
+
     pub fn collect(input: &Inputs<'_>, live: &Value) -> Result<Self, Failure> {
         let mut data = Self {
             notes: serde_json::from_value(live["report"].clone()).map_err(invalid)?,
@@ -70,6 +136,7 @@ impl Builders {
             return Ok(data);
         }
         data.clicks = click_routes(input, &data.raw.keys().cloned().collect(), &split, false)?;
+        data.active_buttons(input, &split)?;
         let facts = rows(&input.projection["widgets"], "decorations")
             .map(|r| serde_json::from_value(r.clone()).map_err(invalid))
             .collect::<Result<Vec<_>, _>>()?;
@@ -119,6 +186,7 @@ impl Builders {
             self.notes
                 .iter()
                 .chain(&self.clicks)
+                .chain(&self.active)
                 .chain(&self.extra)
                 .cloned(),
         );
@@ -191,8 +259,8 @@ impl Builders {
             };
             let parent = &self.parents[p];
             let built = bindings.built.get(p).filter(|r| r.2 == "Raw48");
-            let decoration = self.decoration.contains_key(p);
-            if built.is_none() && !decoration {
+            let decoration = self.decoration.get(p).map(|p| owners::decoration_guard(p));
+            if built.is_none() && decoration.is_none() {
                 continue;
             }
             if built.is_some_and(|r| r.0 != *native || r.1 != *parent) {
@@ -200,8 +268,8 @@ impl Builders {
                     "Builder ownership mismatch for {p}"
                 )));
             }
-            let cursor =
-                guards.contains(p) && (built.is_some() || decoration && starts.contains(p));
+            let cursor = guards.contains(p)
+                && (built.is_some() || decoration.is_some() && starts.contains(p));
             if cursor {
                 self.extra
                     .push(format!("CursorOwner49\tControl\t{p}\t{parent}"));
@@ -225,6 +293,7 @@ impl Builders {
             let control = Control {
                 built: built.cloned(),
                 position: Some(Position {
+                    absolute: bindings.absolute.contains(p),
                     cursor: cursor.then(|| parent.clone()),
                     grid: grid.cloned(),
                     native: native.clone(),
@@ -251,6 +320,15 @@ impl Builders {
                 check.join("\n"),
                 capture.readback.join("\n")
             ]));
+        }
+        for line in &self.active {
+            if line
+                .split('\t')
+                .nth(2)
+                .is_some_and(|path| bindings.built.contains_key(path))
+            {
+                self.extra.push(line.clone());
+            }
         }
         live["constructed"] = json!({"steps":steps,"report":self.extra});
         Ok(())

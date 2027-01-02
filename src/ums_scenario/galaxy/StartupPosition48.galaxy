@@ -92,8 +92,20 @@ bool UMSF50_SizedControl(string key,int id,string path,int phase,int kind) {
         while (p<c_maxPlayers) {
             if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
                 seat="UMS.ui."+IntToString(id)+"."+IntToString(p);
-                DataTableSetInt(true,seat+"W",DialogControlGetWidth(id,p));
-                DataTableSetInt(true,seat+"H",DialogControlGetHeight(id,p));
+                // A setter may run on only a subset of a button array.
+                // Inherited XML size has no native width or height to read.
+                if (kind==c_triggerControlTypeButton && DataTableValueExists(true,"UMS.ctor."+IntToString(id))
+                    && DataTableGetInt(true,"UMS.ctor."+IntToString(id))==3 && !DataTableValueExists(true,seat+"W") && !DataTableValueExists(true,seat+"H")) {
+                    UMS_SaveInt(key+"u"+IntToString(p)+"Size53",1);
+                }
+                else {
+                    if (DataTableValueExists(true,seat+"W")!=DataTableValueExists(true,seat+"H")) {
+                        DataTableSetString(true,channel,"Incomplete panel dimensions "+key);
+                        return false;
+                    }
+                    DataTableSetInt(true,"UMS.ui."+IntToString(id)+"."+IntToString(p)+"W",DialogControlGetWidth(id,p));
+                    DataTableSetInt(true,"UMS.ui."+IntToString(id)+"."+IntToString(p)+"H",DialogControlGetHeight(id,p));
+                }
             }
             p+=1;
         }
@@ -104,6 +116,23 @@ bool UMSF50_SizedControl(string key,int id,string path,int phase,int kind) {
     while (mask>0 && p<c_maxPlayers) {
         if ((mask&(1<<p))!=0) {
             k=key+"u"+IntToString(p);
+            if (UMS_LoadInt(k+"Size53")!=0) {
+                if (kind!=c_triggerControlTypeButton || UMS_LoadInt(k+"Size53")!=1 || UMS_LoadBool(k+"HasW")) {
+                    DataTableSetString(true,channel,"Invalid inherited size "+k);
+                    return false;
+                }
+                if (phase==2) {
+                    q=UMS_GetMappedPlayer(p);
+                    seat="UMS.ui."+IntToString(id)+"."+IntToString(q);
+                    if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive &&
+                        (DataTableValueExists(true,seat+"W") || DataTableValueExists(true,seat+"H"))) {
+                        DataTableSetString(true,channel,"Panel size override "+k);
+                        return false;
+                    }
+                }
+                p+=1;
+                continue;
+            }
             if (!UMS_LoadBool(k+"HasW")) {
                 DataTableSetString(true,channel,"Missing panel size "+k);
                 return false;

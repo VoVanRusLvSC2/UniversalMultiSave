@@ -66,6 +66,14 @@ pub struct Graph {
     pub controls: Routes,
     /// Native kind for a projected child whose only constructor is the parent.
     pub projected_kinds: Routes,
+    /// Direct image children with checked color samples on every active seat.
+    pub active_images: Names,
+    /// Direct children with a per-player layout snapshot.
+    pub positioned: Names,
+    /// Native edit boxes with one direct child binding and a text seed.
+    pub direct_edits: Names,
+    pub retiring_captions: BTreeMap<String, records::captions::Retirement>,
+    pub direct_lists: BTreeMap<String, records::lists::StaticList>,
     pub children: Routes,
     pub triggers: Routes,
     pub scroll: HashMap<String, (String, String)>,
@@ -239,7 +247,12 @@ impl Graph {
                     self.controls.get(id) != Some(path)
                         || self.children.get(id) != Some(path)
                         || (!supported.contains(id.as_str())
-                            && !(recurring && meters.contains(id.as_str())))
+                            && !(recurring
+                                && (meters.contains(id.as_str())
+                                    || self
+                                        .retiring_captions
+                                        .get(path)
+                                        .is_some_and(|c| c.child == *id))))
                         || self.imports.contains(id.split('.').next().unwrap())
                 })
             {

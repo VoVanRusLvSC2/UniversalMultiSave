@@ -31,6 +31,39 @@ def facts(source):
     return tree["widgets"]
 
 proof=facts(src)
+from ums_scenario.analysis.cursor_flow import linked_widgets
+from ums_scenario.fields import generate
+
+scalar=src.replace("int[4] gv_images","int gv_image").replace("gv_images[3]","gv_image").replace("gv_images[1]","gv_image")
+dispatch=facts(scalar)
+assert dispatch["dispatchControls"] and not dispatch["rawControls"]
+def linked(data,external=(),parent="gv_panel"):
+    return linked_widgets(data,set(external),children={"gv_image":parent})["rawControls"]
+assert linked(dispatch)==[dispatch["dispatchControls"][0][0]]
+assert not linked(dispatch,["next"]) and not linked(dispatch,["Tick"])
+assert not linked(dispatch,parent="unrelated")
+assert not linked(dict(dispatch,widgetOwners=dispatch["widgetOwners"]+[["gv_image","Control","gv_panel"]]))
+assert not linked(dict(dispatch,flowControls=dispatch["dispatchControls"]))
+assert not dispatch["rawControls"] and not dispatch["flowControls"]
+assert "BuilderControl49\tControl\tgv_image\tgv_panel\tc_triggerControlTypeImage\tChild" in generate(scalar,(),(),expanded=True)[1]
+foreign=scalar.replace("TriggerExecute(next", "Escape(DialogControlLastCreated());TriggerExecute(next")
+assert "BuilderControl49\tControl\tgv_image\t" not in generate(foreign,(),(),expanded=True)[1]
+print("PASS direct child dispatch requires one parent, closed callbacks, complete writes and no duplicate proofs")
+implicit_source=scalar.replace("CreateDialogItemImage(gv_panel,", "CreateDialogItemImage(DialogLastCreated(),")
+implicit=facts(implicit_source)
+assert implicit["dispatchParents"] and linked(implicit)==[implicit["dispatchControls"][0][0]]
+assert not linked(implicit,parent="foreign") and not linked(implicit,["Tick"])
+assert not linked(dict(implicit,dispatchParents=implicit["dispatchParents"]*2))
+assert not linked(dict(implicit,widgetOwners=implicit["widgetOwners"]+[["other","Dialog",implicit["widgetOwners"][implicit["dispatchParents"][0][0]][2]]]))
+assert "BuilderControl49\tControl\tgv_image\tgv_panel\tc_triggerControlTypeImage\tChild" in generate(implicit_source,(),(),expanded=True)[1]
+for bad in [
+    implicit_source.replace("gv_panel=DialogLastCreated();","gv_panel=DialogLastCreated();DialogCreate(100,50,c_anchorTop,0,0,true);"),
+    implicit_source.replace("int gv_panel;","int gv_panel; int other;").replace("gv_panel=DialogLastCreated();","gv_panel=DialogLastCreated(); other=DialogLastCreated();"),
+    implicit_source.replace("gv_panel=DialogLastCreated();","gv_panel=DialogLastCreated(); gv_panel=99;"),
+    implicit_source.replace("gv_panel=DialogLastCreated();","").replace("gv_image=DialogControlLastCreated();","gv_image=DialogControlLastCreated(); gv_panel=DialogLastCreated();"),
+]:
+    assert not linked(facts(bad)),bad
+print("PASS implicit dialog cursor requires an earlier unique publication from the same allocation")
 assert len(proof["dispatchControls"])==1, proof["dispatchControls"]
 assert "gv_images[]" in isolated_effects(proof,[])
 assert "gv_images[]" not in isolated_effects(proof,["TriggerEnable(next,false);"])

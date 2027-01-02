@@ -1,4 +1,5 @@
 """Cross-check startup key observers and bank phases in the packed script."""
+import re
 from .packed_tokens import matching_names
 from ..compiler.key_inputs import template
 from ..parser.lexer import tokens
@@ -25,6 +26,38 @@ def verify(stream, ends, rows):
     _verify(stream,ends,rows,"UnitInput","UMSE50","TriggerAddEventUnitRegion","Null startup unit selector checked before restore.")
 
 
+# The group lookup is evaluated once, at registration. Re-evaluating the
+# group on load could silently subscribe to a different unit.
+_GROUP_EVENTS = {
+    "TriggerAddEventUnitDied": ("", "TriggerAddEventUnitDied(handler,selector)", ""),
+    "TriggerAddEventUnitRegion": (
+        ",region area,bool enters", "UMSX_TriggerAddEventUnitRegion(handler,selector,area,enters)",
+        r",RegionFromId\([0-9]+\),(?:true|false)"),
+    "TriggerAddEventUnitRangePoint": (
+        ",point center,fixed radius,bool enters",
+        "UMSX_TriggerAddEventUnitRangePoint(handler,selector,center,radius,enters)",
+        r",PointFromId\([0-9]+\),[0-9]+(?:\.[0-9]+)?,(?:true|false)"),
+    "TriggerAddEventUnitCreated": (
+        ",string abilityFilter,string unitFilter",
+        "TriggerAddEventUnitCreated(handler,selector,abilityFilter,unitFilter)",
+        r',"(?:[^"\\\r\n]|\\.)*",null'),
+}
+
+
+def _group_input(field, number, evidence):
+    event, _, args = evidence.partition("(")
+    if event not in _GROUP_EVENTS:
+        raise ValueError(f"Unknown startup group event {field}")
+    params, call, tail = _GROUP_EVENTS[event]
+    lookup = (r"libNtve_gf_ConvertUnitToUnitGroup\(EventUnit\(\)\),[A-Za-z_]\w*\[(?:0|[1-9][0-9]*)\]"
+              if event == "TriggerAddEventUnitCreated" else r"[A-Za-z_]\w*,[1-9][0-9]*")
+    pattern = re.escape(field) + r",UnitRefFromUnit\(UnitGroupUnit\(" + lookup + r"\)\)" + tail + r"\)"
+    if not re.fullmatch(pattern, args):
+        raise ValueError(f"Unverified startup group selector {field}")
+    definition = template("GroupInput",number,field).replace("@params",params).replace("@call",call)
+    return definition, "(" + args.replace("UnitGroupUnit(", "UMSE50_Unit"+number+"(", 1), event
+
+
 def _verify(stream,ends,rows,recipe,prefix,event,description):
     entries = [r.split("\t") for r in rows if r.startswith(recipe+"50\t")]
     claimed = {r.split("\t")[2] for r in rows if r.startswith("Supported\ttrigger\t")
@@ -41,18 +74,28 @@ def _verify(stream,ends,rows,recipe,prefix,event,description):
     for _,kind,field,callback,number,args in entries:
         wrapper = prefix+"_Listen"+number
         actual=args
+        definition=template(recipe+"50",number,field)
+        registration=event
         if recipe=="UnitInput":
             getter=prefix+"_Unit"+number
-            if (words.count(getter)!=2 or not args.startswith("("+field+",UnitRefFromUnit(EventUnit()),RegionFromId(")
-                    or not args.endswith((",true)",",false)"))):
+            if words.count(getter)!=2:
                 raise ValueError(f"Unverified startup selector {field}")
-            actual=args.replace("EventUnit()",getter+"()")
+            if args.startswith("TriggerAddEvent"):
+                definition,actual,registration=_group_input(field,number,args)
+                if not any(r.startswith(f"Supported\ttrigger\t{field}\tSingle startup binding {callback}, {registration}.")
+                           and description in r for r in rows):
+                    raise ValueError(f"Incorrect group input registration {field}")
+            elif re.fullmatch(r"\("+re.escape(field)+r",UnitRefFromUnit\(EventUnit\(\)\),RegionFromId\([0-9]+\),(?:true|false)\)",args):
+                actual=args.replace("EventUnit()",getter+"()")
+            else:
+                raise ValueError(f"Unverified startup selector {field}")
         elif ",EventKeyPressed()," not in args:
             raise ValueError(f"Missing startup key selector {field}")
         if (kind!="trigger" or field not in claimed or not number.isdecimal() or
-                words.count(wrapper)!=2 or packed.count(compact(template(recipe+"50",number,field)))!=1 or
-                packed.count(wrapper+actual+";")!=1 or not args.startswith("("+field+",") or
-                event+"("+field+"," in packed):
+                words.count(wrapper)!=2 or packed.count(compact(definition))!=1 or
+                packed.count(wrapper+actual+";")!=1 or not actual.startswith("("+field+",") or
+                any(event_name+"("+field+"," in packed
+                    for event_name in (_GROUP_EVENTS if recipe=="UnitInput" else (registration,)))):
             raise ValueError(f"Unverified startup key registration {field}")
         claimed.remove(field)
         key = 'k="'+binding_key(field,kind)+'";'

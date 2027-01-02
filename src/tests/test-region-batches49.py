@@ -55,7 +55,12 @@ ordered_state=scan_scripts(ElementTree.fromstring("<TriggerData><Root/></Trigger
                            "", {Path("zones.galaxy"):ordered})
 assert list(ordered_state.region_batches[0][2])==["gt_Right","gt_Left"]
 ordered_code,ordered_report=generate("",[],[],expanded=True,scripts=ordered_state)
-replay=ordered_code.split("bool UMSB49_IO1(int phase) {",1)[1].split("\n}",1)[0]
+def batch_body(script):
+    tail=script.split("bool UMSB49_IO1(int phase) {",1)[1]
+    end="\n    return true;\n}"
+    return tail[:tail.index(end)]+end[:-2]
+
+replay=batch_body(ordered_code)
 assert replay.index('TriggerCreate("Right")') < replay.index('TriggerCreate("Left")')
 assert replay.index("TriggerAddEventUnitRegion(gt_Left") < replay.index("TriggerAddEventUnitRegion(gt_Right")
 code,report=generate("",[],[],expanded=True,scripts=state)
@@ -66,7 +71,7 @@ from ums_scenario.presentation import binding_key
 assert "RegionReplay49" in report
 for phase in range(4):
     assert f"UMSB49_IO1({phase})" in code
-body=code.split("bool UMSB49_IO1(int phase) {",1)[1].split("\n}",1)[0]
+body=batch_body(code)
 body=re.sub(r"(?m)^    (bool|trigger|region|point|string) ","    let ",body)
 ctx=quickjs.Context()
 ctx.eval("""
@@ -74,9 +79,10 @@ let gv_stage={first:true,pad:null}, gt_Left={name:"Left"}, gt_Right={name:"Right
 let events=[],want=false,fail=false,corrupt=false;
 function TriggerGetFunction(t){return t.name;}
 function TriggerActiveCount(){return 0;}
-function TriggerCreate(name){if(fail&&name==="Right")return null; return {name};}
+function TriggerCreate(name){if(fail&&name==="Right")return null; return {name,enabled:true};}
 function TriggerDestroy(t){events=events.filter(e=>e[0]!==t);}
-function TriggerEnable(){}
+function TriggerEnable(t,on){t.enabled=on;}
+function TriggerIsEnabled(t){return t.enabled;}
 let bounds="-2.000000 -1.000000 6.000000 7.000000";
 function RegionGetAttachUnit(a){return a.host??null;}
 function RegionGetBoundsMin(a){return [Math.min(a.coords[0],a.parts[0].pos[0]-a.parts[0].r),-1];}
@@ -205,7 +211,7 @@ audit(code)
 prefix=binding_key("gv_zones[i0]","region")
 for i in range(4):
     assert f'UMS_LoadInt("{prefix}_{i}")' in code
-body=code.split("bool UMSB49_IO1(int phase) {",1)[1].split("\n}",1)[0]
+body=batch_body(code)
 body=re.sub(r"(?m)^    (bool|trigger|region|point|string) ","    let ",body)
 ctx.eval("""
 let gv_first=true,gv_zones=[null,null,null,null],badSlot=false;
@@ -261,7 +267,7 @@ code,report=generate("",[],[],expanded=True,scripts=state)
 audit(code)
 for member in ("left","right"):
     assert f"Supported\tregion\tgv_group.{member}[i0]\tOrdered shared registration" in report
-body=code.split("bool UMSB49_IO1(int phase) {",1)[1].split("\n}",1)[0]
+body=batch_body(code)
 body=re.sub(r"(?m)^    (bool|trigger|region|point|string) ","    let ",body)
 ctx.eval(("""
 let gv_group={ready:false,left:[null,null,null],right:[null,null,null,null]};
@@ -325,3 +331,59 @@ for sample in (source, source+"void RegionRect() {}", "void Prototype();",
     else:
         assert set(json.loads(found))=={row[2] for row in tree["functions"]}
 print("PASS shared registration shadow check agrees with the full Recovery index")
+
+# A subscribed field can already have an independent shape before the first
+# registration. Both states save a live key and have different geometry.
+startup=batch_source.replace("gv_stage.first=true;",
+    "gv_stage.first=true;gv_stage.pad=RegionRect(8,9,10,11);")
+state=scan_scripts(ElementTree.fromstring("<TriggerData><Root/></TriggerData>"),
+                   "",{Path("zones.galaxy"):startup})
+assert len(state.region_batches)==1
+code,report=generate("",[],[],expanded=True,scripts=state)
+assert "Supported\tregion\tgv_stage.pad\tOrdered shared registration" in report
+audit(code)
+assert "RegionRect(8,9,10,11)" in code
+try:
+    audit(code.replace("RegionRect(8,9,10,11)","RegionRect(8,9,10,12)"))
+except ValueError:
+    pass
+else:
+    raise AssertionError("Wrong startup geometry accepted")
+body=re.sub(r"(?m)^    (bool|trigger|region|point|string) ","    let ",batch_body(code))
+ctx.eval("""
+function UMS_LoadInt(k){return corrupt?1:2147483647;}
+function RegionGetBoundsMin(a){return a.parts.length?[-2,-1]:a.coords.slice(0,2);}
+function RegionGetBoundsMax(a){return a.parts.length?[6,7]:a.coords.slice(2);}
+function replayStartup(phase){"""+body+"""}
+gv_stage={first:true,pad:RegionRect(8,9,10,11)};
+want=true;
+if(!replayStartup(0))throw Error("capture startup");
+const before=bounds,after="-2.000000 -1.000000 6.000000 7.000000";
+if(before!=="8.000000 9.000000 10.000000 11.000000")throw Error("missing original bounds");
+for(let n=0;n<100;n++){
+    want=false;
+    if(replayStartup(1)||replayStartup(2)||events.length)throw Error("swapped bank bounds");
+    bounds=after;
+    if(!replayStartup(1)||!replayStartup(2)||!replayStartup(3)||!replayStartup(0))throw Error("setup");
+    const ref=gv_stage.pad;
+    if(bounds!==after||events.length!==2||events.some(e=>e[1]!==ref))throw Error("listener identity");
+    want=true;
+    if(replayStartup(1)||replayStartup(2))throw Error("stale registration bounds");
+    bounds=before;
+    corrupt=true;
+    if(replayStartup(1)||replayStartup(2))throw Error("null key");
+    corrupt=false;
+    fail=true;
+    if(replayStartup(2)||gv_stage.pad!==ref||events.length!==2)throw Error("early swap");
+    fail=false;
+    if(!replayStartup(1)||!replayStartup(2)||!replayStartup(3))throw Error("rewind");
+    const initial=gv_stage.pad;
+    if(!initial||initial===ref||events.length||!gv_stage.first||initial.parts.length)throw Error("startup identity");
+    if(!replayStartup(2)||gv_stage.pad!==initial)throw Error("repeated startup");
+    initial.coords[0]=7;
+    if(replayStartup(3))throw Error("startup drift");
+    initial.coords[0]=8;
+    if(!replayStartup(0)||bounds!==before)throw Error("recapture");
+}
+""")
+print("PASS startup shape and active listeners x100, damaged keys and bounds, atomic rewind")

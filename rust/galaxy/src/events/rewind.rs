@@ -7,6 +7,27 @@ use std::sync::LazyLock;
 static PARTS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| sections(galaxy!("Rewind")));
 pub type Listener = (String, String, String, String, bool);
 pub type Facts = (Vec<String>, Vec<String>, Vec<String>, Vec<Listener>);
+
+// Recovery emits a canonical literal only for a pair of editor placements.
+// Keep the original tail in the listener identity for the second AST pass.
+fn pair(row: &Listener) -> Option<(&str, &str)> {
+    if row.0 != "UnitRange" || row.4 {
+        return None;
+    }
+    let (id, rest) = row.3.strip_prefix(", UnitFromId(")?.split_once("), ")?;
+    let (radius, direction) = rest.split_once(", ")?;
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let fixed = radius
+        .split_once('.')
+        .map_or_else(|| digits(radius), |(a, b)| digits(a) && digits(b));
+    (digits(id)
+        && !id.starts_with('0')
+        && id != row.2
+        && fixed
+        && matches!(direction, "true" | "false"))
+    .then_some((id, rest))
+}
+
 /// Only stable placed-unit handles can be rebound after a world replacement.
 /// Preserve source order and multiplicity for the trigger identity proof.
 pub fn placed(facts: &Facts, units: &HashSet<String>) -> Vec<Listener> {
@@ -15,6 +36,11 @@ pub fn placed(facts: &Facts, units: &HashSet<String>) -> Vec<Listener> {
         .3
         .iter()
         .filter(|row| units.contains(&row.2) && !retired.contains(&row.1))
+        .filter(|row| {
+            row.0 != "UnitRange"
+                || row.4
+                || pair(row).is_some_and(|(other, _)| units.contains(other))
+        })
         .cloned()
         .collect()
 }
@@ -44,6 +70,9 @@ pub fn plan(
     let mut seen = HashSet::new();
     let mut events = Vec::new();
     for row in &listeners {
+        if row.0 == "UnitRange" && !row.4 && !required.contains(row) {
+            continue;
+        }
         if targets.contains(&row.1) && seen.insert(row) {
             events.push(row);
         }
@@ -54,6 +83,12 @@ pub fn plan(
                 "Missing generated subscription {} {} on placed unit {}",
                 event.1, event.0, event.2
             ));
+        }
+        if event.0 == "UnitRange"
+            && !event.4
+            && !pair(event).is_some_and(|(other, _)| ids.iter().any(|id| id == other))
+        {
+            return Err("Missing or invalid second placed unit in range subscription".into());
         }
     }
     // Sort by numeric value with no machine-integer limit. Keep the editor's spelling.
@@ -99,8 +134,25 @@ pub fn plan(
     }
     // Replay in InitMap order, even when two handlers share a unit.
     let mut rows = vec![];
-    for (i, (kind, target, id, tail, center)) in events.into_iter().enumerate() {
+    for (i, event) in events.into_iter().enumerate() {
+        let (kind, target, id, tail, center) = event;
         let slot = format!("umsrLast{i}");
+        if let Some((other, filters)) = pair(event) {
+            let args = [
+                ("slot", slot.as_str()),
+                ("target", target.as_str()),
+                ("id", id.as_str()),
+                ("other", other),
+                ("filters", filters),
+            ];
+            hooks.push(fill(PARTS["pair_slots"], &args));
+            out.install.push(fill(PARTS["pair_initial"], &args));
+            rows.push(fill(PARTS["pair_listener"], &args));
+            out.report.push_str(&format!(
+                "PlacedRangePair\t{target}\t{id}\t{other}\t{filters}\n"
+            ));
+            continue;
+        }
         let args = [
             ("slot", slot.as_str()),
             ("target", target),

@@ -45,13 +45,17 @@ def inventory(code, include_names=(), scroll=None, *, copies=False):
     scalars = []
     fields = map_record_handles(code, include_names, scalars)
     prefixes = {}
+    siblings = {}
     if "DialogControlAddItem" in code:
         from ..analysis.list_plan import list_prefixes
-        prefixes = list_prefixes(index(code), {*scalars, *fields}, include_names)
+        from ..analysis.widget_handles import list_siblings
+        tree = index(code)
+        prefixes = list_prefixes(tree, {*scalars, *fields}, include_names)
+        siblings = list_siblings(tree, include_names)
     raw = vm.get("umsDialogBuilders")(
         _parser_input(code), True, json.dumps(fields), False, json.dumps(scalars),
         False, copies, "[]", json.dumps(sorted(include_names)), json.dumps(prefixes),
-        json.dumps(scroll or {}),
+        json.dumps(scroll or {}), json.dumps(siblings),
     )
     hidden = galaxy("RetainDialog").strip() in code and retains_dialog(code, index(code))
     normalized = core.dialog_projection(raw, set(include_names), hidden, bool(scroll))

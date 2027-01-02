@@ -1,0 +1,59 @@
+// Keep prior instances alive. Only the newest window occupies the
+// map variable. Its predecessor can still own the last named label.
+int UMSW95_Number(string key) {
+    if (!DataTableValueExists(true,"UMS.layers95."+key)) { return 0; }
+    return DataTableGetInt(true,"UMS.layers95."+key);
+}
+
+void UMSW95_Push(string key,int id) {
+    int rank=UMSW95_Number(key);
+    int n=UMSW95_Number("count")+1;
+    string slot="UMS.layers95."+IntToString(n);
+    if (id<=0 || n>2048) {
+        DataTableSetBool(true,"UMS.layers95.invalid",true);
+        return;
+    }
+    if (rank>0) {
+        UMS_RegisterDialog(key+"_Old"+IntToString(rank),DataTableGetInt(true,"UMS.layers95."+IntToString(rank)));
+    }
+    DataTableSetInt(true,"UMS.layers95.count",n);
+    DataTableSetInt(true,"UMS.layers95."+key,n);
+    DataTableSetString(true,slot+".key",key);
+    DataTableSetInt(true,slot,id);
+    if (id>0) {
+        UMSW77_Open(id);
+        DataTableSetString(true,UMSW75_Panel(id)+"tags121","");
+    }
+    UMSW77_Close(id);
+}
+
+// Later triggers may extend the current generation after a wait.
+void UMSW95_Add(int id,int child,string kind) {
+    string addr=UMSW75_Panel(id);
+    if (id<=0 || child<=0 || !DataTableValueExists(true,addr+"shape")) {
+        DataTableSetBool(true,"UMS.layers95.invalid",true);
+        return;
+    }
+    DataTableSetBool(true,addr+"building",true);
+    if (id>0) { UMSW77_Add(id,child,kind); }
+    UMSW77_Close(id);
+}
+
+void UMSW95_Item(int id,int child,string kind,string tag) {
+    string addr=UMSW75_Panel(id);
+    string shape;
+    int site;
+    if (id<=0 || child<=0 || DialogControlGetDialog(child)!=id || !DataTableValueExists(true,addr+"shape")) {
+        DataTableSetBool(true,"UMS.layers95.invalid",true);
+        return;
+    }
+    shape=DataTableGetString(true,addr+"shape");
+    site=StringLength(shape);
+    if (site>=96) {
+        DataTableSetBool(true,"UMS.layers95.invalid",true);
+        return;
+    }
+    DataTableSetInt(true,addr+IntToString(site),child);
+    DataTableSetString(true,addr+"shape",shape+kind);
+    DataTableSetString(true,addr+"tags121",DataTableGetString(true,addr+"tags121")+tag);
+}

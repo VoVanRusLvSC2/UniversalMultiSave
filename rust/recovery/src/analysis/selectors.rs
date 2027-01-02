@@ -5,10 +5,22 @@ impl Analysis<'_> {
     pub fn selectors(
         &mut self,
         original: &str,
+        code: String,
+        runtime: String,
+        libraries: &[String],
+        regions: &[i64],
+    ) -> Result<Output, Failure> {
+        self.selectors_with_points(original, code, runtime, libraries, regions, None)
+    }
+
+    pub fn selectors_with_points(
+        &mut self,
+        original: &str,
         mut code: String,
         mut runtime: String,
         libraries: &[String],
         regions: &[i64],
+        points: Option<&[i32]>,
     ) -> Result<Output, Failure> {
         let mut keys = Default::default();
         let mut units = Default::default();
@@ -19,20 +31,17 @@ impl Analysis<'_> {
             if !kind.eligible(original, &code, &runtime, libraries) {
                 continue;
             }
-            let plans: std::collections::BTreeMap<String, String> =
-                serde_json::from_value(self.startup_input(original.into(), ids)?)
-                    .map_err(|e| Failure::Query(e.to_string()))?;
+            let plans: std::collections::BTreeMap<String, String> = serde_json::from_value(
+                self.startup_input_with_points(original.into(), ids, points)?,
+            )
+            .map_err(|e| Failure::Query(e.to_string()))?;
             if plans.is_empty() {
                 continue;
             }
             let mut sites =
                 |s: &str| -> Result<Option<Vec<ums_galaxy::vision::hooks::Site>>, Failure> {
-                    serde_json::from_value(self.calls(
-                        s.into(),
-                        vec![kind.event().into()],
-                        false,
-                    )?)
-                    .map_err(|e| Failure::Query(e.to_string()))
+                    serde_json::from_value(self.calls(s.into(), kind.events(), false)?)
+                        .map_err(|e| Failure::Query(e.to_string()))
                 };
             let (Some(a), Some(b)) = (sites(original)?, sites(&code)?) else {
                 continue;
