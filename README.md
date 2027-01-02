@@ -145,9 +145,10 @@ stack can retry a pure query. An instrumented VM never shares query results.
 Changes to the native binary invalidate cached queries, including changes to
 the embedded VM. [Migration checks](docs/pre-1.0-coverage.md)
 
-The Python wizard still uses PyO3 to call this code. Expanded builds also
-use Python for analysis, transfer planning, Galaxy generation and verification.
-The standalone CLI currently handles basic builds, repacking and recovery.
+The Python wizard uses PyO3. The standalone Rust CLI also supports
+experimental Expanded builds with the bundled Recovery frontend.
+See the [compiler audit and static regression protocol](docs/compiler-audit.md)
+for analysis boundaries, transfer proofs and runtime verification gaps.
 
 **Migration contract.** Keep original source coordinates, field identities,
 UMS12 keys and ordering stable. Compare packed maps and reports across

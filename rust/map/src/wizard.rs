@@ -94,21 +94,35 @@ impl Recent {
         &self.items
     }
     pub fn update(&mut self, source: Option<String>) -> io::Result<()> {
+        let mut next = self.items.clone();
         if let Some(path) = source {
-            self.items.retain(|p| p != &path);
-            self.items.insert(0, path);
-            self.items.truncate(LIMIT);
+            next.retain(|p| p != &path);
+            next.insert(0, path);
+            next.truncate(LIMIT);
         } else {
-            self.items.clear();
+            next.clear();
         }
         let folder = self
             .path
             .parent()
             .ok_or_else(|| invalid("Missing history directory"))?;
         fs::create_dir_all(folder)?;
-        let tmp = tempfile::NamedTempFile::new_in(folder)?;
-        serde_json::to_writer(tmp.as_file(), &self.items)?;
-        tmp.persist(&self.path).map_err(|e| e.error)?;
+        let mut tmp = tempfile::NamedTempFile::new_in(folder)?;
+        serde_json::to_writer(tmp.as_file(), &next)?;
+        // Windows readers can briefly deny atomic replacement. Reuse the
+        // same file and keep the previous list intact on permanent failure.
+        let mut delays = [10, 25, 50, 100].into_iter();
+        while let Err(e) = tmp.persist(&self.path) {
+            if !cfg!(windows) || !matches!(e.error.raw_os_error(), Some(5 | 32 | 33)) {
+                return Err(e.error);
+            }
+            let Some(ms) = delays.next() else {
+                return Err(e.error);
+            };
+            tmp = e.file;
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+        }
+        self.items = next;
         Ok(())
     }
 }
@@ -116,6 +130,16 @@ impl Recent {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn failed_history_write_does_not_change_the_current_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut recent = Recent::open(dir.path());
+        fs::create_dir(&recent.path).unwrap();
+        assert!(recent.update(Some("map".into())).is_err());
+        assert!(recent.items().is_empty());
+        assert!(recent.path.is_dir());
+    }
+
     #[test]
     fn cancellation_and_publication_are_exclusive() {
         for cancel_first in [true, false] {

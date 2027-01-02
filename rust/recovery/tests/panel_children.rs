@@ -19,6 +19,7 @@ fn slot_replacement_and_sparse_clicks() {
             "UMSF75_Type",
             "UMSF75_Error",
             "UMSF75_Button",
+            "UMSF75_CheckChild",
             "UMSF75_Children",
             "UMSF75_Retire",
             "UMSF75_Replace",

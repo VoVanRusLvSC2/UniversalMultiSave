@@ -249,7 +249,7 @@ impl Module {
         let mut ui = ui::Routes::collect(self, ast)?;
         let panel_proofs = ui.projected.bind_native_panels(self, ast)?;
         let registered = &ui.registered;
-        let (mut schedule, mut ownership) = self.schedule(&ui)?;
+        let (mut schedule, mut ownership) = self.schedule(&ui, ast)?;
         let cleanup = {
             let tracked = strings(&self.media["actors"])?;
             let mut docs = vec![
@@ -374,6 +374,20 @@ impl Module {
             plan.member_goals
                 .insert(row[0].as_str().ok_or("Invalid member objective")?.into());
         }
+        // Candidate ownership alone does not grant the single-goal codec.
+        // A global reset invalidates that codec for the entire family.
+        if plan.member_goals.is_empty()
+            && (plan.goals.is_empty() || plan.destroyed_all.contains("Objective"))
+        {
+            plan.ordered_goals = ums_galaxy::transfer::objectives::Journal::lower(
+                &schedule.fields,
+                &plan.absent,
+                &self.entry.source,
+                self.includes.iter().map(|(_, code)| code.as_str()),
+                &mut self.output.code,
+                &mut self.output.runtime.frames.script,
+            )?;
+        }
         let mut regions = std::mem::take(&mut self.linking.region_plan);
         plan.absent.extend(regions.absent.drain());
         plan.geometries = regions.geometries;
@@ -452,6 +466,21 @@ impl Module {
         let mut checks = strings(&self.triggers["callbackChecks"])?;
         let mut hooks = Hooks::new();
         let mut schema = Schema::default();
+        if !self.timers.ai_clocks.is_empty() {
+            // GuiHold pauses AI for IO. Save its pre-hold value and let
+            // GuiHold(false) release the domain only after all timers load.
+            for (owner, key) in &self.timers.ai_clocks {
+                schema.add(
+                    "ai-clock-v1",
+                    &[Value::Text(owner.clone()), Value::Text(key.clone())],
+                );
+            }
+            hooks.entry("capture".into()).or_default().push(
+                r#"if ((libA55E0401_gv_ums_holdActive && libA55E0401_gv_ums_aiHeld) || (!libA55E0401_gv_ums_holdActive && AITimeIsPaused())) { UMS_SaveInt("AiPause1",2); } else { UMS_SaveInt("AiPause1",1); }"#.into());
+            checks.push(r#"if (UMS_LoadInt("AiPause1")<1 || UMS_LoadInt("AiPause1")>2) { DataTableSetString(true,"UMS.Block","Invalid AI clock pause state"); return false; }"#.into());
+            hooks.entry("restore".into()).or_default().push(
+                r#"if (libA55E0401_gv_ums_holdActive) { libA55E0401_gv_ums_aiHeld=UMS_LoadInt("AiPause1")==2; } else { AITimePause(UMS_LoadInt("AiPause1")==2); }"#.into());
+        }
         let terrain = if self.camera_sites > 0
             && self.vision.restore.contains(&"UMSR47_LoadVision();")
             && !self
@@ -1057,6 +1086,12 @@ impl Module {
                     defaults.push(format!("Supported\tsound\t{}\tOwned playback. Publication, retirement, mapped audience, link, pause and volume checked. Playback cursor estimated.",f.path));
                     continue;
                 }
+                if let Some(note) = plan.ordered_goals.receipt(&f.path) {
+                    schema.add("ordered-objective-v1", &[Value::Text(note.clone())]);
+                    report.push(note);
+                    defaults.push(format!("Supported\tObjective\t{}\tOrdered live generations, retirement and binding. Text, state, priority, audience and visibility transferred.",f.path));
+                    continue;
+                }
                 if let Some(notes) = absent.describe(&f.path) {
                     defaults.extend_from_slice(notes);
                     continue;
@@ -1181,11 +1216,14 @@ impl Module {
                 include_str!("../../../../../src/ums_scenario/galaxy/EmptyControl50.galaxy").into(),
             );
         }
-        if !plan.member_goals.is_empty() {
+        if !plan.member_goals.is_empty() || plan.ordered_goals.first().is_some() {
             lines.push(
                 include_str!("../../../../../src/ums_scenario/galaxy/ObjectiveMember50.galaxy")
                     .into(),
             );
+            if plan.ordered_goals.first().is_some() {
+                lines.push(ums_galaxy::transfer::objectives::helpers().into());
+            }
         }
         report.extend(generated.report);
         lines.append(&mut self.replay.lines);

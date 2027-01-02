@@ -214,7 +214,30 @@ impl Plan {
             }
             stmt
         } else if t == "Objective" && self.expanded {
-            if self.goals.contains(family) && !self.destroyed_all.contains(t) {
+            if let Some(first) = self.ordered_goals.first() {
+                let mut code = String::new();
+                if path == first {
+                    if save {
+                        row.check(
+                            &mut out.checks,
+                            [record("UMSG140_Check()", "Invalid objective sequence")],
+                        );
+                        code.push_str("UMSG140_Save(); ");
+                    } else {
+                        code.push_str("UMSG140_Load(); ");
+                    }
+                }
+                if save {
+                    row.check(
+                        &mut out.checks,
+                        [record("UMSG140_Valid(k)", "Invalid objective binding")],
+                    );
+                    code.push_str(&format!("UMS_SaveInt(k,UMSG140_Index({v}));"));
+                } else {
+                    code.push_str(&format!("{v}=UMSG140_Resolve(UMS_LoadInt(k));"));
+                }
+                code
+            } else if self.goals.contains(family) && !self.destroyed_all.contains(t) {
                 let mut stmt = format!("{v}=UMSX_Objective({v},k,{save});");
                 if !save && self.member_goals.contains(family) {
                     stmt.push_str(&format!(" UMSF50_CheckObjective(k,{v});"));

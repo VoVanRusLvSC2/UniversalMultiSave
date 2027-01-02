@@ -119,6 +119,7 @@ fn archived_labels_restore_the_saved_seat_text() {
             &[
                 "UMSF49_CheckJournal",
                 "UMSF49_FadeMatches",
+                "UMSF50_SeatPayload",
                 "UMSF50_SeatProperties",
                 "UMSF49_SeatRecord",
                 "UMSF49_GraphControl",

@@ -1,6 +1,6 @@
-//! Report the author-side writers behind surviving-handle transfers. A call
+//! Report the author-side writers behind incomplete field transfers. A call
 //! site identifies where to investigate, never permission to replay a factory.
-//! Work only on final verdicts, after panel and registry proofs have run.
+//! Work only on rejected schedules or final verdicts, after ownership proofs.
 use super::{Analysis, Module};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -13,6 +13,7 @@ use ums_galaxy::{
 struct Evidence {
     sites: usize,
     first: Option<String>,
+    caller: Option<String>,
     event: Option<String>,
     after_wait: Option<String>,
     children: usize,
@@ -152,6 +153,10 @@ fn scan(file: &str, source: &str, tree: &Value, fields: &mut Families) -> Option
             }
         }
     }
+    let mut callers = HashMap::new();
+    for call in calls {
+        callers.entry(call[3].as_str()?).or_insert(call);
+    }
     for call in calls {
         let pos = call[0].as_u64()? as usize;
         let Some(field) = direct.get(&pos).and_then(|path| fields.get_mut(path)) else {
@@ -168,6 +173,14 @@ fn scan(file: &str, source: &str, tree: &Value, fields: &mut Families) -> Option
         let owner = functions.get(call[2].as_u64()? as usize)?[2].as_str()?;
         let site = location(pos, owner, name)?;
         field.sites += 1;
+        if field.first.is_none() {
+            // Report one direct call edge, without mistaking a possible
+            // caller for proof of execution or startup dominance.
+            field.caller = callers.get(owner).and_then(|r| {
+                let caller = functions.get(r[2].as_u64()? as usize)?[2].as_str()?;
+                location(r[0].as_u64()? as usize, caller, owner)
+            });
+        }
         field.first.get_or_insert_with(|| site.clone());
         if name == "EventDialogControl" {
             field.event.get_or_insert(site);
@@ -228,6 +241,9 @@ impl Evidence {
                 "No direct writer located. Trace copies, aliases and library return values.".into()
             }
         };
+        if let Some(site) = &self.caller {
+            let _ = write!(note, " Possible caller {site}.");
+        }
         if let Some(site) = &self.event {
             let _ = write!(
                 note,
@@ -280,10 +296,22 @@ impl Evidence {
         }
         if kind == "Dialog" {
             note.push_str(" Replay of a missing window and its child bindings is unproven.");
-        } else {
+        } else if kind == "Control" {
             note.push_str(
                 " Recovery of a missing control, its parent and event bindings is unproven.",
             );
+        } else {
+            note.push_str(match kind {
+                "timer" | "TimerWindow" => {
+                    " Check clock identity, start observations and retirement."
+                }
+                "trigger" => " Check startup ownership, event arguments and re-registration.",
+                "bank" => " Check profile owners, aliases and values read by the active match.",
+                "revealer" | "Objective" | "actor" => {
+                    " Check generation, visibility, replacement and destruction."
+                }
+                _ => " Check aliases, external effects and the transfer owner.",
+            });
         }
         if self.incomplete {
             note.push_str(" Incomplete source index.");
@@ -292,10 +320,9 @@ impl Evidence {
     }
 }
 
-pub(super) fn explain(module: &Module, ast: &mut Analysis<'_>, review: &mut String) {
-    let targets = targets(review);
+fn evidence(module: &Module, ast: &mut Analysis<'_>, targets: &[(&str, &str, String)]) -> Families {
     if targets.is_empty() {
-        return;
+        return Families::new();
     }
     let mut fields: Families = targets
         .iter()
@@ -328,10 +355,54 @@ pub(super) fn explain(module: &Module, ast: &mut Analysis<'_>, review: &mut Stri
             }
         }
     }
+    fields
+}
+
+pub(super) fn missing(
+    module: &Module,
+    ast: &mut Analysis<'_>,
+    rejected: &[(String, String)],
+) -> String {
+    let rows = rejected
+        .iter()
+        .map(|(kind, path)| (kind.as_str(), path.as_str(), declaration(path)))
+        .collect::<Vec<_>>();
+    let fields = evidence(module, ast, &rows);
+    rows.iter()
+        .map(|(kind, path, key)| format!("{kind} {path} [{}]", fields[key].explain(kind)))
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+pub(super) fn explain(module: &Module, ast: &mut Analysis<'_>, review: &mut String) {
+    let mut targets = targets(review);
+    let existing = targets.len();
+    targets.extend(review.lines().filter_map(|row| {
+        let mut cols = row.splitn(4, '\t');
+        let (status, kind, path, detail) = (cols.next()?, cols.next()?, cols.next()?, cols.next()?);
+        if !matches!(status, "Partial" | "Unsupported" | "Blocked" | "Unknown")
+            || (status == "Partial"
+                && matches!(
+                    (kind, detail),
+                    ("Dialog", "Existing window") | ("Control", "Existing control")
+                ))
+            || path.is_empty()
+            || kind.parse::<usize>().is_ok()
+        {
+            return None;
+        }
+        Some((kind, path, declaration(path)))
+    }));
+    let fields = evidence(module, ast, &targets);
     let mut notes = String::new();
-    for (kind, path, key) in targets {
+    for (i, (kind, path, key)) in targets.into_iter().enumerate() {
         let detail = fields[&key].explain(kind);
-        let _ = writeln!(notes, "ExistingWriter50\t{kind}\t{path}\t{detail}");
+        let tag = if i < existing {
+            "ExistingWriter50"
+        } else {
+            "FieldWriter51"
+        };
+        let _ = writeln!(notes, "{tag}\t{kind}\t{path}\t{detail}");
     }
     review.push_str(&notes);
 }
@@ -353,6 +424,22 @@ mod tests {
         let mut report: Vec<_> = review.lines().map(String::from).collect();
         report.push("ExistingWriter50\tControl\tu[i0].choice\tMissing parent".into());
         assert_eq!(field_counts(&report).unwrap(), before);
+    }
+
+    #[test]
+    fn clock_diagnosis_is_scoped_and_never_uses_a_comment_or_string() {
+        let code = "// 🙂 gv_t=Fake();\nvoid Init(){gv_t=TimerCreate();}\nvoid Start(){Init();}";
+        let pos = |text: &str| code[..code.rfind(text).unwrap()].chars().count();
+        let at = pos("TimerCreate");
+        let call = pos("Init()");
+        let tree = json!({"errors":[],"functions":[[0,0,"Init"],[0,0,"Start"]],
+            "calls":[[at,at+13,0,"TimerCreate",0],[call,call+6,1,"Init",0]]});
+        let mut fields = Families::from([("gv_t".into(), Evidence::default())]);
+        scan("MapScript.galaxy", code, &tree, &mut fields).unwrap();
+        let note = fields["gv_t"].explain("timer");
+        assert!(note.contains("MapScript.galaxy:2 Init -> TimerCreate"));
+        assert!(note.contains("MapScript.galaxy:3 Start -> Init"));
+        assert!(!note.contains("control") && !note.contains("Fake"));
     }
 
     #[test]

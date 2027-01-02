@@ -27,7 +27,7 @@ fn roundtrip_and_validate_before_messaging_the_first_actor() {
         "TintField52\tdoodad\t{path}\t2\t8\t1\t{prefix}\t\
          8:aaaa0000aaaa0000:1111111111111111:-,8:aaaa0000aaaa0000:2222222222222222:0.25"
     );
-    let checks = ums_galaxy::presentation::doodads::fields::tint_code(&receipt)
+    let checks = ums_galaxy::presentation::doodads::fields::record_code(&receipt)
         .unwrap()
         .unwrap();
     let key = ums_galaxy::keys::binding_key(path, "doodad");

@@ -366,17 +366,6 @@ fn local_alias_can_only_reach_a_factory_parent() {
 fn fixed_builder_still_calls_the_factory_only_for_a_missing_live_dialog() {
     let panel = "shop";
     let entries = Existing {
-        grids: BTreeMap::new(),
-        variants: BTreeMap::new(),
-        panels: BTreeMap::new(),
-        events: Default::default(),
-        copies: Default::default(),
-        rosters: BTreeMap::new(),
-        grid: Default::default(),
-        active: BTreeMap::new(),
-        static_children: BTreeMap::new(),
-        menu_children: BTreeMap::new(),
-        checked_children: BTreeMap::new(),
         builders: Names::from([panel.into()]),
         handles: BTreeMap::from([(panel.into(), "Dialog")]),
         fixed: BTreeMap::from([(
@@ -386,6 +375,7 @@ fn fixed_builder_still_calls_the_factory_only_for_a_missing_live_dialog() {
                 slots: BTreeMap::from([(vec![], 25)]),
             },
         )]),
+        ..Default::default()
     };
     let plan = Plan {
         expanded: true,
@@ -418,20 +408,9 @@ fn fixed_builder_still_calls_the_factory_only_for_a_missing_live_dialog() {
 fn occupancy_survives_all_transfer_phases_without_duplicate_factories() {
     let path = "panels[i0]";
     let entries = Existing {
-        grids: BTreeMap::new(),
-        variants: BTreeMap::new(),
-        panels: BTreeMap::new(),
-        events: Default::default(),
-        copies: Default::default(),
-        rosters: BTreeMap::new(),
-        grid: Default::default(),
-        active: BTreeMap::new(),
-        static_children: BTreeMap::new(),
-        menu_children: BTreeMap::new(),
-        checked_children: BTreeMap::new(),
-        builders: Names::new(),
         handles: BTreeMap::from([(path.into(), "Dialog")]),
         fixed: BTreeMap::from([(path.into(), prove(SOURCE, |_| {}).unwrap())]),
+        ..Default::default()
     };
     let schedule = Schedule {
         fields: vec![Field {

@@ -77,6 +77,14 @@ fn standalone_galaxy_functions_obey_the_worker_grammar() {
         if name == "PeriodicEvents" {
             code.push_str("\n}\n");
         }
+        // Instantiate a one-column row. The emitter supplies a statement
+        // block here, and a bare placeholder parses as a declaration.
+        if name == "RenewedRows130" {
+            code = code.replace(
+                "CASES130",
+                "if (i1==0) { leader=0; kind=c_triggerControlTypeButton; }",
+            );
+        }
         validator
             .check(&reader, &code)
             .unwrap_or_else(|e| panic!("{name}: {e:?}"));

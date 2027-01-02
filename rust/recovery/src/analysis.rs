@@ -931,6 +931,99 @@ void Start(){
         assert_eq!(reader.statements("Wait(1.0,1);").unwrap()[0].0, 0);
     }
     #[test]
+    fn ai_clock_is_installed_once_with_the_original_domain() {
+        let api = frontend();
+        let cache = Cache::default();
+        let mut session = Session::new(api.bundle("worker").unwrap(), false);
+        let mut ast = Analysis {
+            frontend: &api,
+            worker: &mut session,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let source = r#"trigger gt_Wake;
+            bool gt_Wake_Func(bool testConds,bool runActions){return true;}
+            void gt_Wake_Init(){
+                gt_Wake=TriggerCreate("gt_Wake_Func");
+                TriggerAddEventTimeElapsed(gt_Wake,2.0,c_timeAI);
+            }
+            void InitTriggers(){gt_Wake_Init();}
+            void InitMap(){InitTriggers();}"#;
+        let mut compile = |s: &str| {
+            ast.project_clocks(s, Default::default(), Some("InitMap".into()))
+                .unwrap()
+        };
+        for (src, install) in [
+            (source.to_owned(), "UMSA_Once(gt_Wake,"),
+            (
+                source.replace("TimeElapsed", "TimePeriodic"),
+                "UMSA_Clock(gt_Wake,",
+            ),
+        ] {
+            let plan = compile(&src);
+            assert_eq!(plan.ai_clocks["gt_Wake"], plan.keys["gt_Wake"]);
+            assert_eq!(plan.output.runtime.matches(install).count(), 1);
+            assert!(plan.output.runtime.contains(",2.0,c_timeAI);"));
+            assert!(!plan.output.code.contains("TriggerAddEventTime"));
+        }
+        for src in [
+            source.replace("c_timeAI", "domain"),
+            format!("int c_timeAI;{source}"),
+            source.replace("2.0", "Delay()"),
+            source.replace("TriggerAddEvent", "if (Ready()) TriggerAddEvent"),
+            source.replace("return true;", "EventTimer();return true;"),
+        ] {
+            assert!(compile(&src).keys.is_empty(), "{src}");
+        }
+    }
+
+    #[test]
+    fn countdown_visibility_before_publication_preserves_the_clock_not_the_audience() {
+        use ums_galaxy::transfer::Names;
+        let api = frontend();
+        let cache = Cache::default();
+        let mut session = Session::new(api.bundle("worker").unwrap(), false);
+        let mut ast = Analysis {
+            frontend: &api,
+            worker: &mut session,
+            cache: &cache,
+            policy: Policy::Memory,
+        };
+        let empty = Names::new();
+        let started = Names::from(["gv_clock".to_owned()]);
+        let source = r#"
+            timer gv_clock;
+            int gv_panel;
+            void InitGlobals(){gv_clock=TimerCreate();}
+            void InitMap(){InitGlobals();}
+            void Build(){
+                TimerStart(gv_clock,5.0,false,c_timeGame);
+                TimerWindowCreate(TimerLastStarted(),StringExternal("Title"),true,false);
+                TimerWindowShow(TimerWindowLastCreated(),PlayerGroupAll(),true);
+                gv_panel=TimerWindowLastCreated();
+            }
+            void Close(){TimerWindowDestroy(gv_panel);}"#;
+        for src in [
+            source.to_string(),
+            source.replace("(),true);", "(),false);"),
+            source.replace("TimerLastStarted()", "gv_clock"),
+        ] {
+            let plan = ast.timer_windows(&src, &empty, &empty).unwrap();
+            assert_eq!(plan.bind(&started).unwrap().0["gv_panel"], "gv_clock");
+            let body = plan.recipes["gv_panel"].as_ref().unwrap();
+            assert!(!body.contains("TimerWindowShow") && !body.contains("TimerStart"));
+        }
+        for src in [
+            source.replace("PlayerGroupAll()", "PlayerGroupSingle(Next())"),
+            source.replace("(),true);", "(),Toggle());"),
+            source.replace("gv_panel=Timer", "Wait(0,c_timeGame);gv_panel=Timer"),
+            format!("playergroup PlayerGroupAll(){{return null;}}{source}"),
+        ] {
+            assert!(ast.window_templates(&src).unwrap().is_empty());
+        }
+    }
+
+    #[test]
     fn countdown_layout_needs_a_started_timer_and_exclusive_window() {
         use ums_galaxy::transfer::Names;
         let api = frontend();

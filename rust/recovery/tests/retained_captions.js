@@ -2,7 +2,7 @@
 const c_maxPlayers=3, c_playerTypeUser=1, c_playerStatusActive=1;
 const c_triggerControlTypeLabel=3, c_triggerControlTypeButton=4, c_triggerControlTypeCheckBox=5,
     c_triggerControlTypeListBox=6, c_triggerControlTypePulldown=7, c_triggerControlTypeEditBox=8,
-    c_triggerControlTypeSlider=9, c_triggerControlTypeProgressBar=10;
+    c_triggerControlTypeSlider=9, c_triggerControlTypeProgressBar=10, c_triggerControlTypePortrait=11;
 const libA55E0401_gv_ums_src=0, libA55E0401_gv_ums_sec=0, c_triggerControlPropertyText=1;
 const bank=new Map(), live=new Map(), key="history_1";
 const IntToString=String, UMS_GetMappedPlayer=p=>3-p, PlayerType=()=>1, PlayerStatus=()=>1;

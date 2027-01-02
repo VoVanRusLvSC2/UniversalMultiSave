@@ -63,6 +63,7 @@ pub use arrays::DEFAULTS;
 pub mod cleanup;
 pub mod films;
 mod handles;
+pub mod objectives;
 pub mod point_actors;
 pub mod provider_clock;
 pub mod references;
@@ -139,6 +140,7 @@ pub struct Plan {
     pub checked_windows: Routes,
     pub dialog_mirrors: HashMap<String, std::collections::BTreeSet<usize>>,
     pub goals: Names,
+    pub ordered_goals: objectives::Journal,
     pub member_goals: Names,
     pub destroyed_all: Names,
     pub geometries: Routes,

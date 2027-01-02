@@ -628,6 +628,74 @@ def verify_panel_key_order(stream):
         raise ValueError("Missing UMSW75_Panel definition")
 
 
+def verify_ordered_state(stream, ends, rows):
+    """Cross-check published IDs and domain ownership in the delivered phases."""
+    goals = [row.split("\t") for row in rows if row.startswith("GoalJournal140\t")]
+    clocks = [row.split("\t", 2)[2] for row in rows if row.startswith("ClockDomain\tc_timeAI\t")]
+    has_journal = bool(goals or stream.counts.get("UMSG140_Publish"))
+    has_ai = bool(clocks or ('UMS_SaveInt("AiPause1",2);' in compact_script(stream)
+                              if stream.counts.get('"AiPause1"') else False))
+    if not has_journal and not has_ai:
+        return {}
+    from ums_scenario.verification.packed_tokens import phase_bodies
+    bodies = phase_bodies(stream, ends, ["UMS_AutoCapture", "UMS_AutoApply", "UMSA_InstallClocks"])
+    result = {}
+
+    def once(phase, fragment):
+        body = bodies.get(phase, "")
+        if body.count(fragment) != 1:
+            raise ValueError(f"Missing or duplicate transfer in {phase} for {fragment[:96]}")
+
+    if has_journal:
+        expected = {}
+        resets = set()
+        for _, kind, name, writes, clears in goals:
+            if kind != "Objective" or name in expected or int(writes) <= 0 or int(clears) < 0:
+                raise ValueError("Invalid objective publication receipt")
+            expected[name] = int(writes)
+            resets.add(int(clears))
+        observed = Counter()
+        clear_calls = 0
+        words = [token.text for token in stream]
+        for i, word in enumerate(words):
+            if word == "ObjectiveLastCreated":
+                if i < 4 or words[i-3:i] != ["=", "UMSG140_Publish", "("] or words[i+1:i+5] != ["(", ")", ")", ";"]:
+                    raise ValueError("Untracked objective cursor read")
+                observed[words[i-4]] += 1
+            if word == "UMSG140_Clear" and words[i+1:i+7] == ["(", "PlayerGroupAll", "(", ")", ")", ";"]:
+                clear_calls += 1
+        if observed != expected or resets != {clear_calls}:
+            raise ValueError("Objective publication or reset inventory changed")
+        for index, name in enumerate(expected):
+            key = 'k="' + binding_key(name, "Objective") + '";'
+            save = "UMSG140_Save();" if index == 0 else ""
+            load = "UMSG140_Load();" if index == 0 else ""
+            once("UMS_AutoSave", key + save + f"UMS_SaveInt(k,UMSG140_Index({name}));")
+            once("UMS_AutoRestore", key + load + f"{name}=UMSG140_Resolve(UMS_LoadInt(k));")
+            once("UMS_AutoCheckFields", key + "if(!UMSG140_Valid(k))")
+        once("UMS_AutoCheckFields", "if(!UMSG140_Check())")
+        result["objectivePublications"] = sum(observed.values())
+
+    if has_ai:
+        if not clocks or len(set(clocks)) != len(clocks):
+            raise ValueError("Missing or repeated AI clock owner")
+        installed = re.findall(r'UMSA_(Once|Clock)\((\w+),"\w+",([0-9.]+),c_timeAI\);',
+                               bodies.get("UMSA_InstallClocks", ""))
+        if Counter(name for _, name, _ in installed) != Counter(clocks):
+            raise ValueError("AI clock domain or registration count changed")
+        for method, name, interval in installed:
+            kinds = ("ElapsedClock",) if method == "Once" else ("PeriodicClock", "AttackClock")
+            if not any(f"{kind}\t{interval}\t{name}" in rows for kind in kinds):
+                raise ValueError(f"AI clock period or mode changed for {name}")
+        once("UMS_AutoCapture", 'UMS_SaveInt("AiPause1",2);')
+        once("UMS_AutoCapture", 'UMS_SaveInt("AiPause1",1);')
+        once("UMS_AutoCheckFields", 'UMS_LoadInt("AiPause1")<1||UMS_LoadInt("AiPause1")>2')
+        once("UMS_AutoApply", 'libA55E0401_gv_ums_aiHeld=UMS_LoadInt("AiPause1")==2;')
+        once("UMS_AutoApply", 'AITimePause(UMS_LoadInt("AiPause1")==2);')
+        result["aiClocks"] = len(clocks)
+    return result
+
+
 def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=(), startup=(), region_manifest=None):
     sound_includes = ()
     if isinstance(script, ArchiveScripts):
@@ -645,8 +713,10 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
             script = core.checked_phase_parts(script)
         stream = PackedTokens(tokens(script))
     ends = pairs(stream)
+    state = verify_ordered_state(stream, ends, startup)
     parks = core.Effects.verify_parking(script)
     if inventory is not None:
+        inventory.update(state)
         inventory['verifiedWaitSites'] = parks
     # Check delivered definitions independently of the pre-pack AST. Forward
     # prototypes and calls have no top-level body and are legal repetitions.

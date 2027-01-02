@@ -54,6 +54,7 @@ pub struct Plan {
     pub output: Output,
     pub changes: Vec<GuiChange>,
     pub keys: BTreeMap<String, String>,
+    pub ai_clocks: BTreeMap<String, String>,
 }
 
 pub fn names(code: &str) -> Result<Vec<String>, String> {
@@ -132,7 +133,7 @@ fn reason(sites: &[&Registration]) -> &'static str {
     let [_, period, clock] = site.args.as_slice() else {
         return "unknown periodic signature";
     };
-    if !matches!(clock.as_str(), "c_timeGame" | "c_timeReal") {
+    if !matches!(clock.as_str(), "c_timeGame" | "c_timeReal" | "c_timeAI") {
         return "dynamic clock type";
     }
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
@@ -195,6 +196,16 @@ pub fn plan<E>(
     let mut any_once = false;
     let mut installs = Vec::new();
     let mut edits = Vec::new();
+    // The site parser sees only the initializer. Check for map declarations
+    // in the complete source before treating the AI domain as a constant.
+    let ai_shadowed = if code.contains("c_timeAI") {
+        let syntax = crate::calls::Syntax::parse(code).map_err(Error::Invalid)?;
+        syntax.items.windows(2).any(|w| {
+            w[1].text == "c_timeAI" && (w[0].kind == crate::Kind::Name || w[0].text == "]")
+        })
+    } else {
+        false
+    };
     for &handler in &graph.handlers {
         let name = handler.strip_suffix("_Func").unwrap();
         let init = format!("{name}_Init");
@@ -269,6 +280,10 @@ pub fn plan<E>(
             out.retain(category, name, &format!("{}, line {line}", reason(sources)));
             continue;
         };
+        if domain == "c_timeAI" && (ai_shadowed || computed) {
+            out.retain(category, name, "unproven AI clock domain or interval");
+            continue;
+        }
         if installs.len() >= LIMIT {
             out.retain(category, name, "clock budget");
             continue;
@@ -319,8 +334,11 @@ pub fn plan<E>(
             start + (b - PREFIX.len()),
             replacement,
         ));
+        if domain == "c_timeAI" {
+            plan.ai_clocks.insert(name.into(), key.clone());
+        }
         plan.keys.insert(name.into(), key);
-        if domain == "c_timeReal" {
+        if domain != "c_timeGame" {
             out.diagnostics
                 .push_str(&format!("ClockDomain\t{domain}\t{name}\n"))
         }

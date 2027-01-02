@@ -1,3 +1,17 @@
+// The editor may publish visibility before assigning the handle. Only
+// this closed native expression leaves both cursors and all indices intact.
+// Visibility is restored per viewer and must never be replayed as setup.
+function umsWindowAudience(stmt,tag,call,shadow) {
+    if(tag(stmt)!=="ExpressionStatement") return false;
+    const show=stmt.expression;
+    if(call(show)!=="TimerWindowShow" || show.arguments.length!==3 ||
+       ["TimerWindowShow","TimerWindowLastCreated","PlayerGroupAll"].some(name=>shadow.has(name))) return false;
+    const [window,group,visible]=show.arguments;
+    return call(window)==="TimerWindowLastCreated" && !window.arguments.length &&
+        call(group)==="PlayerGroupAll" && !group.arguments.length &&
+        ["TrueKeyword","FalseKeyword"].includes(tag(visible));
+}
+
 // A window may be retired only when no other handle observes it. This
 // proof concerns ownership; the constructor and clock are checked separately.
 function umsOwnedWindows(text, requested, external="[]") {
@@ -109,6 +123,7 @@ function umsOwnedWindows(text, requested, external="[]") {
     function fixedClock(write) {
         const stmt=write.parent, list=stmt.parent.statements;
         let i=list?.indexOf(stmt)??-1;
+        while(i>0 && umsWindowAudience(list[i-1],tag,call,shadow)) i--;
         if(i>1 && pairedLayout(list[i-1].expression) && call(list[i-1].expression)==="TimerWindowSetStyle") i--;
         if(i<1 || shadow.has("StringExternal")) return "";
         const create=list[i-1].expression;

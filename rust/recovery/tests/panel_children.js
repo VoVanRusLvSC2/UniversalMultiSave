@@ -1,5 +1,6 @@
 const c_invalidDialogControlId=0,c_invalidDialogId=0;
 const c_triggerControlTypeButton=1,c_triggerControlTypeImage=2,c_triggerControlTypeLabel=3;
+const c_triggerControlTypeProgressBar=5,c_triggerControlTypePortrait=6,c_triggerControlTypeEditBox=7;
 const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
 const bank=new Map(),table=new Map(),windows=new Set(),children=new Map();
 const DataTableGetInt=(_,k)=>table.get(k)??0,DataTableSetInt=(_,k,v)=>table.set(k,v);

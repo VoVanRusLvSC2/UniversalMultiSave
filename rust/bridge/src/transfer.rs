@@ -108,6 +108,7 @@ impl TransferPlan {
             window_clocks: world.getattr("window_clocks")?.extract()?,
             checked_windows: world.getattr("checked_windows")?.extract()?,
             goals: names(world, "goals")?,
+            ordered_goals: Default::default(),
             member_goals: names(world, "member_goals")?,
             destroyed_all: names(world, "destroyed_all")?,
             geometries: world.getattr("geometries")?.extract()?,

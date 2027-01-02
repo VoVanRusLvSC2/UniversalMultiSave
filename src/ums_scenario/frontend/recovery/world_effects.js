@@ -219,8 +219,9 @@ function umsPeriodicSite(source,owner,eventName="TriggerAddEventTimePeriodic") {
     visit(block);
     if (!valid || !call || call.arguments.length!==3) return null;
     const [target,interval,clock]=call.arguments;
-    if (spell(target)!==owner || tag(clock)!=="Identifier" || !["c_timeGame","c_timeReal"].includes(spell(clock))) return null;
+    if (spell(target)!==owner || tag(clock)!=="Identifier" || !["c_timeGame","c_timeReal","c_timeAI"].includes(spell(clock))) return null;
     const computed=tag(interval)==="CallExpression" && tag(interval.expression)==="Identifier";
+    if (computed && spell(clock)==="c_timeAI") return null;
     if (!computed && tag(interval)!=="NumericLiteral") return null;
     return JSON.stringify([call.parent.pos,call.parent.end,spell(interval),computed,spell(clock)]);
 }

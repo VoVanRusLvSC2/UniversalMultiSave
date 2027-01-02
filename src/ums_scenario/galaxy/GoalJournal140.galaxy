@@ -1,0 +1,101 @@
+// All live generations in publication order, including overwritten slots.
+// Runtime IDs are never serialized. Index 1 means no live binding.
+int[512] ug140Ids;
+int ug140Count;
+bool ug140Fault;
+
+int UMSG140_Publish(int id) {
+    if (id<=0 || ug140Count>=512) { ug140Fault=true; }
+    else {
+        ug140Ids[ug140Count]=id;
+        ug140Count+=1;
+    }
+    return id;
+}
+
+void UMSG140_Clear(playergroup players) {
+    ObjectiveDestroyAll(players);
+    ug140Count=0;
+    ug140Fault=false;
+}
+
+int UMSG140_Index(int id) {
+    int i=ug140Count;
+    while (i>0 && id>0) {
+        i-=1;
+        if (ug140Ids[i]==id) { return i+2; }
+    }
+    return 1;
+}
+
+int UMSG140_Resolve(int index) {
+    if (index==1) { return c_invalidObjectiveId; }
+    if (index<2 || index>ug140Count+1) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid objective binding");
+        return c_invalidObjectiveId;
+    }
+    return ug140Ids[index-2];
+}
+
+bool UMSG140_Valid(string key) {
+    int n=UMS_LoadInt("GoalCount140");
+    int refIndex=UMS_LoadInt(key);
+    return !ug140Fault && n>=1 && n<=513 && refIndex>=1 && refIndex<=n;
+}
+
+bool UMSG140_Check() {
+    int n=UMS_LoadInt("GoalCount140")-1;
+    int i=0;
+    string k;
+    string row;
+    if (ug140Fault || n<0 || n>512) { return false; }
+    while (i<n) {
+        k="AutoGoalG140_"+IntToString(i);
+        row=libA55E0401_gf_GuiGet(k);
+        if (row=="" || row=="gone" ||
+            !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k) ||
+            !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameD"+k)) { return false; }
+        i+=1;
+    }
+    return true;
+}
+
+void UMSG140_Save() {
+    int i=0;
+    if (ug140Fault) {
+        UMS_SaveInt("GoalCount140",0);
+        DataTableSetString(true,"UMS.Block","Invalid or overflowing objective journal");
+        return;
+    }
+    UMS_SaveInt("GoalCount140",ug140Count+1);
+    while (i<ug140Count) {
+        UMSX_Objective(ug140Ids[i],"G140_"+IntToString(i),true);
+        i+=1;
+    }
+}
+
+void UMSG140_Load() {
+    int n=UMS_LoadInt("GoalCount140")-1;
+    int i=0;
+    int id;
+    string k;
+    if (!UMSG140_Check()) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid objective journal");
+        return;
+    }
+    while (ug140Count>0) {
+        ug140Count-=1;
+        ObjectiveDestroy(ug140Ids[ug140Count]);
+    }
+    while (i<n) {
+        k="G140_"+IntToString(i);
+        id=UMSX_Objective(0,k,false);
+        if (id<=0) {
+            DataTableSetString(true,"UMS.VerifyError","Objective creation failed");
+            return;
+        }
+        UMSG140_Publish(id);
+        UMSF50_CheckObjective(k,id);
+        i+=1;
+    }
+}

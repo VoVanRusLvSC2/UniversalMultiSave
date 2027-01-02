@@ -56,7 +56,11 @@ impl Module {
                 || self.vision.entries.iter().any(|(name, _, _)| name == path))
     }
 
-    pub(super) fn schedule(&self, ui: &ui::Routes) -> Result<(Schedule, Vec<String>), String> {
+    pub(super) fn schedule(
+        &self,
+        ui: &ui::Routes,
+        ast: &mut Analysis<'_>,
+    ) -> Result<(Schedule, Vec<String>), String> {
         let mut ownership = vec![];
         let mut declarations = self.inventory.declarations(&Default::default());
         declarations
@@ -208,7 +212,7 @@ impl Module {
                     .get(&family)
                     .map(|t| t.to_string())
                     .unwrap_or_else(|| f.kind.clone());
-                missing.push(format!("{hint} {path}"));
+                missing.push((hint, path.clone()));
                 continue;
             };
             fields.push(Field {
@@ -218,10 +222,11 @@ impl Module {
             });
         }
         if !missing.is_empty() {
+            let count = missing.len();
+            missing.truncate(12);
+            let sites = live_windows::missing(self, ast, &missing);
             return Err(format!(
-                "Expanded needs additional field transfers ({}): {}",
-                missing.len(),
-                missing[..missing.len().min(12)].join(", ")
+                "Expanded needs additional field transfers ({count}): {sites}"
             ));
         }
         ui.shared.extend(&mut fields)?;

@@ -515,6 +515,7 @@ function umsWindowOrigins(text,styles) {
             ["Identifier","NumericLiteral"].includes(tag(group.arguments[0]));
     }
     function direct(node,list,i,clock=null,field=null) {
+        while(umsWindowAudience(list[i+1],tag,call,shadow)) i++;
         const bind=list[i+1]?.expression;
         if(tag(list[i+1])!=="ExpressionStatement" || tag(bind)!=="BinaryExpression" ||
             spell(bind.operatorToken)!=="=" || call(bind.right)!=="TimerWindowLastCreated" || bind.right.arguments.length!==0 ||
@@ -559,6 +560,7 @@ function umsWindowOrigins(text,styles) {
         let j=i+1;
         const setup=[];
         while(style(list[j]?.expression)) { setup.push(spell(list[j++].expression)+";"); }
+        if(!setup.length) while(umsWindowAudience(list[j],tag,call,shadow)) j++;
         let before=i-1;
         const writes=new Set();
         while(before>0 && numericGap(list[before],writes)) before--;
