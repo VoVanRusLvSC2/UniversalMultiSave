@@ -33,7 +33,14 @@ pub(super) fn project_events(
         named: project(scripts, "named_inputs", |v| {
             Ok((v.get_item(0)?.extract()?, v.get_item(2)?.extract()?))
         })?,
-        units: project(scripts, "unit_inputs", |v| v.get_item(0)?.extract())?,
+        units: project(scripts, "unit_inputs", |v| {
+            Ok((
+                v.get_item(0)?.extract()?,
+                v.get_item(2)?
+                    .extract::<String>()?
+                    .starts_with("TriggerAddEventUnitDamaged("),
+            ))
+        })?,
         keys: project(scripts, "key_inputs", |v| v.get_item(0)?.extract())?,
         ranges: project(events, "range_points", |v| v.len())?,
         areas: project(events, "region_events", |v| v.len())?,

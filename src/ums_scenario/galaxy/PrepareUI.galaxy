@@ -3,6 +3,7 @@ bool UMSX_Prepare(bool testConds,bool runActions) {
     if (!runActions) { return true; }
     UMSX_BeginLayout();
     UMS_AutoPrepareFields();
+    // @graph_apply
     if (DataTableGetString(true,"UMS.VerifyError")=="") { UMS_AutoRefresh(); }
     // Drain owns queue cleanup even after an earlier error. Reading
     // partially rebound controls would hide the original failure.

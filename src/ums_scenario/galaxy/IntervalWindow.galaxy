@@ -1,0 +1,61 @@
+// mode 1 captures, 0 validates, 2 rebuilds before native visibility transfer.
+bool UMS_IntervalIO(int mode) {
+    string k="UMS.interval.";
+    int id=@read;
+    int link=0;
+    int last;
+    int style;
+    timer bound;
+    if (mode==1) {
+        if (id>0) {
+            bound=DataTableGetTimer(true,"UMS49.Clock."+IntToString(id));
+@select
+            if (link==0 || bound==null || !DataTableValueExists(true,"UMS47.Window."+IntToString(id))) {
+                DataTableSetString(true,"UMS.Block","Missing countdown clock or title");
+                return false;
+            }
+            style=DataTableGetInt(true,k+"style");
+            @save
+        }
+        else { style=0; }
+        last=DataTableGetInt(true,k+"last");
+        UMS_SaveInt(k+"state",link+1);
+        UMS_SaveInt(k+"last",last+1);
+        UMS_SaveInt(k+"style",style+1);
+        if (link==0) { UMS_SaveInt(k+"empty",id); }
+    }
+    else {
+        link=UMS_LoadInt(k+"state")-1;
+        last=UMS_LoadInt(k+"last")-1;
+        style=UMS_LoadInt(k+"style")-1;
+    }
+    if (link<0 || link>@count || last<0 || last>@max || style<0 || style>@bits ||
+        (link==0 && (style!=0 || UMS_LoadInt(k+"empty")>0))) {
+        DataTableSetString(true,"UMS.Block","Invalid countdown state");
+        return false;
+    }
+    if (mode!=2) { return true; }
+    if (id>0) { TimerWindowDestroy(id); }
+    DataTableSetInt(true,k+"last",last);
+    DataTableSetInt(true,k+"style",style);
+    if (link>0) {
+@resolve
+        if (bound==null) {
+            DataTableSetString(true,"UMS.VerifyError","Missing countdown timer");
+            return false;
+        }
+        id=UMSX_TimerWindowCreate(bound,@args);
+        if (id<=0 || DataTableGetTimer(true,"UMS49.Clock."+IntToString(id))!=bound) {
+            DataTableSetString(true,"UMS.VerifyError","Countdown recreation failed");
+            return false;
+        }
+        @write
+@style
+        @load
+    }
+    else {
+        id=UMS_LoadInt(k+"empty");
+        @write
+    }
+    return true;
+}

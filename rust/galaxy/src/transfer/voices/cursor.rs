@@ -84,7 +84,7 @@ pub fn lower(
         if tree.field(&f.path, &[]).is_some() {
             continue;
         }
-        let Some((writes, _)) = tree.voice_uses(&f.path, &[], "SoundLastPlayed") else {
+        let Some((writes, 1..)) = tree.voice_uses(&f.path, &[], "SoundLastPlayed") else {
             continue;
         };
         for (_, getter) in writes {

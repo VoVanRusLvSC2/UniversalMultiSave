@@ -43,20 +43,30 @@ def verify_placed(script, report):
         target=names[i+2]
         stop=ends[i+1]
         args=names[i+4:stop]
-        center=name=="TriggerAddEventUnitRange" and args[:2]==["null",","]
+        variable=args[:2]==["UnitRefFromVariable","("] and args[3:5]==[")",","]
+        center=name=="TriggerAddEventUnitRange" and (args[:2]==["null",","] or variable)
         if start<=i<finish:
             actual[target,site,name,center,tuple(args)]+=1
             site=None
             continue
-        prefix=["null",","] if center else ["UnitRefFromUnit","("]
-        if len(args)<6 or args[:2]!=prefix or args[2] not in ("UnitFromId","UMS_Placed"):
+        prefix=args[:5] if center and variable else ["null",","] if center else ["UnitRefFromUnit","("]
+        k=len(prefix)
+        if len(args)<k+4 or args[:k]!=prefix or args[k] not in ("UnitFromId","UMS_Placed"):
             continue
-        uid=args[4]
+        uid=args[k+2]
         key=target,uid,name,center
         if key not in required:
             continue
         original[key]+=1
-        expected[(*key,tuple(prefix+["u"]+args[6:]))]+=1
+        tail=args[k+4:]
+        if name=="TriggerAddEventUnitRangePoint" and tail[2:4]==["UnitGetPosition","("]:
+            tail=tail[:2]+["UMSX_RangeOrigin","(",target,")"]+tail[9:]
+        if name=="TriggerAddEventUnitRange" and not center and tail[2] in ("UnitFromId","UMS_Placed"):
+            if names[start:finish].count("center")==0 or not any(
+                names[j:j+6]==["center","=","UMS_Placed","(",tail[4],")"] for j in range(start,finish)):
+                raise ValueError("Missing range center "+target)
+            tail=tail[:2]+["center"]+tail[6:]
+        expected[(*key,tuple(prefix+["u"]+tail))]+=1
     if original!=required or expected!=actual:
         raise ValueError("Placed listener source, restored ID or filters do not match")
     return sum(actual.values())
@@ -83,7 +93,12 @@ def verify(script, report):
     sections = {}
     registered = {name:set() for name in claims}
     actual_events = Counter()
+    rebind = range(0)
     for i, name in enumerate(names[:-4]):
+        if name=="UMSR_Rebind" and names[i-1]=="void" and names[i+1:i+4]==["(",")","{"]:
+            rebind=range(i+4,ends[i+3])
+        if i in rebind:
+            continue
         if name in ("UMS_AutoSave", "UMS_AutoRestore") and i and names[i-1]=="void" and names[i+1:i+4]==["(",")","{"]:
             if name in sections:
                 raise ValueError(f"Duplicate {name}")

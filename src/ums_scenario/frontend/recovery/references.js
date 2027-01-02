@@ -338,7 +338,8 @@ function umsRewindFacts(text, catalogJSON, existing, qualified, pointJSON="[]", 
     const catalog=JSON.parse(catalogJSON || "{}");
     const startup=catalog.events ? new Set(JSON.parse(umsStartupChain(text,"InitMap",file))) : new Set();
     const constants=new Map(Object.entries(catalog.constants||{}));
-    const selectors=new Set(["TriggerAddEventUnitRegion","TriggerAddEventUnitRange","UnitRefFromUnit","UnitFromId","RegionFromId"]);
+    const selectors=new Set(["TriggerAddEventUnitRegion","TriggerAddEventUnitRange","TriggerAddEventUnitRangePoint",
+        "UnitRefFromUnit","UnitRefFromVariable","UnitFromId","RegionFromId","UnitGetPosition"]);
     let selectorsSafe=!file.parseDiagnostics.length && !file.additionalSyntacticDiagnostics.length &&
         ![...selectors].some(s=>local.has(s));
     const order=new Map();
@@ -430,7 +431,10 @@ function umsRewindFacts(text, catalogJSON, existing, qualified, pointJSON="[]", 
         if (!types || types[0]!=="unitref" || types.length+1!==args.length) continue;
         // A wildcard entering unit and a placed center use one handle.
         // For two placements the replay must track both replacements.
-        const center=name==="TriggerAddEventUnitRange" && tag(ref)==="NullKeyword" && types[1]==="unit";
+        const variable=selectorsSafe && call(ref)==="UnitRefFromVariable" && ref.arguments.length===1 &&
+            tag(ref.arguments[0])==="StringLiteral" && /^"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*|\[(?:0|[1-9][0-9]*)\])*"$/.test(spell(ref.arguments[0])) &&
+            catalog.constructors?.UnitRefFromVariable?.join()==="unitref,string";
+        const center=name==="TriggerAddEventUnitRange" && (tag(ref)==="NullKeyword" || variable) && types[1]==="unit";
         let uid=null;
         if (center) uid=placed(args[2]);
         else if (call(ref)==="UnitRefFromUnit" && !local.has("UnitRefFromUnit") && ref.arguments.length===1)
@@ -451,6 +455,13 @@ function umsRewindFacts(text, catalogJSON, existing, qualified, pointJSON="[]", 
             if (tag(key)!=="NumericLiteral" || !/^[1-9][0-9]*$/.test(spell(key)) ||
                 !regionIds.has(Number(spell(key)))) continue;
             tail=", RegionFromId("+spell(key)+"), "+spell(direction);
+        } else if (name==="TriggerAddEventUnitRangePoint" && call(args[2])==="UnitGetPosition") {
+            const pos=unwrap(args[2]);
+            if (!selectorsSafe || types.join()!=="unitref,point,fixed,bool" || pos.arguments.length!==1 ||
+                catalog.constructors?.UnitGetPosition?.join()!=="point,unit" ||
+                !unitIds.has(Number(placed(pos.arguments[0]))) || !unitIds.has(Number(uid)) ||
+                !literal(args[3],"fixed") || !literal(args[4],"bool")) continue;
+            tail=", UMSX_RangeOrigin("+handle+"), "+spell(unwrap(args[3]))+", "+spell(unwrap(args[4]));
         } else if (name==="TriggerAddEventUnitRange" && !center && call(args[2])==="UnitFromId") {
             const other=placed(args[2]), radius=unwrap(args[3]), direction=unwrap(args[4]);
             if (!selectorsSafe || !unitIds.has(Number(uid)) || !unitIds.has(Number(other)) ||
@@ -464,6 +475,7 @@ function umsRewindFacts(text, catalogJSON, existing, qualified, pointJSON="[]", 
         } else {
             if (!args.slice(offset).every((arg,i)=>literal(arg,types[offset+i-1]))) continue;
             tail=args.slice(offset).map(arg=>", "+spell(unwrap(arg))).join("");
+            if (center && variable) tail="UnitRefFromVariable("+spell(ref.arguments[0])+")"+tail;
         }
         if (qualified) qualified.set(node,[name.slice("TriggerAddEvent".length),handle,uid,tail,center]);
         events.push([name.slice("TriggerAddEvent".length),handle,uid,tail,center,
@@ -629,7 +641,7 @@ function umsStartupTimerArrays(file,tag,spell,fields,order,functions,safe) {
         if (tag(p)==="CallExpression" && tag(p.expression)==="Identifier" && !functions.has(spell(p.expression))) {
             const name=spell(p.expression);
             if ((p.arguments[0]===slot && safe.has(name)) ||
-                (name==="TriggerAddEventTimer" && p.arguments[1]===slot)) continue;
+                (["TriggerAddEventTimer","TimerWindowSetTimer"].includes(name) && p.arguments[1]===slot && p.arguments.length===2)) continue;
         }
         if (["==","!="].includes(operator(p))) continue;
         const stmt=p.parent, body=stmt?.parent, loop=body?.parent;

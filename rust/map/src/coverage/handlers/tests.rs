@@ -106,6 +106,14 @@ void InitMap(){
     assert!(script
         .contains("UMSX_TriggerAddEventUnitRangePoint(handler,selector,center,radius,enters)"));
     assert!(script.contains("umse50Empty1=value==null"));
+    for (event,call) in [("UnitDamaged(gt_Zone, null, c_unitDamageTypeAny, c_unitDamageEither, EventUnitDamageEffect())","EventUnitDamageEffect()"),
+        ("UnitGainLevel(gt_Zone, UnitRefFromUnit(EventUnit()))","EventUnit()")] {
+        let src=source.replace("UnitRangePoint(gt_Zone, UnitRefFromUnit(UnitGroupUnit(gv_team,1)), PointFromId(7), 2.0, true)",event);
+        let (code,body,_,entries)=run(&src);
+        assert_eq!(entries.len(),1,"{src}");
+        assert!(code.contains("UMSE50_Unit1()") && body.contains(call) && !body.contains("@params"));
+        assert!(run(&src.replace(call,"Unsafe()")).3.is_empty());
+    }
     let created = source
         .replace("unitgroup gv_team;", "unitgroup gv_team; int[4] gv_limits;")
         .replace("UnitRangePoint", "UnitCreated")
@@ -314,6 +322,50 @@ void InitMap(){gt_Watch_Init();}"#;
         .code
         .contains("(u!=umsrLast0 || center!=umsrLast0Center)"));
     assert!(patch.code.contains("center=UMS_Placed(77);"));
+    let variable = range.replace(
+        "UnitRefFromUnit(UnitFromId(42))",
+        r#"UnitRefFromVariable("gv_team[0]")"#,
+    );
+    for (sample, expected) in [
+        (&variable, "UnitRefFromVariable(\"gv_team[0]\"),u"),
+        (
+            &range
+                .replace("UnitRange(", "UnitRangePoint(")
+                .replace("UnitFromId(77)", "UnitGetPosition(UnitFromId(77))"),
+            "UnitRefFromUnit(u), UMSX_RangeOrigin(gt_Watch)",
+        ),
+    ] {
+        let facts = ast
+            .rewind_with_placements(sample, vec![], vec![], vec![42, 77])
+            .unwrap();
+        let listeners = rewind::placed(&facts, &["42".into(), "77".into()].into());
+        let result = ast
+            .startup(
+                sample.to_string(),
+                Startup {
+                    listeners: listeners.clone(),
+                    variable_units: true,
+                    observe_ranges: true,
+                    units: vec![42, 77],
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            result["triggers"]["gt_Watch"][3].as_array().map(Vec::len),
+            Some(1),
+            "{sample} {result}"
+        );
+        let patch = rewind::plan(
+            "",
+            vec!["gt_Watch".into()],
+            facts,
+            &listeners,
+            &Default::default(),
+        )
+        .unwrap();
+        assert!(patch.code.contains(expected), "{}", patch.code);
+    }
     for bad in [
         range.replace("UnitFromId(77)", "UnitFromId(78)"),
         range.replace("UnitFromId(77)", "UnitFromId(42)"),

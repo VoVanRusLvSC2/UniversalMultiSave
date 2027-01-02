@@ -122,7 +122,9 @@ impl<'a> Tree<'a> {
                 return None;
             }
         }
-        (!writes.is_empty() && reads > 0).then_some((writes, reads))
+        // A playing sound remains audible even if the script never reads
+        // its slot again. The producer and replay proofs are still required.
+        (!writes.is_empty()).then_some((writes, reads))
     }
 }
 fn index(w: Words) -> bool {

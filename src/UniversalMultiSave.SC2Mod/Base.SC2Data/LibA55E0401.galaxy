@@ -2540,7 +2540,9 @@ void UMSX_TriggerAddEventUnitRangePoint(trigger handler,unitref filterUnit,point
     string value;
     int index=0;
     TriggerAddEventUnitRangePoint(handler,filterUnit,center,radius,entering);
-    if (handler==null || center==null || filterUnit!=null) { return; }
+    // Replacing a placed unit rebinds its listener during load. The original
+    // subscription still owns the center and the checkpoint inventory.
+    if (handler==null || center==null || UMS_IsLoading()) { return; }
     name="UMS.range."+TriggerGetFunction(handler);
     value=FixedToString(PointGetX(center),6)+" "+FixedToString(PointGetY(center),6)+" "+FixedToString(radius,6);
     if (entering) { value=value+" in"; }
@@ -2550,7 +2552,13 @@ void UMSX_TriggerAddEventUnitRangePoint(trigger handler,unitref filterUnit,point
     }
     else { DataTableSetTrigger(true,name+"Owner",handler); }
     DataTableSetString(true,name+"."+IntToString(index),value);
+    if (index==0) { DataTableSetPoint(true,name+"Origin",center); }
     DataTableSetInt(true,name+"Count",index+1);
+}
+point UMSX_RangeOrigin(trigger handler) {
+    string name="UMS.range."+TriggerGetFunction(handler);
+    if (DataTableGetTrigger(true,name+"Owner")!=handler || DataTableGetInt(true,name+"Count")!=1) { return null; }
+    return DataTableGetPoint(true,name+"Origin");
 }
 // The caller has already established that this callback has a single owner.
 bool UMSX_RangeSnapshot(string key,string callback,int count,bool save) {
@@ -5695,6 +5703,32 @@ string UMSX_BoardCell(int boardId,int col,int row) {
     }
     return cell;
 }
+// Width and minimize color use the same sparse generation and mask as
+// ordinary cells. No synthetic row is passed to the native setter.
+void UMSX_BoardItemSetAlignment(int boardId,int col,int row,int alignment) {
+    string cell;
+    BoardItemSetAlignment(boardId,col,row,alignment);
+    cell=UMSX_BoardCell(boardId,col,row);
+    if (cell=="") { return; }
+    DataTableSetInt(true,cell+"align",alignment);
+    DataTableSetInt(true,cell+"flags",DataTableGetInt(true,cell+"flags") | 64);
+}
+void UMSX_BoardSetColumnWidth(int boardId,int col,fixed width) {
+    string cell;
+    BoardSetColumnWidth(boardId,col,width);
+    cell=UMSX_BoardCell(boardId,col,-1);
+    if (cell=="") { return; }
+    DataTableSetFixed(true,cell+"width",width);
+    DataTableSetInt(true,cell+"flags",DataTableGetInt(true,cell+"flags") | 128);
+}
+void UMSX_BoardMinimizeSetColor(int boardId,color tint) {
+    string cell;
+    BoardMinimizeSetColor(boardId,tint);
+    cell=UMSX_BoardCell(boardId,-1,-1);
+    if (cell=="") { return; }
+    DataTableSetColor(true,cell+"tint",tint);
+    DataTableSetInt(true,cell+"flags",DataTableGetInt(true,cell+"flags") | 256);
+}
 void UMSX_BoardItemSetText(int boardId,int col,int row,text value) {
     string k;
     if (boardId<=0) { return; }
@@ -5872,6 +5906,9 @@ void UMSX_BoardCells(int boardId,string prefix,bool save,int count) {
             if ((flags & 16)!=0) { UMS_SaveInt(b+"sort",DataTableGetInt(true,cell+"sort")); }
             if ((flags & 32)!=0) { UMS_SaveColor(b+"bg",DataTableGetColor(true,cell+"bg")); }
             if ((flags & 8)!=0) { UMS_SaveColor(b+"v",DataTableGetColor(true,cell+"v")); }
+            if ((flags & 64)!=0) { UMS_SaveInt(b+"align",DataTableGetInt(true,cell+"align")); }
+            if ((flags & 128)!=0) { UMS_SaveReal(b+"width",DataTableGetFixed(true,cell+"width")); }
+            if ((flags & 256)!=0) { UMS_SaveColor(b+"tint",DataTableGetColor(true,cell+"tint")); }
         }
         else {
             col=UMS_LoadInt(b+"c");
@@ -5883,6 +5920,9 @@ void UMSX_BoardCells(int boardId,string prefix,bool save,int count) {
             if ((flags & 16)!=0) { UMSX_BoardItemSetSortValue(boardId,col,row,UMS_LoadInt(b+"sort")); }
             if ((flags & 32)!=0) { UMSX_BoardItemSetBackgroundColor(boardId,col,row,UMS_LoadColor(b+"bg")); }
             if ((flags & 8)!=0) { UMSX_BoardItemSetTextColor(boardId,col,row,UMS_LoadColor(b+"v")); }
+            if ((flags & 64)!=0) { UMSX_BoardItemSetAlignment(boardId,col,row,UMS_LoadInt(b+"align")); }
+            if ((flags & 128)!=0) { UMSX_BoardSetColumnWidth(boardId,col,UMS_LoadReal(b+"width")); }
+            if ((flags & 256)!=0) { UMSX_BoardMinimizeSetColor(boardId,UMS_LoadColor(b+"tint")); }
         }
         i+=1;
     }

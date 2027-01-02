@@ -13,6 +13,13 @@ int UMSG140_Publish(int id) {
     return id;
 }
 
+// A cursor read may follow helper calls, or precede the first constructor.
+// Never adopt an unobserved positive ID as a restorable mission objective.
+int UMSG140_Observe(int id) {
+    if (id>0 && (ug140Count==0 || ug140Ids[ug140Count-1]!=id)) { ug140Fault=true; }
+    return id;
+}
+
 void UMSG140_Clear(playergroup players) {
     ObjectiveDestroyAll(players);
     ug140Count=0;

@@ -1,0 +1,24 @@
+key="UMS.button.@slot";
+    if (mode==1) {
+        variant=DataTableGetInt(true,key);
+        UMS_SaveInt(key,variant+1);
+    }
+    else { variant=UMS_LoadInt(key)-1; }
+    if (variant<0 || variant>@limit || @owner==null) {
+        DataTableSetString(true,"UMS.Block","Invalid screen button "+key);
+        return false;
+    }
+    if (mode==2) {
+        if (variant==0 && libNtve_gf_ScreenButton(@slot)>0) { libNtve_gf_HideScreenButton(false,@slot); }
+@calls
+        DataTableSetInt(true,key,variant);
+    }
+    if (mode!=0 && variant>0) {
+        id=libNtve_gf_ScreenButton(@slot);
+        if (id<=0 || DialogControlGetType(id)!=c_triggerControlTypeButton ||
+            DialogControlGetDialog(id)!=libNtve_gf_ScreenButtonDialog(@slot)) {
+            if (mode==1) { DataTableSetString(true,"UMS.Block","Missing screen button "+key); }
+            else { DataTableSetString(true,"UMS.VerifyError","Missing screen button "+key); }
+            return false;
+        }
+    }

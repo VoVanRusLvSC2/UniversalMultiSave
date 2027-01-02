@@ -26,6 +26,8 @@ impl Selector {
                 "TriggerAddEventUnitRangePoint".into(),
                 "TriggerAddEventUnitDied".into(),
                 "TriggerAddEventUnitCreated".into(),
+                "TriggerAddEventUnitGainLevel".into(),
+                "TriggerAddEventUnitDamaged".into(),
             ]);
         }
         events
@@ -46,7 +48,12 @@ impl Selector {
         let event = self.event();
         let symbols: &[&str] = match self {
             Self::Key => &["EventKeyPressed"],
-            Self::Unit => &["EventUnit", "UnitRefFromUnit", "RegionFromId"],
+            Self::Unit => &[
+                "EventUnit",
+                "UnitRefFromUnit",
+                "RegionFromId",
+                "EventUnitDamageEffect",
+            ],
         };
         let group = matches!(self, Self::Unit) && code.contains("UnitGroupUnit");
         if !self.events().iter().any(|e| code.contains(e))
@@ -93,6 +100,7 @@ impl Selector {
             let getter = if matches!(self, Self::Unit) {
                 let mut getters = args.iter().filter(|t| {
                     t.text == "UnitGroupUnit"
+                        || t.text == "EventUnitDamageEffect"
                         || (t.text == "EventUnit" && name != "TriggerAddEventUnitCreated")
                 });
                 let first = getters.next();
@@ -151,9 +159,11 @@ impl Selector {
                 .getter
                 .as_ref()
                 .is_some_and(|(_, name)| name == "UnitGroupUnit");
+            let effect = b.event == "TriggerAddEventUnitDamaged";
             let recipe = match self {
                 Self::Key => galaxy!("KeyInput50"),
                 Self::Unit if group => galaxy!("GroupInput"),
+                Self::Unit if effect => galaxy!("EffectInput"),
                 Self::Unit => galaxy!("UnitInput50"),
             };
             let (params, call) = match b.event.as_str() {
@@ -162,6 +172,13 @@ impl Selector {
                     "UMSX_TriggerAddEventUnitRangePoint(handler,selector,center,radius,enters)",
                 ),
                 "TriggerAddEventUnitDied" => ("", "TriggerAddEventUnitDied(handler,selector)"),
+                "TriggerAddEventUnitGainLevel" => {
+                    ("", "TriggerAddEventUnitGainLevel(handler,selector)")
+                }
+                "TriggerAddEventUnitDamaged" => (
+                    ",int damageKind,int side,string effectName",
+                    "TriggerAddEventUnitDamaged(handler,selector,damageKind,side,effectName)",
+                ),
                 "TriggerAddEventUnitCreated" => (
                     ",string abilityFilter,string unitFilter",
                     "TriggerAddEventUnitCreated(handler,selector,abilityFilter,unitFilter)",
@@ -186,7 +203,7 @@ impl Selector {
             if let Some((at, getter)) = &b.getter {
                 edits.push((*at, *at + getter.len(), format!("{prefix}_Unit{n}")));
             }
-            let evidence = if group {
+            let evidence = if group || effect || b.event == "TriggerAddEventUnitGainLevel" {
                 format!("{}{}", b.event, b.tokens.concat())
             } else {
                 b.tokens.concat()

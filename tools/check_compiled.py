@@ -384,6 +384,29 @@ def verify_range_bindings(stream, ends, rows):
             claimed[field]=(callback,uid.split(","))
     if not claimed:
         return
+    placed = Counter()
+    targets = {}
+    for row in rows:
+        if row.startswith("PlacedSubscription\t"):
+            _, field, target, kind, center = row.split("\t")
+            if field in claimed and kind == "UnitRangePoint":
+                if center != "0" or field in targets:
+                    raise ValueError("Ambiguous placed range binding "+field)
+                targets[field] = target
+                placed[field] += 1
+    rebind = [(i+4, ends[i+3]) for i,t in enumerate(stream[:-4]) if t.text == "UMSR_Rebind"
+              and [v.text for v in stream[i+1:i+4]] == ["(", ")", "{"]]
+    if placed and len(rebind)!=1:
+        raise ValueError("Missing or repeated range rebind function")
+    if placed:
+        from ums_scenario.verification.packed_tokens import phase_bodies
+        wrapper = "UMSX_TriggerAddEventUnitRangePoint"
+        body = phase_bodies(stream, ends, [wrapper]).get(wrapper, "")
+        guard = ("TriggerAddEventUnitRangePoint(handler,filterUnit,center,radius,entering);"
+                 "if(handler==null||center==null||UMS_IsLoading()){return;}")
+        if body.count(guard) != 1:
+            raise ValueError("Range rebinding must preserve the startup inventory")
+    original, restored = {}, {}
     seen=Counter()
     keys={}
     for field,(callback,uid) in claimed.items():
@@ -395,14 +418,28 @@ def verify_range_bindings(stream, ends, rows):
             if field not in claimed:
                 continue
             args=[v.text for v in stream[i+2:ends[i+1]]]
+            if placed[field] and rebind[0][0]<=i<rebind[0][1]:
+                if (t.text!="UMSX_TriggerAddEventUnitRangePoint" or
+                        args[:11]!=[field,",","UnitRefFromUnit","(","u",")",",","UMSX_RangeOrigin","(",field,")"]):
+                    raise ValueError("Incorrect range rebind "+field)
+                restored[field] = args[11:]
+                seen[field,"rebind"]+=1
+                continue
             slot=seen[field,"event"]
             if slot>=len(claimed[field][1]):
                 raise ValueError("Repeated range subscription "+field)
             uid=claimed[field][1][slot]
-            if (t.text!="UMSX_TriggerAddEventUnitRangePoint" or args[:4]!=[field,",","null",","] or
+            selector=(args[2:4]==["null",","] or
+                args[2:4]==["UnitRefFromVariable","("] and args[5:7]==[")",","] or
+                args[2:4]==["UnitRefFromUnit","("] and args[4] in ("UnitFromId","UMS_Placed") and args[7:10]==[")",")",","])
+            if (t.text!="UMSX_TriggerAddEventUnitRangePoint" or args[:2]!=[field,","] or not selector or
                 not any(args[j:j+6]==["UnitGetPosition","(",f,"(",uid,")"]
                         for f in ("UMS_Placed","UnitFromId") for j in range(len(args)))):
                 raise ValueError("Wrong range subscription "+field)
+            if placed[field]:
+                if len(args)<18 or args[6]!=targets[field] or args[10]!="UnitGetPosition" or args[16]!=")":
+                    raise ValueError("Incorrect placed range filter "+field)
+                original[field] = args[17:]
             seen[field,"event"]+=1
         if t.text not in ("UMS_AutoSave","UMS_AutoCheckFields") or stream[i+1].text!="(":
             continue
@@ -421,7 +458,11 @@ def verify_range_bindings(stream, ends, rows):
                 expected=["k",",",token,",",str(len(claimed[field][1])),",","true" if save else "false"]
                 if [v.text for v in stream[j+2:ends[j+1]]]==expected:
                     seen[field,"save" if save else "check"]+=1
+    if original != restored:
+        raise ValueError("Changed radius or direction on range rebind")
     for field in claimed:
+        if seen[field,"rebind"]!=placed[field]:
+            raise ValueError("Missing or repeated range rebind "+field)
         for phase in ("event","save","check"):
             if seen[field,phase]!=(len(claimed[field][1]) if phase=="event" else 1):
                 raise ValueError("Missing or repeated range "+phase+" "+field)
@@ -635,6 +676,64 @@ def verify_panel_key_order(stream):
         raise ValueError("Missing UMSW75_Panel definition")
 
 
+def verify_widget_graph(stream, ends, rows):
+    """Prove field ownership against the delivered code in each IO phase."""
+    header = [row for row in rows if row.startswith("WidgetGraph\t")]
+    refs = [row.split("\t") for row in rows if row.startswith("WidgetRef\t")]
+    if not header and not refs and not stream.counts.get("UMSJ_Capture"):
+        return {}
+    if len(header) != 1 or not refs:
+        raise ValueError("Missing or repeated widget graph inventory")
+    from ums_scenario.verification.packed_tokens import phase_bodies
+    windows, children, xml, drops, cells = map(int, header[0].split("\t")[1:])
+    bodies = phase_bodies(stream, ends, ["UMS_AutoCapture", "UMS_AutoApply",
+                                       "UMS_AutoPrepareFields", "UMSX_Prepare", "UMSJ_Rebuild"])
+
+    def once(phase, fragment):
+        if bodies.get(phase, "").count(fragment) != 1:
+            raise ValueError(f"Incorrect widget graph transfer in {phase} for {fragment[:100]}")
+
+    once("UMS_AutoCapture", "if(!UMSJ_Capture()){returnfalse;}")
+    once("UMS_AutoCheckFields", "if(!UMSJ_Check()){returnfalse;}")
+    once("UMS_AutoApply", "if(!UMSJ_Verify()){returnfalse;}")
+    once("UMSX_Prepare", "UMSJ_Apply();")
+    once("UMSJ_Rebuild", "UMSJ_Release();")
+    prepare = bodies["UMSX_Prepare"]
+    if not prepare.index("UMS_AutoPrepareFields();") < prepare.index("UMSJ_Apply();") < prepare.index("UMSX_EndLayout();"):
+        raise ValueError("Widget graph applied outside the layout queue")
+    seen = set()
+    for _, kind, path, key in refs:
+        if kind not in ("Dialog", "Control") or key != binding_key(path, kind) or key in seen:
+            raise ValueError(f"Invalid widget graph field {path}")
+        seen.add(key)
+        axes = re.findall(r"\[(i\d+)\]", path)
+        prefix = f'k="{key}"' + ''.join(f'+"_"+IntToString({axis})' for axis in axes) + ';'
+        ctrl = str(kind == "Control").lower()
+        once("UMS_AutoSave", prefix + f"if(!UMSJ_SaveRef(k,{path},{ctrl}))")
+        once("UMS_AutoCheckFields", prefix + f"if(!UMSJ_CheckRef(k,{ctrl}))")
+        once("UMS_AutoPrepareFields", prefix + f"{path}=UMSJ_Resolve(k);")
+        once("UMSX_Prepare", prefix + f"if(!UMSJ_VerifyRef(k,{path},{ctrl}))")
+
+    # Exclude signatures and calls made by the graph itself during reconstruction.
+    calls = Counter()
+    owner, end = "", -1
+    for i, t in enumerate(stream[:-2]):
+        if t.kind != "name" or stream[i+1].text != "(":
+            continue
+        if i > end:
+            start = ends[i+1]+1
+            if start < len(stream) and stream[start].text == "{":
+                owner, end = t.text, ends[start]
+        elif not owner.startswith("UMSJ_") and t.text.startswith("UMSJ_"):
+            calls[t.text]+=1
+    if (windows != calls["UMSJ_Window"] or children != calls["UMSJ_Child"]
+            or xml != calls["UMSJ_Standard"] + calls["UMSJ_Attach"]
+            or drops != calls["UMSJ_Remove"] + calls["UMSJ_Drop"] + calls["UMSJ_Clear"]
+            or cells != calls["UMSJ_Resume"] or cells > calls["UMSJ_Park"]):
+        raise ValueError("Changed widget graph ownership sites")
+    return {"widgetGraphFields": len(refs), "widgetFrameCells": cells}
+
+
 def verify_ordered_state(stream, ends, rows):
     """Cross-check published IDs and domain ownership in the delivered phases."""
     goals = [row.split("\t") for row in rows if row.startswith("GoalJournal140\t")]
@@ -656,7 +755,9 @@ def verify_ordered_state(stream, ends, rows):
     if has_journal:
         expected = {}
         resets = set()
-        for _, kind, name, writes, clears in goals:
+        births = set()
+        for _, kind, name, writes, clears, creates in goals:
+            births.add(int(creates))
             if kind != "Objective" or name in expected or int(writes) <= 0 or int(clears) < 0:
                 raise ValueError("Invalid objective publication receipt")
             expected[name] = int(writes)
@@ -666,12 +767,13 @@ def verify_ordered_state(stream, ends, rows):
         words = [token.text for token in stream]
         for i, word in enumerate(words):
             if word == "ObjectiveLastCreated":
-                if i < 4 or words[i-3:i] != ["=", "UMSG140_Publish", "("] or words[i+1:i+5] != ["(", ")", ")", ";"]:
+                if i < 4 or words[i-3:i] != ["=", "UMSG140_Observe", "("] or words[i+1:i+5] != ["(", ")", ")", ";"]:
                     raise ValueError("Untracked objective cursor read")
                 observed[words[i-4]] += 1
             if word == "UMSG140_Clear" and words[i+1:i+7] == ["(", "PlayerGroupAll", "(", ")", ")", ";"]:
                 clear_calls += 1
-        if observed != expected or resets != {clear_calls}:
+        publications=sum(word=="UMSG140_Publish" and words[i+1:i+4]==["(","ObjectiveCreate","("] for i,word in enumerate(words))
+        if observed != expected or resets != {clear_calls} or births != {publications} or not publications:
             raise ValueError("Objective publication or reset inventory changed")
         for index, name in enumerate(expected):
             key = 'k="' + binding_key(name, "Objective") + '";'
@@ -721,6 +823,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
         stream = PackedTokens(tokens(script))
     ends = pairs(stream)
     state = verify_ordered_state(stream, ends, startup)
+    state.update(verify_widget_graph(stream, ends, startup))
     parks = core.Effects.verify_parking(script)
     if inventory is not None:
         inventory.update(state)
@@ -743,7 +846,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     if "UMSW77_Open" in bodies:
         verify_panel_key_order(stream)
     from ums_scenario.verification.layout import verify_layout_transaction
-    verify_layout_transaction(stream, ends)
+    verify_layout_transaction(stream, ends, graph=bool(state.get("widgetGraphFields")))
     from ums_scenario.verification.empty_controls import verify as verify_empty_controls
     verify_empty_controls(stream, ends, startup)
     from ums_scenario.verification.camera_bounds import verify as verify_camera_bounds
@@ -952,7 +1055,7 @@ def inspect(archive, tsv, previous=None):
         stage_map(archive,root)
         from ums_scenario.compiler.regions import placed_regions
         # Checks for external registrations inspect the assembled game code.
-        combined = ("CameraBounds49", "CameraStage49", "OwnedSound57", "RegisteredPointer49", "RegisteredClick49",
+        combined = ("WidgetGraph", "CameraBounds49", "CameraStage49", "OwnedSound57", "RegisteredPointer49", "RegisteredClick49",
                     "RegisteredSelection50", "RegisteredChecked49", "WindowPreset",
                     "PlayerBinding", "RangePointBinding", "EventRegionBinding", "CircleEvents")
         source = (game_source(root) if any(counts[key] for key in combined)

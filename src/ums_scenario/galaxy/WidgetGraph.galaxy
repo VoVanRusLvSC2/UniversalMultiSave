@@ -1,0 +1,406 @@
+// Ordered allocation journal for native dialogs, their children and XML hookups.
+// Only compact node numbers cross sessions. An index always has an earlier
+// parent. The two engine handle namespaces can contain the same integer.
+int umsjCount;
+int umsjCheck;
+bool umsjFault;
+string UMSJ_Node(int i) {
+    return "UJ"+IntToString(i)+"_";
+}
+string UMSJ_Reverse(int id,bool control) {
+    if (control) { return "UMS.jc."+IntToString(id); }
+    return "UMS.jd."+IntToString(id);
+}
+int UMSJ_Index(int id,bool control) {
+    string addr;
+    int i;
+    int mode;
+    // Retired handles retain equality and remain distinct from both empty
+    // sentinels. They never enter either positive engine ID namespace.
+    if (id< -1) {
+        i=0-id-1;
+        if (i<1 || i>umsjCount || DataTableGetInt(true,"UMS."+UMSJ_Node(i))!=id) { return 0; }
+        mode=DataTableGetInt(true,"UMS."+UMSJ_Node(i)+"M");
+        if ((control && mode==6) || (!control && mode==5)) { return i; }
+        return 0;
+    }
+    if (id<=0) { return id; }
+    addr=UMSJ_Reverse(id,control);
+    if (!DataTableValueExists(true,addr)) { return 0; }
+    i=DataTableGetInt(true,addr);
+    if (i<1 || i>umsjCount || DataTableGetInt(true,"UMS."+UMSJ_Node(i))!=id) { return 0; }
+    return i;
+}
+int UMSJ_Id(int i) {
+    if (i<=0) { return i; }
+    return DataTableGetInt(true,"UMS."+UMSJ_Node(i));
+}
+
+// Mode 1 is a window, 2 a native child, 3 a standard XML root and 4
+// a named XML child. Modes 5 and 6 are retired windows and children.
+int UMSJ_Record(int id,int mode,int owner,int kind,string path) {
+    string slot;
+    int old;
+    if (id<=0) { return id; }
+    if ((mode==2 || mode==4) && (owner<=0 || owner>umsjCount)) { umsjFault=true; return id; }
+    old=UMSJ_Index(id,mode!=1);
+    if (old>0) {
+        slot="UMS."+UMSJ_Node(old);
+        if (mode>=3 && DataTableGetInt(true,slot+"M")==mode && DataTableGetInt(true,slot+"O")==owner &&
+            DataTableGetInt(true,slot+"T")==kind && DataTableGetString(true,slot+"X")==path) { return id; }
+        if (DataTableGetInt(true,slot+"M")<5) { umsjFault=true; return id; }
+    }
+    if (umsjCount>=8192) { umsjFault=true; return id; }
+    umsjCount+=1;
+    slot="UMS."+UMSJ_Node(umsjCount);
+    DataTableSetInt(true,slot,id);
+    DataTableSetInt(true,slot+"M",mode);
+    DataTableSetInt(true,slot+"O",owner);
+    DataTableSetInt(true,slot+"T",kind);
+    DataTableSetString(true,slot+"X",path);
+    DataTableSetInt(true,UMSJ_Reverse(id,mode!=1),umsjCount);
+    return id;
+}
+int UMSJ_Window(int id) {
+    return UMSJ_Record(id,1,0,0,"");
+}
+int UMSJ_Child(int id) {
+    if (id<=0) { return id; }
+    return UMSJ_Record(id,2,UMSJ_Index(DialogControlGetDialog(id),false),DialogControlGetType(id),"");
+}
+int UMSJ_Standard(int kind,string path) {
+    return UMSJ_Record(UMSX_DialogControlHookupStandard(kind,path),3,0,kind,path);
+}
+int UMSJ_Attach(int parent,int kind,string path) {
+    return UMSJ_Record(UMSX_DialogControlHookup(parent,kind,path),4,UMSJ_Index(parent,true),kind,path);
+}
+void UMSJ_Drop(int id) {
+    int i=UMSJ_Index(id,true);
+    if (id< -1) { return; }
+    if (i>0) { DataTableSetInt(true,"UMS."+UMSJ_Node(i)+"M",6); }
+    DialogControlDestroy(id);
+}
+void UMSJ_Remove(int id) {
+    int i=UMSJ_Index(id,false);
+    int j=i;
+    string slot;
+    if (id< -1) { return; }
+    if (i>0) {
+        DataTableSetInt(true,"UMS."+UMSJ_Node(i)+"M",5);
+        while (j<umsjCount) {
+            j+=1;
+            slot="UMS."+UMSJ_Node(j);
+            if (DataTableGetInt(true,slot+"O")==i) { DataTableSetInt(true,slot+"M",6); }
+        }
+    }
+    UMSX_DialogDestroy(id);
+}
+void UMSJ_Clear() {
+    int i=0;
+    string slot;
+    int mode;
+    while (i<umsjCount) {
+        i+=1;
+        slot="UMS."+UMSJ_Node(i);
+        mode=DataTableGetInt(true,slot+"M");
+        if (mode==1) { DataTableSetInt(true,slot+"M",5); }
+        if (mode==2) { DataTableSetInt(true,slot+"M",6); }
+    }
+    UMSX_DialogDestroyAll();
+}
+bool UMSJ_Error(string field,bool loading) {
+    string channel="UMS.Block";
+    if (loading) { channel="UMS.VerifyError"; }
+    if (DataTableGetString(true,channel)=="") { DataTableSetString(true,channel,"UI graph "+field); }
+    return false;
+}
+int UMSJ_Live(int id,bool control) {
+    int i=UMSJ_Index(id,control);
+    if (i<=0 || DataTableGetInt(true,"UMS."+UMSJ_Node(i)+"M")>=5) { return 0; }
+    return id;
+}
+void UMSJ_RefreshWindow(string key,int id) {
+    int i=UMSJ_Index(id,false);
+    if (i>0 && UMSJ_Live(id,false)>0) { UMS_RegisterDialog(UMSJ_Node(i),id); }
+}
+int UMSJ_Park(int id,bool control) {
+    int i=UMSJ_Index(id,control);
+    if (id>0 && i==0) { umsjFault=true; }
+    return i;
+}
+int UMSJ_Resume(int i,bool control) {
+    int id;
+    if (i<=0) { return i; }
+    if (i>umsjCount) { umsjFault=true; return 0; }
+    id=UMSJ_Id(i);
+    if (DataTableGetInt(true,"UMS."+UMSJ_Node(i)+"M")>=5) { return id; }
+    if (id<=0 || UMSJ_Index(id,control)!=i) { umsjFault=true; return 0; }
+    return id;
+}
+bool UMSJ_SaveRef(string key,int id,bool control) {
+    int i=UMSJ_Index(id,control);
+    if (id!=0 && i==0) { return UMSJ_Error(key+" unknown reference",false); }
+    UMS_SaveString(key+"RefJ",IntToString(i));
+    return true;
+}
+bool UMSJ_CheckRef(string key,bool control) {
+    string value=UMS_LoadString(key+"RefJ");
+    int i=StringToInt(value);
+    int mode;
+    if (value=="" || value!=IntToString(i) || i>UMS_LoadInt("UJCount")-1) { return UMSJ_Error(key+" index",false); }
+    if (i<=0) { return i==0 || i==-1; }
+    mode=UMS_LoadInt(UMSJ_Node(i)+"M");
+    if (control && ((mode>=2 && mode<=4) || mode==6)) { return true; }
+    if (!control && (mode==1 || mode==5)) { return true; }
+    return UMSJ_Error(key+" domain",false);
+}
+int UMSJ_Resolve(string key) {
+    return UMSJ_Id(StringToInt(UMS_LoadString(key+"RefJ")));
+}
+bool UMSJ_VerifyRef(string key,int id,bool control) {
+    int expected=StringToInt(UMS_LoadString(key+"RefJ"));
+    if (id==UMSJ_Id(expected) && UMSJ_Index(id,control)==expected) { return true; }
+    return UMSJ_Error(key+" alias",true);
+}
+
+// Bind the entire graph before reading the first relative anchor. Named
+// handles may have many aliases. Anonymous children have the same stable keys.
+bool UMSJ_Capture() {
+    int i=0;
+    int mode;
+    int id;
+    int owner;
+    int kind;
+    string slot;
+    string key;
+    if (umsjFault) { return UMSJ_Error("untracked allocation",false); }
+    UMS_SaveInt("UJCount",umsjCount+1);
+    while (i<umsjCount) {
+        i+=1;
+        key=UMSJ_Node(i);
+        slot="UMS."+key;
+        id=UMSJ_Id(i);
+        mode=DataTableGetInt(true,slot+"M");
+        if (mode<5 && (id<=0 || UMSJ_Index(id,mode!=1)!=i)) { return UMSJ_Error(key+" stale",false); }
+        UMS_SaveInt(key+"M",mode);
+        if (mode==1 || mode==5) {
+            if (mode==5) { id=0; }
+            UMS_RegisterDialog(key,id);
+            UMS_SaveBool(key+"Live",id>0);
+        }
+        else if (mode<5) {
+            owner=DataTableGetInt(true,slot+"O");
+            kind=DataTableGetInt(true,slot+"T");
+            if (DialogControlGetType(id)!=kind || (mode==2 && DialogControlGetDialog(id)!=UMSJ_Id(owner))) {
+                return UMSJ_Error(key+" wrong owner or type",false);
+            }
+            UMS_SaveInt(key+"O",owner+1);
+            UMS_SaveInt(key+"T",kind+1);
+            if (mode>=3) { UMS_SaveString(key+"X",DataTableGetString(true,slot+"X")); }
+            UMSX_Key(key,id,0);
+            UMSX_Key(key,0,id);
+        }
+    }
+    i=0;
+    while (i<umsjCount) {
+        i+=1;
+        key=UMSJ_Node(i);
+        mode=DataTableGetInt(true,"UMS."+key+"M");
+        if (mode>=2 && mode<=4) {
+            id=UMSJ_Id(i);
+            if (mode==2 && UMSX_StandardControl(id)) {
+                UMSX_StockPosition47(id);
+                UMS_SaveInt(key+"Raw48",DialogControlGetType(id)+2);
+            }
+            UMSX_Control(key,id,true);
+        }
+    }
+    return true;
+}
+
+bool UMSJ_Payload(string key,int mode,int kind,int id,bool checkLive) {
+    int seats=UMS_LoadInt(key+"Seats48");
+    int p=1;
+    int q;
+    string k;
+    string relative;
+    string journal;
+    if (seats<=0 || (seats&1)==0 || (seats>>c_maxPlayers)!=0) { return false; }
+    while (p<c_maxPlayers) {
+        k=key+"u"+IntToString(p);
+        if ((seats&(1<<p))!=0) {
+            if (UMS_LoadInt(k+"Type")!=kind+1 || !UMSX_FadePayload(k,false) || !UMSX_ControlPayload(k)) { return false; }
+            if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Flags")) { return false; }
+            if ((kind==c_triggerControlTypeListBox || kind==c_triggerControlTypePulldown) &&
+                (UMS_LoadInt(k+"ObservedRows48")<=0 || !UMSX_ListPayload(k))) { return false; }
+            relative=UMS_LoadString(k+"rel");
+            if (relative!="" && (relative==key || !DataTableValueExists(true,"UMS.jref."+relative) ||
+                DataTableGetInt(true,"UMS.jref."+relative)!=umsjCheck)) { return false; }
+            if (checkLive) {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                    journal="UMS.ui."+IntToString(id)+"."+IntToString(q);
+                    if (UMSF49_CheckJournal(k,journal,UMS_LoadInt(k+"Prop"))!="") { return false; }
+                    if (!UMSF49_FadeMatches(k,"UMS.fade."+IntToString(id)+"."+IntToString(q))) { return false; }
+                    if ((kind==c_triggerControlTypeListBox || kind==c_triggerControlTypePulldown) &&
+                        DialogControlGetItemCount(id,q)+1!=UMS_LoadInt(k+"ObservedRows48")) { return false; }
+                }
+            }
+        }
+        else if (UMS_LoadInt(k+"Type")!=0) { return false; }
+        p+=1;
+    }
+    return true;
+}
+
+bool UMSJ_Check() {
+    int n=UMS_LoadInt("UJCount")-1;
+    int i=0;
+    int mode;
+    int owner;
+    int kind;
+    string key;
+    string path;
+    if (n<0 || n>8192) { return UMSJ_Error("invalid count",false); }
+    umsjCheck+=1;
+    while (i<n) {
+        i+=1;
+        key=UMSJ_Node(i);
+        mode=UMS_LoadInt(key+"M");
+        if (mode<1 || mode>6) { return UMSJ_Error(key+" invalid mode",false); }
+        if (mode==1 && (!UMS_LoadBool(key+"Live") || !UMSF49_WindowRecord(key))) { return UMSJ_Error(key+" window",false); }
+        if (mode>=2 && mode<=4) {
+            owner=UMS_LoadInt(key+"O")-1;
+            kind=UMS_LoadInt(key+"T")-1;
+            path=UMS_LoadString(key+"X");
+            if (owner<0 || owner>=i || (mode==3 && owner!=0) ||
+                (mode==2 && (owner==0 || UMS_LoadInt(UMSJ_Node(owner)+"M")!=1)) ||
+                (mode==4 && (owner==0 || UMS_LoadInt(UMSJ_Node(owner)+"M")!=3)) ||
+                !UMSJ_Recipe(mode,kind,path)) { return UMSJ_Error(key+" invalid dependency",false); }
+            DataTableSetInt(true,"UMS.jref."+key,umsjCheck);
+        }
+    }
+    i=0;
+    while (i<n) {
+        i+=1;
+        key=UMSJ_Node(i);
+        mode=UMS_LoadInt(key+"M");
+        if (mode>=2 && mode<=4 && !UMSJ_Payload(key,mode,UMS_LoadInt(key+"T")-1,0,false)) {
+            return UMSJ_Error(key+" payload",false);
+        }
+    }
+    return true;
+}
+
+
+// Phase 17 runs for the normal load and for rollback. Dispose only windows
+// allocated by this scenario. Standard XML controls belong to the engine.
+void UMSJ_Release() {
+    int i=umsjCount;
+    string key;
+    int mode;
+    int id;
+    while (i>0) {
+        key=UMSJ_Node(i);
+        mode=DataTableGetInt(true,"UMS."+key+"M");
+        id=UMSJ_Id(i);
+        if (mode==1) {
+            UMS_RegisterDialog(key,0);
+            UMSX_DialogDestroy(id);
+        }
+        else if (mode>=2 && mode<=4) {
+            UMSX_Key(key,id,0);
+            if (mode==2) { UMSL47_ForgetControl(id); }
+        }
+        if (id>0) { DataTableValueRemove(true,UMSJ_Reverse(id,mode!=1 && mode!=5)); }
+        i-=1;
+    }
+    umsjCount=0;
+    umsjFault=false;
+}
+
+bool UMSJ_Rebuild(bool testConds,bool runActions) {
+    int n;
+    int i=0;
+    int mode;
+    int owner;
+    int kind;
+    int id;
+    string path;
+    string key;
+    if (!runActions) { return true; }
+    if (!UMSJ_Check()) { return UMSJ_Error("preparation",true); }
+    n=UMS_LoadInt("UJCount")-1;
+    UMSJ_Release();
+    while (i<n) {
+        i+=1;
+        key=UMSJ_Node(i);
+        mode=UMS_LoadInt(key+"M");
+        if (mode>=5) {
+            umsjCount+=1;
+            DataTableSetInt(true,"UMS."+key,0-i-1);
+            DataTableSetInt(true,"UMS."+key+"M",mode);
+        }
+        else {
+            if (mode==1) {
+                id=UMSJ_Window(UMSF49_ResolveWindow(key,0));
+            }
+            else {
+                owner=UMS_LoadInt(key+"O")-1;
+                kind=UMS_LoadInt(key+"T")-1;
+                path=UMS_LoadString(key+"X");
+                if (mode==2) { id=UMSJ_Child(UMSX_DialogControlCreate(UMSJ_Id(owner),kind)); }
+                else if (mode==3) { id=UMSJ_Standard(kind,path); }
+                else { id=UMSJ_Attach(UMSJ_Id(owner),kind,path); }
+                if (id<=0 || DialogControlGetType(id)!=kind || DataTableGetInt(true,"UMS."+key+"O")!=owner) {
+                    return UMSJ_Error(key+" constructor",true);
+                }
+                UMSX_Key(key,0,id);
+            }
+            if (umsjFault || id<=0 || umsjCount!=i || UMSJ_Id(i)!=id) { return UMSJ_Error(key+" allocation",true); }
+        }
+    }
+    return true;
+}
+
+// The existing layout queue resolves cross-control references after every
+// named array cell and every anonymous allocation has been registered.
+void UMSJ_Apply() {
+    int i=0;
+    int mode;
+    string key;
+    while (i<umsjCount) {
+        i+=1;
+        key=UMSJ_Node(i);
+        mode=UMS_LoadInt(key+"M");
+        if (mode>=2 && mode<=4) {
+            UMSX_Control(key,UMSJ_Id(i),false);
+            if (DataTableGetString(true,"UMS.VerifyError")!="") { return; }
+        }
+    }
+}
+
+bool UMSJ_Verify() {
+    int i=0;
+    int mode;
+    int id;
+    int kind;
+    string key;
+    if (umsjFault || umsjCount+1!=UMS_LoadInt("UJCount")) { return UMSJ_Error("size",true); }
+    while (i<umsjCount) {
+        i+=1;
+        key=UMSJ_Node(i);
+        mode=UMS_LoadInt(key+"M");
+        id=UMSJ_Id(i);
+        if (mode==1 && !UMSF49_VerifyWindow(key,id)) { return false; }
+        if (mode>=2 && mode<=4) {
+            kind=UMS_LoadInt(key+"T")-1;
+            if (id<=0 || DialogControlGetType(id)!=kind ||
+                (mode==2 && DialogControlGetDialog(id)!=UMSJ_Id(UMS_LoadInt(key+"O")-1)) ||
+                (mode>=3 && DataTableGetString(true,"UMS.xml."+IntToString(id))!=UMS_LoadString(key+"X")) ||
+                !UMSJ_Payload(key,mode,kind,id,true)) { return UMSJ_Error(key+" readback",true); }
+            if (UMSX_StandardControl(id)) { UMSX_CheckStock47(key,id); }
+        }
+    }
+    return DataTableGetString(true,"UMS.VerifyError")=="";
+}

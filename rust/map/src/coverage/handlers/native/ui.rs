@@ -10,6 +10,7 @@ use super::{
 
 /// Use the same ownership precedence for scheduling, validation and emission.
 /// A specialized projection can cover a subset of a generic builder family.
+#[derive(Default)]
 pub(super) struct Routes {
     pub registered: Registered,
     pub clicks: super::clicks::Clicks,

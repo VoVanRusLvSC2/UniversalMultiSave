@@ -20,6 +20,7 @@ pub fn helpers() -> &'static str {
 struct Sites {
     writes: BTreeMap<String, usize>,
     clears: usize,
+    creates: usize,
 }
 type Edit = (usize, usize, String);
 
@@ -48,8 +49,11 @@ fn scan(source: &str, names: &Names, sites: &mut Sites) -> Option<Vec<Edit>> {
             if at(i + 1) == "="
                 && matches!(at(i + 2), "c_invalidObjectiveId" | "ObjectiveLastCreated")
                 && matches!(prev, ";" | "{" | "}")
-                && (at(i + 3) == ";" || last == Some(i + 2))
+                && (at(i + 3) == ";" || at(i + 2) == "ObjectiveLastCreated")
             {
+                if at(i + 2) == "ObjectiveLastCreated" {
+                    last = Some(i + 2);
+                }
                 continue;
             }
             if prev == "(" && at(i.wrapping_sub(2)) == "ObjectiveSetState" && at(i + 1) == "," {
@@ -65,25 +69,18 @@ fn scan(source: &str, names: &Names, sites: &mut Sites) -> Option<Vec<Edit>> {
         }
         let end = tree.closing_token(i + 1)?;
         match v.text {
-            "ObjectiveCreate"
-                if matches!(prev, ";" | "{" | "}")
-                    && at(end + 1) == ";"
-                    && names.contains(at(end + 2))
-                    && at(end + 3) == "="
-                    && at(end + 4) == "ObjectiveLastCreated"
-                    && at(end + 5) == "("
-                    && at(end + 6) == ")"
-                    && at(end + 7) == ";" =>
-            {
-                last = Some(end + 4);
-                *sites.writes.entry(at(end + 2).to_owned()).or_default() += 1;
+            "ObjectiveCreate" if matches!(prev, ";" | "{" | "}") && at(end + 1) == ";" => {
+                sites.creates += 1;
+                edits.push((v.start + bom, v.start + bom, "UMSG140_Publish(".into()));
+                edits.push((t[end].end + bom, t[end].end + bom, ")".into()));
             }
-            "ObjectiveLastCreated" if last == Some(i) => {
+            "ObjectiveLastCreated" if last == Some(i) && end == i + 2 && at(end + 1) == ";" => {
                 last = None;
+                *sites.writes.entry(at(i - 2).to_owned()).or_default() += 1;
                 edits.push((
                     v.start + bom,
                     t[end].end + bom,
-                    "UMSG140_Publish(ObjectiveLastCreated())".into(),
+                    "UMSG140_Observe(ObjectiveLastCreated())".into(),
                 ));
             }
             "ObjectiveDestroyAll"
@@ -115,9 +112,10 @@ impl Journal {
     }
     pub fn receipt(&self, path: &str) -> Option<String> {
         Some(format!(
-            "{TAG}{path}\t{}\t{}",
+            "{TAG}{path}\t{}\t{}\t{}",
             self.sites.writes.get(path)?,
-            self.sites.clears
+            self.sites.clears,
+            self.sites.creates
         ))
     }
     pub fn lower<'a>(
@@ -148,6 +146,7 @@ impl Journal {
         let mut sites = Sites::default();
         if scan(original, &names, &mut sites).is_none()
             || sites.writes.len() != fields.len()
+            || sites.creates == 0
             || locals
                 .filter(|s| s.contains("Objective") || names.iter().any(|n| s.contains(n)))
                 .any(|s| {
@@ -190,6 +189,7 @@ pub fn verify(words: Words, rows: &[String]) -> Result<(), String> {
     let mut names = Names::new();
     let mut first_save = usize::MAX;
     let mut first_load = usize::MAX;
+    let mut created = None;
     for row in rows.iter().filter_map(|s| s.strip_prefix(TAG)) {
         let mut parts = row.split('\t');
         let path = parts.next().ok_or("Missing objective path")?;
@@ -202,7 +202,13 @@ pub fn verify(words: Words, rows: &[String]) -> Result<(), String> {
             .next()
             .and_then(|s| s.parse::<usize>().ok())
             .ok_or("Invalid reset count")?;
-        if clears.replace(m).is_some_and(|c| c != m)
+        let births = parts
+            .next()
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&n| n > 0)
+            .ok_or("Missing objective constructor count")?;
+        if created.replace(births).is_some_and(|c| c != births)
+            || clears.replace(m).is_some_and(|c| c != m)
             || !ident(path)
             || !names.insert(path.to_string())
             || parts.next().is_some()
@@ -235,7 +241,13 @@ pub fn verify(words: Words, rows: &[String]) -> Result<(), String> {
         once(words, fragment)?;
     }
     let count = |name: &str| words.iter().filter(|s| **s == name).count();
-    if count("UMSG140_Publish") != total + 2
+    if count("UMSG140_Publish") != created.unwrap() + 2
+        || words
+            .windows(4)
+            .filter(|q| *q == ["UMSG140_Publish", "(", "ObjectiveCreate", "("])
+            .count()
+            != created.unwrap()
+        || count("UMSG140_Observe") != total + 1
         || count("ObjectiveLastCreated") != total
         || count("UMSG140_Clear") != clears + 1
         || count("ObjectiveDestroyAll") != 1
@@ -266,10 +278,16 @@ void Create(){
         let edits = scan(SRC, &names, &mut sites).unwrap();
         let lowered = patch(SRC, edits).unwrap();
         assert_eq!(sites.clears, 1);
-        assert!(lowered.contains("slot=UMSG140_Publish(ObjectiveLastCreated());"));
+        assert!(lowered.contains("slot=UMSG140_Observe(ObjectiveLastCreated());"));
+        assert!(lowered.contains("UMSG140_Publish(ObjectiveCreate("));
+        let delayed = SRC.replace("slot=Objective", "Wait(1,c_timeGame);slot=Objective");
+        assert!(scan(&delayed, &names, &mut Sites::default()).is_some());
         assert_eq!(lowered.matches("Title()").count(), 1);
         for bad in [
-            SRC.replace("slot=Objective", "Wait(1,c_timeGame);slot=Objective"),
+            SRC.replace(
+                "slot=Objective",
+                "int alias=ObjectiveLastCreated();slot=Objective",
+            ),
             SRC.replace("slot=Objective", "if (ok) slot=Objective"),
             SRC.replace("PlayerGroupAll()", "players"),
             SRC.replace("ObjectiveSetState(slot,state);", "Alias(slot);"),

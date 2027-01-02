@@ -132,6 +132,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             if (tag(p)==="CallExpression") {
                 const f=spell(p.expression);
                 if (f==="TriggerAddEventTimer" && p.arguments[1]===n) continue;
+                if (f==="TimerWindowSetTimer" && !functions.has(f) && p.arguments.length===2 && p.arguments[1]===n) continue;
                 if (p.arguments[0]===n && safeTimer.has(f) && !functions.has(f)) continue;
                 if (borrowsTimer(p,n)) continue;
             }
@@ -497,7 +498,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             const event=arg.parent;
             return type==="point" && tag(event)==="CallExpression" &&
                 spell(event.expression)==="TriggerAddEventUnitRangePoint" && event.arguments[2]===arg &&
-                tag(event.arguments[1])==="NullKeyword" && placedCenter(arg,trigger);
+                (tag(event.arguments[1])==="NullKeyword" || unitPaths.has(trigger)) && placedCenter(arg,trigger);
         }
         if (name==="UnitRefToUnit") return false;
         if (name==="UnitRefFromVariable") {
@@ -599,6 +600,10 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 listeners.get(key).push([fn,init,p.pos]);
                 if (placed.has(p)) {
                     const row=placed.get(p);
+                    if (row[4] && row[3].startsWith("UnitRefFromVariable(") &&
+                        !fixedArgument(p.arguments[1],"unitref",key)) unsafe.add(key);
+                    if (row[0]==="UnitRangePoint" && row[3].startsWith(", UMSX_RangeOrigin(") &&
+                        (!placedCenter(p.arguments[2],key) || rangePoints.get(key)?.length!==1)) unsafe.add(key);
                     if (!subscriptions.has(key)) subscriptions.set(key,new Set());
                     const signatures=subscriptions.get(key);
                     if (signatures.has(JSON.stringify(row))) unsafe.add(key);
@@ -619,8 +624,20 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                     // Expose it only to the pass that records its evaluated value.
                     // A unit selector is not a literal wildcard. Allow only the
                     // guarded startup observer to certify its null context.
-                    if (ids.has("unitInputs") && fn==="TriggerAddEventUnitRegion" &&
-                        types.join()==="unitref,region,bool" && p.arguments.length===4 &&
+                    if (ids.has("unitInputs") && fn==="TriggerAddEventUnitDamaged" &&
+                        types.join()==="unitref,int,int,string" && p.arguments.length===5 &&
+                        tag(p.arguments[1])==="NullKeyword" && fixedArgument(p.arguments[2],"int",key) &&
+                        fixedArgument(p.arguments[3],"int",key) && !shadowedSelectors.has(fn) &&
+                        constructors.get("EventUnitDamageEffect")?.join()==="string" &&
+                        !functions.has("EventUnitDamageEffect") && !shadowedSelectors.has("EventUnitDamageEffect") &&
+                        tag(p.arguments[4])==="CallExpression" && !p.arguments[4].arguments.length &&
+                        spell(p.arguments[4].expression)==="EventUnitDamageEffect") {
+                        keyInputs.add(key);
+                        continue;
+                    }
+                    if (ids.has("unitInputs") && ((fn==="TriggerAddEventUnitRegion" &&
+                        types.join()==="unitref,region,bool" && p.arguments.length===4) ||
+                        (fn==="TriggerAddEventUnitGainLevel" && types.join()==="unitref" && p.arguments.length===2)) &&
                         [fn,"EventUnit","UnitRefFromUnit","RegionFromId"].every(n=>
                             !functions.has(n) && !shadowedSelectors.has(n)) &&
                         constructors.get("UnitRefFromUnit")?.join()==="unitref,unit" &&
@@ -629,8 +646,8 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                         if(tag(ref)==="CallExpression" && spell(ref.expression)==="UnitRefFromUnit" &&
                            ref.arguments.length===1 && tag(event)==="CallExpression" &&
                            spell(event.expression)==="EventUnit" && event.arguments.length===0 &&
-                           tag(region)==="CallExpression" && spell(region.expression)==="RegionFromId" &&
-                           fixedArgument(region,"region",key) && ["TrueKeyword","FalseKeyword"].includes(tag(direction))) {
+                           (!region || (tag(region)==="CallExpression" && spell(region.expression)==="RegionFromId" &&
+                           fixedArgument(region,"region",key) && ["TrueKeyword","FalseKeyword"].includes(tag(direction))))) {
                             keyInputs.add(key);
                             continue;
                         }
@@ -707,7 +724,6 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 [...writes.values()].filter(x=>x===callback).length!==1)) continue;
             if (playerSelectors.has(key) && (uses.length!==playerSelectors.get(key).length ||
                 [...writes.values()].filter(x=>x===callback).length!==1)) continue;
-            if (subscriptions.has(key) && unitPaths.has(key)) continue;
             if(filteredTimers.has(key)) {
                 if(uses.length!==1 || [...writes.values()].filter(x=>x===callback).length!==1) continue;
                 const targets=timerComparisons(callback);
@@ -715,8 +731,8 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 filteredTimers.set(key,targets);
             }
             result[key]=[callback,uses.map(([name])=>name)];
-            if (subscriptions.has(key)) result[key].push([], [...subscriptions.get(key)].map(s=>JSON.parse(s)));
-            if (unitPaths.has(key)) result[key].push([...unitPaths.get(key)].sort());
+            if (subscriptions.has(key) || unitPaths.has(key)) result[key].push([...(unitPaths.get(key)||[])].sort());
+            if (subscriptions.has(key)) result[key].push([...subscriptions.get(key)].map(s=>JSON.parse(s)));
         }
         if (factoryOrder) {
             // Only admit factories whose original create statement is

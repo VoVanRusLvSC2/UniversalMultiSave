@@ -107,6 +107,19 @@ fn prove(tree: &Tree<'_>, field: &str, skip: &[Range<usize>]) -> Option<(Film, V
             patches.push((a, b - 1, format!(r#"UMSF61_Current("{key}",{field})"#)));
             (a, b)
         };
+        // A movie wait parks the logical slot before the blocking native
+        // call. Require the exact worker handoff, including the wait target.
+        if start >= 2 && w[start - 2..start] == ["uwMovieId", "="] {
+            if !matches!(&w[end..],[";","uwSlot","=","UMSW_Park","(",owner,",",pc,",","uwDelay",",",_,")",";",
+                "if","(","uwSlot",">","0",")","{","uwFilm","[","uwSlot","]","=","UMS_FilmSlot","(","uwMovieId",")",";","}",
+                "uwGeneration","=","uwEpoch",";","if","(","uwMovieId","!=","c_cutsceneNone",")","{","WaitForCutsceneToEnd","(","uwMovieId",")",";","}",..]
+                if owner.parse::<usize>().is_ok() && pc.parse::<usize>().is_ok())
+            {
+                return None;
+            }
+            reads += 1;
+            continue;
+        }
         let name = w[start.checked_sub(2)?];
         let op = if tree.packed {
             name.strip_prefix("UMS_Film")?

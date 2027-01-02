@@ -191,7 +191,9 @@ impl Profile {
                 continue;
             }
             if tail.starts_with(&["="]) {
-                let Some(id) = origin(&w[..i], tail, index, names) else {
+                let Some(id) = origin(&w[..i], tail, index, names)
+                    .or_else(|| seat_loader(w, i, tail, index, names))
+                else {
                     self.ambiguous = true;
                     continue;
                 };
@@ -242,6 +244,10 @@ impl Profile {
                 | "BankValueSetFromFixed"
                 | "BankValueSetFromString"
                 | "BankValueSetFromText" => effects.keyed(args, Access::Set),
+                "BankKeyCount" => {
+                    effects.reads = true;
+                    self.uncaptured = true;
+                }
                 "BankVerify" | "BankSectionExists" | "BankData" => effects.reads = true,
                 "BankKeyExists"
                 | "BankValueGetAsFlag"
@@ -320,6 +326,69 @@ fn origin(
     }
     let name = literal.strip_prefix('"')?.strip_suffix('"')?;
     names.iter().position(|key| key == name).map(|id| id + 1)
+}
+
+// Editor-generated switch on the player parameter. All nonempty cases
+// must open the same manifest name for exactly that player. The session
+// guard additionally rejects a stale cursor from an unmatched branch.
+fn seat_loader(
+    w: Words<'_>,
+    at: usize,
+    tail: Words<'_>,
+    index: Option<Words<'_>>,
+    names: &[String],
+) -> Option<usize> {
+    if !tail.starts_with(&["=", "BankLastCreated", "(", ")", ";"]) {
+        return None;
+    }
+    let [.., ";" | "{" | "}", helper, "(", seat, ")", ";"] = &w[..at] else {
+        return None;
+    };
+    if index != Some(&[*seat][..]) {
+        return None;
+    }
+    let mut defs = w.windows(7).enumerate().filter(|(_, r)| {
+        r[0] == "void"
+            && &r[1] == helper
+            && r[2] == "("
+            && r[3] == "int"
+            && r[5] == ")"
+            && r[6] == "{"
+    });
+    let (begin, head) = defs.next()?;
+    if defs.next().is_some() {
+        return None;
+    }
+    let ["int", local, ";", copy, "=", arg, ";", body @ ..] = &w[begin + 7..] else {
+        return None;
+    };
+    let mut rest = body;
+    if copy != local || *arg != head[4] {
+        return None;
+    }
+    let mut ids = BTreeSet::new();
+    let mut expected = None;
+    loop {
+        let ["if", "(", test, "==", n, ")", "{", "BankLoad", "(", bank, ",", player, ")", ";", "}", more @ ..] =
+            rest
+        else {
+            return None;
+        };
+        if test != local || n != player || !ids.insert(n.parse::<u32>().ok()?) {
+            return None;
+        }
+        let name = bank.strip_prefix('"')?.strip_suffix('"')?;
+        let id = names.iter().position(|v| v == name)? + 1;
+        if expected.replace(id).is_some_and(|prior| prior != id) {
+            return None;
+        }
+        match more {
+            ["else", "{", "}", "}", ..] | ["}", ..] => break,
+            ["else", next @ ..] => rest = next,
+            _ => return None,
+        }
+    }
+    expected
 }
 
 pub fn inspect<'a>(
@@ -534,6 +603,20 @@ mod tests {
     const DECL: &str = "Player[17] players;";
     const LOAD: &str =
         r#"void Run(){ BankLoad("Expected", i); players[i].stats = BankLastCreated(); }"#;
+
+    #[test]
+    fn player_switch_checks_every_branch_and_the_cursor_destination() {
+        let src = r#"void Open(int p){int v;v=p;if(v==1){BankLoad("Expected",1);}else if(v==2){BankLoad("Expected",2);}else{}}
+            void Load(int seat){Open(seat);players[seat].stats=BankLastCreated();}"#;
+        assert_eq!(profile(DECL, src, "").ordinal(), Some(2));
+        for bad in [
+            src.replace("v==1", "v==2"),
+            src.replace("players[seat]", "players[other]"),
+            src.replacen("Expected", "Other", 1),
+        ] {
+            assert!(profile(DECL, &bad, "").ordinal().is_none());
+        }
+    }
 
     #[test]
     fn exact_origin_survives_sibling_and_null_writes() {

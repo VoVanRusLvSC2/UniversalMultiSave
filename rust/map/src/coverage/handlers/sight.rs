@@ -73,6 +73,27 @@ impl Inputs<'_> {
         if !self.original.contains("VisRevealerCreate") {
             return Ok(vec![]);
         }
+        // A shared last-created cursor (including anonymous reveals) needs
+        // the full journal. The compact path cannot retire anonymous owners.
+        if let Ok(syntax) = ums_galaxy::calls::Syntax::parse(self.original) {
+            let mut creates = 0;
+            let mut captures = 0;
+            for c in syntax.calls("VisRevealer") {
+                match c.name {
+                    "VisRevealerCreate" => creates += 1,
+                    "VisRevealerLastCreated"
+                        if c.index > 0 && syntax.items[c.index - 1].text == "=" =>
+                    {
+                        captures += 1
+                    }
+                    "VisRevealerLastCreated" => return Ok(vec![]),
+                    _ => {}
+                }
+            }
+            if creates != captures {
+                return Ok(vec![]);
+            }
+        }
         let declarations = ast
             .declarations(self.original, vec![], true, true)?
             .unwrap_or_default();

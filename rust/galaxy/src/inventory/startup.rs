@@ -153,6 +153,8 @@ pub enum Source {
     RangePoint,
     Died,
     Created,
+    GainLevel,
+    Damaged,
     Key,
     Shared,
     Circle,
@@ -165,6 +167,8 @@ impl Source {
             Self::RangePoint => vec!["TriggerAddEventUnitRangePoint"],
             Self::Died => vec!["TriggerAddEventUnitDied"],
             Self::Created => vec!["TriggerAddEventUnitCreated"],
+            Self::GainLevel => vec!["TriggerAddEventUnitGainLevel"],
+            Self::Damaged => vec!["TriggerAddEventUnitDamaged"],
             Self::Key => vec!["TriggerAddEventKeyPressed"],
             Self::Shared | Self::Circle => Vec::new(),
         }

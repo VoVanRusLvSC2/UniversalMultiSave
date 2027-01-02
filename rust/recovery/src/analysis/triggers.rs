@@ -284,9 +284,11 @@ impl Analysis<'_> {
     ) -> Result<Value, Failure> {
         let options = if let Some(mut region_ids) = regions {
             let groups = points.is_some() && source.contains("UnitGroupUnit");
-            if (!groups && (region_ids.is_empty() || !source.contains("TriggerAddEventUnitRegion")))
-                || !source.contains("UnitRefFromUnit")
-            {
+            let region = !region_ids.is_empty() && source.contains("TriggerAddEventUnitRegion");
+            let gain = source.contains("TriggerAddEventUnitGainLevel");
+            let effect = source.contains("TriggerAddEventUnitDamaged")
+                && source.contains("EventUnitDamageEffect");
+            if !effect && (!(region || gain || groups) || !source.contains("UnitRefFromUnit")) {
                 return Ok(json!({}));
             }
             region_ids.sort();

@@ -112,6 +112,7 @@ pub(super) struct Inputs<'a> {
     pub placed: &'a [Listener],
     pub clocks: Vec<String>,
     pub screens: Vec<String>,
+    pub interval: &'a mut Option<ums_galaxy::events::countdown::Countdown>,
 }
 
 fn names(value: Value) -> Result<Names, Failure> {
@@ -272,9 +273,28 @@ impl Inputs<'_> {
         domains.resolve(&members, self.included, &handles.boards, &families);
         checked_boards.extend(domains.retiring.iter().cloned());
         let factories = ast.factories(self.original.into(), self.clocks.clone())?;
+        if let Some(p) = self.interval.as_ref() {
+            let proof = ast.startup(
+                p.source.clone(),
+                Startup {
+                    timers: sorted(domains.timers.iter().cloned()),
+                    observe_timers: true,
+                    ..Default::default()
+                },
+            )?;
+            if !p.clocks.iter().all(|clock| {
+                proof["timers"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|name| name == clock))
+            }) {
+                *self.interval = None;
+            }
+        }
         let ids = |values: &[i32]| values.iter().copied().map(i64::from).collect();
         let startup = ast.startup(
-            self.original.into(),
+            self.interval
+                .as_ref()
+                .map_or_else(|| self.original.into(), |p| p.source.clone()),
             Startup {
                 clocks: self.clocks,
                 regions: ids(&self.refs.regions.ids),

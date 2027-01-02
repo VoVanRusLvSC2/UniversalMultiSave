@@ -35,6 +35,12 @@ function umsVisionIds(source, spec, motionCovered=false, trace=false, lowered=fa
         if(fixed && key==="VisRevealerEnable") return "[]";
         if(names.has(key) && n.parent.expression!==n) return "[]";
         if(/^Region(?:Set|Add|Remove|Attach|Detach|Offset|Move|FromName|Replace|Clear|Destroy)/.test(key)) {
+            // A direct camera/minimap bounds lookup does not mutate or expose
+            // a placed region. An alias passed to arbitrary script still can.
+            if(key==="RegionFromName" && call(n.parent)===key &&
+                ["CameraSetBounds","UISetMiniMapBounds"].includes(call(n.parent.parent)) &&
+                n.parent.parent.arguments[1]===n.parent &&
+                !file.statements.some(f=>f.name && text(f.name)===call(n.parent.parent))) continue;
             // Moving a placed region does not invalidate its stable ID when
             // every placed offset is independently restored by the map codec.
             if(!motionCovered || !["RegionSetCenter","RegionSetOffset","RegionFromName"].includes(key) ||

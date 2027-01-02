@@ -15,7 +15,7 @@ pub struct Events {
     pub ticks: Names,
     pub modes: Routes,
     pub named: HashMap<String, (usize, usize)>,
-    pub units: HashMap<String, usize>,
+    pub units: HashMap<String, (usize, bool)>,
     pub keys: HashMap<String, usize>,
     pub ranges: HashMap<String, usize>,
     pub players: HashMap<String, usize>,
@@ -58,13 +58,13 @@ impl Events {
                 size,
             );
         }
-        if let Some(&id) = self.units.get(p) {
-            append(
-                galaxy!("UnitInputCheck50"),
-                galaxy!("UnitInputSave50"),
-                id,
-                0,
-            );
+        if let Some(&(id, effect)) = self.units.get(p) {
+            let (check, save) = if effect {
+                (galaxy!("EffectInputCheck"), galaxy!("EffectInputSave"))
+            } else {
+                (galaxy!("UnitInputCheck50"), galaxy!("UnitInputSave50"))
+            };
+            append(check, save, id, 0);
         }
         if let Some(&id) = self.keys.get(p) {
             append(galaxy!("KeyInputCheck50"), galaxy!("KeyInputSave50"), id, 0);

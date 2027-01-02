@@ -177,31 +177,19 @@ impl Subscriptions {
         let callback = &start.callback;
         let mut binding = Binding::Fixed(callback.clone());
         let mut notes = Vec::new();
-        if !start.units.is_empty() {
-            let mut targets = Routes::new();
-            for name in &start.units {
-                let Some(key) = units.key(name) else {
-                    let detail = format!(
-                        "Live callback and counters only. Unresolved variable unit binding {name}"
-                    );
-                    return Ok(Plan::new(
-                        Binding::Unresolved,
-                        vec![verdict(path, "Partial", &detail)],
-                    ));
-                };
-                targets.insert(name.clone(), key);
-            }
-            let events = start.events.join(", ");
-            let names = start.units.join(", ");
-            let detail=format!("Startup {callback}, {events}. Native variable lookup and live unit slot checked for {names}. Event delivery requires game verification");
-            notes.push(verdict(path, "Supported", &detail));
-            return Ok(Plan {
-                binding,
-                notes,
-                targets,
-            });
+        let mut targets = Routes::new();
+        for name in &start.units {
+            let Some(key) = units.key(name) else {
+                let detail = format!(
+                    "Live callback and counters only. Unresolved variable unit binding {name}"
+                );
+                return Ok(Plan::new(
+                    Binding::Unresolved,
+                    vec![verdict(path, "Partial", &detail)],
+                ));
+            };
+            targets.insert(name.clone(), key);
         }
-
         for p in &start.placed {
             notes.push(format!(
                 "PlacedSubscription\t{}\t{}\t{}\t{}",
@@ -217,6 +205,18 @@ impl Subscriptions {
                 points.join(",")
             ));
         }
+        if !start.units.is_empty() {
+            let events = start.events.join(", ");
+            let names = start.units.join(", ");
+            let detail=format!("Startup {callback}, {events}. Native variable lookup and live unit slot checked for {names}. Event delivery requires game verification");
+            notes.push(verdict(path, "Supported", &detail));
+            return Ok(Plan {
+                binding,
+                notes,
+                targets,
+            });
+        }
+
         if let Some((shape, entering)) = self.regions.get(path) {
             notes.push(format!(
                 "EventRegionBinding\t{path}\t{callback}\t{shape}\t{entering}"
@@ -281,7 +281,7 @@ impl Subscriptions {
                     Input::Unit(args) => (
                         "startup unit",
                         "UnitInput50",
-                        " Null startup unit selector checked before restore.",
+                        " Startup unit or effect filter checked before restore.",
                         args.clone(),
                     ),
                     Input::Key(args) => (

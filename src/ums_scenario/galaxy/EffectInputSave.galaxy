@@ -1,0 +1,5 @@
+if (umse50Count@id!=1 || umse50Samples@id!=1 || umse50Owner@id!=@field || umse50Filter@id==null) {
+    DataTableSetString(true,"UMS.Block","Startup damage effect mismatch "+k);
+    return;
+}
+UMS_SaveString(k+"EffectInput",umse50Filter@id);

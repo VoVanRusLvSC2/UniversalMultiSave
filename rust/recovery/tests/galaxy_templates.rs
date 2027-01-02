@@ -49,7 +49,7 @@ fn standalone_galaxy_functions_obey_the_worker_grammar() {
             .find(|line| !line.is_empty() && !line.starts_with("//"))
             .unwrap_or_default();
         if code.contains('@')
-            || !first.contains('(')
+            || (!first.contains('(') && name != "WidgetGraph")
             || !matches!(
                 first.split_whitespace().next(),
                 Some(

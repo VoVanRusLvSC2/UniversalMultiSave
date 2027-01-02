@@ -162,8 +162,8 @@ registration fails preflight. Loading never repeats the registration.
 maps. The linked verifier checks the emitted wrappers and snapshots. The
 archive audit independently matches each registration, filter, key and phase.
 
-City of Tempest has now been used for development. Project [DELETED] remains
-the independent control. On City of Tempest, all 770 field paths survived and
+City of Tempest was used for development. Project [DELETED] was still
+the independent control at this stage. On City of Tempest, all 770 field paths survived and
 Partial dropped from 100 to 76. The 24 resolved triggers include ten effect
 events, eight property changes and six key events. Mutating a copy of the
 packed token stream to bypass a wrapper, substitute the player, alter a key
@@ -190,7 +190,7 @@ produced byte-identical scripts and reports and the same schema fingerprint.
 The repeat is excluded from coverage totals. Existing saves with a different
 fingerprint still fail compatibility checks. No schema guard was relaxed.
 
-## Current offline results
+## Offline baseline at `ed2f06b6`
 
 The final native build passed generation, startup validation, comparison
 and independent archive inspection on all 30 distinct scripts. All 10,318
@@ -218,14 +218,37 @@ interval was 1.5 seconds. Cache state and concurrent load differ across runs,
 so these measurements cannot isolate a speedup. SC2 and Battle.net were not
 started. These results cover static checks and simulations only.
 
-## Next investigation
+## Ordered dialog and control restoration
 
-Controls and dialogs account for 111 remaining paths. City of Tempest alone
-has 70. One repeated pattern publishes `DialogLastCreated()` to both a local
-array element and a global record member, creates children via helpers,
-then destroys the parent after a wait. Track a shared identity through the
-two assignments and the suspended frame. Before dropping a destroyed handle,
-prove that later consumers cannot distinguish its identity or observe reuse.
-In Sunya 02, thirteen trigger fields use a variable unit reference with a
-placed range target. These require checking both ends of a subscription,
-including replacement of the variable unit. They remain Partial.
+The [Rust planner](../rust/galaxy/src/transfer/widget_graph.rs) checks
+constructor signatures, owner domains, aliases and frame assignments. When
+the allocation sites are known, the [Galaxy journal](../src/ums_scenario/galaxy/WidgetGraph.galaxy)
+records each live window, native child and XML attachment in creation order.
+Multiple fields and suspended workers can refer to one node. Retired nodes
+keep their identity across saves without allocating a replacement widget.
+The loader checks the parent order, type and payload before releasing windows,
+rebinds the fields and applies the layout after all nodes have owners.
+Unknown references and journals beyond 8,192 entries block capture.
+
+The journal changes the schema fingerprint. Independent archive checks
+inspect the generated save, preflight, restore and readback calls. The
+[simulation](../rust/recovery/tests/widget_graph.js) exercises aliasing,
+retirement, repeated loads and invalid checkpoints. Engine ID reuse, native
+widget rendering and multiplayer timing still require tests in SC2.
+
+## Static coverage after the journal change
+
+The same 30 distinct inputs passed startup, field comparison and archive
+checks. All 12,145 field paths were Supported, including the 10,318 original
+paths. The 153 transitions from Partial include 86 controls and 25 dialogs.
+There were no other status changes. Archive inspection covered 11,312 wait
+sites. SC2 was not launched.
+
+The batch retained 28 successful builds. Two failed cases were rebuilt
+after fixing ownership conflicts on Probes vs Zealot 2 and separating
+registration from load-time rebinding on Sunya 01. The City of Tempest
+archive passed after updating the independent verifier for the guarded
+layout step and startup filters. Its bytes were unchanged.
+
+The additional ten maps have now informed implementation work, including
+Project [DELETED]. Treat all thirty as a regression set for future comparisons.

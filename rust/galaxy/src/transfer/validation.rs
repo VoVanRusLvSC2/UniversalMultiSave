@@ -22,7 +22,24 @@ impl Setup {
         shared: bool,
         labels: &Routes,
     ) -> Result<String, String> {
-        let mut prepare = galaxy!("PrepareUI").to_owned();
+        self.prepare_with_graph(stock, shared, labels, false)
+    }
+
+    pub fn prepare_with_graph(
+        &self,
+        stock: &[String],
+        shared: bool,
+        labels: &Routes,
+        graph: bool,
+    ) -> Result<String, String> {
+        let mut prepare = galaxy!("PrepareUI").replace(
+            "// @graph_apply",
+            if graph {
+                r#"if (DataTableGetString(true,"UMS.VerifyError")=="") { UMSJ_Apply(); }"#
+            } else {
+                ""
+            },
+        );
         if prepare.matches("    // @stock_checks").count() != 1 {
             return Err("Expected one UI readback insertion point".into());
         }

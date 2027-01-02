@@ -88,7 +88,8 @@ pub fn prepare(
 ) -> Result<Option<Plan>, String> {
     if !code.contains("TriggerDestroy")
         || !xml.contains("F97DA2B8")
-        || !code.contains("TriggerAddEventUnitRange")
+        || !(code.contains("TriggerAddEventUnitRange")
+            || code.contains("TriggerAddEventChatMessage"))
         || includes
             .iter()
             .any(|s| s.contains("TriggerFind") || s.contains("TriggerGetCurrent"))
@@ -100,8 +101,44 @@ pub fn prepare(
     let ts = &syntax.items;
     let words: Vec<_> = ts.iter().map(|t| t.text).collect();
     let mut positions = HashMap::<_, Vec<usize>>::new();
+    let mut self_dispatch = vec![];
     for (i, &word) in words.iter().enumerate() {
         positions.entry(word).or_default().push(i);
+        if word == "TriggerGetCurrent" && i >= 2 {
+            if words.get(i - 2..i + 4)
+                == Some(
+                    &[
+                        "TriggerActiveCount",
+                        "(",
+                        "TriggerGetCurrent",
+                        "(",
+                        ")",
+                        ")",
+                    ][..],
+                )
+            {
+                continue;
+            }
+            if matches!(
+                words.get(i - 2..i + 9),
+                Some([
+                    "TriggerExecute",
+                    "(",
+                    "TriggerGetCurrent",
+                    "(",
+                    ")",
+                    ",",
+                    "true" | "false",
+                    ",",
+                    "true" | "false",
+                    ")",
+                    ";"
+                ])
+            ) {
+                self_dispatch.push(ts[i].start);
+                continue;
+            }
+        }
         if word == "TriggerFind"
             || word == "TriggerGetCurrent"
                 && (i < 2
@@ -130,7 +167,13 @@ pub fn prepare(
     if functions.iter().any(|f| {
         matches!(
             f.name.as_str(),
-            "TriggerDestroy" | "TriggerEnable" | "TriggerAddEventUnitRange" | "TriggerGetCurrent"
+            "TriggerDestroy"
+                | "TriggerEnable"
+                | "TriggerAddEventUnitRange"
+                | "TriggerGetCurrent"
+                | "TriggerAddEventChatMessage"
+                | "TriggerExecute"
+                | "TriggerActiveCount"
         )
     }) {
         return Ok(None);
@@ -153,6 +196,10 @@ pub fn prepare(
         let cb = format!("{name}_Func");
         let init = format!("{name}_Init");
         let quoted = format!("\"{cb}\"");
+        let chat = e >= 2
+            && matches!(words.get(e-2..e+10),
+            Some(["TriggerAddEventChatMessage","(",_,",",player,",",text,",","true"|"false",")",";", "}"])
+            if (*player=="c_playerAny" || player.parse::<u32>().is_ok()) && text.starts_with('"'));
         if d < 1
             || r < 3
             || e < 2
@@ -174,7 +221,9 @@ pub fn prepare(
                 )
             || words.get(c..c + 7)
                 != Some(&[&name[..], "=", "TriggerCreate", "(", &quoted, ")", ";"][..])
-            || words.get(e - 2..e + 2) != Some(&["TriggerAddEventUnitRange", "(", &name, ","][..])
+            || (!chat
+                && words.get(e - 2..e + 2)
+                    != Some(&["TriggerAddEventUnitRange", "(", &name, ","][..]))
             || positions.get(cb.as_str()).map(Vec::len) != Some(1)
             || positions.get(quoted.as_str()).map(Vec::len) != Some(1)
             || includes.iter().any(|s| s.contains(&name))
@@ -188,6 +237,19 @@ pub fn prepare(
             continue;
         };
         if !f.waits.is_empty()
+            || self_dispatch.iter().any(|at| {
+                !functions.iter().any(|other| {
+                    other.name != cb
+                        && other.kind == "bool"
+                        && other.body.0 <= *at
+                        && other.body.1 > *at
+                        && positions.get(other.name.as_str()).map(Vec::len) == Some(1)
+                        && positions
+                            .get(format!("\"{}\"", other.name).as_str())
+                            .map(Vec::len)
+                            == Some(1)
+                })
+            })
             || f.body.0 > ts[r - 2].start
             || !functions
                 .iter()
@@ -242,6 +304,11 @@ void InitMap(){gt_W_Init();}"#;
         let effects = Effects::catalog();
         let p = prepare(XML, CODE, &[], &effects).unwrap().unwrap();
         assert_eq!(p.owners, ["gt_W"]);
+        let chat = CODE.replace(
+            "TriggerAddEventUnitRange(gt_W,UnitRefFromUnit(UnitFromId(32)),UnitFromId(6),1.0,true)",
+            r#"TriggerAddEventChatMessage(gt_W,c_playerAny,"Привет",true)"#,
+        );
+        assert!(prepare(XML, &chat, &[], &effects).unwrap().is_some());
         for doc in [&p.code, &p.xml] {
             assert!(doc.contains("TriggerEnable(gt_W, false);"));
             assert!(

@@ -153,13 +153,26 @@ pub fn plan(
             ));
             continue;
         }
+        let variable;
+        let (selector, tail) = if *center && tail.starts_with("UnitRefFromVariable(") {
+            let (path, rest) = tail
+                .split_once("),")
+                .ok_or("Malformed variable range filter")?;
+            variable = (format!("{path}),u"), format!(",{rest}"));
+            (variable.0.as_str(), variable.1.as_str())
+        } else {
+            (
+                PARTS[if *center { "center" } else { "unit" }],
+                tail.as_str(),
+            )
+        };
         let args = [
             ("slot", slot.as_str()),
             ("target", target),
             ("id", id),
             ("kind", kind),
             ("tail", tail),
-            ("ref", PARTS[if *center { "center" } else { "unit" }]),
+            ("ref", selector),
         ];
         hooks.push(fill(PARTS["slot"], &args));
         out.install.push(fill(PARTS["initial"], &args));

@@ -31,9 +31,9 @@ fn registration(name: &str, value: &Value) -> Result<Startup, Failure> {
         events: serde_json::from_value(row[1].clone()).map_err(bad)?,
         ..Default::default()
     };
-    if row.len() == 3 {
+    if row.len() >= 3 {
         entry.units = serde_json::from_value(row[2].clone()).map_err(bad)?;
-        if entry.units.is_empty() {
+        if entry.units.is_empty() && row.len() == 3 {
             return Err(invalid());
         }
     }
@@ -318,7 +318,12 @@ impl Sources<'_> {
             units: journal
                 .unit_inputs
                 .iter()
-                .map(|(k, (n, ..))| (k.clone(), *n))
+                .map(|(k, (n, _, args))| {
+                    (
+                        k.clone(),
+                        (*n, args.starts_with("TriggerAddEventUnitDamaged(")),
+                    )
+                })
                 .collect(),
             keys: journal
                 .key_inputs

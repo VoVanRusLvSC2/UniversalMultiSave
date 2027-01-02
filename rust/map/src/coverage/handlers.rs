@@ -714,7 +714,24 @@ impl Compiler<'_> {
         )
         .map_err(Failure::InvalidPlan)?;
         presentation.finish(&mut ast, &mut output, &references)?;
+        let screens = if output.runtime.frames.screen.is_none() {
+            ums_galaxy::events::screens::plan(
+                &combined,
+                &mut output.code,
+                &mut output.runtime.frames.script,
+                &includes,
+            )
+        } else {
+            None
+        };
+        let mut interval = ums_galaxy::events::countdown::plan(
+            &combined,
+            &output.code,
+            &output.runtime.frames.script,
+            &includes,
+        );
         let mut inventory = inventory::Inputs {
+            interval: &mut interval,
             labels: &inputs.labels,
             layouts: imported.layouts,
             folder,
@@ -728,9 +745,21 @@ impl Compiler<'_> {
             refs: &references,
             placed: &presentation.placed,
             clocks: timers.keys.keys().cloned().collect(),
-            screens: output.runtime.frames.screen.iter().cloned().collect(),
+            screens: output
+                .runtime
+                .frames
+                .screen
+                .iter()
+                .chain(screens.iter().flat_map(|s| s.owners.iter()))
+                .cloned()
+                .collect(),
         }
         .collect(&mut ast)?;
+        if let Some(family) = &mut interval {
+            output.code = std::mem::take(&mut family.code);
+            output.runtime.frames.script = std::mem::take(&mut family.frames);
+            family.source.clear();
+        }
         crate::library::startup::attach(
             &mut output.code,
             &mut output.runtime,
@@ -1026,6 +1055,8 @@ impl Compiler<'_> {
             .map_err(Failure::InvalidPlan)?;
         Ok(Module {
             linking: native::Linking {
+                interval,
+                screens,
                 menu: menu.map(|p| p.menu),
                 provider_windows: imported.provider_windows,
                 provider_scripts,

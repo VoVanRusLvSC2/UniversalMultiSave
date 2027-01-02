@@ -1,0 +1,16 @@
+int umse50Count@id;
+int umse50Samples@id;
+string umse50Filter@id;
+trigger umse50Owner@id;
+string UMSE50_Unit@id() {
+    string value=EventUnitDamageEffect();
+    umse50Samples@id+=1;
+    if (value==null) { umse50Filter@id="0"; }
+    else { umse50Filter@id="1"+value; }
+    return value;
+}
+void UMSE50_Listen@id(trigger handler,unitref selector@params) {
+    @call;
+    umse50Owner@id=handler;
+    umse50Count@id+=1;
+}

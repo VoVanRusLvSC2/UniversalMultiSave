@@ -62,7 +62,10 @@ mod sounds;
 mod staged;
 pub(super) mod startup;
 mod ui;
+mod widget_graph;
 pub(super) struct Linking {
+    pub interval: Option<ums_galaxy::events::countdown::Countdown>,
+    pub screens: Option<ums_galaxy::events::screens::Screens>,
     pub menu: Option<crate::gui::document::menu::Menu>,
     pub provider_windows: Vec<provider_windows::Recipe>,
     pub provider_scripts: Vec<String>,
@@ -247,9 +250,10 @@ impl Module {
     fn adapter(&mut self, ast: &mut Analysis<'_>) -> Result<(String, String, Hooks), String> {
         let (prime, diagnostics) = schedule::catalog(ast, &self.linking.marker_origin)?;
         let mut ui = ui::Routes::collect(self, ast)?;
+        let (mut schedule, mut ownership) = self.schedule(&ui, ast)?;
+        let graph = widget_graph::select(self, &mut ui, &mut schedule);
         let panel_proofs = ui.projected.bind_native_panels(self, ast)?;
         let registered = &ui.registered;
-        let (mut schedule, mut ownership) = self.schedule(&ui, ast)?;
         let cleanup = {
             let tracked = strings(&self.media["actors"])?;
             let mut docs = vec![
@@ -266,16 +270,22 @@ impl Module {
             )?
         };
         let branches = ui.builders.bind_branches(self, &mut schedule)?;
-        let dialogs = dialog_proofs::Dialogs::collect(self, ast, &ui, &schedule)?;
+        let dialogs = if graph.is_some() {
+            Default::default()
+        } else {
+            dialog_proofs::Dialogs::collect(self, ast, &ui, &schedule)?
+        };
         dialogs.order_roots(&mut schedule)?;
-        ui.existing.bind_startup(
-            self,
-            ast,
-            &mut ui.builders,
-            &mut ui.projected,
-            &dialogs,
-            &schedule,
-        )?;
+        if graph.is_none() {
+            ui.existing.bind_startup(
+                self,
+                ast,
+                &mut ui.builders,
+                &mut ui.projected,
+                &dialogs,
+                &schedule,
+            )?;
+        }
         {
             let mut docs = vec![
                 &mut self.output.code,
@@ -320,6 +330,14 @@ impl Module {
         let inv = &self.inventory;
         let mut clocks = Clocks::from_inventory(inv).map_err(|e| format!("{e:?}"))?;
         let plan = &mut clocks.plan;
+        if let Some(p) = &self.linking.interval {
+            if !p.clocks.iter().all(|c| plan.startup_timers.contains(c)) {
+                return Err("Lost countdown clock".into());
+            }
+            plan.windows.remove(&p.window);
+            plan.window_clocks.remove(&p.window);
+            plan.owned_windows.remove(&p.window);
+        }
         plan.sparse = std::mem::take(&mut self.linking.sparse);
         let external_notes = external::diagnostics(self);
         let placements = ums_galaxy::presentation::doodads::fields::collect(
@@ -466,6 +484,99 @@ impl Module {
         let mut checks = strings(&self.triggers["callbackChecks"])?;
         let mut hooks = Hooks::new();
         let mut schema = Schema::default();
+        if !plan.checked_boards.is_empty() {
+            schema.add("board-layout-v2", &[]);
+            // Rebuilding a board may change the native cursor. In the sole
+            // permanent family its published slot is the durable reference.
+            if plan.checked_boards.len() == 1
+                && plan.boards.len() == 1
+                && !self.entry.source.contains("BoardDestroy")
+            {
+                let path = plan.checked_boards.iter().next().unwrap();
+                if !path.contains(['[', '.'])
+                    && self.entry.source.matches("BoardCreate(").count() == 1
+                {
+                    for part in [
+                        &mut self.output.code,
+                        &mut self.output.runtime.frames.script,
+                    ] {
+                        let ast = ums_galaxy::calls::Syntax::parse(part)?;
+                        let edits = ast
+                            .calls("BoardLastCreated")
+                            .filter(|c| {
+                                c.name == "BoardLastCreated"
+                                    && c.index >= 2
+                                    && ast.items[c.index - 1].text == "("
+                                    && (ast.items[c.index - 2].text.contains("Board")
+                                        || ast.items[c.index - 2]
+                                            .text
+                                            .ends_with("ShowHideLeaderboard"))
+                            })
+                            .map(|c| (c.start, c.end, path.clone()))
+                            .collect();
+                        *part = ums_galaxy::frames::registrations::patch(part, edits)?;
+                    }
+                }
+            }
+        }
+        if !router.events.units.is_empty() || !router.events.ranges.is_empty() {
+            schema.add("startup-selectors-v2", &[]);
+        }
+        if let Some(p) = &self.linking.interval {
+            schema.add("interval-window-v1", &[Value::Text(p.body.clone())]);
+            report.push(format!(
+                "IntervalWindow\t{}\t{} clocks",
+                p.window,
+                p.clocks.len()
+            ));
+            checks.push("if (!UMS_IntervalIO(0)) { return false; }".into());
+            hooks
+                .entry("capture".into())
+                .or_default()
+                .push("if (!UMS_IntervalIO(1)) { return false; }".into());
+            if p.window.is_empty() {
+                hooks
+                    .entry("restore".into())
+                    .or_default()
+                    .push("if (!UMS_IntervalIO(2)) { return false; }".into());
+            }
+        }
+        if let Some(s) = &self.linking.screens {
+            schema.add("screen-variants-v1", &[Value::Text(s.code.clone())]);
+            report.push(format!(
+                "ScreenVariants\t{}\tLast display recipe, hidden state and callback",
+                s.owners.len()
+            ));
+            hooks
+                .entry("capture".into())
+                .or_default()
+                .push("if (!UMS_ButtonSlots(1)) { return false; }".into());
+            hooks
+                .entry("restore".into())
+                .or_default()
+                .push("if (!UMS_ButtonSlots(2)) { return false; }".into());
+            checks.push("if (!UMS_ButtonSlots(0)) { return false; }".into());
+        }
+        if let Some(g) = &graph {
+            schema.add(
+                "widget-graph-v1",
+                &[Value::Text(g.receipt()), Value::Text(g.rule())],
+            );
+            report.push(g.receipt());
+            hooks
+                .entry("install".into())
+                .or_default()
+                .push(r#"UMSX_Bind(17,TriggerCreate("UMSJ_Rebuild"));"#.into());
+            hooks
+                .entry("capture".into())
+                .or_default()
+                .push("if (!UMSJ_Capture()) { return false; }".into());
+            hooks
+                .entry("restore".into())
+                .or_default()
+                .push("if (!UMSJ_Verify()) { return false; }".into());
+            checks.push("if (!UMSJ_Check()) { return false; }".into());
+        }
         ums_galaxy::events::players::install(
             &mut self.output.code,
             &mut self.event_runtime,
@@ -946,7 +1057,12 @@ impl Module {
                 ],
             );
             if matches!(f.kind.as_str(), "Control" | "Dialog") {
-                schema.add("ui-codec", &[Value::Text(ui.codec(self, &f.path).into())]);
+                let codec = if graph.is_some() && !vacancies.contains(f.path.as_str()) {
+                    "widget-graph-v1"
+                } else {
+                    ui.codec(self, &f.path)
+                };
+                schema.add("ui-codec", &[Value::Text(codec.into())]);
                 if let Some(tag) = dialogs.codec(&f.path) {
                     schema.add("dialog-proof", &[Value::Text(tag.into())]);
                 }
@@ -1100,6 +1216,16 @@ impl Module {
                 }
                 if let Some(notes) = absent.describe(&f.path) {
                     defaults.extend_from_slice(notes);
+                    continue;
+                }
+                if f.kind == "TimerWindow"
+                    && self
+                        .linking
+                        .interval
+                        .as_ref()
+                        .is_some_and(|p| p.window == f.path)
+                {
+                    defaults.push(format!("Supported\tTimerWindow\t{}\tCountdown constructor, observed clock switches, localized title, style and per-seat visibility",f.path));
                     continue;
                 }
                 if let Some(notes) = receipts.describe(plan, f)? {
@@ -1359,6 +1485,12 @@ impl Module {
             }
         }
         lines.extend(placement_helpers);
+        if let Some(p) = &self.linking.interval {
+            lines.push(p.body.clone());
+        }
+        if let Some(s) = &self.linking.screens {
+            lines.push(s.code.clone());
+        }
         registered.install_modules(&mut lines);
         if self.event_runtime.is_empty() && self.output.runtime.frames.script.is_empty() {
             lines.extend(self.cinema.iter().cloned());
@@ -1385,7 +1517,15 @@ impl Module {
             .entry("restore".into())
             .or_default()
             .extend(self.vision.restore.iter().copied().map(String::from));
-        self.install_widgets(&schedule, &ui, &mut lines, &mut report)?;
+        if let Some(g) = &graph {
+            for helper in ums_galaxy::transfer::widget_graph::HELPERS {
+                install_helper(&mut lines, helper);
+            }
+            lines.push(g.rule());
+            lines.push(ums_galaxy::transfer::widget_graph::JOURNAL.into());
+        } else {
+            self.install_widgets(&schedule, &ui, &mut lines, &mut report)?;
+        }
         ui.shared
             .install(&mut router, &mut lines, &mut checks, &mut report)?;
         ui.projected.install(&mut lines, &mut checks, &mut report)?;
@@ -1441,6 +1581,11 @@ impl Module {
             pipeline.compile(registered.links.clone(), prime, diagnostics, |site, _| {
                 let row = site.row;
                 if matches!(row.kind.as_str(), "Control" | "Dialog") {
+                    if let Some(g) = &graph {
+                        if !vacancies.contains(row.path.as_str()) {
+                            return g.step(row, setup.index_controls);
+                        }
+                    }
                     if let Some(window) = dialogs.get(&row.path) {
                         return window.emit(plan, row);
                     }
@@ -1460,6 +1605,15 @@ impl Module {
                 }
                 let code = match row.kind.as_str() {
                     "timer" => surface::timer(plan, row, clocks.private.contains(&row.path)),
+                    "TimerWindow"
+                        if self
+                            .linking
+                            .interval
+                            .as_ref()
+                            .is_some_and(|p| p.window == row.path) =>
+                    {
+                        "if (!UMS_IntervalIO(2)) { return; }".to_owned()
+                    }
                     "TimerWindow" => {
                         surface::countdown(plan, row, clocks.direct.get(&row.path).cloned())?
                     }
@@ -1538,7 +1692,12 @@ impl Module {
         readback.extend(ui.staged.readback);
         readback.extend(body.readback);
         readback.extend(ui.clicks.readback);
-        lines.push(setup.prepare(&readback, ui.shared.stock(), &closing.labels)?);
+        lines.push(setup.prepare_with_graph(
+            &readback,
+            ui.shared.stock(),
+            &closing.labels,
+            graph.is_some(),
+        )?);
         lines.extend(setup.validation(
             checks,
             &closing.labels,

@@ -59,6 +59,7 @@ pub mod user_fields;
 pub mod user_selectors;
 pub mod validation;
 pub mod window_slots;
+pub mod widget_graph;
 pub use arrays::DEFAULTS;
 pub mod cleanup;
 pub mod films;

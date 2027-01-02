@@ -23,7 +23,7 @@ def snapshot_phases(words,ends):
 
 def verify(stream, ends, rows):
     _verify(stream,ends,rows,"KeyInput","UMSK50","TriggerAddEventKeyPressed","Observed key checked before restore.")
-    _verify(stream,ends,rows,"UnitInput","UMSE50","TriggerAddEventUnitRegion","Null startup unit selector checked before restore.")
+    _verify(stream,ends,rows,"UnitInput","UMSE50","TriggerAddEventUnitRegion","Startup unit or effect filter checked before restore.")
 
 
 # The group lookup is evaluated once, at registration. Re-evaluating the
@@ -76,16 +76,41 @@ def _verify(stream,ends,rows,recipe,prefix,event,description):
         actual=args
         definition=template(recipe+"50",number,field)
         registration=event
+        effect=False
         if recipe=="UnitInput":
             getter=prefix+"_Unit"+number
             if words.count(getter)!=2:
                 raise ValueError(f"Unverified startup selector {field}")
-            if args.startswith("TriggerAddEvent"):
+            if args.startswith(("TriggerAddEventUnitGainLevel(", "TriggerAddEventUnitDamaged(")):
+                registration = args.split("(", 1)[0]
+                effect = registration == "TriggerAddEventUnitDamaged"
+                if effect:
+                    value = r"(?:c_\w+|-?[0-9]+)"
+                    tail = rf"null,{value},{value},EventUnitDamageEffect\(\)"
+                    params = ",int damageKind,int side,string effectName"
+                    call = "TriggerAddEventUnitDamaged(handler,selector,damageKind,side,effectName)"
+                    source = "EventUnitDamageEffect()"
+                    definition = template("EffectInput",number,field)
+                else:
+                    tail = r"UnitRefFromUnit\(EventUnit\(\)\)"
+                    params = ""
+                    call = "TriggerAddEventUnitGainLevel(handler,selector)"
+                    source = "EventUnit()"
+                if not re.fullmatch(registration + r"\(" + re.escape(field) + "," + tail + r"\)", args):
+                    raise ValueError(f"Unverified startup filter {field}")
+                if not any(r.startswith(f"Supported\ttrigger\t{field}\tSingle startup binding {callback}, {registration}.")
+                           and description in r for r in rows):
+                    raise ValueError(f"Incorrect unit filter registration {field}")
+                definition = definition.replace("@params",params).replace("@call",call)
+                actual = args[len(registration):].replace(source,getter+"()")
+            elif args.startswith("TriggerAddEvent"):
                 definition,actual,registration=_group_input(field,number,args)
                 if not any(r.startswith(f"Supported\ttrigger\t{field}\tSingle startup binding {callback}, {registration}.")
                            and description in r for r in rows):
                     raise ValueError(f"Incorrect group input registration {field}")
             elif re.fullmatch(r"\("+re.escape(field)+r",UnitRefFromUnit\(EventUnit\(\)\),RegionFromId\([0-9]+\),(?:true|false)\)",args):
+                definition=definition.replace("@params",",region area,bool enters").replace("@call",
+                    "UMSX_TriggerAddEventUnitRegion(handler,selector,area,enters)")
                 actual=args.replace("EventUnit()",getter+"()")
             else:
                 raise ValueError(f"Unverified startup selector {field}")
@@ -95,13 +120,13 @@ def _verify(stream,ends,rows,recipe,prefix,event,description):
                 words.count(wrapper)!=2 or packed.count(compact(definition))!=1 or
                 packed.count(wrapper+actual+";")!=1 or not actual.startswith("("+field+",") or
                 any(event_name+"("+field+"," in packed
-                    for event_name in (_GROUP_EVENTS if recipe=="UnitInput" else (registration,)))):
+                    for event_name in ((*_GROUP_EVENTS, registration) if recipe=="UnitInput" else (registration,)))):
             raise ValueError(f"Unverified startup key registration {field}")
         claimed.remove(field)
         key = 'k="'+binding_key(field,kind)+'";'
         owner = galaxy("CheckPermanentTrigger").replace("@field",field).replace("@callback",callback)
-        save = key+compact(owner.replace("@error","UMS.Block"))+compact(template(recipe+"Save50",number,field))
-        check = key+compact(template(recipe+"Check50",number,field))
+        save = key+compact(owner.replace("@error","UMS.Block"))+compact(template("EffectInputSave" if effect else recipe+"Save50",number,field))
+        check = key+compact(template("EffectInputCheck" if effect else recipe+"Check50",number,field))
         if (phases.get("UMS_AutoSave","").count(save)!=1 or
                 phases.get("UMS_AutoCheckFields","").count(check)!=1):
             raise ValueError(f"Unverified startup key snapshot {field}")

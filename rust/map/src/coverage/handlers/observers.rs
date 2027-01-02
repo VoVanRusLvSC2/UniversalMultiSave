@@ -136,6 +136,10 @@ impl Journal {
                 Source::Died
             } else if args.starts_with("TriggerAddEventUnitCreated(") {
                 Source::Created
+            } else if args.starts_with("TriggerAddEventUnitGainLevel(") {
+                Source::GainLevel
+            } else if args.starts_with("TriggerAddEventUnitDamaged(") {
+                Source::Damaged
             } else {
                 Source::Unit
             };

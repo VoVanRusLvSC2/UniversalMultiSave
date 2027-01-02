@@ -97,7 +97,9 @@ void UMSX_TriggerAddEventUnitRangePoint(trigger handler,unitref filterUnit,point
     string value;
     int index=0;
     TriggerAddEventUnitRangePoint(handler,filterUnit,center,radius,entering);
-    if (handler==null || center==null || filterUnit!=null) { return; }
+    // Replacing a placed unit rebinds its listener during load. The original
+    // subscription still owns the center and the checkpoint inventory.
+    if (handler==null || center==null || UMS_IsLoading()) { return; }
     name="UMS.range."+TriggerGetFunction(handler);
     value=FixedToString(PointGetX(center),6)+" "+FixedToString(PointGetY(center),6)+" "+FixedToString(radius,6);
     if (entering) { value=value+" in"; }
@@ -107,7 +109,13 @@ void UMSX_TriggerAddEventUnitRangePoint(trigger handler,unitref filterUnit,point
     }
     else { DataTableSetTrigger(true,name+"Owner",handler); }
     DataTableSetString(true,name+"."+IntToString(index),value);
+    if (index==0) { DataTableSetPoint(true,name+"Origin",center); }
     DataTableSetInt(true,name+"Count",index+1);
+}
+point UMSX_RangeOrigin(trigger handler) {
+    string name="UMS.range."+TriggerGetFunction(handler);
+    if (DataTableGetTrigger(true,name+"Owner")!=handler || DataTableGetInt(true,name+"Count")!=1) { return null; }
+    return DataTableGetPoint(true,name+"Origin");
 }
 // The caller has already established that this callback has a single owner.
 bool UMSX_RangeSnapshot(string key,string callback,int count,bool save) {

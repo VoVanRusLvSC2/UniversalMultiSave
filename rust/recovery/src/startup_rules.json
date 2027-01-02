@@ -3,6 +3,7 @@
     "EventKeyPressed",
     "EventPlayer",
     "EventUnit",
+    "EventUnitDamageEffect",
     "UnitRefFromUnit",
     "GameIsTestMap",
     "TriggerDestroy",
